@@ -28,7 +28,13 @@ import {
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
-import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
+import {
+  homeComposer,
+  homePreview,
+  modeling,
+  area,
+  withFiles,
+} from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
@@ -51,11 +57,13 @@ const statusBar = {
   hidden: [],
 } as const
 export const presets: WorkspaceCandidate[] = [
+  { workspace: homeComposer },
+  { priority: -1, workspace: homePreview },
   {
     workspace: {
       statusBar,
       id: 'home',
-      label: 'Home',
+      label: 'Libraries',
       defaultScope: 'global',
       defaultVersion: 2,
       layout: {

@@ -105,6 +105,7 @@ export function ZookeeperPane(
   } & (
     | ({ controller: ZookeeperSessionController } & Pick<
         ConversationProps,
+        | 'composer'
         | 'canMigrateKcl'
         | 'selectionRanges'
         | 'zookeeperMode'
@@ -121,6 +122,7 @@ export function ZookeeperPane(
   const content = controller ? (
     <ZookeeperConversationPane
       controller={controller}
+      composer={props.composer}
       canMigrateKcl={props.canMigrateKcl}
       selectionRanges={props.selectionRanges}
       zookeeperMode={props.zookeeperMode}

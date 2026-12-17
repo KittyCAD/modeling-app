@@ -23,6 +23,9 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
   const resource = session.resource.value
   const behavior = context.behavior.presentation.value
   const docked = context.docked?.value
+  const preview =
+    context.preview?.value &&
+    context.interactions.active.value?.id !== 'kcl.sketch'
   const BehaviorView = behavior?.Component
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
@@ -38,12 +41,12 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
       )
   }, [attachCameraViewport, session])
   useEffect(() => {
-    if (viewport.current && behavior)
+    if (viewport.current && behavior && !preview)
       return behavior.attachCommands(viewport.current)
-  }, [behavior])
+  }, [behavior, preview])
   useEffect(() => {
-    if (docked) return behavior?.offerCommandsInPalette?.()
-  }, [behavior, docked])
+    if (docked && !preview) return behavior?.offerCommandsInPalette?.()
+  }, [behavior, docked, preview])
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       <div ref={viewport} className="relative min-h-0 flex-1 overflow-hidden">

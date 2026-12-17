@@ -11,7 +11,12 @@ import {
 } from '@src/lib/workspaces/layout'
 import { resolveWorkspace } from '@src/lib/workspaces/matching'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { modeling } from '@src/lib/workspaces/presets'
+import {
+  area,
+  homeComposer as home,
+  modeling,
+  recentChats,
+} from '@src/lib/workspaces/presets'
 import {
   createWorkspaceTabs,
   projectWorkspaceHref,
@@ -102,6 +107,44 @@ function memory(initial: string | null = null) {
   }
 }
 describe('Workspace arrangements', () => {
+  const composer = area('home.composer', 'global')
+
+  it('adds Recent Chats to a composer-only Home once, keeping the status bar and later edits', () => {
+    const storage = memory()
+    const old = createArrangement(
+      { ...home, defaultVersion: 1, layout: composer },
+      undefined,
+      storage
+    )
+    old.setStatus({ start: [], end: [], hidden: ['activity'] })
+    const restored = createArrangement(home, undefined, storage)
+    expect(restored.get()).toEqual(home.layout)
+    expect(restored.statusBar.value).toEqual(old.statusBar.value)
+    expect(restored.problem.value).toBeUndefined()
+    restored.set(composer)
+    expect(createArrangement(home, undefined, storage).get()).toEqual(composer)
+  })
+
+  it('keeps a customized Home split and its manual Recent Chats collapse', () => {
+    const storage = memory()
+    const old = createArrangement(
+      { ...home, defaultVersion: 1 },
+      undefined,
+      storage
+    )
+    const custom: WorkspaceLayout = {
+      kind: 'split',
+      id: 'my-layout',
+      direction: 'vertical',
+      sizes: [60, 40],
+      children: [composer, { ...recentChats, autoCollapse: false }],
+    }
+    old.set(custom)
+    const restored = createArrangement(home, undefined, storage)
+    expect(restored.get()).toEqual(custom)
+    expect(restored.problem.value).toBeUndefined()
+  })
+
   it('preserves split ratios and open panes from a legacy layout in a new Tab', () => {
     fc.assert(
       fc.property(
@@ -285,7 +328,7 @@ it('retains split weights when arbitrary Areas collapse and expand', () => {
           children: [
             { sizes: [50, 50, 50, 50, 50, 50, 50] },
             {},
-            { sizes: [100] },
+            { sizes: [32, 68] },
           ],
         })
       }

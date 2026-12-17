@@ -1,3 +1,11 @@
+import type { Command } from '@src/lib/commandTypes'
+import type { MachineManager } from '@src/lib/MachineManager'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { commandBarMachine } from '@src/machines/commandBarMachine'
+import {
+  GLOBAL_COMMAND_SCOPES,
+  type CommandSystemService,
+} from '@src/registry/contracts/commands'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
 import { createActor, waitFor as waitForActor } from 'xstate'
@@ -23,6 +31,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const bootMockState = vi.hoisted<{
   registry: Registry | undefined
+  commands?: CommandSystemService
 }>(() => ({
   registry: undefined,
 }))
@@ -44,7 +53,10 @@ vi.mock('@src/lib/desktop', () => ({
 // Mock useSingletons which requires heavy initialization
 vi.mock('@src/lib/boot', () => ({
   useApp: () => {
-    return { registry: bootMockState.registry }
+    return {
+      registry: bootMockState.registry,
+      commands: bootMockState.commands,
+    }
   },
   useSingletons: () => ({
     kclManager: {
@@ -139,7 +151,161 @@ describe('ZookeeperConversation', () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
   })
 
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    bootMockState.commands?.actor.stop()
+    bootMockState.commands = undefined
+    vi.restoreAllMocks()
+  })
+
+  function renderComposer(
+    commands: Command[],
+    props: Partial<ZookeeperConversationProps> = {}
+  ) {
+    const actor = createActor(commandBarMachine, {
+      input: {
+        commands,
+        wasmInstancePromise: Promise.resolve({} as ModuleType),
+        machineManager: {} as MachineManager,
+      },
+    }).start()
+    bootMockState.commands = {
+      actor,
+      send: (event) => actor.send(event),
+      useState: () => actor.getSnapshot(),
+    }
+    const onProcess = vi.fn()
+    render(
+      <ZookeeperConversation
+        composer={{ autoFocus: true }}
+        isLoading={false}
+        conversation={{ exchanges: [] }}
+        contexts={[]}
+        onProcess={onProcess}
+        onCancel={vi.fn()}
+        onReconnect={vi.fn()}
+        needsReconnect={false}
+        hasPromptCompleted
+        isProcessing={false}
+        queue={[]}
+        onRemoveFromQueue={vi.fn()}
+        onSteer={vi.fn()}
+        {...props}
+      />
+    )
+    return {
+      onProcess,
+      prompt: screen.getByRole('textbox', { name: 'Ask Zookeeper' }),
+    }
+  }
+
+  test('Home skips a brief queue flash but lets you remove a stalled first message', async () => {
+    const onRemoveFromQueue = vi.fn()
+    renderComposer([], {
+      composer: { autoFocus: false, home: true },
+      queue: [{ id: 'first', text: 'A bracket', attachments: [] }],
+      onRemoveFromQueue,
+    })
+    expect(screen.queryByText('Queued')).not.toBeInTheDocument()
+    const remove = await screen.findByRole('button', {
+      name: 'Remove queued message 1',
+    })
+    fireEvent.click(remove)
+    expect(onRemoveFromQueue).toHaveBeenCalledWith('first')
+  })
+
+  test('New chat uses the current project without sending the draft', () => {
+    const onNewChat = vi.fn()
+    const { prompt, onProcess } = renderComposer([], {
+      composer: { autoFocus: false, onNewChat },
+    })
+    fireEvent.change(prompt, { target: { value: 'A bracket' } })
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    expect(onNewChat).toHaveBeenCalledOnce()
+    expect(onProcess).not.toHaveBeenCalled()
+  })
+
+  test('the effort menu marks just the selected mode when reopened', () => {
+    renderComposer([], {
+      initialMlCopilotMode: 'standard',
+      modeOptions: SERVER_MODE_OPTIONS,
+    })
+    const effort = screen.getByRole('button', { name: 'Reasoning effort' })
+    fireEvent.click(effort)
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(
+      'Standard'
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Deep/ }))
+    fireEvent.click(effort)
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(
+      'Deep'
+    )
+  })
+
+  test.each([
+    { workspace: 'Home', home: true },
+    { workspace: 'Modeling', home: false },
+  ])(
+    'the $workspace composer lets you change reasoning effort while drafting a prompt',
+    ({ home }) => {
+      const { prompt, onProcess } = renderComposer([], {
+        composer: { autoFocus: true, home },
+        initialMlCopilotMode: 'standard',
+        modeOptions: SERVER_MODE_OPTIONS,
+      })
+      const effort = { name: 'Reasoning effort' }
+      fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
+      fireEvent.click(screen.getByRole('button', effort))
+      fireEvent.click(screen.getByRole('button', { name: /Deep/ }))
+      expect(prompt).toHaveValue('Make a bracket')
+      expect(screen.getByRole('button', effort)).toHaveTextContent('Deep')
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(onProcess).toHaveBeenCalledWith('Make a bracket', 'deep', [])
+      expect(screen.getByRole('button', effort)).toHaveTextContent('Deep')
+    }
+  )
+
+  test.each(['Tab', 'ArrowDown'])(
+    'Composer only runs an exact command after selection with %s',
+    (key) => {
+      const arrange = vi.fn()
+      const { prompt, onProcess } = renderComposer([
+        {
+          name: 'Arrange Workspace',
+          groupId: 'workspaces',
+          scopes: GLOBAL_COMMAND_SCOPES,
+          needsReview: false,
+          onSubmit: arrange,
+        },
+      ])
+      expect(prompt).toHaveFocus()
+      fireEvent.change(prompt, {
+        target: { value: 'Arrange a little shelf' },
+      })
+      expect(
+        screen.queryByRole('listbox', { name: 'Command completions' })
+      ).not.toBeInTheDocument()
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(onProcess.mock.calls).toEqual([
+        ['Arrange a little shelf', undefined, []],
+      ])
+      fireEvent.change(prompt, { target: { value: 'Arrange Workspace' } })
+      expect(
+        screen.getByRole('option', { name: 'Arrange Workspace' })
+      ).toBeVisible()
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(arrange).not.toHaveBeenCalled()
+      expect(onProcess.mock.calls.at(-1)).toEqual([
+        'Arrange Workspace',
+        undefined,
+        [],
+      ])
+      fireEvent.change(prompt, { target: { value: 'Arrange w' } })
+      fireEvent.keyDown(prompt, { key })
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(arrange).toHaveBeenCalledOnce()
+      expect(onProcess).toHaveBeenCalledTimes(2)
+    }
+  )
 
   test('submits the chat prompt with Enter after text composition finishes', () => {
     const onProcess = vi.fn()

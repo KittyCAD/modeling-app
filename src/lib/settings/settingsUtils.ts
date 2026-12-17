@@ -462,6 +462,10 @@ function mergeSettingsSectionMaps(
 // plugin-owned settings bundles as well.
 const USER_APP_ONLY_SETTINGS_SECTIONS = [
   defineAppOnlySection('app', [
+    defineBooleanAppOnlyField(
+      { category: 'app', field: 'reduceMotion' },
+      'reduce_motion'
+    ),
     defineStringAppOnlyField(
       { category: 'app', field: 'onboardingStatus' },
       'onboarding_status'

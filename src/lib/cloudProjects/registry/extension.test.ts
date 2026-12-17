@@ -22,6 +22,7 @@ it('constructs cloud storage without resolving auth while building the registry 
     provide(authService, {
       token: signal('token'),
       user: signal({ id: 'account' }),
+      isLoggedIn: signal(false),
     } as unknown as AuthRegistryService),
   ])
   try {
@@ -30,5 +31,82 @@ it('constructs cloud storage without resolving auth while building the registry 
     expect(storage.projects.value).toEqual([])
   } finally {
     await registry.dispose()
+  }
+})
+
+it('shares one authenticated project stream, catches up after reconnect, and stops on logout', async () => {
+  const registry = new Registry()
+  const isLoggedIn = signal(false)
+  const token = signal('first-token')
+  const streams: ReadableStreamDefaultController<Uint8Array>[] = []
+  const fetchMock = vi.fn<typeof fetch>(
+    async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            streams.push(controller)
+          },
+        }),
+        { headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } }
+      )
+  )
+  vi.useFakeTimers()
+  vi.stubGlobal('fetch', fetchMock)
+  try {
+    await registry.configure([
+      cloudProjectsExtension,
+      provide(authService, {
+        token,
+        isLoggedIn,
+        user: signal({ id: 'account' }),
+      } as unknown as AuthRegistryService),
+    ])
+    const storage = registry.required(cloudStorageService)
+    const notify = vi.fn()
+    const stop = storage.subscribeRemoteChanges(notify)
+    const other = storage.subscribeRemoteChanges(vi.fn())
+    expect(fetchMock).not.toHaveBeenCalled()
+    isLoggedIn.value = true
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(String(url)).toMatch(/\/user\/events$/)
+    expect(String(url)).not.toContain(token.value)
+    expect(new Headers(options?.headers).get('Authorization')).toBe(
+      'Bearer first-token'
+    )
+    const send = (text: string) =>
+      streams.at(-1)?.enqueue(new TextEncoder().encode(text))
+    send('retry: 1000\nevent: ready\ndata: {}\n\n: ping\n\nevent: project_')
+    send(
+      'changed\r\ndata: invalid\r\n\r\nevent: project_changed\r\ndata: {"project_id":"one",'
+    )
+    send('"type":"project_changed"}\r\n\r\n')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(notify.mock.calls).toEqual([[undefined], ['one']])
+    streams[0].close()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    send('event: ready\ndata: {}\n\n')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(notify.mock.calls).toEqual([[undefined], ['one'], [undefined]])
+    token.value = 'second-token'
+    expect(fetchMock.mock.calls[1][1]?.signal?.aborted).toBe(true)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(
+      new Headers(fetchMock.mock.calls[2][1]?.headers).get('Authorization')
+    ).toBe('Bearer second-token')
+    isLoggedIn.value = false
+    expect(fetchMock.mock.calls[2][1]?.signal?.aborted).toBe(true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    stop()
+    other()
+  } finally {
+    await registry.dispose()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
   }
 })

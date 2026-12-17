@@ -432,6 +432,7 @@ describe('project settings serialization regression', () => {
           app: {
             onboardingStatus: 'dismissed',
             allowOrbitInSketchMode: true,
+            reduceMotion: true,
             machineApi: true,
             showAllFiles: true,
             projectDirectory: '/tmp/projects',
@@ -487,6 +488,7 @@ describe('project settings serialization regression', () => {
 
     expect(serializedToml).toContain('onboarding_status = "dismissed"')
     expect(serializedToml).toContain('allow_orbit_in_sketch_mode = true')
+    expect(serializedToml).toContain('reduce_motion = true')
     expect(serializedToml).toContain('machine_api = true')
     expect(serializedToml).toContain('show_all_files = true')
     expect(serializedToml).toContain('[[settings.app.libraries]]')
@@ -526,6 +528,7 @@ describe('project settings serialization regression', () => {
     )
     expect(parsedPayload.app?.onboardingStatus).toBe('dismissed')
     expect(parsedPayload.app?.allowOrbitInSketchMode).toBe(true)
+    expect(parsedPayload.app?.reduceMotion).toBe(true)
     expect(parsedPayload.app?.machineApi).toBe(true)
     expect(parsedPayload.app?.showAllFiles).toBe(true)
     expect(parsedPayload.app?.projectDirectory).toBe('/tmp/projects')

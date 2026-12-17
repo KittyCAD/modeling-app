@@ -230,6 +230,31 @@ beforeEach(() => {
 })
 
 describe('ZookeeperConversationPane', () => {
+  test('keeps newly assigned conversation IDs on the shared first draft until sending', () => {
+    const fake = createFakeController({
+      actorContext: {
+        conversationId: 'new-id',
+        conversation: { exchanges: [] },
+      },
+    })
+    render(
+      <MemoryRouter>
+        <ZookeeperConversationPane
+          {...createPaneProps(fake.controller, {
+            composer: { autoFocus: false },
+          })}
+        />
+      </MemoryRouter>
+    )
+    expect(latestConversationProps().draftKey).toBe(
+      JSON.stringify(['/projects/cube', null])
+    )
+    act(() => fake.setSnapshot({ conversation: completedConversation }))
+    expect(latestConversationProps().draftKey).toBe(
+      JSON.stringify(['/projects/cube', 'new-id'])
+    )
+  })
+
   test('maps history paging state and delegates page requests to the actor', () => {
     const fake = createFakeController({
       actorContext: {

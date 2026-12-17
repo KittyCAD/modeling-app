@@ -1,3 +1,4 @@
+import { fileTreeAutomation } from '@src/lib/projectExplorer/areaAutomation'
 import { createElement } from 'react'
 import { contribute } from 'plankton'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
@@ -12,6 +13,7 @@ import {
 
 const projectFilesArea: AreaContribution = {
   id: 'files',
+  zookeeper: fileTreeAutomation,
   scope: 'project',
   label: 'Project Files',
   icon: 'folder',

@@ -249,6 +249,14 @@ export function WorkspaceStatus({
           (duplicate ? ' #' + (index + 1) : '')
       )
   }
+  useLayoutEffect(() => {
+    current.statusChoices.value = [...choicesByKey.values()].map(
+      ({ placement, label }) => ({ placement, label })
+    )
+    return () => {
+      current.statusChoices.value = []
+    }
+  })
   const pinned = new Set([...layout.start, ...layout.end].map(statusKey))
   const available = [...choicesByKey.values()].filter(
     (c) =>

@@ -1,3 +1,4 @@
+import type { AreaAutomation } from '@src/lib/workspaces/areaAutomation'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 export { workspaceAreasFacet }
@@ -116,6 +117,7 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
+  zookeeper?: AreaAutomation
   enabled?: () => boolean
   focusPriority?: number
   independentSurface?: boolean

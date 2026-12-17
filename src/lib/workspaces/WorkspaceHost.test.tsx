@@ -1,5 +1,7 @@
+import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -8,14 +10,17 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
+import { createWorkspaceLibrary } from '@src/lib/workspaces/library'
 import { area } from '@src/lib/workspaces/presets'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 
 afterEach(cleanup)
+afterEach(() => vi.restoreAllMocks())
 
 const areas: AreaContribution[] = [
   {
@@ -75,6 +80,85 @@ function Example({
     />
   )
 }
+
+it('animates only the Area that opens, keeping the initial layout still', async () => {
+  const user = userEvent.setup()
+  const animate = vi.spyOn(HTMLElement.prototype, 'animate')
+  render(<Example />)
+  await user.click(screen.getByRole('button', { name: 'Collapse Usage' }))
+  expect(animate).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Expand Usage' }))
+  expect(animate.mock.contexts).toEqual([
+    screen.getByRole('region', { name: 'Usage' }),
+  ])
+})
+
+it('slides the whole Workspace in opposite directions when switching back and forth', () => {
+  const animate = vi.spyOn(HTMLElement.prototype, 'animate')
+  const library = createWorkspaceLibrary()
+  function workspace(id: string) {
+    const arrangement = createArrangement({
+      id,
+      label: id,
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout: area('welcome', 'global'),
+    })
+    return (
+      <WorkspaceHost
+        key={id}
+        library={library}
+        arrangement={arrangement}
+        layout={arrangement.get()}
+        update={arrangement.set}
+        areas={areas}
+        context={{ scope: 'global', welcome: null, libraries: null }}
+      />
+    )
+  }
+  const view = render(workspace('home.composer'))
+  expect(animate).not.toHaveBeenCalled()
+  view.rerender(workspace('home'))
+  expect(animate.mock.contexts).toEqual([
+    view.container.querySelector('[data-layout-surface]'),
+  ])
+  expect(animate.mock.calls[0][0]).toMatchObject([
+    { transform: expect.stringMatching(/^translateX\([1-9]/) },
+    { transform: 'translateX(0)' },
+  ])
+  view.rerender(workspace('home.composer'))
+  expect(animate.mock.calls[1][0]).toMatchObject([
+    { transform: expect.stringMatching(/^translateX\(-/) },
+    { transform: 'translateX(0)' },
+  ])
+})
+
+it('skips Area entrances when Reduce motion is enabled in Settings', async () => {
+  const user = userEvent.setup()
+  const animate = vi.spyOn(HTMLElement.prototype, 'animate')
+  render(
+    <ReduceMotionContext.Provider value={true}>
+      <Example />
+    </ReduceMotionContext.Provider>
+  )
+  await user.click(screen.getByRole('button', { name: 'Collapse Usage' }))
+  await user.click(screen.getByRole('button', { name: 'Expand Usage' }))
+  expect(screen.getByText('API calls')).toBeVisible()
+  expect(animate).not.toHaveBeenCalled()
+})
+
+it('respects reduced motion when expanding an Area', async () => {
+  const user = userEvent.setup()
+  const animate = vi.spyOn(HTMLElement.prototype, 'animate')
+  const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+  vi.spyOn(media, 'matches', 'get').mockReturnValue(true)
+  vi.spyOn(window, 'matchMedia').mockReturnValue(media)
+  render(<Example />)
+  await user.click(screen.getByRole('button', { name: 'Collapse Usage' }))
+  await user.click(screen.getByRole('button', { name: 'Expand Usage' }))
+  expect(screen.getByText('API calls')).toBeVisible()
+  expect(animate).not.toHaveBeenCalled()
+})
 
 it('offers only types in the current scope and replaces the content and menu together', async () => {
   const user = userEvent.setup()
@@ -147,6 +231,33 @@ it.each(['horizontal', 'vertical'] as const)(
     else expect(expand).not.toHaveTextContent('Usage')
   }
 )
+
+it('keeps keyboard focus when another Area opens beside the focused Area', async () => {
+  const welcome = area('welcome', 'global')
+  function workspace(layout: Layout) {
+    return (
+      <WorkspaceHost
+        layout={layout}
+        update={vi.fn()}
+        areas={areas}
+        context={{ scope: 'global', welcome: null, libraries: null }}
+      />
+    )
+  }
+  const view = render(workspace(welcome))
+  const button = screen.getByRole('button', { name: 'Start tour' })
+  button.focus()
+  view.rerender(
+    workspace({
+      kind: 'split',
+      id: 'root',
+      direction: 'horizontal',
+      sizes: [25, 75],
+      children: [area('usage', 'global'), welcome],
+    })
+  )
+  await waitFor(() => expect(button).toHaveFocus())
+})
 
 it('moves an existing presentation across Splits without remounting it', async () => {
   const user = userEvent.setup()
@@ -240,3 +351,61 @@ it('opens options from the Area picker by keyboard without changing the type', a
   await waitFor(() => expect(picker).toHaveFocus())
   expect(screen.queryByRole('menu')).toBeNull()
 })
+
+it.each(['vertical', 'horizontal'] as const)(
+  'keeps manual collapse and shows unread activity in a %s split',
+  async (direction) => {
+    const empty = signal(true)
+    const badge = signal(0)
+    const chats: AreaContribution = {
+      scope: 'global',
+      id: 'recent',
+      label: 'Recent Chats',
+      icon: 'chat',
+      Component: () => <div>History</div>,
+      empty,
+      badge,
+    }
+    function ExampleChats() {
+      const [layout, update] = useState<Layout>({
+        id: 'split',
+        direction,
+        kind: 'split',
+        sizes: [40, 60],
+        children: [
+          { ...area('recent', 'global', 'recent', true), autoCollapse: true },
+          area('usage', 'global'),
+        ],
+      })
+      return (
+        <WorkspaceHost
+          layout={layout}
+          update={update}
+          areas={[chats, ...areas]}
+          context={{ scope: 'global', welcome: null, libraries: null }}
+        />
+      )
+    }
+    const user = userEvent.setup()
+    render(<ExampleChats />)
+    expect(
+      screen.getByRole('button', { name: 'Expand Recent Chats' })
+    ).toBeVisible()
+    act(() => {
+      empty.value = false
+    })
+    await user.click(
+      await screen.findByRole('button', { name: 'Collapse Recent Chats' })
+    )
+    act(() => {
+      badge.value = 3
+    })
+    expect(
+      await screen.findByRole('button', { name: 'Expand Recent Chats' })
+    ).toHaveTextContent('3')
+    await user.click(
+      screen.getByRole('button', { name: 'Expand Recent Chats' })
+    )
+    expect(screen.getByText('History')).toBeVisible()
+  }
+)

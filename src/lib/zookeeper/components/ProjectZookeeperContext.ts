@@ -5,11 +5,16 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
-import { createContext } from 'react'
+import { createContext, type RefObject } from 'react'
 
 /** The project conversation may borrow selection and editing from the current Modeling view. */
 export interface ZookeeperModel {
   model: KclManager
+  sketchToolbar?: (
+    tool: string,
+    sketchName?: string,
+    isCurrent?: () => boolean
+  ) => Promise<Error | undefined>
   signal: AbortSignal
   selection: ReadonlySignal<Selections>
 }
@@ -22,6 +27,7 @@ export const ProjectZookeeperContext = createContext<
       editableCopy: ProjectShellInputs['editableCopy']
       editor: ReadonlySignal<Editor | undefined>
       controller: ReadonlySignal<ZookeeperSessionController | undefined>
+      composerOrigin: RefObject<number | undefined>
       model: ReadonlySignal<ZookeeperModel | undefined>
     }
   | undefined

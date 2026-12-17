@@ -1,4 +1,5 @@
 import { settingsService } from '@src/registry/contracts/settings'
+import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { linked, placeStatus, statusKey } from '@src/lib/workspaces/status'
 import { companionsFor } from '@src/lib/workspaces/registry/companions'
 import { ArrangeBar } from '@src/lib/workspaces/ArrangeBar'
@@ -65,6 +66,7 @@ import {
 import { routerService } from '@src/registry/contracts/router'
 import {
   createArrangement,
+  areaVisibility,
   leaves,
   updateLayout,
   type LayoutLeaf,
@@ -179,6 +181,16 @@ function AdditionalSurface({
   ) : null
 }
 
+function CollapsedBadge({ area }: { area?: AreaContribution }) {
+  useSignals()
+  const count = area?.scope === 'global' ? area.badge?.value : undefined
+  return count ? (
+    <span className="absolute right-0 top-0 min-w-3 rounded-full bg-primary px-0.5 text-[10px] font-semibold leading-3 text-white">
+      {count}
+    </span>
+  ) : null
+}
+
 function AreaHeader({
   host,
   layout,
@@ -222,8 +234,8 @@ function AreaHeader({
     controls.current?.openAt(box.left, box.top)
   }
   const options = host.areas
-  const label =
-    options.find((a) => a.id === layout.areaId)?.label ?? layout.areaId
+  const area = options.find((a) => a.id === layout.areaId)
+  const label = area?.label ?? layout.areaId
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
   return (
     <header
@@ -295,10 +307,11 @@ function AreaHeader({
         title={action}
         aria-label={action}
         aria-expanded={!layout.collapsed}
-        className="m-0 grid h-7 w-7 shrink-0 place-items-center rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
+        className="relative m-0 grid h-7 w-7 shrink-0 place-items-center rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
         onClick={() =>
           host.change(layout.id, () => ({
             ...layout,
+            autoCollapse: undefined,
             collapsed: !layout.collapsed,
           }))
         }
@@ -308,6 +321,7 @@ function AreaHeader({
           aria-hidden
           className="h-4 w-4"
         />
+        {layout.collapsed && <CollapsedBadge area={area} />}
       </button>
     </header>
   )
@@ -464,15 +478,20 @@ function Rail({
             onClick={() =>
               host.edit.source
                 ? host.edit.drop(item.id, 'swap')
-                : host.change(item.id, () => ({ ...item, collapsed: false }))
+                : host.change(item.id, () => ({
+                    ...item,
+                    autoCollapse: undefined,
+                    collapsed: false,
+                  }))
             }
-            className="m-0 flex min-h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
+            className="relative m-0 flex min-h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
           >
             <CustomIcon
               name={area?.icon ?? 'layout'}
               aria-hidden
               className="h-5 w-5"
             />
+            <CollapsedBadge area={area} />
             {labels && (
               <>
                 <span>{label}</span>
@@ -611,7 +630,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
 }
 
 export function WorkspaceHost({
-  layout,
+  layout: savedLayout,
   context,
   areas,
   update,
@@ -620,11 +639,13 @@ export function WorkspaceHost({
   revealHeaders,
 }: Host & { layout: Layout }) {
   useSignals()
+  const layout = areaVisibility(savedLayout, areas)
   const available =
     context.scope !== 'global' && context.active
       ? context.editors.areaState(context.active).value.available
       : []
   const [placement] = useState(createAreaPlacement)
+  const reduceMotion = useReducedMotion()
   const [source, pick] = useState<string>()
   const arranging = arrangement?.arranging.value ?? false
   const { choices, disabled } = areaChoices(areas, context.scope, available)
@@ -684,13 +705,24 @@ export function WorkspaceHost({
     if (!request || !arrangement) return
     const frame = requestAnimationFrame(() => {
       if (arrangement.reveal.peek() !== request) return
-      placement.focus(request.placementId)
+      placement.focus(request.placementId, reduceMotion)
       arrangement.reveal.value = undefined
     })
     return () => cancelAnimationFrame(frame)
-  }, [request, arrangement, placement])
+  }, [request, arrangement, placement, reduceMotion])
   const companions = library?.companions.value ?? []
   const drag = useLayoutDrag(layout, disabled, update, arrangement, companions)
+  useLayoutEffect(() => {
+    const surface = drag.surface.current
+    if (surface)
+      placement.animateChanges(
+        surface,
+        items,
+        reduceMotion,
+        library,
+        arrangement?.definition.id
+      )
+  })
   const edit: Editing = {
     pins(item) {
       if (!arrangement) return []
@@ -742,6 +774,7 @@ export function WorkspaceHost({
     <>
       <div
         data-workspace-canvas=""
+        data-reduce-motion={reduceMotion || undefined}
         className={styles.canvas}
         style={
           {
@@ -807,6 +840,9 @@ export function HomeWorkspace({
     .observe(workspaceDefinitionsFacet)
     .value.filter((candidate) => matchesWorkspace(candidate, context))
   const params = new URLSearchParams(location.search)
+  const defaultWorkspace = location.pathname.startsWith(PATHS.LIBRARY + '/')
+    ? 'home'
+    : 'home.composer'
   const retained = tabs?.retainedDefinition(
     tabs.activeId.value,
     params.get('workspace') ?? undefined
@@ -816,7 +852,7 @@ export function HomeWorkspace({
   const workspace = resolveWorkspace(
     candidates,
     context,
-    params.get('workspace') ?? undefined
+    params.get('workspace') ?? defaultWorkspace
   )
   const empty = location.state?.emptyWorkspace === true
   const href = location.pathname + location.search
@@ -876,11 +912,16 @@ export function HomeWorkspace({
   const select = (next: string) => {
     const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
     if (inSettings) params.delete('tab')
-    if (next === 'home') params.delete('workspace')
+    const pathname =
+      next === 'home.composer'
+        ? PATHS.HOME
+        : location.pathname.replace(/\/settings$/, '')
+    if (next === 'home.composer' || next === defaultWorkspace)
+      params.delete('workspace')
     else params.set('workspace', next)
     return registry.required(routerService).navigate(
       {
-        pathname: location.pathname.replace(/\/settings$/, ''),
+        pathname,
         search: params.toString(),
       },
       {
