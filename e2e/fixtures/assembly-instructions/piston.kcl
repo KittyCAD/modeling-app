@@ -1,0 +1,14 @@
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+import roundZ, roundY, plate from "stock.kcl"
+
+crown = roundZ([0mm, -9.5mm, 75mm], r = 12mm, length = 19mm)
+skirt = plate([0mm, -9.5mm, 68mm], size = [16mm, 8.1mm, 24mm], edgeCut = 0.4mm)
+bore = roundY([0mm, -9.5mm, 74mm], r = 2.45mm, length = 35mm)
+fn groove(@z): Solid {
+  outside = roundZ([0mm, -9.5mm, z], r = 13mm, length = 1.1mm)
+  inside = roundZ([0mm, -9.5mm, z], r = 11.15mm, length = 2mm)
+  return subtract(outside, tools = [inside])
+}
+export piston = subtract(crown, tools = [skirt, bore, groove(79.7mm), groove(82mm)])
+  |> appearance(color = "#c8c9c5", roughness = 35)

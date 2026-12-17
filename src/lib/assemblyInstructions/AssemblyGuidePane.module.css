@@ -1,0 +1,18 @@
+.welcome {
+  @apply flex min-h-0 min-w-0 flex-1 flex-col overflow-auto p-4;
+  container: assembly-guide-welcome / size;
+}
+.welcomeArt {
+  @apply mb-5 h-auto w-36 max-w-full;
+}
+@container assembly-guide-welcome (max-height: 15rem) {
+  .welcomeArt {
+    display: none;
+  }
+}
+@container assembly-guide-welcome (max-height: 8rem) {
+  .welcome h2,
+  .welcome p[id] {
+    @apply sr-only;
+  }
+}

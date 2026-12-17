@@ -1,0 +1,49 @@
+{
+  "title": "Lower the cylinder over the piston",
+  "blocks": [
+    {
+      "text": "Line the cylinder bore up with the piston crown. Lower the finned cylinder until its mounting flange rests flat on the deck."
+    },
+    {
+      "scene": {
+        "parts": [
+          "crankcase.kcl",
+          "main-bearing.kcl",
+          "crankshaft.kcl",
+          "connecting-rod.kcl",
+          "piston.kcl",
+          "wrist-pin.kcl",
+          {
+            "part": "cylinder.kcl",
+            "from": [0, 0, 43]
+          }
+        ],
+        "camera": [1.3, -2, 0.9]
+      }
+    },
+    {
+      "text": "Check the assembled fit in section. Move the cutting plane through the cylinder wall to see the piston inside the bore. Turn the section off to see the outside again."
+    },
+    {
+      "scene": {
+        "parts": [
+          "crankcase.kcl",
+          "main-bearing.kcl",
+          "crankshaft.kcl",
+          "connecting-rod.kcl",
+          "piston.kcl",
+          "wrist-pin.kcl",
+          "cylinder.kcl"
+        ],
+        "camera": [0.6, -2, 0.35],
+        "section": {
+          "normal": [0, 1, 0],
+          "offset": -9.5,
+          "parts": [
+            "cylinder.kcl"
+          ]
+        }
+      }
+    }
+  ]
+}

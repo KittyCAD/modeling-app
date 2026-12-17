@@ -167,7 +167,7 @@ export class ZookeeperFileRequestProcessor {
     }
   }
 
-  private async waitForQueuedRequests() {
+  async waitForQueuedRequests() {
     const requests = this.activeRequest
       ? [this.activeRequest, ...this.queue]
       : [...this.queue]

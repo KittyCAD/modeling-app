@@ -102,10 +102,18 @@ function PluginItem({
           checked={resolvedService.active.value || false}
           onChange={() => {
             const nextActive = !resolvedService.active.value
+            const category = app.settings.get()[setting.category] as Record<
+              string,
+              Setting | undefined
+            >
+            const scope =
+              category[setting.settingName]?.project === undefined
+                ? 'user'
+                : 'project'
             const event: DynamicBooleanSetEvent = {
               type: `set.${setting.category}.${setting.settingName}`,
               data: {
-                level: 'user',
+                level: scope,
                 value: nextActive,
               },
             }
