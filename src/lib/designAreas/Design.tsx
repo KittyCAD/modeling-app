@@ -99,11 +99,18 @@ function ProjectRow({ project }: { project: HomeProjectEntry }) {
           <span className="block">{syncDetails[project.status]}</span>
         )}
       </span>
-      <span className={`${styles.edited} text-xs text-2`}>
-        {project.modified == null
-          ? 'Date unknown'
-          : 'Edited ' + date.format(project.modified)}
-      </span>
+      <dl className={`${styles.edited} text-xs tabular-nums`}>
+        <dt className="text-2">Last Edited</dt>
+        <dd>
+          {project.modified == null ? (
+            'Date unknown'
+          ) : (
+            <time dateTime={new Date(project.modified).toISOString()}>
+              {date.format(project.modified)}
+            </time>
+          )}
+        </dd>
+      </dl>
     </>
   )
   return (

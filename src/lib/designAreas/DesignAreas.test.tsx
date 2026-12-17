@@ -63,6 +63,11 @@ it('lists the latest library projects first with their workspace links', () => {
   const [hub, bearing] = screen.getAllByRole('link')
   expect(hub.textContent).toContain('Hub3 files')
   expect(within(hub).getByText('Cloud')).toBeTruthy()
+  expect(within(hub).getByRole('term')).toHaveTextContent('Last Edited')
+  expect(within(hub).getByRole('time')).toHaveAttribute(
+    'datetime',
+    new Date(entries[1].modified).toISOString()
+  )
   expect(within(bearing).getByText('Local')).toBeTruthy()
   expect(within(bearing).getByText('Synced')).toBeTruthy()
   expect(hub.getAttribute('href')).toContain('/project/hub')
@@ -321,7 +326,7 @@ it('shows submission and update dates in order for each job', () => {
       within(row)
         .getAllByRole('term')
         .map((term) => term.textContent)
-    ).toEqual(['Date Submitted', 'Last Updated'])
+    ).toEqual(['Submitted', 'Last Updated'])
   }
   expect(rows[0]).toHaveTextContent('Fan housing')
   expect(
