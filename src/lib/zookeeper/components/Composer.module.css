@@ -75,6 +75,16 @@
 }
 
 @container workspaceArea (inline-size >= 22rem) and (block-size > 145px) {
+  @media (prefers-reduced-motion: no-preference) {
+    .prompt {
+      box-sizing: content-box;
+      grid-auto-rows: max-content;
+      overflow: clip;
+      block-size: var(--prompt-height, auto);
+      transition: block-size 160ms ease-out;
+    }
+  }
+
   .field:not(.homeField) {
     min-block-size: 2lh;
     max-block-size: 3lh;

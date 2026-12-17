@@ -423,6 +423,18 @@ interface ZookeeperConversationInputProps {
   modeScopeKey?: string
 }
 
+// Let the textarea measure wrapped lines while its frame animates independently.
+function observePromptHeight(frame: HTMLDivElement | null) {
+  const field = frame?.querySelector('textarea')
+  if (!frame || !field || typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(([entry]) => {
+    const height = entry.borderBoxSize[0]?.blockSize
+    if (height) frame.style.setProperty('--prompt-height', `${height}px`)
+  })
+  observer.observe(field, { box: 'border-box' })
+  return () => observer.disconnect()
+}
+
 export const ZookeeperConversationInput = (
   props: ZookeeperConversationInputProps
 ) => {
@@ -761,7 +773,7 @@ export const ZookeeperConversationInput = (
   const home = props.composer?.home
   const newChat = props.composer?.onNewChat
   const fieldClassName = home
-    ? `${styles.field} ${styles.homeField} rounded-lg bg-2 px-3 py-2 text-[13px] leading-5 placeholder:text-2 focus-visible:ring-1 focus-visible:ring-primary`
+    ? `${styles.field} ${styles.homeField} bg-transparent px-3 py-2 text-[13px] leading-5 placeholder:text-2`
     : `min-h-0 bg-transparent text-sm ${props.composer ? styles.field : ''}`
   const extraInputs = (
     <ZookeeperExtraInputs
@@ -837,7 +849,16 @@ export const ZookeeperConversationInput = (
           onChange={onFileInputChange}
           className="hidden"
         />
-        <div className={props.composer ? styles.prompt : undefined}>
+        <div
+          ref={props.composer ? observePromptHeight : undefined}
+          className={
+            home
+              ? `${styles.prompt} rounded-lg bg-2 has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-primary`
+              : props.composer
+                ? styles.prompt
+                : undefined
+          }
+        >
           <textarea
             {...noAutofillInputProps}
             data-testid="ml-ephant-conversation-input"
