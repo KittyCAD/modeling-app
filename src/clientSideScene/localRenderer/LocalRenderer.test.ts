@@ -1608,6 +1608,31 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
+  it('reuses an idle worker after loading the final model and starting another execution', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    f.manager.engineCommandManager.sendCommand.mockResolvedValue(
+      nativeExportResponse()
+    )
+    f.manager.isExecutingSignal.value = true
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    worker.onmessage?.(previewWorkerResult(worker))
+
+    f.done()
+    await f.renderer.modelLoadSettled
+    expect(worker.terminate).not.toHaveBeenCalled()
+
+    f.manager.isExecutingSignal.value = true
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    expect(Worker).toHaveBeenCalledOnce()
+    expect(worker.postMessage).toHaveBeenCalledTimes(2)
+
+    f.renderer.dispose()
+    expect(worker.terminate).toHaveBeenCalledOnce()
+  })
+
   it('keeps the scene empty if execution fails after removing the last body', async () => {
     const worker = stubPreviewWorker()
     const f = fixture()

@@ -2191,7 +2191,7 @@ export class LocalRenderer {
     this.nativeFinalExportFailed = false
     this.pickingSuspendedForPreview = false
     this.executionVersion += 1
-    this.stopNativePreviewWorker()
+    if (this.nativePreviewBusy) this.stopNativePreviewWorker()
     this.nativePreviewUnavailable = false
     this.previewSizeLimitReached = false
     this.nativePreviewFailures = 0
@@ -2272,7 +2272,7 @@ export class LocalRenderer {
 
     // A cache hit leaves the engine scene as it was, so keep the loaded model.
     if (this.isLoadedSceneCurrent()) {
-      this.stopNativePreviewWorker()
+      if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       if (this.executionPreviewModel) this.clearExecutionPreview()
       this.rebuildSelectionTargets()
       this.settle()
@@ -2341,7 +2341,7 @@ export class LocalRenderer {
     this.syncPlaneScale()
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
-      this.stopNativePreviewWorker()
+      if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       this.clearModel()
       this.pickingSuspendedForPreview = false
       this.rebuildSelectionTargets()
@@ -2389,7 +2389,7 @@ export class LocalRenderer {
         return
       }
 
-      this.stopNativePreviewWorker()
+      if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       this.clearModel()
 
       const facePlanes = assignFaceUuids(gltf)
