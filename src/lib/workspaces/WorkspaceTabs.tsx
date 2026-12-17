@@ -45,7 +45,7 @@ export function WorkspaceTabs({ store }: { store: TabStrip }) {
   return (
     <nav
       aria-label="Workspace tabs"
-      className="flex min-w-0 items-center gap-1 [[data-app-logo]+&]:-ml-3 [-webkit-app-region:no-drag]"
+      className="flex min-w-0 items-center gap-1 [[data-app-logo]+&]:-ml-2 [-webkit-app-region:no-drag]"
     >
       <div className="scrollbar-hide flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1">
         {items.map((tab) => {

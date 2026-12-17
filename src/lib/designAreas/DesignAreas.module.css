@@ -56,23 +56,43 @@
   field-sizing: content;
 }
 
+.listSearch {
+  container-type: inline-size;
+}
+
+.toolbar:has(select) .listSearch {
+  flex-basis: min(4.5rem, 100%);
+}
+
 .jobActions,
 .projectActions {
   display: flex;
   gap: 0.25rem;
   margin-inline-start: auto;
+  white-space: nowrap;
 }
 
-@container designArea (25rem <= width < 29rem) {
+@container designArea (30rem <= width < 34.5rem) {
   .jobActions button {
     padding-inline: 0.25rem;
   }
+
   .jobActions svg {
     display: none;
   }
 }
 
-@container designArea (width < 25rem) {
+@container designArea (33rem <= width < 39rem) {
+  .projectActions button {
+    padding-inline: 0.25rem;
+  }
+
+  .projectActions svg {
+    display: none;
+  }
+}
+
+@container designArea (width < 30rem) {
   .jobActions button {
     --secondary-button-bg: transparent;
     width: var(--button-height);
@@ -84,27 +104,7 @@
   }
 }
 
-.toolbar:has(input) .projectActions button {
-  --secondary-button-bg: transparent;
-  width: var(--button-height);
-  padding: 0;
-}
-
-.toolbar:has(input) .projectActions span {
-  display: none;
-}
-
-@container designArea (32rem <= width < 37rem) {
-  .toolbar:not(:has(input)) .projectActions button {
-    padding-inline: 0.25rem;
-  }
-
-  .toolbar:not(:has(input)) .projectActions svg {
-    display: none;
-  }
-}
-
-@container designArea (width < 32rem) {
+@container designArea (width < 33rem) {
   .projectActions button {
     --secondary-button-bg: transparent;
     width: var(--button-height);
@@ -116,21 +116,10 @@
   }
 }
 
-@container designArea (width < 24rem) {
-  .toolbar:has(input) .projectActions {
-    flex-basis: 100%;
+@container designArea (width < 7rem) {
+  .projectActions {
+    flex-wrap: wrap;
     justify-content: flex-end;
-  }
-}
-
-@container designArea (width < 18rem) {
-  .toolbar input {
-    order: 1;
-    flex-basis: 100%;
-  }
-
-  .toolbar:has(input) .projectActions {
-    order: 2;
   }
 }
 
@@ -374,8 +363,18 @@
   }
 }
 
-.history {
-  padding: 6px;
+@container (width < 6rem) {
+  .listSearch:has(input:focus, input:not(:placeholder-shown)) svg {
+    display: none;
+  }
+
+  .listSearch input {
+    padding-inline: 4px;
+  }
+
+  .listSearch input::placeholder {
+    color: transparent;
+  }
 }
 
 .history button {

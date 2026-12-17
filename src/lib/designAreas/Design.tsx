@@ -8,6 +8,7 @@ import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import {
   recentProjectHref,
@@ -126,9 +127,8 @@ export default function Design() {
   useSignals()
   const { registry, commands } = useApp()
   const [previewEmpty, setPreviewEmpty] = useState(false)
-  const [query, setQuery] = useState<string | null>(null)
-  const toggle = useRef<HTMLButtonElement>(null)
-  const search = query?.trim().toLocaleLowerCase()
+  const [query, setQuery] = useState('')
+  const search = query.trim().toLocaleLowerCase()
   const entries = previewEmpty
     ? []
     : registry.observe(homeProjectEntriesFacet).value
@@ -146,11 +146,6 @@ export default function Design() {
         )
       : entries
   )
-  function closeSearch() {
-    setQuery(null)
-    resetScroll()
-    toggle.current?.focus()
-  }
   const loading =
     !previewEmpty &&
     registry.observe(homeProjectLoadingLibraryIdsFacet).value.length > 0
@@ -185,7 +180,7 @@ export default function Design() {
           variant="ghost"
           size="sm"
           onClick={() => {
-            setQuery(null)
+            setQuery('')
             setPreviewEmpty(!previewEmpty)
           }}
         >
@@ -204,44 +199,14 @@ export default function Design() {
         >
           <div className={`${styles.heading} ${styles.toolbar}`}>
             {controls}
-            {query !== null && (
-              <input
-                type="search"
-                autoFocus
-                aria-label="Search projects by name"
-                placeholder="Search projects…"
-                className="min-w-0 flex-1 rounded border b-4 bg-2 px-2 h-7 text-sm text-default"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value)
-                  resetScroll()
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    closeSearch()
-                  }
-                }}
-              />
-            )}
-            <ActionButton
-              Element="button"
-              type="button"
-              ref={toggle}
-              variant="secondary"
-              size="sm"
-              iconOnly
-              aria-expanded={query !== null}
-              aria-label={query === null ? 'Search projects' : 'Close search'}
-              onClick={() => (query === null ? setQuery('') : closeSearch())}
-            >
-              <CustomIcon
-                aria-hidden="true"
-                className="w-5"
-                name={query === null ? 'search' : 'close'}
-              />
-            </ActionButton>
+            <ListSearch
+              label="Search projects by name"
+              query={query}
+              onChange={(value) => {
+                setQuery(value)
+                resetScroll()
+              }}
+            />
             <div className={styles.projectActions}>{buttons.toReversed()}</div>
           </div>
           {projects.length ? (

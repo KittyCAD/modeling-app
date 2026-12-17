@@ -1,3 +1,8 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import { useState } from 'react'
+import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
+import { useApp } from '@src/lib/boot'
+import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
 import { ActionButton } from '@src/components/ActionButton'
 import { Logo } from '@src/components/Logo'
 import styles from './Composer.module.css'
@@ -38,7 +43,37 @@ function Tool({ label }: { label: keyof typeof icons }) {
   )
 }
 
+function ProjectPicker() {
+  useSignals()
+  const { registry } = useApp()
+  const projects = registry.observe(homeProjectEntriesFacet).value
+  const [projectId, setProjectId] = useState('')
+  return (
+    <SearchablePicker
+      placement="inline"
+      label="Zookeeper project"
+      buttonLabel="Show projects"
+      value={projectId}
+      fallbackLabel="+ New Project"
+      options={[
+        { id: '', label: '+ New Project' },
+        ...projects.map((project) => ({
+          id: project.id,
+          label: project.title || project.name,
+        })),
+      ]}
+      onChange={setProjectId}
+    />
+  )
+}
+
+const modes = ['Standard', 'Thoughtful', 'Pro', 'Ultra', 'Auto'].map(
+  (label) => ({ id: label, label })
+)
+
 export function Composer() {
+  const [mode, setMode] = useState('Thoughtful')
+  const [animateFocus, setAnimateFocus] = useState(true)
   return (
     <section
       aria-label="Zookeeper"
@@ -54,14 +89,35 @@ export function Composer() {
           <div
             className={`${styles.field} rounded-md bg-2 focus-within:bg-3/50`}
           >
+            <span
+              className={`${styles.focusOutline} ${animateFocus ? styles.sweep : ''}`}
+            >
+              <svg width="100%" height="100%" aria-hidden="true">
+                <rect width="100%" height="100%" rx="6" pathLength="100" />
+              </svg>
+            </span>
             <textarea
               aria-label="Message Zookeeper"
-              placeholder="What would you like to design?"
+              placeholder="What would you like to do?"
               rows={2}
+              onBlur={() => setAnimateFocus(false)}
               className="w-full resize-none border-0 bg-transparent text-sm text-default placeholder:text-2 focus-visible:outline-none"
             />
             <div className={styles.actions}>
+              <ProjectPicker />
               <Tool label="Attach a file" />
+            </div>
+            <div className={styles.send}>
+              <div className={styles.mode}>
+                <SearchablePicker
+                  placement="inline"
+                  label="Zookeeper mode"
+                  buttonLabel="Show Zookeeper modes"
+                  value={mode}
+                  options={modes}
+                  onChange={setMode}
+                />
+              </div>
               <Tool label="Voice input" />
               <Tool label="Send message" />
             </div>
