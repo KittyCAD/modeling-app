@@ -24,6 +24,25 @@ const apiAreas: AreaContribution[] = [
       default: (await import('@src/lib/apiAccount/ApiAreas')).ApiUsage,
     })),
   },
+  {
+    id: 'api.integrations',
+    scope: 'global',
+    label: 'Integrations',
+    icon: 'link',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/apiAccount/Integrations'))
+        .IntegrationsArea,
+    })),
+  },
+  {
+    id: 'api.analytics',
+    scope: 'global',
+    label: 'Analytics',
+    icon: 'scales',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/apiAccount/Analytics')).AnalyticsArea,
+    })),
+  },
 ]
 
 export default apiAreas.map((area) =>

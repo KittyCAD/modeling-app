@@ -1,0 +1,98 @@
+.area {
+  container: integrations / size;
+  @apply min-h-0 min-w-0 h-full w-full flex-1 overflow-auto text-sm text-default;
+  overflow-wrap: anywhere;
+}
+.content {
+  @apply mx-auto grid gap-5 max-w-3xl;
+  padding: clamp(0.75rem, 3.75cqw, 1.5rem);
+}
+.choices {
+  @apply flex items-stretch gap-1 rounded-lg bg-2 p-1;
+}
+.choice {
+  @apply inline-flex flex-1 items-center justify-center gap-1.5 m-0 px-1 py-1.5 rounded-md bg-transparent border-0 font-medium text-sm text-2 hover:bg-3/60 hover:text-default;
+}
+.choice[aria-pressed="true"] {
+  @apply bg-default text-default shadow-sm;
+}
+.title {
+  @apply flex flex-wrap items-center justify-between gap-2;
+}
+.guide {
+  @apply inline-flex items-center gap-0.5 text-default text-xs font-medium underline decoration-primary underline-offset-2 hover:decoration-current;
+}
+.steps {
+  @apply list-none flex flex-col gap-4 p-0 mb-0 mt-4;
+  counter-reset: step;
+}
+.step {
+  @apply grid gap-2.5 leading-relaxed;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.step::before {
+  counter-increment: step;
+  content: counter(step);
+  @apply inline-grid place-items-center w-5 h-5 rounded-full text-xs font-semibold bg-2 text-2;
+}
+.snippet {
+  @apply mt-2 rounded-md bg-2 flex items-center justify-between gap-1 p-1 pl-3;
+}
+.snippet code {
+  @apply select-all font-mono text-xs break-words;
+  overflow-wrap: anywhere;
+}
+.copy {
+  @apply m-0 inline-flex items-center shrink-0 gap-1 rounded border-0 px-2 py-1.5 bg-transparent text-xs text-2 hover:bg-3 hover:text-default;
+}
+.choice:focus-visible,
+.copy:focus-visible,
+.guide:focus-visible {
+  @apply outline outline-primary outline-offset-1;
+}
+@container integrations (width < 27rem) {
+  .content {
+    @apply p-3 gap-3;
+  }
+  .choice {
+    @apply text-xs;
+  }
+  .choice svg,
+  .copy span {
+    @apply sr-only;
+  }
+  .steps {
+    @apply mt-3 gap-3;
+  }
+}
+@container integrations (width < 16rem) {
+  .choices {
+    @apply flex-col;
+  }
+  .choice {
+    @apply justify-start;
+  }
+  .step {
+    @apply gap-1.5;
+  }
+}
+@container integrations (width >= 55rem) {
+  .content {
+    @apply max-w-5xl items-start gap-8;
+    grid-template-columns: 12rem minmax(0, 1fr);
+  }
+  .choices {
+    @apply flex-col;
+  }
+  .choice {
+    @apply justify-start p-2;
+  }
+}
+@container integrations (height < 17rem) {
+  .content {
+    @apply py-2 gap-3;
+  }
+  .steps {
+    @apply gap-2 mt-2;
+  }
+}
