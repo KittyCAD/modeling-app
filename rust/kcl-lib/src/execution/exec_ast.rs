@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::sync::LazyLock;
+use std::sync::Mutex;
 
 use async_recursion::async_recursion;
 use ezpz::Constraint;
@@ -117,6 +119,7 @@ use crate::parsing::ast::types::ItemVisibility;
 use crate::parsing::ast::types::MemberExpression;
 use crate::parsing::ast::types::Name;
 use crate::parsing::ast::types::Node;
+use crate::parsing::ast::types::NodePathFormat;
 use crate::parsing::ast::types::Program;
 use crate::parsing::ast::types::ReturnStatement;
 use crate::parsing::ast::types::SketchVar;
@@ -915,6 +918,76 @@ impl<'a> StatementKind<'a> {
             StatementKind::Expression => unreachable!(),
         }
     }
+}
+
+// Only bundled sources are immutable across projects. Share their syntax, while
+// each execution still builds its own environments, tags and module results.
+fn parse_std_module(
+    source: &str,
+    path: &ModulePath,
+    id: ModuleId,
+    format: NodePathFormat,
+    version: KclVersion,
+    source_range: SourceRange,
+) -> Result<Arc<Node<Program>>, KclError> {
+    struct StdSyntax {
+        format: NodePathFormat,
+        versions: Vec<KclVersion>,
+        program: Arc<Node<Program>>,
+    }
+    // Keep one tree per bundled module. Import order can change module IDs,
+    // which are embedded in every source range.
+    static CACHE: LazyLock<Mutex<HashMap<ModulePath, StdSyntax>>> = LazyLock::new(Mutex::default);
+    if let Ok(cache) = CACHE.lock()
+        && let Some(entry) = cache.get(path)
+        && entry.program.module_id == id
+        && entry.format == format
+        && entry.versions.contains(&version)
+    {
+        return Ok(entry.program.clone());
+    }
+
+    let internal_error = |message: String| {
+        debug_assert!(false, "{message}");
+        KclError::new_internal(KclErrorDetails::new(message, vec![source_range]))
+    };
+    let (_, parsed, never_type_ranges) = crate::parsing::parse_module_syntax(
+        source,
+        id,
+        format,
+        crate::parsing::VersionedSyntaxPolicy::BundledStdlib(version),
+    )
+    .map_err(|err| internal_error(format!("Failed to parse source for {path}; {err})")))?;
+    crate::parsing::validate_never_type_ranges(&never_type_ranges, crate::parsing::SyntaxSource::BundledStdlib)
+        .map_err(|err| internal_error(format!("Failed to validate never type ranges for {path}; {err})")))?;
+
+    let program = Arc::new(parsed);
+    if matches!(path, ModulePath::Std { .. })
+        && let Ok(mut cache) = CACHE.lock()
+    {
+        // A new KCL version can change the grammar. Only share across versions
+        // after parsing both and verifying that their trees are identical.
+        if let Some(entry) = cache.get_mut(path)
+            && entry.format == format
+            && entry.program == program
+        {
+            if !entry.versions.contains(&version) {
+                entry.versions.push(version);
+            }
+            return Ok(entry.program.clone());
+        }
+        let old = cache.insert(
+            path.clone(),
+            StdSyntax {
+                format,
+                versions: vec![version],
+                program: program.clone(),
+            },
+        );
+        drop(cache);
+        drop(old);
+    }
+    Ok(program)
 }
 
 impl ExecutorContext {
@@ -1767,34 +1840,15 @@ impl ExecutorContext {
                 exec_state.add_path_to_source_id(resolved_path.clone(), id);
                 let source = resolved_path.source(&self.fs, source_range).await?;
                 exec_state.add_id_to_source(id, source.clone());
-                let (_, parsed, never_type_ranges) = match crate::parsing::parse_module_syntax(
+                let program = parse_std_module(
                     &source.source,
+                    resolved_path,
                     id,
                     self.node_path_format,
-                    crate::parsing::VersionedSyntaxPolicy::BundledStdlib(exec_state.entry_point_kcl_version()),
-                ) {
-                    Ok(v) => v,
-                    Err(err) => {
-                        let message = format!("Failed to parse source for {resolved_path}; {err})");
-                        debug_assert!(false, "{message}");
-                        return Err(KclError::new_internal(KclErrorDetails::new(
-                            message,
-                            vec![source_range],
-                        )));
-                    }
-                };
-                if let Err(err) = crate::parsing::validate_never_type_ranges(
-                    &never_type_ranges,
-                    crate::parsing::SyntaxSource::BundledStdlib,
-                ) {
-                    let message = format!("Failed to validate never type ranges for {resolved_path}; {err})");
-                    debug_assert!(false, "{message}");
-                    return Err(KclError::new_internal(KclErrorDetails::new(
-                        message,
-                        vec![source_range],
-                    )));
-                }
-                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(Arc::new(parsed), None));
+                    exec_state.entry_point_kcl_version(),
+                    source_range,
+                )?;
+                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(program, None));
                 Ok(id)
             }
         }
