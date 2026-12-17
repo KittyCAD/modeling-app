@@ -962,6 +962,61 @@ describe('project screen', () => {
       router.dispose()
     }
   )
+  it('slides between existing tabs in strip order and respects reduced motion', async ({
+    onTestFinished,
+  }) => {
+    await installHomeWorkspaces()
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    const directions: string[] = []
+    let reduce = false
+    const skipTransition = vi.fn()
+    const original = Object.getOwnPropertyDescriptor(
+      document,
+      'startViewTransition'
+    )
+    onTestFinished(() => {
+      router.dispose()
+      vi.unstubAllGlobals()
+      if (original)
+        Object.defineProperty(document, 'startViewTransition', original)
+      else Reflect.deleteProperty(document, 'startViewTransition')
+    })
+    vi.stubGlobal('CSS', { ...globalThis.CSS, supports: () => true })
+    vi.stubGlobal('matchMedia', () => ({ matches: reduce }))
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: ({
+        types,
+        update,
+      }: {
+        types: string[]
+        update: () => Promise<void>
+      }) => {
+        directions.push(...types)
+        return { finished: Promise.resolve().then(update), skipTransition }
+      },
+    })
+    render(<RouterProvider router={router} />)
+    const user = userEvent.setup()
+    const strip = within(
+      await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    )
+    await user.click(strip.getByRole('button', { name: 'New Home tab' }))
+    const homes = () => strip.getAllByRole('link', { name: 'Home' })
+    await user.click(homes()[0])
+    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    await user.click(homes()[1])
+    expect(homes()[1]).toHaveAttribute('aria-current', 'page')
+    await user.click(homes()[1])
+    reduce = true
+    await user.click(homes()[0])
+    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    expect(directions).toEqual(['tab-previous', 'tab-next'])
+    expect(skipTransition).not.toHaveBeenCalled()
+  })
+
   it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
     await installHomeWorkspaces()
