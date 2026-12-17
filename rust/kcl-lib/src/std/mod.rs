@@ -12,6 +12,7 @@ pub mod csg;
 pub mod drawing;
 pub mod edge;
 pub mod extrude;
+mod face_queries;
 pub mod faces;
 pub mod fail;
 pub mod fillet;
@@ -616,6 +617,14 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
         ("sketch", "planeOf") => (
             |e, a| Box::pin(crate::std::planes::plane_of(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::sketch::planeOf"),
+        ),
+        ("solid", "wallsOf") => (
+            |e, a| Box::pin(async move { face_queries::walls_of(e, a).map(KclValue::normal) }),
+            StdFnProps::default("std::solid::wallsOf"),
+        ),
+        ("solid", "capsOf") => (
+            |e, a| Box::pin(async move { face_queries::caps_of(e, a).map(KclValue::normal) }),
+            StdFnProps::default("std::solid::capsOf"),
         ),
         ("sketch", "faceOf") => (
             |e, a| Box::pin(crate::std::faces::face_of(e, a).map(|r| r.map(KclValue::normal))),
