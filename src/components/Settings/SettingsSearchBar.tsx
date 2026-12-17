@@ -146,7 +146,7 @@ export function SettingsSearchBar({
 
   return (
     <Combobox onChange={handleSelection}>
-      <div className="relative group">
+      <div className="relative">
         <div className="flex items-center gap-2 py-0.5 pr-1 pl-2 rounded border-solid border border-primary/10 dark:border-chalkboard-80 focus-within:border-primary dark:focus-within:border-chalkboard-30">
           <Combobox.Input
             {...noAutofillInputProps}
@@ -161,7 +161,7 @@ export function SettingsSearchBar({
           />
           <CustomIcon
             name="search"
-            className="w-5 h-5 shrink-0 rounded-sm bg-primary/10 text-primary group-focus-within:bg-primary group-focus-within:text-chalkboard-10"
+            className="w-5 h-5 shrink-0 rounded-sm bg-primary text-white"
           />
         </div>
         <Combobox.Options className="absolute top-full mt-2 right-0 w-80 overflow-y-auto z-50 max-h-96 cursor-pointer bg-chalkboard-10 dark:bg-chalkboard-100 border border-solid border-primary dark:border-chalkboard-30 rounded">
