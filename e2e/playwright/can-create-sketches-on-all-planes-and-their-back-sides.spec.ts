@@ -26,8 +26,8 @@ test.describe(
 
       await homePage.goToModelingScene()
       await scene.settled()
-      const local = await page.evaluate(
-        () => window.engineCommandManager.geometryOnly
+      const local = await scene.streamWrapper.evaluate(
+        (element) => element.playwrightScene!.machineInput!.manager.geometryOnly
       )
       // The local planes overlap at this probe and use different materials.
       const defaultPlanesColor: [number, number, number] = local

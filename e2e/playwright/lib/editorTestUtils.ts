@@ -4,6 +4,8 @@ declare global {
   interface Element {
     readonly playwrightProject?: {
       session: OpenProjectSession
+      saveState: () => { dirty: boolean; saving: boolean } | undefined
+      pendingReads: Map<string, Promise<void>>
       editor?: Editor
     }
   }
@@ -30,22 +32,13 @@ export async function holdFileRead(page: Page, name: string) {
   return page
     .getByTestId('native-file-menu')
     .evaluateHandle((element, name) => {
-      const io = window.app.fileOperations
-      const path = window.fsZds.join(
-        element.playwrightProject!.session.project.peek().contents.path,
-        name
-      )
-      const read = io.readFile.bind(io)
-      const gate = Promise.withResolvers<undefined>()
-      Object.assign(io, {
-        readFile: async (...args: Parameters<typeof read>) => {
-          if (args[0] === path) await gate.promise
-          return read(...args)
-        },
-      })
+      const { session, pendingReads } = element.playwrightProject!
+      const path = window.fsZds.join(session.project.peek().contents.path, name)
+      const gate = Promise.withResolvers<void>()
+      pendingReads.set(path, gate.promise)
       return () => {
-        Object.assign(io, { readFile: read })
-        gate.resolve(undefined)
+        pendingReads.delete(path)
+        gate.resolve()
       }
     }, name)
 }
@@ -119,7 +112,7 @@ export function readEditorCode(page: Page) {
   return page
     .getByTestId('native-file-menu')
     .evaluate(
-      (element) => element.playwrightProject!.editor?.contents.peek() ?? ''
+      (element) => element.playwrightProject?.editor?.contents.peek() ?? ''
     )
 }
 

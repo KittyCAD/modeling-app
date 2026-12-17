@@ -1,4 +1,8 @@
-import { pendingFileOpen } from '@src/lib/projectSession/next/pendingFileOpen'
+import { isPlaywright } from '@src/lib/isPlaywright'
+import {
+  pendingFileOpen,
+  playwrightFileReads,
+} from '@src/lib/projectSession/next/pendingFileOpen'
 import type { FileEntry } from '@src/lib/project'
 import { batch, computed } from '@preact/signals-core'
 import type { ProjectHistory } from '@src/lib/projectSession/next/history'
@@ -85,6 +89,7 @@ export function createProjectPaneFiles(
     openRequest.value = controller
     try {
       const signal = AbortSignal.any([session.signal, controller.signal])
+      if (isPlaywright()) await playwrightFileReads(session.signal).get(path)
       const editor = await loadProjectEditor(
         path,
         editors,
