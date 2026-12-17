@@ -194,6 +194,52 @@ it.each([false, true])(
   }
 )
 
+it('opens a function call from the Feature Tree in its owning Modeling view', async () => {
+  const opened = await openMachineTestView(
+    'local',
+    `@settings(kclVersion = 3.0)
+fn post(height) {
+  length = height * 2
+  return length
+}
+pillar = post(height = 10mm)
+`
+  )
+  const { view, owner, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.viewState,
+  })
+  const openModeling = vi.fn()
+  try {
+    await act(async () =>
+      render(
+        <Suspense fallback={<p>Loading</p>}>
+          <ModelingFeatureTree
+            owner={owner}
+            context={behavior}
+            execution={execution.state}
+            revealSource={vi.fn()}
+            fileOperations={deps.fileOperations}
+            openModeling={openModeling}
+          />
+          <MachineModelingView owner={owner} context={behavior} />
+        </Suspense>
+      )
+    )
+    fireEvent.doubleClick(
+      await screen.findByRole('button', { name: /Function call of post/ })
+    )
+    await screen.findByRole('region', { name: 'Edit post' })
+    expect(openModeling).toHaveBeenCalledOnce()
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
 it('keeps selection changes in one Modeling view separate from its sibling', async () => {
   const first = await openMachineTestView()
   const second = await openMachineTestView()

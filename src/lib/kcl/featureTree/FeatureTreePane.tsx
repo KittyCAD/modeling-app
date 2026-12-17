@@ -615,24 +615,35 @@ async function prepareFeatureTreeEditCommand({
   operation,
   artifact,
   commandBarActor,
+  modelingActor,
+  openModeling,
   selectOperation,
   systemDeps,
 }: {
   operation: Operation
   artifact: ReturnType<typeof getArtifactFromRange> | undefined
   commandBarActor: CommandBarActorType
+  modelingActor: OperationProps['modelingActor']
+  openModeling?: FeatureTreeRowHost['openModeling']
   selectOperation: () => Promise<void>
   systemDeps: SystemDeps
 }) {
   await selectOperation()
 
   if (isFunctionCallOperation(operation)) {
-    const command = await prepareToEditFunctionCall({
+    const edit = await prepareToEditFunctionCall({
       operation,
       kclManager: systemDeps.kclManager,
     })
-    if (isErr(command)) return Promise.reject(command)
-    commandBarActor.send(command)
+    if (isErr(edit)) return Promise.reject(edit)
+    openModeling?.()
+    commandBarActor.send({
+      type: 'Select command',
+      data: {
+        command: { ...edit.command, machineActor: modelingActor },
+        argDefaultValues: edit.argDefaultValues,
+      },
+    })
     return
   }
 
@@ -830,6 +841,8 @@ export const OperationItem = ({
         operation: item,
         artifact,
         commandBarActor,
+        modelingActor,
+        openModeling: rowHost.openModeling,
         selectOperation,
         systemDeps,
       }).catch((e) => {

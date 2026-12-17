@@ -1,3 +1,4 @@
+import { projectHistoryButtons } from '@e2e/playwright/lib/editorTestUtils'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(
@@ -51,10 +52,7 @@ pillar = makePost(height = 10mm, doubled = false, caption = "original")
     const mainPath = await fs.join(projectDir, 'main.kcl')
     const definitionPath = await fs.join(projectDir, 'post.kcl')
     const operation = await toolbar.getFeatureTreeOperation('pillar', 0)
-    const undo = page.getByRole('button', {
-      name: 'arrow turn left',
-      exact: true,
-    })
+    const { undo } = projectHistoryButtons(page)
 
     await operation.dblclick()
     await expect(modelingDialog.locator).toHaveAttribute(

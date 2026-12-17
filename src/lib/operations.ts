@@ -148,7 +148,9 @@ export async function prepareToEditFunctionCall({
 }: {
   operation: FunctionCallOperation
   kclManager: KclManager
-}): Promise<CommandBarMachineEvent | Error> {
+}): Promise<
+  { command: Command; argDefaultValues: Record<string, unknown> } | Error
+> {
   const code = kclManager.lastSuccessfulCode
   const path = kclManager.path
   const wasmInstance = await kclManager.wasmInstancePromise
@@ -296,7 +298,7 @@ export async function prepareToEditFunctionCall({
       )
     },
   }
-  return { type: 'Select command', data: { command, argDefaultValues } }
+  return { command, argDefaultValues }
 }
 
 function retrieveUnlabeledSelectionsForEdit(

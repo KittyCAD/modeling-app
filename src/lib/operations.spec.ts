@@ -267,11 +267,9 @@ result = part(size = 10mm)
         await prepareToEditFunctionCall({ operation, kclManager })
       ).toBeInstanceOf(Error)
       source.mockReturnValue(code)
-      const event = await prepareToEditFunctionCall({ operation, kclManager })
-      if (isErr(event)) throw event
-      if (event.type !== 'Select command')
-        throw new Error('Expected an edit command')
-      const command = event.data.command
+      const edit = await prepareToEditFunctionCall({ operation, kclManager })
+      if (isErr(edit)) throw edit
+      const { command } = edit
       const key = Object.keys(command.args ?? {})[0]
       const values = {
         [key]: await getKclCommandValue('20mm', instance, rustContext),
