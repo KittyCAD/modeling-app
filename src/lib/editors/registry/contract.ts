@@ -157,6 +157,8 @@ export interface EditorCapability {
 
 /** Native CodeMirror behavior is installed separately in every matching Code surface. */
 export interface CodeEditorExtension {
+  /** Attached extensions leave with the pane. Other extensions stay with its retained CodeMirror state. */
+  lifetime?: 'surface' | 'attached'
   id: string
   matches: EditorMatcher
   extensions: Extension | ((host: CodeEditorHost) => Extension | Error)

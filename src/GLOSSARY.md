@@ -251,3 +251,15 @@ Temporary ownership of geometry picking by an open command dialog. Picks populat
 ## Model target
 
 The particular model view and completed execution bound to a command. A new execution invalidates that target and requires binding and picking again.
+
+## Geometry/source correspondence
+
+A relationship between geometry and the source that defines it, generates it, contributes to it, or imports it. Correspondence can be many-to-many and does not itself select geometry or text.
+
+## Correspondence highlighting
+
+A visual indication of geometry/source correspondence that leaves the receiving view's selection and navigation unchanged.
+
+## Selection bridge
+
+A connection between editor views through which an adapter can explain selections or offer compatible command input. Each view retains its own selection; the adapter determines the meaning of the relationship between them.

@@ -7,6 +7,7 @@ import type {
 } from '@src/lib/editors/registry/contract'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
+import { testCorrespondenceBridge } from '@src/lib/kcl/correspondence/testBridge'
 import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
 import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
 import { MachineModelingView } from '@src/lib/kcl/machine/View'
@@ -948,6 +949,9 @@ it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogu
     )
     fireEvent.click(within(toolbar).getByRole('button', { name: /^Extrude/ }))
     await screen.findByRole('region', { name: 'Extrude' })
+    await vi.waitFor(() =>
+      expect(view.scene.selection.pickingArgument.peek()).toBeDefined()
+    )
     const shared = view.commandEnv.commands.actor
     expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
       view.owner.actor
@@ -955,6 +959,9 @@ it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogu
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await vi.waitFor(() =>
       expect(shared.getSnapshot().matches('Closed')).toBe(true)
+    )
+    await vi.waitFor(() =>
+      expect(view.scene.selection.pickingArgument.peek()).toBeUndefined()
     )
     act(() => view.scene.sceneInfra.renderer.domElement.focus())
     fireEvent.keyDown(view.scene.sceneInfra.renderer.domElement, {
@@ -1049,7 +1056,7 @@ it('honors shortcut recording, remapped chords, and viewport availability throug
 })
 
 it.each(['streamed', 'local'] as const)(
-  'adds and toggles dialog picks with Shift, then replaces after release in %s',
+  'adds and toggles dialog picks with Shift and prefers a newer linked Code pick in %s',
   async (presentation) => {
     const view = await openMachineTestView(
       presentation,
@@ -1063,7 +1070,19 @@ profile = sketch(on = XY) {
       presentation: signal(machinePresentation(view.owner, view.behavior)),
       error: signal(undefined),
     }
+    const bridge = testCorrespondenceBridge()
+    const pointQueryGate = Promise.withResolvers<undefined>()
     try {
+      const code = Symbol('Code')
+      bridge.registerCode({
+        id: code,
+        editor: view.view.editor,
+        decorate: () => {},
+      })
+      bridge.registerModel({
+        id: Symbol('Modeling'),
+        context: view.view.context,
+      })
       const segments = [...view.owner.model.artifactGraph.values()].filter(
         (artifact) => artifact.type === 'segment'
       )
@@ -1088,6 +1107,7 @@ profile = sketch(on = XY) {
         new DOMRect(0, 0, 640, 360)
       )
       let pickedIndex = 0
+      let deferPointQuery = false
       const query = vi.spyOn(
         view.scene.machineInput.manager,
         'sendSceneCommand'
@@ -1100,7 +1120,7 @@ profile = sketch(on = XY) {
         )
           return ordinaryCommand(request)
         const segment = segments[pickedIndex]
-        return Promise.resolve({
+        const reply = (): WebSocketResponse => ({
           success: true,
           resp: {
             type: 'modeling',
@@ -1118,6 +1138,9 @@ profile = sketch(on = XY) {
             },
           },
         })
+        return deferPointQuery
+          ? pointQueryGate.promise.then(reply)
+          : Promise.resolve(reply())
       })
       const pick = async (index: number) => {
         pickedIndex = index
@@ -1170,7 +1193,33 @@ profile = sketch(on = XY) {
       expect(
         within(profiles).getAllByRole('button', { name: /Remove/ })
       ).toHaveLength(1)
+
+      deferPointQuery = true
+      await pick(0)
+      await act(async () => {
+        bridge.selectCode(code, [segments[1].codeRef.range])
+      })
+      expect(bridge.error.peek()).toBeUndefined()
+      const expectSecondProfile = () =>
+        expect(
+          view.owner.modelingSnapshot
+            .peek()
+            .context.selectionRanges.graphSelections.map(
+              (selection) => selection.entityRef
+            )
+        ).toEqual([
+          {
+            type: 'segment',
+            segment_id: segments[1].id,
+            path_id: segments[1].pathId,
+          },
+        ])
+      expectSecondProfile()
+      await act(async () => pointQueryGate.resolve(undefined))
+      expectSecondProfile()
     } finally {
+      pointQueryGate.resolve(undefined)
+      bridge.dispose()
       fireEvent.keyUp(window, { key: 'Shift' })
       cleanupReact()
       await view.dispose()
