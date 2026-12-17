@@ -1,3 +1,6 @@
+import { authService } from '@src/lib/auth/registry/contract'
+import { routerService } from '@src/registry/contracts/router'
+import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
@@ -33,6 +36,9 @@ export function projectShellInputs(registry: Registry) {
     areas: registry.observe(workspaceAreasFacet),
     definitions: registry.observe(workspaceDefinitionsFacet),
     visibility: computed(() => registry.optional(workspaceVisibilityService)),
+    auth: computed(() => registry.optional(authService)),
+    homeProjects: registry.observe(homeProjectEntriesFacet),
+    router: computed(() => registry.optional(routerService)),
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),

@@ -1,3 +1,4 @@
+import { pendingFileOpen } from '@src/lib/projectSession/next/pendingFileOpen'
 import { WorkspaceEditorContext } from '@src/lib/workspaces/WorkspaceEditorContext'
 import { areaChoices } from '@src/lib/workspaces/matching'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -50,6 +51,7 @@ function AreaContent({
   host: TreeHost
   layout: LayoutLeaf
 }) {
+  useSignals()
   const { context } = host
   if (area.scope === 'global')
     return (
@@ -69,15 +71,13 @@ function AreaContent({
       />
     )
   if (!context.active) return null
-  if (host.duplicates.has(layout.id))
-    return (
-      <AdditionalSurface
-        editors={context.editors}
-        instance={context.active}
-        areaId={area.id}
-      />
-    )
-  return (
+  const surface = host.duplicates.has(layout.id) ? (
+    <AdditionalSurface
+      editors={context.editors}
+      instance={context.active}
+      areaId={area.id}
+    />
+  ) : (
     <EditorArea
       editors={context.editors}
       instance={context.active}
@@ -85,6 +85,20 @@ function AreaContent({
       presentationLifetime={context.opening.signal}
       primary={host.primary === layout.id}
     />
+  )
+  if (area.id !== 'editors.code') return surface
+  const loading = !!pendingFileOpen(context.opening.signal).value
+  return (
+    <>
+      {loading && (
+        <div role="status" aria-label="Loading file">
+          Loading file…
+        </div>
+      )}
+      <div className="contents" inert={loading}>
+        {surface}
+      </div>
+    </>
   )
 }
 
