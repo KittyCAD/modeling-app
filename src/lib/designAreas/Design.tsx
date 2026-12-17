@@ -242,7 +242,7 @@ export default function Design() {
                 name={query === null ? 'search' : 'close'}
               />
             </ActionButton>
-            <div className={styles.projectActions}>{buttons}</div>
+            <div className={styles.projectActions}>{buttons.toReversed()}</div>
           </div>
           {projects.length ? (
             <ul ref={list} className="overflow-y-auto">

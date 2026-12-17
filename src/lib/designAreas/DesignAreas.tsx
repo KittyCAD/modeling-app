@@ -2,6 +2,7 @@ import { useListSort } from '@src/lib/designAreas/ListSort'
 import { ActionButton } from '@src/components/ActionButton'
 import { useState } from 'react'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
+import { isDesktop } from '@src/lib/isDesktop'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import styles from './DesignAreas.module.css'
 
@@ -12,6 +13,8 @@ const jobs = [
     name: 'Slotted bracket',
     status: 'In review',
     icon: 'stopwatch',
+    thumbnail: 'bracket-with-slot',
+    statusColor: 'bg-warn-30/15 text-amber-800 dark:text-warn-20',
   },
   {
     id: 1045,
@@ -19,6 +22,8 @@ const jobs = [
     name: 'Fan housing',
     status: 'In production',
     icon: 'gear',
+    thumbnail: 'axial-fan',
+    statusColor: 'bg-blue-500/10 text-blue-800 dark:text-blue-300',
   },
   {
     id: 1039,
@@ -26,6 +31,8 @@ const jobs = [
     name: 'Bearing mount',
     status: 'Shipped',
     icon: 'exportModel',
+    thumbnail: 'pillow-block-bearing',
+    statusColor: 'bg-succeed-40/10 text-green-800 dark:text-succeed-20',
   },
 ] as const
 
@@ -67,6 +74,7 @@ function PreviewButton({
 
 export function Manufacturing() {
   const { sorted, list, controls } = useListSort(jobs, (job) => job.id)
+  const screenshots = `${isDesktop() ? '.' : ''}/kcl-samples/screenshots`
   const [empty, setEmpty] = useState(false)
   return (
     <>
@@ -120,22 +128,26 @@ export function Manufacturing() {
             </div>
             <ul ref={list} className="overflow-y-auto">
               {sorted.map((job) => (
-                <li
-                  key={job.id}
-                  className="flex flex-wrap items-center justify-between gap-2 border-b b-4/50 py-3"
-                >
-                  <div>
-                    <p className="font-medium">{job.name}</p>
-                    <span className="text-xs text-2">Job #{job.id}</span>
+                <li key={job.id} className="border-b b-4/50 last:border-0">
+                  <div className={`${styles.row} ${styles.jobRow} hover:bg-2`}>
+                    <span className={`${styles.thumbnail} bg-2`}>
+                      <img src={`${screenshots}/${job.thumbnail}.png`} alt="" />
+                    </span>
+                    <div>
+                      <p className="font-medium">{job.name}</p>
+                      <span className="text-xs text-2">Job #{job.id}</span>
+                    </div>
+                    <span
+                      className={`${styles.jobStatus} flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${job.statusColor}`}
+                    >
+                      <CustomIcon
+                        name={job.icon}
+                        className="w-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                      {job.status}
+                    </span>
                   </div>
-                  <span className="flex items-center gap-1 rounded-full bg-2 px-2 py-1 text-xs">
-                    <CustomIcon
-                      name={job.icon}
-                      className="w-4"
-                      aria-hidden="true"
-                    />
-                    {job.status}
-                  </span>
                 </li>
               ))}
             </ul>
