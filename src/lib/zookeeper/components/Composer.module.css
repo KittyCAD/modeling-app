@@ -27,12 +27,19 @@
     display: none;
   }
 
+  /* Start the sequence when the logo player inserts its SVG. */
+  .home:has(.logo[data-intro] > span:empty) {
+    --intro-play-state: paused;
+  }
+
   .home:has(.logo[data-intro]) {
     & .prompt {
       /* Keep the field focusable even on the first frame. */
       --pop-visibility: visible;
       --pop-scale: 0.91;
-      animation: popIn 500ms cubic-bezier(0.32, 0.12, 0.24, 1.45) backwards;
+      animation: popIn 500ms cubic-bezier(0.32, 0.12, 0.24, 1.45) 400ms
+        backwards;
+      animation-play-state: var(--intro-play-state, running);
     }
 
     & .projectControls > *,
@@ -40,6 +47,7 @@
     & .homeActions > div:first-child > button {
       animation: rollIn 480ms ease-out backwards;
       animation-delay: calc(1s + var(--roll-index, 0) * 160ms);
+      animation-play-state: var(--intro-play-state, running);
     }
 
     & .projectControls > * {
@@ -61,9 +69,11 @@
     & .send {
       --pop-scale: 0.5;
       animation:
-        popIn 420ms cubic-bezier(0.2, 1.6, 0.4, 1) backwards,
-        highlightSend 1250ms ease-out;
+        popIn cubic-bezier(0.2, 1.6, 0.4, 1) backwards,
+        highlightSend ease-out;
+      animation-duration: 420ms;
       animation-delay: 2400ms;
+      animation-play-state: var(--intro-play-state, running);
     }
   }
 }
@@ -86,7 +96,7 @@
 
 @keyframes highlightSend {
   0%,
-  80% {
+  35% {
     background-color: theme("colors.ml-green");
     color: var(--chalkboard-100);
   }
