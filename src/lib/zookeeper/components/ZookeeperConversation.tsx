@@ -823,14 +823,6 @@ export const ZookeeperConversationInput = (
     <div
       className={`flex min-h-0 flex-col ${home ? 'gap-1' : 'gap-2'} ${home ? '' : props.composer ? styles.composer : 'p-4'}`}
     >
-      {newChat && (
-        <NewChatButton
-          onClick={() => {
-            newChat()
-            refDiv.current?.focus()
-          }}
-        />
-      )}
       <div
         ref={composerBox}
         className={`relative flex min-h-0 flex-col ${home ? 'gap-1' : 'gap-2 border b-4 p-2 focus-within:b-default'} ${isDraggingOver && !home ? 'border-ml-green border-dashed' : ''}`}
@@ -961,7 +953,19 @@ export const ZookeeperConversationInput = (
         >
           {props.composer && (
             <ComposerDictation
-              idleContent={props.composer.projectPicker}
+              idleContent={
+                <div className="flex min-w-0 flex-1 items-center gap-1">
+                  {props.composer.projectPicker}
+                  {newChat && (
+                    <NewChatButton
+                      onClick={() => {
+                        newChat()
+                        refDiv.current?.focus()
+                      }}
+                    />
+                  )}
+                </div>
+              }
               beforeMicrophone={home ? extraInputs : undefined}
               disabled={!!props.disabled}
               onActiveChange={setDictating}

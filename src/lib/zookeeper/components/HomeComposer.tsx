@@ -256,7 +256,7 @@ export function HomeComposer() {
         <Logo
           role="img"
           aria-label="Zoo"
-          className="mx-auto block h-auto w-[126px] max-w-full text-primary"
+          className="mx-auto mb-6 block h-auto w-[126px] max-w-full text-primary"
         />
         <ZookeeperConversationInput
           draftKey={firstPromptKey()}
