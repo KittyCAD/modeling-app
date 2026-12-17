@@ -1888,8 +1888,8 @@ describe('local GLB loading', () => {
       f.done(false, false)
       expect(f.manager.engineCommandManager.sendCommand).not.toHaveBeenCalled()
       expect(f.state.currentModel).toBe(model)
-      expect(f.state.nativePreviewNotice?.textContent).toContain(
-        'previous successful model'
+      expect(f.state.nativePreviewNotice?.textContent).toBe(
+        'Preview unavailable'
       )
     } finally {
       f.renderer.dispose()
