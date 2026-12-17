@@ -2,15 +2,27 @@ import { factory, contribute } from 'plankton'
 import {
   codeEditorsExtensionFacet,
   editorCapabilityFacet,
+  editorsService,
 } from '@src/lib/editors/registry/contract'
 import { observations } from '@src/lib/lsp/registry/contract'
 import { createSessions } from '@src/lib/lsp/sessions'
+import { inputs, observeService } from '@src/registry/inputs'
+
+const ownership = inputs({ editors: observeService(editorsService) })
 
 export default factory({
   key: 'lsp',
-  dependencies: { languages: observations },
-  create: ({ languages }) => {
-    const sessions = createSessions(languages.servers)
+  dependencies: { languages: observations, ownership },
+  create: ({ languages, ownership }) => {
+    const sessions = createSessions(languages.servers, (editor) => {
+      const opening = ownership.editors.current.value?.openingFor(editor)
+      if (!opening) return
+      return {
+        signal: opening.signal,
+        root: () => opening.project.peek().contents,
+        readBytes: (path) => opening.files.readBytes(path),
+      }
+    })
     return {
       items: [
         contribute(editorCapabilityFacet, () => ({

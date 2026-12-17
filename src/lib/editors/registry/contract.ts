@@ -40,7 +40,6 @@ export interface EditorUpdate {
 
 /** One live working document, independent of the views displaying it. */
 export interface Editor {
-  readonly opening?: OpenProjectSession
   readonly readOnly: ReadonlySignal<boolean>
   readonly id: symbol
   /** Undefined for a new buffer; otherwise a local path or cloud ID plus relative path. */
@@ -204,6 +203,8 @@ export interface EditorNaming {
 /** Owns open editors independently of executors and mounted editor panes. */
 export interface EditorsService {
   editors: ReadonlySignal<readonly Editor[]>
+  /** The opening captured at creation, independent of project selection. */
+  openingFor: (editor: Editor) => OpenProjectSession | undefined
   views: ReadonlySignal<readonly EditorViewInstance[]>
   /** Live views owned by this opening. Defaults to the current project opening. */
   viewsForProject: (
