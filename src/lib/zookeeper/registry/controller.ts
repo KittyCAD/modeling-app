@@ -134,6 +134,8 @@ export interface QueuedMessage {
   migration?: Pick<KclMigrationRequest, 'request_id' | 'project_snapshot'>
 }
 
+type FirstPrompt = Pick<QueuedMessage, 'text' | 'mode' | 'attachments'>
+
 interface QueuedPrompt extends QueuedMessage {
   context?: QueuedProjectContext
   quickConversationId?: string
@@ -185,7 +187,7 @@ export interface ZookeeperSessionController {
   cancel(): void
   cancelQueuedQuickPrompt(conversationId: string): boolean
   checkBillingAccess(): void
-  startConversation(): Promise<void>
+  startConversation(first?: FirstPrompt): Promise<void>
   openConversation(conversationId: string): Promise<void>
   dispose(): Promise<void>
   reconnect(): void
@@ -956,8 +958,27 @@ class SessionController implements ZookeeperSessionController {
     }
   }
 
-  startConversation() {
-    return this.switchConversation(undefined)
+  startConversation(first?: FirstPrompt) {
+    if (!first) return this.switchConversation(undefined)
+    if (!this.active || !this.projectInputs())
+      return Promise.reject(
+        new Error('Open a project file to start Zookeeper.')
+      )
+    if (
+      this.isClearingChatSignal.peek() ||
+      this.restoringMigration ||
+      this.hasPendingWork.peek() ||
+      this.queueSignal.peek().length ||
+      !this.isReadyForPrompt(this.actor.getSnapshot())
+    )
+      return Promise.reject(
+        new Error('Wait for Zookeeper to finish before starting a new chat.')
+      )
+    return this.switchConversation(undefined, undefined, {
+      ...first,
+      id: crypto.randomUUID(),
+      context: this.shellContext(),
+    })
   }
 
   openConversation(conversationId: string) {
@@ -969,7 +990,8 @@ class SessionController implements ZookeeperSessionController {
 
   private async switchConversation(
     conversationId: string | undefined,
-    onSwitched?: () => void
+    onSwitched?: () => void,
+    first?: QueuedPrompt
   ) {
     if (!this.active || this.isClearingChatSignal.peek()) {
       return
@@ -997,7 +1019,7 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.steeredId = null
-    this.queueSignal.value = []
+    this.queueSignal.value = first ? [first] : []
     this.switchingQuickPrompt.value = undefined
     this.pendingTurn.value = undefined
     this.lookupLoaded = true

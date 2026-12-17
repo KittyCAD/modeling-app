@@ -26,6 +26,7 @@ export type MenuLabels =
   | 'File.Create new file'
   | 'File.Create new folder'
   | 'File.Add file to project'
+  | 'File.Convert'
   | 'File.Export current part'
   | 'File.Export project archive'
   | 'File.Preferences.Project settings'
