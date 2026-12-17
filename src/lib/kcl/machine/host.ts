@@ -268,6 +268,9 @@ export async function openMachineModelingOwner(
       lease.completed((event as CustomEvent).detail)
     model.addEventListener(KclManagerEvents.ExecutionDone, done)
     actor.start()
+    // The scene executed before this actor could observe the empty graph.
+    if (model.artifactGraph.size === 0)
+      actor.send({ type: 'Artifact graph emptied' })
     const stopEngine = bindEngineConnectionSubscriptions({
       context: actor.getSnapshot().context,
       send: (event) => actor.send(event),

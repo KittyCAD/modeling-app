@@ -59,10 +59,16 @@ export function createKclViewExecution(
     | undefined
   let published: typeof retained
   let completedRevision: unknown
-  const readSettings = () => ({
-    revision: readRevision(),
-    configuration: readConfiguration(),
-  })
+  const readSettings = () => {
+    const revision = readRevision()
+    // The native payload includes unrelated preferences such as pane layout.
+    // Changing those bytes during a sketch would invalidate its borrowed model.
+    const configuration =
+      retained && Object.is(retained.revision, revision)
+        ? retained.configuration
+        : readConfiguration()
+    return { revision, configuration }
+  }
   let requested:
     | { input: ExecutionInput; settings: ReturnType<typeof readSettings> }
     | undefined
@@ -161,8 +167,7 @@ export function createKclViewExecution(
           currentSettings
             ? {
                 sources: retained.sources,
-                revision: readRevision(),
-                configuration: readConfiguration(),
+                ...readSettings(),
               }
             : retained
         )

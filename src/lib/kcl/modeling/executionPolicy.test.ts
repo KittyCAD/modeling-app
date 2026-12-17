@@ -50,6 +50,7 @@ function createModelingViews(automatic = false) {
   const imported = signal('original import')
   const enabled = signal(automatic)
   const settings = signal(1)
+  const layout = signal<string | undefined>(undefined)
   const capture = vi.fn(
     async (text: string): Promise<KclSourceSnapshot> => ({
       src: '/main.kcl',
@@ -68,7 +69,7 @@ function createModelingViews(automatic = false) {
       execution.capability,
       session,
       () => settings.value,
-      () => ({ unit: settings.peek() })
+      () => ({ unit: settings.peek(), layout: layout.peek() })
     )
     const release = acquireKclExecutionPolicy(
       owned.executor,
@@ -95,6 +96,7 @@ function createModelingViews(automatic = false) {
     imported,
     enabled,
     settings,
+    layout,
     capture,
     capability: execution.capability,
     edit: (text: string) =>
@@ -107,6 +109,27 @@ function createModelingViews(automatic = false) {
       }),
   }
 }
+
+it('keeps the sketch configuration across pane changes and picks up new execution settings', async () => {
+  const model = createModelingViews()
+  const { session, state } = model.firstView
+  await vi.waitFor(() => expect(state.peek().result).toBeDefined())
+  const initial = session.latestRequest().configuration
+  model.layout.value = 'Feature Tree'
+  model.edit('sketch edit')
+  await model.executor.run(model.capability)
+  await vi.waitFor(() =>
+    expect(readFile(session.latestRequest().sources, '/main.kcl')).toBe(
+      'sketch edit'
+    )
+  )
+  expect(session.latestRequest().configuration).toEqual(initial)
+  model.settings.value = 2
+  await model.executor.run(model.capability)
+  await vi.waitFor(() =>
+    expect(session.latestRequest().configuration).toMatchObject({ unit: 2 })
+  )
+})
 
 it('renders the initial model with automation off, retaining stale geometry until an explicit request', async () => {
   const model = createModelingViews()
