@@ -100,6 +100,7 @@ export interface EditorViewHost extends EditorResourceHost {
 /** Only Code-surface contributions receive a native CodeMirror view. */
 export interface CodeEditorHost extends EditorViewHost {
   view: EditorView
+  mounted: ReadonlySignal<boolean>
 }
 /** Props the pane supplies; contributed context is bound separately. */
 export interface EditorSurfaceProps {

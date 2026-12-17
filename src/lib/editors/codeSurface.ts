@@ -8,6 +8,7 @@ import {
 import { EditorView } from '@codemirror/view'
 import { isolateHistory } from '@codemirror/commands'
 import {
+  signal,
   batch,
   computed,
   effect,
@@ -28,6 +29,7 @@ export function createCodeSurface(
   run: <T>(callback: () => T) => T
 ) {
   const { editor } = host
+  const mounted = signal(false)
   const compartment = new Compartment()
   const editing = new Compartment()
   let sending = false
@@ -156,6 +158,7 @@ export function createCodeSurface(
             ? run(() =>
                 provided({
                   ...host,
+                  mounted,
                   view,
                   onDispose: (callback) =>
                     resources.onDispose(() => run(callback)),
@@ -198,5 +201,5 @@ export function createCodeSurface(
       })
     })
   )
-  return view
+  return { view, mounted }
 }

@@ -73,6 +73,11 @@ export function bindMachinePicking({
         !modelingSnapshot.value.matches('sketchSolveMode') && !readOnly.value
     ),
     argument,
+    hasPrimitive: computed(() =>
+      modelingSnapshot.value.context.selectionRanges.otherSelections.some(
+        isEnginePrimitiveSelection
+      )
+    ),
     dialogOpen: computed(() => {
       const command = commandState.value.context.selectedCommand
       return (

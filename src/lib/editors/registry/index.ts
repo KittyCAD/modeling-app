@@ -330,17 +330,17 @@ const extension: Factory = defineFactory({
     })
     const _editorViewsContribution: InputOf<typeof editorViewsFacet> =
       defineEditorView((host) => {
-        const view = createCodeSurface(host, codeExtensions, (callback) =>
+        const surface = createCodeSurface(host, codeExtensions, (callback) =>
           contextBoundary.run(callback)
         )
         const signal = host.instance.codeView as Signal<
           NativeEditorView | undefined
         >
-        signal.value = view
+        signal.value = surface.view
         host.onDispose(() => {
           signal.value = undefined
         })
-        return view
+        return surface
       })({
         id: 'editors.code',
         label: 'Code',
@@ -348,7 +348,7 @@ const extension: Factory = defineFactory({
         priority: -100,
         Component: ({ context, active }) =>
           createElement(CodeMirrorView, {
-            view: context,
+            ...context,
             active,
           }),
       })

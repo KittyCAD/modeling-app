@@ -1,3 +1,5 @@
+import correspondenceExtension from '@src/lib/kcl/correspondence/registry'
+import { modelingCorrespondenceEndpoint } from '@src/lib/kcl/correspondence/modelEndpoint'
 import { createModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { namedViewsEditorMode } from '@src/lib/kcl/namedViews/registry'
 import { createDebugEditorView } from '@src/lib/kcl/debug/editorView'
@@ -100,6 +102,7 @@ import { getResolvedTheme, Themes } from '@src/lib/theme'
 export const kclEditorsExtension = factory({
   key: 'kcl',
   dependencies: {
+    correspondence: correspondenceExtension,
     namedViews: namedViewsEditorMode,
     modelExportActions: modelingViewActions,
     camera: cameraCommands,
@@ -116,6 +119,7 @@ export const kclEditorsExtension = factory({
     modelingInput,
   },
   create: ({
+    correspondence,
     namedViews,
     modelExportActions,
     camera,
@@ -319,6 +323,7 @@ export const kclEditorsExtension = factory({
       const requestRender = () => executor.run(execution.capability)
       onDispose(render.attach(editor, requestRender))
       let behavior: ReturnType<typeof createModelingBehavior>
+      const mounted = signal(false)
       const context: ModelingViewRuntime = {
         settings,
         get behavior() {
@@ -336,11 +341,17 @@ export const kclEditorsExtension = factory({
         ),
         executor,
         session,
-        attachScene: (container, lifetime) =>
-          session.attach(
+        attachScene: (container, lifetime) => {
+          const detach = session.attach(
             container,
             lifetime && handoffs.forPresentation(lifetime)
-          ),
+          )
+          mounted.value = true
+          return () => {
+            mounted.value = false
+            detach()
+          }
+        },
         viewExecution,
         render: requestRender,
         attachCameraViewport: camera.attach,
@@ -384,6 +395,11 @@ export const kclEditorsExtension = factory({
         },
         behaviorProvider
       )
+      const unregister = correspondence.registerModel(
+        modelingCorrespondenceEndpoint(instance.id, context, mounted)
+      )
+      if (unregister instanceof Error) reportRejection(unregister)
+      else onDispose(unregister)
       onDispose(modelExportActions.attach(instance, behavior))
       onDispose(() => {
         behavior.dispose().catch(reportRejection)

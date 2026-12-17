@@ -78,6 +78,7 @@ export interface SelectionAdapter {
 export interface ExternalSelectionOwner {
   readonly enabled: ReadonlySignal<boolean>
   readonly argument?: ReadonlySignal<PickingArgument | undefined>
+  readonly hasPrimitive?: ReadonlySignal<boolean>
   readonly dialogOpen?: ReadonlySignal<boolean>
   clear: () => void
   restore?: () => void
@@ -142,6 +143,12 @@ export function createSceneSelection(
   let projectedOverMachine = false
   const stop = effect(() => {
     const machine = externalOwner.value && !dialog.value
+    // Native primitive picks have no complete EntityReference to replay through select_entity.
+    if (machine && externalControls.value?.hasPrimitive?.value) {
+      projectedOverMachine = false
+      projection++
+      return
+    }
     const canProject =
       machine &&
       !externalControls.value?.dialogOpen?.value &&
