@@ -63,7 +63,68 @@ export function designTools(chat: Layout = area('ttc', 'project')): Layout {
   }
 }
 
-// The same four columns follow a Design tab as it acquires a project and editor.
+// Design originally kept Files in the next column or in the modeling toolbar.
+// Only move those placements so a rearranged sidebar stays as the user left it.
+export function stackDesignFiles(root: Layout): Layout {
+  if (
+    root.kind !== 'split' ||
+    root.id !== 'design' ||
+    root.direction !== 'horizontal'
+  )
+    return root
+  const [libraries, second] = root.children
+  if (libraries?.kind !== 'area' || libraries.areaId !== 'home.libraries')
+    return root
+
+  // Tabs from before Design keep the original editor nested beside Libraries.
+  const nested =
+    root.children.length === 2 &&
+    second?.kind === 'split' &&
+    second.direction === 'horizontal' &&
+    (second.id === 'default' || second.id === 'project-content')
+  const content = nested ? second : root
+  const index = nested ? 0 : 1
+  const column = content.children[index]
+  if (
+    !column ||
+    (column.kind === 'split' &&
+      (column.id !== 'left-toolbar' || column.direction !== 'vertical'))
+  )
+    return root
+  const entry = column.kind === 'split' ? column.children[2] : column
+  if (
+    entry?.kind !== 'area' ||
+    entry.id !== 'files' ||
+    (entry.areaId !== 'files' && entry.areaId !== 'factory.files')
+  )
+    return root
+  const browser: Layout = {
+    kind: 'split',
+    id: 'design-browser',
+    direction: 'vertical',
+    sizes: [50, 50],
+    children: [libraries, entry],
+  }
+  const children = [...content.children]
+  const sizes = [...content.sizes]
+  if (column.kind === 'split') {
+    children[index] = {
+      ...column,
+      children: column.children.filter((item) => item !== entry),
+      sizes: column.sizes.filter((_, i) => i !== 2),
+    }
+  } else {
+    if (!children[index + 1]) return root
+    sizes[index + 1] += sizes[index]
+    sizes.splice(index, 1)
+    children.splice(index, 1)
+  }
+  if (nested)
+    return { ...root, children: [browser, { ...content, children, sizes }] }
+  children[0] = browser
+  return { ...root, children, sizes }
+}
+
 export function designLayout(scope: Workspace['defaultScope']): Layout {
   const hasProject = scope !== 'global'
   const content =
@@ -74,11 +135,11 @@ export function designLayout(scope: Workspace['defaultScope']): Layout {
           area('viewer', 'global', 'factory.viewer'),
           hasProject ? designTools() : area('home.welcome', 'global'),
         ]
-  return {
+  return stackDesignFiles({
     kind: 'split',
     id: 'design',
     direction: 'horizontal',
     sizes: [21, 19, 36, 24],
     children: [area('home.libraries', 'global'), ...content],
-  }
+  })
 }

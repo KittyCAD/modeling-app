@@ -52,7 +52,7 @@ async function setup(registry: Registry) {
   return { tabs, features, opening, id, draft, layout }
 }
 
-it('offers one Design choice and keeps the full modeling layout beside Libraries', () => {
+it('stacks Project Files below Libraries throughout Design and keeps the modeling tools separate', () => {
   const project = { kind: 'cloud' as const, id: 'example' }
   const file = { project, path: 'main.kcl' }
   for (const tab of [
@@ -69,8 +69,21 @@ it('offers one Design choice and keeps the full modeling layout beside Libraries
     expect(selected?.label).toBe('Design')
     if (!selected) throw new Error('Missing Design workspace')
     expect(validLayout(selected.layout, tab.scope)).toBe(true)
-    const [browser, ...rest] = leaves(selected.layout)
-    expect(browser).toEqual(area('home.libraries', 'global'))
+    if (selected.layout.kind !== 'split')
+      throw new Error('Missing Design columns')
+    const [browser, ...columns] = selected.layout.children
+    expect(browser).toMatchObject({
+      kind: 'split',
+      direction: 'vertical',
+      children: [
+        area('home.libraries', 'global'),
+        tab.scope === 'global'
+          ? area('files', 'global', 'factory.files')
+          : area('files', 'project'),
+      ],
+    })
+    const rest = columns.flatMap(leaves)
+    expect(rest.some((item) => item.id === 'files')).toBe(false)
     if (tab.scope === 'global') {
       expect(rest.some((item) => item.areaId === 'analysis')).toBe(false)
       continue
@@ -92,12 +105,8 @@ it('offers one Design choice and keeps the full modeling layout beside Libraries
       )
     ).toEqual(
       tab.scope === 'file'
-        ? leaves(modeling)
-        : [
-            area('files', 'project'),
-            area('viewer', 'global', 'factory.viewer'),
-            area('ttc', 'project'),
-          ]
+        ? leaves(modeling).filter((item) => item.id !== 'files')
+        : [area('viewer', 'global', 'factory.viewer'), area('ttc', 'project')]
     )
   }
 })
@@ -124,12 +133,20 @@ it('adds Libraries once to saved Modeling layouts and respects subsequent edits'
   const open = () => createArrangement(workspace, undefined, storage)
   const first = open()
   expect(first.get()).toMatchObject({
-    children: [area('home.libraries', 'global'), { sizes: editor.sizes }],
+    children: [
+      {
+        direction: 'vertical',
+        children: [area('home.libraries', 'global'), area('files', 'project')],
+      },
+      { sizes: editor.sizes },
+    ],
   })
   expect(leaves(first.get()).map((item) => item.areaId)).toEqual([
     'home.libraries',
+    'files',
     ...leaves(editor)
       .slice(0, -1)
+      .filter((item) => item.id !== 'files')
       .map((item) => item.areaId),
     'analysis',
     'factory.make',
@@ -152,7 +169,9 @@ it('upgrades a saved Design sidebar once and preserves custom sizes and later re
     ...workspace.layout,
     sizes: [15, 20, 35, 30],
     children: [
-      ...workspace.layout.children.slice(0, -1),
+      area('home.libraries', 'global'),
+      area('files', 'project'),
+      area('viewer', 'global', 'factory.viewer'),
       area('ttc', 'project'),
     ],
   }
@@ -169,9 +188,16 @@ it('upgrades a saved Design sidebar once and preserves custom sizes and later re
       setItem: vi.fn(),
     }).get()
   const upgraded = open(root)
-  expect(upgraded).toEqual({ ...workspace.layout, sizes: root.sizes })
+  expect(upgraded).toEqual({ ...workspace.layout, sizes: [15, 55, 30] })
   expect(open(upgraded)).toEqual(upgraded)
-  expect(open(root, 3)).toEqual(root)
+  expect(open(root, 3)).toMatchObject({
+    children: [
+      workspace.layout.children[0],
+      root.children[2],
+      root.children[3],
+    ],
+  })
+  expect(open(root, workspace.defaultVersion)).toEqual(root)
   const tools = {
     kind: 'split',
     direction: 'vertical',
@@ -190,6 +216,82 @@ it('upgrades a saved Design sidebar once and preserves custom sizes and later re
   ])
   expect(open(sidebar, 3)).toEqual(sidebar)
   expect(open(tools, 4)).toEqual(tools)
+})
+
+it('moves the saved default Files placement once, preserving custom placements and collapse state', () => {
+  const workspace = presets.find(
+    (item) => item.workspace.id === 'modeling'
+  )?.workspace
+  if (!workspace || workspace.layout.kind !== 'split')
+    throw new Error('Missing KCL workspace')
+  const [toolbar, scene] = modeling.children
+  if (toolbar.kind !== 'split') throw new Error('Missing modeling tools')
+  const files = area('files', 'project', 'files', true)
+  const oldToolbar = {
+    ...toolbar,
+    children: toolbar.children.map((child) =>
+      child.id === 'files' ? files : child
+    ),
+    sizes: [10, 20, 30, 40, 50, 60, 70],
+  }
+  const old = {
+    ...workspace.layout,
+    children: [
+      area('home.libraries', 'global'),
+      oldToolbar,
+      scene,
+      workspace.layout.children[3],
+    ],
+  }
+  const open = (root: Layout, defaultVersion = 4) =>
+    createArrangement(workspace, undefined, {
+      getItem: () =>
+        JSON.stringify({
+          version: 4,
+          workspace: workspace.id,
+          defaultVersion,
+          root,
+          statusBar: workspace.statusBar,
+        }),
+      setItem: vi.fn(),
+    }).get()
+  const changed = open(old)
+  expect(changed).toMatchObject({
+    sizes: old.sizes,
+    children: [
+      {
+        direction: 'vertical',
+        children: [area('home.libraries', 'global'), files],
+      },
+      { sizes: [10, 20, 40, 50, 60, 70] },
+      scene,
+      old.children[3],
+    ],
+  })
+  expect(open(changed)).toEqual(changed)
+  const nested = {
+    ...old,
+    sizes: [14, 86],
+    children: [
+      old.children[0],
+      { ...modeling, children: old.children.slice(1) },
+    ],
+  }
+  expect(open(nested, 5)).toMatchObject({
+    sizes: nested.sizes,
+    children: [
+      { children: [old.children[0], files] },
+      {
+        sizes: modeling.sizes,
+        children: [{ sizes: [10, 20, 40, 50, 60, 70] }, scene, old.children[3]],
+      },
+    ],
+  })
+  const custom = {
+    ...old,
+    children: [old.children[0], scene, oldToolbar, old.children[3]],
+  }
+  expect(open(custom)).toEqual(custom)
 })
 
 it('pairs recipes and playground with tokens, setup and usage', () => {
