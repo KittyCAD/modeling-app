@@ -372,6 +372,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
       aria-label={label}
       tabIndex={-1}
       data-area-id={layout.id}
+      data-area-type={layout.areaId}
       onScrollCapture={revealScrollbar}
       className={`${styles.area} ${styles.tile} bg-default ${host.edit.reveal && !host.edit.arranging ? styles.reveal : ''}`}
     >

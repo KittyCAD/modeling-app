@@ -40,6 +40,7 @@
 }
 
 .area > header::before {
+  @apply text-primary;
   content: "";
   position: absolute;
   inset: 0;
@@ -47,14 +48,18 @@
   pointer-events: none;
   background: radial-gradient(
     ellipse 24rem 100% at 10% 0%,
-    oklch(var(--_primary) / 12%),
+    currentColor,
     transparent
   );
   opacity: 0;
 }
 
+.area:is([data-area-type="composer"], [data-area-type="ttc"]) > header::before {
+  @apply text-ml-green;
+}
+
 .area:focus-within > header::before {
-  opacity: 1;
+  opacity: 0.12;
 }
 
 @media (prefers-reduced-motion: no-preference) {
