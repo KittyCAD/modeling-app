@@ -102,7 +102,7 @@ export function Manufacturing() {
         [
           `Job #${job.id}`,
           job.name,
-          `Date Submitted ${jobDate.format(job.submitted)}`,
+          `Submitted ${jobDate.format(job.submitted)}`,
           `Last Updated ${jobDate.format(job.modified)}`,
           job.status,
         ].some((field) => field.toLocaleLowerCase().includes(search))
@@ -192,7 +192,7 @@ export function Manufacturing() {
                       <p>{job.name}</p>
                     </div>
                     <dl className={`${styles.jobDates} text-xs tabular-nums`}>
-                      <JobDate label="Date Submitted" value={job.submitted} />
+                      <JobDate label="Submitted" value={job.submitted} />
                       <JobDate label="Last Updated" value={job.modified} />
                     </dl>
                     <span
