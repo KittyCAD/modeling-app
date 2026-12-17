@@ -3,7 +3,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { useNetworkHealthStatus } from '@src/components/NetworkHealthIndicator'
-import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
 import {
   defaultGlobalStatusBarItems,
   defaultLocalStatusBarItems,
@@ -63,7 +62,6 @@ export function OpenedProject() {
   const autoUpdateReady = autoUpdateReadySignal.value
   const lsp = registry.required(lspService)
   const networkHealthStatus = useNetworkHealthStatus()
-  const networkMachineStatus = useNetworkMachineStatus()
   const projectName = project?.name || null
   const projectPath = project?.path || null
 
@@ -79,7 +77,6 @@ export function OpenedProject() {
   }, [lsp, projectName, projectPath, project])
   useHotKeyListener(kclManager)
   const settingsValues = settings.useSettings()
-  const machineApiEnabled = settingsValues.app.machineApi.current
   const registryGlobalStatusBarItems = filterStatusBarItemsForScopes(
     registry.observe(statusBarGlobalItemsFacet).value,
     ['file']
@@ -184,7 +181,6 @@ export function OpenedProject() {
         <StatusBar
           globalItems={[
             networkHealthStatus,
-            ...(isDesktop() && machineApiEnabled ? [networkMachineStatus] : []),
             ...defaultGlobalStatusBarItems({
               autoUpdateDownloadProgress,
               autoUpdateReady,
