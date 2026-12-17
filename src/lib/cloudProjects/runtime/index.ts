@@ -130,14 +130,16 @@ export function createCloudProjectRuntime(
   const reconciliationListeners = new Set<
     (root: string, files: readonly ProjectArchiveFile[]) => void
   >()
-  const snapshotObservers = new Set<{
+  type SnapshotObserver = {
     projectId: string
     canApply: () => boolean
     onApply: (
       files: readonly ProjectArchiveFile[],
       adoptedRemote: boolean
     ) => void
-  }>()
+    onAcknowledged?: (files: readonly ProjectArchiveFile[]) => void
+  }
+  const snapshotObservers = new Set<SnapshotObserver>()
   const canAdopt = (id: string) =>
     [...snapshotObservers].every(
       (observer) => observer.projectId !== id || observer.canApply()
@@ -294,6 +296,8 @@ export function createCloudProjectRuntime(
       items: [...projects.peek().filter((item) => item.id !== id), remote],
     }
     state(id, { state: 'saved' })
+    for (const observer of snapshotObservers)
+      if (observer.projectId === id) observer.onAcknowledged?.(archive)
     if (project?.remote.revision !== remote.revision) recordProjectChange(id)
   }
   const reconcile = async (
@@ -1201,14 +1205,7 @@ export function createCloudProjectRuntime(
       subscribeToSet(projectChangeSubscribers, listener),
     pending: () => pendingRequests,
     /** Sessions veto background adoption while dirty and apply downloaded bytes synchronously. */
-    watchSnapshots: (observer: {
-      projectId: string
-      canApply: () => boolean
-      onApply: (
-        files: readonly ProjectArchiveFile[],
-        adoptedRemote: boolean
-      ) => void
-    }) => {
+    watchSnapshots: (observer: SnapshotObserver) => {
       snapshotObservers.add(observer)
       return () => {
         snapshotObservers.delete(observer)

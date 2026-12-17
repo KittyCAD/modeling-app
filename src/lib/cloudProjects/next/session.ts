@@ -68,6 +68,26 @@ export function watchCloudEditorSession({
   const stopSnapshots = cloud.watchSnapshots({
     projectId: id,
     canApply: clean,
+    onAcknowledged: (files) => {
+      if (!current()) return
+      // A cloud retry commits staged bytes without running the editor save again.
+      for (const editor of editors.editors.peek()) {
+        const src = editor.src.peek()
+        if (!src) continue
+        const state = saving.state(editor).peek()
+        if (!state.error || state.saving) continue
+        const path = getContainedRelativePath(paths, root, src)?.replaceAll(
+          '\\',
+          '/'
+        )
+        const file = files.find(({ relativePath }) => relativePath === path)
+        if (
+          file &&
+          new TextDecoder().decode(file.data) === editor.contents.peek()
+        )
+          saving.adopt(editor, editor.contents.peek())
+      }
+    },
     onApply: (files, adoptedRemote) => {
       if (!current()) return
       if (!adoptedRemote && !clean()) return
