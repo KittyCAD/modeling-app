@@ -17,6 +17,7 @@ test(
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
     const prompts: string[] = []
+    const attachments: Map<string, string>[] = []
     const replies = new Map<string, Record<string, unknown>>()
     let peer: WebSocketRoute | undefined
     await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
@@ -32,6 +33,21 @@ test(
           )
         if (message.type === 'user' && typeof message.content === 'string') {
           peer = socket
+          const files = new Map<string, string>()
+          for (const file of Array.isArray(message.additional_files)
+            ? message.additional_files
+            : []) {
+            if (
+              !isRecord(file) ||
+              typeof file.name !== 'string' ||
+              !Array.isArray(file.data)
+            )
+              throw new Error('Invalid attachment')
+            expect(file.metadata).toMatchObject({ zds_instruction: file.name })
+            expect(file.mimetype).toBe('text/markdown')
+            files.set(file.name, Buffer.from(file.data).toString('utf8'))
+          }
+          attachments.push(files)
           prompts.push(message.content)
         }
         if (
@@ -75,9 +91,12 @@ test(
     await title.fill('Example')
     await title.press('Enter')
     await expect.poll(() => prompts.length).toBe(1)
-    expect(prompts[0]).toContain('Use blue fasteners.')
-    expect(prompts[0]).toContain('"workspace":{"active":"home.preview"')
-    expect(prompts[0]).not.toContain('revealLine')
+    expect(prompts[0]).toBe('Show me the project files')
+    expect(attachments[0]?.get('zookeeper.md')).toBe('Use blue fasteners.')
+    const usage = attachments[0]?.get('APP_USAGE.md')
+    expect(usage).toContain('workspaces.inspect')
+    expect(usage).not.toContain('Use blue fasteners.')
+    expect(usage).not.toContain('home.preview')
     const chat = page.getByTestId('zookeeper-conversation-scroll')
     await expect(chat).toContainText('Show me the project files')
     await expect(chat).not.toContainText('blue fasteners')
@@ -129,12 +148,13 @@ test(
       localStorage.setItem('zds.zookeeper.instructionMode', 'default')
     )
     peer?.send(JSON.stringify({ end_of_stream: { whole_response: 'Done' } }))
-    await prompt.fill('What do you see?')
+    const fullPrompt = 'What do you see?'.padEnd(5000, 'x')
+    await prompt.fill(fullPrompt)
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect.poll(() => prompts.length).toBe(2)
-    expect(prompts[1]).not.toContain('blue fasteners')
-    expect(prompts[1]).toContain('"mode":"default"')
-    await expect(viewer).toHaveCount(0)
+    expect(prompts[1]).toBe(fullPrompt)
+    expect([...attachments[1].keys()]).toEqual(['APP_USAGE.md'])
+    expect(attachments[1].get('APP_USAGE.md')).not.toContain('blue fasteners')
     const home = (await command('workspaces.inspect'))?.result
     if (!isRecord(home)) throw new Error('No Home snapshot')
     expect(
@@ -176,7 +196,8 @@ test(
     await prompt.fill('Show me Settings')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect.poll(() => prompts.length).toBe(3)
-    expect(prompts[2]).toContain(proposal.text)
+    expect(prompts[2]).toBe('Show me Settings')
+    expect(attachments[2].get('zookeeper.md')).toBe(proposal.text)
     await prompt.fill('create project')
     await page.getByRole('option', { name: /Create project/ }).click()
     await expect(page.getByTestId('command-bar')).toBeVisible()
