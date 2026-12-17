@@ -978,6 +978,63 @@ describe('ConnectionManager', () => {
     }
   })
 
+  it.each(['acknowledged', 'stale'] as const)(
+    'handles an async import preview after the engine acknowledges it (%s)',
+    async (state) => {
+      const manager = createConnectionManager()
+      manager.connection = {} as Connection
+      const finish = manager.trackExecution()
+      const send = vi.spyOn(manager, 'sendCommand')
+      const pending =
+        Promise.withResolvers<Awaited<ReturnType<typeof manager.sendCommand>>>()
+      send.mockReturnValue(pending.promise)
+      manager.executionBatchPreview = vi.fn().mockResolvedValue(undefined)
+      const command = {
+        type: 'modeling_cmd_req',
+        cmd_id: 'import',
+        cmd: { type: 'import_files' },
+      }
+      expect(
+        manager.fireModelingCommandFromWasm(
+          'import',
+          '[0,0,0]',
+          JSON.stringify(command),
+          '{}'
+        )
+      ).toBeUndefined()
+      expect(manager.executionBatchPreview).not.toHaveBeenCalled()
+      let finishNext = finish
+      if (state === 'stale') {
+        finish()
+        finishNext = manager.trackExecution()
+      }
+      pending.resolve([
+        {
+          success: true,
+          request_id: 'import',
+          resp: {
+            type: 'modeling',
+            data: {
+              modeling_response: {
+                type: 'import_files',
+                data: { object_id: 'body' },
+              },
+            },
+          },
+        },
+      ])
+      await pending.promise
+      if (state === 'acknowledged') {
+        expect(manager.executionBatchPreview).toHaveBeenCalledExactlyOnceWith(
+          command
+        )
+      } else {
+        expect(manager.executionBatchPreview).not.toHaveBeenCalled()
+      }
+      finishNext()
+    }
+  )
+
   it.each(['begin_execution', 'end_execution', 'export'])(
     'does not schedule a preview for %s',
     async (type) => {

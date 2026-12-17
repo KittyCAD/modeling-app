@@ -94,8 +94,8 @@ import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 let exportDecompressionFailed = false
 
 const RECONNECT_CAMERA_CAPTURE_TIMEOUT_MS = 300
-const GRID_OBJECT_ID = 'cfa78409-653d-4c26-96f1-7c45fb784840'
-const GRID_TEXT_OBJECT_ID = '10782f33-f588-4668-8bcd-040502d26590'
+export const GRID_OBJECT_ID = 'cfa78409-653d-4c26-96f1-7c45fb784840'
+export const GRID_TEXT_OBJECT_ID = '10782f33-f588-4668-8bcd-040502d26590'
 
 /**
  * Commands the engine can only run in its graphics scene. A geometry-only
@@ -1962,16 +1962,41 @@ export class ConnectionManager extends EventTarget {
       throw staleExecutionError()
     }
 
-    // We purposely don't wait for a response here
-    this.sendCommand(id, {
-      command,
-      range,
-      idToRangeMap,
-    }).catch((e) => {
-      if (!isExecutionInterruption(e)) {
-        reportRejection(e)
-      }
-    })
+    const connection = this.connection
+    const importExecutions =
+      command.type === 'modeling_cmd_req' && command.cmd.type === 'import_files'
+        ? [...this.activeExecutions]
+        : []
+    // WASM continues immediately. Imports become eligible for a preview only
+    // after the engine has added the geometry.
+    this.sendCommand(id, { command, range, idToRangeMap })
+      .then(([response]) => {
+        if (
+          response?.success &&
+          connection === this.connection &&
+          importExecutions.some((execution) =>
+            this.activeExecutions.has(execution)
+          )
+        ) {
+          this.offerExecutionPreview(command)
+        }
+      })
+      .catch((e) => {
+        if (!isExecutionInterruption(e)) {
+          reportRejection(e)
+        }
+      })
+  }
+
+  private offerExecutionPreview(command: EngineCommand) {
+    if (this.executionIsStale || this.activeExecutions.size === 0) return
+    try {
+      void this.executionBatchPreview?.(command).catch((error) => {
+        console.warn('Execution preview unavailable', error)
+      })
+    } catch (error) {
+      console.warn('Execution preview unavailable', error)
+    }
   }
 
   /**
@@ -2021,20 +2046,12 @@ export class ConnectionManager extends EventTarget {
         idToRangeMap,
       })
       if (
-        (command.type === 'modeling_cmd_batch_req' ||
-          (command.type === 'modeling_cmd_req' &&
-            !isExecutionBoundaryCommand(command) &&
-            !command.cmd.type.includes('export'))) &&
-        !this.executionIsStale &&
-        this.activeExecutions.size > 0
+        command.type === 'modeling_cmd_batch_req' ||
+        (command.type === 'modeling_cmd_req' &&
+          !isExecutionBoundaryCommand(command) &&
+          !command.cmd.type.includes('export'))
       ) {
-        try {
-          void this.executionBatchPreview?.(command).catch((error) => {
-            console.warn('Execution preview unavailable', error)
-          })
-        } catch (error) {
-          console.warn('Execution preview unavailable', error)
-        }
+        this.offerExecutionPreview(command)
       }
       return msgpackEncode(resp[0])
     } catch (e) {

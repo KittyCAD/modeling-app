@@ -37,6 +37,7 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { activeFileRelativeToProject } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
+import { projectBuffersAreSaved } from '@src/lib/projectSession/projectBuffersAreSaved'
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import {
   fetchMigrationOriginal,
@@ -1033,7 +1034,7 @@ class SessionController implements ZookeeperSessionController {
   private collectFiles(
     { project, path, fileNames }: QueuedProjectContext,
     contents: string,
-    skipUnreadableFiles?: boolean
+    options: { kclOnly?: boolean; skipUnreadableFiles?: boolean } = {}
   ) {
     return collectProjectFiles({
       fileOperations: this.deps.fileOperations,
@@ -1041,7 +1042,7 @@ class SessionController implements ZookeeperSessionController {
       selectedFilePath: path,
       fileNames,
       projectContext: project,
-      ...(skipUnreadableFiles === false ? { skipUnreadableFiles: false } : {}),
+      ...options,
     })
   }
 
@@ -1079,6 +1080,15 @@ class SessionController implements ZookeeperSessionController {
           editorCode
         )) ||
       (!this.getZdsProject() && message.context !== undefined)
+    const savedRevision = () =>
+      !migration &&
+      project.cloudProjectId &&
+      zdsProject &&
+      this.actor.getSnapshot().context.cloudProjectSave &&
+      projectBuffersAreSaved(zdsProject)
+        ? this.deps.session.storageFor(project.path).savedRevision?.()
+        : undefined
+    let revision = savedRevision()
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
     let wasmInstance: Awaited<ZookeeperSessionEditor['wasmInstancePromise']>
     try {
@@ -1086,10 +1096,23 @@ class SessionController implements ZookeeperSessionController {
         editorCode = await readTextFile(this.deps.fileOperations, editorPath)
       }
       const promptInputs = await Promise.all([
-        this.collectFiles(context, editorCode, migration ? false : undefined),
+        this.collectFiles(context, editorCode, {
+          ...(migration && { skipUnreadableFiles: false }),
+          ...(revision && { kclOnly: true }),
+        }),
         kclManager.wasmInstancePromise,
       ])
       projectFiles = promptInputs[0]
+      if (revision) {
+        const activeBytes = await this.deps.fileOperations.readFile(editorPath)
+        if (
+          new TextDecoder().decode(activeBytes) !== editorCode ||
+          savedRevision() !== revision
+        ) {
+          revision = undefined
+          projectFiles = await this.collectFiles(context, editorCode)
+        }
+      }
       wasmInstance = promptInputs[1]
     } catch (error: unknown) {
       if (!this.active || !isCurrent() || !isValidContext()) {
@@ -1122,6 +1145,7 @@ class SessionController implements ZookeeperSessionController {
       type: ZookeeperManagerTransitions.MessageSend,
       prompt,
       projectForPromptOutput: project,
+      savedCloudRevision: revision,
       applicationProjectDirectory: getParentAbsolutePath(project.path),
       fileSelectedDuringPrompting: {
         entry: loaderFile,
@@ -1338,18 +1362,28 @@ class SessionController implements ZookeeperSessionController {
 
     this.cloudToolCalls.add(change.callId)
     const generation = this.clearOperationGeneration
+    const opening = this.getZdsProject()
     const isCurrent = () =>
       this.active &&
       this.cloudRefreshQueue === refresh &&
       this.clearOperationGeneration === generation &&
-      this.getProject().cloudProjectId === change.projectId
+      this.getProject().cloudProjectId === change.projectId &&
+      (!change.refreshLatest ||
+        (opening !== undefined &&
+          this.getZdsProject() === opening &&
+          projectBuffersAreSaved(opening)))
     const storage = this.deps.session.storageFor(project.path)
     let filesRefreshed = false
     const refresh: Promise<void> = (this.cloudRefreshQueue ?? Promise.resolve())
       .catch(reportRejection)
       .then(async () => {
         if (!isCurrent()) return
-        await storage.refresh(isCurrent, change.revision)
+        // A later editor save may already have superseded the worker receipt.
+        const updated = await storage.refresh(
+          isCurrent,
+          change.refreshLatest ? undefined : change.revision
+        )
+        if (updated && !updated.refreshed) return
         filesRefreshed = true
         if (!isCurrent()) return
         const project = this.getReadyZdsProject()

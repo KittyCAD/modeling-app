@@ -204,8 +204,11 @@ async function drain() {
               continue
             }
             try {
+              const cached = bodyCache.get(keys[i])
               const chunk =
-                bodyCache.get(keys[i]) ?? tessellateBody(snapshots[i])
+                cached && cached.positions.length <= positionLimit - length
+                  ? cached
+                  : tessellateBody(snapshots[i])
               if (length + chunk.positions.length > positionLimit) {
                 skipBody(i, triangleBudgetExceeded)
                 continue
