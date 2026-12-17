@@ -17,6 +17,7 @@ test(
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
     const prompts: string[] = []
+    let catalog: unknown
     const attachments: Map<string, string>[] = []
     const replies = new Map<string, Record<string, unknown>>()
     let peer: WebSocketRoute | undefined
@@ -25,6 +26,8 @@ test(
         const message: unknown =
           typeof frame === 'string' ? JSON.parse(frame) : decode(frame)
         if (!isRecord(message)) return
+        if (message.type === 'update_client_command_schema')
+          catalog = message.commands
         if (message.type === 'headers')
           socket.send(
             JSON.stringify({
@@ -96,6 +99,26 @@ test(
     expect(attachments[0]?.get('zookeeper.md')).toBe('Use blue fasteners.')
     const usage = attachments[0]?.get('APP_USAGE.md')
     expect(usage).toContain('workspaces.inspect')
+    expect(usage).toContain('docs.search')
+    expect(catalog).toContainEqual(
+      expect.objectContaining({ id: 'docs.search' })
+    )
+    expect(
+      await command('docs.search', { query: 'extrude solid' })
+    ).toMatchObject({
+      status: 'succeeded',
+      result: {
+        results: expect.arrayContaining([
+          expect.objectContaining({
+            title: 'Extrude Solid',
+            url: expect.stringContaining('/create-solids/extrude'),
+          }),
+        ]),
+      },
+    })
+    await expect(
+      page.getByRole('region', { name: 'Docs', exact: true })
+    ).toHaveCount(0)
     expect(usage).not.toContain('Use blue fasteners.')
     expect(usage).not.toContain('home.preview')
     const chat = page.getByTestId('zookeeper-conversation-scroll')
