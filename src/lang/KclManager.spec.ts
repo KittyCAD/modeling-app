@@ -3073,6 +3073,46 @@ describe('KclManager diagnostics', () => {
     })
   })
 
+  it.each(['height = 10', 'height = ('])(
+    'discards the pending parse of "%s" after a programmatic file update',
+    async (source) => {
+      vi.spyOn(UserFeatures, 'waitForUserFeaturesSettled').mockResolvedValue(
+        undefined
+      )
+      const prefix = '@settings(kclVersion = 3.0)\n'
+      const { app, kclManager } = createKclManagerTestHarness(prefix + source)
+      try {
+        const instance = await kclManager.wasmInstancePromise
+        kclManager.engineCommandManager.started = true
+        const started = Promise.withResolvers<void>()
+        const finish = Promise.withResolvers<void>()
+        vi.spyOn(
+          kclManager.rustContext,
+          'parseForExecution'
+        ).mockImplementationOnce(async (code) => {
+          started.resolve()
+          await finish.promise
+          return parse(code, instance)
+        })
+        const execute = vi
+          .spyOn(kclManager, 'executeAst')
+          .mockResolvedValue(undefined)
+        const oldRun = kclManager.executeCode()
+        await started.promise
+        setEditorBuffer(kclManager, prefix + 'height = 20')
+        await kclManager.safeParse(kclManager.code)
+        finish.resolve()
+        await oldRun
+
+        expect(execute).not.toHaveBeenCalled()
+        expect(kclManager.hasParseErrors()).toBe(false)
+        expect(kclManager.hasEditsSinceLastExecutionSignal.peek()).toBe(true)
+      } finally {
+        await app.dispose()
+      }
+    }
+  )
+
   it('flushes a pending direct editor execution before starting a sketch', async () => {
     vi.useFakeTimers()
 
