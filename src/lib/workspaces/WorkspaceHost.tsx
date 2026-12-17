@@ -67,7 +67,16 @@ import {
   type LayoutLeaf,
   type Layout,
 } from '@src/lib/workspaces/layout'
-import { areaChoices } from '@src/lib/workspaces/matching'
+import {
+  areaChoices,
+  matchesWorkspace,
+  resolveWorkspace,
+} from '@src/lib/workspaces/matching'
+import { PATHS } from '@src/lib/routePaths'
+import type { Location } from 'react-router-dom'
+import { WorkspaceTabLink } from '@src/lib/workspaces/WorkspaceTabLink'
+import { workspaceTabId } from '@src/lib/workspaces/tabs'
+
 type Host = {
   context: AreaContext
   areas: readonly AreaContribution[]
@@ -941,14 +950,17 @@ export function HomeWorkspace({
         <WorkspaceSelectionContext.Provider value={undefined}>
           {header}
         </WorkspaceSelectionContext.Provider>
-        <main className="grid flex-1 place-items-center">
-          <Link
+        <main
+          data-workspace-canvas=""
+          className="grid flex-1 place-items-center"
+        >
+          <WorkspaceTabLink
             replace
             to={PATHS.HOME}
             className="rounded px-3 py-2 text-sm hover:bg-3"
           >
             Open Home
-          </Link>
+          </WorkspaceTabLink>
         </main>
       </>
     )

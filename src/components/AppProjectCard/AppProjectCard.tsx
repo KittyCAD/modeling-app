@@ -1,10 +1,9 @@
-import { projectRoute } from '@src/lib/routePaths'
+import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
 import {
   workspaceTabHistory,
-  newWorkspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import {
   type ProjectCardClassNames,
@@ -477,9 +476,13 @@ function AppProjectCard({
     if (!canOpen || isBusy) return
     setIsOpening(true)
     void (async () => {
-      const target = message || conversationId ? libraryTarget : destination
-      if (!target) {
-        setIsOpening(false)
+      if (workspaceHref && !message && !conversationId) {
+        const tabs = app.registry.optional(workspaceTabsService)
+        if (newTab) return openNewTab(tabs, navigate, workspaceHref)
+        const id = tabs?.activeId.peek()
+        await navigate(workspaceHref, {
+          state: id ? workspaceTabHistory(id) : undefined,
+        })
         return
       }
       if (target.kind === 'workspace') return target.open(newTab)
