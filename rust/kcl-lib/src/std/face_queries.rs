@@ -9,11 +9,13 @@ use super::sketch::FaceTag;
 use super::sketch::StartOrEnd;
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
+use crate::execution::ArtifactId;
 use crate::execution::ExecState;
 use crate::execution::KclValue;
 use crate::execution::Segment;
 use crate::execution::Solid;
 use crate::execution::kcl_value::KclObjectKind;
+use crate::execution::kcl_value::OperationTagTarget;
 use crate::execution::topology_sources::BodyFaceSources;
 use crate::execution::topology_sources::ExtrusionFaceRole;
 use crate::execution::topology_sources::GeneratedFaceKind;
@@ -48,21 +50,38 @@ fn face_values(ids: IndexSet<Uuid>, solid: &Solid, exec: &mut ExecState, args: &
     })
 }
 
+enum OperationFilter {
+    Unscoped(Vec<ArtifactId>),
+    Scoped(Vec<OperationTagTarget>),
+}
+
+impl OperationFilter {
+    fn matches(&self, operation: ArtifactId, copy_occurrence: Option<Uuid>) -> bool {
+        match self {
+            Self::Unscoped(operations) => operations.contains(&operation),
+            Self::Scoped(operations) => operations.contains(&OperationTagTarget {
+                operation,
+                copy_occurrence,
+            }),
+        }
+    }
+}
+
 pub(super) fn walls_of(exec: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let solid: Box<Solid> = args.get_unlabeled_kw_arg("solid", &RuntimeType::solid(), exec)?;
     let from: KclValue = args.get_kw_arg("from", &RuntimeType::any(), exec)?;
     let segment: Option<Segment> = args.get_kw_arg_opt("segment", &RuntimeType::segment(), exec)?;
     let profiles = if let Some(region) = from.as_sketch() {
-        vec![region.artifact_id]
+        OperationFilter::Unscoped(vec![region.artifact_id])
     } else if let KclValue::Object {
         object_kind: KclObjectKind::OperationTag { operations },
         ..
     } = from
     {
-        operations
+        OperationFilter::Scoped(operations)
     } else {
         let index = source_index(exec, &args)?;
-        live_sources(exec, &solid, &args)?
+        let profiles = live_sources(exec, &solid, &args)?
             .iter()
             .filter(|(source, faces)| !faces.is_empty() && matches!(source.role, ExtrusionFaceRole::Wall { .. }))
             .map(|(source, _)| source.profile)
@@ -70,12 +89,18 @@ pub(super) fn walls_of(exec: &mut ExecState, args: Args) -> Result<KclValue, Kcl
             .get_index(index)
             .copied()
             .into_iter()
-            .collect()
+            .collect();
+        OperationFilter::Unscoped(profiles)
     };
-    let sources = live_sources(exec, &solid, &args)?;
-    let ids = profiles
-        .into_iter()
-        .flat_map(|profile| sources.wall_faces(profile, segment.as_ref().map(|segment| segment.id)))
+    let segment = segment.map(|segment| segment.id);
+    let ids = live_sources(exec, &solid, &args)?
+        .iter()
+        .filter(|(source, _)| {
+            (profiles.matches(source.profile, source.copy_occurrence)
+                || profiles.matches(source.occurrence, source.copy_occurrence))
+                && matches!(source.role, ExtrusionFaceRole::Wall { segment: id, .. } if segment.is_none_or(|segment| segment == id))
+        })
+        .flat_map(|(_, faces)| faces.iter().copied())
         .collect();
     face_values(ids, &solid, exec, &args)
 }
@@ -105,7 +130,7 @@ pub(super) fn caps_of(exec: &mut ExecState, args: Args) -> Result<KclValue, KclE
         KclValue::Object {
             object_kind: KclObjectKind::OperationTag { operations },
             ..
-        } => operations,
+        } => OperationFilter::Scoped(operations),
         from => {
             let (kind, index) = match from {
                 KclValue::Object {
@@ -114,18 +139,19 @@ pub(super) fn caps_of(exec: &mut ExecState, args: Args) -> Result<KclValue, KclE
                 } => (SweepKind::Revolve, index),
                 _ => (SweepKind::Extrude, source_index(exec, &args)?),
             };
-            live_sources(exec, &solid, &args)?
+            let occurrences = live_sources(exec, &solid, &args)?
                 .live_sweeps(kind)
                 .get_index(index)
                 .copied()
                 .into_iter()
-                .collect()
+                .collect();
+            OperationFilter::Unscoped(occurrences)
         }
     };
     let sources = live_sources(exec, &solid, &args)?;
     let ids = sources
         .iter()
-        .filter(|(source, _)| occurrences.contains(&source.occurrence) && source.role == role)
+        .filter(|(source, _)| occurrences.matches(source.occurrence, source.copy_occurrence) && source.role == role)
         .flat_map(|(_, faces)| faces.iter().copied())
         .collect();
     face_values(ids, &solid, exec, &args)
@@ -176,15 +202,15 @@ pub(super) fn edge_cut_faces_of(exec: &mut ExecState, args: Args) -> Result<KclV
         KclValue::Object {
             object_kind: KclObjectKind::OperationTag { operations },
             ..
-        } => operations,
+        } => OperationFilter::Scoped(operations),
         KclValue::Object {
             object_kind: KclObjectKind::ChamferIndex { index },
             ..
-        } => occurrence_by_index(GeneratedFaceKind::Chamfer, index),
+        } => OperationFilter::Unscoped(occurrence_by_index(GeneratedFaceKind::Chamfer, index)),
         KclValue::Object {
             object_kind: KclObjectKind::FilletIndex { index },
             ..
-        } => occurrence_by_index(GeneratedFaceKind::Fillet, index),
+        } => OperationFilter::Unscoped(occurrence_by_index(GeneratedFaceKind::Fillet, index)),
         _ => {
             return Err(query_error(
                 &args,
@@ -193,7 +219,7 @@ pub(super) fn edge_cut_faces_of(exec: &mut ExecState, args: Args) -> Result<KclV
         }
     };
     let ids = live_cuts()
-        .filter(|(source, _)| occurrences.contains(&source.occurrence))
+        .filter(|(source, _)| occurrences.matches(source.occurrence, source.copy_occurrence))
         .flat_map(|(_, faces)| faces.iter().copied())
         .collect();
     face_values(ids, &solid, exec, &args)

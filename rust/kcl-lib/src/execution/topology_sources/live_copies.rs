@@ -69,3 +69,79 @@ lastFront = wallsOf(last, from = last.tags.baseRegionSource, segment = baseSketc
     }
     ctx.engine.close().await;
 }
+
+#[tokio::test]
+#[ignore = "requires local Engine with copy and multi-tool subtraction reports"]
+async fn local_engine_captured_tag_keeps_its_bore_after_patterned_cutters_are_consumed() {
+    let ctx = connect_probe_engine(false).await;
+    let fixture = include_str!("patterned_cutters.kcl");
+    for (pattern, index, bore_count, picked_slot) in [
+        ("row", 2, 5, (2, 0)),
+        (
+            "patternLinear3d(row, axis = Y, instances = 3, distance = 22mm)",
+            7,
+            15,
+            (2, 1),
+        ),
+    ] {
+        let code = format!(
+            "{fixture}
+cutters = {pattern}
+pickedBore = cutters[{index}].tags.holeRegion
+plate = subtract([base], tools = cutters)[0]
+allWalls = wallsOf(plate, from = holeRegion, segment = hole.circle1)
+pickedWalls = wallsOf(plate, from = pickedBore, segment = hole.circle1)
+plateTagWalls = wallsOf(plate, from = plate.tags.holeRegion, segment = hole.circle1)
+"
+        );
+        let (outcome, _) = execute(&ctx, &code).await;
+        let memory = &outcome.test_program_memory;
+        let owner = memory["plate"].as_solid().unwrap().id;
+        let mut all_bores = HashSet::new();
+        let mut expected_picked = HashSet::new();
+        for wall in memory["allWalls"].as_slice().unwrap() {
+            let KclValue::Face { value } = wall else {
+                panic!("expected a bore wall");
+            };
+            assert_eq!(value.parent_solid.solid_id, owner);
+            let OkModelingCmdResponse::FaceGetCenter(center) =
+                send(&ctx, mcmd::FaceGetCenter::builder().object_id(value.id).build().into())
+                    .await
+                    .unwrap()
+            else {
+                panic!("expected a bore face center");
+            };
+            let slot = (
+                ((center.pos.x.0 - 10.0) / 20.0).round() as i32,
+                ((center.pos.y.0 - 16.0) / 22.0).round() as i32,
+            );
+            all_bores.insert(slot);
+            if slot == picked_slot {
+                expected_picked.insert(value.id);
+            }
+        }
+        assert_eq!(all_bores.len(), bore_count);
+        assert!(!expected_picked.is_empty());
+        let face_ids = |binding: &str| {
+            memory[binding]
+                .as_slice()
+                .unwrap()
+                .iter()
+                .map(|face| match face {
+                    KclValue::Face { value } => {
+                        assert_eq!(value.parent_solid.solid_id, owner);
+                        value.id
+                    }
+                    _ => panic!("expected a bore face"),
+                })
+                .collect::<HashSet<_>>()
+        };
+        assert_eq!(face_ids("plateTagWalls"), face_ids("allWalls"));
+        assert_eq!(
+            face_ids("pickedWalls"),
+            expected_picked,
+            "wrong bore for pattern index {index}"
+        );
+    }
+    ctx.engine.close().await;
+}

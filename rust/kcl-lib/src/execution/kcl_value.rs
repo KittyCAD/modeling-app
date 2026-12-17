@@ -64,6 +64,12 @@ use crate::std::args::TyF64;
 
 pub type KclObjectFields = HashMap<String, KclValue>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+pub struct OperationTagTarget {
+    pub(crate) operation: ArtifactId,
+    pub(crate) copy_occurrence: Option<::uuid::Uuid>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub enum KclObjectKind {
     #[default]
@@ -74,7 +80,7 @@ pub enum KclObjectKind {
         deprecated_solid_tag_names: Vec<String>,
     },
     OperationTag {
-        operations: Vec<ArtifactId>,
+        operations: Vec<OperationTagTarget>,
     },
     ChamferIndex {
         index: usize,

@@ -1,0 +1,20 @@
+@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+
+outline = sketch(on = XY) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 100mm, var 0mm])
+  line2 = line(start = [var 100mm, var 0mm], end = [var 100mm, var 76mm])
+  line3 = line(start = [var 100mm, var 76mm], end = [var 0mm, var 76mm])
+  line4 = line(start = [var 0mm, var 76mm], end = [var 0mm, var 0mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+}
+base = extrude(region(segments = [outline.line1, outline.line2, outline.line3, outline.line4]), length = 8mm)
+
+hole = sketch(on = XY) {
+  circle1 = circle(start = [var 13mm, var 16mm], center = [var 10mm, var 16mm])
+}
+holeRegion = region(segments = [hole.circle1], tag = $holeRegion)
+cutter = extrude(holeRegion, length = 12mm) |> translate(z = -2mm)
+row = patternLinear3d([cutter], axis = X, instances = 5, distance = 20mm)
