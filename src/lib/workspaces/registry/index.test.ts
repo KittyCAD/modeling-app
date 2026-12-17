@@ -14,6 +14,7 @@ import {
   type Layout,
   createArrangement,
   leaves,
+  updateLayout,
   validLayout,
 } from '@src/lib/workspaces/layout'
 import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
@@ -105,7 +106,9 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
       )
     ).toEqual(
       tab.scope === 'file'
-        ? leaves(modeling).filter((item) => item.id !== 'files')
+        ? leaves(modeling).filter(
+            (item) => !['files', 'variables', 'logs'].includes(item.id)
+          )
         : [area('viewer', 'global', 'factory.viewer'), area('ttc', 'project')]
     )
   }
@@ -146,7 +149,7 @@ it('adds Libraries once to saved Modeling layouts and respects subsequent edits'
     'files',
     ...leaves(editor)
       .slice(0, -1)
-      .filter((item) => item.id !== 'files')
+      .filter((item) => !['files', 'variables', 'logs'].includes(item.id))
       .map((item) => item.areaId),
     'analysis',
     'factory.make',
@@ -263,7 +266,7 @@ it('moves the saved default Files placement once, preserving custom placements a
         direction: 'vertical',
         children: [area('home.libraries', 'global'), files],
       },
-      { sizes: [10, 20, 40, 50, 60, 70] },
+      { sizes: [10, 20, 60, 70] },
       scene,
       old.children[3],
     ],
@@ -283,10 +286,35 @@ it('moves the saved default Files placement once, preserving custom placements a
       { children: [old.children[0], files] },
       {
         sizes: modeling.sizes,
-        children: [{ sizes: [10, 20, 40, 50, 60, 70] }, scene, old.children[3]],
+        children: [{ sizes: [10, 20, 60, 70] }, scene, old.children[3]],
       },
     ],
   })
+  const stacked = {
+    ...workspace.layout,
+    children: [
+      workspace.layout.children[0],
+      {
+        ...oldToolbar,
+        sizes: [10, 20, 40, 50, 60, 70],
+        children: oldToolbar.children.filter((item) => item.id !== 'files'),
+      },
+      scene,
+      old.children[3],
+    ],
+  }
+  expect(open(stacked, 6)).toMatchObject({
+    children: [
+      stacked.children[0],
+      { sizes: [10, 20, 60, 70] },
+      scene,
+      old.children[3],
+    ],
+  })
+  const expanded = area('variables', 'file', 'kcl.variables')
+  const customized = updateLayout(stacked, 'variables', () => expanded)
+  expect(leaves(open(customized, 6))).toContainEqual(expanded)
+  expect(open(stacked, workspace.defaultVersion)).toEqual(stacked)
   const custom = {
     ...old,
     children: [old.children[0], scene, oldToolbar, old.children[3]],
