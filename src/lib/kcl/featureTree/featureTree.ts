@@ -30,7 +30,6 @@ import type { ActorRefFrom } from 'xstate'
 
 export interface FeatureTreeVisibilityState {
   canToggleVisibility: boolean
-  disabledReason?: string
   hideOperation?: HideOperation
   targetArtifact?: Artifact
 }
@@ -60,21 +59,13 @@ export function resolveFeatureTreeVisibility(input: {
       return { canToggleVisibility: false }
     }
 
-    const hideOperation = findSketchHideOperation({
-      sketchBlockArtifact: artifact,
-      operations,
-      artifactGraph,
-    })
-    if (!artifact.pathId && !hideOperation) {
-      return {
-        canToggleVisibility: false,
-        disabledReason: 'This sketch has no geometry to hide.',
-      }
-    }
-
     return {
       canToggleVisibility: true,
-      hideOperation,
+      hideOperation: findSketchHideOperation({
+        sketchBlockArtifact: artifact,
+        operations,
+        artifactGraph,
+      }),
       targetArtifact: artifact,
     }
   }

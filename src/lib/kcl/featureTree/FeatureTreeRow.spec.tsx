@@ -2,8 +2,8 @@ import {
   OperationItemWrapper,
   VariableTooltipContents,
 } from '@src/lib/kcl/featureTree/FeatureTreePane'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
 
 /** The recorded value a row shows after its variable name. */
 function stringValue(value: string) {
@@ -12,25 +12,6 @@ function stringValue(value: string) {
     display: `"${value}"`,
   }
 }
-
-it('explains why the eye is disabled without hiding the sketch on click', () => {
-  const onVisibilityChange = vi.fn()
-  const disabledReason = 'This sketch has no geometry to hide.'
-  render(
-    <OperationItemWrapper
-      icon="sketch"
-      name="Sketch"
-      variableName="sketch003"
-      visibilityToggle={{ visible: true, disabledReason, onVisibilityChange }}
-    />
-  )
-
-  const eye = screen.getByRole('button', { name: 'Hide' })
-  expect(eye).toHaveAttribute('aria-disabled', 'true')
-  expect(eye).toHaveAccessibleDescription(disabledReason)
-  fireEvent.click(eye)
-  expect(onVisibilityChange).not.toHaveBeenCalled()
-})
 
 describe('a named view row', () => {
   it('shows the label, the variable and the view name', () => {

@@ -52,15 +52,10 @@ function hideOperation(sourceRange: SourceRange, value: OpKclValue): Operation {
   }
 }
 
-function sketchBlockArtifact(
-  id: string,
-  sourceRange: SourceRange,
-  pathId?: string
-): Artifact {
+function sketchBlockArtifact(id: string, sourceRange: SourceRange): Artifact {
   return {
     type: 'sketchBlock',
     id,
-    pathId,
     planeId: null,
     sketchId: 1,
     visualEditingDisabled: false,
@@ -150,25 +145,8 @@ hidden003 = hide(sketch003)`
         artifactGraph: result.artifactGraph,
       })
       expect(visibility.canToggleVisibility).toBe(true)
-      expect(visibility.disabledReason).toBeUndefined()
       expectHidden(visibility)
     }
-  })
-
-  it('explains why a visible sketch without a path cannot be hidden', () => {
-    const sketchRange = range(0, 30)
-    const visibility = resolveFeatureTreeVisibility({
-      item: sketchSolveOperation(sketchRange),
-      operations: [],
-      artifactGraph: toArtifactGraph([
-        sketchBlockArtifact('empty', sketchRange),
-      ]),
-    })
-
-    expect(visibility.canToggleVisibility).toBe(false)
-    expect(visibility.disabledReason).toBe(
-      'This sketch has no geometry to hide.'
-    )
   })
 
   it('resolves sketch visibility via artifact-id hide matching', () => {
@@ -259,8 +237,7 @@ hidden003 = hide(sketch003)`
   })
 
   it('does not resolve when hide targets a different sketch artifact', () => {
-    const sketchDeclaration =
-      'sketch001 = sketch(on = XY) { line1 = line(start = [0mm, 0mm], end = [10mm, 0mm]) }'
+    const sketchDeclaration = 'sketch001 = sketch(on = XY) {}'
     const code = `${sketchDeclaration}\nhide(sketch999)`
     const sketchRange = range(0, sketchDeclaration.length)
     const hideRange = range(code.indexOf('hide('), code.length)
@@ -270,11 +247,7 @@ hidden003 = hide(sketch003)`
       type: 'Sketch',
       value: { artifactId: 'different-artifact' },
     })
-    const artifact = sketchBlockArtifact(
-      'sketch-artifact',
-      sketchRange,
-      'path-id'
-    )
+    const artifact = sketchBlockArtifact('sketch-artifact', sketchRange)
 
     const visibilityState = resolveFeatureTreeVisibility({
       item,
