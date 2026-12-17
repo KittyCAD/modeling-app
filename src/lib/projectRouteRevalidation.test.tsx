@@ -5,7 +5,7 @@ import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { useLoaderData } from 'react-router-dom'
 import type { FormMethod, LoaderFunctionArgs } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createFileRouteRevalidation } from '@src/lib/fileRouteRevalidation'
+import { createProjectRouteRevalidation } from '@src/lib/projectRouteRevalidation'
 
 function EditorRoute() {
   const { fileId } = useLoaderData<{ fileId: string }>()
@@ -31,7 +31,7 @@ afterEach(() => {
   routers.clear()
 })
 
-async function openEditor(initialEntry = '/file/main.kcl') {
+async function openEditor(initialEntry = '/local/main.kcl') {
   const loader = vi.fn(({ params }: LoaderFunctionArgs) => ({
     fileId: params.id ?? '',
   }))
@@ -40,9 +40,12 @@ async function openEditor(initialEntry = '/file/main.kcl') {
     [
       {
         id: 'file',
-        path: '/file/:id',
+        path: '/local/:id',
         loader,
-        shouldRevalidate: createFileRouteRevalidation('/file/:id', '/settings'),
+        shouldRevalidate: createProjectRouteRevalidation(
+          '/local/:id',
+          '/settings'
+        ),
         element: <EditorRoute />,
         children: [
           { path: 'settings', element: <h2>Settings</h2>, action },
@@ -61,11 +64,11 @@ async function openEditor(initialEntry = '/file/main.kcl') {
   return { router, loader, action, input }
 }
 
-describe('file route Settings revalidation', () => {
+describe('project route Settings revalidation', () => {
   it.each(['main.kcl', encodeURIComponent('/projects/model/main.kcl')])(
     'preserves the mounted editor and unsaved code across Settings navigation for %s',
     async (fileId) => {
-      const fileUrl = `/file/${fileId}`
+      const fileUrl = `/local/${fileId}`
       const { router, loader, input } = await openEditor(fileUrl)
       for (const destination of [
         `${fileUrl}/settings?tab=user`,
@@ -93,22 +96,22 @@ describe('file route Settings revalidation', () => {
 
   it('retains unchanged non-Settings query values while tabs change', async () => {
     const { router, loader } = await openEditor(
-      '/file/main.kcl?pool=existing&name=part'
+      '/local/main.kcl?pool=existing&name=part'
     )
     await act(() =>
       router.navigate(
-        '/file/main.kcl/settings?name=part&tab=user&pool=existing'
+        '/local/main.kcl/settings?name=part&tab=user&pool=existing'
       )
     )
     expect(loader).toHaveBeenCalledTimes(1)
   })
 
   it.each([
-    '/file/other.kcl/settings?tab=user',
-    `/file/${encodeURIComponent('/projects/other/main.kcl')}/settings?tab=user`,
+    '/local/other.kcl/settings?tab=user',
+    `/local/${encodeURIComponent('/projects/other/main.kcl')}/settings?tab=user`,
   ])('loads real file/project navigation to %s', async (destination) => {
     const { router, loader } = await openEditor(
-      '/file/main.kcl/settings?tab=user'
+      '/local/main.kcl/settings?tab=user'
     )
     await act(() => router.navigate(destination))
     expect(loader).toHaveBeenCalledTimes(2)
@@ -123,10 +126,10 @@ describe('file route Settings revalidation', () => {
     'unknown-intent=keep-default-behavior',
   ])('keeps default loading for changed query intent %s', async (query) => {
     const { router, loader } = await openEditor(
-      '/file/main.kcl/settings?tab=user'
+      '/local/main.kcl/settings?tab=user'
     )
     await act(() =>
-      router.navigate(`/file/main.kcl/settings?tab=project&${query}`)
+      router.navigate(`/local/main.kcl/settings?tab=project&${query}`)
     )
     expect(loader).toHaveBeenCalledTimes(2)
   })
@@ -135,23 +138,23 @@ describe('file route Settings revalidation', () => {
     'keeps default loading for the %s child route',
     async (child) => {
       const { router, loader } = await openEditor(
-        '/file/main.kcl/settings?tab=user'
+        '/local/main.kcl/settings?tab=user'
       )
-      await act(() => router.navigate(`/file/main.kcl/${child}`))
+      await act(() => router.navigate(`/local/main.kcl/${child}`))
       expect(loader).toHaveBeenCalledTimes(2)
     }
   )
 
   it('reloads explicit revalidation', async () => {
     const { router, loader } = await openEditor(
-      '/file/main.kcl/settings?tab=user'
+      '/local/main.kcl/settings?tab=user'
     )
     await act(() => router.revalidate())
     await waitFor(() => expect(loader).toHaveBeenCalledTimes(2))
   })
 
   it('reloads manual navigation to the same Settings URL', async () => {
-    const url = '/file/main.kcl/settings?tab=user'
+    const url = '/local/main.kcl/settings?tab=user'
     const { router, loader } = await openEditor(url)
     await act(() => router.navigate(url))
     expect(loader).toHaveBeenCalledTimes(2)
@@ -161,12 +164,12 @@ describe('file route Settings revalidation', () => {
     'keeps loader revalidation for a %s form submission',
     async (formMethod) => {
       const { router, loader, action } = await openEditor(
-        '/file/main.kcl/settings?tab=user'
+        '/local/main.kcl/settings?tab=user'
       )
       const formData = new FormData()
       formData.set('tab', 'project')
       await act(() =>
-        router.navigate('/file/main.kcl/settings?tab=project', {
+        router.navigate('/local/main.kcl/settings?tab=project', {
           formMethod,
           formData,
         })

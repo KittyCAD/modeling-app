@@ -1,3 +1,4 @@
+import { projectRoute, projectRouteFromFile } from '@src/lib/routePaths'
 import { useSignals } from '@preact/signals-react/runtime'
 import { PATHS } from '@src/lib/paths'
 import {
@@ -243,10 +244,12 @@ function AppProjectCard({
     ? `Are you sure you want to delete the local copy of "${deleteProjectDisplayName}"? This action cannot be undone.`
     : `Are you sure you want to delete "${deleteProjectDisplayName}"? This action cannot be undone.`
   const openHref = project.localProjectPath
-    ? `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
+    ? projectRoute(project.localProjectPath)
     : remoteProjectId
       ? `${PATHS.PROJECT}/${encodeURIComponent(remoteProjectId)}`
-      : ''
+      : projectPath
+        ? projectRoute(projectPath)
+        : ''
   const readOnlyProjectDescription =
     project.source === 'remote' && !project.readWriteAccess
       ? 'You have view-only access to this project since you are not the author. Duplicate as your own to get edit access.'
@@ -490,15 +493,14 @@ function AppProjectCard({
       if (result?.defaultFile) {
         // Navigation can finish before React commits the next view. Keep
         // this card busy until it unmounts after a successful handoff.
-        if (quickPrompt && message) {
-          await quickPrompt.openWithPrompt(result.defaultFile, message)
+        const path = result.localProjectPath ?? projectPath
+        if (quickPrompt && message && path) {
+          await quickPrompt.openWithPrompt(path, message)
         } else {
-          const path = result.localProjectPath ?? projectPath
           if (conversationId && path) {
             homeConversations?.selectConversation(path, conversationId)
           }
-          if (openHref) await navigate(openHref)
-          else setIsOpening(false)
+          await navigate(openHref || projectRouteFromFile(result.defaultFile))
         }
       } else {
         setIsOpening(false)
@@ -558,7 +560,7 @@ function AppProjectCard({
           <HomeProjectConversations
             project={project}
             service={homeConversations}
-            editor={app.singletons.kclManager}
+            getEditor={() => app.singletons.kclManager}
             onOpen={(conversationId) => openProject({ conversationId })}
             onStart={
               quickPrompt && project.readWriteAccess && canOpen

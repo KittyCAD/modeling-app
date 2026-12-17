@@ -7,15 +7,19 @@ import { editorsService } from '@src/lib/editors/registry/contract'
 import { type FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { isErr } from '@src/lib/trap'
 
-/** Both project routes choose the configured file, main.kcl, or another KCL file. */
+/** A requested file takes precedence over the configured file, main.kcl and other KCL files. */
 export async function openInitialProjectEditor(
   app: App,
   session: OpenProjectSession,
   signal: AbortSignal,
-  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
+  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>,
+  requestedFile?: string | null
 ) {
   const projects = app.registry.required(projectSessionService)
-  const initial = resolveProjectEntrypoint(session.project.peek())
+  const initial = resolveProjectEntrypoint(
+    session.project.peek(),
+    requestedFile
+  )
   if (!initial) return
   const editors = app.registry.required(editorsService)
   const editor = await loadProjectEditor(

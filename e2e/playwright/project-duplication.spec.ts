@@ -1,3 +1,4 @@
+import { projectRoute } from '@src/lib/routePaths'
 import {
   installPausedClock,
   navigateToAppRoute,
@@ -148,11 +149,7 @@ async function prepare(
     duplicate,
     readSource,
     openProject: async (projectPath: string) => {
-      const filePath = await page.evaluate(
-        (root) => window.fsZds.join(root, 'main.kcl'),
-        projectPath
-      )
-      await navigate(`/file/${encodeURIComponent(filePath)}`)
+      await navigate(projectRoute(projectPath))
       await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     },
     destinationDirectory: sameLibrary

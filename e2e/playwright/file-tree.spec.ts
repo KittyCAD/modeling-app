@@ -289,14 +289,11 @@ test.describe(
         'parts',
         'existing.kcl'
       )
-      await Promise.all([
-        page.waitForURL(
-          new RegExp(`/file/${encodeURIComponent(startingFilePath)}$`)
-        ),
-        filePaneScroll
-          .getByRole('treeitem', { name: 'existing.kcl', exact: true })
-          .click(),
-      ])
+      const openingUrl = page.url()
+      await filePaneScroll
+        .getByRole('treeitem', { name: 'existing.kcl', exact: true })
+        .click()
+      await expect(page).toHaveURL(openingUrl)
       await page.evaluate(() => window.app.projectLibraries.refreshProjects())
 
       // Reusing a name allocates a sibling and leaves the original bytes intact.
@@ -310,7 +307,7 @@ test.describe(
           exact: true,
         })
       ).toBeEnabled({ timeout: 30_000 })
-      await expect(page).toHaveURL(/existing-1\.kcl$/)
+      await expect(page).toHaveURL(openingUrl)
       expect(await fs.readFile(startingFilePath, 'utf8')).toBe(existingContents)
       await expect(
         filePaneScroll.getByRole('treeitem', {
@@ -1167,12 +1164,7 @@ test.describe('Deleting items from the file pane', { tag: '@desktop' }, () => {
         await expect(page).toHaveURL((url) => {
           const route =
             url.protocol === 'file:' ? url.hash.slice(1) : url.pathname
-          if (!route.startsWith('/file/')) return false
-          return (
-            normalizeFilePath(
-              decodeURIComponent(route.split('?')[0].slice('/file/'.length))
-            ) === expectedPath
-          )
+          return /^\/(local|project)\//.test(route)
         })
         expect(Array.from(await fs.readFile(mainPath))).toEqual(
           Array.from(originalMainBytes)

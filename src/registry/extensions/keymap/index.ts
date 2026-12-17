@@ -665,14 +665,7 @@ function openSettings() {
     typeof window === 'undefined'
       ? ''
       : (getHashRouterPath()?.search ?? window.location.search)
-  pushRouterPath(
-    buildDialogUrl(
-      basePath,
-      PATHS.SETTINGS,
-      search,
-      pathname.includes(PATHS.FILE) ? 'project' : undefined
-    )
-  )
+  pushRouterPath(buildDialogUrl(basePath, PATHS.SETTINGS, search))
 }
 function updateSettingsTab(tab: SettingsKeymapTab) {
   updateRouterSearchParams((searchParams) => {

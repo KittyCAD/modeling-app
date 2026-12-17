@@ -1,3 +1,4 @@
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
 import { billingService } from '@src/lib/billing/registry/contract'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
@@ -22,6 +23,7 @@ import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 /** The conversation follows the selected view without retaining its machine or scene. */
 export function projectConversationInputs(registry: Registry) {
   return {
+    prompts: computed(() => registry.optional(zookeeperQuickPromptService)),
     auth: computed(() => registry.optional(authService)),
     editableCopy: (path: string) =>
       getEditableCopyAction(

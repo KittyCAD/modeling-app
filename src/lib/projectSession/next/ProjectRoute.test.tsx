@@ -129,6 +129,9 @@ vi.mock('@src/lib/boot', () => ({
     commands,
   }),
 }))
+vi.mock('@src/hooks/useQueryParamEffects', () => ({
+  useQueryParamEffects: () => {},
+}))
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
 }))

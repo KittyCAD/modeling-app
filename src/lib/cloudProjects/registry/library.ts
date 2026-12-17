@@ -168,7 +168,7 @@ export default defineFactory({
     const libraryIds = computed(() => libraries.value.map(({ id }) => id))
     const projectListingRoute = computed(() => {
       const path = pathname.value
-      if (path?.startsWith(`${PATHS.FILE}/`)) return PATHS.FILE
+      if (path?.startsWith(`${PATHS.PROJECT}/`)) return PATHS.PROJECT
       if (path === PATHS.HOME || path?.startsWith(`${PATHS.LIBRARY}/`))
         return path
     })

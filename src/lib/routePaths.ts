@@ -6,8 +6,6 @@ export const PATHS = {
   INDEX: '/',
   HOME,
   LIBRARY,
-  FILE: '/file',
-  // Experimental directory and cloud-project shells use separate namespaces.
   LOCAL: '/local',
   PROJECT: '/project',
   SETTINGS,
@@ -51,4 +49,23 @@ export function buildDialogReturnUrl(
   query.delete('tab')
   const suffix = query.toString()
   return `${basePath}${suffix ? `?${suffix}` : ''}`
+}
+
+/** A cloud mount is internal to the filesystem. Only the API ID goes in a shared URL. */
+export function projectRoute(root: string) {
+  const cloud = root
+    .replaceAll('\\', '/')
+    .match(/^(?:[A-Za-z]:)?\/__zoo_cloud__\/([^/]+)(?:\/|$)/)
+  return cloud
+    ? PATHS.PROJECT + '/' + encodeURIComponent(cloud[1])
+    : PATHS.LOCAL + '/' + encodeURIComponent(root)
+}
+
+/** Use when a command returns the entrypoint instead of the project directory. */
+export function projectRouteFromFile(file: string) {
+  const separator = Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\'))
+  const root = file.slice(0, separator)
+  return projectRoute(
+    /^[a-z]:$/i.test(root) ? file.slice(0, separator + 1) : root || '/'
+  )
 }

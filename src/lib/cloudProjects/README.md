@@ -96,7 +96,7 @@ Returning Home releases that opening's editors and poller.
 
 ### Smoke test
 
-1. Open a disposable cloud project with Shift-click from Home. Edit Code and wait
+1. Open a disposable cloud project from Home. Edit Code and wait
    about 1.5 seconds. The unsaved dot should clear without Cmd/Ctrl+S; reloading
    should restore the saved text.
 2. Disconnect the network. Code should become read-only and a compact status

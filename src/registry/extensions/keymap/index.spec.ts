@@ -456,7 +456,6 @@ describe('keymap extension', () => {
     }
   })
   it.each([
-    '/file/legacy/settings?tab=project',
     '/local/%2Fprojects%2Fpart/settings?pool=existing',
     '/project/cloud-id/settings?pool=existing',
   ])(
