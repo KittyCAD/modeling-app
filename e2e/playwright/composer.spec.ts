@@ -58,8 +58,31 @@ test(
       ).toBe(0)
     }
     await expectStillComposer()
+    await page.addInitScript(() => {
+      function checkFirstFrame() {
+        const send = document.querySelector('[aria-label="Send"]')
+        if (!send) return requestAnimationFrame(checkFirstFrame)
+        sessionStorage.setItem(
+          'composer-send-visible-on-first-frame',
+          String(
+            send.checkVisibility({
+              checkOpacity: true,
+              checkVisibilityCSS: true,
+            })
+          )
+        )
+      }
+      requestAnimationFrame(checkFirstFrame)
+    })
     await page.reload()
     await expectStillComposer()
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          sessionStorage.getItem('composer-send-visible-on-first-frame')
+        )
+      )
+      .toBe('true')
     await settings.click()
     await expect(toggle).toBeChecked()
     await page.emulateMedia({ reducedMotion: 'reduce' })
