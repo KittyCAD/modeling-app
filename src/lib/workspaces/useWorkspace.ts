@@ -1,3 +1,4 @@
+import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
 import { PATHS } from '@src/lib/routePaths'
@@ -13,11 +14,7 @@ import {
   matchesWorkspace,
   resolveWorkspace,
 } from '@src/lib/workspaces/matching'
-import {
-  workspaceTabHistory,
-  workspaceTabId,
-  newWorkspaceTabHistory,
-} from '@src/lib/workspaces/tabs'
+import { workspaceTabHistory, workspaceTabId } from '@src/lib/workspaces/tabs'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import type { TabBinding } from '@src/lib/workspaces/scope'
 import { reportRejection } from '@src/lib/trap'
@@ -102,18 +99,16 @@ export function useWorkspace(
             .peek()
             .find((tab) => tab.id === tabId && tab.scope !== 'global')
             ?.preferred
+      const destination = publish(
+        { scope: 'file', file: { project: projectRef, path: relative } },
+        preferred
+      )
+      if (newTab) {
+        void openNewTab(tabs, navigate, destination).catch(reportRejection)
+        return
+      }
       void Promise.resolve(
-        navigate(
-          publish(
-            { scope: 'file', file: { project: projectRef, path: relative } },
-            preferred
-          ),
-          {
-            state: newTab
-              ? newWorkspaceTabHistory
-              : workspaceTabHistory(tabId ?? ''),
-          }
-        )
+        navigate(destination, { state: workspaceTabHistory(tabId ?? '') })
       ).catch(reportRejection)
     },
     [root, opening, navigate, publish, tabs, tabId]

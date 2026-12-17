@@ -6,6 +6,8 @@ import { ProjectCardRenameForm } from '@src/components/AppProjectCard/ProjectCar
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import { routerService } from '@src/registry/contracts/router'
 import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
@@ -27,10 +29,7 @@ import {
 } from '@src/lib/homeProjects/visibility'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
-import {
-  recentProjectHref,
-  newWorkspaceTabHistory,
-} from '@src/lib/workspaces/tabs'
+import { recentProjectHref } from '@src/lib/workspaces/tabs'
 import {
   type HomeProjectEntry,
   homeProjectActionsService,
@@ -298,9 +297,11 @@ function ProjectRow({
       return
     setOpening(true)
     try {
-      await registry
-        .required(routerService)
-        .navigate(href, { state: newWorkspaceTabHistory })
+      await openNewTab(
+        registry.optional(workspaceTabsService),
+        registry.required(routerService).navigate,
+        href
+      )
     } finally {
       setOpening(false)
     }

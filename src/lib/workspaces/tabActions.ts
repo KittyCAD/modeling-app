@@ -1,6 +1,7 @@
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
+import { transitionTab } from '@src/lib/workspaces/tabTransition'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import {
@@ -76,9 +77,14 @@ export function createTabActions(
         const neighbor =
           current.slice(index + 1).find((tab) => !ids.has(tab.id)) ??
           current.slice(0, index).findLast((tab) => !ids.has(tab.id))
-        await router.navigate(neighbor?.href ?? PATHS.HOME, {
-          replace: true,
-          state: neighbor ? historyForTab(neighbor) : { emptyWorkspace: true },
+        await transitionTab(store, neighbor ?? 'empty', () => {
+          if (!stillCurrent() || dirty().length) return
+          return router.navigate(neighbor?.href ?? PATHS.HOME, {
+            replace: true,
+            state: neighbor
+              ? historyForTab(neighbor)
+              : { emptyWorkspace: true },
+          })
         })
         if (!stillCurrent() || dirty().length) return
       }
@@ -92,10 +98,12 @@ export function createTabActions(
     newTab: async () => {
       const router = getRouter()
       if (!router) return
-      await router.navigate(PATHS.HOME, {
-        replace: !store.items.peek().length,
-        state: workspaceTabHistory('home:' + crypto.randomUUID()),
-      })
+      await transitionTab(store, 'new', () =>
+        router.navigate(PATHS.HOME, {
+          replace: !store.items.peek().length,
+          state: workspaceTabHistory('home:' + crypto.randomUUID()),
+        })
+      )
     },
     closeTab: (id = store.activeId.peek()) =>
       close(store.items.peek().filter((tab) => tab.id === id)),

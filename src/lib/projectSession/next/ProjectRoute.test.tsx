@@ -81,6 +81,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import {
@@ -962,7 +963,7 @@ describe('project screen', () => {
       router.dispose()
     }
   )
-  it('slides between existing tabs in strip order and respects reduced motion', async ({
+  it('slides when opening, switching and closing the active tab in strip order', async ({
     onTestFinished,
   }) => {
     await installHomeWorkspaces()
@@ -995,25 +996,71 @@ describe('project screen', () => {
         update: () => Promise<void>
       }) => {
         directions.push(...types)
-        return { finished: Promise.resolve().then(update), skipTransition }
+        const updateCallbackDone = Promise.resolve().then(update)
+        return {
+          updateCallbackDone,
+          finished: updateCallbackDone,
+          skipTransition,
+        }
       },
     })
     render(<RouterProvider router={router} />)
     const user = userEvent.setup()
-    const strip = within(
-      await screen.findByRole('navigation', { name: 'Workspace tabs' })
-    )
-    await user.click(strip.getByRole('button', { name: 'New Home tab' }))
-    const homes = () => strip.getAllByRole('link', { name: 'Home' })
-    await user.click(homes()[0])
-    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
-    await user.click(homes()[1])
-    expect(homes()[1]).toHaveAttribute('aria-current', 'page')
-    await user.click(homes()[1])
+    await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    const strip = () =>
+      within(screen.getByRole('navigation', { name: 'Workspace tabs' }))
+    const homes = () => strip().queryAllByRole('link', { name: 'Home' })
+    const add = async () => {
+      const count = homes().length
+      await user.click(strip().getByRole('button', { name: 'New Home tab' }))
+      await waitFor(() =>
+        expect(homes()[count]).toHaveAttribute('aria-current', 'page')
+      )
+    }
+    const select = async (index: number) => {
+      await user.click(homes()[index])
+      await waitFor(() =>
+        expect(homes()[index]).toHaveAttribute('aria-current', 'page')
+      )
+    }
+    const close = async (index: number) => {
+      const count = homes().length
+      await user.click(
+        strip().getAllByRole('button', { name: 'Close Home tab' })[index]
+      )
+      await waitFor(() => expect(homes()).toHaveLength(count - 1))
+    }
+
+    await add()
+    await select(0)
+    await select(1)
+    await select(1)
+    expect(directions).toEqual(['tab-next', 'tab-previous', 'tab-next'])
+
     reduce = true
-    await user.click(homes()[0])
+    await select(0)
+    await add()
+    await close(2)
+    expect(directions).toHaveLength(3)
+    reduce = false
+
+    await close(1)
+    expect(directions.at(-1)).toBe('tab-previous')
+    await add()
+    await select(0)
+    await close(0)
     expect(homes()[0]).toHaveAttribute('aria-current', 'page')
-    expect(directions).toEqual(['tab-previous', 'tab-next'])
+    expect(directions.at(-1)).toBe('tab-next')
+
+    await add()
+    const beforeInactiveClose = directions.length
+    await close(0)
+    expect(directions).toHaveLength(beforeInactiveClose)
+    await close(0)
+    expect(await screen.findByRole('link', { name: 'Open Home' })).toBeVisible()
+    expect(directions.at(-1)).toBe('tab-previous')
+    await add()
+    expect(directions.at(-1)).toBe('tab-next')
     expect(skipTransition).not.toHaveBeenCalled()
   })
 
