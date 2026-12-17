@@ -79,10 +79,7 @@ import { createSceneHandoffs } from '@src/lib/kcl/scene/connectionHandoff'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
-import {
-  withProjectShellFeature,
-  withUserFeature,
-} from '@src/lib/projectSession/next/feature'
+import { withUserFeature } from '@src/lib/projectSession/next/feature'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
@@ -528,17 +525,13 @@ export const kclEditorsExtension = factory({
 })
 
 export default [
-  // The legacy file route needs these inputs even with project-shell editing off.
   kclExecutionSettingsExtension,
-  withProjectShellFeature(
-    [
-      kclEditorsExtension,
-      kclLanguageServer,
-      machineBehaviorExtension,
-      ...defaultModelingStatusItems.map((item) =>
-        contribute(modelingStatusItemsFacet, () => item)
-      ),
-    ],
-    'kcl'
-  ),
+  [
+    kclEditorsExtension,
+    kclLanguageServer,
+    machineBehaviorExtension,
+    ...defaultModelingStatusItems.map((item) =>
+      contribute(modelingStatusItemsFacet, () => item)
+    ),
+  ],
 ]

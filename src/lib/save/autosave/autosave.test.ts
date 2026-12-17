@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { Registry, contribute, provide, slot } from 'plankton'
 import { signal } from '@preact/signals-core'
 import { EditorState } from '@codemirror/state'
@@ -20,7 +19,6 @@ import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { Setting } from '@src/lib/settings/Setting'
 import { hiddenOnPlatform } from '@src/lib/settings/settingsUtils'
-import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import {
   settingsService,
@@ -256,14 +254,7 @@ it('automatically saves local documents by default', async () => {
     'default autosave'
   )
 })
-it('hides the Autosave preference without the project shell feature flag', () => {
+it('shows Autosave without a feature grant', () => {
   const autosave = settings.textEditor.autosave as Setting<unknown>
-  expect(hiddenOnPlatform(autosave, false, () => false)).toBe(true)
-  expect(
-    hiddenOnPlatform(
-      autosave,
-      false,
-      (feature) => feature === PROJECT_SHELL_FEATURE
-    )
-  ).toBe(false)
+  expect(hiddenOnPlatform(autosave, false, () => false)).toBe(false)
 })

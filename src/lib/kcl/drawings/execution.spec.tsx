@@ -22,10 +22,7 @@ import kclExtension from '@src/lib/kcl/registry'
 import * as sceneConnection from '@src/lib/kcl/scene/connection'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'
-import {
-  PROJECT_SHELL_FEATURE,
-  waitForProjectShellSettled,
-} from '@src/lib/projectSession/next/feature'
+import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
@@ -124,7 +121,7 @@ it('executes Drawings through a geometry-only connection and releases it when ac
     await waitForProjectShellSettled(registry, signalForSetup)
     expect(drawingModeAvailable()).toBe(false)
 
-    flags.value = new Set([PROJECT_SHELL_FEATURE])
+    flags.value = new Set()
     await waitForProjectShellSettled(registry, signalForSetup)
     const editors = registry.required(editorsService)
     expect(drawingModeAvailable()).toBe(false)
@@ -143,7 +140,7 @@ sheet = drawing::standardSheet(size = drawing::SheetSize::AnsiA, orientation = d
 mixed = drawing::customSheet(width = 8, height = height, orientation = drawing::SheetOrientation::Landscape, name = "Mixed units")`
       )
     )
-    flags.value = new Set([PROJECT_SHELL_FEATURE, 'drawings'])
+    flags.value = new Set(['drawings'])
     await waitForProjectShellSettled(registry, signalForSetup)
     const view = requireSuccess(editors.createView(editor, 'drawings.sheet'))
     const binding = editors.viewState(view).peek().binding
@@ -212,7 +209,7 @@ mixed = drawing::customSheet(width = 8, height = height, orientation = drawing::
     expect(connection).toHaveBeenCalledTimes(1)
 
     await act(async () => {
-      flags.value = new Set([PROJECT_SHELL_FEATURE])
+      flags.value = new Set()
       await waitForProjectShellSettled(registry, signalForSetup)
     })
     expect(drawingModeAvailable()).toBe(false)

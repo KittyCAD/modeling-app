@@ -16,7 +16,6 @@ import type { App } from '@src/lib/app'
 import { FILE_EXT, PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import { getProjectInfo, isPathNotFoundError } from '@src/lib/desktop'
 import {
-  getFileRoute,
   getRouterSearchFromRequestUrl,
   PATHS,
   parseProjectRoute,
@@ -36,11 +35,6 @@ import { settingsFacet } from '@src/registry/contracts/settings'
 import type { LoaderFunction } from 'react-router-dom'
 import { redirect } from 'react-router-dom'
 import { waitFor } from 'xstate'
-import {
-  hasProjectShellFeature,
-  waitForProjectShellSettled,
-} from '@src/lib/projectSession/next/feature'
-import { waitForUserFeaturesSettled } from '@src/machines/userFeaturesMachine'
 import { readProject } from '@src/lib/projectSession/next/utils'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { openInitialProjectEditor } from '@src/lib/projectSession/next/initialEditor'
@@ -111,15 +105,6 @@ export const baseLoader =
     return redirect(PATHS.HOME + routerSearch)
   }
 
-/** Wait for the grant and its installed content before either route accesses resources. */
-async function canOpenProjectShell(app: App, signal: AbortSignal) {
-  await waitForUserFeaturesSettled(app.userFeatures.actor, undefined, signal)
-  signal.throwIfAborted()
-  if (!hasProjectShellFeature(app.userFeatures)) return false
-  await waitForProjectShellSettled(app.registry, signal)
-  return hasProjectShellFeature(app.userFeatures)
-}
-
 /** Open a cloud API ID through its memory mount, never as a local directory path. */
 export const projectLoader =
   ({ app }: { app: App }): LoaderFunction =>
@@ -143,12 +128,7 @@ export const projectLoader =
         return redirect(generateSignInUrl(request.url))
       }
     }
-    const projectShellEnabled = await canOpenProjectShell(app, request.signal)
     const cloud = app.registry.required(cloudStorageService)
-    if (!projectShellEnabled)
-      return redirect(
-        getFileRoute(cloud.pathFor(id)) + new URL(request.url).search
-      )
     return loadProjectSession(app, request, { kind: 'cloud', id, cloud })
   }
 
@@ -156,8 +136,6 @@ export const projectLoader =
 export const localLoader =
   ({ app }: { app: App }): LoaderFunction =>
   async ({ request, params }) => {
-    if (!(await canOpenProjectShell(app, request.signal)))
-      return redirect(PATHS.HOME)
     const { path } = params
     if (!path)
       return Promise.reject(new Error('No local directory path provided'))
@@ -178,7 +156,6 @@ async function loadProjectSession(
   const fileOperations = app.registry.required(fileOperationsService)
   const projects = app.registry.required(projectSessionService)
   const ownsServices = () =>
-    hasProjectShellFeature(app.userFeatures) &&
     app.registry.optional(projectSessionService) === projects &&
     (source.kind === 'local' ||
       app.registry.optional(cloudStorageService) === source.cloud)

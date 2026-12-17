@@ -5,7 +5,6 @@ import * as environmentModule from '@src/env'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
-import '@src/lib/projectSession/next/testFeature'
 import { App } from '@src/lib/app'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -32,9 +31,6 @@ import {
   vi,
 } from 'vitest'
 
-const environment = vi.hoisted(() => ({
-  projectRouteEnabled: true,
-}))
 vi.mock('@src/lib/fs-zds', async (importOriginal) => ({
   ...(await importOriginal<typeof FsZdsModule>()),
   default: (await import('@chainner/node-path')).posix,
@@ -49,18 +45,6 @@ vi.mock('@src/lib/app', () => ({
   App: class {
     static getDefaultSystems() {
       return {}
-    }
-    userFeatures = {
-      has: () => environment.projectRouteEnabled,
-      actor: {
-        getSnapshot: () => ({
-          matches: () => true,
-          context: {},
-        }),
-        subscribe: () => ({
-          unsubscribe: () => {},
-        }),
-      },
     }
     beginFileRouteLoad = vi.fn(() => vi.fn())
     registry = {
@@ -288,29 +272,6 @@ describe('local directory loader', () => {
       editors: registry.required(editorsService),
     }
   }
-  it('redirects requests without the project-shell flag before accessing storage or session state', async () => {
-    const app = new App(App.getDefaultSystems())
-    environment.projectRouteEnabled = false
-    try {
-      const result = await localLoader({
-        app,
-      })({
-        request: new Request('https://app.zoo.dev/local/test'),
-        params: {
-          path: '/projects/test',
-        },
-        context: undefined,
-        unstable_pattern: '/local/:path',
-      })
-      expect(result).toBeInstanceOf(Response)
-      if (!(result instanceof Response)) throw new Error('Expected a redirect')
-      expect(result.headers.get('Location')).toBe(PATHS.HOME)
-      expect(vi.spyOn(app.registry, 'required')).not.toHaveBeenCalled()
-      expect(readProject).not.toHaveBeenCalled()
-    } finally {
-      environment.projectRouteEnabled = true
-    }
-  })
   it('leaves the selected project intact when a pending settings read is cancelled', async () => {
     const { app, data, sessions, openProject } = await setup()
     const previous = sessions.openProject({
@@ -561,25 +522,21 @@ describe('local directory loader', () => {
       const replacement = {
         openProject: vi.fn(),
       }
-      if (action === 'revoked') environment.projectRouteEnabled = false
-      else
-        vi.spyOn(app.registry, 'optional').mockImplementation((token) =>
-          Object.is(token, projectSessionService)
-            ? replacement
-            : registry.optional(token)
-        )
-      try {
-        discovery.resolve(data)
-        const result = await loading
-        expect(result).toBeInstanceOf(Response)
-        if (!(result instanceof Response))
-          throw new Error('Expected a redirect')
-        expect(result.headers.get('Location')).toBe(PATHS.HOME)
-        expect(openProject).not.toHaveBeenCalled()
-        expect(replacement.openProject).not.toHaveBeenCalled()
-      } finally {
-        environment.projectRouteEnabled = true
-      }
+
+      vi.spyOn(app.registry, 'optional').mockImplementation((token) =>
+        Object.is(token, projectSessionService)
+          ? action === 'revoked'
+            ? undefined
+            : replacement
+          : registry.optional(token)
+      )
+      discovery.resolve(data)
+      const result = await loading
+      expect(result).toBeInstanceOf(Response)
+      if (!(result instanceof Response)) throw new Error('Expected a redirect')
+      expect(result.headers.get('Location')).toBe(PATHS.HOME)
+      expect(openProject).not.toHaveBeenCalled()
+      expect(replacement.openProject).not.toHaveBeenCalled()
     }
   )
   it('retains the active project when reading the next one fails', async () => {
@@ -808,33 +765,4 @@ describe('cloud project loader', () => {
       expect(redirectTo.startsWith('/')).toBe(Boolean(subdomain))
     }
   )
-
-  it('redirects to the existing cloud file route when the new shell is disabled', async () => {
-    const app = new App(App.getDefaultSystems())
-    vi.spyOn(app.registry, 'required').mockReturnValue({
-      pathFor: () => '/__zoo_cloud__/remote-123',
-    })
-    environment.projectRouteEnabled = false
-    try {
-      const result = await projectLoader({
-        app,
-      })({
-        request: new Request('https://app.zoo.dev/project/remote-123?cmd=test'),
-        params: {
-          id: 'remote-123',
-        },
-        context: undefined,
-        unstable_pattern: '/project/:id',
-      })
-      expect(result).toBeInstanceOf(Response)
-      if (!(result instanceof Response)) throw new Error('Expected a redirect')
-      expect(result.headers.get('Location')).toBe(
-        '/file/%2F__zoo_cloud__%2Fremote-123?cmd=test'
-      )
-      expect(readProject).not.toHaveBeenCalled()
-      expect(loadAndValidateSettings).not.toHaveBeenCalled()
-    } finally {
-      environment.projectRouteEnabled = true
-    }
-  })
 })

@@ -17,12 +17,10 @@ import {
   waitForAppLoad,
 } from '@e2e/playwright/lib/appSetup'
 import { getDefaultCloudProjectLibrarySetting } from '@src/lib/projectLibraries'
-import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 
 const web = process.env.TARGET === 'web'
 const test = web ? browserTest : appTest
-if (!web) appTest.use({ userFeatures: [PROJECT_SHELL_FEATURE] })
 
 type Kind = 'local' | 'cloud'
 const originalId = '12902000-0000-4000-8000-000000000099'
@@ -49,7 +47,7 @@ async function prepare(
     'parts/note.md': 'nested bytes',
   }
   remote.project.files = sourceFiles
-  if (web) await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+  if (web) await setup(context, page, info)
   const navigate = (route: string) => navigateToAppRoute(page, route)
   await navigate('/home')
   await waitForAppLoad(page)

@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { requireSuccess, presentation } from '@src/lib/editors/testViews'
 import { contribute, Registry, slot } from 'plankton'
 import { useSignals } from '@preact/signals-react/runtime'

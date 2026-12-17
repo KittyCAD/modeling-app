@@ -144,12 +144,13 @@ it('composes added and removed KCL inputs for every consumer without changing se
   }
 })
 
-it('keeps legacy KCL refresh inputs installed when project-shell editing is disabled', async () => {
+it('registers KCL editing and legacy scene refresh inputs together', async () => {
   const registry = new Registry()
   await registry.configure([kclExtension])
   try {
-    await Promise.resolve()
-    expect(registry.get(editorLanguagesFacet)).toEqual([])
+    expect(registry.get(editorLanguagesFacet)).toContainEqual(
+      expect.objectContaining({ id: 'kcl' })
+    )
     const settings = createSettings()
     const snapshots = createSceneExecutionSettings(
       () => settings,

@@ -1,7 +1,6 @@
 import { requireSuccess, codeSurface } from '@src/lib/editors/testViews'
 import { matchesEditor } from '@src/lib/editors/matching'
 import { editorViewsFacet } from '@src/lib/editors/registry/contract'
-import '@src/lib/projectSession/next/testFeature'
 import { language } from '@codemirror/language'
 import { Registry, contribute } from 'plankton'
 import { signal } from '@preact/signals-core'

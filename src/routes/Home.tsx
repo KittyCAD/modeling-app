@@ -42,7 +42,6 @@ import {
   type ProjectLibrary,
   projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
-import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { getSortFunction } from '@src/lib/sorting'
 import { reportRejection, trap } from '@src/lib/trap'
 import { platform } from '@src/lib/utils'
@@ -305,10 +304,6 @@ function useProjectLibraryDrag({
 const Home = () => {
   useSignals()
   const app = useApp()
-  const projectShellEnabled = app.userFeatures.useHas(
-    PROJECT_SHELL_FEATURE,
-    false
-  )
   const { auth, billing, commands, settings, registry } = app
   const keymap = registry.optional(keymapService)
   const { kclManager } = useSingletons()
@@ -878,7 +873,6 @@ const Home = () => {
         >
           {libraryId ? (
             <ProjectGrid
-              projectShellEnabled={projectShellEnabled}
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
               projectsLoaded={projectsInitiallyLoaded}
@@ -892,7 +886,6 @@ const Home = () => {
             />
           ) : (
             <ProjectLibraryOverview
-              projectShellEnabled={projectShellEnabled}
               libraries={visibleLibraries}
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
@@ -950,7 +943,6 @@ function ProjectsLoading() {
   )
 }
 interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
-  projectShellEnabled: boolean
   libraries: ProjectLibrary[]
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
@@ -971,7 +963,6 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   }[]
 }
 function ProjectLibraryOverview({
-  projectShellEnabled,
   libraries,
   searchResults,
   projects,
@@ -1016,7 +1007,6 @@ function ProjectLibraryOverview({
     projects,
   }: (typeof libraryRows)[number]) => (
     <ProjectLibraryPreviewRow
-      projectShellEnabled={projectShellEnabled}
       key={library.id}
       library={library}
       projects={projects}
@@ -1103,7 +1093,6 @@ function ProjectLibraryOverview({
   )
 }
 interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
-  projectShellEnabled: boolean
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
   projectsLoaded: boolean
@@ -1116,7 +1105,6 @@ interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
   projectLibraryEmptyTestId?: string
 }
 function ProjectGrid({
-  projectShellEnabled,
   searchResults,
   projects,
   projectsLoaded,
@@ -1143,7 +1131,6 @@ function ProjectGrid({
         <>
           {searchResults.length > 0 ? (
             <ProjectCardList
-              projectShellEnabled={projectShellEnabled}
               projects={sortedSearchResults}
               projectStatuses={projectStatuses}
               projectActions={projectActions}

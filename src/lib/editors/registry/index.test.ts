@@ -1,5 +1,4 @@
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
-import '@src/lib/projectSession/next/testFeature'
 import {
   requireSuccess,
   codeSurface,

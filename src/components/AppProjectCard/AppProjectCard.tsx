@@ -1,6 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { PATHS } from '@src/lib/paths'
-import { getFileRoute } from '@src/lib/paths'
 import {
   type ProjectCardClassNames,
   ProjectCard as UiProjectCard,
@@ -48,7 +47,6 @@ type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
   projectStatus?: ProjectStatus
   density?: 'default' | 'compact'
-  projectShellEnabled?: boolean
   onDuplicateToLibrary?: (project: HomeProjectEntry) => void
 }
 
@@ -81,7 +79,6 @@ function AppProjectCard({
   fileOperations,
   projectStatus,
   density = 'default',
-  projectShellEnabled = false,
   onDuplicateToLibrary,
   ...props
 }: AppProjectCardProps) {
@@ -245,9 +242,10 @@ function AppProjectCard({
   )
     ? `Are you sure you want to delete the local copy of "${deleteProjectDisplayName}"? This action cannot be undone.`
     : `Are you sure you want to delete "${deleteProjectDisplayName}"? This action cannot be undone.`
-  const openHref =
-    project.readWriteAccess && project.defaultFile
-      ? getFileRoute(project.defaultFile)
+  const openHref = project.localProjectPath
+    ? `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
+    : remoteProjectId
+      ? `${PATHS.PROJECT}/${encodeURIComponent(remoteProjectId)}`
       : ''
   const readOnlyProjectDescription =
     project.source === 'remote' && !project.readWriteAccess
@@ -479,31 +477,15 @@ function AppProjectCard({
   )
 
   function openProject({
-    shiftKey = false,
     message,
     conversationId,
   }: {
-    shiftKey?: boolean
     message?: string
     conversationId?: string
   }) {
     if (!canOpen || isBusy) return
     setIsOpening(true)
     void (async () => {
-      if (projectShellEnabled && shiftKey) {
-        if (project.localProjectPath) {
-          await navigate(
-            `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
-          )
-          return
-        }
-        if (project.remoteProjectId) {
-          await navigate(
-            `${PATHS.PROJECT}/${encodeURIComponent(project.remoteProjectId)}`
-          )
-          return
-        }
-      }
       const result = await projectActions.open(project)
       if (result?.defaultFile) {
         // Navigation can finish before React commits the next view. Keep
@@ -515,7 +497,8 @@ function AppProjectCard({
           if (conversationId && path) {
             homeConversations?.selectConversation(path, conversationId)
           }
-          await navigate(getFileRoute(result.defaultFile))
+          if (openHref) await navigate(openHref)
+          else setIsOpening(false)
         }
       } else {
         setIsOpening(false)
@@ -706,7 +689,7 @@ function AppProjectCard({
       dialogs={dialogs}
       onOpen={(event) => {
         event.preventDefault()
-        openProject({ shiftKey: event.shiftKey })
+        openProject({})
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
         <Link
@@ -714,14 +697,6 @@ function AppProjectCard({
           to={openHref}
           aria-description={openDisabledReason ?? readOnlyProjectDescription}
           aria-disabled={!canOpen || isBusy}
-          title={
-            !openDisabledReason &&
-            projectShellEnabled &&
-            canOpen &&
-            (project.localProjectPath || project.remoteProjectId)
-              ? 'Shift-click to open in the new project shell'
-              : undefined
-          }
         >
           {children}
           {openDisabledReason && (
