@@ -1,5 +1,4 @@
 import { getApplicationInstructions } from '@src/lib/zookeeper/applicationInstructions'
-import { withApplicationContext } from '@src/lib/zookeeper/applicationContext'
 import type { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
 import type { KclMigrationRequest } from '@kittycad/lib'
 import {
@@ -414,12 +413,8 @@ class SessionController implements ZookeeperSessionController {
                 fileOperations: deps.fileOperations,
                 getApiToken: () => this.apiToken,
               }),
-              async preparePrompt(prompt: string) {
-                const { mode, instructions } = await getApplicationInstructions(
-                  deps.fileOperations
-                )
-                return withApplicationContext(prompt, { mode, instructions })
-              },
+              prepareTurn: () =>
+                getApplicationInstructions(deps.fileOperations),
             }
           : undefined
     this.actor = createZookeeperManagerActor(

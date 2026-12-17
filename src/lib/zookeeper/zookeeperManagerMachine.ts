@@ -1,4 +1,8 @@
-import { visiblePrompt } from '@src/lib/zookeeper/applicationContext'
+import {
+  instructionFiles,
+  isInstructionFile,
+  visiblePrompt,
+} from '@src/lib/zookeeper/applicationContext'
 import {
   parseCloudProjectToolChange,
   type CloudProjectToolChange,
@@ -1005,6 +1009,17 @@ function isCurrentReplayRequest(
   )
 }
 
+function visibleRequest(request: MlCopilotUserRequest): MlCopilotUserRequest {
+  const files = request.additional_files
+  if (isArray(files) && files.some(isInstructionFile)) {
+    return {
+      ...request,
+      additional_files: files.filter((file) => !isInstructionFile(file)),
+    }
+  }
+  return { ...request, content: visiblePrompt(request.content) }
+}
+
 export function appendReplayMessages(
   exchanges: Exchange[],
   messages: readonly unknown[]
@@ -1021,10 +1036,7 @@ export function appendReplayMessages(
     if ('type' in responseReplay && responseReplay.type === 'user') {
       if (isMlCopilotUserRequest(responseReplay)) {
         exchanges.push({
-          request: {
-            ...responseReplay,
-            content: visiblePrompt(responseReplay.content),
-          },
+          request: visibleRequest(responseReplay),
           responses: [],
           deltasAggregated: '',
         })
@@ -1093,7 +1105,7 @@ function appendReceivedUser(
   return [
     ...exchanges,
     {
-      request: { ...request, content: visiblePrompt(request.content) },
+      request: visibleRequest(request),
       responses: [],
       deltasAggregated: '',
       startedAt: new Date(),
@@ -2305,17 +2317,22 @@ export const zookeeperManagerMachine = setup({
       let wireRequest: MlCopilotClientMessageWithDiscoveredMode = request
       if (
         !event.migration &&
-        context.clientCommands?.preparePrompt &&
+        context.clientCommands?.prepareTurn &&
         request.correlation_id
       ) {
-        const content = await context.clientCommands.preparePrompt(
-          request.content,
+        const settings = await context.clientCommands.prepareTurn(
           request.correlation_id,
           context.conversationId ?? ''
         )
         if (args.signal.aborted)
           return Promise.reject(new Error('Prompt cancelled'))
-        wireRequest = { ...request, content }
+        wireRequest = {
+          ...request,
+          additional_files: [
+            ...(additionalFiles ?? []),
+            ...instructionFiles(settings, additionalFiles),
+          ],
+        }
       }
       if (event.migration) {
         if (!requestData.activeFile) {

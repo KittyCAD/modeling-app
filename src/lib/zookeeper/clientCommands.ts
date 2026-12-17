@@ -1,3 +1,4 @@
+import type { TurnInstructions } from '@src/lib/zookeeper/applicationContext'
 import { isRecord } from '@src/lib/utils'
 
 /** Only errors intended for the remote caller may cross the socket. */
@@ -49,11 +50,10 @@ export interface ClientCommandTransport {
     areaId: string,
     intent: 'explicit' | 'standing' | 'proactive'
   ): Promise<unknown>
-  preparePrompt?(
-    prompt: string,
+  prepareTurn?(
     correlationId: string,
     conversationId: string
-  ): Promise<string>
+  ): Promise<TurnInstructions>
   advertise(ws: WebSocket): void
   handleRequest(ws: WebSocket, message: unknown): boolean
 }

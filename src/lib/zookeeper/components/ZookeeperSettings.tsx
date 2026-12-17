@@ -142,9 +142,11 @@ export function ZookeeperSettings({
             ? 'Edit zookeeper.md here or in the app settings folder.'
             : 'This browser stores your personal instructions.'}{' '}
           Changes apply to your next message in any project. Using the default
-          preserves your personal instructions. Zookeeper receives active
-          instructions and Workspace context with each message. They may be
-          stored with the conversation. Keep secrets out of your instructions.
+          preserves your personal instructions. ZDS sends APP_USAGE.md with each
+          message and includes zookeeper.md when personal instructions are
+          enabled. These files may be stored with the conversation. Keep secrets
+          out of your instructions. Zookeeper can inspect the current Workspace
+          when needed.
         </p>
         {path && latest?.text !== undefined && (
           <button
