@@ -42,7 +42,8 @@ export function SearchablePicker({
   const trigger = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState('')
   const selected = options.find((option) => option.id === value)
-  const icon = selected?.icon ?? (placement === 'area' ? 'layout' : undefined)
+  const isArea = placement === 'area'
+  const icon = selected?.icon ?? (isArea ? 'layout' : undefined)
   const search = query.trim().toLowerCase()
   const filtered = options.filter((option) =>
     option.label.toLowerCase().includes(search)
@@ -56,7 +57,7 @@ export function SearchablePicker({
   return (
     <Combobox
       as="div"
-      className={`relative text-sm text-default ${placement === 'area' ? 'min-w-14 max-w-44 flex-1' : 'w-28 shrink-0'}`}
+      className={`relative text-sm text-default ${isArea ? 'min-w-14 max-w-44' : 'w-28 shrink-0'}`}
       value={value}
       onChange={(id) => {
         setQuery('')
@@ -66,7 +67,7 @@ export function SearchablePicker({
       {({ open }) => (
         <>
           <div
-            className={`relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 dark:hover:bg-white/15 focus-within:ring-1 focus-within:ring-primary ${placement === 'header' ? 'dark:bg-white/10' : ''}`}
+            className={`group/picker relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 dark:hover:bg-white/10 motion-safe:transition-colors motion-safe:duration-150 focus-within:ring-1 focus-within:ring-primary ${placement === 'header' ? 'dark:bg-white/10' : open ? 'w-44 max-w-full' : ''}`}
           >
             <Combobox.Button
               ref={trigger}
@@ -87,7 +88,7 @@ export function SearchablePicker({
               )}
               <CustomIcon
                 name="caretDown"
-                className={`ml-auto h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`}
+                className={`ml-auto h-4 w-4 motion-safe:transition-[opacity,transform] motion-safe:duration-150 ${open ? 'rotate-180' : isArea ? 'opacity-50 group-hover/picker:opacity-100 group-focus-within/picker:opacity-100' : ''}`}
                 aria-hidden
               />
             </Combobox.Button>
@@ -97,7 +98,7 @@ export function SearchablePicker({
               aria-label={label}
               displayValue={() => selected?.label ?? fallbackLabel}
               placeholder={`Search ${label.toLowerCase()}`}
-              className={`relative ${open || icon ? 'ml-7' : 'ml-2'} mr-6 h-full min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-sm font-medium text-default outline-none focus:ring-0 ${open ? 'cursor-text' : 'cursor-pointer'}`}
+              className={`relative ${open || icon ? 'ml-7' : 'ml-2'} mr-6 ${isArea ? 'flex-auto text-[13px] tracking-[-0.01em] [field-sizing:content]' : 'flex-1 text-sm'} h-full min-w-0 truncate border-0 bg-transparent p-0 font-medium text-default outline-none focus:ring-0 ${open ? 'cursor-text' : 'cursor-pointer'}`}
               onClick={() => {
                 if (open) selectText()
                 else trigger.current?.click()

@@ -106,7 +106,7 @@ function ProjectRow({ project }: { project: HomeProjectEntry }) {
     </>
   )
   return (
-    <li ref={row} className="border-b b-4/50 last:border-0">
+    <li ref={row}>
       {href ? (
         <Link
           className={`${styles.row} hover:bg-2`}

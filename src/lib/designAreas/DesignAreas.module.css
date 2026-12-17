@@ -349,3 +349,10 @@
   display: block;
   padding: 7px 8px;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .row,
+  .history button {
+    transition: background-color 140ms ease-out;
+  }
+}

@@ -15,8 +15,51 @@
   min-inline-size: 0;
   min-block-size: 0;
 }
+
+.area > header {
+  position: relative;
+  isolation: isolate;
+  background-image: linear-gradient(
+    to bottom,
+    rgb(128 138 156 / 3%),
+    transparent
+  );
+}
+
+.area > header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 24rem 100% at 10% 0%,
+    oklch(var(--_primary) / 12%),
+    transparent
+  );
+  opacity: 0;
+}
+
+.area:focus-within > header::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .area > header::before,
+  .area > header [data-collapse] {
+    transition:
+      opacity 140ms ease-out,
+      background-color 140ms ease-out;
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
+  .area:not(:hover, :focus-within) > header [data-collapse] {
+    opacity: 0;
+  }
+
   .reveal > header {
+    @apply bg-default;
     position: absolute;
     inset: 0 0 auto;
     z-index: 30;
@@ -56,7 +99,7 @@
   --canvas: #e4e5e6;
 }
 :global(.dark) :is(.canvas, .activeTab) {
-  --canvas: #18191a;
+  --canvas: #131416;
 }
 .canvas {
   --cell: #edeef0;
@@ -85,18 +128,15 @@
   fill: var(--cell);
   stroke: var(--edge);
 }
-.area > header {
-  isolation: isolate;
-}
 .tile {
   border-radius: var(--area-radius);
 }
 .tile:not(header) {
-  outline: 1px solid rgb(0 0 0 / 8%);
+  outline: 1px solid rgb(0 0 0 / 4%);
   outline-offset: -1px;
 }
 :global(.dark) .tile {
-  outline-color: rgb(255 255 255 / 9%);
+  outline-color: rgb(255 255 255 / 5%);
 }
 .destination {
   border-color: #658aff;

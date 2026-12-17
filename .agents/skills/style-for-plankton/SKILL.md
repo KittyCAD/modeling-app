@@ -19,15 +19,18 @@ Paths below are relative to the active modeling-app checkout. Follow its current
 
 Inspect `src/lib/workspaces/geometry.ts`, `AreaHeader.module.css`, `WorkspaceHost.tsx`, `WorkspaceTabs.tsx`, and `src/lib/searchablePicker/SearchablePicker.tsx`.
 
-- Match outer Workspace padding to the interior gutter (4px). Use the shared geometry for layout, drag previews and snapping. Keep the larger invisible resize target and the 10px Area radius.
-- The active tab shares the canvas color and meets the gutter at the bottom like a folder tab. Keep its top corners rounded.
-- Keep the 36px Area bar subtly contrasted (`bg-2`) with just a bottom divider. Let the fill reach the rounded top and side edges. Preserve the body outline. The title picker is transparent at rest with feedback on hover and keyboard focus.
+- Match outer Workspace padding to the interior gutter (4px). Use shared geometry for the 12px Area radius, drag previews and snapping. Preserve the larger invisible resize target. Keep the inset outline faint (4% black in light mode, 5% white in dark mode).
+- Use the shared canvas color for gutters and the active tab (`#131416` in dark mode). Round the tab's top corners and let its bottom meet the gutter.
+- Make the 36px Area header continuous with the body. Omit the solid fill and bottom divider. Use a faint neutral gradient that fades to transparent. Give collapsed rails and auto-revealed overlay headers a `bg-default` surface for readability.
+- Use a 13px medium title with slightly tighter tracking (−0.01em). Size the idle picker to the label so its subdued caret sits next to the title. Truncate long titles, brighten the caret on hover or focus, and let the field expand for search.
+- When focus enters an Area, add a faint Zoo Blue glow along its upper edge. Keep the focused control's own visible ring. On fine pointers with hover, fade in the collapse control on Area hover or focus within. Reserve its space and keep it visible on touch devices.
+- Use short transitions for feedback (140ms for the focus glow, collapse control and list hover, 150ms for picker feedback). Respect reduced motion and avoid animating layout dimensions.
 - Let the host supply the title, icon, picker and collapse affordance. Avoid a second title in the body. Put header actions such as a requested demo toggle in `AreaMenu`. Keep task controls in the body.
 - Use native scrolling. The host reveals scrollbars on scroll and fades them after inactivity. Preserve reduced-motion and forced-color behavior. Avoid per-Area timers or permanently hiding scrollbars.
 
 ## Buttons and color
 
-Follow `docs/design-system/appearance.md`. Prefer `bg-default`, `bg-2`, `bg-3`, `text-default`, `text-2` and subtle `b-4/50` separators. Use background contrast to define buttons. Reserve gradients and decorative emphasis for intentional focal points.
+Follow `docs/design-system/appearance.md`. Prefer `bg-default`, `bg-2`, `bg-3`, `text-default`, `text-2` and reserve subtle `b-4/50` separators for boundaries that need them. Use background contrast to define buttons. Reserve gradients and decorative emphasis for intentional focal points.
 
 Use `src/components/ActionButton.tsx` with an explicit `variant`. Omitting it selects legacy styling. Check `actionButtonStyles.ts` and `ActionButton.module.css` before adding overrides.
 
@@ -49,7 +52,7 @@ Use container queries on the Area's available space. Two copies can have differe
 - Let data lists fill wide Areas. Use a bounded measure for focused content such as the Zookeeper prompt. For compact lists, start with 10px horizontal and 6px vertical insets and a 4px gap. Keep the toolbar pinned above a scrolling list using grid rows `auto minmax(0, 1fr)`. Balance scrollbar gutters on both edges. Let long lists scroll without an arbitrary display limit.
 - Reuse `src/lib/designAreas/ListSort.tsx` for compatible lists. Show the current sort value, default to Recent, and put the reversal arrow beside it. Give the selector an accessible name. In Design, search follows the arrow, expands inline, filters immediately and closes on Escape. Compress actions before crowding the search field.
 - Place the main toolbar action at the far right. Design uses Duplicate Project, Import Project, Create Project. Manufacturing uses Manufacturing Portal, Submit a New Job. Keep labels when space allows, then collapse to recognizable icons.
-- Keep row margins even. Put breathing room inside the row, especially after the last value. Match thumbnail left, top and bottom insets (4px). Use rounded hover surfaces (10px), subtle separators, medium-weight names and smaller secondary metadata. Keep thumbnails proportional.
+- Keep row margins even. Put breathing room inside the row, especially after the last value. Match thumbnail left, top and bottom insets (4px). In Design and Manufacturing, omit row dividers. Use spacing, rounded hover surfaces (10px), medium-weight names and smaller secondary metadata to distinguish entries. Keep thumbnails proportional.
 - Keep useful information as width shrinks. Design's wide order is thumbnail, name, edited date, file count, location. Below 41rem the date moves under the name. Below 30rem count stacks above location. Below 23rem details stack beside the image. Below 17rem place the full-width 4:3 thumbnail above all text. Grow rows with their content and keep the image visible. Use these transitions where the content needs them.
 - Manufacturing places job name and number beside the image and status at right. Pair color with an icon and text. In review is amber, In production blue, Shipped green. Move the badge below the details as space tightens. In the vertical layout preserve the original left-to-right reading order from top to bottom.
 
@@ -57,6 +60,6 @@ Use container queries on the Area's available space. Two copies can have differe
 
 For a truly empty list, remove irrelevant sort, search and duplicate controls. Center a muted 40px Area icon, short medium-weight heading and relevant actions with 12px gaps. Put the primary action first and secondary next, wrapping into a centered stack when narrow. Keep loading and zero search results distinct. Leave search available to clear an unmatched query.
 
-Inspect light and dark themes, keyboard focus, hover, text contrast, long names and real scroll overflow. Resize across the affected breakpoints, including a short Area, a very narrow column and a wide split. Check that input, selection and focus survive resizing. Confirm that pinned controls stay visible and rows do not shift when scrolling starts.
+For header changes, check picker search, collapse and expand, auto-hide, touch and reduced motion. Inspect light and dark themes, keyboard focus, hover, text contrast, long names and real scroll overflow. Resize across the affected breakpoints, including a short Area, a very narrow column and a wide split. Check that input, selection and focus survive resizing. Confirm that pinned controls stay visible and rows do not shift when scrolling starts.
 
 Run relevant tests and the repository checks in `CONTRIBUTING.md`. For visual work, show contrasting widths when useful and identify any sample data, simulated behavior or unverified states.
