@@ -43,6 +43,7 @@ export const kclLanguageServer = factory({
                   worker = openKclLanguageWorker(token, flags, files)
                   publish({
                     transport: worker.transport,
+                    requireDiagnosticVersion: true,
                     extensions: kclExtensions(),
                   })
                 })

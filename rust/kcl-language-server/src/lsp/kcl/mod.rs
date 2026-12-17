@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use anyhow::Result;
 use clap::Parser;
 use dashmap::DashMap;
+use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::RwLock;
 use tower_lsp::Client;
 use tower_lsp::LanguageServer;
@@ -193,6 +194,10 @@ pub struct Backend {
     pub code_map: DashMap<String, Vec<u8>>,
     /// Diagnostics.
     pub diagnostics_map: DashMap<String, Vec<Diagnostic>>,
+    /// Last published version, including documents whose diagnostic set is empty.
+    pub(super) diagnostic_versions: DashMap<String, i32>,
+    /// Keep document updates in order while an analysis is reading imported files.
+    pub(super) document_updates: Arc<AsyncMutex<()>>,
     /// Symbols map.
     pub symbols_map: DashMap<String, Vec<DocumentSymbol>>,
     /// Semantic tokens map.
@@ -271,6 +276,8 @@ impl Backend {
             ast_map: Default::default(),
             code_map: Default::default(),
             diagnostics_map: Default::default(),
+            diagnostic_versions: Default::default(),
+            document_updates: Default::default(),
             symbols_map: Default::default(),
             semantic_tokens_map: Default::default(),
             is_initialized: Default::default(),
@@ -469,6 +476,7 @@ impl crate::lsp::backend::Backend for Backend {
         self.token_map.clear();
         self.ast_map.clear();
         self.diagnostics_map.clear();
+        self.diagnostic_versions.clear();
         self.symbols_map.clear();
         self.semantic_tokens_map.clear();
     }
@@ -604,7 +612,7 @@ impl crate::lsp::backend::Backend for Backend {
         }
 
         // Execute the code if we have an executor context.
-        let outcome = self.execute(&ast).await;
+        let outcome = self.execute(&ast, Some(&params.uri)).await;
 
         // Execution is the last producer of Error and Warning diagnostics, so any
         // the map still holds came from an earlier pass. This publish replaces
@@ -640,6 +648,30 @@ fn convert_diagnostics<DiagT: IntoDiagnostic + std::fmt::Debug>(
         .iter()
         .flat_map(|diagnostic| diagnostic.to_lsp_diagnostics(&params.text, &params.uri))
         .collect()
+}
+
+/// WASM has no host path convention. Recover the original path from the
+/// client URI so the executor can resolve each import from its owning file.
+fn document_path(uri: &url::Url) -> Option<kcl_lib::TypedPath> {
+    if uri.scheme() != "file" {
+        return None;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    return uri.to_file_path().ok().map(kcl_lib::TypedPath);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let path = percent_encoding::percent_decode_str(uri.path()).decode_utf8().ok()?;
+        if let Some(host) = uri.host_str().filter(|host| *host != "localhost") {
+            return Some(kcl_lib::TypedPath::from(
+                format!("//{host}{path}").replace('/', "\\").as_str(),
+            ));
+        }
+        let bytes = path.as_bytes();
+        if bytes.get(2) == Some(&b':') && bytes[1].is_ascii_alphabetic() {
+            return Some(kcl_lib::TypedPath::from(path[1..].replace('/', "\\").as_str()));
+        }
+        Some(kcl_lib::TypedPath::from(path.as_ref()))
+    }
 }
 
 /// Keep the issues that come from the top-level module. An imported module's
@@ -883,10 +915,9 @@ impl Backend {
 
     /// Publish `items` for the document, replacing what `replaces` selects.
     ///
-    /// Sends at most one notification, and none at all when the document's
-    /// diagnostics come out unchanged. Publishing the removal and the
-    /// replacement separately would show the client a state in which the
-    /// removed diagnostics are gone and the new ones have not arrived.
+    /// Sends at most one notification for a changed set or a new version.
+    /// Publishing the removal and replacement separately would briefly clear
+    /// diagnostics that are still present.
     async fn publish_diagnostics(&self, params: &TextDocumentItem, items: Vec<Diagnostic>, replaces: Replaces) {
         let previous = self
             .diagnostics_map
@@ -909,11 +940,15 @@ impl Backend {
             }
         }
 
-        // The client's set is whatever was published last, which is what the map
-        // holds. Re-sending an identical set tells it nothing.
-        if published == previous {
+        if published == previous
+            && self
+                .diagnostic_versions
+                .get(params.uri.as_str())
+                .is_some_and(|version| *version == params.version)
+        {
             return;
         }
+        self.diagnostic_versions.insert(params.uri.to_string(), params.version);
 
         if published.is_empty() {
             self.diagnostics_map.remove(params.uri.as_str());
@@ -922,15 +957,42 @@ impl Backend {
         }
 
         self.client
-            .publish_diagnostics(params.uri.clone(), published, None)
+            .publish_diagnostics(params.uri.clone(), published, Some(params.version))
             .await;
+    }
+
+    async fn update_document(&self, params: TextDocumentItem) {
+        self.insert_code_map(params.uri.to_string(), params.text.as_bytes().to_vec())
+            .await;
+        let uri = params.uri.clone();
+        let version = params.version;
+        self.inner_on_change(params, false).await;
+        // Analysis may skip unchanged source. Still acknowledge the new version
+        // so every editor surface can use the server's current diagnostics.
+        if !self
+            .diagnostic_versions
+            .get(uri.as_str())
+            .is_some_and(|published| *published == version)
+        {
+            let diagnostics = self
+                .diagnostics_map
+                .get(uri.as_str())
+                .map(|items| items.clone())
+                .unwrap_or_default();
+            self.diagnostic_versions.insert(uri.to_string(), version);
+            self.client.publish_diagnostics(uri, diagnostics, Some(version)).await;
+        }
     }
 
     /// Run the program and return the compilation issues it raised.
     ///
     /// Returns no issues when this server is not set up to execute. The caller
     /// publishes the diagnostics, so that one publish carries the whole pass.
-    async fn execute(&self, ast: &Program) -> Result<Vec<CompilationIssue>, KclErrorWithOutputs> {
+    async fn execute(
+        &self,
+        ast: &Program,
+        uri: Option<&url::Url>,
+    ) -> Result<Vec<CompilationIssue>, KclErrorWithOutputs> {
         // Check if we can execute.
         if !self.can_execute().await {
             return Ok(Vec::new());
@@ -949,6 +1011,11 @@ impl Backend {
 
         // Use run_mock for mock contexts, run_with_caching for live contexts
         let result = if executor_ctx.is_mock() {
+            let mut executor_ctx = executor_ctx.clone();
+            if let Some(path) = uri.and_then(document_path) {
+                executor_ctx.settings.project_directory = path.parent();
+                executor_ctx.settings.current_file = Some(path);
+            }
             executor_ctx
                 .run_mock(
                     ast,
@@ -1129,6 +1196,7 @@ impl LanguageServer for Backend {
     }
 
     async fn did_change_workspace_folders(&self, params: DidChangeWorkspaceFoldersParams) {
+        let _update = self.document_updates.lock().await;
         self.do_did_change_workspace_folders(params).await
     }
 
@@ -1153,18 +1221,61 @@ impl LanguageServer for Backend {
     }
 
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
-        self.do_did_open(params).await
+        let _update = self.document_updates.lock().await;
+        self.update_document(params.text_document).await;
     }
 
     async fn did_change(&self, params: DidChangeTextDocumentParams) {
-        self.do_did_change(params).await;
+        let _update = self.document_updates.lock().await;
+        let document = params.text_document;
+        if self
+            .diagnostic_versions
+            .get(document.uri.as_str())
+            .is_some_and(|version| *version >= document.version)
+        {
+            return;
+        }
+        if let Some(change) = params.content_changes.into_iter().next() {
+            self.update_document(TextDocumentItem {
+                uri: document.uri,
+                version: document.version,
+                text: change.text,
+                language_id: String::new(),
+            })
+            .await;
+        }
     }
 
     async fn did_save(&self, params: DidSaveTextDocumentParams) {
-        self.do_did_save(params).await
+        let _update = self.document_updates.lock().await;
+        let uri = params.text_document.uri;
+        let version = self.diagnostic_versions.get(uri.as_str()).map(|version| *version);
+        // A save carries no version. Only reanalyze if it describes the current document.
+        if let (Some(version), Some(text)) = (version, params.text)
+            && self
+                .code_map
+                .get(uri.as_str())
+                .is_some_and(|current| *current == text.as_bytes())
+        {
+            self.update_document(TextDocumentItem {
+                uri,
+                version,
+                text,
+                language_id: String::new(),
+            })
+            .await;
+        }
     }
 
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
+        let _update = self.document_updates.lock().await;
+        let uri = params.text_document.uri.as_str();
+        self.diagnostic_versions.remove(uri);
+        self.diagnostics_map.remove(uri);
+        self.code_map.remove(uri);
+        self.token_map.remove(uri);
+        self.semantic_tokens_map.remove(uri);
+        self.remove_from_ast_maps(uri);
         self.do_did_close(params).await;
     }
 
@@ -2123,6 +2234,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn document_execution_resolves_transitive_imports_relative_to_source() {
+        let server = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../kcl-lib/tests/import_export/input.kcl");
+        let uri = url::Url::from_file_path(&path).unwrap();
+        server
+            .did_open(DidOpenTextDocumentParams {
+                text_document: TextDocumentItem {
+                    uri: uri.clone(),
+                    language_id: "kcl".to_owned(),
+                    version: 1,
+                    text: std::fs::read_to_string(path).unwrap(),
+                },
+            })
+            .await;
+        let diagnostics = server.diagnostics_map.get(uri.as_str());
+        assert!(
+            diagnostics.as_ref().is_none_or(|items| items
+                .iter()
+                .all(|item| item.severity != Some(DiagnosticSeverity::ERROR))),
+            "{diagnostics:?}"
+        );
+        assert_eq!(
+            server.diagnostic_versions.get(uri.as_str()).map(|version| *version),
+            Some(1)
+        );
+    }
+
+    #[tokio::test]
     async fn document_edits_release_previous_execution_memory() {
         let server = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
         let ctx = server.executor_ctx().await.as_ref().unwrap().clone();
@@ -2173,20 +2312,20 @@ mod tests {
         with_context(ctx, async |_| {
             let initial =
                 Program::parse_no_errs("@settings(kclVersion = 3.0)\nremoved = 2\nanswer = removed\n").unwrap();
-            server.execute(&initial).await.unwrap();
+            server.execute(&initial, None).await.unwrap();
             assert_eq!(
                 with_cached_var(&server, "answer", KclValue::value_str).await,
                 Some(Some("2".to_owned()))
             );
 
             let invalid = Program::parse_no_errs("@settings(kclVersion = 3.0)\nanswer = removed\n").unwrap();
-            let error = server.execute(&invalid).await.unwrap_err();
+            let error = server.execute(&invalid, None).await.unwrap_err();
             assert!(error.error.message().contains("not defined"), "{error:?}");
 
             let recovered =
                 Program::parse_no_errs("@settings(kclVersion = 3.0)\nfn value() { return 7 }\nanswer = value()\n")
                     .unwrap();
-            server.execute(&recovered).await.unwrap();
+            server.execute(&recovered, None).await.unwrap();
             assert_eq!(
                 with_cached_var(&server, "answer", KclValue::value_str).await,
                 Some(Some("7".to_owned()))

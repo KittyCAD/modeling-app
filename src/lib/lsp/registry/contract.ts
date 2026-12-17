@@ -6,6 +6,7 @@ import { inputs, observe } from '@src/registry/inputs'
 
 export interface LanguageConnection {
   transport: Transport
+  requireDiagnosticVersion?: boolean
   extensions?: readonly LSPClientExtension[]
 }
 
