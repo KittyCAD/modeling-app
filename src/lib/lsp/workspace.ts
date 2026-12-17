@@ -1,0 +1,199 @@
+import {
+  LSPClient,
+  LSPPlugin,
+  Workspace,
+  serverCompletion,
+  hoverTooltips,
+  signatureHelp,
+  type WorkspaceFile,
+} from '@codemirror/lsp-client'
+import { ChangeSet, type Extension } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
+import { setDiagnostics, type Diagnostic } from '@codemirror/lint'
+import DOMPurify from 'dompurify'
+import type { PublishDiagnosticsParams } from 'vscode-languageserver-protocol'
+import type { Editor } from '@src/lib/editors/registry/contract'
+import type { LanguageConnection } from '@src/lib/lsp/registry/contract'
+
+interface Document extends WorkspaceFile {
+  editor: Editor
+  views: Set<EditorView>
+  changes: ChangeSet
+  diagnostics?: PublishDiagnosticsParams
+}
+
+/** The Editor owns the protocol document, even while no Code surface is visible. */
+class EditorWorkspace extends Workspace {
+  files: Document[] = []
+  private versions = new Map<string, number>()
+  private nextVersion(uri: string) {
+    const version = (this.versions.get(uri) ?? 0) + 1
+    this.versions.set(uri, version)
+    return version
+  }
+
+  bind(editor: Editor, uri: string, languageId: string) {
+    const views = new Set<EditorView>()
+    const file: Document = {
+      editor,
+      uri,
+      languageId,
+      views,
+      doc: editor.state.doc,
+      version: this.nextVersion(uri),
+      changes: ChangeSet.empty(editor.state.doc.length),
+      getView: (preferred) =>
+        preferred && views.has(preferred)
+          ? preferred
+          : (views.values().next().value ?? null),
+    }
+    this.files.push(file)
+    this.client.didOpen(file)
+    const stop = editor.subscribe((update) => {
+      if (!update.docChanged) return
+      file.changes = file.changes.compose(update.changes)
+      // Code surfaces finish applying the shared transaction before the plugin resets its changes.
+      queueMicrotask(() => {
+        if (this.files.includes(file)) this.client.sync()
+      })
+    })
+    return () => {
+      stop()
+      this.files = this.files.filter((candidate) => candidate !== file)
+      this.client.didClose(uri)
+    }
+  }
+
+  syncFiles() {
+    return this.files.flatMap((file) => {
+      if (file.changes.empty) return []
+      const update = { file, prevDoc: file.doc, changes: file.changes }
+      file.doc = file.editor.state.doc
+      file.changes = ChangeSet.empty(file.doc.length)
+      file.version = this.nextVersion(file.uri)
+      file.diagnostics = undefined
+      for (const view of file.views) LSPPlugin.get(view)?.clear()
+      return [update]
+    })
+  }
+
+  openFile(uri: string, _languageId: string, view: EditorView) {
+    const file = this.files.find((item) => item.uri === uri)
+    if (!file) return
+    file.views.add(view)
+    queueMicrotask(() => {
+      if (file.views.has(view)) this.render(file, view)
+    })
+  }
+  closeFile(uri: string, view: EditorView) {
+    this.files.find((file) => file.uri === uri)?.views.delete(view)
+    queueMicrotask(() => {
+      if (!LSPPlugin.get(view)) view.dispatch(setDiagnostics(view.state, []))
+    })
+  }
+  publish(params: PublishDiagnosticsParams) {
+    const file = this.files.find((item) => item.uri === params.uri)
+    if (
+      !file ||
+      !file.changes.empty ||
+      (params.version != null && params.version !== file.version)
+    )
+      return
+    file.diagnostics = params
+    for (const view of file.views) this.render(file, view)
+  }
+  private render(file: Document, view: EditorView) {
+    const plugin = LSPPlugin.get(view)
+    if (!plugin || plugin.client !== this.client) return
+    const diagnostics =
+      file.diagnostics?.diagnostics.map<Diagnostic>((item) => ({
+        from: plugin.fromPosition(item.range.start),
+        to: plugin.fromPosition(item.range.end),
+        message: item.message,
+        source: item.source,
+        severity:
+          item.severity === 2
+            ? 'warning'
+            : item.severity === 3
+              ? 'info'
+              : item.severity === 4
+                ? 'hint'
+                : 'error',
+      })) ?? []
+    view.dispatch(setDiagnostics(view.state, diagnostics))
+  }
+}
+
+export function startClient(
+  connection: LanguageConnection,
+  root: { uri: string; name: string }
+) {
+  let workspace: EditorWorkspace
+  const client = new LSPClient({
+    rootUri: root.uri,
+    timeout: 30000,
+    sanitizeHTML: (html) => DOMPurify.sanitize(html),
+    workspace: (client) => {
+      workspace = new EditorWorkspace(client)
+      return workspace
+    },
+    extensions: [
+      serverCompletion(),
+      hoverTooltips(),
+      signatureHelp(),
+      {
+        clientCapabilities: {
+          textDocument: { publishDiagnostics: { versionSupport: true } },
+        },
+        notificationHandlers: {
+          'textDocument/publishDiagnostics': (
+            _client,
+            params: PublishDiagnosticsParams
+          ) => {
+            workspace.publish(params)
+            return true
+          },
+        },
+      },
+      ...(connection.extensions ?? []),
+    ],
+  })
+  let active = true
+  const { transport } = connection
+  client.connect({
+    send: (message) => {
+      if (active) transport.send(message)
+    },
+    subscribe: (handler) => transport.subscribe(handler),
+    unsubscribe: (handler) => transport.unsubscribe(handler),
+  })
+  return {
+    ready: client.initializing.then(() => {
+      if (
+        active &&
+        client.serverCapabilities?.workspace?.workspaceFolders?.supported
+      )
+        client.notification('workspace/didChangeWorkspaceFolders', {
+          event: { added: [root], removed: [] },
+        })
+    }),
+    bind(
+      editor: Editor,
+      uri: string,
+      languageId: string,
+      publish: (extension: Extension) => void
+    ) {
+      const stop = workspace.bind(editor, uri, languageId)
+      publish(client.plugin(uri, languageId))
+      return stop
+    },
+    dispose: () => {
+      active = false
+      // Disconnect replaces the upstream initialization promise. Let any pending
+      // request settle against its original promise before removing the listener.
+      const disconnect = () => client.disconnect()
+      if (client.serverCapabilities) disconnect()
+      else void client.initializing.then(disconnect, disconnect)
+    },
+  }
+}
