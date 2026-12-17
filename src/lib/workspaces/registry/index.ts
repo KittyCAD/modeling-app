@@ -32,7 +32,10 @@ import type { Workspace } from '@src/lib/workspaces/layout'
 import { designLayout, area, withFiles } from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
-import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
+import {
+  matchesWorkspace,
+  type WorkspaceCandidate,
+} from '@src/lib/workspaces/matching'
 import {
   workspaceDefinitionsFacet,
   workspaceAreasFacet,
@@ -74,16 +77,22 @@ function design(scope: Workspace['defaultScope']): WorkspaceCandidate {
   }
 }
 
-export const presets: WorkspaceCandidate[] = [
-  design('global'),
-  design('project'),
-  design('file'),
-  {
+// The same account tools are available with or without a project open.
+// Keep the original Home ID and save arrangements separately for each scope.
+function interfaceWorkspace(
+  scope: Workspace['defaultScope']
+): WorkspaceCandidate {
+  return {
+    priority: -1,
     workspace: {
       statusBar,
-      id: 'api',
+      id: {
+        global: 'api',
+        project: 'interface-project',
+        file: 'interface-file',
+      }[scope],
       label: 'Interface',
-      defaultScope: 'global',
+      defaultScope: scope,
       defaultVersion: 1,
       layout: {
         kind: 'split',
@@ -115,17 +124,29 @@ export const presets: WorkspaceCandidate[] = [
         ],
       },
     },
-  },
+  }
+}
+
+const modelDesign = design('file')
+export const presets: WorkspaceCandidate[] = [
+  design('global'),
+  design('project'),
+  modelDesign,
   {
+    // Preserve existing editor links for files that have no modeling view.
+    matches: (context) => !matchesWorkspace(modelDesign, context),
     workspace: {
       statusBar,
       id: 'code',
-      label: 'Code',
+      label: 'Design',
       defaultScope: 'file',
       defaultVersion: 1,
       layout: withFiles(area('codeEditor', 'file', 'editors.code')),
     },
   },
+  interfaceWorkspace('global'),
+  interfaceWorkspace('project'),
+  interfaceWorkspace('file'),
 ]
 export default withProjectShellFeature(
   [

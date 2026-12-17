@@ -218,10 +218,12 @@ it('shares only the active file and Workspace and distinguishes explicit Project
     path: '/root/' + path,
     relative: path,
   })
-  url.search = '?workspace=project'
-  expect(
-    projectRouteFile(resolveNavigation(url).target, snapshot)
-  ).toBeUndefined()
+  for (const workspace of ['project', 'interface-project']) {
+    url.search = '?workspace=' + workspace
+    expect(
+      projectRouteFile(resolveNavigation(url).target, snapshot)
+    ).toBeUndefined()
+  }
   url.search = ''
   expect(
     projectRouteFile(resolveNavigation(url).target, snapshot)

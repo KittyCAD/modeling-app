@@ -345,16 +345,30 @@ it('moves the saved default Files placement once, preserving custom placements a
   expect(open(custom)).toEqual(custom)
 })
 
-it('pairs recipes and playground with tokens, setup and usage', () => {
-  const api = presets.find(({ workspace }) => workspace.id === 'api')?.workspace
-  if (!api) throw new Error('Missing Interface workspace')
-  expect(leaves(api.layout)).toEqual([
-    area('api.recipes', 'global'),
-    area('api.tokens', 'global'),
-    area('api.integrations', 'global', 'api.integrations', true),
-    area('api.playground', 'global'),
-    area('api.usage', 'global'),
-  ])
+it('offers one Interface workspace alongside Design on Home, projects and files', () => {
+  const project = { kind: 'cloud' as const, id: 'example' }
+  for (const tab of [
+    { scope: 'global' },
+    { scope: 'project', project },
+    { scope: 'file', file: { project, path: 'main.kcl' } },
+    { scope: 'file', file: { project, path: 'notes.md' } },
+  ] as const) {
+    const choices = presets.filter((item) => matchesWorkspace(item, { tab }))
+    expect(choices.map(({ workspace }) => workspace.label)).toEqual([
+      'Design',
+      'Interface',
+    ])
+    const [design, tools] = choices
+    expect(resolveWorkspace(choices, { tab })).toEqual(design.workspace)
+    expect(validLayout(tools.workspace.layout, tab.scope)).toBe(true)
+    expect(leaves(tools.workspace.layout)).toEqual([
+      area('api.recipes', 'global'),
+      area('api.tokens', 'global'),
+      area('api.integrations', 'global', 'api.integrations', true),
+      area('api.playground', 'global'),
+      area('api.usage', 'global'),
+    ])
+  }
 })
 
 it('keeps a Tab and its draft when the provider of a placed Area is replaced', async ({
