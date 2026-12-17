@@ -723,6 +723,16 @@ export function WorkspaceHost({
   }, [request, arrangement, placement])
   const companions = library?.companions.value ?? []
   const drag = useLayoutDrag(layout, disabled, update, arrangement, companions)
+  useLayoutEffect(() => {
+    const surface = drag.surface.current
+    if (surface)
+      placement.animateChanges(
+        surface,
+        items,
+        library,
+        arrangement?.definition.id
+      )
+  })
   const edit: Editing = {
     pins(item) {
       if (!arrangement) return []
