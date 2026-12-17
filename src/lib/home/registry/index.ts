@@ -34,7 +34,7 @@ const homeAreas: AreaContribution[] = [
     id: 'home.libraries',
     scope: 'global',
     label: 'Libraries',
-    icon: 'folder',
+    icon: 'library',
     Component: LibrariesArea,
   },
   // Keep the original area IDs for saved Manufacture layouts.
