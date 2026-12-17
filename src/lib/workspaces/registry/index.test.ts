@@ -13,7 +13,12 @@ import {
   validLayout,
 } from '@src/lib/workspaces/layout'
 import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
-import { area, libraryView } from '@src/lib/workspaces/presets'
+import {
+  area,
+  libraryView,
+  homePreview,
+  newProjectHome,
+} from '@src/lib/workspaces/presets'
 
 async function setup(registry: Registry) {
   const features = slot([projectExplorer])
@@ -140,12 +145,63 @@ it('opens the dashboard by default', () => {
     ],
   })
   expect(leaves(current.layout).map((item) => item.areaId)).toEqual([
-    'recent-chats',
-    'composer',
+    'zookeeper.recent',
+    'home.composer',
     'cad',
     'manufacturing',
     'interface',
   ])
+})
+
+it('keeps saved dashboard sizes and placement IDs when upgrading preview Areas to live chat', () => {
+  const dashboard = resolveWorkspace(presets, { tab: { scope: 'global' } })
+  if (!dashboard) throw new Error('Missing Home')
+  const root = {
+    kind: 'split',
+    direction: 'horizontal',
+    id: 'saved-chat',
+    sizes: [30, 70],
+    children: [
+      area('left', 'global', 'recent-chats', true),
+      area('right', 'global', 'composer'),
+    ],
+  }
+  const saved = createArrangement(dashboard, undefined, {
+    getItem: () =>
+      JSON.stringify({
+        version: 3,
+        workspace: dashboard.id,
+        defaultVersion: dashboard.defaultVersion,
+        root,
+      }),
+    setItem: vi.fn(),
+  })
+  expect(saved.get()).toEqual({
+    ...root,
+    children: [
+      area('left', 'global', 'zookeeper.recent', true),
+      area('right', 'global', 'home.composer'),
+    ],
+  })
+})
+
+it('keeps the dashboard tools below both stages of a Home project', () => {
+  for (const preview of [newProjectHome, homePreview]) {
+    const layout = preview.layout
+    expect(validLayout(layout, 'file')).toBe(true)
+    if (layout.kind !== 'split') throw new Error('Missing dashboard split')
+    expect(layout.direction).toBe('vertical')
+    expect(leaves(layout.children[0]).map((a) => a.areaId)).toEqual(
+      preview === homePreview
+        ? ['zookeeper.recent', 'ttc', 'kcl.modeling']
+        : ['zookeeper.recent', 'ttc']
+    )
+    expect(leaves(layout.children[1]).map((a) => a.areaId)).toEqual([
+      'cad',
+      'manufacturing',
+      'interface',
+    ])
+  }
 })
 
 it('restores saved Home arrangements and status bars only in Legacy Home', () => {

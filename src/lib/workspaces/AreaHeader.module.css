@@ -54,7 +54,8 @@
   opacity: 0;
 }
 
-.area:is([data-area-type="composer"], [data-area-type="ttc"]) > header::before {
+.area:is([data-area-type="home.composer"], [data-area-type="ttc"])
+  > header::before {
   @apply text-ml-green;
 }
 
@@ -120,6 +121,7 @@
   --canvas: #222325;
 }
 .canvas {
+  overflow: clip;
   --cell: #edeef0;
   --edge: #d6d7d9;
   display: flex;

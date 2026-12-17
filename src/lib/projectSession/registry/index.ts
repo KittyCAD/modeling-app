@@ -1,3 +1,4 @@
+import { homePreview } from '@src/lib/projectSession/registry/homePreview'
 import { ModelingHeaderTools } from '@src/lib/projectSession/next/ModelingHeaderTools'
 import {
   createProjectHistory,
@@ -53,6 +54,7 @@ export const createProjectSessionExtension = (
   withProjectShellFeature(
     defineFactory({
       dependencies: {
+        homePreview,
         editors: observeService(editorsService),
         save: observeService(editorSaveService),
         keymap: observeService(keymapService),
@@ -61,13 +63,21 @@ export const createProjectSessionExtension = (
         menuItems: observe(projectMenuItemsFacet),
       },
       key: id,
-      create: ({ editors, save, keymap, scopes, files, menuItems }) => {
+      create: ({
+        homePreview,
+        editors,
+        save,
+        keymap,
+        scopes,
+        files,
+        menuItems,
+      }) => {
         const service = createProjectSessionService(files.operations)
         const histories = new WeakMap<OpenProjectSession, ProjectHistory>()
         const forSession = (opening: OpenProjectSession) => {
           const existing = histories.get(opening)
           if (existing) return existing
-          const history = createProjectHistory(opening.signal)
+          const history = createProjectHistory(opening.signal, homePreview)
           histories.set(opening, history)
           return history
         }

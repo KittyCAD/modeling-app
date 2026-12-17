@@ -66,6 +66,7 @@ export function machinePresentation(
     FeatureTree,
     zookeeperModel: {
       model: owner.model,
+      sketchToolbar: owner.sketchToolbar,
       signal: owner.signal,
       selection: computed(
         () => owner.modelingSnapshot.value.context.selectionRanges

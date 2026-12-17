@@ -11,7 +11,7 @@ Paths below are relative to the active modeling-app checkout. Follow its current
 
 ## Choose where to change the UI
 
-- For one Area, keep styles with its feature. Compare `src/lib/designAreas/Design.tsx`, `DesignAreas.tsx`, and `DesignAreas.module.css` for lists and empty states, `RecentChats.tsx` for compact previews, and `Composer.tsx` for the Home Zookeeper prompt.
+- For one Area, keep styles with its feature. Compare `src/lib/designAreas/Design.tsx`, `DesignAreas.tsx`, and `DesignAreas.module.css` for lists and empty states, `RecentChats.tsx` for compact previews, and `src/lib/zookeeper/components/HomeComposer.tsx` for the Home Zookeeper prompt.
 - For a new Area or changes to its binding, use the repo's `author-area` guidance. Use `design-with-plankton` for contribution and resource ownership. Preserve stable Area IDs, saved layouts, per-instance state, and existing commands during visual work. Keep visual demos local to each instance.
 - Change shared chrome or button defaults only when the request has that scope. For a new visual direction, show a representative Area first and consult the user on broad choices before rolling it out across the app.
 
@@ -24,7 +24,7 @@ Inspect `src/lib/workspaces/geometry.ts`, `AreaHeader.module.css`, `WorkspaceHos
 - Keep the active tab's rounded top corners and curved joins into the gutter. Fade the 5% Zoo Blue tint and 1px blue border at 30% opacity toward the open bottom edge.
 - By default, keep the 36px Area header continuous with the body, without a solid fill or bottom divider. Fade the neutral gradient to transparent from 2% opacity on unfocused dark headers and 3% on focused dark headers and all light headers. Give collapsed rails and auto-revealed overlay headers a `bg-default` surface for readability.
 - Use a 13px medium title with slightly tighter tracking (−0.01em). Size the idle picker to the label so its subdued caret sits next to the title. Truncate long titles, brighten the caret on hover or focus, and let the field expand for search.
-- On focus within, fade in a 12% radial glow near the upper left. Use Zoo Blue by default. Both Zookeeper Areas use Send’s `ml-green`. Target `data-area-type` (`composer` and `ttc`) so the exception follows the Area across layouts. Keep Recent Chats and the active tab blue. Preserve the focused control’s own ring.
+- On focus within, fade in a 12% radial glow near the upper left. Use Zoo Blue by default. Both Zookeeper Areas use Send’s `ml-green`. Target `data-area-type` (`home.composer` and `ttc`) so the exception follows the Area across layouts. Keep Recent Chats and the active tab blue. Preserve the focused control’s own ring.
 - On fine pointers with hover, fade in the collapse control on Area hover or focus within. Reserve its space and keep it visible on touch devices.
 - Use short transitions for feedback (140ms for the focus glow, collapse control and list hover, 150ms for picker feedback). Respect reduced motion and avoid animating layout dimensions.
 - Let the host supply the title, icon, picker and collapse affordance. Avoid a second title in the body. Put header actions such as a requested demo toggle in `AreaMenu`. Keep task controls in the body.
@@ -87,13 +87,13 @@ Use `sm` (28px) for dense toolbars, `md` (32px) for ordinary and empty-state act
 
 ## Zookeeper
 
-Read [Zookeeper welcomes, prompts and conversation](references/zookeeper.md) before editing either Area. The global composer (`composer`) has a responsive welcome and visual prompt controls. Project chat (`ttc`) has a live conversation and its own welcome. Share the elephant on green, the prompt field and the first-focus sweep. Preserve each variant’s layout, line limit and actions.
+Read [Zookeeper welcomes, prompts and conversation](references/zookeeper.md) before editing either Area. The global composer (`home.composer`) and project chat (`ttc`) use the same live prompt controls. The Home preview uses project chat with the Home project picker. Share the elephant on green, the prompt field and the first-focus sweep. Preserve each variant’s layout, line limit and actions.
 
 ## List toolbars
 
 - Reuse `src/lib/designAreas/ListSort.tsx` and `ListSearch.tsx`. In Design and Manufacturing, keep the visual and Tab order aligned from left to right. Place the ghost direction button first, then the sort dropdown with its chevron, the search field and the actions. Keep the two sort controls transparent at rest with separate hover states. Default to Recent and name the direction button for the action it performs.
 - Keep search visible on populated lists. Use a 28px rounded `bg-2` field with a leading magnifier. Filter as the user types, ignoring case and surrounding spaces. Escape clears a nonempty query and keeps focus in the field. Preserve the selected sort and return the list to the top on a query change.
-- Match the text people can read in each row, including formatted dates, counts and fallback labels. Design searches project names and titles, Last Edited, file count, Local or Cloud and sync status. Manufacturing searches job number, name, Submitted, Last Updated and status. Recent Chats searches titles and previews, with New Chat aligned at the right of the field.
+- Match the text people can read in each row, including formatted dates, counts and fallback labels. Design searches project names and titles, Last Edited, file count, Local or Cloud and sync status. Manufacturing searches job number, name, Submitted, Last Updated and status. Recent Chats (`zookeeper.recent`) searches project names and conversation summaries. Keep New Chat aligned at the right of the field and preserve unread, status and draft indicators.
 - Let Area width determine button layout. Keep icons and labels while they fit, hide icons first, then use icon buttons with accessible names at narrow widths. Typing or focusing search should leave the action buttons in place. Test with Alphabetical selected because it needs more room than Recent.
 - In Design, follow search with Refresh, the library filter, Import Project and the primary Create Project split button. Keep Create Project from Sample in its dropdown. In Manufacturing, put Manufacturing Portal before the primary Submit a New Job.
 - For Design actions, hide decorative icons below 39rem and switch to icon-only below 33rem. Manufacturing uses 34.5rem and 30rem. Preserve the split button’s menu affordance.

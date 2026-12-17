@@ -3,12 +3,15 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 const duration = 160
 const easing = 'ease-in-out'
 
-function allowsMotion() {
-  return window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches
+function allowsMotion(scroll: HTMLElement) {
+  return (
+    !scroll.closest('[data-reduce-motion]') &&
+    window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches
+  )
 }
 
 export function animateNewTurn(scroll: HTMLElement, first: boolean) {
-  if (!allowsMotion()) return
+  if (!allowsMotion(scroll)) return
   const turn = scroll.lastElementChild
   const request = turn?.querySelector<HTMLElement>('[data-zookeeper-request]')
   const author = turn?.querySelector<HTMLElement>('[data-zookeeper-author]')
@@ -65,7 +68,7 @@ export function useConversationMotion() {
     (scroll: HTMLElement) => {
       const start = scroll.scrollTop
       const target = Math.max(0, scroll.scrollHeight - scroll.clientHeight)
-      if (target - start <= 1 || !allowsMotion()) {
+      if (target - start <= 1 || !allowsMotion(scroll)) {
         stop()
         scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'auto' })
         return
@@ -112,7 +115,7 @@ export function useConversationMotion() {
 }
 
 export function animateShortThread(scroll: HTMLElement, distance: number) {
-  if (!distance || !scroll.animate || !allowsMotion()) return
+  if (!distance || !scroll.animate || !allowsMotion(scroll)) return
   scroll.animate(
     [
       { transform: `translateY(${distance}px)` },

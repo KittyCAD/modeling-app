@@ -9,8 +9,7 @@ import {
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { RecentChats } from '@src/lib/designAreas/RecentChats'
-import { Composer } from '@src/lib/designAreas/Composer'
+import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import Design from '@src/lib/designAreas/Design'
 import { Manufacturing, Interface } from '@src/lib/designAreas/DesignAreas'
 import {
@@ -145,8 +144,7 @@ afterEach(() => {
   projectSearchFocusRequest.value = 0
 })
 
-it('filters hidden libraries in Design, Libraries and the project picker while keeping shared entries', async () => {
-  const user = userEvent.setup()
+it('filters hidden libraries in Design and Libraries while keeping shared entries', () => {
   entries.push(
     {
       ...entries[1],
@@ -166,16 +164,10 @@ it('filters hidden libraries in Design, Libraries and the project picker while k
       <MemoryRouter>
         <Design />
         <LibraryLinks />
-        <Composer />
       </MemoryRouter>
     )
     expect(screen.getAllByText('Shared part')).toHaveLength(2)
     expect(screen.queryByText('Factory part')).toBeNull()
-    await user.click(
-      screen.getByRole('combobox', { name: 'Zookeeper project' })
-    )
-    expect(screen.getByRole('option', { name: 'Shared part' })).toBeVisible()
-    expect(screen.queryByRole('option', { name: 'Factory part' })).toBeNull()
   } finally {
     entries.splice(-2)
   }
@@ -586,7 +578,7 @@ it('allows opening view-only cloud projects and surfaces sync and shared history
 it('routes project search to the focused Area, falling back to the first project search', () => {
   render(
     <MemoryRouter>
-      <RecentChats />
+      <ListSearch label="Search recent chats" query="" onChange={vi.fn()} />
       <div data-area-id="first">
         <Design />
       </div>
@@ -696,138 +688,6 @@ it('keeps all six Interface destinations in preview mode', () => {
   expect(buttons).toHaveLength(6)
   for (const button of buttons)
     expect(button.getAttribute('aria-disabled')).toBe('true')
-})
-
-it('shows sample chats only in the standalone Recent Chats Area', () => {
-  render(
-    <>
-      <Composer />
-      <RecentChats />
-    </>
-  )
-  const composer = within(screen.getByRole('region', { name: 'Zookeeper' }))
-  expect(composer.getByRole('img', { name: 'Zookeeper' })).toBeTruthy()
-  expect(composer.queryByRole('img', { name: 'Zoo' })).toBeNull()
-  expect(
-    composer
-      .getAllByRole('heading', { level: 3 })
-      .map((heading) => heading.textContent)
-  ).toEqual([
-    'Design a part',
-    'Review a design',
-    'Analyze geometry',
-    'Work from an image',
-  ])
-  expect(composer.queryByText('Bracket')).toBeNull()
-  expect(composer.queryByLabelText('Hide Recent Chats')).toBeNull()
-  expect(composer.queryByLabelText('New chat')).toBeNull()
-  expect(composer.queryByLabelText('Toggle project preview')).toBeNull()
-  const history = within(screen.getByRole('region', { name: 'Recent Chats' }))
-  expect(history.getAllByRole('listitem')).toHaveLength(6)
-  expect(
-    history
-      .getByText('Bracket')
-      .closest('button')
-      ?.getAttribute('aria-disabled')
-  ).toBe('true')
-})
-
-it('filters recent chats by title and preview within each Area', async () => {
-  const user = userEvent.setup()
-  render(
-    <>
-      <RecentChats />
-      <RecentChats />
-    </>
-  )
-  const [first, second] = screen.getAllByRole('region', {
-    name: 'Recent Chats',
-  })
-  const history = within(first)
-  const search = history.getByRole('searchbox', { name: 'Search recent chats' })
-  expect(history.getByRole('button', { name: 'New chat' })).toHaveAttribute(
-    'aria-disabled',
-    'true'
-  )
-  await user.type(search, ' GEAR ')
-  expect(history.getAllByRole('listitem')).toHaveLength(1)
-  expect(history.getByText('Drive Gear')).toBeVisible()
-  await user.clear(search)
-  await user.type(search, 'removable')
-  expect(history.getAllByRole('listitem')).toHaveLength(1)
-  expect(history.getByText('Hinge')).toBeVisible()
-  await user.type(search, 'x')
-  expect(history.getByRole('status')).toHaveTextContent('No matching chats')
-  expect(within(second).getAllByRole('listitem')).toHaveLength(6)
-  await user.clear(search)
-  expect(history.getAllByRole('listitem')).toHaveLength(6)
-})
-
-it('defaults each Zookeeper prompt to Thoughtful and keeps its mode local', async () => {
-  const user = userEvent.setup()
-  render(
-    <>
-      <Composer />
-      <Composer />
-    </>
-  )
-  const [first, second] = screen.getAllByRole('combobox', {
-    name: 'Zookeeper mode',
-  })
-  await user.click(first)
-  expect(
-    within(screen.getByRole('listbox'))
-      .getAllByRole('option')
-      .map((option) => option.textContent)
-  ).toEqual(['Standard', 'Thoughtful', 'Pro', 'Ultra', 'Auto'])
-  expect(first).toHaveValue('Thoughtful')
-  await user.click(screen.getByRole('option', { name: 'Ultra' }))
-  expect(first).toHaveValue('Ultra')
-  expect(second).toHaveValue('Thoughtful')
-})
-
-it('offers a new project first and keeps the project choice local to each prompt', async () => {
-  const user = userEvent.setup()
-  render(
-    <>
-      <Composer />
-      <Composer />
-    </>
-  )
-  const [first, second] = screen.getAllByRole('combobox', {
-    name: 'Zookeeper project',
-  })
-  await user.click(first)
-  expect(
-    within(screen.getByRole('listbox'))
-      .getAllByRole('option')
-      .map((option) => option.textContent)
-  ).toEqual(['+ New Project', 'Bearing', 'Hub'])
-  expect(first).toHaveDisplayValue('+ New Project')
-  await user.keyboard('hub{Enter}')
-  expect(first).toHaveDisplayValue('Hub')
-  expect(second).toHaveDisplayValue('+ New Project')
-})
-
-it('keeps Zookeeper drafts local to each copy with no active actions', () => {
-  render(
-    <>
-      <Composer />
-      <Composer />
-    </>
-  )
-  const [first, second] = screen.getAllByRole('textbox', {
-    name: 'Message Zookeeper',
-  })
-  fireEvent.change(first, { target: { value: 'Round the corners' } })
-  fireEvent.click(screen.getAllByRole('button', { name: 'Send message' })[0])
-  expect(screen.getByDisplayValue('Round the corners')).toBe(first)
-  expect(screen.getByDisplayValue('')).toBe(second)
-  for (const button of screen.getAllByRole('button', {
-    name: /^(Attach a file|Voice input|Send message)$/,
-  })) {
-    expect(button.getAttribute('aria-disabled')).toBe('true')
-  }
 })
 
 it('shows all projects and all matches without pagination and resets on Escape', () => {

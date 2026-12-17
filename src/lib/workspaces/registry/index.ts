@@ -35,6 +35,7 @@ import {
   area,
   withFiles,
   statusBar,
+  homePreview,
 } from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
@@ -51,6 +52,7 @@ const Tabs = lazy(async () => ({
 }))
 
 export const presets: WorkspaceCandidate[] = [
+  { priority: -1, workspace: homePreview },
   {
     workspace: {
       statusBar,

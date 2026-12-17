@@ -1,7 +1,5 @@
 import { lazy } from 'react'
 import { contribute } from 'plankton'
-import { RecentChats } from '@src/lib/designAreas/RecentChats'
-import { Composer } from '@src/lib/designAreas/Composer'
 import { Manufacturing, Interface } from '@src/lib/designAreas/DesignAreas'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
@@ -32,20 +30,6 @@ const areas: AreaContribution[] = [
     label: 'Interface',
     icon: 'layout',
     Component: Interface,
-  },
-  {
-    id: 'composer',
-    scope: 'global',
-    label: 'Zookeeper',
-    icon: 'sparkles',
-    Component: Composer,
-  },
-  {
-    id: 'recent-chats',
-    scope: 'global',
-    label: 'Recent Chats',
-    icon: 'chat',
-    Component: RecentChats,
   },
 ]
 

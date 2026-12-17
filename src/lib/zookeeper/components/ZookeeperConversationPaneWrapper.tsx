@@ -11,8 +11,6 @@ import {
   homeProjectActionsService,
   homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
-import { ActionButton } from '@src/components/ActionButton'
-import { CustomIcon } from '@src/components/CustomIcon'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
@@ -107,6 +105,7 @@ export function ZookeeperPane(
   } & (
     | ({ controller: ZookeeperSessionController } & Pick<
         ConversationProps,
+        | 'composer'
         | 'canMigrateKcl'
         | 'selectionRanges'
         | 'zookeeperMode'
@@ -123,6 +122,7 @@ export function ZookeeperPane(
   const content = controller ? (
     <ZookeeperConversationPane
       controller={controller}
+      composer={props.composer}
       canMigrateKcl={props.canMigrateKcl}
       selectionRanges={props.selectionRanges}
       zookeeperMode={props.zookeeperMode}
@@ -151,25 +151,7 @@ export function ZookeeperPane(
     props.renderFrame(menu, content)
   ) : (
     <>
-      <AreaMenu>
-        {controller && (
-          <span className="mr-1 flex" title="New Conversation">
-            <ActionButton
-              Element="button"
-              type="button"
-              variant="secondary"
-              size="sm"
-              iconOnly
-              className="disabled:!bg-transparent disabled:!text-default"
-              aria-label="New Conversation"
-              disabled
-            >
-              <CustomIcon name="newConversation" aria-hidden="true" />
-            </ActionButton>
-          </span>
-        )}
-        {menu}
-      </AreaMenu>
+      <AreaMenu>{menu}</AreaMenu>
       {content}
     </>
   )

@@ -5,7 +5,7 @@ import {
 } from '@src/lib/kcl/registry/renderCommands'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSelector } from '@xstate/react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
 import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
@@ -35,6 +35,7 @@ export function MachineModelingView({
   const project = useRef<LegacyProjectMetadata | undefined>(undefined)
   project.current = owner.model.systemDeps.project.value
   const container = useRef<HTMLDivElement>(null)
+  const [toolbarExpanded, setToolbarExpanded] = useState(false)
   const platform = usePlatform()
   const current = commands.context.selectedCommand
   const ownsCommand = current?.machineActor === owner.actor
@@ -44,6 +45,7 @@ export function MachineModelingView({
     current &&
     isModelingDialogCommand(current)
   const settings = context.settings.current.value
+  const preview = owner.preview.value
   return (
     <ModelingMachineContext.Provider
       value={{
@@ -65,54 +67,63 @@ export function MachineModelingView({
         cameraControls={settings.modeling.mouseControls.current}
         enableTouchControls={settings.modeling.enableTouchControls.current}
       />
-      <div
-        ref={fitToolbar}
-        className={`toolbar-container ${styles.toolbarHost} pointer-events-none absolute inset-x-0 top-0 z-[19]`}
-      >
-        <svg aria-hidden="true" className={styles.toolbarOutline}>
-          <path />
-        </svg>
-        <ModelingMachineToolbar
-          state={modelingSnapshot}
-          context={modelingSnapshot.context}
-          actor={owner.actor}
-          send={(event) => owner.actor.send(event)}
-          isExecuting={
-            owner.model.isExecutingSignal.value || context.sourceRunning.value
-          }
-          disableModelingForUnrenderedChanges={context.editor.readOnly.value}
-          overallState={NetworkHealthState.Ok}
-          immediateState={{
-            type: EngineConnectionStateType.ConnectionEstablished,
-          }}
-          isStreamReady={owner.scene.isConnected()}
-          isStreamAcceptingInput={owner.scene.isConnected()}
-          host={{
-            toolbarConfig: owner.toolbarConfig,
-            registeredCommands: owner.commandDefinitions.value,
-            activeDialogCommandKey: dialogOpen
-              ? commandKey(current)
-              : undefined,
-            keymapTree: owner.keymapTree.value,
-            keymapScopes: owner.keymapScopes.value,
-            platform,
-            wasmInstance: modelingSnapshot.context.wasmInstance,
-            ast: owner.model.ast,
-            artifactGraph: owner.model.artifactGraph,
-            editorHasFocus: false,
-            execute: {
-              run: context.render,
-              keystrokes: findKeymapItemForCommand(
-                owner.keymapTree.value,
-                KCL_RENDER_COMMAND,
-                [KCL_RENDER_SCOPE],
-                owner.keymapScopes.value
-              )?.keystrokes,
-            },
-            toasts: toolbarToastsSignal.value,
-          }}
-        />
-      </div>
+      {(!preview || !owner.sketchDisabledReason()) && (
+        <div
+          ref={fitToolbar}
+          className={`toolbar-container ${styles.toolbarHost} pointer-events-none absolute inset-x-0 top-0 z-[19]`}
+        >
+          <svg aria-hidden="true" className={styles.toolbarOutline}>
+            <path />
+          </svg>
+          <ModelingMachineToolbar
+            state={modelingSnapshot}
+            context={modelingSnapshot.context}
+            actor={owner.actor}
+            send={(event) => owner.actor.send(event)}
+            isExecuting={
+              owner.model.isExecutingSignal.value || context.sourceRunning.value
+            }
+            disableModelingForUnrenderedChanges={context.editor.readOnly.value}
+            overallState={NetworkHealthState.Ok}
+            immediateState={{
+              type: EngineConnectionStateType.ConnectionEstablished,
+            }}
+            isStreamReady={owner.scene.isConnected()}
+            isStreamAcceptingInput={owner.scene.isConnected()}
+            host={{
+              previewToolbar: preview
+                ? {
+                    expanded: toolbarExpanded,
+                    toggle: () => setToolbarExpanded((expanded) => !expanded),
+                    openCommand: owner.openPreviewCommand,
+                  }
+                : undefined,
+              toolbarConfig: owner.toolbarConfig,
+              registeredCommands: owner.toolbarCommands.value,
+              activeDialogCommandKey: dialogOpen
+                ? commandKey(current)
+                : undefined,
+              keymapTree: owner.keymapTree.value,
+              keymapScopes: owner.keymapScopes.value,
+              platform,
+              wasmInstance: modelingSnapshot.context.wasmInstance,
+              ast: owner.model.ast,
+              artifactGraph: owner.model.artifactGraph,
+              editorHasFocus: false,
+              execute: {
+                run: context.render,
+                keystrokes: findKeymapItemForCommand(
+                  owner.keymapTree.value,
+                  KCL_RENDER_COMMAND,
+                  [KCL_RENDER_SCOPE],
+                  owner.keymapScopes.value
+                )?.keystrokes,
+              },
+              toasts: toolbarToastsSignal.value,
+            }}
+          />
+        </div>
+      )}
       {dialogOpen && (
         <div
           ref={container}

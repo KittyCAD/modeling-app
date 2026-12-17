@@ -2,25 +2,26 @@
 
 Start in `src/lib/zookeeper/components/`. Both Areas use `ZookeeperConversationWelcome.tsx` and the green focus glow described in [Workspace chrome](../SKILL.md#workspace-chrome). Identify the variant by Area type. The global composer can appear outside Home.
 
-## Global composer (`composer`)
+## Global composer (`home.composer`)
 
-- In `src/lib/designAreas/Composer.tsx` and `Composer.module.css`, center the welcome and field in a column sized to `min(39rem, 100cqi - 1.5rem)`. In short panes, let the welcome scroll independently so the prompt stays accessible.
+- In `HomeComposer.tsx` and `Composer.module.css`, center the welcome and field in a column sized to `min(39rem, 100cqi - 1.5rem)`. In short panes, let the welcome scroll independently so the prompt stays accessible.
 - Use the `global` welcome. Align the 56px elephant on green (`bg-img-mel`) with the prompt’s left edge. To its right put “Hello there, I’m Zookeeper.” above “I can help you build, edit, analyze, and manufacture parametric CAD models.”
 - Below the greeting, show Design a part, Review a design, Analyze geometry and Work from an image in that order. The analysis tip reads “Run engineering simulations or calculate physical properties.” Balance the text with icons above. Use four columns, two below 37rem of **welcome width**, and one below 18rem with icons beside the text.
-- Keep the visual controls local. In the field’s bottom left, group the inline `SearchablePicker` for + New Project with Attach. On the right, group the mode picker with Voice and Send. Offer Standard, Thoughtful (default), Pro, Ultra and Auto in that order. Stack the two groups below 24rem of Area width.
+- Play the animated Zoo wordmark in `ComposerLogo.tsx` once per app load. Stagger the controls and reserve the welcome’s space so the prompt stays still when the elephant appears. Skip the intro on focus, pointer press or reduced motion. Keep the first-focus sweep independent.
+- In the field’s bottom left, group `HomeProjectPicker` with Attach. On the right, group the server-provided reasoning modes with dictation when available and Send. Wrap in narrow Areas. Preserve draft handoff, command suggestions and the project creation form.
 
 ## Shared prompt field
 
-- In `ZookeeperPromptField.tsx` and `ZookeeperPromptField.module.css`, start with “What would you like to do?” and two lines. Grow on wrapping or line breaks, then scroll internally. The global field caps at four lines. Project chat sets `--zookeeper-prompt-max-lines` to six.
+- In `ZookeeperPromptField.tsx` and `ZookeeperPromptField.module.css`, start with “What would you like to do?” and two lines. Grow on wrapping or line breaks, then scroll internally. The Home welcome field caps at four lines. Active conversations and Modeling set `--zookeeper-prompt-max-lines` to six.
 - Match the 1px inset outline to Send’s `ml-green` in light mode. In dark mode, keep the leading edge bright and mix 52% green with 48% black for the trail and resting outline. Keep the header glow independent.
 - Play the 1.6s sweep once per mounted composer. Illuminate the top left, feather both ends and accelerate clockwise travel and growth to half coverage at 800ms. Decelerate both until the ends meet at the bottom right. Clip the effect to the field. On refocus, even after interruption, show the settled outline immediately. Skip motion for reduced motion or forced colors.
 
 ## Project conversation (`ttc`)
 
-Preserve the live controller, server-provided modes, keyboard handling and attachments. In `ZookeeperConversationPaneWrapper.tsx`, keep New Conversation immediately left of the three-dot menu when present. Reuse the 16px `newConversation` icon from Recent Chats in a 28px secondary `iconOnly` button. Keep this placeholder disabled and transparent in both themes with a title and accessible name. Leave export available.
+Preserve the live controller, server-provided modes, keyboard handling and attachments. In `ZookeeperConversation.tsx`, place `NewChatButton` immediately left of the three-dot menu when present. Reuse the secondary `iconOnly` button from Recent Chats. Keep New chat scoped to the current project in Modeling and the new-project draft on Home. Leave export available.
 
 - In `ZookeeperConversation.tsx` and `ZookeeperConversation.module.css`, keep the conversation scrollbar at the far right of the pane at every width. Follow the [Area margin guidance](../SKILL.md#scrollbars-and-area-margins) for the conversation and queue. Center messages, queue and prompt on the same 48rem column (768px maximum at the default font size). Apply thin, stable gutters on both edges of `.scroll` and `.queue`. Cap `.exchange > *` and `.queue > *` at `calc(min(100cqi, 48rem) - 1.5rem)` so the 12px side insets include the gutters. Avoid extra padding in ExchangeCard and keep Copy’s focus outline visible.
-- Center the default project welcome in an empty chat. Stack the 56px elephant above the project greeting and arrange the four illustrated tips vertically. Hide the welcome as soon as the first exchange appears. Keep it hidden in reopened history and restore it for a new empty chat.
+- In Modeling, center the default project welcome in an empty chat. Home previews keep the global welcome before the first send. Stack the 56px elephant above the project greeting and arrange the four illustrated tips vertically. Hide the welcome as soon as the first exchange appears. Keep it hidden in reopened history and restore it for a new empty chat.
 - In `src/components/ExchangeCard.tsx`, center a quiet timestamp. Right-align the user’s bubble beside their avatar. Use `bg-ml-green/10`, rounded corners with a tighter lower right, and a width cap of `calc(100% / 1.618)` relative to the message row. Let short messages hug their text.
 - Leave 48px from the user’s message or attachments to the Zookeeper header. Pair the 24px elephant logo on green with a 13px medium label. Leave 16px between the header, activity card and answer. Set replies directly on the pane, left-aligned at full column width, with a quiet Copy action below.
 

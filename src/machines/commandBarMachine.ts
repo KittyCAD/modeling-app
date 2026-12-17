@@ -82,7 +82,11 @@ export type CommandBarMachineEvent =
   | { type: 'Clear' }
   | {
       type: 'Select command'
-      data: { command: Command; argDefaultValues?: { [x: string]: unknown } }
+      data: {
+        command: Command
+        argDefaultValues?: { [x: string]: unknown }
+        submitIfComplete?: boolean
+      }
     }
   | { type: 'Deselect command' }
   | {
@@ -451,13 +455,14 @@ export const commandBarMachine = setup({
             : !argConfig.required)
       )
     },
-    // Only for add-kcl-file-to-project on web
-    'All required arguments provided': ({ context }) => {
-      if (isDesktop()) return false
+    'All required arguments provided': ({ context, event }) => {
       const { selectedCommand, argumentsToSubmit } = context
+      if (!selectedCommand?.args) return false
+      const prefilled =
+        event.type === 'Select command' && event.data.submitIfComplete
       if (
-        selectedCommand?.name !== 'add-kcl-file-to-project' ||
-        !selectedCommand?.args
+        !prefilled &&
+        (isDesktop() || selectedCommand.name !== 'add-kcl-file-to-project')
       )
         return false
       return Object.entries(selectedCommand.args).every(
@@ -564,12 +569,15 @@ export const commandBarMachine = setup({
           let argValue = typeof arg === 'function' ? arg(input) : arg
 
           try {
-            // Recheck supplied text when editing another argument. Missing
+            // Recheck prefilled values, including options with custom validators. Missing
             // values are handled below as input steps, without an error toast.
             if (
               !isModelingDialogCommand(input.selectedCommand) &&
               (argConfig.inputType === 'text' ||
-                argConfig.inputType === 'string') &&
+                argConfig.inputType === 'string' ||
+                argConfig.inputType === 'options' ||
+                argConfig.inputType === 'number' ||
+                argConfig.inputType === 'color') &&
               argConfig.validation &&
               argValue !== undefined
             ) {

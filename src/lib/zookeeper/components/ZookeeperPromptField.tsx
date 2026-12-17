@@ -1,11 +1,13 @@
-import { type ComponentPropsWithoutRef, useState } from 'react'
+import { type ComponentPropsWithRef, useState } from 'react'
+import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import styles from './ZookeeperPromptField.module.css'
 
 export function ZookeeperPromptField({
   className,
   children,
   ...props
-}: Omit<ComponentPropsWithoutRef<'div'>, 'onBlur'>) {
+}: Omit<ComponentPropsWithRef<'div'>, 'onBlur'>) {
+  const reduced = useReducedMotion()
   const [animateFocus, setAnimateFocus] = useState(true)
   return (
     <div
@@ -16,7 +18,7 @@ export function ZookeeperPromptField({
       }}
     >
       <span
-        className={`${styles.focusOutline} ${animateFocus ? styles.sweep : ''}`}
+        className={`${styles.focusOutline} ${animateFocus && !reduced ? styles.sweep : ''}`}
       >
         <svg width="100%" height="100%" aria-hidden="true">
           <rect width="100%" height="100%" rx="6" pathLength="100" />

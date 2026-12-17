@@ -31,28 +31,8 @@ it('offers the design Areas on Home, project and file tabs while the shell is en
       const areas = registry.get(workspaceAreasFacet)
       for (const scope of ['global', 'project', 'file'] as const) {
         const { choices } = areaChoices(areas, scope, [])
-        if (active) {
-          expect(choices.find((area) => area.id === 'composer')).toMatchObject({
-            label: 'Zookeeper',
-            icon: 'sparkles',
-          })
-          expect(
-            choices.find((area) => area.id === 'recent-chats')
-          ).toMatchObject({
-            label: 'Recent Chats',
-            icon: 'chat',
-          })
-        }
         expect(choices.map((area) => area.label)).toEqual(
-          active
-            ? [
-                'Design',
-                'Manufacturing',
-                'Interface',
-                'Zookeeper',
-                'Recent Chats',
-              ]
-            : []
+          active ? ['Design', 'Manufacturing', 'Interface'] : []
         )
       }
     }

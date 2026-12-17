@@ -34,7 +34,7 @@ export function projectsInLibraries(
   )
 }
 
-export function visibleHomeProjects(registry: Registry) {
+export function visibleHomeLibraries(registry: Registry) {
   const types = registry.observe(projectLibraryTypesFacet).value
   const settings = registry.required(settingsService).current.value
   const libraries = projectLibrariesFromSettings(
@@ -43,8 +43,13 @@ export function visibleHomeProjects(registry: Registry) {
   )
   const visible = homeLibraries(libraries, types)
   const ids = new Set(visible.map(({ id }) => id))
+  return { libraries: visible, ids }
+}
+
+export function visibleHomeProjects(registry: Registry) {
+  const { libraries, ids } = visibleHomeLibraries(registry)
   return {
-    libraries: visible,
+    libraries,
     ids,
     projects: projectsInLibraries(
       registry.observe(homeProjectEntriesFacet).value,

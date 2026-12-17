@@ -28,6 +28,8 @@ cloud API access, and recovery lifecycle. It uses `fs-zds/memory` for file bytes
 - `polling.ts` and `registry/polling.ts` own remote revision checks for the current
   project opening. Descriptive tree refreshes do not restart the poller; closing
   or replacing the opening disposes it. Dirty buffers postpone adoption.
+- `runtime/events.ts` reads one authenticated `GET /user/events` stream per
+  signed-in app session. The registry closes it on logout or token replacement.
 - `cloneOpenedProjectToCloudLibrary.ts` owns the explicit workflow of cloning an
   existing project into Cloud for publication. Publication itself lives in
   `lib/publishing`.
@@ -56,6 +58,22 @@ assignment fails, retry from **Personal Cloud**. A move preserves the project ID
 and history.
 
 Share opens the same **Move project** picker for the current cloud project.
+
+## Live project updates
+
+Both project shells check the visible project when the stream sends `ready`
+and when a notification names that project. Notifications received during
+a check trigger one more check when it finishes. Polling continues because
+the stream can miss events and has no replay after a disconnect.
+
+Events and Zookeeper tool results can arrive out of order. The app reads
+the current project manifest and downloads changed files from that revision.
+An explicit historical download still uses the requested revision.
+
+A background chat can save through the same cloud mount while its editor is
+detached. The mount may already match the server when that editor returns.
+The project shell checks clean documents against saved text on attachment
+and after project activity. It skips dirty documents and pending or failed saves.
 
 ## Autosave and concurrent writes
 

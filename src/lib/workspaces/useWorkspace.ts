@@ -1,4 +1,6 @@
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
+
+import { newProjectHome } from '@src/lib/workspaces/presets'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
 import { PATHS } from '@src/lib/routePaths'
@@ -70,9 +72,19 @@ export function useWorkspace(
       ? (tabs?.presentation(tabId, initialView.editor.id) ?? initialView)
       : initialView
   const context = { tab: binding, ...view?.editor.classification.value }
-  const options = inputs.workspaces.value.filter((candidate) =>
-    matchesWorkspace(candidate, context)
-  )
+  const options = inputs.workspaces.value
+    .filter(
+      (candidate) =>
+        (candidate.workspace.id !== 'home.preview' ||
+          target.workspace === 'home.preview') &&
+        matchesWorkspace(candidate, context)
+    )
+    .map((candidate) =>
+      candidate.workspace.id === newProjectHome.id &&
+      location.state?.newHomeProject === true
+        ? { ...candidate, workspace: newProjectHome }
+        : candidate
+    )
   const requested =
     location.state?.automaticWorkspace === target.workspace
       ? undefined
@@ -81,6 +93,14 @@ export function useWorkspace(
   if (retained && matchesWorkspace({ workspace: retained }, context))
     options.push({ workspace: retained })
   const workspace = resolveWorkspace(options, context, requested)
+  const globals =
+    workspace?.id === 'home.preview'
+      ? inputs.workspaces.value.filter(
+          ({ workspace }) =>
+            workspace.defaultScope === 'global' &&
+            workspace.id !== 'home.dashboard'
+        )
+      : []
   const previous = workspaceTabId(location.state, location.key)
   const href = publish(binding, requested ?? workspace?.id)
 
@@ -203,12 +223,20 @@ export function useWorkspace(
     tabId,
     view,
     workspace,
-    options: options.map((item) => item.workspace),
+    options: [...options, ...globals].map((item) => item.workspace),
     openFile,
     select: (id: string) =>
-      navigate(publish(binding, id), {
-        replace: location.pathname.endsWith(PATHS.SETTINGS),
-        state: workspaceTabHistory(tabId ?? ''),
-      }),
+      navigate(
+        globals.some((item) => item.workspace.id === id)
+          ? PATHS.HOME + '?workspace=' + encodeURIComponent(id)
+          : publish(binding, id),
+        {
+          replace: location.pathname.endsWith(PATHS.SETTINGS),
+          state: {
+            ...workspaceTabHistory(tabId ?? ''),
+            newHomeProject: location.state?.newHomeProject,
+          },
+        }
+      ),
   }
 }

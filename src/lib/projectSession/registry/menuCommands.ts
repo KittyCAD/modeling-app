@@ -1,3 +1,4 @@
+import { homePreview } from '@src/lib/projectSession/registry/homePreview'
 import { effect, untracked } from '@preact/signals-core'
 import { contribute, factory } from 'plankton'
 import type { Command } from '@src/lib/commandTypes'
@@ -35,6 +36,7 @@ const PROJECT_MENU_SCOPE = 'project-session.actions'
 /** These commands capture the selected session when offered to the palette, not after submission. */
 export const projectMenuCommands = factory({
   dependencies: {
+    homePreview,
     projectsInput,
     editorsInput,
     filesInput,
@@ -42,6 +44,7 @@ export const projectMenuCommands = factory({
     commandsInput,
   },
   create: ({
+    homePreview,
     projectsInput,
     editorsInput,
     filesInput,
@@ -93,6 +96,7 @@ export const projectMenuCommands = factory({
           if (action === 'import')
             return {
               ...createSessionImportCommand(session, {
+                homePreview,
                 projects,
                 files,
                 editors,

@@ -1,5 +1,6 @@
 import styles from './AllSettingsFields.module.css'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { ZookeeperSettings } from '@src/lib/zookeeper/components/ZookeeperSettings'
 import { WorkspaceSettings } from '@src/lib/workspaces/WorkspaceSettings'
 import { ActionButton } from '@src/components/ActionButton'
 import type { Feature } from '@kittycad/lib'
@@ -98,6 +99,7 @@ export const AllSettingsFields = forwardRef(
     )
     const categories = [
       ...visibleCategories.map(({ name }) => name),
+      ...(searchParamTab === 'user' ? ['zookeeper'] : []),
       'resets',
       'about',
     ]
@@ -106,6 +108,10 @@ export const AllSettingsFields = forwardRef(
         ? 'category-layout'
         : decodeURIComponent(location.hash.slice(1))
     const selected =
+      (searchParamTab === 'user' &&
+      ['zookeeperInstructions', 'zookeeperWorkspaces'].includes(target)
+        ? 'zookeeper'
+        : undefined) ??
       categories.find((name) => target === sectionId(name)) ??
       visibleCategories.find(({ fields }) =>
         fields.some(([name]) => name === target)
@@ -207,6 +213,9 @@ export const AllSettingsFields = forwardRef(
                   {fields.map(renderSetting)}
                   {selected === 'layout' && workspaceLibrary && (
                     <WorkspaceSettings library={workspaceLibrary} />
+                  )}
+                  {selected === 'zookeeper' && (
+                    <ZookeeperSettings files={app.fileOperations} />
                   )}
                   {selected === 'resets' && (
                     <>

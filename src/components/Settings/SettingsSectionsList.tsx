@@ -10,6 +10,7 @@ const categoryIcons: Record<string, CustomIconName> = {
   commandBar: 'command',
   layout: 'layout',
   meta: 'file',
+  zookeeper: 'sparkles',
   resets: 'refresh',
   about: 'questionMark',
 }

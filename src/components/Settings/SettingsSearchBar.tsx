@@ -103,6 +103,20 @@ export function SettingsSearchBar({
               }))
           })
       ),
+      {
+        name: 'zookeeperInstructions',
+        displayName: 'System prompt',
+        description: 'Personal instructions and the default Zookeeper prompt',
+        category: 'Zookeeper',
+        level: 'user',
+      },
+      {
+        name: 'zookeeperWorkspaces',
+        displayName: 'Allow proactive Workspace changes',
+        description: 'Switch Workspaces and arrange Areas',
+        category: 'Zookeeper',
+        level: 'user',
+      },
       ...keybindingRows.map(
         (keybinding) =>
           ({

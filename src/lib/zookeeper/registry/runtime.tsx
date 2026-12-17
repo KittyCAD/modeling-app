@@ -1,3 +1,6 @@
+import { observeService } from '@src/registry/inputs'
+import { setComposerDraftUser } from '@src/lib/zookeeper/components/composerDraft'
+import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { Spinner } from '@src/components/Spinner'
@@ -806,6 +809,7 @@ export function ZookeeperPaneOutlet({
 }
 export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
   dependencies: {
+    composer: observeService(homeComposerPrompts),
     auth: authObservations,
     layout: layoutObservations,
     router: routerObservations,
@@ -817,6 +821,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
   },
   key: 'zookeeper.runtime',
   create: ({
+    composer,
     auth: authInputs,
     layout: layoutInputs,
     router: routerInputs,
@@ -863,6 +868,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       const auth = authInputs.authService.current.value
       return auth?.isLoggedIn.value ? auth.user.value?.id : undefined
     })
+    let stopDraftUser: (() => void) | undefined
     let stopCatalog: (() => void) | undefined
     let stopEnvironment: (() => void) | undefined
     const refreshCatalog = () => {
@@ -891,7 +897,12 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       replays: replays.entries.value,
       preparingPrompts: runtime.preparingQuickPrompts.value,
     })
+    const includeAllProjects = computed(
+      () =>
+        !!composer.current.value || runtime.currentProject.value !== undefined
+    )
     const home: ZookeeperHomeService = {
+      history: catalog,
       watchProject: overviews.watchProject,
       conversationsFor(project) {
         const path = conversationProjectPath(project)
@@ -1107,6 +1118,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     })
     return {
       start: () => {
+        stopDraftUser = effect(() => setComposerDraftUser(accountId.value))
         runtime.start()
         stopSelection = selection.start()
         stopQuickPrompt = effect(() => {
@@ -1152,7 +1164,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             files: fileOperationsInputs.fileOperationsService.current.value,
             environment: environment.value,
             account: accountId.value,
-            includeAllProjects: runtime.currentProject.value !== undefined,
+            includeAllProjects: includeAllProjects.value,
           })
         })
         stopHomeCatalog = effect(() => {
@@ -1176,7 +1188,8 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             replays.clear()
             return
           }
-          const includeDrawer = runtime.currentProject.value !== undefined
+          const recent = !!composer.current.value
+          const includeDrawer = includeAllProjects.value
           const visible = overviews.visibleProjects.value
           const discoverMissing = catalog.initialPageSettled.value
           const candidates = new Map<string, number>()
@@ -1185,8 +1198,9 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             addConversationReplayCandidates(
               candidates,
               projectConversationInputs(path),
-              includeDrawer ? 3 : 1,
-              discoverMissing
+              // Recent Chats lists every loaded summary. Don't discover unloaded history.
+              recent ? catalog.entries.value.size : includeDrawer ? 3 : 1,
+              !recent && discoverMissing
             )
           }
           replays.refresh(
@@ -1234,6 +1248,8 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       ],
       dispose: () => {
         projectSwitch.value = undefined
+        stopDraftUser?.()
+        setComposerDraftUser(undefined)
         stopCatalog?.()
         stopEnvironment?.()
         stopHomeCatalog?.()

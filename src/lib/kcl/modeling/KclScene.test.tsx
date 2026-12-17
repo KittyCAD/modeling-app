@@ -59,6 +59,39 @@ it.each(['local', 'streamed'] as const)(
   }
 )
 
+it('keeps camera controls and geometry picking active in Home without offering editing shortcuts', async () => {
+  const view = modelingTestContext()
+  const attachCamera = vi.spyOn(view.context, 'attachCameraViewport')
+  const attachCommands = vi.fn(() => () => {})
+  const offerCommandsInPalette = vi.fn(() => () => {})
+  view.context.docked = signal(true)
+  view.context.behavior.presentation = signal({
+    Component: () => null,
+    pickingEnabled: signal(true),
+    attachCommands,
+    offerCommandsInPalette,
+  })
+  view.preview.value = true
+  try {
+    render(<KclScene context={view.context} />)
+    expect(attachCamera).toHaveBeenCalledOnce()
+    expect(attachCommands).not.toHaveBeenCalled()
+    expect(offerCommandsInPalette).not.toHaveBeenCalled()
+    await act(async () => {
+      await view.resource.selection.pick({ clientX: 1, clientY: 0 })
+    })
+    expect(view.context.selection.items.value).toHaveLength(1)
+    act(() => {
+      view.preview.value = false
+    })
+    expect(attachCommands).toHaveBeenCalledOnce()
+    expect(offerCommandsInPalette).toHaveBeenCalledOnce()
+    expect(attachCamera).toHaveBeenCalledOnce()
+  } finally {
+    view.dispose()
+  }
+})
+
 it('keeps selection across remounts and clears it from the owning view status bar', async () => {
   const first = modelingTestContext(),
     second = modelingTestContext()

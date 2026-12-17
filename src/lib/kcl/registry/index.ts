@@ -1,3 +1,4 @@
+import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import { createDebugArea } from '@src/lib/kcl/debug/editorView'
 import {
   modelingViewContextsService,
@@ -324,6 +325,7 @@ export const kclEditorsExtension = factory({
       onDispose(render.attach(editor, requestRender))
       let behavior: ReturnType<typeof createModelingBehavior>
       const context: ModelingViewRuntime = {
+        preview: signal(false),
         modelExportTarget: computed(
           () => behavior.presentation.value?.modelExportActions
         ),
@@ -370,6 +372,7 @@ export const kclEditorsExtension = factory({
         {
           editor,
           view: instance,
+          preview: context.preview,
           scene: session.resource,
           isSceneParked: session.isParked,
           sourceRunning: computed(() => executor.output.value.running),
@@ -445,6 +448,70 @@ export const kclEditorsExtension = factory({
       return context
     })({
       id: 'kcl.modeling',
+      zookeeper: {
+        placement: 'right',
+        state(group) {
+          const view = group && contexts.peek().get(group)
+          if (!view) return
+          return {
+            interaction: view.interactions.active.peek()?.id,
+            preview: view.preview?.peek(),
+            sketchTool:
+              view.zookeeperModel?.peek()?.model.modelingState?.context
+                .sketchSolveToolName ?? undefined,
+            selected: view.selection.items.peek().length,
+            measuring: view.measurement.isOpen.peek(),
+            analyzing: view.physicalAnalysis.isOpen.peek(),
+          }
+        },
+        actions: [
+          {
+            id: 'sketchToolbar',
+            label: 'Used the sketch toolbar',
+            description:
+              'Use explicit intent to start, edit, or select a sketch tool in place, including on Home. Pass a tool followed by an optional sketch variable name, e.g. "cornerRectangle sketch001". Omit the name for the current or only sketch. Available commands: start, edit, ' +
+              Object.keys(TOOLBAR_COMMAND_IDS.sketchSolve).join(', ') +
+              '. Spline requires experimental tools.',
+            explicitOnly: true,
+            ready(group) {
+              const view = group && contexts.peek().get(group)
+              return (
+                !!view?.zookeeperModel?.peek() || !!view?.behaviorError.peek()
+              )
+            },
+            run(group, value, isCurrent) {
+              const view = group && contexts.peek().get(group)
+              const model = view?.zookeeperModel?.peek()
+              if (!model?.sketchToolbar)
+                return new Error('Sketch editing is unavailable in this view.')
+              const [tool, name, extra] = value.trim().split(/\s+/)
+              if (!tool || extra)
+                return new Error(
+                  'Provide a toolbar tool and optionally a sketch name.'
+                )
+              return model.sketchToolbar(tool, name, isCurrent)
+            },
+          },
+          {
+            id: 'measure',
+            label: 'Opened Measure',
+            description: 'Show the measurement tool for the current geometry.',
+            run(group) {
+              const view = group && contexts.peek().get(group)
+              const scene = view?.session.resource.peek()
+              if (
+                !scene ||
+                !view ||
+                scene.runtime.executing.peek() ||
+                view.interactions.active.peek()?.id !== 'kcl.modeling' ||
+                !scene.selection.model.peek()
+              )
+                return new Error('Wait for the model to finish loading.')
+              view.measurement.open()
+            },
+          },
+        ],
+      },
       independentSurface: true,
       focusPriority: 100,
       label: 'Modeling',

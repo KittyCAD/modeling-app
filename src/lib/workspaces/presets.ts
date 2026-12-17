@@ -43,33 +43,76 @@ export const libraryView: Workspace = {
   layout: area('home.libraries', 'global'),
 }
 
-export const home: Layout = {
-  kind: 'split',
-  id: 'home-dashboard',
-  direction: 'vertical',
-  sizes: [65.044, 34.956],
-  children: [
-    {
-      kind: 'split',
-      id: 'home-chat',
-      direction: 'horizontal',
-      sizes: [18.918, 81.082],
-      children: [area('recent-chats', 'global'), area('composer', 'global')],
-    },
-    {
-      kind: 'split',
-      id: 'home-tools',
-      direction: 'horizontal',
-      sizes: [36.366, 33.155, 30.479],
-      children: [
-        area('cad', 'global'),
-        area('manufacturing', 'global'),
-        area('interface', 'global'),
-      ],
-    },
-  ],
+function dashboard(top: Layout): Layout {
+  return {
+    kind: 'split',
+    id: 'home-dashboard',
+    direction: 'vertical',
+    sizes: [65.044, 34.956],
+    children: [
+      top,
+      {
+        kind: 'split',
+        id: 'home-tools',
+        direction: 'horizontal',
+        sizes: [36.366, 33.155, 30.479],
+        children: [
+          area('cad', 'global'),
+          area('manufacturing', 'global'),
+          area('interface', 'global'),
+        ],
+      },
+    ],
+  }
 }
+export const home = dashboard({
+  kind: 'split',
+  id: 'home-chat',
+  direction: 'horizontal',
+  sizes: [18.918, 81.082],
+  children: [
+    area('recent-chats', 'global', 'zookeeper.recent'),
+    area('composer', 'global', 'home.composer'),
+  ],
+})
 
+export const recentChats = {
+  ...area('recent-chats', 'global', 'zookeeper.recent', true),
+  autoCollapse: true,
+}
+export const homeComposer: Workspace = {
+  id: 'home.composer',
+  label: 'Home',
+  defaultScope: 'global',
+  defaultVersion: 2,
+  layout: {
+    kind: 'split',
+    id: 'home-chat',
+    direction: 'horizontal',
+    sizes: [22, 78],
+    children: [recentChats, area('home.composer', 'global')],
+  },
+}
+function projectHome(preview: boolean): Workspace {
+  const children = [recentChats, area('ttc', 'project')]
+  if (preview) children.push(area('modeling-scene', 'file', 'kcl.modeling'))
+  return {
+    id: 'home.preview',
+    statusBar,
+    label: 'Home',
+    defaultScope: 'file',
+    defaultVersion: 1,
+    layout: dashboard({
+      kind: 'split',
+      id: 'home-preview',
+      direction: 'horizontal',
+      sizes: preview ? [20, 35, 45] : [22, 78],
+      children,
+    }),
+  }
+}
+export const newProjectHome = projectHome(false)
+export const homePreview = projectHome(true)
 const files = area('files', 'project')
 export function withFiles(main: Layout): Layout {
   return {
@@ -106,8 +149,8 @@ export const modeling: Layout = {
       kind: 'split',
       id: 'right-toolbar',
       direction: 'vertical',
-      sizes: [100],
-      children: [area('ttc', 'project')],
+      sizes: [32, 68],
+      children: [recentChats, area('ttc', 'project')],
     },
   ],
 }
