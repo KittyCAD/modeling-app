@@ -338,8 +338,14 @@ test.describe('Workspace Assembly Guide Area', () => {
       )
       const last = guide.locator('figure').last()
       const offset = last.getByRole('slider', { name: 'Section plane offset' })
-      await offset.scrollIntoViewIfNeeded()
-      await ready(last.getByRole('img')).toHaveCSS('opacity', '1')
+      // A short pane can show the controls while the lazy 3D view is offscreen.
+      const stage = last.getByRole('img')
+      await stage.scrollIntoViewIfNeeded()
+      await ready(stage.locator('canvas')).toHaveAttribute(
+        'data-engine',
+        /webgpu/
+      )
+      await ready(stage).toHaveCSS('opacity', '1')
       expect(
         await doAndWaitForImageDiff(last.locator('canvas'), () =>
           offset.press('End')
@@ -354,10 +360,7 @@ test.describe('Workspace Assembly Guide Area', () => {
         guide.nth(i).getByRole('slider', { name: 'Insertion' }).first()
       await ready(insertion(1)).toHaveValue('25')
       await expect(insertion(0)).toHaveValue('100')
-      await guide
-        .nth(1)
-        .getByRole('button', { name: 'New assembly guide' })
-        .click()
+      await guide.nth(1).getByRole('button', { name: 'New guide' }).click()
       await expect(guide.nth(1)).toContainText('Open a KCL assembly')
       await expect(insertion(0)).toHaveValue('100')
     }
@@ -410,6 +413,9 @@ test.describe('Workspace Assembly Guide Area', () => {
       await ready.poll(() => requests).toHaveLength(1)
       expect(requests[0].prompt).toContain('engine.kcl')
       expect(requests[0].prompt).toContain(sample)
+      await expect(
+        guide.getByText('Sent to Zookeeper', { exact: true })
+      ).toBeVisible()
       expect(requests[0].brief).toContain('instructions/steps/')
       expect(requests[0].brief).toContain('"id":"main-bearing.kcl"')
       sendEdits(connection!, { [stepFile]: step, [entryFile]: index })
@@ -426,7 +432,7 @@ test.describe('Workspace Assembly Guide Area', () => {
         /webgpu/
       )
 
-      const add = guide.getByRole('button', { name: 'New assembly guide' })
+      const add = guide.getByRole('button', { name: 'New guide' })
       const picker = guide.getByRole('combobox', {
         name: 'Saved assembly guides',
       })
@@ -460,16 +466,25 @@ test.describe('Workspace Assembly Guide Area', () => {
         'data-engine',
         /webgpu/
       )
-      await picker.selectOption({ label: 'Guide 1' })
+      await expect(picker.locator('option[value="1"]')).toHaveText(
+        'Guide 1 · Engine guide · 1 step'
+      )
+      await picker.selectOption({ value: '1' })
       await ready(
         guide.getByRole('heading', { name: 'Engine guide' })
       ).toBeVisible()
       await add.click()
       await expect(details).toHaveValue('')
-      await picker.selectOption({ label: 'Guide 2' })
+      await details.fill('Keep this draft')
+      await expect(picker.locator('option[value="2"]')).toHaveText(
+        'Guide 2 · Bearing guide · 1 step'
+      )
+      await picker.selectOption({ value: '2' })
       await ready(
         guide.getByRole('heading', { name: 'Bearing guide' })
       ).toBeVisible()
+      await add.click()
+      await expect(details).toHaveValue('Keep this draft')
       expect(requests).toHaveLength(2)
     }
   )
