@@ -2,11 +2,12 @@ import { Dialog } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { readBrowserApiSubdomain } from '@src/env'
 import { useApp } from '@src/lib/boot'
 import { SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY } from '@src/lib/constants'
 import { PATHS } from '@src/lib/paths'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import type { AuthRegistryService } from '@src/registry/contracts/auth'
+import type { AuthRegistryService } from '@src/lib/auth/registry/contract'
 import { generateSignInUrl } from '@src/routes/utils'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: expired-session sign-in navigation (useNavigate).
 import { useNavigate } from 'react-router-dom'
@@ -45,6 +46,11 @@ export function SessionExpiredDialogHostContent({
           [SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY]: true,
         },
       })
+      return
+    }
+
+    if (readBrowserApiSubdomain()) {
+      void navigate(PATHS.SIGN_IN)
       return
     }
 

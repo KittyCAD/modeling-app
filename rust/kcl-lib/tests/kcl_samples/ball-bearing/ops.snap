@@ -4021,10 +4021,10 @@ description: Operations executed ball-bearing.kcl
             "type": "Number",
             "value": 11.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },

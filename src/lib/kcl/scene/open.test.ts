@@ -43,7 +43,6 @@ const owned = vi.hoisted(() => {
   }
   class TestInfra {
     theme = 'system'
-    resumeRendering = vi.fn()
     renderer = { domElement: document.createElement('canvas') }
     labelRenderer = { domElement: document.createElement('div') }
     camControls = {
@@ -338,24 +337,18 @@ it.each(['local', 'streamed'] as const)(
       expect(infra.theme).toBe(Themes.Dark)
       await scene.applySettings()
       expect(infra.theme).toBe(Themes.Dark)
-      infra.resumeRendering.mockClear()
       settings.modeling.viewportRendering.user = 'retrocad'
       await scene.applySettings()
-      expect(infra.theme).toBe(
-        presentation === 'local' ? Themes.Dark : Themes.Light
-      )
-      if (presentation === 'streamed')
-        expect(infra.resumeRendering).toHaveBeenCalled()
+      // Both renderers draw Retro CAD on black, so overlays switch to light foregrounds.
+      expect(infra.theme).toBe(Themes.Light)
       settings.app.theme.user = Themes.Dark
       await scene.applySettings()
       expect(infra.theme).toBe(Themes.Light)
       settings.modeling.viewportRendering.user = 'default'
       await scene.applySettings()
-      infra.resumeRendering.mockClear()
       settings.app.theme.user = Themes.Light
       await scene.applySettings()
       expect(infra.theme).toBe(Themes.Dark)
-      expect(infra.resumeRendering).toHaveBeenCalled()
     } finally {
       await scene.dispose()
       preferences.dispose()

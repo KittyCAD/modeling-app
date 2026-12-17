@@ -10,7 +10,6 @@ import type {
   format_number_literal as FormatNumberLiteral,
   format_number_value as FormatNumberValue,
   get_kcl_version as GetKclVersion,
-  get_tangential_arc_to_info as GetTangentialArcToInfo,
   human_display_number as HumanDisplayNumber,
   import_file_extensions as ImportFileExtensions,
   is_kcl_empty_or_only_settings as IsKclEmptyOrOnlySettings,
@@ -63,11 +62,6 @@ export const is_points_ccw: typeof IsPointsCcw = (...args) => {
 }
 export const point_to_unit: typeof PointToUnit = (...args) => {
   return getModule().point_to_unit(...args)
-}
-export const get_tangential_arc_to_info: typeof GetTangentialArcToInfo = (
-  ...args
-) => {
-  return getModule().get_tangential_arc_to_info(...args)
 }
 export const default_app_settings: typeof DefaultAppSettings = (...args) => {
   return getModule().default_app_settings(...args)

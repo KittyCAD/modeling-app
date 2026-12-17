@@ -1,5 +1,4 @@
 import type { Coords2d } from '@src/lang/util'
-import { getAngle } from '@src/lib/utils'
 
 export type LineCoords = readonly [Coords2d, Coords2d]
 
@@ -37,17 +36,6 @@ export function getAngleDiff(
 ) {
   const diff = normalizeAngle(endAngle - startAngle)
   return ccw ? diff : (TAU - diff) % TAU
-}
-
-export function getTangentPointFromPreviousArc(
-  lastArcCenter: Coords2d,
-  lastArcCCW: boolean,
-  lastArcEnd: Coords2d
-): Coords2d {
-  const angleFromOldCenterToArcStart = getAngle(lastArcCenter, lastArcEnd)
-  const tangentialAngle = angleFromOldCenterToArcStart + (lastArcCCW ? -90 : 90)
-
-  return polar2d(lastArcEnd, 10, deg2Rad(tangentialAngle))
 }
 
 export function polar2d(
@@ -219,29 +207,4 @@ export function pointsAreEqual(
 
 export function isValidNumber(value: number): boolean {
   return typeof value === 'number' && !Number.isNaN(value) && isFinite(value)
-}
-
-export function closestPointOnRay(
-  rayOrigin: Coords2d,
-  rayDirection: Coords2d,
-  pointToCheck: Coords2d,
-  allowNegative = false
-) {
-  const normalizedDir = normalizeVec(rayDirection)
-  const originToPoint = subVec(pointToCheck, rayOrigin)
-
-  let t =
-    originToPoint[0] * normalizedDir[0] + originToPoint[1] * normalizedDir[1]
-
-  if (!allowNegative) {
-    t = Math.max(0, t)
-  }
-
-  return {
-    closestPoint: [
-      rayOrigin[0] + normalizedDir[0] * t,
-      rayOrigin[1] + normalizedDir[1] * t,
-    ] as Coords2d,
-    t,
-  }
 }

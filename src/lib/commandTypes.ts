@@ -140,6 +140,8 @@ export type Command<
     machineActor?: ActorRefFrom<T>
   ) => Promise<undefined | CommandReviewValidationError>
   machineActor?: Actor<T>
+  /** Capture an invocation target before opening command arguments. */
+  prepare?: () => Command | undefined
   onSubmit: (data?: CommandSchema, wasmInstance?: ModuleType) => unknown
   onCancel?: () => void
   args?: {
@@ -486,6 +488,7 @@ export type CommandArgument<
     }
   | {
       inputType: 'path'
+      hideInputLabel?: boolean
       defaultValue?:
         | OutputType
         | ((

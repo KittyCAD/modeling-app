@@ -2,6 +2,12 @@
 
 Zoo Design Studio assembles features with [Plankton](../../packages/plankton/README.md). Features contribute commands, settings, editor modes, and other behavior through shared contracts. React renders those contributions; factories own the resources behind them. The browser and Electron shells use the same composition system, with different implementations for capabilities such as file access.
 
+## Package code by concern
+
+Keep each feature's domain code, components, and tests together under `src/lib/<concern>/`. Place its Plankton contracts, factories, and contributions under that concern's `registry/` directory. The app discovers the default export from `src/lib/<concern>/registry/index.ts` when it assembles the registry. The [Markdown extension](../../src/lib/markdown/registry/index.ts) follows this structure.
+
+Put shared contracts with the concern that defines the capability. Consumers can import that contract directly. Use `src/registry/` for existing app-wide composition infrastructure. Move feature code from its legacy directories there into the feature's package when reworking it.
+
 ## The composition algebra
 
 Plankton builds an application from a small set of types:

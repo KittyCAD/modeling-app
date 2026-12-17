@@ -877,7 +877,13 @@ export const settingsMachine = setup({
         },
         onError: {
           target: 'idle',
-          actions: ['flushDeferredSettingsEvents'],
+          actions: [
+            ({ context, event: { error } }) =>
+              !context.currentProject?.signal?.aborted &&
+              !(hasProperty(error, 'name') && error.name === 'AbortError') &&
+              console.error('Error loading project settings'),
+            'flushDeferredSettingsEvents',
+          ],
         },
         input: ({ event, context }) => {
           assertEvent(event, 'load.project')

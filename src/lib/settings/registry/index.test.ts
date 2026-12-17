@@ -1,4 +1,6 @@
-import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
+import { openAccountSettings } from '@src/lib/settings/registry/accountSettings'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { factory, Registry } from 'plankton'
 import type { Location } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
@@ -65,6 +67,54 @@ describe('settings extension', () => {
       })
     ).toBe(`${filePath}/settings?tab=project`)
     await registry.dispose()
+  })
+  it.each([
+    '/home',
+    '/library/local-library',
+    '/local/%2Fprojects%2Fpart',
+    '/project/cloud-id',
+  ])(
+    'opens Settings within %s and preserves unrelated query options',
+    async (base) => {
+      const registry = new Registry()
+      await registry.configure([settingsRegistryItem])
+      try {
+        const item = registry
+          .get(statusBarGlobalItemsFacet)
+          .find((item) => item.id === 'settings')
+        if (!item || !('href' in item) || typeof item.href !== 'function')
+          throw new Error('Settings contribution missing')
+        for (const suffix of ['', '/settings', '/telemetry']) {
+          const location: Location = {
+            pathname: base + suffix,
+            search: '?pool=existing&tab=plugins',
+            hash: '',
+            key: 'test',
+            state: null,
+          }
+          expect(item.href(location)).toBe(base + '/settings?pool=existing')
+        }
+      } finally {
+        await registry.dispose()
+      }
+    }
+  )
+  it('keeps the selected library when Help opens Keyboard shortcuts', () => {
+    const router = createRouterRegistryService()
+    const navigate = vi.fn()
+    router.seed({
+      navigate,
+      location: {
+        ...router.getLocation(),
+        pathname: '/library/team',
+        search: '?pool=existing',
+      },
+    })
+    openAccountSettings('keybindings', router, undefined)
+    expect(navigate).toHaveBeenCalledWith(
+      '/library/team/settings?pool=existing&tab=keybindings',
+      undefined
+    )
   })
   it('constructs its actor from injected commands and files without global service providers', async () => {
     const registry = new Registry()

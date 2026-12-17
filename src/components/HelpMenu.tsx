@@ -1,14 +1,15 @@
 import { Popover } from '@headlessui/react'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
+import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
 import Tooltip from '@src/components/Tooltip'
-import { useAbsoluteFilePath } from '@src/hooks/useAbsoluteFilePath'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
 import { onboardingStartPath } from '@src/lib/onboardingPaths'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import { PATHS } from '@src/lib/paths'
+import { openAccountSettings } from '@src/lib/settings/registry/accountSettings'
+import { projectSession } from '@src/registry/contracts/projectSession'
+import { routerService } from '@src/registry/contracts/router'
 import { reportRejection } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { WebContentSendPayload } from '@src/menu/channels'
@@ -27,7 +28,6 @@ const HelpMenuDivider = () => (
 export function HelpMenu() {
   const app = useApp()
   const navigate = useNavigate()
-  const filePath = useAbsoluteFilePath({ warnIfNoExecutingPath: false })
   const isOnboardingStartPending = useOnboardingStartPending()
 
   const replayOnboardingWorkflow = (onSuccess?: () => void) => {
@@ -130,11 +130,12 @@ export function HelpMenu() {
             <HelpMenuItem
               as="button"
               onClick={() => {
-                const targetPath =
-                  filePath !== undefined
-                    ? filePath + PATHS.SETTINGS_KEYBINDINGS
-                    : PATHS.HOME + PATHS.SETTINGS_KEYBINDINGS
-                void navigate(targetPath)
+                close()
+                openAccountSettings(
+                  'keybindings',
+                  app.registry.required(routerService),
+                  app.registry.optional(projectSession)
+                )
               }}
               data-testid="keybindings-button"
             >

@@ -15,7 +15,7 @@ import {
   reapplyActiveViewAfterReconnect,
   stopTrackingActiveViewCamera,
   startTrackingActiveViewCamera,
-} from '@src/lib/kclNamedViewActivation'
+} from '@src/lib/kcl/namedViews/legacyActivation'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import type RustContext from '@src/lib/rustContext'
 import { isErr, reportRejection } from '@src/lib/trap'

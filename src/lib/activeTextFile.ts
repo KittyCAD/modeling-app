@@ -2,9 +2,11 @@ import { incrementMapCounter } from '@src/lib/utils'
 import { signal } from '@preact/signals-core'
 import toast from 'react-hot-toast'
 
-import { MAX_TEXT_FILE_BYTES } from '@src/lib/constants'
+import {
+  EDITOR_SAVE_DEBOUNCE_MS,
+  MAX_EDITOR_TEXT_FILE_BYTES,
+} from '@src/lib/constants'
 import { isPathNotFoundError } from '@src/lib/desktop'
-import { EDITOR_SAVE_DEBOUNCE_MS } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import { decodeTextFile } from '@src/lib/textFiles'
 import { isErr, reportRejection } from '@src/lib/trap'
@@ -33,7 +35,7 @@ export type ActiveTextFile =
       path: string
       name: string
       text: ''
-      status: 'loading'
+      status: 'loading' | 'too-large'
     }
   | {
       path: string
@@ -44,8 +46,6 @@ export type ActiveTextFile =
     }
 
 export const activeTextFileSignal = signal<ActiveTextFile | null>(null)
-
-const FILE_TOO_LARGE_MESSAGE = 'Text files larger than 1 MiB cannot be edited.'
 
 /**
  * Guards the async read in `openActiveTextFile` against races: if a newer open
@@ -170,6 +170,9 @@ export function adoptStorageTextSnapshot(
     activeTextFileSignal.value = null
     return
   }
+  if (contents.byteLength > MAX_EDITOR_TEXT_FILE_BYTES) {
+    return setActiveTextFileTooLarge(active.path, active.name)
+  }
   const text = decodeTextFile(contents)
   if (isErr(text)) {
     setActiveTextFileError(active.path, active.name, text.message)
@@ -261,8 +264,8 @@ export async function openActiveTextFile(
   try {
     const stat = await fileOperations.stat(path)
     if (requestId !== latestOpenRequestId) return
-    if (stat.size > MAX_TEXT_FILE_BYTES) {
-      return setActiveTextFileError(path, name, FILE_TOO_LARGE_MESSAGE)
+    if (stat.size > MAX_EDITOR_TEXT_FILE_BYTES) {
+      return setActiveTextFileTooLarge(path, name)
     }
 
     const outgoing = outgoingWrites.get(path)
@@ -271,8 +274,8 @@ export async function openActiveTextFile(
       return
     }
     // Recheck the snapshot in case the file grew after stat.
-    if (bytes.byteLength > MAX_TEXT_FILE_BYTES) {
-      return setActiveTextFileError(path, name, FILE_TOO_LARGE_MESSAGE)
+    if (bytes.byteLength > MAX_EDITOR_TEXT_FILE_BYTES) {
+      return setActiveTextFileTooLarge(path, name)
     }
 
     const text = decodeTextFile(bytes)
@@ -295,6 +298,10 @@ export async function openActiveTextFile(
       error instanceof Error ? error.message : String(error)
     )
   }
+}
+
+function setActiveTextFileTooLarge(path: string, name: string): void {
+  activeTextFileSignal.value = { path, name, text: '', status: 'too-large' }
 }
 
 function setActiveTextFileError(

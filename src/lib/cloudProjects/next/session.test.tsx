@@ -2,10 +2,8 @@ import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
 import '@src/lib/projectSession/next/testFeature'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
-import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
-import { commandsFacet } from '@src/registry/contracts/commands'
 import { codeSurface } from '@src/lib/editors/testViews'
 import { editorTabIndicatorsFacet } from '@src/lib/editors/registry/contract'
 import { LayoutType } from '@src/lib/layout/types'
@@ -37,7 +35,10 @@ import {
 import { requireSuccess } from '@src/lib/editors/testViews'
 import saveExtension from '@src/lib/save/registry'
 import { editorSaveService } from '@src/lib/save/registry/contract'
-import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import {
+  fileOperationsService,
+  projectOperationsService,
+} from '@src/registry/contracts/fileOperations'
 vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   ...(await original<typeof api>()),
   getRemoteProject: vi.fn(),
@@ -121,6 +122,7 @@ async function setup(bridge = false) {
     ...(bridge ? [routerExtension, nextSessionExtension] : []),
     [
       provide(fileOperationsService, fileServices.operations),
+      provide(projectOperationsService, fileServices.projects),
       provide(cloudStorageService, cloudServices.cloud),
     ],
   ])
@@ -236,15 +238,7 @@ it.each(['first save', 'rename'])(
       expect(editor.contents.peek()).toBe('unsaved edits')
       expect(saving.state(editor).peek().dirty).toBe(true)
     } else expect(saving.state(editor).peek().dirty).toBe(false)
-    const arg = registry
-      .get(commandsFacet)
-      .find(({ id }) => id === OPEN_EDITOR_COMMAND.id)?.args?.src
-    if (arg?.inputType !== 'options' || typeof arg.options !== 'function')
-      throw new Error('Expected Open Editor source options')
-    expect(arg.options({ argumentsToSubmit: {} })).toContainEqual({
-      name: 'parts/drafts/notes.txt',
-      value: destination,
-    })
+    expect(projects.listFiles().map(({ path }) => path)).toContain(destination)
     expect(reads).not.toHaveBeenCalled()
     expect(api.getRemoteProject).not.toHaveBeenCalled()
     expect(api.downloadRemoteProjectArchive).not.toHaveBeenCalled()
@@ -421,14 +415,14 @@ async function openCloudShell() {
   )
   const { editors, editor } = opened
   const code = codeSurface(editors, editor)
+  const status = registry
+    .get(appHeaderEndItemsFacet)
+    .find(({ id }) => id === 'cloud-projects.status')
+  if (!status) throw new Error('Cloud status contribution is missing')
+  const Status = status.Component
   render(
     <>
-      <CloudProjectStatus
-        app={{
-          registry,
-        }}
-        className=""
-      />
+      <Status className="" />
       <EditorsPane
         editors={editors}
         indicators={registry.observe(editorTabIndicatorsFacet)}

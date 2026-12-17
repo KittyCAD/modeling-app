@@ -7,7 +7,34 @@
 @no_std
 @settings(defaultLengthUnit = mm, experimentalFeatures = allow)
 
-import Axis2d, Axis3d, BoundedEdge, Edge, Face, Helix, Plane, Point2d, Point3d, Segment, Sketch, Solid, TaggedEdge, TaggedFace from "std::types"
+import * from "std::types"
+
+/// Create a sketch on a plane or face by solving segments and constraints.
+///
+/// For more info on how to use sketch-solve, see the [KCL
+/// book](https://zoo.dev/docs/kcl-book/sketch2d_constraints.html).
+///
+/// Before KCL 4, sketch was a special built-in of the language.
+///
+/// ```kcl,no3d,sketchSolve
+/// @settings(kclVersion = "4.0-preview")
+///
+/// profile = sketch(on = XY) {
+///   rim = circle(center = [0mm, 0mm], start = [10mm, 0mm])
+/// }
+/// disk = extrude(region(segments = [profile.rim]), length = 3mm)
+/// ```
+@(impl = std_rust, added_in = "4.0", feature_tree = false)
+export fn sketch(
+  /// The surface to sketch on.
+  on: Sketch | Plane | Face,
+  /// The block specifying the sketch segments and sketch constraints. Use
+  /// trailing block syntax as in `sketch(on = XY) { }`. The contents of the
+  /// curly braces are used for this argument. The [`solver`
+  /// module](/docs/kcl-std/modules/std-solver) will be available within the
+  /// block.
+  block: Block,
+): any {}
 
 /// Start a new 2-dimensional sketch on a specific plane or face.
 ///
@@ -1538,6 +1565,7 @@ export fn polygon(
   numSides: number(Count),
   /// The center point of the polygon.
   /// If not given, defaults to `[0, 0]`.
+  /// The first vertex lies at 0 degrees in the sketch's positive X direction from the center. To rotate in place, use [`rotate`](/docs/kcl-std/functions/std-transform-rotate) about an axis through the center and perpendicular to the sketch plane.
   @(includeInSnippet = true, snippetArray = ["0", "0"])
   center?: Point2d,
   /// Whether the polygon is inscribed (true, the default) or circumscribed (false) about a circle with the specified radius.
@@ -2104,6 +2132,7 @@ export fn loft(
 /// It does _not_ work as expected with sketch blocks, only with the regions that can be
 /// created from sketch blocks. In the following examples, a region is passed into the pattern
 /// function, which creates new regions in a pattern. You should _not_ pass a sketch block in.
+/// The returned sketches do not expose named members from the original sketch block, such as `circle1`.
 ///
 /// ```kcl
 /// // Example of pattern using a named axis.
@@ -2407,6 +2436,7 @@ export fn segLen(
 
 /// Compute the angle (in degrees) of the provided line segment.
 ///
+/// For a triangle drawn in three consecutive straight segments, tag the first segment `$first` and the segment returning to the start `$last`. The interior angle at the start is `180deg - acos(cos(segAng(first) - segAng(last)))`.
 /// ```kcl,legacySketch
 /// exampleSketch = startSketchOn(XZ)
 ///   |> startProfile(at = [0, 0])
@@ -2549,7 +2579,7 @@ export fn profileStartY(
   @profile: Sketch,
 ): number(Length) {}
 
-/// Extend the current sketch with a new involute circular curve.
+/// Sketch the curve traced by the end of a taut string unwinding from a base circle, such as the flank of an involute gear tooth.
 ///
 /// This is part of sketch v1 and is deprecated in favor of
 /// [sketch-solve](/docs/kcl-std/modules/std-solver) and the
@@ -2884,11 +2914,14 @@ export fn close(
 /// [`solver::arc`](/docs/kcl-std/functions/std-solver-arc) inside a `sketch`
 /// block instead.
 ///
-/// The arc is constructed such that the current position of the sketch is
-/// placed along an imaginary circle of the specified radius, at angleStart
-/// degrees. The resulting arc is the segment of the imaginary circle from
-/// that origin point to angleEnd, radius away from the center of the imaginary
-/// circle.
+/// Measure `angleStart` and `angleEnd` at the circle's center in the sketch's
+/// local coordinates. Zero points along the positive x-axis, and angles
+/// increase counterclockwise toward the positive y-axis.
+///
+/// For example, suppose the current sketch point is `[10, 0]` in millimeters.
+/// With `angleStart = 0deg` and `radius = 10mm`, the center is 10 mm to
+/// the left of the start, at `[0, 0]`. With `angleEnd = 90deg`, the arc sweeps
+/// a quarter turn counterclockwise to `[0, 10]`.
 ///
 /// Unless this makes a lot of sense and feels like what you're looking
 /// for to construct your shape, you're likely looking for tangentialArc.

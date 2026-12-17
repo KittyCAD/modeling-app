@@ -1,8 +1,14 @@
 import type { Subscription } from '@src/lib/engineConnection/utils'
 import type { EntityReference } from '@kittycad/lib'
-import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
+import {
+  computed,
+  effect,
+  signal,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import type { ActorRefFrom, SnapshotFrom } from 'xstate'
 import type { KclManager } from '@src/lang/KclManager'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import type {
   modelingMachine,
   ModelingMachineEvent,
@@ -11,6 +17,7 @@ import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDi
 import type { commandBarMachine } from '@src/machines/commandBarMachine'
 import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { PickingArgument } from '@src/lib/kcl/scene/selection'
 import type {
   SelectionSource,
   ActiveSelectionItem,
@@ -50,6 +57,7 @@ export function bindMachinePicking({
   /** Block picks after the editing owner starts shutting down. */
   isInputBlocked: () => boolean
 }) {
+  const argument = signal<PickingArgument | undefined>(undefined)
   const clear = () => {
     if (!isInputBlocked())
       actor.send({
@@ -64,6 +72,12 @@ export function bindMachinePicking({
     enabled: computed(
       () =>
         !modelingSnapshot.value.matches('sketchSolveMode') && !readOnly.value
+    ),
+    argument,
+    hasPrimitive: computed(() =>
+      modelingSnapshot.value.context.selectionRanges.otherSelections.some(
+        isEnginePrimitiveSelection
+      )
     ),
     dialogOpen: computed(() => {
       const command = commandState.value.context.selectedCommand
@@ -129,6 +143,7 @@ export function bindMachinePicking({
       filter
     )
   })
+  let pointQueryRevision = 0
   let pointQueryCallback:
     | Subscription<'query_entity_type_with_point'>['callback']
     | undefined
@@ -146,7 +161,8 @@ export function bindMachinePicking({
       return
     }
     const current = actor.getSnapshot()
-    if (current.matches('Sketch') || current.matches('sketchSolveMode')) return
+    if (current.matches('sketchSolveMode')) return
+    const revision = pointQueryRevision
     void sendQueryEntityTypeWithPointFromSceneClick(
       event,
       scene.sceneInfra.renderer.domElement,
@@ -157,6 +173,7 @@ export function bindMachinePicking({
         // the same connection must not consume a retired owner's late result.
         if (
           !result ||
+          revision !== pointQueryRevision ||
           isInputBlocked() ||
           scene.selection.internalPicking.peek()
         )
@@ -221,6 +238,17 @@ export function bindMachinePicking({
     clear,
   }
   return {
+    argument,
+    applyCodeSelection: (selection: Selections) => {
+      if (isInputBlocked()) {
+        return
+      }
+      pointQueryRevision++
+      actor.send({
+        type: 'Set selection',
+        data: { selectionType: 'completeSelection', selection },
+      })
+    },
     sketch,
     modeling,
     subscribeToPointQueries: ({

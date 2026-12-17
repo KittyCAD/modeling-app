@@ -1,3 +1,4 @@
+import { editorSelectionLinksService } from '@src/lib/editors/selectionBridges/contract'
 import { createActor } from 'xstate'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import { MachineManager } from '@src/lib/MachineManager'
@@ -33,6 +34,8 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
 import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
 import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
+import { KclScene } from '@src/lib/kcl/modeling/KclScene'
+import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
@@ -192,6 +195,27 @@ it.each([false, true])(
           name: 'Modeling view status',
         })
       ).toHaveLength(2)
+      editors.bindMode?.(first, 'editors.code')
+      const code = editors.observeBinding?.(first, 'editors.code')
+      await vi.waitFor(() => expect(code?.peek()?.type).toBe('ready'))
+      const binding = code?.peek()
+      if (binding?.type !== 'ready') return expect.fail('Code did not bind')
+      const dock = render(
+        <binding.Component editor={editor} instance={first} active />
+      )
+      const links = registry.required(editorSelectionLinksService)
+      await vi.waitFor(() =>
+        expect(
+          links.connections.peek().map((link) => link.target.viewId)
+        ).toEqual(expect.arrayContaining([first.id, second.id]))
+      )
+      dock.unmount()
+      expect(links.connections.peek()).toEqual([])
+      const reopened = render(
+        <binding.Component editor={editor} instance={first} active />
+      )
+      await vi.waitFor(() => expect(links.connections.peek()).toHaveLength(2))
+      reopened.unmount()
       const nativeSettings = registry.required(kclExecutionSettingsService)
       for (const [options] of vi.mocked(openKclScene).mock.calls) {
         expect(options.wasm).toBe(wasm)
@@ -301,7 +325,12 @@ it.each([false, true])(
       if (next.type !== 'ready')
         return expect.fail('New Modeling view did not bind')
       const thirdMounted = render(
-        <next.Component editor={editor} instance={third} active />
+        <next.Component
+          editor={editor}
+          instance={third}
+          active
+          presentationLifetime={new AbortController().signal}
+        />
       )
       await vi.waitFor(() => expect(resources).toHaveLength(3))
       const fresh = resources[2]
@@ -322,6 +351,9 @@ it.each([false, true])(
         expect(fresh.runtime.execute).toHaveBeenCalledTimes(local ? 1 : 2)
       })
       thirdMounted.unmount()
+      await vi.waitFor(() =>
+        expect(fresh.dispose).toHaveBeenCalledWith('handoff')
+      )
       mounted.unmount()
       expect(resources[0].dispose).not.toHaveBeenCalled()
       await act(async () => {
@@ -411,9 +443,11 @@ it.each([false, true])(
         <binding.Component editor={editor} instance={view} active />
       )
       try {
-        expect(await screen.findByRole('alert')).toHaveTextContent(
-          'Missing WASM promise registry value.'
-        )
+        expect(
+          await screen.findByRole('status', {
+            name: 'Missing WASM promise registry value.',
+          })
+        ).toBeVisible()
         await vi.waitFor(() => {
           const executions = registry
             .required(executorsService)
@@ -434,6 +468,24 @@ it.each([false, true])(
     }
   }
 )
+
+it('reports execution failures in the status bar of a ready scene', async () => {
+  const view = modelingTestContext()
+  view.viewState.value = {
+    ...view.viewState.peek(),
+    error: new Error('Model failed to execute'),
+  }
+  const mounted = render(<KclScene context={view.context} />)
+  try {
+    expect(
+      await screen.findByRole('status', { name: 'Model failed to execute' })
+    ).toBeVisible()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  } finally {
+    mounted.unmount()
+    view.dispose()
+  }
+})
 
 it('keeps a pending shared capture alive when one Modeling view closes', async () => {
   vi.clearAllMocks()

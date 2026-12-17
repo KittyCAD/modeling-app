@@ -195,6 +195,7 @@ export function HomeHeader({
                 className="ml-auto w-6 shrink-0 justify-center border-primary/10 !p-0"
                 iconStart={{
                   icon: 'arrowRotateRight',
+                  className: 'overflow-hidden',
                   bgClassName: 'bg-transparent',
                   iconClassName: isRefreshing ? 'animate-spin' : '',
                 }}

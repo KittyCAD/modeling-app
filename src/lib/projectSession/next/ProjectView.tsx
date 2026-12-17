@@ -1,140 +1,182 @@
+import { useProjectLayoutActions } from '@src/lib/projectSession/next/useProjectLayoutActions'
+import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
+import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
+import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
+import { filterStatusBarItemsForScopes } from '@src/lib/statusBar/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { Logo } from '@src/components/Logo'
-import { StatusBar } from '@src/components/StatusBar/StatusBar'
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
-import { useApp } from '@src/lib/boot'
-import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
-import { EditorsPane } from '@src/lib/editors/EditorsPane'
+import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
 import {
-  editorNamingService,
-  editorsService,
-  editorTabIndicatorsFacet,
-} from '@src/lib/editors/registry/contract'
-import { LayoutRootNode } from '@src/lib/layout/components'
+  defaultGlobalStatusBarItems,
+  defaultLocalStatusBarItems,
+} from '@src/components/StatusBar/defaultStatusBarItems'
+import { StatusBar } from '@src/lib/statusBar/StatusBar'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import {
-  type AreaLibrary,
-  type Layout,
-  LayoutType,
-} from '@src/lib/layout/types'
-import { PATHS } from '@src/lib/paths'
-import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+  autoUpdateDownloadProgressSignal,
+  autoUpdateReadySignal,
+} from '@src/lib/autoUpdate'
+import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import { ProjectFilesPane } from '@src/lib/projectSession/next/ProjectFilesPane'
+import {
+  ProjectLayout,
+  type ProjectPaneContext,
+} from '@src/lib/projectSession/next/ProjectLayout'
+import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import type { AreaTypeComponentProps } from '@src/lib/layout'
 import { reportRejection } from '@src/lib/trap'
-import { appHeaderItemsFacet } from '@src/registry/contracts/appHeader'
-import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 
-/**
- * Just a temp layout while we build up parity with the old one.
- */
-const tempLayout: Layout = {
-  id: 'next-editors',
-  label: 'Editors',
-  type: LayoutType.Simple,
-  areaType: 'editors',
-}
-
-/** Minimal project chrome while the new route takes shape. */
-function ProjectHeader({ title }: { title: string }) {
-  useSignals()
-  const app = useApp()
-  const items = app.registry.get(appHeaderItemsFacet)
-  return (
-    <header
-      className={`flex shrink-0 select-none items-center gap-3 border-b b-4 py-2 [-webkit-app-region:drag] ${window.electron?.os.isMac ? 'pl-24 pr-3' : 'px-3'}`}
-    >
-      <Link to={PATHS.HOME} aria-label="Projects">
-        <Logo className="h-4 w-auto" />
-      </Link>
-      <h1 className="truncate text-sm font-semibold">{title}</h1>
-      <div className="ml-auto flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]">
-        {items.map(({ id, Component }) => (
-          <Component
-            key={id}
-            app={app}
-            className="inline-flex h-6 items-center gap-1.5 rounded border b-4 bg-2 px-2 text-xs text-default"
-          />
-        ))}
-      </div>
-    </header>
-  )
-}
+import { useEffect, useMemo, useState, Suspense } from 'react'
 
 /** Show the captured project without legacy modeling providers. */
-export function ProjectView({ session }: { session: OpenProjectSession }) {
+export function ProjectView({
+  session,
+  inputs,
+}: {
+  session: OpenProjectSession
+  inputs: Omit<ProjectShellInputs, 'session'>
+}) {
   useSignals()
-  const { registry, commands } = useApp()
+  const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
+  const commands = inputs.commands.value
   useEffect(() => {
-    void window.electron?.createEditorPageMenu?.().catch(reportRejection)
+    void window.electron
+      ?.createEditorPageMenu?.()
+      .then(() => setNativeFileMenuCreated(true))
+      .catch(reportRejection)
   }, [])
-  const editors = registry.required(editorsService)
-  const { contents, metadata } = session.project.value
-  const [layout, setLayout] = useState(() => structuredClone(tempLayout))
-  const areaLibrary = useMemo<AreaLibrary>(
-    () => ({
-      editors: {
-        hide: () => false,
-        Component: (props) => (
-          <EditorsPane
-            {...props}
-            editors={editors}
-            naming={registry.optional(editorNamingService)}
-            indicators={registry.observe(editorTabIndicatorsFacet)}
-            onOpenEditor={() =>
-              commands.send({
-                type: 'Find and select command',
-                data: {
-                  name: OPEN_EDITOR_COMMAND.name,
-                  groupId: OPEN_EDITOR_COMMAND.groupId,
-                },
-              })
-            }
-          />
-        ),
+  const editors = inputs.editors.value
+  const selection = useEditorSelection(editors, session)
+  const active = selection.active.value
+  const model = active && inputs.modelingContexts.value?.value.get(active)
+  const modelingStatus = modelingStatusBarItems(model)
+  const projects = inputs.projects.value
+  const settings = inputs.settings.value
+  const actionLibrary = useProjectLayoutActions(
+    commands,
+    settings,
+    model?.modelExportTarget?.value
+  )
+  const Files = useMemo(
+    () =>
+      function Files(props: AreaTypeComponentProps & ProjectPaneContext) {
+        useSignals()
+        const wasm = inputs.wasm.value
+        if (!wasm) return null
+        return (
+          <Suspense fallback={null}>
+            <ProjectFilesPane
+              {...props}
+              session={session}
+              editors={editors}
+              projects={projects}
+              settings={settings}
+              commands={commands}
+              wasm={wasm}
+              files={inputs.files.value}
+              keymap={inputs.keymap.value}
+              save={inputs.save.value}
+              history={inputs.history.value?.forSession(session)}
+              storage={inputs.storage.value
+                .map((resolve) => resolve(session.project.peek().contents.path))
+                .find(Boolean)}
+              rowItems={inputs.rowItems.value}
+            />
+          </Suspense>
+        )
       },
-    }),
-    [editors, commands, registry]
+    [commands, editors, projects, inputs, session, settings]
   )
   return (
-    <div className="flex h-screen flex-col bg-default text-default">
-      <ProjectHeader title={metadata.title} />
-      <main aria-label="Editor views" className="flex min-h-0 flex-1 flex-col">
-        <LayoutRootNode
-          layout={layout}
-          getLayout={() => layout}
-          setLayout={setLayout}
-          layoutName="next"
-          areaLibrary={areaLibrary}
-          showDebugPanel={false}
-          notifications={[]}
-          artifactGraph={new Map()}
-        />
-      </main>
-      <StatusBar
-        globalItems={[
-          {
-            id: 'project-path',
-            element: 'text',
-            label: session.project.value.storage
-              ? 'Personal Cloud'
-              : contents.path,
-            className: 'max-w-[50vw] [&>span]:truncate',
-            toolTip: {
-              children: contents.path,
-            },
-          },
-        ]}
-        localItems={[
-          ...(!metadata.readWriteAccess
-            ? [
-                {
-                  id: 'read-only',
-                  element: 'text',
-                  label: 'View-only',
-                } satisfies StatusBarItemType,
-              ]
-            : []),
-        ]}
+    <div
+      className="flex h-screen flex-col bg-default text-default"
+      data-testid="native-file-menu"
+      data-native-file-menu={nativeFileMenuCreated}
+    >
+      <ProjectHeaderSessionContext.Provider
+        value={{ session, activeEditor: active?.editor }}
+      >
+        <AppHeader items={inputs.header} appearance="project-shell" />
+      </ProjectHeaderSessionContext.Provider>
+      <ProjectConversationProvider
+        opening={session}
+        inputs={inputs.conversation}
+        active={selection.active}
+      >
+        <main
+          aria-label="Editor views"
+          className="isolate flex min-h-0 flex-1 flex-col"
+        >
+          <ProjectLayout
+            panes={inputs.panes.value}
+            projectLifetime={session.signal}
+            active={active}
+            editors={editors}
+            settings={settings}
+            actionLibrary={actionLibrary}
+            files={Files}
+          />
+        </main>
+      </ProjectConversationProvider>
+      <ProjectStatusBar
+        session={session}
+        inputs={inputs}
+        modelingStatus={modelingStatus}
       />
     </div>
+  )
+}
+
+function ProjectStatusBar({
+  session,
+  inputs,
+  modelingStatus,
+}: {
+  session: OpenProjectSession
+  inputs: Omit<ProjectShellInputs, 'session'>
+  modelingStatus: ReturnType<typeof modelingStatusBarItems>
+}) {
+  useSignals()
+  const { contents, metadata } = session.project.value
+  return (
+    <StatusBar
+      globalItems={[
+        ...defaultGlobalStatusBarItems({
+          autoUpdateDownloadProgress: autoUpdateDownloadProgressSignal.value,
+          autoUpdateReady: autoUpdateReadySignal.value,
+          onRestartToUpdate: () => {
+            window.electron?.appRestart()
+          },
+        }),
+        ...modelingStatus.start,
+        ...filterStatusBarItemsForScopes(inputs.globalStatusItems.value, [
+          'project',
+        ]),
+        ...(!session.project.value.storage
+          ? [
+              {
+                id: 'project-path',
+                element: 'text',
+                label: contents.path,
+                className: 'max-w-[50vw] [&>span]:truncate',
+                toolTip: { children: contents.path },
+              } satisfies StatusBarItemType,
+            ]
+          : []),
+      ]}
+      localItems={[
+        ...(!metadata.readWriteAccess
+          ? [
+              {
+                id: 'read-only',
+                element: 'text',
+                label: 'View-only',
+              } satisfies StatusBarItemType,
+            ]
+          : []),
+        ...modelingStatus.end,
+        ...defaultLocalStatusBarItems,
+      ]}
+    />
   )
 }
