@@ -24,6 +24,7 @@ test(
   'New project asks for a title before sending and preserves the draft on cancel',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     const project = page.getByRole('combobox', { name: 'Project', exact: true })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
@@ -38,6 +39,7 @@ test(
     await expect(title).toBeHidden()
     await expect(project).toHaveValue('New project')
     await expect(prompt).toHaveValue('Design a bracket with two holes')
+    const promptPosition = await prompt.boundingBox()
     await send.click()
     await expect(title).toHaveValue('')
     await title.fill('Shelf bracket')
@@ -51,7 +53,6 @@ test(
     })
     const logo = page.getByRole('img', { name: 'Zoo', exact: true })
     const activity = page.getByRole('region', { name: 'Zookeeper activity' })
-    const promptPosition = await prompt.boundingBox()
     try {
       await expect(logo).toBeVisible()
       await title.press('Enter')
