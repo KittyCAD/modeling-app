@@ -394,6 +394,7 @@ const homeProjectActions = defineFactory({
         )
         return result?.defaultFile
           ? {
+              address: result.address,
               defaultFile: result.defaultFile,
               localProjectPath: result.localProjectPath,
             }

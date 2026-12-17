@@ -41,8 +41,9 @@ function setup() {
     actions: {
       getDuplicateToLibraryTargets: () => [cloudTarget],
       duplicateToLibrary: vi.fn(async () => ({
-        defaultFile: '/__zoo_cloud__/example/main.kcl',
-        localProjectPath: '/__zoo_cloud__/example',
+        address: { type: 'cloud' as const, projectId: 'example' },
+        defaultFile: '/memory/working-copy/main.kcl',
+        localProjectPath: '/memory/working-copy',
       })),
       canRename: () => true,
       rename: vi.fn(async () => {}),
@@ -58,8 +59,8 @@ test('clones and opens a cloud copy without retitling the source', async () => {
   const dependencies = setup()
   await expect(cloneOpenedProjectToCloudLibrary(dependencies)).resolves.toEqual(
     {
-      defaultFile: '/__zoo_cloud__/example/main.kcl',
-      projectPath: '/__zoo_cloud__/example',
+      defaultFile: '/memory/working-copy/main.kcl',
+      projectPath: '/memory/working-copy',
     }
   )
   expect(dependencies.actions.duplicateToLibrary).toHaveBeenCalledWith(

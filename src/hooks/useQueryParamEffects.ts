@@ -1,3 +1,4 @@
+import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { projectRoute } from '@src/lib/routePaths'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -42,7 +43,7 @@ export type CreateFileSchemaMethodOptional = Omit<
   method?: 'newProject' | 'existingProject'
 }
 
-let pendingWebLayoutProjectCreation: Promise<string> | undefined
+let pendingWebLayoutProjectCreation: Promise<ProjectAddress> | undefined
 
 async function createFreshWebLayoutProject(app: App) {
   await app.projectLibraries.refreshProjects()
@@ -68,7 +69,7 @@ async function createFreshWebLayoutProject(app: App) {
     return Promise.reject(new Error('Unable to create a blank project.'))
   }
 
-  return project.path
+  return project.address
 }
 
 /**
@@ -204,7 +205,7 @@ export function useQueryParamEffects() {
         return
       }
 
-      void navigate(projectRoute(importedProject.path))
+      void navigate(projectRoute(importedProject.address))
     })().catch((error) => {
       if (cancelled) {
         return
@@ -243,14 +244,14 @@ export function useQueryParamEffects() {
       pendingWebLayoutProjectCreation ??= createFreshWebLayoutProject(app)
 
       void pendingWebLayoutProjectCreation
-        .then((projectPath) => {
+        .then((address) => {
           if (cancelled) {
             return
           }
 
           void navigate(
             {
-              pathname: projectRoute(projectPath),
+              pathname: projectRoute(address),
               search: searchParams.toString(),
             },
             { replace: true }
@@ -331,7 +332,7 @@ export function useQueryParamEffects() {
           return
         }
 
-        void navigate(projectRoute(importedProject.path))
+        void navigate(projectRoute(importedProject.address))
       })().catch((error) => {
         if (cancelled) {
           return

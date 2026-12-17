@@ -1,3 +1,4 @@
+import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { projectRoute } from '@src/lib/routePaths'
 import {
   installPausedClock,
@@ -148,8 +149,12 @@ async function prepare(
     root,
     duplicate,
     readSource,
-    openProject: async (projectPath: string) => {
-      await navigate(projectRoute(projectPath))
+    sourceAddress:
+      source === 'cloud'
+        ? { type: 'cloud' as const, projectId: remote.project.id }
+        : { type: 'local' as const, path: root },
+    openProject: async (address: ProjectAddress) => {
+      await navigate(projectRoute(address))
       await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     },
     destinationDirectory: sameLibrary
@@ -242,7 +247,11 @@ for (const [source, destination] of [
             { exact: true }
           )
         ).toBeVisible()
-        await storage.openProject(target)
+        await storage.openProject(
+          destination === 'cloud'
+            ? { type: 'cloud', projectId: storage.remote.creates[0].id }
+            : { type: 'local', path: target }
+        )
         await expect(page.locator('.cm-content').first()).toContainText(
           '// original'
         )
@@ -267,7 +276,7 @@ for (const [source, destination] of [
           '// original'
         )
         await storage.renameDuplicateRoundTrip()
-        await storage.openProject(storage.root)
+        await storage.openProject(storage.sourceAddress)
         await expect(page.locator('.cm-content').first()).toContainText(
           destination === 'cloud'
             ? '// edited during duplication'
@@ -318,7 +327,11 @@ for (const kind of ['local', 'cloud'] as const) {
           ? `${storage.destinationDirectory}/${createdDirectories[0]}`
           : `/__zoo_cloud__/${storage.remote.creates[0].id}`
       expect(target).not.toBe(storage.root)
-      await storage.openProject(target)
+      await storage.openProject(
+        kind === 'cloud'
+          ? { type: 'cloud', projectId: storage.remote.creates[0].id }
+          : { type: 'local', path: target }
+      )
       await expect(page.locator('.cm-content').first()).toContainText(
         '// original'
       )
@@ -375,7 +388,7 @@ test(
       expect(storage.remote.projects).toHaveLength(0)
       expect(await storage.readSource('main.kcl')).toBe(editedCode)
       expect(await storage.readSource('project.toml')).toBe(originalToml)
-      await storage.openProject(storage.root)
+      await storage.openProject(storage.sourceAddress)
       await expect(page.locator('.cm-content').first()).toContainText(
         '// edited during duplication'
       )
@@ -402,7 +415,7 @@ for (const [source, destination] of [
         info,
         source === destination
       )
-      await storage.openProject(storage.root)
+      await storage.openProject(storage.sourceAddress)
       await expect(page.getByTestId('native-file-menu')).toHaveAttribute(
         'data-native-file-menu',
         'true'

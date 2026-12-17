@@ -1,3 +1,4 @@
+import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths'
 import fsZds from '@src/lib/fs-zds'
 import {
   FeatureTreeRows,
@@ -269,7 +270,7 @@ export const FeatureTreePaneContents = memo(() => {
         if (!project) return
         const file = fsZds.relative(project.path, importedPath)
         await router.navigate(
-          projectRoute(project.path) +
+          projectRoute(addressForProjectDirectory(fsZds, project.path)) +
             '?' +
             new URLSearchParams({ file }).toString()
         )

@@ -1006,7 +1006,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
 
         const navigationId = uuidv4()
         drawerNavigationId = navigationId
-        await router.navigate(projectRoute(result.localProjectPath ?? path), {
+        await router.navigate(projectRoute(result.address), {
           state: { zookeeperProjectSwitch: navigationId },
         })
         if (projectSwitch.peek() !== request) return
@@ -1213,7 +1213,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
                 projectController.value = undefined
             }
           },
-          async openWithPrompt(projectPath, prompt) {
+          async openWithPrompt(projectPath, prompt, address) {
             const router = routerInputs.routerService.required()
             const request = {
               id: crypto.randomUUID(),
@@ -1223,7 +1223,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             }
             pendingPrompt.value = request
             try {
-              await router.navigate(projectRoute(projectPath), {
+              await router.navigate(projectRoute(address), {
                 state: { zookeeperQuickPrompt: request.id },
               })
             } catch (error) {

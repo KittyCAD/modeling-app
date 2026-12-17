@@ -223,11 +223,15 @@ async function startRuntime(
 }
 
 it.each([
-  ['/projects/Bracket A', '/local/%2Fprojects%2FBracket%20A'],
-  ['/__zoo_cloud__/bracket', '/project/bracket'],
-])(
+  [
+    '/projects/Bracket A',
+    { type: 'local', path: '/projects/Bracket A' },
+    '/local/%2Fprojects%2FBracket%20A',
+  ],
+  ['/memory/part', { type: 'cloud', projectId: 'bracket' }, '/project/bracket'],
+] as const)(
   'delivers a Home prompt once to the matching opening at %s',
-  async (path, destination) => {
+  async (path, address, destination) => {
     const router = createRouterRegistryService()
     router.setLocation({
       ...router.getLocation(),
@@ -258,7 +262,7 @@ it.each([
         ...createController('/other').controller,
         sendOrQueue,
       })
-      await prompts.openWithPrompt(path, 'Add a hole')
+      await prompts.openWithPrompt(path, 'Add a hole', address)
       expect(router.getLocation().pathname).toBe(destination)
       expect(sendOrQueue).not.toHaveBeenCalled()
       const detach = prompts.attach({
@@ -306,10 +310,12 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
     thumbnail: undefined,
   }
   const bracket = {
+    address: { type: 'local' as const, path: '/bracket' },
     localProjectPath: '/bracket',
     defaultFile: '/bracket/main.kcl',
   }
   const housing = {
+    address: { type: 'local' as const, path: '/housing' },
     localProjectPath: '/housing',
     defaultFile: '/housing/main.kcl',
   }

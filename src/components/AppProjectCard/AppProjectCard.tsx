@@ -1,6 +1,5 @@
-import { projectRoute, projectRouteFromFile } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/routePaths'
 import { useSignals } from '@preact/signals-react/runtime'
-import { PATHS } from '@src/lib/paths'
 import {
   type ProjectCardClassNames,
   ProjectCard as UiProjectCard,
@@ -244,11 +243,11 @@ function AppProjectCard({
     ? `Are you sure you want to delete the local copy of "${deleteProjectDisplayName}"? This action cannot be undone.`
     : `Are you sure you want to delete "${deleteProjectDisplayName}"? This action cannot be undone.`
   const openHref = project.localProjectPath
-    ? projectRoute(project.localProjectPath)
+    ? projectRoute({ type: 'local', path: project.localProjectPath })
     : remoteProjectId
-      ? `${PATHS.PROJECT}/${encodeURIComponent(remoteProjectId)}`
+      ? projectRoute({ type: 'cloud', projectId: remoteProjectId })
       : projectPath
-        ? projectRoute(projectPath)
+        ? projectRoute({ type: 'local', path: projectPath })
         : ''
   const readOnlyProjectDescription =
     project.source === 'remote' && !project.readWriteAccess
@@ -495,12 +494,12 @@ function AppProjectCard({
         // this card busy until it unmounts after a successful handoff.
         const path = result.localProjectPath ?? projectPath
         if (quickPrompt && message && path) {
-          await quickPrompt.openWithPrompt(path, message)
+          await quickPrompt.openWithPrompt(path, message, result.address)
         } else {
           if (conversationId && path) {
             homeConversations?.selectConversation(path, conversationId)
           }
-          await navigate(openHref || projectRouteFromFile(result.defaultFile))
+          await navigate(projectRoute(result.address))
         }
       } else {
         setIsOpening(false)

@@ -372,7 +372,7 @@ async function createOnboardingProject(
 
   await deps.navigate(
     joinRouterPaths(
-      projectRoute(project.path),
+      projectRoute(project.address),
       PATHS.ONBOARDING,
       onboardingStatus
     )

@@ -55,7 +55,7 @@ export async function cloneOpenedProjectToCloudLibrary({
 
     const projectPath =
       created.localProjectPath ?? fsZds.dirname(created.defaultFile)
-    await navigate(projectRoute(projectPath))
+    await navigate(projectRoute(created.address))
     return {
       defaultFile: created.defaultFile,
       projectPath,
