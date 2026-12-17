@@ -64,120 +64,134 @@ vi.mock('@src/registry/extensions/keymap/persistence', () => ({
   writeUserKeymapFile: async () => {},
 }))
 
-it('shows parse and partial execution results in the Feature Tree for the owning view', async () => {
-  const kcl = (text: string) => '@settings(kclVersion = 3.0)\n' + text
-  const opened = await openMachineTestView('streamed', kcl('lastGood = 42'))
-  const { view, owner, native, behavior, deps } = opened
-  const execution = observeFeatureTreeExecution({
-    editor: view.editor,
-    scene: view.context.session.resource,
-    execution: view.viewState,
-  })
-  const codeView = signal<EditorView | undefined>(undefined)
-  const codeTab: EditorViewInstance = {
-    id: Symbol(),
-    editor: view.editor,
-    element: signal(undefined),
-    codeView,
-  }
-  const tabs = signal<readonly EditorViewInstance[]>([])
-  const revealView = vi.fn()
-  const editors = {
-    views: tabs,
-    viewState: () => signal({ selected: { id: 'editors.code' } }),
-    createView: () => {
-      tabs.value = [codeTab]
-      return codeTab
-    },
-    revealView,
-  } as unknown as EditorsService
-  const revealSource = createModelingSourceNavigation({
-    editor: view.editor,
-    editors,
-    projects: undefined,
-    files: deps.fileOperations,
-    onDispose: () => {},
-  })
-  await act(async () =>
-    render(
-      <ModelingFeatureTree
-        owner={owner}
-        context={behavior}
-        execution={execution.state}
-        revealSource={revealSource}
-        fileOperations={deps.fileOperations}
-        openModeling={() => {}}
-      />
-    )
-  )
-  const failedRun = async (text: string) => {
-    const sources = {
-      src: '/main.kcl',
-      files: new Map([['/main.kcl', new TextEncoder().encode(text)]]),
-    }
-    await act(async () => {
-      view.editor.dispatch({
-        changes: { from: 0, to: view.editor.state.doc.length, insert: text },
-      })
-      const error = await native
-        .execute(sources)
-        .catch((cause: unknown) => cause)
-      assert(error instanceof Error)
-      view.viewState.value = {
-        running: false,
-        stale: true,
-        error,
-        failedSources: sources,
-      }
+it.each([false, true])(
+  'reveals source and applies Feature Tree fixes in the owning editor (docked: %s)',
+  async (docked) => {
+    const kcl = (text: string) => '@settings(kclVersion = 3.0)\n' + text
+    const opened = await openMachineTestView('streamed', kcl('lastGood = 42'))
+    const { view, owner, native, behavior, deps } = opened
+    const execution = observeFeatureTreeExecution({
+      editor: view.editor,
+      scene: view.context.session.resource,
+      execution: view.viewState,
     })
-  }
-  try {
-    expect(
-      await screen.findByRole('button', { name: /lastGood/ })
-    ).toBeVisible()
-    const invalid = kcl('// π\nanswer = true || false')
-    await failedRun(invalid)
-    expect(
-      screen.getByText(
-        'KCL parse errors are blocking the current feature tree.'
-      )
-    ).toBeVisible()
-    expect(screen.getByRole('button', { name: /lastGood/ })).toBeVisible()
-
-    fireEvent.click(screen.getByRole('button', { name: 'View error' }))
-    expect(revealView).toHaveBeenCalledWith(codeTab.id)
-    const code = new EditorView({ doc: invalid })
-    try {
-      await act(async () => {
-        codeView.value = code
-      })
-      const selection = code.state.selection.main
-      expect(code.state.sliceDoc(selection.from, selection.to)).toBe('||')
-
-      await act(async () => {
-        fireEvent.click(
-          screen.getByRole('button', { name: 'Replace \`||\` with \`|\`' })
-        )
-      })
-      expect(code.state.doc.toString()).toBe(kcl('// π\nanswer = true | false'))
-    } finally {
-      codeView.value = undefined
-      code.destroy()
+    const codeView = signal<EditorView | undefined>(undefined)
+    const codeTab: EditorViewInstance = {
+      id: Symbol(),
+      editor: view.editor,
+      element: signal(undefined),
+      codeView,
     }
+    const tabs = signal<readonly EditorViewInstance[]>(docked ? [codeTab] : [])
+    const bindMode = vi.fn()
+    const revealView = vi.fn()
+    const editors = {
+      views: tabs,
+      docked: signal(docked),
+      bindMode,
+      viewState: () =>
+        signal({ selected: { id: docked ? 'kcl.modeling' : 'editors.code' } }),
+      createView: () => {
+        tabs.value = [codeTab]
+        return codeTab
+      },
+      revealView,
+    } as unknown as EditorsService
+    const revealSource = createModelingSourceNavigation({
+      editor: view.editor,
+      editors,
+      projects: undefined,
+      files: deps.fileOperations,
+      onDispose: () => {},
+    })
+    await act(async () =>
+      render(
+        <ModelingFeatureTree
+          owner={owner}
+          context={behavior}
+          execution={execution.state}
+          revealSource={revealSource}
+          fileOperations={deps.fileOperations}
+          openModeling={() => {}}
+        />
+      )
+    )
+    const failedRun = async (text: string) => {
+      const sources = {
+        src: '/main.kcl',
+        files: new Map([['/main.kcl', new TextEncoder().encode(text)]]),
+      }
+      await act(async () => {
+        view.editor.dispatch({
+          changes: { from: 0, to: view.editor.state.doc.length, insert: text },
+        })
+        const error = await native
+          .execute(sources)
+          .catch((cause: unknown) => cause)
+        assert(error instanceof Error)
+        view.viewState.value = {
+          running: false,
+          stale: true,
+          error,
+          failedSources: sources,
+        }
+      })
+    }
+    try {
+      expect(
+        await screen.findByRole('button', { name: /lastGood/ })
+      ).toBeVisible()
+      const invalid = kcl('// π\nanswer = true || false')
+      await failedRun(invalid)
+      expect(
+        screen.getByText(
+          'KCL parse errors are blocking the current feature tree.'
+        )
+      ).toBeVisible()
+      expect(screen.getByRole('button', { name: /lastGood/ })).toBeVisible()
 
-    await failedRun(kcl('partial = 18\nbroken = missingValue'))
-    expect(screen.getByRole('button', { name: /partial/ })).toBeVisible()
-    expect(screen.queryByText('lastGood')).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: 'View error' })
-    ).not.toBeInTheDocument()
-    expect(execution.state.value.readOnly).toBe(true)
-  } finally {
-    cleanupReact()
-    execution.dispose()
-    await opened.dispose()
+      fireEvent.click(screen.getByRole('button', { name: 'View error' }))
+      if (docked) {
+        expect(bindMode).toHaveBeenCalledWith(codeTab, 'editors.code')
+        expect(revealView).toHaveBeenCalledWith(codeTab.id, 'editors.code')
+      } else {
+        expect(revealView).toHaveBeenCalledWith(codeTab.id)
+      }
+      const code = new EditorView({ doc: invalid })
+      try {
+        await act(async () => {
+          codeView.value = code
+        })
+        const selection = code.state.selection.main
+        expect(code.state.sliceDoc(selection.from, selection.to)).toBe('||')
+
+        await act(async () => {
+          fireEvent.click(
+            screen.getByRole('button', { name: 'Replace \`||\` with \`|\`' })
+          )
+        })
+        expect(code.state.doc.toString()).toBe(
+          kcl('// π\nanswer = true | false')
+        )
+      } finally {
+        codeView.value = undefined
+        code.destroy()
+      }
+
+      await failedRun(kcl('partial = 18\nbroken = missingValue'))
+      expect(screen.getByRole('button', { name: /partial/ })).toBeVisible()
+      expect(screen.queryByText('lastGood')).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'View error' })
+      ).not.toBeInTheDocument()
+      expect(execution.state.value.readOnly).toBe(true)
+    } finally {
+      cleanupReact()
+      execution.dispose()
+      await opened.dispose()
+    }
   }
-})
+)
 
 it('keeps selection changes in one Modeling view separate from its sibling', async () => {
   const first = await openMachineTestView()

@@ -33,7 +33,7 @@ export function EditorsPane(props: EditorsPaneProps) {
 }
 
 /** Each tab owns a view instance, while its backing document can be shared. */
-export function EditorTabs({
+function EditorTabs({
   editors: service,
   indicators,
   naming,

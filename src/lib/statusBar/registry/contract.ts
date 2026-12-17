@@ -1,4 +1,4 @@
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import { contract, Facet } from 'plankton'
 
 type NullableStatusBarItemContribution = {

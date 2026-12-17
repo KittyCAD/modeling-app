@@ -1,22 +1,51 @@
 import type { Signal } from '@preact/signals-core'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import type {
   EditorViewInstance,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 
+export function useEditorBinding(
+  editors: EditorsService,
+  instance: EditorViewInstance,
+  modeId: string | undefined,
+  fallback: 'selected' | 'empty'
+) {
+  useSignals()
+  const view = editors.viewState(instance).value
+  const preferred = view.available.find(({ id }) => id === modeId)
+  const binding = useMemo(
+    () => preferred && editors.observeBinding?.(instance, preferred.id),
+    [editors, instance, preferred]
+  )
+  useEffect(() => {
+    if (preferred) editors.bindMode?.(instance, preferred.id)
+  }, [editors, instance, preferred])
+  const useSelected = preferred
+    ? preferred === view.selected
+    : fallback === 'selected'
+  return {
+    selected: view.selected,
+    preferred,
+    binding: useSelected
+      ? view.binding
+      : (binding?.value ?? { type: 'unbound' as const }),
+  }
+}
+
 /** Render the selected contribution while the editor retains its buffer and resources. */
 export function EditorView({
   instance,
   editors,
   active = true,
+  modeId,
 }: {
   instance: EditorViewInstance
   editors: EditorsService
   active?: boolean
+  modeId?: string
 }) {
-  useSignals()
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const element = instance.element as Signal<HTMLElement | undefined>
@@ -26,7 +55,12 @@ export function EditorView({
       if (element.peek() === mounted) element.value = undefined
     }
   }, [instance])
-  const { selected, binding } = editors.viewState(instance).value
+  const { binding, selected, preferred } = useEditorBinding(
+    editors,
+    instance,
+    modeId,
+    'selected'
+  )
   return (
     <div
       ref={root}
@@ -44,7 +78,7 @@ export function EditorView({
     >
       {binding.type === 'ready' ? (
         <binding.Component
-          key={selected?.id}
+          key={preferred?.id ?? selected?.id}
           editor={instance.editor}
           instance={instance}
           active={active}

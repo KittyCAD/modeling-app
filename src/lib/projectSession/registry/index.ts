@@ -1,3 +1,4 @@
+import { projectPaneCommands } from '@src/lib/projectSession/registry/paneCommands'
 import {
   createProjectHistory,
   projectHistoryService,
@@ -82,7 +83,7 @@ export const createProjectSessionExtension = (
         }
         function HistoryHeader() {
           useSignals()
-          const session = useContext(ProjectHeaderSessionContext)
+          const session = useContext(ProjectHeaderSessionContext)?.session
           if (!session || service.currentSession.value !== session) return null
           return createElement(
             Suspense,
@@ -98,11 +99,13 @@ export const createProjectSessionExtension = (
           )
         }
         function ProjectMenuHeaderItem() {
-          const session = useContext(ProjectHeaderSessionContext)
+          const header = useContext(ProjectHeaderSessionContext)
+          const session = header?.session
           useSignals()
           if (!session || service.currentSession.value !== session) return null
           return createElement(ProjectSessionMenu, {
             session,
+            activeEditor: header.activeEditor,
             items: menuItems.value,
           })
         }
@@ -128,6 +131,7 @@ export const createProjectSessionExtension = (
               order: 30,
               Component: HistoryHeader,
             })),
+            projectPaneCommands,
             projectRouteCommands(service),
             projectMenuActions,
             projectMenuCommands,

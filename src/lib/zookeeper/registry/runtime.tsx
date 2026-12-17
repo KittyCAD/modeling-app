@@ -1,3 +1,4 @@
+import { zookeeperPaneButton } from '@src/lib/zookeeper/paneStyle'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { Spinner } from '@src/components/Spinner'
@@ -1094,8 +1095,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           hide: () => false,
           shortcut: 'Ctrl + T',
           cssClassOverrides: {
-            button:
-              'bg-ml-green pressed:bg-transparent dark:!text-chalkboard-100 hover:dark:!text-inherit dark:pressed:!text-inherit',
+            button: zookeeperPaneButton,
           },
           icon:
             !isPaneOpen.value && zookeeperPromptRunningSignal.value

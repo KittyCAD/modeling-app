@@ -21,7 +21,7 @@ import { settingsFacet } from '@src/registry/contracts/settings'
 import {
   statusBarGlobalItemsFacet,
   statusBarLocalItemsFacet,
-} from '@src/registry/contracts/statusBar'
+} from '@src/lib/statusBar/registry/contract'
 import { plugins, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 import type { StateFrom } from 'xstate'

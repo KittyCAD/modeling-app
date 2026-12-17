@@ -20,6 +20,7 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
   const { session, attachCameraViewport } = context
   const resource = session.resource.value
   const behavior = context.behavior.presentation.value
+  const docked = context.docked?.value
   const BehaviorView = behavior?.Component
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
@@ -37,6 +38,9 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
     if (viewport.current && behavior)
       return behavior.attachCommands(viewport.current)
   }, [behavior])
+  useEffect(() => {
+    if (docked) return behavior?.offerCommandsInPalette?.()
+  }, [behavior, docked])
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       <div ref={viewport} className="relative min-h-0 flex-1 overflow-hidden">
@@ -79,7 +83,9 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
         )}
         <KclConnectionStatus session={session} />
       </div>
-      <ModelingStatusBar context={context} />
+      {/* TODO: Restore <ModelingStatusBar context={context} /> in the project
+          shell as users transition to independent Modeling views. */}
+      {!docked && <ModelingStatusBar context={context} />}
     </div>
   )
 }
