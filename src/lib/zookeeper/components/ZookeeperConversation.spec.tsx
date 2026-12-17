@@ -1502,6 +1502,92 @@ describe('ZookeeperConversation', () => {
     expect(scroll.scrollTop).toBe(760)
   })
 
+  test('eases a live turn into view and yields to manual scrolling', ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers()
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(prefers-reduced-motion: no-preference)',
+    }))
+    onTestFinished(() => {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    })
+
+    const props: ZookeeperConversationProps = {
+      isLoading: false,
+      onProcess: vi.fn(),
+      onCancel: vi.fn(),
+      onReconnect: vi.fn(),
+      needsReconnect: false,
+      contexts: [],
+      hasPromptCompleted: false,
+      isProcessing: true,
+      queue: [],
+      onRemoveFromQueue: vi.fn(),
+      onSteer: vi.fn(),
+    }
+    const request = { type: 'user' as const, content: 'Inspect the project' }
+    const exchange: Conversation['exchanges'][number] = {
+      request,
+      responses: [],
+      deltasAggregated: '',
+    }
+    const { rerender } = render(
+      <ZookeeperConversation {...props} conversation={{ exchanges: [] }} />
+    )
+    const scroll = screen.getByTestId('zookeeper-conversation-scroll')
+    let height = 400
+    Object.defineProperties(scroll, {
+      clientHeight: { value: 200 },
+      scrollHeight: { get: () => height },
+      scrollTop: { value: 0, writable: true },
+    })
+
+    rerender(
+      <ZookeeperConversation
+        {...props}
+        conversation={{ exchanges: [exchange] }}
+      />
+    )
+    act(() => {
+      vi.advanceTimersByTime(80)
+    })
+    expect(scroll.scrollTop).toBeGreaterThan(0)
+    expect(scroll.scrollTop).toBeLessThan(200)
+    fireEvent.scroll(scroll)
+
+    const update = (text: string) => {
+      height += 40
+      exchange.responses.push({
+        activity: { kind: 'commentary', text } satisfies ZookeeperActivity,
+      })
+      rerender(
+        <ZookeeperConversation
+          {...props}
+          conversation={{ exchanges: [exchange] }}
+        />
+      )
+    }
+    update('Checking the model.')
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    expect(scroll.scrollTop).toBe(240)
+
+    update('Checking the edges.')
+    act(() => {
+      vi.advanceTimersByTime(64)
+    })
+    fireEvent.wheel(scroll, { deltaY: -100 })
+    scroll.scrollTop = 120
+    fireEvent.scroll(scroll)
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    expect(scroll.scrollTop).toBe(120)
+  })
+
   test('follows new activity rows until the reader scrolls away', () => {
     const activity = (payload: ZookeeperActivity) => ({ activity: payload })
     const responses = [
