@@ -189,7 +189,9 @@ function createController(
   const dispose = vi.fn(() => disposal)
   const updateAuthToken = vi.fn()
   const rebindEditor = vi.fn(async () => undefined)
+  const hasPendingWork = signal(false)
   const controller = {
+    hasPendingWork,
     currentConversationId: signal(undefined),
     dispose,
     projectPath,
@@ -197,7 +199,7 @@ function createController(
     updateAuthToken,
   } as unknown as ZookeeperSessionController
 
-  return { controller, dispose, rebindEditor, updateAuthToken }
+  return { controller, dispose, rebindEditor, updateAuthToken, hasPendingWork }
 }
 
 function createControllerLoader(
@@ -295,6 +297,53 @@ it.each([
       expect(navigate).toHaveBeenCalledOnce()
       close()
     } finally {
+      await registry.dispose()
+    }
+  }
+)
+
+it.each([true, false])(
+  'hands the Home conversation lock back to a reopened project (busy: %s)',
+  async (busy) => {
+    const { services, currentProject } = createServices()
+    const shellPath = signal<string>()
+    const { runtime, controllers } = await startRuntime({
+      ...services,
+      shellPath,
+    })
+    const registry = new Registry()
+    const lifetime = new AbortController()
+    try {
+      currentProject.value = undefined
+      const home = controllers[0]
+      home.hasPendingWork.value = busy
+      await registry.configure([zookeeperRuntimeRegistryItem])
+      const sessions = registry.required(projectConnectionsService)
+      const opening = {}
+      const deps = {
+        projectReference: { path: '/project' },
+        projectHost: { identity: () => opening },
+        session: {},
+      } as Extract<
+        ZookeeperSessionControllerDependencies,
+        { projectHost: unknown }
+      >
+      const shell = createController('/project')
+      const start = vi.fn(() => shell.controller)
+      shellPath.value = '/project'
+      const connecting = sessions.connect(deps, start, lifetime.signal)
+      if (busy) {
+        await Promise.resolve()
+        expect(home.dispose).not.toHaveBeenCalled()
+        expect(start).not.toHaveBeenCalled()
+        home.hasPendingWork.value = false
+      }
+      expect(await connecting).toBe(shell.controller)
+      expect(home.dispose).toHaveBeenCalledOnce()
+      expect(start).toHaveBeenCalledOnce()
+    } finally {
+      lifetime.abort()
+      await runtime.dispose()
       await registry.dispose()
     }
   }

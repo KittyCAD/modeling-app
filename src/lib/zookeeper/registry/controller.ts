@@ -170,6 +170,7 @@ interface QuickPromptPreview {
 }
 
 export interface ZookeeperSessionController {
+  readonly hasPendingWork: ReadonlySignal<boolean>
   readonly actor: ZookeeperManagerActor
   readonly conversationIds: ReadonlySignal<readonly string[]>
   readonly currentConversationId: ReadonlySignal<string | undefined>
@@ -1985,8 +1986,6 @@ class SessionController implements ZookeeperSessionController {
 
 export function createZookeeperSessionController(
   dependencies: ZookeeperSessionControllerDependencies
-): ZookeeperSessionController & {
-  readonly hasPendingWork: ReadonlySignal<boolean>
-} {
+): ZookeeperSessionController {
   return new SessionController(dependencies)
 }

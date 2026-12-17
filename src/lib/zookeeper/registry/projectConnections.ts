@@ -137,6 +137,8 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
         close(path)
       const pending = draining.get(path)
       if (pending) await pending.catch(reportRejection)
+      // A Home-card prompt owns the write lease until its last turn drains.
+      if (!entries.peek().has(path)) await locks.whenAvailable(path)
       if (
         current !== generation ||
         lifetime.aborted ||
