@@ -7,7 +7,19 @@
   @apply m-auto flex w-full max-w-sm shrink-0 flex-col gap-3 p-4;
 }
 
-@container analysis (height < 21rem) or (width < 14rem) {
+.prompt:has(textarea) {
+  @apply max-w-2xl grow;
+}
+
+.prompt:has(textarea) > svg {
+  height: clamp(2rem, 50cqh - 10rem, 4rem);
+}
+
+.hint {
+  @apply text-xs leading-snug text-2;
+}
+
+@container analysis (height < 24rem) or (width < 14rem) {
   .prompt {
     @apply gap-2 p-2;
   }
@@ -15,8 +27,13 @@
     display: none;
   }
   .prompt textarea {
-    min-height: 3rem;
-    height: 3rem;
+    @apply basis-14 p-2;
+  }
+}
+
+@container analysis (height < 18rem) {
+  .hint {
+    display: none;
   }
 }
 
