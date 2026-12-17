@@ -11,6 +11,7 @@ import {
 import { useSignals } from '@preact/signals-react/runtime'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
 import { useApp } from '@src/lib/boot'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   homeComposerPrompts,
   type ChatView,
@@ -312,7 +313,11 @@ export function ProjectZookeeperPane({
   const opening = chat?.opening
   const preview = useContext(HomePreviewContext)
   const navigation = useRecentChatNavigation()
-  const sessions = useApp().registry.optional(homeComposerPrompts)
+  const { registry } = useApp()
+  const sessions = registry.optional(homeComposerPrompts)
+  const modeling =
+    registry.optional(workspaceTabsService)?.library.active.value?.definition
+      .id === 'modeling'
   const loggedIn = chat?.auth.value?.isLoggedIn.value
   const model = chat?.model.value
   const selections = model?.selection.value ?? emptySelection
@@ -337,10 +342,11 @@ export function ProjectZookeeperPane({
           home: preview,
           homeMode: preview ? sessions?.reasoning.value : undefined,
           projectPicker:
-            preview && project ? (
+            (preview || modeling) && project ? (
               <HomeProjectPicker
                 project={project}
-                locked={hasStartedConversation(controller)}
+                locked={modeling}
+                existingChat={hasStartedConversation(controller)}
               />
             ) : undefined,
         }}

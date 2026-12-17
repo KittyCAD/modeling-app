@@ -61,6 +61,7 @@ export function useRecentChatNavigation() {
         })
       }
       reveal('home.composer')
+      sessions.setFocusHome(true)
       return true
     }
     const ref = project.localProjectPath

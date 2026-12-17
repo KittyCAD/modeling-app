@@ -83,12 +83,17 @@ export function createComposerSessions() {
   const pending = new Map<string, HomePrompt>()
   const connections = signal<readonly ChatConnection[]>([])
   const activeKey = signal<string>()
+  const focusHome = signal(false)
   const selection = signal<Selection>()
   const reasoning = signal<string>()
 
   let lastSelection: Selection | undefined
   return {
     activeKey,
+    focusHome,
+    setFocusHome(focus: boolean) {
+      focusHome.value = focus
+    },
     selection,
     connections,
     reasoning,
