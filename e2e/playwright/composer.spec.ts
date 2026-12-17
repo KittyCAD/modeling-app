@@ -82,21 +82,29 @@ test(
 )
 
 test(
-  'New chat sits above the right edge of the prompt and focuses the draft',
+  'New chat sits beside the project picker and focuses the draft',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const newChat = page.getByRole('button', { name: 'New chat', exact: true })
+    const project = page.getByRole('button', { name: 'Choose project' })
     await prompt.fill('Design a bracket')
     await expect(newChat).toHaveText('New')
     await expect(newChat.locator('svg')).toBeVisible()
-    const icon = await newChat.boundingBox()
-    const input = await prompt.boundingBox()
-    if (!icon || !input) throw new Error('Expected a visible composer')
-    expect(icon.x + icon.width).toBeCloseTo(input.x + input.width)
-    const gap = input.y - (icon.y + icon.height)
-    expect(gap).toBeGreaterThanOrEqual(0)
-    expect(gap).toBeLessThanOrEqual(8)
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 760 })
+      await expect(newChat).toBeInViewport({ ratio: 1 })
+      const button = await newChat.boundingBox()
+      const picker = await project.boundingBox()
+      if (!button || !picker) throw new Error('Expected both project controls')
+      expect(button.y + button.height / 2).toBeCloseTo(
+        picker.y + picker.height / 2
+      )
+      const gap = button.x - (picker.x + picker.width)
+      expect(gap).toBeGreaterThanOrEqual(0)
+      expect(gap).toBeLessThanOrEqual(8)
+    }
     await newChat.click()
     await expect(prompt).toBeFocused()
     await expect(prompt).toHaveValue('Design a bracket')
