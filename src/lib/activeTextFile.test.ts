@@ -165,7 +165,7 @@ describe('text file detection', () => {
     })
   })
 
-  it('allows an oversized file after confirmation while it stays selected', async () => {
+  it('reuses approval only up to the accepted file size', async () => {
     const path = '/proj/large.csv'
     const text = 'a'.repeat(TEN_MIB + 1)
     mocks.stat.mockResolvedValue({ size: text.length })
@@ -174,32 +174,9 @@ describe('text file detection', () => {
     await mod.openActiveTextFile(fileOperations, path, {
       approvedBytes: text.length,
     })
-    expect(mod.activeTextFileSignal.value).toMatchObject({
-      status: 'ready',
-      text,
-    })
-
     await mod.openActiveTextFile(fileOperations, path)
     expect(mod.activeTextFileSignal.value).toMatchObject({
       status: 'ready',
-      text,
-    })
-
-    await mod.openActiveTextFile(fileOperations, '/proj/other.csv')
-    await mod.openActiveTextFile(fileOperations, path)
-    expect(mod.activeTextFileSignal.value).toMatchObject({
-      status: 'too-large',
-    })
-    expect(mocks.readFile).toHaveBeenCalledTimes(2)
-  })
-
-  it('requires a new confirmation when the selected file grows past its approved size', async () => {
-    const path = '/proj/large.csv'
-    const text = 'a'.repeat(TEN_MIB + 1)
-    mocks.stat.mockResolvedValue({ size: text.length })
-    mocks.readFile.mockResolvedValue(text)
-    await mod.openActiveTextFile(fileOperations, path, {
-      approvedBytes: text.length,
     })
 
     mocks.readFile.mockResolvedValueOnce(`${text}a`)

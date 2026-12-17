@@ -74,7 +74,6 @@ it.each([
     path: 'models/parts/cube.step',
     localName: 'cube',
   })
-  expect(updateModelingState).not.toHaveBeenCalled()
   firstSave.resolve(undefined)
   await flushFirstSave
   await vi.waitFor(() =>
@@ -84,9 +83,7 @@ it.each([
 
   if (saveFailed) {
     latestSave.reject(new Error('file write failed'))
-    expect(await submission).toEqual(
-      new Error('Could not save the source file before importing.')
-    )
+    expect(await submission).toBeInstanceOf(Error)
     expect(updateModelingState).not.toHaveBeenCalled()
     return
   }

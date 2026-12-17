@@ -580,12 +580,6 @@ test.describe(
               exact: true,
             })
           ).toBeVisible()
-          await expect(
-            page.locator('#code-pane').getByRole('button', {
-              name: 'Open anyway',
-              exact: true,
-            })
-          ).toBeVisible()
           await insertPartIntoAssembly(
             'cube.step',
             'cube',

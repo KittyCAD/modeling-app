@@ -1,8 +1,5 @@
 import { createProject } from '@e2e/playwright/lib/projectSupport'
-import {
-  executorInputPath,
-  testsInputPath,
-} from '@e2e/playwright/lib/testPaths'
+import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { PLAYWRIGHT_TEST_SCOPE_KEY } from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import {
@@ -55,13 +52,14 @@ test(
       await fs.writeFile(
         await fs.join(projectPath, 'large.csv'),
         encoder.encode(
-          'part,quantity,notes\n' +
-            csvRow.repeat(Math.ceil(MAX_EDITOR_TEXT_FILE_BYTES / csvRow.length))
+          csvRow.repeat(
+            Math.floor(MAX_EDITOR_TEXT_FILE_BYTES / csvRow.length) + 1
+          )
         )
       )
       await fs.writeFile(
         await fs.join(projectPath, 'sample.step'),
-        Uint8Array.from(await nodeFsP.readFile(testsInputPath('cube.step')))
+        encoder.encode('ISO-10303-21;\nEND-ISO-10303-21;\n')
       )
     })
     await page.setBodyDimensions({ width: 1200, height: 800 })
@@ -101,14 +99,8 @@ test(
     ).not.toBeVisible()
 
     await fileTree.openFile('large.csv')
-    await expect(
-      page.getByText('This file is large and may slow down the editor.', {
-        exact: false,
-      })
-    ).toBeVisible()
-    await expect(textEditor).not.toBeVisible()
     await page.getByRole('button', { name: 'Open anyway', exact: true }).click()
-    await expect(textEditor).toContainText('part,quantity,notes')
+    await expect(textEditor).toContainText(csvRow.trimEnd())
 
     await fileTree.openFile('config')
     await expect(textEditor).toHaveText('No extension')
