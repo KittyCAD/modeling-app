@@ -1,3 +1,5 @@
+import { StateEffect } from '@codemirror/state'
+import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
 import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
 import { createProjectForTest } from '@src/unitTestUtils'
 import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
@@ -1860,5 +1862,157 @@ it('retires an active interaction when editing becomes read-only and reopens onl
   } finally {
     await host.dispose()
     await view.dispose()
+  }
+})
+
+it('uses a committed Code pick as the profile for a subsequent Extrude command', async () => {
+  const source = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle1 = circle(center = [0, 0], start = [10, 0])
+}
+region001 = region(segments = [profile.circle1])`
+  const view = await openMachineTestView('streamed', source)
+  view.view.context.behavior = {
+    presentation: signal(machinePresentation(view.owner, view.behavior)),
+    error: signal(undefined),
+  }
+  const bridge = testCorrespondenceBridge()
+  try {
+    const code = Symbol('Code')
+    bridge.registerCode({
+      id: code,
+      editor: view.view.editor,
+      decorate: () => {},
+    })
+    bridge.registerModel({ id: Symbol('Modeling'), context: view.view.context })
+    render(<KclScene context={view.view.context} />)
+    const toolbar = await screen.findByRole('toolbar', {
+      name: 'Modeling tools',
+    })
+    const offset = source.indexOf('region(')
+    await act(async () => bridge.selectCode(code, [[offset, offset + 6, 0]]))
+    await act(async () => {
+      const button = within(toolbar).getByRole('button', { name: /^Extrude/ })
+      fireEvent.pointerDown(button)
+      fireEvent.click(button)
+    })
+    const profiles = await screen.findByRole('group', {
+      name: 'Profiles selections',
+    })
+    await vi.waitFor(() => expect(profiles.textContent).toMatch(/1 region/i))
+  } finally {
+    bridge.dispose()
+    cleanupReact()
+    await view.dispose()
+  }
+})
+
+it('highlights scene hover ranges in the mounted Code editor without moving its cursor', async () => {
+  const source = '@settings(kclVersion = 3.0)\nradius = 42'
+  const view = await openMachineTestView('streamed', source)
+  const bridge = testCorrespondenceBridge()
+  const code = new EditorView({ doc: source })
+  const instance = view.behavior.view
+  const dispose: Array<() => void> = []
+  try {
+    const codeView = signal<EditorView | undefined>(code)
+    Object.assign(instance, { codeView })
+    code.dispatch({
+      effects: StateEffect.appendConfig.of(
+        correspondenceCodeExtension(
+          {
+            instance,
+            editor: view.view.editor,
+            view: code,
+            onDispose: (fn) => dispose.push(fn),
+          },
+          bridge.registrations
+        )
+      ),
+    })
+    const offset = source.indexOf('radius')
+    const hovered = () =>
+      code.dom.querySelector('[data-testid="hover-highlight"]')
+    view.owner.model.setHighlightRange([[offset, offset + 6, 0]])
+    expect(hovered()?.textContent).toBe('radius')
+    expect(code.state.selection.main.head).toBe(0)
+    view.owner.model.setHighlightRange([])
+    expect(hovered()).toBeNull()
+    view.owner.actor.send({
+      type: 'Set selection',
+      data: {
+        selectionType: 'singleCodeCursor',
+        selection: {
+          codeRef: { range: [offset, offset + 6, 0], pathToNode: [] },
+        },
+      },
+    })
+    expect(code.state.selection.main.head).toBe(offset + 6)
+  } finally {
+    for (const fn of dispose) fn()
+    bridge.dispose()
+    code.destroy()
+    await view.dispose()
+  }
+})
+
+it('opens an edit in the originating Modeling view when the row loses focus during preparation', async () => {
+  const opened = await openMachineTestView(
+    'streamed',
+    '@settings(kclVersion = 3.0)\naxisLength = 42'
+  )
+  const { view, owner, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.viewState,
+  })
+  try {
+    await act(async () =>
+      render(
+        <>
+          <button>Rail</button>
+          <ModelingFeatureTree
+            owner={owner}
+            context={behavior}
+            execution={execution.state}
+            openModeling={() => {}}
+            revealSource={async () => {}}
+            fileOperations={deps.fileOperations}
+          />
+        </>
+      )
+    )
+    const row = await screen.findByRole('button', { name: /axisLength/ })
+    act(() => {
+      row.focus()
+      fireEvent.doubleClick(row)
+      screen.getByRole('button', { name: 'Rail' }).focus()
+    })
+    await vi.waitFor(() =>
+      expect(
+        owner.commands.actor.getSnapshot().context.selectedCommand?.name
+      ).toBe('parameter.edit')
+    )
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
+it('opens Import for the preview destination while Files owns focus', async () => {
+  const opened = await openMachineTestView()
+  const { owner, behavior } = opened
+  try {
+    owner.commandSource.deactivate()
+    machinePresentation(owner, behavior).importFile('cube.step')
+    await vi.waitFor(() =>
+      expect(
+        owner.commands.actor.getSnapshot().context.selectedCommand?.name
+      ).toBe('Import')
+    )
+  } finally {
+    await opened.dispose()
   }
 })

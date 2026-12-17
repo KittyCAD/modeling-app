@@ -443,6 +443,9 @@ export const kclEditorsExtension = factory({
         measurement,
         physicalAnalysis,
         statusItems: modelingInput.modelingStatusItemsFacet,
+        get importFile() {
+          return behavior.presentation.value?.importFile
+        },
         modelExportTarget: computed(
           () => behavior.presentation.value?.modelExportActions
         ),

@@ -134,6 +134,8 @@ export class ToolbarFixture {
     await this.page.getByRole('button', { name: plane }).click()
     if (!isFtOpen) {
       await this.closeFeatureTreePane()
+      // Toggling the rail can take focus after the sketch has already opened.
+      await this.page.getByTestId('stream').focus()
     }
     await this.page.waitForTimeout(1000)
   }

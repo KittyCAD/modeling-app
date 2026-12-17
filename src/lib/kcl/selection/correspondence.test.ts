@@ -199,3 +199,19 @@ it('picks the region declared in Code instead of its generated boundary edge', (
     )
   ).toEqual([{ type: 'segment', path_id: 'profile', segment_id: 'boundary' }])
 })
+
+it('selects a cloned sweep over its copied profile while keeping unrelated segments ambiguous', () => {
+  const artifacts = graph()
+  const edge = artifacts.get('segment')
+  if (edge?.type !== 'segment') throw new Error('Expected the profile segment')
+  artifacts.set(edge.id, { ...edge, codeRef: codeRef(30, 50) })
+  const pick = () =>
+    resolvePickingCandidates(
+      [createArtifactCorrespondence(artifacts).forCode([28, 50, 0])],
+      () => true,
+      true
+    )
+  expect(pick()).toEqual([{ type: 'solid3d', solid3d_id: 'extrude' }])
+  artifacts.set(edge.id, { ...edge, pathId: 'other', codeRef: codeRef(30, 50) })
+  expect(pick()).toBeInstanceOf(Error)
+})

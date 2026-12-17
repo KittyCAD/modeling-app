@@ -1,3 +1,8 @@
+import { createModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
+import {
+  addLineHighlight,
+  addLineHighlightEvent,
+} from '@src/editor/highlightextension'
 import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
 import { setViewExperimentalFeatures } from '@src/lib/kcl/modeling/viewCommands'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
@@ -190,6 +195,14 @@ export async function openMachineModelingOwner(
         document,
         sceneInfra: scene.sceneInfra,
         publishState: lease.publish,
+        highlightCode(ranges) {
+          const code = context.view.codeView.peek()
+          if (!code || !code.state.doc.eq(context.editor.state.doc)) return
+          code.dispatch({
+            effects: addLineHighlight.of(ranges),
+            annotations: addLineHighlightEvent,
+          })
+        },
         selectCode(selection) {
           const code = context.view.codeView.peek()
           if (!code || !code.state.doc.eq(context.editor.state.doc)) return
@@ -626,6 +639,10 @@ export async function openMachineModelingOwner(
       sketchSnapshot,
       commands,
       commandSource,
+      attachCommandFocus: createModelingCommandFocus(
+        commandSource,
+        () => !commands.actor.getSnapshot().matches('Closed')
+      ),
       commandDefinitions,
       modelExportActions,
       toolbarConfig: buildToolbarConfig(commands, {

@@ -116,6 +116,7 @@ type StdLibCallOperation = Extract<
   }
 >
 export type SystemDeps = Pick<Singletons, 'kclManager'> & {
+  activateEditSource?: () => boolean
   commandBarActor: CommandBarActorType
   sceneInfra: SceneInfra
   sceneEntitiesManager: SceneEntities
@@ -664,6 +665,7 @@ async function prepareFeatureTreeEditCommand({
     artifactGraph: systemDeps.kclManager.artifactGraph,
     code: systemDeps.kclManager.code,
     commandBarActor,
+    activateEditSource: systemDeps.activateEditSource,
     operation: operationToEdit,
     rustContext: systemDeps.rustContext,
     artifact: artifactForEdit,

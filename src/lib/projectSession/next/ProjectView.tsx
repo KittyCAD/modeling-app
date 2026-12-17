@@ -86,6 +86,9 @@ export function ProjectView({
           <Suspense fallback={null}>
             <ProjectFilesPane
               {...props}
+              getImportAction={(target) =>
+                inputs.modelingContexts.peek()?.peek().get(target)?.importFile
+              }
               session={session}
               editors={editors}
               projects={projects}
