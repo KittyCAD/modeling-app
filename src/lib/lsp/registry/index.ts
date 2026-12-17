@@ -19,6 +19,7 @@ export default factory({
       if (!opening) return
       return {
         signal: opening.signal,
+        caseSensitive: opening.project.peek().storage?.type === 'cloud',
         root: () => opening.project.peek().contents,
         readBytes: (path) => opening.files.readBytes(path),
       }

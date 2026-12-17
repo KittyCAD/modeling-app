@@ -115,6 +115,7 @@ use crate::exec::KclValue;
 use crate::lsp::LspSuggestion;
 use crate::lsp::ToLspRange;
 use crate::lsp::backend::Backend as _;
+use crate::lsp::backend::document_path;
 use crate::lsp::kcl::hover::Hover;
 use crate::lsp::kcl::hover::HoverOpts;
 use crate::lsp::kcl::hover::HoverProvider;
@@ -513,7 +514,7 @@ impl crate::lsp::backend::Backend for Backend {
 
         // Check if the tokens are the same.
         if !tokens_changed && !force && !had_diagnostics {
-            // We return early here because the tokens are the same.
+            self.notify_analysis(&params).await;
             return;
         }
 
@@ -528,6 +529,7 @@ impl crate::lsp::backend::Backend for Backend {
         if let Some(err) = lex_error {
             self.add_to_diagnostics(&params, &[err], Replaces::All).await;
             self.remove_from_ast_maps(&filename);
+            self.notify_analysis(&params).await;
             return;
         }
 
@@ -538,6 +540,7 @@ impl crate::lsp::backend::Backend for Backend {
             Err(err) => {
                 self.add_to_diagnostics(&params, &[err], Replaces::All).await;
                 self.remove_from_ast_maps(&filename);
+                self.notify_analysis(&params).await;
                 return;
             }
         };
@@ -546,11 +549,13 @@ impl crate::lsp::backend::Backend for Backend {
 
         if errs.iter().any(|e| e.severity == crate::errors::Severity::Fatal) {
             self.remove_from_ast_maps(&filename);
+            self.notify_analysis(&params).await;
             return;
         }
 
         let Some(mut program) = program else {
             self.remove_from_ast_maps(&filename);
+            self.notify_analysis(&params).await;
             return;
         };
 
@@ -576,7 +581,7 @@ impl crate::lsp::backend::Backend for Backend {
         };
 
         if !ast_changed && !force && !had_diagnostics {
-            // Return early if the ast did not change and we don't need to force.
+            self.notify_analysis(&params).await;
             return;
         }
 
@@ -602,7 +607,9 @@ impl crate::lsp::backend::Backend for Backend {
             .await;
         }
 
-        // Send the notification to the client that the ast was updated.
+        self.notify_analysis(&params).await;
+
+        // Keep the AST notification for the legacy editor.
         if self.can_execute().await || self.executor_ctx().await.is_none() {
             // Only send the notification if we can execute.
             // Otherwise it confuses the client.
@@ -650,30 +657,6 @@ fn convert_diagnostics<DiagT: IntoDiagnostic + std::fmt::Debug>(
         .collect()
 }
 
-/// WASM has no host path convention. Recover the original path from the
-/// client URI so the executor can resolve each import from its owning file.
-fn document_path(uri: &url::Url) -> Option<kcl_lib::TypedPath> {
-    if uri.scheme() != "file" {
-        return None;
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    return uri.to_file_path().ok().map(kcl_lib::TypedPath);
-    #[cfg(target_arch = "wasm32")]
-    {
-        let path = percent_encoding::percent_decode_str(uri.path()).decode_utf8().ok()?;
-        if let Some(host) = uri.host_str().filter(|host| *host != "localhost") {
-            return Some(kcl_lib::TypedPath::from(
-                format!("//{host}{path}").replace('/', "\\").as_str(),
-            ));
-        }
-        let bytes = path.as_bytes();
-        if bytes.get(2) == Some(&b':') && bytes[1].is_ascii_alphabetic() {
-            return Some(kcl_lib::TypedPath::from(path[1..].replace('/', "\\").as_str()));
-        }
-        Some(kcl_lib::TypedPath::from(path.as_ref()))
-    }
-}
-
 /// Keep the issues that come from the top-level module. An imported module's
 /// issue has offsets into a different file, so it cannot be converted against
 /// this document's text.
@@ -701,6 +684,17 @@ impl Backend {
 
     pub async fn executor_ctx(&self) -> tokio::sync::RwLockReadGuard<'_, Option<crate::execution::ExecutorContext>> {
         self.executor_ctx.read().await
+    }
+
+    async fn notify_analysis(&self, params: &TextDocumentItem) {
+        self.client
+            .send_notification::<custom_notifications::DocumentAnalysisUpdated>(
+                tower_lsp::lsp_types::VersionedTextDocumentIdentifier {
+                    uri: params.uri.clone(),
+                    version: params.version,
+                },
+            )
+            .await;
     }
 
     async fn update_semantic_tokens(&self, tokens: &TokenStream, params: &TextDocumentItem) {

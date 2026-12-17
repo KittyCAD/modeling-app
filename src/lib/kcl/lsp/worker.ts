@@ -49,7 +49,13 @@ export function openKclLanguageWorker(
 ) {
   const worker = new KclLspWorker({ name: LspWorker.Kcl })
   const channel = new MessageChannel()
-  const stop = serveFileReads(channel.port1, files)
+  const stop = serveFileReads(channel.port1, {
+    ...files,
+    listFiles: async (path) =>
+      ((await files.listFiles?.(path)) ?? []).filter((file) =>
+        file.toLowerCase().endsWith('.kcl')
+      ),
+  })
   const init: KclWorkerOptions = {
     wasmUrl: wasmUrl(),
     token,
