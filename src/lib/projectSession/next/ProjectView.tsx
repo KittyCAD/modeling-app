@@ -109,6 +109,7 @@ export function ProjectView({
         >
           <ProjectLayout
             panes={inputs.panes.value}
+            projectLifetime={session.signal}
             active={active}
             editors={editors}
             settings={settings}

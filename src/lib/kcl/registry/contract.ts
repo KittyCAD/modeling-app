@@ -96,6 +96,7 @@ export interface ModelingViewContext {
 export interface ModelingViewRuntime extends ModelingViewContext {
   executor: Executor
   session: KclSession
+  attachScene: (container: HTMLElement, lifetime?: AbortSignal) => () => void
   viewExecution: KclViewExecution
   interactions: ReturnType<typeof createModelingInteractions>
   behavior: Pick<ModelingBehaviorHost, 'presentation' | 'error'>

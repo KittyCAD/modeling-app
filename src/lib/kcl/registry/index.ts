@@ -70,6 +70,7 @@ import { defineDrawingsView } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesView } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { openKclScene } from '@src/lib/kcl/scene/open'
+import { createSceneHandoffs } from '@src/lib/kcl/scene/connectionHandoff'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
@@ -130,6 +131,7 @@ export const kclEditorsExtension = factory({
     filesInput,
     modelingInput,
   }) => {
+    const handoffs = createSceneHandoffs()
     const freshness = createStaleModelIndicator(
       (instance) =>
         editorsInput.editorsService.current.value?.viewState(instance).value
@@ -212,7 +214,7 @@ export const kclEditorsExtension = factory({
       const viewId = uuidv4()
       let viewExecution: KclViewExecution | undefined
       const session = createKclSession(
-        async (size, signal, onDisconnect) => {
+        async (size, signal, onDisconnect, connectionPolicy) => {
           const wasm = getWasm()
           const renderer = presentation.peek()
           const version = await readKclVersion(
@@ -232,6 +234,7 @@ export const kclEditorsExtension = factory({
             kclVersion: isErr(version) ? undefined : version,
             size,
             signal,
+            connectionPolicy,
             onDisconnect: (error) => {
               if (
                 !(
@@ -333,6 +336,11 @@ export const kclEditorsExtension = factory({
         ),
         executor,
         session,
+        attachScene: (container, lifetime) =>
+          session.attach(
+            container,
+            lifetime && handoffs.forPresentation(lifetime)
+          ),
         viewExecution,
         render: requestRender,
         attachCameraViewport: camera.attach,
@@ -364,6 +372,7 @@ export const kclEditorsExtension = factory({
           editor,
           view: instance,
           scene: session.resource,
+          isSceneParked: session.isParked,
           sourceRunning: computed(() => executor.output.value.running),
           settings,
           get wasm() {
@@ -411,7 +420,11 @@ export const kclEditorsExtension = factory({
       onDispose(debug.attach(instance, behavior))
       const stopRecovery = effect(() => {
         const state = context.session.state.value
-        if (state.type === 'connecting' || state.type === 'error') {
+        if (
+          state.type === 'preparing' ||
+          state.type === 'connecting' ||
+          state.type === 'error'
+        ) {
           behavior.closeDialog()
           context.interactions.exit().catch(reportRejection)
           context.interactions.error.value = undefined
@@ -435,6 +448,7 @@ export const kclEditorsExtension = factory({
       Component: KclScene,
     })
     return {
+      dispose: handoffs.dispose,
       items: [
         provide(modelingViewContextsService, contexts),
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),

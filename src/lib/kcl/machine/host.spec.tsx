@@ -730,6 +730,129 @@ it('retires the old machine before external re-execution and creates a new owner
   }
 })
 
+it.each(['replay', 'new capture'])(
+  'restores parked geometry only for the original source snapshot (%s)',
+  async (input) => {
+    const code = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0, 0], start = [10, 0])
+}`
+    const original = await openMachineTestView('local', code)
+    const replacement = await openMachineTestView('local', code)
+    await original.owner.dispose()
+    await replacement.owner.dispose()
+    let parked = false
+    const host = createMachineModelingHost(
+      () => ({ ...original.behavior, isSceneParked: () => parked }),
+      original.deps
+    )
+    try {
+      await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+      const owner = host.owner.peek()!
+      const sources = original.native.sources.peek()
+      assert(sources)
+      await replacement.native.execute(
+        input === 'replay'
+          ? sources
+          : { ...sources, files: new Map(sources.files) }
+      )
+      const graph = original.native.state.peek().artifactGraph
+      const segment = [...graph.values()].find(({ type }) => type === 'segment')
+      assert(segment?.type === 'segment')
+      const codeRef = segment.codeRef
+      const replacementState = replacement.native.state.peek()
+      const replacementGraph = new Map(replacementState.artifactGraph)
+      const replacementSegment = [...replacementGraph.values()].find(
+        ({ type }) => type === 'segment'
+      )
+      assert(replacementSegment)
+      // The mock engine supplies sketch segments. Add both caps of one sweep
+      // so the two faces deliberately resolve to the same source range.
+      function addCaps(target: typeof graph, endId: string) {
+        target.set('profile', {
+          type: 'path',
+          id: 'profile',
+          subType: 'region',
+          codeRef,
+          planeId: 'plane',
+          segIds: [],
+          sweepId: 'sweep',
+          trajectorySweepId: null,
+          consumed: true,
+        })
+        target.set('sweep', {
+          type: 'sweep',
+          id: 'sweep',
+          subType: 'extrusion',
+          codeRef,
+          pathId: 'profile',
+          surfaceIds: ['base', endId],
+          edgeIds: [],
+          method: 'merge',
+          trajectoryId: null,
+          consumed: false,
+        })
+        for (const subType of ['start', 'end'] as const) {
+          const id = subType === 'start' ? 'base' : endId
+          target.set(id, {
+            type: 'cap',
+            id,
+            subType,
+            sweepId: 'sweep',
+            pathIds: [],
+            edgeCutEdgeIds: [],
+            cmdId: 'command',
+            faceCodeRef: codeRef,
+          })
+        }
+      }
+      addCaps(graph, 'old-end')
+      addCaps(replacementGraph, 'new-end')
+      const cap = graph.get('old-end')
+      assert(cap)
+      const replayed = {
+        ...replacementSegment,
+        id: '7738ac3a-a658-4e20-887b-de64645d02f9',
+      }
+      replacementGraph.delete(replacementSegment.id)
+      replacementGraph.set(replayed.id, replayed)
+      replacement.native.state.value = {
+        ...replacementState,
+        artifactGraph: replacementGraph,
+      }
+      owner.actor.send({
+        type: 'Set selection',
+        data: {
+          selectionType: 'completeSelection',
+          selection: {
+            otherSelections: [],
+            graphSelections: [
+              { artifact: segment, codeRef },
+              { artifact: cap, codeRef },
+            ],
+          },
+        },
+      })
+      parked = true
+      original.view.context.session.resource.value = undefined
+      expect(host.owner.peek()).toBeUndefined()
+      parked = false
+      original.view.context.session.resource.value = replacement.scene
+      await vi.waitFor(() => {
+        const selected = host.owner.peek()?.actor.getSnapshot().context
+          .selectionRanges.graphSelections
+        expect(selected?.map(({ artifact }) => artifact?.id)).toEqual(
+          input === 'replay' ? [replayed.id, 'new-end'] : []
+        )
+      })
+    } finally {
+      await host.dispose()
+      await original.dispose()
+      await replacement.dispose()
+    }
+  }
+)
+
 it('renders the machine-backed Modeling view and cancels plane picking without looking up global owners', async () => {
   const view = await openMachineTestView()
   await view.owner.dispose()

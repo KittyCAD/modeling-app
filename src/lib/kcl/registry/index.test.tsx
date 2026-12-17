@@ -303,7 +303,12 @@ it.each([false, true])(
       if (next.type !== 'ready')
         return expect.fail('New Modeling view did not bind')
       const thirdMounted = render(
-        <next.Component editor={editor} instance={third} active />
+        <next.Component
+          editor={editor}
+          instance={third}
+          active
+          presentationLifetime={new AbortController().signal}
+        />
       )
       await vi.waitFor(() => expect(resources).toHaveLength(3))
       const fresh = resources[2]
@@ -324,6 +329,9 @@ it.each([false, true])(
         expect(fresh.runtime.execute).toHaveBeenCalledTimes(local ? 1 : 2)
       })
       thirdMounted.unmount()
+      await vi.waitFor(() =>
+        expect(fresh.dispose).toHaveBeenCalledWith('handoff')
+      )
       mounted.unmount()
       expect(resources[0].dispose).not.toHaveBeenCalled()
       await act(async () => {

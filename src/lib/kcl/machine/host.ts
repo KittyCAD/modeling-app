@@ -58,6 +58,10 @@ import type {
 import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
+import {
+  captureModelingSelection,
+  restoreModelingSelection,
+} from '@src/lib/kcl/machine/retainedSelection'
 
 interface Dependencies {
   kclExecutionSettings: SceneExecutionSettings
@@ -554,6 +558,7 @@ export function createMachineModelingHost(
   // finish disposal before borrowing the scene's native model again.
   let ownerCleanupQueue = Promise.resolve()
   let pendingOwnerCreation: Promise<MachineModelingOwner | Error> | undefined
+  let parkedSelection: ReturnType<typeof captureModelingSelection>
   const close = async () => {
     ownerRequestRevision++
     const ownerToClose = owner.peek()
@@ -577,6 +582,9 @@ export function createMachineModelingHost(
     const target = scene?.selection.model.value
     const readOnly = context.editor.readOnly.value
     if (shutdownStarted || !scene) {
+      const leaving = owner.peek()
+      if (leaving && !shutdownStarted && context.isSceneParked?.())
+        parkedSelection = captureModelingSelection(leaving)
       void close().catch(reportRejection)
       return
     }
@@ -611,8 +619,11 @@ export function createMachineModelingHost(
           await createdOwner.dispose()
           return
         }
+        const selection = parkedSelection
+        parkedSelection = undefined
         owner.value = createdOwner
         error.value = undefined
+        if (selection) restoreModelingSelection(createdOwner, selection)
       })
       .catch((cause) => {
         if (requestedRevision === ownerRequestRevision)
