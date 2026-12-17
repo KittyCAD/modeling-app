@@ -76,7 +76,36 @@ it('searches writable projects and keeps the draft visible until the destination
   expect(result.current.box.text).toBe('Build an enclosure')
 })
 
-it('replaces the picker with the locked project name on a started conversation', () => {
+it('switches away from a started Home chat without moving its project’s separate first draft', async () => {
+  open.mockResolvedValue(true)
+  const { result } = renderHook(() => ({
+    pin: useComposerDraft(firstPromptKey('/pin')),
+    box: useComposerDraft(firstPromptKey('/box')),
+  }))
+  act(() => {
+    result.current.pin.draft.setText('Pin draft')
+    result.current.box.draft.setText('Box draft')
+  })
+  render(
+    <HomeProjectPicker
+      existingChat
+      project={{
+        metadata: { title: 'Hinge pin', readWriteAccess: true },
+        contents: { path: '/pin', name: 'Pin', children: [] },
+      }}
+    />
+  )
+  fireEvent.click(screen.getByRole('combobox', { name: 'Project' }))
+  const box = await screen.findByRole('option', { name: 'Box' })
+  await act(async () => {
+    fireEvent.click(box)
+  })
+  expect(open).toHaveBeenLastCalledWith(entries[1])
+  expect(result.current.pin.text).toBe('Pin draft')
+  expect(result.current.box.text).toBe('Box draft')
+})
+
+it('shows the locked project name in Modeling', () => {
   render(
     <HomeProjectPicker
       locked
