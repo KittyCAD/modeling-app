@@ -1818,6 +1818,21 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
+  factory: (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="Factory"
+    >
+      <path
+        d="M2.5 16.5V3.5H5.5V10L11.5 6.5V10L17.5 6.5V16.5Z"
+        stroke="currentColor"
+        strokeLinejoin="round"
+      />
+      <path d="M5 12.5H7M9 12.5H11M13 12.5H15" stroke="currentColor" />
+    </svg>
+  ),
   printer3d: (
     <svg
       viewBox="0 0 20 20"

@@ -16,14 +16,27 @@
   min-block-size: 0;
 }
 
+:global(.dark) :is(.area, .tile[data-rail-id], .tile[role="toolbar"]) {
+  --_surface-2: 26% 0 var(--primary-hue);
+  --_surface-3: 32.5% 0 var(--primary-hue);
+  --_foreground-2: var(--_chalkboard-50);
+  --_foreground-3: var(--_chalkboard-60);
+  --_border-4: 33% 0 var(--primary-hue);
+  --_border-5: 26% 0 var(--primary-hue);
+}
+
 .area > header {
   position: relative;
   isolation: isolate;
   background-image: linear-gradient(
     to bottom,
-    rgb(128 138 156 / 3%),
+    rgb(128 138 156 / var(--header-tint, 3%)),
     transparent
   );
+}
+
+:global(.dark) .area:not(:focus-within) > header {
+  --header-tint: 2%;
 }
 
 .area > header::before {
@@ -99,7 +112,7 @@
   --canvas: #e4e5e6;
 }
 :global(.dark) :is(.canvas, .activeTab) {
-  --canvas: #131416;
+  --canvas: #222325;
 }
 .canvas {
   --cell: #edeef0;
@@ -112,7 +125,8 @@
   padding: var(--gutter);
 }
 :global(.dark) .canvas {
-  --cell: #232426;
+  --_surface-default: 21.8% 0 var(--primary-hue);
+  --cell: oklch(var(--_surface-default));
   --edge: #303133;
 }
 .canvas,

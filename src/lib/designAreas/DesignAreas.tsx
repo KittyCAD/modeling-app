@@ -96,7 +96,7 @@ export function Manufacturing() {
         {empty ? (
           <div className="flex min-h-full flex-col items-center justify-center gap-3 p-3 text-center">
             <CustomIcon
-              name="printer3d"
+              name="factory"
               aria-hidden="true"
               className="w-10 text-2"
             />
