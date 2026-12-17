@@ -143,14 +143,14 @@ liveTest.describe('Local onboarding with real API routes', () => {
       await expect.poll(() => fs.readFile(mainPath, 'utf8')).toBe(mainCode)
       await expect
         .poll(() =>
-          page.evaluate((blankPath) => {
-            const editor = window.app.project?.executingEditor.value
+          page.getByTestId('stream').evaluate((element, blankPath) => {
+            const scene = element.playwrightScene
             return Boolean(
-              editor?.path === blankPath &&
-                !editor.hasErrors() &&
-                !editor.isExecutingSignal.value &&
-                Object.keys(editor.engineCommandManager.pendingCommands)
-                  .length === 0
+              scene &&
+                scene.runtime.sources.value?.src === blankPath &&
+                !scene.runtime.failed.value &&
+                !scene.runtime.executing.value &&
+                Object.keys(scene.commands.pendingCommands).length === 0
             )
           }, blankPath)
         )

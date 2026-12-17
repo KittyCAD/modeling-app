@@ -1,3 +1,4 @@
+import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import {
   cacheModelCode,
@@ -366,6 +367,7 @@ test.describe(
         })
 
         await createProject({ name: 'project-000', page })
+        await expect(toolbar.debugPaneBtn).toBeAttached()
 
         const changeShowDebugPanelFs = async (showPanel: boolean) => {
           const tempSettingsFilePath = join(
@@ -476,9 +478,7 @@ test.describe(
       async ({ page, homePage, scene }) => {
         await homePage.goToModelingScene()
         await scene.settled()
-        await page.evaluate(() => {
-          window.engineCommandManager?.clearCommandLogs()
-        })
+        await scene.clearCommandLogs()
 
         await test.step('Open settings, switch tabs and close', async () => {
           // In a file, this link opens settings with ?tab=project, and closing
@@ -496,9 +496,9 @@ test.describe(
         })
 
         await test.step('Postcondition: The code did not execute again', async () => {
-          const executions = await page.evaluate(
-            () =>
-              window.engineCommandManager?.commandLogs.filter(
+          const executions = await scene.streamWrapper.evaluate(
+            (element) =>
+              element.playwrightScene!.machineInput!.manager.commandLogs.filter(
                 (log) => log.type === 'execution-done'
               ).length
           )
@@ -679,9 +679,7 @@ test.describe(
             streamColor: [number, number, number],
             localColor: [number, number, number]
           ) => {
-            const local = await page.evaluate(
-              () => window.engineCommandManager.geometryOnly
-            )
+            const local = await sceneFixture.geometryOnly()
             // Probe clear canvas in local mode; the old point includes translucent
             // stream planes whose colours differ between renderers.
             return sceneFixture.getGreatestPixDiff(
@@ -817,7 +815,7 @@ test.describe(
     )
 
     liveEngineTest(
-      'Imported model scale grid toggles on off on in live video without executing KCL',
+      'Imported model scale grid toggles on off on in live video without rebuilding geometry',
       { tag: '@streamRenderer' },
       async ({ page, homePage, scene, cmdBar, tronApp, folderSetupFn }) => {
         test.setTimeout(90_000)
@@ -892,9 +890,7 @@ test.describe(
         expect(before.bodyId).toBeTruthy()
         expect(before.engineBodyIds).toEqual([before.bodyId])
         expect(before.artifacts.length).toBeGreaterThan(0)
-        await page.evaluate(() =>
-          window.app.project?.executingEditor.value?.engineCommandManager.clearCommandLogs()
-        )
+        await scene.clearCommandLogs()
 
         await setGrid(true)
         let on = off
@@ -943,7 +939,8 @@ test.describe(
           bodyId: before.bodyId,
           sessionId: before.sessionId,
           engineSceneGeneration: before.engineSceneGeneration,
-          executions: 0,
+          // Each grid change runs the cached program without rebuilding the scene.
+          executions: 3,
           isExecuting: false,
           hasErrors: false,
         })
@@ -957,6 +954,26 @@ test.describe(
       { tag: '@streamRenderer' },
       async ({ page, homePage, scene, editor, cmdBar }) => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
+        // Native execution sends commands directly, including in batches.
+        let backfaceColor: unknown
+        page.on('websocket', (socket) => {
+          if (!new URL(socket.url()).searchParams.has('video_res_width')) return
+          socket.on('framesent', ({ payload }) => {
+            const request: EngineCommand = JSON.parse(payload.toString())
+            const commands =
+              request.type === 'modeling_cmd_batch_req'
+                ? request.requests
+                : request.type === 'modeling_cmd_req'
+                  ? [request]
+                  : []
+            for (const { cmd } of commands)
+              if (
+                cmd.type === 'set_default_system_properties' &&
+                cmd.backface_color
+              )
+                backfaceColor = cmd.backface_color
+          })
+        })
         await homePage.goToModelingScene()
         await scene.settled()
         await editor.openPane()
@@ -966,15 +983,13 @@ test.describe(
         expect(before.bodyId).toBeTruthy()
         expect(before.engineBodyIds).toEqual([before.bodyId])
         expect(before.engineSceneGeneration).toBeGreaterThan(0)
-        await page.evaluate(() =>
-          window.app.project?.executingEditor.value?.engineCommandManager.clearCommandLogs()
-        )
         for (const color of [
           { hex: '#ff0000', rgba: { r: 1, g: 0, b: 0, a: 1 } },
           { hex: '#00ff00', rgba: { r: 0, g: 1, b: 0, a: 1 } },
           { hex: '#0000ff', rgba: { r: 0, g: 0, b: 1, a: 1 } },
         ]) {
           await test.step(`Set backface color to ${color.hex}`, async () => {
+            await scene.clearCommandLogs()
             await cmdBar.openCmdBar()
             await cmdBar.chooseCommand('Settings · modeling · backface color')
             await cmdBar.currentArgumentInput.fill(color.hex)
@@ -985,31 +1000,7 @@ test.describe(
             await expect(notification).toBeVisible()
             await expect(notification).not.toBeVisible()
             await scene.settled()
-            await expect
-              .poll(
-                () =>
-                  page.evaluate(() => {
-                    const logs =
-                      window.app.project?.executingEditor.value
-                        ?.engineCommandManager.commandLogs ?? []
-                    return (
-                      logs
-                        .flatMap((log) =>
-                          (log.type === 'send-scene' ||
-                            log.type === 'send-modeling') &&
-                          log.data.type === 'modeling_cmd_req' &&
-                          log.data.cmd.type ===
-                            'set_default_system_properties' &&
-                          log.data.cmd.backface_color
-                            ? [log.data.cmd.backface_color]
-                            : []
-                        )
-                        .at(-1) ?? null
-                    )
-                  }),
-                { timeout: 15_000 }
-              )
-              .toEqual(color.rgba)
+            await expect.poll(() => backfaceColor).toEqual(color.rgba)
             const current = await cacheSceneReceipt(page)
             expect(current).toMatchObject({
               path: before.path,
@@ -1017,7 +1008,7 @@ test.describe(
               bodyId: before.bodyId,
               sessionId: before.sessionId,
               engineSceneGeneration: before.engineSceneGeneration,
-              executions: 0,
+              executions: 1,
               isExecuting: false,
               hasErrors: false,
             })

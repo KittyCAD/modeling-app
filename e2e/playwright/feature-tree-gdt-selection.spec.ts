@@ -1,3 +1,4 @@
+import { readEditorCode } from '@e2e/playwright/lib/editorTestUtils'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 for (const treatment of ['fillet', 'chamfer'] as const) {
@@ -46,14 +47,14 @@ ${treatment}001 = ${treatment}(
       await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
       await scene.settled()
       await editor.expectEditor.toContain('gdt::annotation(')
-      const source = await page.evaluate(
-        () => window.app.singletons.kclManager.code
-      )
+      const source = await readEditorCode(page)
       expect(source.slice(source.indexOf('gdt::annotation('))).toContain(
         'faces = ['
       )
       expect(
-        await page.evaluate(() => window.app.singletons.kclManager.errors)
+        await scene.streamWrapper.evaluate(
+          (element) => element.playwrightScene!.runtime.logs.value
+        )
       ).toEqual([])
     }
   )

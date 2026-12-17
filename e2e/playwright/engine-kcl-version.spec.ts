@@ -70,6 +70,11 @@ test(
     await scene.waitForExecutionDoneAfter(() =>
       fileTreeFixture.openFile('preview.kcl')
     )
+    // A file with a different KCL version gets a new connection.
+    expect(socketUrls).toHaveLength(2)
+    expect(new URL(socketUrls[1]).searchParams.get('kcl_version')).toBe(
+      '3.0-preview'
+    )
     expect(versions).toEqual(['3.0-preview'])
     await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
 
@@ -79,6 +84,6 @@ test(
     expect(versions).toEqual(['3.0-preview', '2.0'])
     await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
 
-    expect(socketUrls).toHaveLength(1)
+    expect(socketUrls).toHaveLength(2)
   }
 )

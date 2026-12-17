@@ -143,13 +143,15 @@ for (const localRenderer of [false, true]) {
       )
       if (!project) throw new Error('Missing project')
       await scene.waitForModelReady()
-      const editedCode = `${solidCode}appearance(body, color = "#ff00dd")\n`
-      await editThroughUI(page, editedCode)
+      const editedCode = `${solidCode}appearance(body, color = "#00ff00")\n`
+      await scene.waitForExecutionDoneAfter(() =>
+        editThroughUI(page, editedCode)
+      )
       await expect.poll(() => storage.read(root)).toBe(editedCode)
       await flushEditorAndThumbnailSaves(page)
       await expectStoredThumbnail(storage, root)
       await storage.goHome()
-      const revisionBeforeReopening = project.revision
+      const previousThumbnail = project.files['thumbnail.png']
 
       // Exercise the same projection and isometric fit as a normal reopen.
       // The fixture's usual zoom-only path fits the local camera synchronously.
@@ -158,10 +160,15 @@ for (const localRenderer of [false, true]) {
         IS_PLAYWRIGHT_KEY
       )
       await storage.home.openProject(title)
-      await scene.waitForModelReady()
+      await scene.waitForSketchButtonEnabled()
+      // Reopening a cloud snapshot doesn't upload a thumbnail until the first edit.
+      await editThroughUI(
+        page,
+        `${solidCode}appearance(body, color = "#ff00dd")\n`
+      )
       await expect
-        .poll(() => project.revision, { timeout: 15_000 })
-        .not.toBe(revisionBeforeReopening)
+        .poll(() => project.files['thumbnail.png'], { timeout: 15_000 })
+        .not.toEqual(previousThumbnail)
       await storage.goHome()
 
       const thumbnail = project.files['thumbnail.png']

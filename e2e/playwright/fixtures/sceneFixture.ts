@@ -190,8 +190,15 @@ export class SceneFixture {
     })
   }
 
+  clearCommandLogs = async () =>
+    this.streamWrapper.evaluate((element) =>
+      element.playwrightScene!.machineInput!.manager.clearCommandLogs()
+    )
+
   private usesLocalRenderer = async () =>
-    this.expectedLocalRenderer ??
+    this.expectedLocalRenderer ?? this.geometryOnly()
+
+  geometryOnly = async () =>
     this.streamWrapper.evaluate(
       (element) => element.playwrightScene!.machineInput!.manager.geometryOnly
     )
@@ -710,13 +717,19 @@ export class SceneFixture {
 
     await this.connectionEstablished()
 
-    // If the caller expects a KCL error, don't wait for the sketch button to enable.
-    if (!expectError) {
-      await expect(this.startEditSketchBtn).not.toBeDisabled({
-        timeout: 15_000,
-      })
+    // Failed executions have no modeling toolbar in the project shell.
+    if (expectError) {
+      await expect
+        .poll(() =>
+          this.streamWrapper.evaluate(
+            (element) => element.playwrightScene?.runtime.failed.value
+          )
+        )
+        .toBe(true)
+    } else {
+      await expect(this.startEditSketchBtn).toBeEnabled({ timeout: 15_000 })
+      await expect(this.startEditSketchBtn).toBeVisible()
     }
-    await expect(this.startEditSketchBtn).toBeVisible()
     // Renderer-tagged suites must exercise different renderers, even if the
     // rollout default changes or a setting fails to apply. Once the scene is
     // loaded, verify both the mounted frontend renderer and the engine's
@@ -730,14 +743,7 @@ export class SceneFixture {
           )
         )
         .toBe(this.expectedLocalRenderer)
-      await expect
-        .poll(() =>
-          this.streamWrapper.evaluate(
-            (element) =>
-              element.playwrightScene!.machineInput!.manager.geometryOnly
-          )
-        )
-        .toBe(this.expectedLocalRenderer)
+      await expect.poll(this.geometryOnly).toBe(this.expectedLocalRenderer)
     }
     await this.waitForLocalModelSettled()
   }

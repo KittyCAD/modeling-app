@@ -7,14 +7,6 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 
 test.use({ mockApiRoutes: false })
 
-async function clearCommands(page: Page) {
-  await page.evaluate(() => {
-    const editor = window.app.project?.executingEditor.value
-    if (!editor) throw new Error('No executing editor')
-    editor.engineCommandManager.clearCommandLogs()
-  })
-}
-
 async function originalSolidReceipt(page: Page) {
   const current = await sceneReceipt(page)
   if (!current.bodyId)
@@ -25,48 +17,63 @@ async function originalSolidReceipt(page: Page) {
 async function waitForEditableSketch(page: Page, previousFrame: number) {
   await expect(page.getByTestId('sketch-exit')).toBeEnabled()
   await expect(page.getByTestId('line')).toBeEnabled()
-  await page.waitForFunction((previousFrame) => {
-    const editor = window.app.project?.executingEditor.value
-    const controls = editor?.sceneInfra.camControls
-    return Boolean(
-      editor &&
-        !editor.hasErrors() &&
-        !editor.isExecuting &&
-        editor.modelingState?.matches({ sketchSolveMode: 'active' }) &&
-        controls?.syncDirection === 'clientToEngine' &&
-        !controls.isPerspective &&
-        !controls.isFovAnimationInProgress &&
-        editor.sceneInfra.renderer.info.render.frame > previousFrame &&
-        Object.keys(editor.engineCommandManager.pendingCommands).length === 0
+  await expect
+    .poll(() =>
+      page.getByTestId('stream').evaluate((element, previousFrame) => {
+        const scene = element.playwrightScene
+        const controls = scene?.sceneInfra?.camControls
+        return Boolean(
+          scene &&
+            !scene.runtime.failed.value &&
+            !scene.runtime.executing.value &&
+            element.playwrightModeling?.interactions.active.value?.id ===
+              'kcl.sketch' &&
+            controls?.syncDirection === 'clientToEngine' &&
+            !controls.isPerspective &&
+            !controls.isFovAnimationInProgress &&
+            scene.sceneInfra!.renderer.info.render.frame > previousFrame &&
+            Object.keys(scene.commands.pendingCommands).length === 0
+        )
+      }, previousFrame)
     )
-  }, previousFrame)
+    .toBe(true)
 }
 
 async function clientFrameCount(page: Page) {
-  return page.evaluate(() => {
-    const editor = window.app.project?.executingEditor.value
-    if (!editor) throw new Error('No executing editor')
-    return editor.sceneInfra.renderer.info.render.frame
-  })
+  return page
+    .getByTestId('stream')
+    .evaluate(
+      (element) =>
+        element.playwrightScene!.sceneInfra!.renderer.info.render.frame
+    )
 }
 
 async function waitForModeling(page: Page) {
   await expect(page.getByTestId('sketch-exit')).toBeHidden()
   await expect(page.getByTestId('sketch')).toBeEnabled()
-  await page.waitForFunction(() => {
-    const editor = window.app.project?.executingEditor.value
-    const controls = editor?.sceneInfra.camControls
-    return Boolean(
-      editor &&
-        !editor.hasErrors() &&
-        !editor.isExecuting &&
-        editor.code === editor.lastSuccessfulCode &&
-        editor.modelingState?.matches('idle') &&
-        controls?.syncDirection === 'engineToClient' &&
-        controls.enableRotate &&
-        Object.keys(editor.engineCommandManager.pendingCommands).length === 0
+  await expect
+    .poll(() =>
+      page.getByTestId('stream').evaluate((element) => {
+        const scene = element.playwrightScene
+        const view = element.playwrightModeling
+        const sources = view?.viewExecution.state.value.successfulSources
+        const controls = scene?.sceneInfra?.camControls
+        return Boolean(
+          scene &&
+            view &&
+            sources &&
+            !scene.runtime.failed.value &&
+            !scene.runtime.executing.value &&
+            view.executor.editor.contents.value ===
+              new TextDecoder().decode(sources.files.get(sources.src)) &&
+            view.interactions.active.value?.id === 'kcl.modeling' &&
+            controls?.syncDirection === 'engineToClient' &&
+            controls.enableRotate &&
+            Object.keys(scene.commands.pendingCommands).length === 0
+        )
+      })
     )
-  })
+    .toBe(true)
 }
 
 test.describe('Rust-owned sketch cache lifecycle', { tag: '@web' }, () => {
@@ -116,12 +123,7 @@ test.describe('Rust-owned sketch cache lifecycle', { tag: '@web' }, () => {
     )
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.openProject('sketch-cache-lifecycle')
-    await scene.settled()
-    await page.evaluate(async () => {
-      const editor = window.app.project?.executingEditor.value
-      if (!editor) throw new Error('No executing editor')
-      await editor.flushPendingEditorExecution()
-    })
+    await scene.waitForModelReady()
     await waitForModeling(page)
     const original = await originalSolidReceipt(page)
     expect(original.code).toBe(modelCode)
@@ -154,7 +156,7 @@ test.describe('Rust-owned sketch cache lifecycle', { tag: '@web' }, () => {
     }
 
     await test.step('Start Sketch and select a plane without rebuilding the solid', async () => {
-      await clearCommands(page)
+      await scene.clearCommandLogs()
       const frame = await clientFrameCount(page)
       await toolbar.startSketchBtn.click()
       await page
@@ -195,7 +197,7 @@ test.describe('Rust-owned sketch cache lifecycle', { tag: '@web' }, () => {
 
     const committed =
       await test.step('Commit the edited sketch and warm its updated program', async () => {
-        await clearCommands(page)
+        await scene.clearCommandLogs()
         await toolbar.exitSketchBtn.click()
         await waitForModeling(page)
         // Drawing changed the sketch's AST. Its first commit may rebuild; the
@@ -208,7 +210,7 @@ test.describe('Rust-owned sketch cache lifecycle', { tag: '@web' }, () => {
       })
 
     await test.step('Edit the newly created sketch without rebuilding the original solid', async () => {
-      await clearCommands(page)
+      await scene.clearCommandLogs()
       const frame = await clientFrameCount(page)
       const operation = await toolbar.getFeatureTreeOperation(newSketchName, 0)
       await operation.dblclick()
@@ -221,7 +223,7 @@ test.describe('Rust-owned sketch cache lifecycle', { tag: '@web' }, () => {
     })
 
     await test.step('Return to a usable model with the original solid', async () => {
-      await clearCommands(page)
+      await scene.clearCommandLogs()
       await toolbar.exitSketchBtn.click()
       await waitForModeling(page)
       const current = await expectRetainedSolid(committed)

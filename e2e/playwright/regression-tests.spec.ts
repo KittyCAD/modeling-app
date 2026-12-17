@@ -228,7 +228,7 @@ extrude001 = extrude(sketch001, length = 50)
     ).toBeVisible()
 
     // change 5 to 67
-    await page.locator('#code-mirror-override').getByText('myVar').click()
+    await page.locator('.cm-content').getByText('myVar').click()
     await page.keyboard.press('End')
     await page.keyboard.press('Backspace')
     await page.keyboard.type('67')
