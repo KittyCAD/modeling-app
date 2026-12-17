@@ -198,6 +198,21 @@ describe('ZookeeperConversation', () => {
     }
   }
 
+  test('Home skips a brief queue flash but lets you remove a stalled first message', async () => {
+    const onRemoveFromQueue = vi.fn()
+    renderComposer([], {
+      composer: { autoFocus: false, home: true },
+      queue: [{ id: 'first', text: 'A bracket', attachments: [] }],
+      onRemoveFromQueue,
+    })
+    expect(screen.queryByText('Queued')).not.toBeInTheDocument()
+    const remove = await screen.findByRole('button', {
+      name: 'Remove queued message 1',
+    })
+    fireEvent.click(remove)
+    expect(onRemoveFromQueue).toHaveBeenCalledWith('first')
+  })
+
   test('New chat uses the current project without sending the draft', () => {
     const onNewChat = vi.fn()
     const { prompt, onProcess } = renderComposer([], {

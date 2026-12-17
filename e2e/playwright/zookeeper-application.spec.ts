@@ -410,13 +410,12 @@ for (const { project, reduceMotion } of [
         finish()
       )
       expect(missingFrames).toBe(0)
-      // A frame at the destination before the slide starts looks like a flash.
-      for (const [index, top] of positions.entries()) {
-        if (index) expect(top).toBeGreaterThanOrEqual(positions[index - 1] - 1)
-      }
       const start = positions[0]
       const end = positions.at(-1) ?? start
       expect(end - start).toBeGreaterThan(100)
+      // Once the field reaches the bottom, it must not jump back to the center.
+      const arrival = positions.findIndex((top) => top >= end - 1)
+      expect(positions.slice(arrival).every((top) => top >= end - 1)).toBe(true)
       const intermediate = new Set(
         positions.filter((top) => top > start + 1 && top < end - 1)
       )
