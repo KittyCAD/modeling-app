@@ -1,5 +1,9 @@
 import { expect, test } from '@e2e/playwright/base-test'
-import { setup } from '@e2e/playwright/lib/appSetup'
+import {
+  PLAYWRIGHT_STORAGE_SCOPE_KEY,
+  PLAYWRIGHT_TEST_SCOPE_KEY,
+  setup,
+} from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { isRecord } from '@src/lib/utils'
@@ -79,6 +83,12 @@ test(
     await expect(chat).not.toContainText('blue fasteners')
     const initial = (await command('workspaces.inspect'))?.result
     if (!isRecord(initial)) throw new Error('No Home snapshot')
+    const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
+    await expect(viewer).toHaveCount(0)
+    expect(JSON.stringify(initial.layout)).not.toContain('kcl.modeling')
+    expect(initial.areas).toContainEqual(
+      expect.objectContaining({ areaId: 'kcl.modeling' })
+    )
     expect(
       await command('workspaces.select', {
         workspace_id: 'modeling',
@@ -124,6 +134,17 @@ test(
     await expect.poll(() => prompts.length).toBe(2)
     expect(prompts[1]).not.toContain('blue fasteners')
     expect(prompts[1]).toContain('"mode":"default"')
+    await expect(viewer).toHaveCount(0)
+    const home = (await command('workspaces.inspect'))?.result
+    if (!isRecord(home)) throw new Error('No Home snapshot')
+    expect(
+      await command('workspaces.open', {
+        area_id: 'kcl.modeling',
+        token: home.token,
+        intent: 'proactive',
+      })
+    ).toMatchObject({ status: 'succeeded' })
+    await expect(viewer).toBeVisible()
     const dialog = page.getByRole('dialog', {
       name: 'Review personal instructions',
     })
@@ -177,5 +198,66 @@ test(
     await expect(
       page.getByRole('combobox', { name: 'System prompt' })
     ).toHaveValue('append')
+  }
+)
+
+test(
+  'a new project starts in chat even after previewing another project on Home',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    await mockCloudStorage(context)
+    await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
+      socket.onMessage((frame) => {
+        if (typeof frame === 'string' && JSON.parse(frame).type === 'headers') {
+          socket.send(
+            JSON.stringify({
+              conversation_id: { conversation_id: randomUUID() },
+            })
+          )
+        }
+      })
+    })
+    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await page.goto('/home')
+    const picker = page.getByRole('combobox', { name: 'Project', exact: true })
+    const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await picker.click()
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(viewer).toBeVisible()
+    await page.getByRole('button', { name: 'New chat', exact: true }).click()
+    await expect(picker).toHaveValue('New project')
+    await prompt.fill('What dimensions do you need?')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    const title = page.getByTestId('cmd-bar-arg-value')
+    await title.fill('Empty project')
+    await title.press('Enter')
+    await expect(
+      page.getByTestId('zookeeper-conversation-scroll')
+    ).toContainText('What dimensions do you need?')
+    await expect(viewer).toHaveCount(0)
+    await picker.click()
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(viewer).toBeVisible()
+    await viewer.getByRole('button', { name: 'Collapse Modeling' }).click()
+    await expect(
+      page.getByRole('button', { name: 'Expand Modeling' })
+    ).toBeVisible()
+    // Keep the saved layout when appSetup runs again in this browser tab.
+    await page.evaluate(
+      ({ keys, scope }) => {
+        for (const key of keys) sessionStorage.setItem(key, scope)
+      },
+      {
+        keys: [PLAYWRIGHT_TEST_SCOPE_KEY, PLAYWRIGHT_STORAGE_SCOPE_KEY],
+        scope: info.testId,
+      }
+    )
+    await page.reload()
+    await prompt.waitFor()
+    await expect(
+      page.getByRole('button', { name: 'Expand Modeling' })
+    ).toBeVisible()
+    await expect(viewer).toHaveCount(0)
   }
 )
