@@ -607,14 +607,14 @@ test(
       .evaluateHandle((element) => {
         const files = element.playwrightProject!.session.files
         const read = files.readBytes
-        const gate = Promise.withResolvers<void>()
+        const gate = Promise.withResolvers<undefined>()
         files.readBytes = async (path) => {
           if (path === 'dependency.kcl') await gate.promise
           return read(path)
         }
         return () => {
           files.readBytes = read
-          gate.resolve()
+          gate.resolve(undefined)
         }
       })
     try {

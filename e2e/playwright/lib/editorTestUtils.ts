@@ -36,7 +36,7 @@ export async function holdFileRead(page: Page, name: string) {
         name
       )
       const read = io.readFile.bind(io)
-      const gate = Promise.withResolvers<void>()
+      const gate = Promise.withResolvers<undefined>()
       Object.assign(io, {
         readFile: async (...args: Parameters<typeof read>) => {
           if (args[0] === path) await gate.promise
@@ -45,7 +45,7 @@ export async function holdFileRead(page: Page, name: string) {
       })
       return () => {
         Object.assign(io, { readFile: read })
-        gate.resolve()
+        gate.resolve(undefined)
       }
     }, name)
 }
@@ -63,9 +63,9 @@ export async function holdModelingOpen(page: Page) {
     // Each scene owns a new Context. Gate opening on the shared prototype so
     // the next scene cannot execute against a partially loaded project.
     const prototype: typeof native = Object.getPrototypeOf(native)
-    const open = prototype.open_project
-    const execute = prototype.execute
-    const gate = Promise.withResolvers<void>()
+    const open = Reflect.get(prototype, 'open_project')
+    const execute = Reflect.get(prototype, 'execute')
+    const gate = Promise.withResolvers<undefined>()
     const opening = new WeakSet<typeof native>()
     let premature = 0
     prototype.open_project = async function (...args) {
@@ -84,7 +84,7 @@ export async function holdModelingOpen(page: Page) {
     return () => {
       prototype.open_project = open
       prototype.execute = execute
-      gate.resolve()
+      gate.resolve(undefined)
       return premature
     }
   })
