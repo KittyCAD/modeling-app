@@ -1,3 +1,4 @@
+import { holdEditorWrites } from '@e2e/playwright/lib/editorTestUtils'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { resetView } from '@e2e/playwright/lib/sceneSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
@@ -499,9 +500,9 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
           format: 'ratio',
         })
         const getPlanePointerKey = () =>
-          page.evaluate(() => {
+          page.getByTestId('stream').evaluate((element) => {
             const point =
-              window.app.singletons.kclManager.sceneInfra.getPlaneIntersectPoint()
+              element.playwrightScene!.sceneInfra!.getPlaneIntersectPoint()
             return point?.twoD ? `${point.twoD.x}:${point.twoD.y}` : null
           })
         const moveAndWaitForScenePointer = async (
@@ -991,7 +992,9 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
           addToHistory: unknown
         }> = []
         const updateCodeEditorCalls: string[] = []
-        const { kclManager } = window.app.singletons
+        const kclManager = document.querySelector('[data-testid="stream"]')
+          ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
+        if (!kclManager) throw new Error('No active sketch model')
 
         const originalSendModelingEvent =
           kclManager.sendModelingEvent.bind(kclManager)
@@ -1067,14 +1070,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 5mm])'
     const editedLine =
       '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 8mm])'
-    const getWriteToFileCalls = async () => {
-      const calls = await page.evaluate(() =>
-        Reflect.get(window, 'kclWriteToFileCallsForTest')
-      )
-      if (!isArray(calls)) return []
-      return calls.filter((call): call is string => typeof call === 'string')
-    }
-
     await test.step('Set up a sketch and enter sketch edit mode', async () => {
       await page.setBodyDimensions({ width: 1200, height: 600 })
       await homePage.goToModelingScene()
@@ -1097,30 +1092,24 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await expect(toolbar.exitSketchBtn).toBeEnabled()
     })
 
+    const path = await page.getByTestId('stream').evaluate((element) => {
+      const model =
+        element.playwrightModeling?.behavior.presentation.value?.playwrightModel
+      if (!model?.path) throw new Error('No active sketch file')
+      return model.path
+    })
+    const writes = await holdEditorWrites(page, path)
+    await writes.evaluate((gate) => gate.release())
+    const getWriteToFileCalls = () => writes.evaluate((gate) => gate.contents())
+
     await test.step('Delay the next sketch execution and observe editor saves', async () => {
       await page.evaluate(() => {
-        const writeToFileCalls: string[] = []
-        const { kclManager } = window.app.singletons
-        const originalWriteToFile = kclManager.writeToFile.bind(kclManager)
-        /*
-         * This is only a spy on the save path. The test still edits through
-         * CodeMirror with editor.replaceCodeByTyping, so CodeMirror decides when
-         * to write. Recording writeToFile calls here proves raw typing still
-         * reaches the normal save listener, and that the delayed execution does
-         * not add a stale out-of-band save afterward.
-         */
-        kclManager.writeToFile = (async (
-          ...args: Parameters<typeof kclManager.writeToFile>
-        ) => {
-          const [newCode = kclManager.code] = args
-          writeToFileCalls.push(newCode)
-          return originalWriteToFile(...args)
-        }) satisfies typeof kclManager.writeToFile
-        Reflect.set(window, 'kclWriteToFileCallsForTest', writeToFileCalls)
-
-        const originalHackSetProgram = window.rustContext.hackSetProgram.bind(
-          window.rustContext
-        )
+        const kclManager = document.querySelector('[data-testid="stream"]')
+          ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
+        if (!kclManager) throw new Error('No active sketch model')
+        const { rustContext } = kclManager
+        const originalHackSetProgram =
+          rustContext.hackSetProgram.bind(rustContext)
         let shouldDelayNextHackSetProgram = true
         let releaseDelayedHackSetProgram: (() => void) | undefined
 
@@ -1128,22 +1117,21 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
           releaseDelayedHackSetProgram?.()
         })
 
-        const delayedHackSetProgram: typeof window.rustContext.hackSetProgram =
-          async (...args) => {
-            if (shouldDelayNextHackSetProgram) {
-              shouldDelayNextHackSetProgram = false
-              window.dispatchEvent(
-                new Event('delayed-sketch-execution-started')
-              )
-              await new Promise<void>((resolve) => {
-                releaseDelayedHackSetProgram = resolve
-              })
-            }
-
-            return originalHackSetProgram(...args)
+        const delayedHackSetProgram: typeof rustContext.hackSetProgram = async (
+          ...args
+        ) => {
+          if (shouldDelayNextHackSetProgram) {
+            shouldDelayNextHackSetProgram = false
+            window.dispatchEvent(new Event('delayed-sketch-execution-started'))
+            await new Promise<void>((resolve) => {
+              releaseDelayedHackSetProgram = resolve
+            })
           }
 
-        window.rustContext.hackSetProgram = delayedHackSetProgram
+          return originalHackSetProgram(...args)
+        }
+
+        rustContext.hackSetProgram = delayedHackSetProgram
       })
     })
 
@@ -1194,6 +1182,9 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       )
     })
 
+    await writes.evaluate((gate) => {
+      gate.restore()
+    })
     await test.step('The newer endpoint value should still be in the editor', async () => {
       const currentCode = await editor.getCurrentCode()
 
@@ -2198,7 +2189,13 @@ extrude001 = extrude(region001, length = 5)`
       await homePage.goToModelingScene()
       await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
-      if (await page.evaluate(() => window.engineCommandManager.geometryOnly)) {
+      if (
+        await page
+          .getByTestId('stream')
+          .evaluate(
+            (element) => element.playwrightScene!.presentation === 'local'
+          )
+      ) {
         // Frame the small body from its end-cap/top side before showing planes.
         await scene.moveCameraTo(
           { x: 7, y: -12, z: 7 },
@@ -2256,7 +2253,13 @@ extrude001 = extrude(profile001, length = 5)`
       await homePage.goToModelingScene()
       await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
-      if (await page.evaluate(() => window.engineCommandManager.geometryOnly)) {
+      if (
+        await page
+          .getByTestId('stream')
+          .evaluate(
+            (element) => element.playwrightScene!.presentation === 'local'
+          )
+      ) {
         // Frame the small body from its end-cap/top side before showing planes.
         await scene.moveCameraTo(
           { x: 7, y: -12, z: 7 },

@@ -2,8 +2,9 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 
 function getProfileFaceId(page: Page, profile: string) {
-  return page.evaluate((name) => {
-    const { variables, artifactGraph } = window.app.singletons.kclManager
+  return page.getByTestId('stream').evaluate((element, name) => {
+    const { variables, artifactGraph } =
+      element.playwrightScene!.runtime.state.value
     const sketch = variables[name]
     const path =
       sketch?.type === 'Sketch'

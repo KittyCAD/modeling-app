@@ -81,12 +81,9 @@ A future CRDT extension can provide offline editing and reconciliation instead.
 
 Cloud project links use `/project/:id`, where the ID is the API project ID.
 Signed-out browser users return to that project link after signing in.
-Without `zds_project_shell_refactor`, these links redirect to the existing
-`/file/:id` workflow with its existing default-file selection. Sharing a project
-link does not change who can access it.
+Sharing a project link does not change who can access it.
 
-With `zds_project_shell_refactor` enabled, Shift-click a Personal Cloud card to
-open `/project/:id`. The loader waits for auth, opens the cloud storage mount,
+Opening a Personal Cloud card takes you to `/project/:id`. The loader waits for auth, opens the cloud storage mount,
 reads the project, and opens its initial editor
 through the same helper as `/local/:path`. Failed or cancelled discovery leaves
 the previous session selected. No local copy or default file is created.
@@ -99,7 +96,7 @@ Returning Home releases that opening's editors and poller.
 
 ### Smoke test
 
-1. Open a disposable cloud project with Shift-click from Home. Edit Code and wait
+1. Open a disposable cloud project from Home. Edit Code and wait
    about 1.5 seconds. The unsaved dot should clear without Cmd/Ctrl+S; reloading
    should restore the saved text.
 2. Disconnect the network. Code should become read-only and a compact status

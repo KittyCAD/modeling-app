@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { useSignals } from '@preact/signals-react/runtime'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import editorsExtension from '@src/lib/editors/registry'

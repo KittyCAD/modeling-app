@@ -332,8 +332,8 @@ test.describe(
         await expect(page.getByTestId('local-renderer-loading')).toBeHidden({
           timeout: 30_000,
         })
-        await page.evaluate(() =>
-          window.app.singletons.kclManager.sceneInfra.camControls.zoomToFit({
+        await page.getByTestId('stream').evaluate((element) =>
+          element.playwrightScene!.sceneInfra!.camControls.zoomToFit({
             padding: 0.1,
           })
         )

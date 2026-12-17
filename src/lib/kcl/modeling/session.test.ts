@@ -340,7 +340,43 @@ it('keeps local scenes alive past the idle timeout', async () => {
   }
 })
 
-it('restores the streamed camera after resuming from idle', async () => {
+it.each(['local', 'streamed'] as const)(
+  'retires the %s scene while offline and reconnects when the browser goes online',
+  async (mode) => {
+    vi.useFakeTimers()
+    const first = scene(mode)
+    const second = scene(mode)
+    const open = vi
+      .fn<OpenKclScene>()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second)
+    const session = createKclSession(open)
+    session.attach(container())
+    const online = vi.spyOn(navigator, 'onLine', 'get')
+    try {
+      await session.execute(snapshot, runSignal())
+      online.mockReturnValue(false)
+      window.dispatchEvent(new Event('offline'))
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(session.state.peek()).toMatchObject({
+        type: 'error',
+        error: { message: 'The network is offline.' },
+      })
+      expect(first.dispose).toHaveBeenCalledOnce()
+      expect(open).toHaveBeenCalledOnce()
+      online.mockReturnValue(true)
+      window.dispatchEvent(new Event('online'))
+      await session.execute(snapshot, runSignal())
+      expect(session.state.peek().type).toBe('ready')
+      expect(session.resource.peek()).toBe(second)
+    } finally {
+      online.mockRestore()
+      session.dispose()
+    }
+  }
+)
+
+it('resumes the streamed camera when the pointer moves over the paused overlay', async () => {
   vi.useFakeTimers()
   const first = scene('streamed'),
     second = scene('streamed')
@@ -351,6 +387,10 @@ it('restores the streamed camera after resuming from idle', async () => {
     .mockResolvedValueOnce(second)
   const session = createKclSession(open)
   const parent = container()
+  const viewport = document.createElement('div')
+  viewport.dataset.modelingViewport = ''
+  const overlay = document.createElement('div')
+  viewport.append(parent, overlay)
   session.attach(parent)
   try {
     await session.execute(snapshot, runSignal())
@@ -358,8 +398,9 @@ it('restores the streamed camera after resuming from idle', async () => {
     await vi.advanceTimersByTimeAsync(1100)
     expect(session.state.peek().type).toBe('idle')
     expect(first.dispose).toHaveBeenCalledOnce()
-    parent.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    overlay.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
     await vi.advanceTimersByTimeAsync(0)
+    expect(session.state.peek().type).toBe('ready')
     await session.execute(snapshot, runSignal())
     expect(second.restoreCamera).toHaveBeenCalledWith({
       ...pose,

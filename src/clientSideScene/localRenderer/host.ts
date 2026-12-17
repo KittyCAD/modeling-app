@@ -1,5 +1,5 @@
 import type { EntityType } from '@kittycad/lib'
-import type { ReadonlySignal } from '@preact/signals-core'
+import type { ReadonlySignal, Signal } from '@preact/signals-core'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -34,5 +34,7 @@ export interface LocalRendererHost {
   ) => ReturnType<RustContext['export']>
   /** Return true once per scene to frame its first loaded model; renderer remounts share this decision. Omit for the legacy mount-owned camera. */
   claimInitialCameraFrame?: () => boolean
+  /** Automatic fitting can move the camera after KCL has published its views. */
+  readonly framingCamera?: Signal<boolean>
   captureThumbnail?: (canvas?: HTMLCanvasElement) => void
 }

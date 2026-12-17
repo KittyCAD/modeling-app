@@ -38,6 +38,7 @@ export interface ModelingCorrespondenceEndpoint {
   readonly selection: SelectionSource
   readonly interacting: ReadonlySignal<boolean>
   readonly pickingArgument: ReadonlySignal<PickingArgument | undefined>
+  selectSource?: (ranges: readonly SourceRange[]) => void
   project: (
     execution: CorrespondenceExecution | undefined,
     references: readonly EntityReference[]

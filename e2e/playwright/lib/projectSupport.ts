@@ -19,7 +19,9 @@ export async function createProject({
     await closeOnboardingModalIfPresent(page)
 
     if (returnHome) {
-      await page.waitForURL('**/file/**', { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/(?:local|project)\//, {
+        waitUntil: 'domcontentloaded',
+      })
       await page.getByTestId('app-logo').click()
     }
   })

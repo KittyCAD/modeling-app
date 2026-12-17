@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { computed } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { EditorView } from '@src/lib/editors/EditorView'
