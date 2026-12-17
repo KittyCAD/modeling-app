@@ -1,4 +1,3 @@
-import { projectPaneCommands } from '@src/lib/projectSession/registry/paneCommands'
 import {
   createProjectHistory,
   projectHistoryService,
@@ -156,7 +155,6 @@ export const createProjectSessionExtension = (
             order: 30,
             Component: HistoryHeader,
           })),
-          projectPaneCommands,
           projectRouteCommands(service),
           projectMenuActions,
           projectMenuCommands,

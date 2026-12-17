@@ -5,6 +5,7 @@ import type { ComponentType } from 'react'
 import type {
   EditorAreaContribution,
   EditorAreaGroup,
+  EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 export type ProjectAreaProps = {
@@ -16,6 +17,9 @@ export interface GlobalAreaProps {
   welcome: React.ReactNode
   libraries: React.ReactNode
 }
+export type AreaContext =
+  | ({ scope: 'global' } & GlobalAreaProps)
+  | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
   | EditorAreaContribution

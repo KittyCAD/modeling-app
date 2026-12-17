@@ -1,287 +1,107 @@
-import { isPlaywright } from '@src/lib/isPlaywright'
-import { playwrightLayoutConfig } from '@src/lib/layout/configs/playwright'
-import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
-import { zookeeperPaneButton } from '@src/lib/zookeeper/paneStyle'
-import { ZookeeperPaneView } from '@src/lib/zookeeper/components/ZookeeperPaneView'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+
+import { createArrangement, revealArea } from '@src/lib/workspaces/layout'
+import {
+  resolveWorkspace,
+  type WorkspaceCandidate,
+} from '@src/lib/workspaces/matching'
+import fsZds from '@src/lib/fs-zds'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import {
-  createContext,
-  useContext,
-  Suspense,
-  lazy,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
-import {
-  DockedHeaderActions,
-  LayoutPanel,
-  LayoutPanelHeader,
-} from '@src/components/layout/Panel'
-import { EditorArea } from '@src/lib/editors/EditorArea'
+import { useEffect, useMemo, useRef } from 'react'
 import type {
   EditorsService,
   EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
-import { LayoutRootNode } from '@src/lib/layout/components'
-import {
-  defaultLayoutConfig,
-  DefaultLayoutPaneID,
-} from '@src/lib/layout/configs/default'
-import {
-  applyPaneOpenBehavior,
-  createLayoutWithMetadata,
-  getOpenPanes,
-  togglePaneLayoutNode,
-} from '@src/lib/layout/utils'
-import {
-  type ActionLibrary,
-  AreaType,
-  type AreaLibrary,
-  type AreaTypeComponentProps,
-  type Layout,
-} from '@src/lib/layout/types'
+import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
-
-const ProjectZookeeperPane = lazy(() =>
-  import('@src/lib/zookeeper/components/ProjectZookeeper').then(
-    ({ ProjectZookeeperPane }) => ({ default: ProjectZookeeperPane })
-  )
-)
-
-const useTestLayout = isPlaywright()
-const layoutName = useTestLayout ? 'test' : 'project-shell-default'
 
 export interface ProjectPaneContext {
   active: EditorAreaGroup | undefined
 }
 
-const PaneContext = createContext<ProjectPaneContext & { codeOpen: boolean }>({
-  active: undefined,
-  codeOpen: false,
-})
-
 export function ProjectLayout({
+  opening,
+  areas,
+  definitions,
   active,
-  panes,
   editors,
   settings,
-  actionLibrary,
   files: Files,
-  projectLifetime,
 }: {
-  panes?: ProjectShellInputs['panes']['value']
+  opening: OpenProjectSession
+  areas: readonly AreaContribution[]
+  definitions: readonly WorkspaceCandidate[]
   active?: EditorAreaGroup
   editors: EditorsService
   settings: SettingsRegistryService
-  projectLifetime: AbortSignal
-  actionLibrary: ActionLibrary
-  files: React.ComponentType<AreaTypeComponentProps & ProjectPaneContext>
+  files: React.ComponentType<ProjectPaneContext>
 }) {
   useSignals()
   useEffect(() => editors.attachDockedHost?.(), [editors])
   const values = settings.current.value
   const configs = values.layout.configs.currentSignal.value
-  const paneOpenBehavior = values.layout.paneOpenBehavior.currentSignal.value
-  const showDebugPanel = values.debug.showPanel.currentSignal.value
-  const saved =
-    configs[layoutName]?.layout ??
-    (useTestLayout ? playwrightLayoutConfig : configs.default?.layout)
-  const layout = useMemo(
-    () => applyPaneOpenBehavior(saved ?? defaultLayoutConfig, paneOpenBehavior),
-    [saved, paneOpenBehavior]
-  )
-  const layoutRef = useRef(layout)
-  layoutRef.current = layout
-  const settingsRef = useRef(settings)
-  settingsRef.current = settings
-  const paneBehaviorRef = useRef(paneOpenBehavior)
-  paneBehaviorRef.current = paneOpenBehavior
-  const reveal = editors.areaToReveal.value
-
-  const layoutActions = useMemo(() => {
-    const set = (next: Layout) => {
-      layoutRef.current = next
-      const current = settingsRef.current
-      current.actor.send({
-        type: 'set.layout.configs',
-        data: {
-          level: 'user',
-          value: {
-            ...current.current.peek().layout.configs.current,
-            [layoutName]: createLayoutWithMetadata(next),
+  const project = opening.project.value
+  const ref = project.storage
+    ? { kind: 'cloud' as const, id: project.storage.projectId }
+    : { kind: 'local' as const, path: project.contents.path }
+  const workspace = resolveWorkspace(definitions, {
+    tab: active
+      ? {
+          scope: 'file',
+          file: {
+            project: ref,
+            path: fsZds.relative(
+              project.contents.path,
+              active.editor.src.value ?? project.contents.path
+            ),
           },
-        },
-      })
-    }
-    return {
-      set,
-      get: () => layoutRef.current,
-      toggle: (id: DefaultLayoutPaneID, shouldExpand?: boolean) =>
-        set(
-          togglePaneLayoutNode({
-            rootLayout: structuredClone(layoutRef.current),
-            targetNodeId: id,
-            shouldExpand,
-            paneOpenBehavior: paneBehaviorRef.current,
-          })
-        ),
-    }
-  }, [])
-  useEffect(() => {
-    if (reveal?.areaId !== 'editors.code' || reveal.id !== active?.id) return
-    if (editors.consumeAreaReveal?.(reveal))
-      layoutActions.toggle(DefaultLayoutPaneID.Code, true)
-  }, [reveal, active, editors, layoutActions])
-
-  useEffect(
-    () => panes?.attach({ toggle: layoutActions.toggle, showDebugPanel }),
-    [panes, layoutActions, showDebugPanel]
+        }
+      : { scope: 'project', project: ref },
+    ...active?.editor.classification.value,
+    available: active ? editors.areaState(active).value.available : [],
+  })
+  const saved =
+    configs['project-shell-default']?.layout ?? configs.default?.layout
+  const contributions = useRef(areas)
+  contributions.current = areas
+  const arrangement = useMemo(
+    () =>
+      workspace &&
+      createArrangement(
+        workspace,
+        workspace.id === 'modeling' ? saved : undefined,
+        undefined,
+        () => contributions.current
+      ),
+    [workspace, saved]
   )
-
-  const areaLibrary = useMemo<AreaLibrary>(() => {
-    const dock = (
-      areaId: string,
-      icon: NonNullable<AreaLibrary[string]['icon']>,
-      options: {
-        closeWith?: DefaultLayoutPaneID
-        header?: 'primary' | 'nested'
-      } = {}
-    ) => ({
-      hide: () => false,
-      Component: function DockedPane({
-        layout,
-        onClose,
-      }: AreaTypeComponentProps) {
-        const { active } = useContext(PaneContext)
-        const [actions, setActions] = useState<HTMLSpanElement | null>(null)
-        return (
-          <LayoutPanel
-            id={`${layout.id}-pane`}
-            title={layout.label}
-            className="border-none"
-          >
-            <LayoutPanelHeader
-              id={layout.id}
-              icon={icon}
-              Menu={<span className="contents" ref={setActions} />}
-              title={layout.label}
-              className={
-                options.header === 'primary' ? 'min-h-[37px]' : undefined
-              }
-              onClose={
-                options.header !== 'nested' && onClose
-                  ? () => onClose(options.closeWith)
-                  : undefined
-              }
-            />
-            <Suspense fallback={null}>
-              {active && (
-                <DockedHeaderActions.Provider value={actions}>
-                  <EditorArea
-                    editors={editors}
-                    instance={active}
-                    presentationLifetime={projectLifetime}
-                    areaId={areaId}
-                    primary={false}
-                  />
-                </DockedHeaderActions.Provider>
-              )}
-            </Suspense>
-          </LayoutPanel>
-        )
-      },
-    })
-    return {
-      [AreaType.ModelingScene]: {
-        hide: () => false,
-        Component: function ModelingPane() {
-          useSignals()
-          const { active, codeOpen } = useContext(PaneContext)
-          if (!active) return null
-          const areas = editors.areaState(active).value.available
-          if (codeOpen && areas.every(({ id }) => id === 'editors.code'))
-            return null
-          return (
-            <Suspense fallback={null}>
-              <EditorArea
-                editors={editors}
-                instance={active}
-                presentationLifetime={projectLifetime}
-                areaId={
-                  areas.some((area) => area.id === 'kcl.modeling')
-                    ? 'kcl.modeling'
-                    : undefined
-                }
-              />
-            </Suspense>
-          )
-        },
-      },
-      [AreaType.Code]: dock('editors.code', 'code', { header: 'primary' }),
-      [AreaType.FeatureTree]: dock('kcl.feature-tree', 'model', {
-        header: 'primary',
-        closeWith: DefaultLayoutPaneID.FeatureTree,
-      }),
-      [AreaType.Bodies]: dock('kcl.bodies', 'model', { header: 'nested' }),
-      [AreaType.NamedViews]: dock('kcl.named-views', 'namedView'),
-      [AreaType.Variables]: dock('kcl.variables', 'make-variable'),
-      [AreaType.Logs]: dock('kcl.logs', 'logs'),
-      [AreaType.Debug]: {
-        ...dock('kcl.debug', 'bug'),
-        hide: () => !showDebugPanel,
-      },
-      [AreaType.Files]: {
-        hide: () => false,
-        Component: function FilesArea(props) {
-          return <Files {...props} {...useContext(PaneContext)} />
-        },
-      },
-      [AreaType.Zookeeper]: {
-        hide: () => false,
-        cssClassOverrides: {
-          button: zookeeperPaneButton,
-        },
-        Component: function ZookeeperArea(props) {
-          return (
-            <Suspense
-              fallback={
-                <ZookeeperPaneView {...props}>
-                  <p role="status">Starting Zookeeper…</p>
-                </ZookeeperPaneView>
-              }
-            >
-              <ProjectZookeeperPane {...props} />
-            </Suspense>
-          )
-        },
-      },
-    }
-  }, [projectLifetime, editors, showDebugPanel, Files])
-
+  const layout = arrangement?.get()
+  const reveal = editors.areaToReveal.value
+  useEffect(() => {
+    if (
+      reveal?.areaId === 'editors.code' &&
+      reveal.id === active?.id &&
+      arrangement &&
+      editors.consumeAreaReveal?.(reveal)
+    )
+      arrangement.set(revealArea(arrangement.get(), 'editors.code'))
+  }, [reveal, arrangement, active, editors])
+  if (!arrangement || !layout)
+    return <p role="status">No compatible Workspace is available.</p>
   return (
-    <PaneContext.Provider
-      value={{
+    <WorkspaceHost
+      key={workspace?.id}
+      layout={layout}
+      areas={areas}
+      context={{
+        scope: active ? 'file' : 'project',
+        opening,
         active,
-        codeOpen: getOpenPanes({ rootLayout: layout }).includes(
-          DefaultLayoutPaneID.Code
-        ),
+        Files,
+        editors,
       }}
-    >
-      <LayoutRootNode
-        layout={layout}
-        paneShortcuts={panes?.shortcuts.value}
-        getLayout={layoutActions.get}
-        setLayout={layoutActions.set}
-        layoutName={layoutName}
-        areaLibrary={areaLibrary}
-        actionLibrary={actionLibrary}
-        showDebugPanel={showDebugPanel}
-        paneOpenBehavior={paneOpenBehavior}
-        notifications={[]}
-        artifactGraph={new Map()}
-      />
-    </PaneContext.Provider>
+      update={arrangement.set}
+    />
   )
 }

@@ -21,7 +21,7 @@ import {
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
+
 import type {
   OpenProjectSession,
   ProjectSessionService,
@@ -330,22 +330,20 @@ export function ProjectFilesPane({
   keymap,
   rowItems,
   active,
-  ...pane
-}: AreaTypeComponentProps &
-  ProjectPaneContext & {
-    session: OpenProjectSession
-    editors: EditorsService
-    projects: ProjectSessionService
-    files: FileOperationsRegistryService
-    commands: CommandSystemService
-    settings: SettingsRegistryService
-    wasm: Promise<ModuleType>
-    save?: EditorSave
-    history?: ProjectHistory
-    storage?: ProjectStorage
-    keymap?: KeymapService
-    rowItems: readonly ProjectExplorerRowContextMenuItem[]
-  }) {
+}: ProjectPaneContext & {
+  session: OpenProjectSession
+  editors: EditorsService
+  projects: ProjectSessionService
+  files: FileOperationsRegistryService
+  commands: CommandSystemService
+  settings: SettingsRegistryService
+  wasm: Promise<ModuleType>
+  save?: EditorSave
+  history?: ProjectHistory
+  storage?: ProjectStorage
+  keymap?: KeymapService
+  rowItems: readonly ProjectExplorerRowContextMenuItem[]
+}) {
   useSignals()
   const wasmInstance = use(wasm)
   const snapshot = session.project.value
@@ -384,7 +382,6 @@ export function ProjectFilesPane({
   }
   return (
     <FilesPane
-      {...pane}
       readOnly={readOnly}
       downloadProject={() =>
         selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)

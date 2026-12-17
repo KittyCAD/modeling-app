@@ -1,5 +1,4 @@
 import { computed } from '@preact/signals-core'
-import { useProjectLayoutActions } from '@src/lib/projectSession/next/useProjectLayoutActions'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
 import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
@@ -24,7 +23,7 @@ import {
   type ProjectPaneContext,
 } from '@src/lib/projectSession/next/ProjectLayout'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
+
 import { reportRejection } from '@src/lib/trap'
 
 import { useEffect, useMemo, useState, Suspense } from 'react'
@@ -65,14 +64,9 @@ export function ProjectView({
   const modelingStatus = modelingStatusBarItems(model)
   const projects = inputs.projects.value
   const settings = inputs.settings.value
-  const actionLibrary = useProjectLayoutActions(
-    commands,
-    settings,
-    model?.modelExportTarget?.value
-  )
   const Files = useMemo(
     () =>
-      function Files(props: AreaTypeComponentProps & ProjectPaneContext) {
+      function Files(props: ProjectPaneContext) {
         useSignals()
         const wasm = inputs.wasm.value
         if (!wasm) return null
@@ -121,12 +115,12 @@ export function ProjectView({
           className="isolate flex min-h-0 flex-1 flex-col"
         >
           <ProjectLayout
-            panes={inputs.panes.value}
-            projectLifetime={session.signal}
             active={active}
             editors={editors}
             settings={settings}
-            actionLibrary={actionLibrary}
+            opening={session}
+            areas={inputs.areas.value}
+            definitions={inputs.definitions.value}
             files={Files}
           />
         </main>

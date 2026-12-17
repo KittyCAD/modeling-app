@@ -1,4 +1,3 @@
-import { projectPaneService } from '@src/lib/projectSession/registry/paneCommands'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
@@ -24,8 +23,14 @@ import {
 } from '@src/lib/editors/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 
+import {
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+} from '@src/lib/workspaces/registry/contract'
 export function projectShellInputs(registry: Registry) {
   return {
+    areas: registry.observe(workspaceAreasFacet),
+    definitions: registry.observe(workspaceDefinitionsFacet),
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),
@@ -39,7 +44,6 @@ export function projectShellInputs(registry: Registry) {
     projects: computed(() => registry.required(projectSessionService)),
     settings: computed(() => registry.required(settingsService)),
     files: computed(() => registry.required(fileOperationsService)),
-    panes: computed(() => registry.optional(projectPaneService)),
     keymap: computed(() => registry.optional(keymapService)),
     history: computed(() => registry.optional(projectHistoryService)),
     storage: registry.observe(projectStorageProvidersFacet),
