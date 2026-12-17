@@ -11,7 +11,7 @@ miette = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 ts-rs = { workspace = true }
-thiserror = "2.0.18"
+thiserror = { workspace = true }
 pyo3 = { workspace = true, optional = true }
 schemars = { workspace = true }
 
