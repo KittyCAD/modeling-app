@@ -13,11 +13,7 @@ import type {
   EntityType,
   OkModelingCmdResponse,
 } from '@kittycad/lib'
-import {
-  isPreviewFile,
-  MAX_PREVIEW_BYTES,
-  type TessellationResponse,
-} from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
+import { LivePreview } from '@src/lib/localRenderer/LivePreview'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import {
   LOCAL_WEBGPU_BATCH_FACES,
@@ -52,7 +48,6 @@ import {
   type SceneExecutionDoneDetail,
 } from '@src/lib/kcl/scene/execution'
 import { artifactToEntityRef } from '@src/lang/queryAst'
-import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { DprDetector } from '@src/lib/DprDetector'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
@@ -61,13 +56,9 @@ import {
   Themes,
   getThemeBackgroundColor,
 } from '@src/lib/theme'
-import {
-  GRID_OBJECT_ID,
-  GRID_TEXT_OBJECT_ID,
-} from '@src/lib/engineConnection/connectionManager'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { reportRejection, trap } from '@src/lib/trap'
-import { isArray, isNonNullable, isRecord, uuidv4 } from '@src/lib/utils'
+import { isArray, isNonNullable, uuidv4 } from '@src/lib/utils'
 import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
 import toast from 'react-hot-toast'
 import {
@@ -303,29 +294,10 @@ export class LocalRenderer {
   private fileOpenZoomRevision: number
   private pickingSuspendedForPreview = false
   private nativeFinalModelVersion: number | null = null
-  private nativePreviewWorker: Worker | null = null
-  private nativePreviewBusy = false
+  private readonly livePreview: LivePreview
   private nativeFinalExportFailed = false
-  private nativePreviewUnavailable = false
-  private previewSizeLimitReached = false
-  private unsupportedPreviewConnectionId: string | undefined
-
-  private get previewExportUnsupported() {
-    return (
-      this.unsupportedPreviewConnectionId !== undefined &&
-      this.unsupportedPreviewConnectionId === this.host.commands.connection?.id
-    )
-  }
-  private nativePreviewFailures = 0
-  private nativePreviewTimeout: ReturnType<typeof setTimeout> | undefined
   private nativePreviewNotice: HTMLDivElement | null = null
-  private nativePreviewRevision = 0
   private executionPreviewModel: Object3D | null = null
-  private pendingExecutionPreview: EngineCommand | null = null
-  private executionPreviewTimer: ReturnType<typeof setTimeout> | undefined
-  private executionPreviewInFlight = false
-  private executionPreviewEnded = false
-  private nextExecutionPreviewAt = 0
   /**
    * With LOCAL_WEBGPU_BATCH_FACES, what draws the model, which itself isn't
    * drawn: its faces in batches, its edges and its sketch lines.
@@ -417,20 +389,25 @@ export class LocalRenderer {
     this.gltfLoader.register(() => materialPlugin)
     this.gltfLoader.register(sharedMaterialsPlugin)
 
-    host.commands.executionBatchPreview = this.captureExecutionPreview
-    host.commands.endExecutionPreview = this.endExecutionPreview
-    this.disposers.push(() => {
-      if (
-        host.commands.executionBatchPreview === this.captureExecutionPreview
-      ) {
-        host.commands.executionBatchPreview = undefined
-      }
-      if (host.commands.endExecutionPreview === this.endExecutionPreview) {
-        host.commands.endExecutionPreview = undefined
-      }
+    this.livePreview = new LivePreview(host, {
+      version: () => this.executionVersion,
+      isReady: () => this.gpu !== null,
+      canAccept: (version) => this.canAcceptPreview(version),
+      show: (mesh, version) => {
+        if (mesh) {
+          this.showExecutionPreview(mesh.positions, mesh.normals, version)
+        } else if (this.executionPreviewModel) {
+          // A blank preview keeps the old GLB hidden until the final export.
+          this.showExecutionPreview(
+            new Float32Array(),
+            new Float32Array(),
+            version
+          )
+        }
+      },
+      onFailure: () => this.settleFailedPreview(),
     })
-
-    this.disposers.push(() => this.stopNativePreviewWorker())
+    this.disposers.push(() => this.livePreview.dispose())
     this.disposers.push(() => host.sceneInfra.camControls.cancelZoomToFit())
     this.container.style.opacity = '0'
     host.executionEvents.addEventListener(
@@ -1034,7 +1011,6 @@ export class LocalRenderer {
   }
 
   dispose() {
-    this.cancelDeferredPreview()
     if (this.disposed) {
       return
     }
@@ -1725,90 +1701,6 @@ export class LocalRenderer {
     this.invalidateBaseRender()
   }
 
-  private cancelDeferredPreview() {
-    clearTimeout(this.executionPreviewTimer)
-    this.executionPreviewTimer = undefined
-    this.pendingExecutionPreview = null
-  }
-
-  private readonly endExecutionPreview = () => {
-    this.executionPreviewEnded = true
-    this.cancelDeferredPreview()
-  }
-
-  private deferExecutionPreview() {
-    if (this.executionPreviewTimer !== undefined) return
-    const version = this.executionVersion
-    this.executionPreviewTimer = setTimeout(
-      () => {
-        this.executionPreviewTimer = undefined
-        const pending = this.pendingExecutionPreview
-        if (
-          this.disposed ||
-          version !== this.executionVersion ||
-          !this.host.executing.peek()
-        ) {
-          this.pendingExecutionPreview = null
-          return
-        }
-        if (pending) void this.captureExecutionPreview(pending)
-      },
-      Math.max(50, this.nextExecutionPreviewAt - performance.now())
-    )
-  }
-
-  private readonly captureExecutionPreview = async (command: EngineCommand) => {
-    const commands =
-      command.type === 'modeling_cmd_batch_req'
-        ? command.requests.map((request) => request.cmd)
-        : command.type === 'modeling_cmd_req'
-          ? [command.cmd]
-          : []
-    if (
-      this.executionPreviewEnded ||
-      this.host.commands.executionIsStale ||
-      this.previewExportUnsupported ||
-      this.previewSizeLimitReached
-    )
-      return
-    if (
-      !commands.some((cmd) => {
-        if (
-          cmd.type === 'object_visible' &&
-          (cmd.object_id === GRID_OBJECT_ID ||
-            cmd.object_id === GRID_TEXT_OBJECT_ID)
-        )
-          return false
-        return /^(extrude|twist_extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|set_object_transform|object_visible|remove_scene_objects|solid3d_(fillet|cut|shell|join|multi_join)|entity_(delete_children|linear_pattern|circular_pattern|mirror|clone))/.test(
-          cmd.type
-        )
-      })
-    )
-      return
-    if (
-      !this.gpu ||
-      this.disposed ||
-      !this.host.executing.peek() ||
-      this.executionPreviewInFlight ||
-      this.nativePreviewBusy ||
-      this.nativePreviewUnavailable ||
-      performance.now() < this.nextExecutionPreviewAt
-    ) {
-      if (
-        !this.disposed &&
-        this.host.executing.peek() &&
-        !this.nativePreviewUnavailable
-      ) {
-        this.pendingExecutionPreview = command
-        this.deferExecutionPreview()
-      }
-      return
-    }
-
-    this.cancelDeferredPreview()
-    await this.requestNativePreview()
-  }
-
   private canAcceptPreview(version: number) {
     return (
       !this.disposed &&
@@ -1819,147 +1711,6 @@ export class LocalRenderer {
         this.failedPreviewVersion === version ||
         (this.modelLoad !== undefined && !this.isLoadedSceneCurrent()))
     )
-  }
-
-  private async requestNativePreview() {
-    const version = this.executionVersion
-    const connectionId = this.host.commands.connection?.id
-    const startedAt = performance.now()
-    this.executionPreviewInFlight = true
-    try {
-      const id = uuidv4()
-      const [response] = await this.host.commands.sendCommand(
-        id,
-        {
-          command: {
-            type: 'preview_export',
-            compression: 'zstd',
-            max_bytes: MAX_PREVIEW_BYTES,
-            request_id: id,
-          },
-          range: [0, 0, 0],
-          idToRangeMap: {},
-        },
-        true
-      )
-      if (
-        !this.canAcceptPreview(version) ||
-        connectionId !== this.host.commands.connection?.id ||
-        !('resp' in response) ||
-        response.resp.type !== 'export'
-      )
-        return
-      const file = response.resp.data.files.find(isPreviewFile)
-      if (!file) {
-        this.nativePreviewUnavailable = true
-        console.warn(
-          '[Native B-rep preview] Engine did not return a preview 3DM.'
-        )
-        return
-      }
-      const snapshot = new Uint8Array(file.contents)
-      this.submitNativePreview(snapshot, version, connectionId)
-    } catch (error) {
-      if (this.disposed || connectionId !== this.host.commands.connection?.id)
-        return
-      const hasError = (matches: (error: Record<string, unknown>) => boolean) =>
-        isArray(error) &&
-        error.some(
-          (response) =>
-            isRecord(response) &&
-            isArray(response.errors) &&
-            response.errors.some((e) => isRecord(e) && matches(e))
-        )
-      if (
-        connectionId !== undefined &&
-        hasError((e) => e.error_code === 'invalid_json')
-      ) {
-        this.unsupportedPreviewConnectionId = connectionId
-        this.cancelDeferredPreview()
-      } else if (this.canAcceptPreview(version)) {
-        if (hasError((e) => e.error_code === 'preview_too_large')) {
-          this.previewSizeLimitReached = true
-          this.cancelDeferredPreview()
-        } else if (
-          hasError((e) => e.message === 'No visible solids to export')
-        ) {
-          this.nativePreviewFailures = 0
-          // Keep a blank preview when replacing geometry so the old GLB
-          // stays hidden until the final export arrives.
-          if (this.executionPreviewModel) {
-            this.showExecutionPreview(
-              new Float32Array(),
-              new Float32Array(),
-              version
-            )
-          }
-        } else {
-          this.failNativePreview(error, version)
-        }
-      }
-    } finally {
-      if (version === this.executionVersion) {
-        this.executionPreviewInFlight = false
-        this.nextExecutionPreviewAt =
-          performance.now() +
-          Math.max(50, Math.min(500, performance.now() - startedAt))
-      }
-    }
-  }
-
-  private submitNativePreview(
-    snapshot: Uint8Array<ArrayBuffer>,
-    version: number,
-    connectionId: string | undefined
-  ) {
-    try {
-      this.nativePreviewWorker ??= new Worker(
-        new URL('./nativeBrep/worker.ts', import.meta.url),
-        { type: 'module' }
-      )
-    } catch (error) {
-      this.failNativePreview(error, version)
-      return
-    }
-    const revision = ++this.nativePreviewRevision
-    const worker = this.nativePreviewWorker
-    const ownsPreview = () => {
-      if (worker !== this.nativePreviewWorker) return false
-      if (connectionId === this.host.commands.connection?.id) return true
-      this.stopNativePreviewWorker()
-      return false
-    }
-    this.nativePreviewBusy = true
-    worker.onmessage = (event: MessageEvent<TessellationResponse>) => {
-      if (!ownsPreview()) return
-      const result = event.data
-      if (result.id !== this.nativePreviewRevision) return
-      this.nativePreviewBusy = false
-      clearTimeout(this.nativePreviewTimeout)
-      if (!this.canAcceptPreview(version)) return
-      if ('error' in result) {
-        this.failNativePreview(result.error, version)
-        return
-      }
-      this.nativePreviewFailures = 0
-      this.showExecutionPreview(result.positions, result.normals, version)
-    }
-    worker.onerror = (event) => {
-      if (!ownsPreview()) return
-      this.failNativePreview(event.message, version)
-    }
-    clearTimeout(this.nativePreviewTimeout)
-    this.nativePreviewTimeout = setTimeout(() => {
-      if (ownsPreview())
-        this.failNativePreview('Tessellation timed out', version)
-    }, 30_000)
-    try {
-      worker.postMessage({ id: revision, snapshot, refinement: 0 }, [
-        snapshot.buffer,
-      ])
-    } catch (error) {
-      this.failNativePreview(error, version)
-    }
   }
 
   private showExecutionPreview(
@@ -1982,28 +1733,6 @@ export class LocalRenderer {
     } else if (!this.host.executing.peek()) {
       this.showPreviewDuringFinalLoad()
     }
-  }
-
-  private stopNativePreviewWorker() {
-    clearTimeout(this.nativePreviewTimeout)
-    this.nativePreviewTimeout = undefined
-    const worker = this.nativePreviewWorker
-    this.nativePreviewWorker = null
-    this.nativePreviewBusy = false
-    if (worker) {
-      worker.onmessage = null
-      worker.onerror = null
-      worker.terminate()
-    }
-  }
-
-  private failNativePreview(error: unknown, version: number) {
-    this.stopNativePreviewWorker()
-    if (version !== this.executionVersion || this.disposed) return
-    this.nativePreviewFailures += 1
-    this.nativePreviewUnavailable = this.nativePreviewFailures >= 3
-    console.warn('[Native B-rep preview] Snapshot skipped', error)
-    if (this.failedPreviewVersion === version) this.settleFailedPreview()
   }
 
   private clearModel() {
@@ -2260,19 +1989,12 @@ export class LocalRenderer {
   private invalidateExecution() {
     // A new execution invalidates exports, GLB parses, picks and engine
     // queries still in flight.
-    this.cancelDeferredPreview()
     this.failedPreviewVersion = null
     this.nativeFinalExportFailed = false
     this.pickingSuspendedForPreview = false
     this.executionVersion += 1
-    if (this.nativePreviewBusy) this.stopNativePreviewWorker()
-    this.nativePreviewUnavailable = false
-    this.previewSizeLimitReached = false
-    this.nativePreviewFailures = 0
-    this.executionPreviewInFlight = false
-    this.executionPreviewEnded = false
+    this.livePreview.startExecution()
     this.clearExecutionPreview()
-    this.nextExecutionPreviewAt = performance.now() + 50
     this.modelLoad = undefined
     this.clearHover()
   }
@@ -2289,9 +2011,7 @@ export class LocalRenderer {
     this.executionVersion += 1
     this.failedPreviewVersion = null
     this.modelLoad = undefined
-    this.executionPreviewInFlight = false
-    this.cancelDeferredPreview()
-    this.stopNativePreviewWorker()
+    this.livePreview.changeFile()
     this.gpu?.planeRenderer.updateOffsetPlanes(new Map())
     this.clearModel()
   }
@@ -2317,7 +2037,7 @@ export class LocalRenderer {
     if (this.disposed || this.host.executing.peek()) return
 
     const { detail } = event as CustomEvent<SceneExecutionDoneDetail>
-    this.cancelDeferredPreview()
+    this.livePreview.cancelPending()
 
     // A parse failure can retain the generation of the previous build.
     const generation = this.host.currentSceneGeneration()
@@ -2338,13 +2058,15 @@ export class LocalRenderer {
       }
       this.failedPreviewVersion = this.executionVersion
       this.settleFailedPreview()
-      if (sceneChanged) this.captureFailedPreview()
+      if (sceneChanged && !this.executionPreviewModel) {
+        this.livePreview.captureFailedExecution()
+      }
       return
     }
 
     // A cache hit leaves the engine scene as it was, so keep the loaded model.
     if (this.isLoadedSceneCurrent()) {
-      if (this.nativePreviewBusy) this.stopNativePreviewWorker()
+      this.livePreview.stopBusyWorker()
       if (this.executionPreviewModel) this.clearExecutionPreview()
       this.rebuildSelectionTargets()
       this.settle()
@@ -2379,19 +2101,6 @@ export class LocalRenderer {
     this.container.append(notice)
   }
 
-  private captureFailedPreview() {
-    if (
-      this.gpu &&
-      !this.executionPreviewModel &&
-      !this.executionPreviewInFlight &&
-      !this.nativePreviewBusy &&
-      !this.previewExportUnsupported &&
-      !this.previewSizeLimitReached
-    ) {
-      void this.requestNativePreview().catch(reportRejection)
-    }
-  }
-
   /** The model load started by the latest completed execution, if any. */
   get modelLoadSettled() {
     return this.modelLoad
@@ -2414,7 +2123,7 @@ export class LocalRenderer {
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
       if (this.retainingFollowMesh) this.setFollowMesh(null)
-      if (this.nativePreviewBusy) this.stopNativePreviewWorker()
+      this.livePreview.stopBusyWorker()
       this.clearModel()
       this.pickingSuspendedForPreview = false
       this.rebuildSelectionTargets()
@@ -2462,7 +2171,7 @@ export class LocalRenderer {
         return
       }
 
-      if (this.nativePreviewBusy) this.stopNativePreviewWorker()
+      this.livePreview.stopBusyWorker()
       const previewFrame = this.capturePreviewFrame()
       if (this.retainingFollowMesh) this.setFollowMesh(null)
       this.clearModel()

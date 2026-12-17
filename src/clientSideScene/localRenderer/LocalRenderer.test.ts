@@ -95,11 +95,12 @@ type RendererInternals = {
   gpu: FakeGpu | null
   currentModel: Group | null
   executionPreviewModel: Object3D | null
-  nextExecutionPreviewAt: number
-  nativePreviewBusy: boolean
-  nativePreviewUnavailable: boolean
+  livePreview: {
+    nextExecutionPreviewAt: number
+    nativePreviewBusy: boolean
+    nativePreviewUnavailable: boolean
+  }
   nativePreviewNotice: HTMLDivElement | null
-  captureExecutionPreview: (command: EngineCommand) => Promise<void>
   drawnFaces: DrawnFaces | null
   targetsByEntityId: Map<string, Mesh[]>
   loadedSceneGeneration: number | null
@@ -279,6 +280,9 @@ function fixture(
     state,
     gpu,
     manager,
+    capturePreview: (command: EngineCommand) =>
+      (manager.engineCommandManager as unknown as ConnectionManager)
+        .executionBatchPreview!(command),
     done,
     onModelLoadSettled,
     onRendererFailed,
@@ -991,11 +995,11 @@ describe('local GLB loading', () => {
     f.manager.isExecutingSignal.value = true
     camControls.zoomInteractionRevision += 1
 
-    f.state.nextExecutionPreviewAt = 0
+    f.state.livePreview.nextExecutionPreviewAt = 0
     f.manager.engineCommandManager.sendCommand.mockResolvedValue(
       nativeExportResponse()
     )
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    await f.capturePreview(previewCheckpoint)
     worker.onmessage?.(previewWorkerResult(worker))
     expect(f.state.executionPreviewModel).not.toBeNull()
     expect(camControls.zoomToFit).not.toHaveBeenCalled()
@@ -1027,8 +1031,8 @@ describe('local GLB loading', () => {
       )
       const showPreview = async () => {
         f.manager.isExecutingSignal.value = true
-        f.state.nextExecutionPreviewAt = 0
-        await f.state.captureExecutionPreview(previewCheckpoint)
+        f.state.livePreview.nextExecutionPreviewAt = 0
+        await f.capturePreview(previewCheckpoint)
         worker.onmessage?.(previewWorkerResult(worker))
         expect(f.state.executionPreviewModel).not.toBeNull()
       }
@@ -1086,13 +1090,13 @@ describe('local GLB loading', () => {
     commands.sendCommand.mockResolvedValue(nativeExportResponse())
     f.manager.isExecutingSignal.value = true
     Object.assign(commands, { connection: { id: 'original' } })
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(previewCheckpoint)
     Object.assign(commands, { connection: { id: 'replacement' } })
     worker.onmessage?.(previewWorkerResult(worker))
     expect(f.state.executionPreviewModel).toBeNull()
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(previewCheckpoint)
     worker.onmessage?.(previewWorkerResult(worker))
     expect(f.state.executionPreviewModel).not.toBeNull()
     f.renderer.dispose()
@@ -1118,21 +1122,21 @@ describe('local GLB loading', () => {
       ])
     )
     f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(previewCheckpoint)
     expect(worker.postMessage).not.toHaveBeenCalled()
 
     f.done()
     expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
     await f.renderer.modelLoadSettled
     f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(previewCheckpoint)
     expect(manager.sendCommand).toHaveBeenCalledOnce()
 
     Object.assign(manager, { connection: { id: 'replacement' } })
     manager.sendCommand.mockResolvedValue(nativeExportResponse())
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    await f.capturePreview(previewCheckpoint)
     expect(manager.sendCommand).toHaveBeenCalledTimes(2)
     expect(worker.postMessage).toHaveBeenCalledOnce()
     f.renderer.dispose()
@@ -1198,16 +1202,16 @@ describe('local GLB loading', () => {
       const f = fixture()
       try {
         f.manager.isExecutingSignal.value = true
-        f.state.nextExecutionPreviewAt = 0
+        f.state.livePreview.nextExecutionPreviewAt = 0
         const send = f.manager.engineCommandManager.sendCommand
         send.mockResolvedValue(nativeExportResponse())
-        await f.state.captureExecutionPreview({
+        await f.capturePreview({
           type: 'modeling_cmd_req',
           cmd_id: 'select',
           cmd: { type: 'select_clear' },
         })
         expect(send).not.toHaveBeenCalled()
-        await f.state.captureExecutionPreview(command)
+        await f.capturePreview(command)
         expect(send).toHaveBeenCalledOnce()
         expect(worker.postMessage).toHaveBeenCalledOnce()
       } finally {
@@ -1225,8 +1229,8 @@ describe('local GLB loading', () => {
     f.manager.engineCommandManager.sendCommand.mockReturnValue(native.promise)
     try {
       f.manager.isExecutingSignal.value = true
-      f.state.nextExecutionPreviewAt = 0
-      const capture = f.state.captureExecutionPreview(previewCheckpoint)
+      f.state.livePreview.nextExecutionPreviewAt = 0
+      const capture = f.capturePreview(previewCheckpoint)
       expect(f.manager.engineCommandManager.sendCommand).toHaveBeenCalledOnce()
       f.done()
       await vi.waitFor(() => expect(resetCameraPosition).toHaveBeenCalledOnce())
@@ -1252,8 +1256,8 @@ describe('local GLB loading', () => {
       nativeExportResponse()
     )
     f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(previewCheckpoint)
     f.done()
     expect(worker.postMessage).toHaveBeenCalledOnce()
     expect(f.manager.engineCommandManager.sendCommand).toHaveBeenCalledOnce()
@@ -1379,21 +1383,21 @@ describe('local GLB loading', () => {
     const f = fixture()
     try {
       f.manager.isExecutingSignal.value = true
-      f.state.nextExecutionPreviewAt = performance.now() + 100
+      f.state.livePreview.nextExecutionPreviewAt = performance.now() + 100
       f.manager.engineCommandManager.sendCommand.mockResolvedValue([
         { success: true, resp: { type: 'export', data: { files: [] } } },
       ])
       vi.spyOn(console, 'warn').mockImplementation(() => {})
-      await f.state.captureExecutionPreview(previewCheckpoint)
-      await f.state.captureExecutionPreview(previewCheckpoint)
+      await f.capturePreview(previewCheckpoint)
+      await f.capturePreview(previewCheckpoint)
       expect(f.manager.engineCommandManager.sendCommand).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(150)
       expect(f.manager.engineCommandManager.sendCommand).toHaveBeenCalledTimes(
         1
       )
-      f.state.nativePreviewUnavailable = false
-      f.state.nextExecutionPreviewAt = performance.now() + 100
-      await f.state.captureExecutionPreview(previewCheckpoint)
+      f.state.livePreview.nativePreviewUnavailable = false
+      f.state.livePreview.nextExecutionPreviewAt = performance.now() + 100
+      await f.capturePreview(previewCheckpoint)
       f.renderer.dispose()
       await vi.advanceTimersByTimeAsync(150)
       expect(f.manager.engineCommandManager.sendCommand).toHaveBeenCalledTimes(
@@ -1411,18 +1415,18 @@ describe('local GLB loading', () => {
     const manager = f.manager as unknown as KclManager
     try {
       f.manager.isExecutingSignal.value = true
-      f.state.nextExecutionPreviewAt = performance.now() + 100
-      await f.state.captureExecutionPreview(previewCheckpoint)
+      f.state.livePreview.nextExecutionPreviewAt = performance.now() + 100
+      await f.capturePreview(previewCheckpoint)
       expect(manager.engineCommandManager.endExecutionPreview).toBeDefined()
       manager.engineCommandManager.endExecutionPreview?.()
       await vi.advanceTimersByTimeAsync(150)
-      await f.state.captureExecutionPreview(previewCheckpoint)
+      await f.capturePreview(previewCheckpoint)
       expect(f.manager.engineCommandManager.sendCommand).not.toHaveBeenCalled()
 
       f.manager.isExecutingSignal.value = false
       f.manager.isExecutingSignal.value = true
-      f.state.nextExecutionPreviewAt = 0
-      await f.state.captureExecutionPreview(previewCheckpoint)
+      f.state.livePreview.nextExecutionPreviewAt = 0
+      await f.capturePreview(previewCheckpoint)
       expect(f.manager.engineCommandManager.sendCommand).toHaveBeenCalledOnce()
     } finally {
       f.renderer.dispose()
@@ -1453,21 +1457,21 @@ describe('local GLB loading', () => {
         hidden: true,
       },
     }
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(grid)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(grid)
     expect(send).not.toHaveBeenCalled()
 
     for (let i = 0; i < 3; i++) {
       send.mockRejectedValueOnce(emptySceneResponse)
-      f.state.nextExecutionPreviewAt = 0
-      await f.state.captureExecutionPreview(previewCheckpoint)
+      f.state.livePreview.nextExecutionPreviewAt = 0
+      await f.capturePreview(previewCheckpoint)
     }
     expect(f.state.executionPreviewModel).toBeNull()
     expect(worker.postMessage).not.toHaveBeenCalled()
 
     send.mockResolvedValueOnce(nativeExportResponse())
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(previewCheckpoint)
     expect(worker.postMessage).toHaveBeenCalledOnce()
     f.renderer.dispose()
   })
@@ -1481,15 +1485,15 @@ describe('local GLB loading', () => {
     f.manager.isExecutingSignal.value = true
     const send = f.manager.engineCommandManager.sendCommand
     send.mockResolvedValueOnce(nativeExportResponse())
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(previewCheckpoint)
     worker.onmessage?.(previewWorkerResult(worker))
     const preview = f.state.executionPreviewModel
     expect(preview?.parent).toBe(f.gpu.scene)
 
     send.mockRejectedValueOnce(emptySceneResponse)
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview({
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview({
       type: 'modeling_cmd_req',
       cmd_id: 'hide-solid',
       cmd: { type: 'object_visible', object_id: 'solid', hidden: true },
@@ -1508,13 +1512,13 @@ describe('local GLB loading', () => {
     const f = fixture()
     const send = f.manager.engineCommandManager.sendCommand
     f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
+    f.state.livePreview.nextExecutionPreviewAt = 0
     send.mockRejectedValueOnce([
       { success: false, errors: [{ error_code: 'preview_too_large' }] },
     ])
-    await f.state.captureExecutionPreview(previewCheckpoint)
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    await f.capturePreview(previewCheckpoint)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(previewCheckpoint)
     expect(send).toHaveBeenCalledOnce()
     expect(worker.postMessage).not.toHaveBeenCalled()
 
@@ -1524,8 +1528,8 @@ describe('local GLB loading', () => {
     expect(send).toHaveBeenCalledOnce()
 
     f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(previewCheckpoint)
     expect(send).toHaveBeenCalledTimes(2)
     f.renderer.dispose()
   })
@@ -1537,7 +1541,7 @@ describe('local GLB loading', () => {
     expect(
       (f.manager as unknown as KclManager).engineCommandManager
         .executionBatchPreview
-    ).toBe(f.state.captureExecutionPreview)
+    ).toBeTypeOf('function')
     f.manager.isExecutingSignal.value = true
     f.manager.engineCommandManager.sendCommand.mockResolvedValue(
       nativeExportResponse()
@@ -1545,11 +1549,11 @@ describe('local GLB loading', () => {
     const disposals: ReturnType<typeof vi.spyOn>[] = []
     let result: MessageEvent<TessellationResponse> | undefined
     for (let i = 0; i < 3; i++) {
-      f.state.nextExecutionPreviewAt = 0
-      await f.state.captureExecutionPreview(previewCheckpoint)
+      f.state.livePreview.nextExecutionPreviewAt = 0
+      await f.capturePreview(previewCheckpoint)
       if (i === 0) {
-        f.state.nextExecutionPreviewAt = 0
-        await f.state.captureExecutionPreview(previewCheckpoint)
+        f.state.livePreview.nextExecutionPreviewAt = 0
+        await f.capturePreview(previewCheckpoint)
         expect(worker.postMessage).toHaveBeenCalledTimes(1)
       }
       const previous = f.state.executionPreviewModel
@@ -1618,19 +1622,19 @@ describe('local GLB loading', () => {
     f.manager.isExecutingSignal.value = true
     expect(workers).toHaveLength(0)
     for (let i = 0; i < 3; i++) {
-      f.state.nextExecutionPreviewAt = 0
-      await f.state.captureExecutionPreview(previewCheckpoint)
+      f.state.livePreview.nextExecutionPreviewAt = 0
+      await f.capturePreview(previewCheckpoint)
       if (i === 0) await vi.advanceTimersByTimeAsync(30_000)
       else workers[i].onerror?.({ message: 'Worker failed to load' })
       expect(workers[i].terminate).toHaveBeenCalledOnce()
-      expect(f.state.nativePreviewBusy).toBe(false)
+      expect(f.state.livePreview.nativePreviewBusy).toBe(false)
     }
-    expect(f.state.nativePreviewUnavailable).toBe(true)
+    expect(f.state.livePreview.nativePreviewUnavailable).toBe(true)
     f.manager.isExecutingSignal.value = false
     f.manager.isExecutingSignal.value = true
-    expect(f.state.nativePreviewUnavailable).toBe(false)
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    expect(f.state.livePreview.nativePreviewUnavailable).toBe(false)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(previewCheckpoint)
     expect(workers).toHaveLength(4)
     f.renderer.dispose()
     expect(workers[3].terminate).toHaveBeenCalledOnce()
@@ -1652,16 +1656,16 @@ describe('local GLB loading', () => {
       const send = f.manager.engineCommandManager.sendCommand
       send.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise)
       start()
-      f.state.nextExecutionPreviewAt = 0
-      const oldCapture = f.state.captureExecutionPreview(previewCheckpoint)
+      f.state.livePreview.nextExecutionPreviewAt = 0
+      const oldCapture = f.capturePreview(previewCheckpoint)
       f.manager.isExecutingSignal.value = false
       start()
-      f.state.nextExecutionPreviewAt = 0
-      const newCapture = f.state.captureExecutionPreview(previewCheckpoint)
+      f.state.livePreview.nextExecutionPreviewAt = 0
+      const newCapture = f.capturePreview(previewCheckpoint)
       old.resolve(nativeExportResponse())
       await oldCapture
       expect(worker.postMessage).not.toHaveBeenCalled()
-      await f.state.captureExecutionPreview(previewCheckpoint)
+      await f.capturePreview(previewCheckpoint)
       expect(send).toHaveBeenCalledTimes(2)
       current.resolve(nativeExportResponse())
       await newCapture
@@ -1691,14 +1695,12 @@ describe('local GLB loading', () => {
       f.manager.engineCommandManager.sendCommand.mockResolvedValue(
         nativeExportResponse()
       )
-      f.state.nextExecutionPreviewAt = 0
-      await expect(
-        f.state.captureExecutionPreview(previewCheckpoint)
-      ).resolves.toBeUndefined()
+      f.state.livePreview.nextExecutionPreviewAt = 0
+      await expect(f.capturePreview(previewCheckpoint)).resolves.toBeUndefined()
       expect(worker.postMessage).toHaveBeenCalledTimes(
         failure === 'postMessage' ? 1 : 0
       )
-      expect(f.state.nativePreviewBusy).toBe(false)
+      expect(f.state.livePreview.nativePreviewBusy).toBe(false)
       f.done()
       await f.renderer.modelLoadSettled
       expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
@@ -1727,18 +1729,18 @@ describe('local GLB loading', () => {
     const committed = f.state.currentModel
     f.onModelLoadSettled.mockClear()
     f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
+    f.state.livePreview.nextExecutionPreviewAt = 0
     f.manager.engineCommandManager.sendCommand.mockResolvedValue(
       nativeExportResponse()
     )
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    await f.capturePreview(previewCheckpoint)
     worker.onmessage?.(previewWorkerResult(worker))
     const preview = f.state.executionPreviewModel
     expect(preview).not.toBeNull()
     expect(f.state.currentModel).toBe(committed)
     expect(committed?.visible).toBe(false)
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(previewCheckpoint)
     worker.onmessage?.(previewWorkerResult(worker, 0))
     expect(worker.postMessage).toHaveBeenCalledTimes(2)
     const empty = f.state.executionPreviewModel
@@ -1746,7 +1748,7 @@ describe('local GLB loading', () => {
     expect((empty as Mesh).geometry.getAttribute('position').count).toBe(0)
     expect(empty).not.toBe(preview)
     expect(committed?.visible).toBe(false)
-    expect(f.state.nativePreviewBusy).toBe(false)
+    expect(f.state.livePreview.nativePreviewBusy).toBe(false)
     expect(f.gpu.mbdRenderer.setVisible).toHaveBeenLastCalledWith(false)
     const camera = new PerspectiveCamera()
     f.state.camera = camera
@@ -1778,8 +1780,8 @@ describe('local GLB loading', () => {
       nativeExportResponse()
     )
     f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(previewCheckpoint)
     worker.onmessage?.(previewWorkerResult(worker))
 
     f.done()
@@ -1787,8 +1789,8 @@ describe('local GLB loading', () => {
     expect(worker.terminate).not.toHaveBeenCalled()
 
     f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
+    f.state.livePreview.nextExecutionPreviewAt = 0
+    await f.capturePreview(previewCheckpoint)
     expect(Worker).toHaveBeenCalledOnce()
     expect(worker.postMessage).toHaveBeenCalledTimes(2)
 
@@ -1806,8 +1808,8 @@ describe('local GLB loading', () => {
       nativeExportResponse()
     )
     for (const faces of [1, 0]) {
-      f.state.nextExecutionPreviewAt = 0
-      await f.state.captureExecutionPreview(previewCheckpoint)
+      f.state.livePreview.nextExecutionPreviewAt = 0
+      await f.capturePreview(previewCheckpoint)
       worker.onmessage?.(previewWorkerResult(worker, faces))
     }
     f.done(false)
