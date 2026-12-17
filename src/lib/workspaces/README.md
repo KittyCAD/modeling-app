@@ -8,6 +8,8 @@ Select **Docs** in any Area picker to browse Zoo guides, KCL references, CLI com
 
 Zookeeper can call `docs.search` with a `query` and optional integer `offset` even when no Docs Area is open. The command returns up to five excerpts with source URLs and a `next_offset` when more results exist. It leaves the current Workspace unchanged.
 
+To show a result alongside chat, use `application.area` with `area_id` set to `docs`, `action` set to `open` and the result URL in `value`. Omit `value` to browse topics. The action reuses a visible reader, preferring the focused copy, and opens one if needed. Back restores the previous article or search. Chat Undo can reverse a layout change.
+
 The reader and command load the same [bundled index](../docs/catalog.ts) on first use. Text search runs locally. Images, videos, interactive examples and live pricing rely on the website. API entries summarize operations and link to the full reference.
 
 To refresh the snapshot, run `python3 scripts/sync-zoo-docs.py /path/to/website <website-revision>` from the modeling-app root with PyYAML installed. The website checkout needs the documentation submodule commit pinned by that revision. The script records both revisions in [sources.txt](../docs/sources.txt).
