@@ -31,6 +31,7 @@ const owned = vi.hoisted(() => {
     isReady = true
     settings = { viewportRendering: {} }
     pendingCommands = {}
+    addCommandLog = vi.fn()
     constructor() {
       super()
       managers.push(this)
@@ -209,6 +210,30 @@ it('frames a local camera only once across renderer attachments, and independent
     await second.dispose()
     preferences.dispose()
   }
+})
+
+it('logs completed executions only while the scene owns the connection', async () => {
+  const { model, options, preferences } = setup()
+  const scene = await openKclScene({ ...options, presentation: 'streamed' })
+  if (scene instanceof Error) return expect.fail(scene.message)
+  const complete = () =>
+    model.events.dispatchEvent(
+      new CustomEvent(SceneExecutionEvents.ExecutionDone, {
+        detail: { successful: true },
+      })
+    )
+  try {
+    complete()
+    expect(owned.managers[0].addCommandLog).toHaveBeenCalledExactlyOnceWith({
+      type: 'execution-done',
+      data: null,
+    })
+  } finally {
+    await scene.dispose()
+    preferences.dispose()
+  }
+  complete()
+  expect(owned.managers[0].addCommandLog).toHaveBeenCalledOnce()
 })
 
 it('does not share a connection manager or camera between KCL scenes', async () => {
