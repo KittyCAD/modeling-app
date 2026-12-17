@@ -137,6 +137,7 @@ export function createWorkspaceTabs() {
   }
 
   function close(id: string, replacing = false) {
+    if (replacing) layouts.get(id)?.delete('home.starting')
     if (!replacing) {
       batch(() => {
         items.value = items.peek().filter((tab) => tab.id !== id)
