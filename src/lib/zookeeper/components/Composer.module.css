@@ -3,6 +3,29 @@
   padding: 0.5rem;
 }
 
+.transcript {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb, transparent) transparent;
+}
+
+.transcript[data-scrolling] {
+  --scroll-thumb: oklch(var(--_foreground-3));
+}
+
+@media (hover: hover) {
+  .transcript:hover {
+    --scroll-thumb: oklch(var(--_foreground-3));
+  }
+}
+
+.transcript::-webkit-scrollbar {
+  background: transparent;
+}
+
+.transcript::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb, transparent);
+}
+
 .logo {
   display: block;
   aspect-ratio: 438 / 145;
@@ -43,7 +66,7 @@
     }
 
     & .projectControls > *,
-    & .homeActions [data-testid="ml-ephant-attachments-button"],
+    & [data-testid="ml-ephant-attachments-button"],
     & .homeActions > div:first-child > button {
       animation: rollIn 480ms ease-out backwards;
       animation-delay: calc(1s + var(--roll-index, 0) * 160ms);
@@ -58,7 +81,7 @@
       --roll-index: 1;
     }
 
-    & .homeActions [data-testid="ml-ephant-attachments-button"] {
+    & [data-testid="ml-ephant-attachments-button"] {
       --roll-index: 2;
     }
 
@@ -220,11 +243,35 @@
   }
 }
 
+.attachmentTray > div {
+  min-block-size: 2rem;
+}
+
+.attachmentTray > div:not(:empty) {
+  min-block-size: 3rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .attachmentTray {
+    block-size: var(--attachment-height, auto);
+    overflow: clip;
+    overflow-clip-margin: 4px;
+    transition: block-size 220ms ease-out;
+  }
+}
+
+:global([data-reduce-motion]) .attachmentTray {
+  block-size: auto;
+  overflow: visible;
+  transition: none;
+}
+
 .homeActions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.25rem;
+  margin-block-start: 0.5rem;
 }
 
 .projectControls {
@@ -269,15 +316,13 @@
   }
 }
 
-.homeActions > div > button,
-.homeActions [data-testid="ml-ephant-attachments-button"] {
+.homeActions > div > button {
   width: 2rem;
   height: 2rem;
   border-radius: 0.375rem;
 }
 
-.homeActions > div > button svg,
-.homeActions [data-testid="ml-ephant-attachments-button"] svg {
+.homeActions > div > button svg {
   width: 1rem;
   height: 1rem;
 }
