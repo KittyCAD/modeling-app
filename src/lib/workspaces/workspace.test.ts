@@ -10,7 +10,12 @@ import {
 } from '@src/lib/workspaces/layout'
 import { resolveWorkspace } from '@src/lib/workspaces/matching'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { area, modeling, recentChats } from '@src/lib/workspaces/presets'
+import {
+  area,
+  homeComposer as home,
+  modeling,
+  recentChats,
+} from '@src/lib/workspaces/presets'
 import {
   createWorkspaceTabs,
   projectWorkspaceHref,
@@ -102,19 +107,6 @@ function memory(initial: string | null = null) {
 }
 describe('Workspace arrangements', () => {
   const composer = area('home.composer', 'global')
-  const home: Workspace = {
-    id: 'home.composer',
-    label: 'Home',
-    defaultScope: 'global',
-    defaultVersion: 2,
-    layout: {
-      kind: 'split',
-      id: 'home-chat',
-      direction: 'horizontal',
-      sizes: [22, 78],
-      children: [recentChats, composer],
-    },
-  }
 
   it('adds Recent Chats to a composer-only Home once, keeping the status bar and later edits', () => {
     const storage = memory()

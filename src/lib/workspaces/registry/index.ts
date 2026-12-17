@@ -29,6 +29,7 @@ import {
 } from '@src/lib/appHeader/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
+  homeComposer,
   modeling,
   area,
   recentChats,
@@ -55,21 +56,7 @@ const Tabs = lazy(async () => ({
 }))
 
 export const presets: WorkspaceCandidate[] = [
-  {
-    workspace: {
-      id: 'home.composer',
-      label: 'Home',
-      defaultScope: 'global',
-      defaultVersion: 1,
-      layout: {
-        kind: 'split',
-        id: 'home-chat',
-        direction: 'horizontal',
-        sizes: [22, 78],
-        children: [recentChats, area('home.composer', 'global')],
-      },
-    },
-  },
+  { workspace: homeComposer },
   {
     priority: -1,
     workspace: {
