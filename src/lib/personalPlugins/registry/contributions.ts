@@ -1,7 +1,7 @@
 import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
 import type { PluginManifest } from '@src/lib/personalPlugins/source'
 import { isErr } from '@src/lib/trap'
-import { Facet, type Extension } from 'plankton'
+import { type Extension, Facet } from 'plankton'
 
 /** Trusted core features own parsing and adaptation of each public contribution point. */
 export interface PersonalContributionAdapter {

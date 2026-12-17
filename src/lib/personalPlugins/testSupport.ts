@@ -34,20 +34,24 @@ export function pluginStorageFixture(initial?: string) {
       )
     },
     writeFile: async (path: string, value: FileContents) => {
-      if (path !== preferencesPath) {
-        if (sourceFailure) return Promise.reject(sourceFailure)
-        files.set(
-          path,
-          typeof value === 'string'
-            ? new TextEncoder().encode(value)
-            : new Uint8Array(value)
-        )
-        return
-      }
-      if (failure) return Promise.reject(failure)
-      await beforeWrite?.()
-      contents =
-        typeof value === 'string' ? value : new TextDecoder().decode(value)
+      const bytes =
+        typeof value === 'string'
+          ? new TextEncoder().encode(value)
+          : new Uint8Array(value)
+      const preferences = path.startsWith(preferencesPath)
+      const error = preferences ? failure : sourceFailure
+      if (preferences) await beforeWrite?.()
+      // A real failed write can leave a truncated file behind.
+      files.set(path, error ? bytes.slice(0, 1) : bytes)
+      if (error) return Promise.reject(error)
+    },
+    replace: async (temporary: string, destination: string) => {
+      const bytes = files.get(temporary)
+      if (!bytes) return Promise.reject(new Error('Missing staged plugin file'))
+      if (destination === preferencesPath)
+        contents = new TextDecoder().decode(bytes)
+      else files.set(destination, bytes)
+      files.delete(temporary)
     },
     remove: async (path: string) => {
       files.delete(path)

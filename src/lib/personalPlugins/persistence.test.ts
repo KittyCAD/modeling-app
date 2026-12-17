@@ -142,6 +142,29 @@ describe('installed plugin preferences', () => {
     ).rejects.toThrow('differs from the approved copy')
   })
 
+  it('can reopen the original installation after a partial write during an identical reinstall', async () => {
+    const fixture = pluginStorageFixture()
+    const source = requireSuccess(await createManagedPluginSnapshot('original'))
+    const original = preferences(source.reference)
+    const installed = requireSuccess(
+      await fixture.storage.save(original, null, source)
+    )
+    for (const fail of [fixture.failSourceWrites, fixture.failWrites]) {
+      fail(new Error('Disk full'))
+      expect(
+        await fixture.storage.save(original, installed.token, source)
+      ).toBeInstanceOf(Error)
+      fail(undefined)
+      expect(requireSuccess(await fixture.storage.load())).toEqual(installed)
+      expect(await fixture.storage.readSnapshot(source.reference)).toBe(
+        'original'
+      )
+      expect([...fixture.files.keys()]).toEqual([
+        fixture.snapshotPath(source.reference),
+      ])
+    }
+  })
+
   it('leaves the installed reference and source in place when replacement fails', async () => {
     const fixture = pluginStorageFixture()
     const oldSource = requireSuccess(

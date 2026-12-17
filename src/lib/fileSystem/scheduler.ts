@@ -139,8 +139,11 @@ export function createFileOperationsScheduler(
         replayFileDeletion(deletion, restore)
       ),
     remove: (path) => runFileOperationsPromise('remove', removeOperation(path)),
-    rename: (source, destination) =>
-      runFileOperationsPromise('rename', renameOperation(source, destination)),
+    rename: (source, destination, options) =>
+      runFileOperationsPromise(
+        'rename',
+        renameOperation(source, destination, options)
+      ),
   }
 
   return {

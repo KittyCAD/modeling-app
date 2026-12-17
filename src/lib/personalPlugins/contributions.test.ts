@@ -1,9 +1,10 @@
 import {
-  prepareContributions,
   type PersonalContributionAdapter,
-} from '@src/lib/personalPlugins/contributions'
+  prepareContributions,
+} from '@src/lib/personalPlugins/registry/contributions'
 import { createPluginRuntime } from '@src/lib/personalPlugins/runtime'
 import { compilePlugin } from '@src/lib/personalPlugins/source'
+import { isErr } from '@src/lib/trap'
 import { contribute, Facet, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -18,14 +19,14 @@ describe('personal contribution adapters', () => {
   },
   activate: zds => zds.contribute('example', { label: 'Custom feature', onSelect: () => zds.ui.notify('Selected') }),
 }`)
-    if (source instanceof Error) throw source
+    if (isErr(source)) throw source
     const messages: string[] = []
     const runtime = await createPluginRuntime(
       source,
       new Set(['ui.notify']),
       (message) => messages.push(message)
     )
-    if (runtime instanceof Error) throw runtime
+    if (isErr(runtime)) throw runtime
     const entries = new Facet(
       'example.entries',
       (values: readonly { label: string; select: () => Error | undefined }[]) =>
@@ -64,7 +65,7 @@ describe('personal contribution adapters', () => {
         new Set(['ui.notify']),
         [adapter]
       )
-      if (items instanceof Error) throw items
+      if (isErr(items)) throw items
       await registry.configure(items)
       const [entry] = registry.get(entries)
       expect(entry.label).toBe('Custom feature')

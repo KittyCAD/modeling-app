@@ -16,7 +16,7 @@ import {
   personalContributionAdaptersFacet,
   prepareContributions,
   type PersonalContributionAdapter,
-} from '@src/lib/personalPlugins/contributions'
+} from '@src/lib/personalPlugins/registry/contributions'
 import { isErr, reportRejection, trap } from '@src/lib/trap'
 import {
   GLOBAL_COMMAND_SCOPES,
@@ -117,6 +117,8 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
             {
               readFile: operations.readFile,
               remove: operations.remove,
+              replace: (temporary, destination) =>
+                operations.rename(temporary, destination, { overwrite: true }),
               writeFile: async (path, contents) => {
                 await ensureDirectory(operations, fsZds.dirname(path))
                 await operations.writeFile(path, contents)

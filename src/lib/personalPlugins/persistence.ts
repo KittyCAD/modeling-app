@@ -207,7 +207,7 @@ export function createFilePluginStorage(
   operations: Pick<
     FileOperationsRegistryService,
     'readFile' | 'writeFile' | 'remove'
-  >,
+  > & { replace: (temporary: string, destination: string) => Promise<void> },
   path: string,
   snapshotPath: (reference: string) => string
 ): PluginStorage {
@@ -224,9 +224,23 @@ export function createFilePluginStorage(
           )
     }
   }
-  async function removeSnapshot(reference: string) {
+  // Never open a live file for truncation, even when reinstalling the same digest.
+  async function publishFile(
+    destination: string,
+    contents: string | Uint8Array
+  ) {
+    const temporary = destination + '.' + crypto.randomUUID() + '.tmp'
     try {
-      await operations.remove(snapshotPath(reference))
+      await operations.writeFile(temporary, contents)
+      await operations.replace(temporary, destination)
+    } catch (cause) {
+      await removeFile(temporary)
+      return Promise.reject(cause)
+    }
+  }
+  async function removeFile(file: string) {
+    try {
+      await operations.remove(file)
     } catch (cause) {
       if (!(cause instanceof FileNotFound)) reportRejection(cause)
     }
@@ -304,19 +318,16 @@ export function createFilePluginStorage(
               return new Error(
                 'The installed plugin source does not match its reference.'
               )
-            await operations.writeFile(
-              snapshotPath(source.reference),
-              source.bytes
-            )
+            await publishFile(snapshotPath(source.reference), source.bytes)
           }
-          await operations.writeFile(path, token)
+          await publishFile(path, token)
         } catch (cause) {
           if (
             source &&
             !oldReferences.has(source.reference) &&
             (await read()) === current
           )
-            await removeSnapshot(source.reference)
+            await removeFile(snapshotPath(source.reference))
           return new Error(
             `Cannot save installed plugins: ${isErr(cause) ? cause.message : String(cause)}`
           )
@@ -334,7 +345,7 @@ export function createFilePluginStorage(
         }
         for (const reference of oldReferences) {
           if (nextReferences.has(reference)) continue
-          await removeSnapshot(reference)
+          await removeFile(snapshotPath(reference))
         }
         return { preferences: checked, token }
       }
