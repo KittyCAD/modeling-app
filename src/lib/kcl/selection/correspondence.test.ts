@@ -165,3 +165,37 @@ it('never matches offsets in another module and relation policies only remove ex
     })
   )
 })
+
+it('picks the region declared in Code instead of its generated boundary edge', () => {
+  const artifacts: ArtifactGraph = new Map()
+  const source = codeRef(10, 40)
+  artifacts.set('profile', {
+    type: 'path',
+    subType: 'region',
+    id: 'profile',
+    codeRef: source,
+    planeId: 'plane',
+    segIds: ['boundary'],
+    trajectorySweepId: null,
+    consumed: false,
+  })
+  artifacts.set('boundary', {
+    type: 'segment',
+    id: 'boundary',
+    pathId: 'profile',
+    codeRef: source,
+    edgeIds: [],
+    commonSurfaceIds: [],
+  })
+  const matches = createArtifactCorrespondence(artifacts).forCode([0, 40, 0])
+  expect(resolvePickingCandidates([matches], () => true, false)).toEqual([
+    { type: 'region', region_id: 'profile' },
+  ])
+  expect(
+    resolvePickingCandidates(
+      [matches],
+      (entity) => entity.type === 'segment',
+      false
+    )
+  ).toEqual([{ type: 'segment', path_id: 'profile', segment_id: 'boundary' }])
+})
