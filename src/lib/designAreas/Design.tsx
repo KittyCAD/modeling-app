@@ -75,7 +75,7 @@ function CreateProjectButton({ size }: { size: 'sm' | 'md' }) {
           size,
           iconOnly: true,
           className:
-            '!rounded-l-none shadow-[inset_1px_0_rgb(255_255_255/0.4)]',
+            'relative !rounded-l-none before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-default/40',
         })}
         style={{ anchorName }}
       >
@@ -305,9 +305,10 @@ function ProjectRow({
     <li
       ref={row}
       aria-busy={state.isBusy}
-      className={expanded ? 'rounded-[10px] bg-2/50' : undefined}
+      className={styles.entry}
+      data-expanded={expanded}
     >
-      <div className={`${styles.row} relative ${editing ? '' : 'hover:bg-2'}`}>
+      <div className={styles.row}>
         <span className={`${styles.thumbnail} bg-2 text-2`}>
           {image ? (
             <img src={image} alt="" />
@@ -341,7 +342,7 @@ function ProjectRow({
               aria-expanded={expanded}
               title={description ?? name}
               onClick={onToggle}
-              className={`${styles.projectToggle} m-0 cursor-pointer truncate border-0 p-0 text-left text-sm font-medium hover:!bg-transparent`}
+              className={`${styles.rowToggle} truncate text-sm font-medium`}
             >
               {name}
             </button>

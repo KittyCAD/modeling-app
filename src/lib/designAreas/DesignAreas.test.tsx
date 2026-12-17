@@ -902,6 +902,30 @@ it.each([false, true])(
   }
 )
 
+it('expands one sample job at a time and clears the selection on search', async () => {
+  const user = userEvent.setup()
+  render(<Manufacturing />)
+  const fan = screen.getByRole('button', { name: /Job #1045 Fan housing/ })
+  const bracket = screen.getByRole('button', { name: /Slotted bracket/ })
+  const details = () =>
+    screen.queryByRole('button', { name: 'View Job Details' })
+  expect(details()).toBeNull()
+  await user.click(fan)
+  expect(fan).toHaveAttribute('aria-expanded', 'true')
+  expect(details()).toHaveAttribute('aria-disabled', 'true')
+  await user.click(bracket)
+  expect(fan).toHaveAttribute('aria-expanded', 'false')
+  expect(bracket).toHaveAttribute('aria-expanded', 'true')
+  expect(details()).toBeVisible()
+  await user.keyboard('{Enter}')
+  expect(details()).toBeNull()
+  await user.keyboard(' ')
+  expect(details()).toBeVisible()
+  await user.type(screen.getByRole('searchbox'), 'bracket')
+  expect(details()).toBeNull()
+  expect(bracket).toHaveAttribute('aria-expanded', 'false')
+})
+
 it('shows submission and update dates in order for each job', () => {
   render(<Manufacturing />)
   const rows = screen.getAllByRole('listitem')

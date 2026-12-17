@@ -123,7 +123,20 @@
   }
 }
 
+.entry {
+  border-radius: 0.625rem;
+}
+
+.entry:hover {
+  @apply outline outline-1 -outline-offset-1 outline-color-4;
+}
+
+.entry[data-expanded="true"] {
+  @apply bg-2/50;
+}
+
 .row {
+  position: relative;
   display: grid;
   align-items: center;
   grid-template-areas: "image name edited count location";
@@ -141,8 +154,12 @@
   grid-area: name;
 }
 
-/* Extend the name button across the summary while keeping the pencil independent. */
-.projectToggle::after {
+.rowToggle {
+  @apply m-0 cursor-pointer border-0 p-0 text-left hover:!bg-transparent;
+}
+
+/* Extend the toggle across the summary while keeping other actions independent. */
+.rowToggle::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -212,7 +229,7 @@
 .toolbar select:focus-visible,
 .body input:focus-visible,
 .row:focus-visible,
-.projectToggle:focus-visible::after {
+.rowToggle:focus-visible::after {
   outline: 2px solid currentColor;
   outline-offset: -2px;
 }
@@ -405,7 +422,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .row,
+  .entry,
   .history button {
     transition: background-color 140ms ease-out;
   }
