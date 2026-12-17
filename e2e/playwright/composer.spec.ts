@@ -68,7 +68,7 @@ test(
       page.getByRole('option', { name: 'New project' })
     ).toBeVisible()
     await project.press('Escape')
-    await page.getByRole('button', { name: 'Show workspaces' }).click()
+    await page.getByRole('combobox', { name: 'Workspace', exact: true }).click()
     await page.getByRole('option', { name: 'Modeling', exact: true }).click()
     await expect(page.getByLabel('Project locked')).toBeVisible()
     await expect(project).toBeHidden()
@@ -100,6 +100,37 @@ test(
     await newChat.click()
     await expect(prompt).toBeFocused()
     await expect(prompt).toHaveValue('Design a bracket')
+  }
+)
+
+test(
+  'a focused prompt fits two lines, grows for the third and scrolls for the fourth',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const size = () =>
+      prompt.evaluate((field) => {
+        const style = getComputedStyle(field)
+        const padding =
+          parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+        return {
+          lines: (field.clientHeight - padding) / parseFloat(style.lineHeight),
+          scrolls: field.scrollHeight > field.clientHeight,
+        }
+      })
+    await prompt.focus()
+    expect(await size()).toEqual({ lines: 2, scrolls: false })
+    await prompt.fill('one\ntwo')
+    expect(await size()).toEqual({ lines: 2, scrolls: false })
+    await prompt.fill('one\ntwo\nthree')
+    expect(await size()).toEqual({ lines: 3, scrolls: false })
+    await prompt.fill('one\ntwo\nthree\nfour')
+    expect(await size()).toEqual({ lines: 3, scrolls: true })
+    await prompt.clear()
+    expect(await size()).toEqual({ lines: 2, scrolls: false })
+    await page.setViewportSize({ width: 360, height: 760 })
+    await prompt.fill('one\ntwo\nthree\nfour')
+    expect(await size()).toEqual({ lines: 4, scrolls: false })
   }
 )
 
