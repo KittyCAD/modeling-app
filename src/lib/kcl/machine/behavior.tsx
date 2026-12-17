@@ -1,3 +1,4 @@
+import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import { computed } from '@preact/signals-core'
 import type {
   ModelingBehavior,
@@ -107,6 +108,17 @@ export function machineBehavior(
 ): ModelingBehavior {
   return {
     error: host.error,
+    document: computed(() => {
+      const owner = host.owner.value
+      if (!owner) return
+      return {
+        editor: createModelingEditor(owner.model),
+        signal: owner.signal,
+        selectionRanges: computed(
+          () => owner.modelingSnapshot.value.context.selectionRanges
+        ),
+      }
+    }),
     presentation: computed(() => {
       const owner = host.owner.value
       return owner ? machinePresentation(owner, context) : undefined

@@ -677,6 +677,13 @@ it('retires the old machine before external re-execution and creates a new owner
   try {
     await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
     const old = host.owner.peek()!
+    const { document } = machineBehavior(host, first.behavior)
+    assert(document)
+    const previous = document.peek()
+    assert(previous)
+    expect(previous.editor).not.toBe(old.model)
+    expect(previous.editor.code).toBe(old.model.code)
+    expect(document.peek()?.editor).toBe(previous.editor)
     const code = '@settings(kclVersion = 3.0)\nanswer = 84'
     first.view.editor.dispatch({
       changes: {
@@ -694,6 +701,9 @@ it('retires the old machine before external re-execution and creates a new owner
       expect(host.owner.peek()).not.toBe(old)
     })
     expect(old.actor.getSnapshot().status).toBe('stopped')
+    expect(previous.signal.aborted).toBe(true)
+    expect(document.peek()?.editor).not.toBe(previous.editor)
+    expect(document.peek()?.editor.code).toBe(code)
     expect(host.owner.peek()!.model.code).toBe(code)
     old.model.updateCodeEditor('late old edit')
     expect(first.view.editor.contents.peek()).toBe(code)

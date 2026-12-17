@@ -1,3 +1,4 @@
+import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
@@ -52,6 +53,7 @@ export interface ModelingSelectionActions {
 
 /** The view owns this lease. Extensions consume its presentation; selection comes from the current interaction context. */
 export interface ModelingBehavior {
+  document?: ReadonlySignal<ModelingDocument | undefined>
   presentation: ReadonlySignal<ModelingBehaviorPresentation | undefined>
   error: ReadonlySignal<Error | undefined>
   closeDialog: () => void
@@ -90,6 +92,7 @@ export function createModelingBehavior(
     })
     .catch(reportRejection)
   return {
+    document: computed(() => publishedBehavior.value?.document?.value),
     presentation: computed(() => publishedBehavior.value?.presentation.value),
     error: computed(
       () => setupError.value ?? publishedBehavior.value?.error.value

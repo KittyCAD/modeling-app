@@ -1,4 +1,5 @@
 import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
+import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
@@ -31,6 +32,7 @@ export function projectShellInputs(
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),
+    conversation: projectConversationInputs(registry),
     wasm: registry.observe(wasmPromiseFacet),
     save: computed(() => registry.optional(editorSaveService)),
     projects: computed(() => registry.required(projectSessionService)),

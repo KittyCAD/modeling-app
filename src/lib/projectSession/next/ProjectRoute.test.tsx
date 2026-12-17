@@ -9,9 +9,13 @@ import {
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { FILE_EXPLORER_DRAG_TYPE } from '@src/components/Explorer/utils'
-import { createTestSettings } from '@src/lib/kcl/testFixtures'
-import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { settingsService } from '@src/registry/contracts/settings'
+import {
+  commandSystemService,
+  type CommandSystemService,
+} from '@src/registry/contracts/commands'
+import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
 import { createProjectPaneFiles } from '@src/lib/projectSession/next/ProjectFilesPane'
 import type {
@@ -194,10 +198,16 @@ describe('project screen', () => {
         scopes: ['file'],
       })),
       markdownExtension,
+      provide(settingsService, createTestSettings()),
+      provide(
+        commandSystemService,
+        commands as unknown as CommandSystemService
+      ),
       provide(routerService, createRouterRegistryService()),
       provide(authService, {
         useUser: () => undefined,
         hasMultipleSignedInEnvironments: async () => false,
+        isLoggedIn: signal(false),
         send: vi.fn(),
       } as unknown as AuthRegistryService),
       provide(
@@ -686,8 +696,6 @@ describe('project screen', () => {
           change_kcl_version: () => starterKcl,
         } as unknown as ModuleType)
       ),
-      settings: signal(createTestSettings()),
-      commands: signal(commands as unknown as CommandSystemService),
     }
     await act(async () => {
       render(
