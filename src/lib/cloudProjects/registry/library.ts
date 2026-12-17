@@ -1,3 +1,4 @@
+import { importedProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
 import type {
   ProjectLibraryResponse,
   RenameProjectLibraryRequest,
@@ -378,10 +379,7 @@ export default defineFactory({
               )
             if (isErr(code)) return Promise.reject(code)
             const archive = initialProject
-              ? initialProject.files.map((file) => ({
-                  relativePath: file.requestedFileName,
-                  data: file.requestedData,
-                }))
+              ? importedProjectArchive(initialProject)
               : [
                   {
                     relativePath:

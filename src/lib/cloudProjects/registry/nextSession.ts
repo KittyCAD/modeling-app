@@ -1,5 +1,16 @@
+import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import {
+  EditableCopyButton,
+  getEditableCopyAction,
+} from '@src/lib/cloudProjects/EditableCopyButton'
+import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { commandSystemService } from '@src/registry/contracts/commands'
+import {
+  homeProjectActionsService,
+  homeProjectEntriesFacet,
+} from '@src/registry/contracts/homeProjects'
 import { factory, contribute } from 'plankton'
-import { inputs, observeService } from '@src/registry/inputs'
+import { inputs, observe, observeService } from '@src/registry/inputs'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { watchCloudEditorSession } from '@src/lib/cloudProjects/next/session'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
@@ -8,7 +19,6 @@ import {
   editorReadOnlyPoliciesFacet,
 } from '@src/lib/editors/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
   editorSaveService,
   editorAutosavePoliciesFacet,
@@ -29,6 +39,9 @@ const extension = factory({
   key: 'cloud-projects.next-session',
   dependencies: {
     observed: inputs({
+      entries: observe(homeProjectEntriesFacet),
+      actions: observeService(homeProjectActionsService),
+      commands: observeService(commandSystemService),
       projects: observeService(projectSessionService),
       cloud: observeService(cloudStorageService),
       editors: observeService(editorsService),
@@ -62,6 +75,16 @@ const extension = factory({
           ?.projectId
       const cloud = observed.cloud.current.value
       if (!id || !cloud) return null
+      const project = observed.projects.current.value?.currentProject.value
+      if (project && !project.metadata.readWriteAccess) {
+        const onClick = getEditableCopyAction(
+          findHomeProjectByPath(observed.entries.value, project.contents.path),
+          observed.commands.current.value,
+          observed.actions.current.value
+        )
+        if (onClick)
+          return createElement(EditableCopyButton, { onClick, className })
+      }
       return createElement(CloudProjectStatus, {
         status: cloud.saves.value.get(id)?.state,
         onRetry: () => {
