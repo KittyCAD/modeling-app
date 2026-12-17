@@ -14,6 +14,7 @@ import {
   resolveWorkspace,
 } from '@src/lib/workspaces/matching'
 import {
+  type Layout,
   createArrangement,
   leaves,
   validLayout,
@@ -73,15 +74,26 @@ it('offers one Design choice and keeps the full modeling layout beside Libraries
     expect(validLayout(selected.layout, tab.scope)).toBe(true)
     const [browser, ...rest] = leaves(selected.layout)
     expect(browser).toEqual(area('home.libraries', 'global'))
-    if (tab.scope === 'file') {
-      expect(rest).toEqual(leaves(modeling))
-    } else if (tab.scope === 'project') {
-      expect(rest.map((item) => item.areaId)).toEqual([
-        'files',
-        'factory.viewer',
-        'ttc',
-      ])
+    if (tab.scope === 'global') {
+      expect(rest.some((item) => item.areaId === 'analysis')).toBe(false)
+      continue
     }
+    expect(
+      selected.layout.kind === 'split' && selected.layout.children.at(-1)
+    ).toMatchObject({
+      kind: 'split',
+      direction: 'vertical',
+      children: [area('analysis', 'project'), area('ttc', 'project')],
+    })
+    expect(rest.filter((item) => item.areaId !== 'analysis')).toEqual(
+      tab.scope === 'file'
+        ? leaves(modeling)
+        : [
+            area('files', 'project'),
+            area('viewer', 'global', 'factory.viewer'),
+            area('ttc', 'project'),
+          ]
+    )
   }
 })
 
@@ -107,13 +119,53 @@ it('adds Libraries once to saved Modeling layouts and respects subsequent edits'
   const open = () => createArrangement(workspace, undefined, storage)
   const first = open()
   expect(first.get()).toMatchObject({
-    children: [area('home.libraries', 'global'), editor],
+    children: [area('home.libraries', 'global'), { sizes: editor.sizes }],
   })
+  expect(leaves(first.get()).map((item) => item.areaId)).toEqual([
+    'home.libraries',
+    ...leaves(editor)
+      .slice(0, -1)
+      .map((item) => item.areaId),
+    'analysis',
+    'ttc',
+  ])
   first.set(first.get())
   const reopened = open()
   expect(reopened.get()).toEqual(first.get())
   reopened.set(editor)
   expect(open().get()).toEqual(editor)
+})
+
+it('upgrades a saved Design sidebar once and preserves custom sizes and later removals', () => {
+  const workspace = presets.find(
+    (item) => item.workspace.id === 'project'
+  )?.workspace
+  if (!workspace || workspace.layout.kind !== 'split')
+    throw new Error('Missing Design workspace')
+  const root = {
+    ...workspace.layout,
+    sizes: [15, 20, 35, 30],
+    children: [
+      ...workspace.layout.children.slice(0, -1),
+      area('ttc', 'project'),
+    ],
+  }
+  const open = (layout: Layout, defaultVersion = 2) =>
+    createArrangement(workspace, undefined, {
+      getItem: () =>
+        JSON.stringify({
+          version: 4,
+          workspace: workspace.id,
+          defaultVersion,
+          root: layout,
+          statusBar: workspace.statusBar,
+        }),
+      setItem: vi.fn(),
+    }).get()
+  const upgraded = open(root)
+  expect(upgraded).toEqual({ ...workspace.layout, sizes: root.sizes })
+  expect(open(upgraded)).toEqual(upgraded)
+  expect(open(root, 3)).toEqual(root)
 })
 
 it('pairs recipes and playground with tokens, setup and usage', () => {
