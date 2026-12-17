@@ -17,6 +17,18 @@ export function withFiles(main: Layout): Layout {
     children: [files, main],
   }
 }
+export function withProjectDrawer(content: Layout): Layout {
+  return {
+    kind: 'split',
+    id: 'project-and-drawer',
+    direction: 'horizontal',
+    sizes: [86, 14],
+    children: [
+      content,
+      area('project-drawer', 'global', 'zookeeper.projectDrawer'),
+    ],
+  }
+}
 export const modeling: Layout = {
   kind: 'split',
   id: 'default',

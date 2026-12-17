@@ -190,6 +190,13 @@ describe('project screen', () => {
     services = new Registry()
     menuEntries = slot([])
     await services.configure([
+      contribute(workspaceAreasFacet, () => ({
+        id: 'zookeeper.projectDrawer',
+        label: 'Project Drawer',
+        scope: 'global' as const,
+        icon: 'sidebarRight' as const,
+        Component: () => <p>Saved conversations</p>,
+      })),
       menuEntries,
       projectExplorer,
       workspaces,
@@ -1365,6 +1372,26 @@ describe('project screen', () => {
       })
     ).not.toBeInTheDocument()
   })
+  it('renders the contributed conversation drawer in the project sidebar', () => {
+    const session = services
+      .required(projectSessionService)
+      .openProject(createSession('Bracket').project.value)
+    render(
+      <MemoryRouter>
+        <ProjectView inputs={inputs()} session={session} />
+      </MemoryRouter>
+    )
+    expect(screen.getByText('Saved conversations')).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Collapse Project Drawer' })
+    )
+    expect(screen.queryByText('Saved conversations')).toBeNull()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Expand Project Drawer' })
+    )
+    expect(screen.getByText('Saved conversations')).toBeVisible()
+  })
+
   it('follows the active file in the project header', async () => {
     const project = createSession('Bracket').project.value
     const session = services.required(projectSessionService).openProject({
