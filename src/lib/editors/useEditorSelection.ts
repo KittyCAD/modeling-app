@@ -12,8 +12,8 @@ export function useEditorSelection(
   const views = useMemo(
     () =>
       opening
-        ? computed(() => editors.viewsForProject(opening))
-        : editors.views,
+        ? computed(() => editors.areaGroupsForProject(opening))
+        : editors.areaGroups,
     [editors, opening]
   )
   const active = useMemo(() => signal(views.peek().at(-1)), [views])
@@ -46,7 +46,7 @@ export function useEditorSelection(
   useEffect(
     () =>
       effect(() => {
-        const reveal = editors.viewToReveal.value
+        const reveal = editors.areaToReveal.value
         if (reveal) selection.select(reveal.id)
       }),
     [editors, selection]

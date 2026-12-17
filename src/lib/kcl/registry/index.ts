@@ -8,8 +8,8 @@ import { kclLanguageServer } from '@src/lib/kcl/registry/languageServer'
 import correspondenceExtension from '@src/lib/kcl/correspondence/registry'
 import { modelingCorrespondenceEndpoint } from '@src/lib/kcl/correspondence/modelEndpoint'
 import { createModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
-import { namedViewsEditorMode } from '@src/lib/kcl/namedViews/registry'
-import { createDebugEditorView } from '@src/lib/kcl/debug/editorView'
+import { namedViewsArea } from '@src/lib/kcl/namedViews/registry'
+import { createDebugArea } from '@src/lib/kcl/debug/editorView'
 import {
   modelingViewContextsService,
   type ModelingViewContext,
@@ -22,8 +22,8 @@ import {
   observations as projectsInput,
   type OpenProjectSession,
 } from '@src/lib/projectSession/next/contract'
-import { createBodiesEditorMode } from '@src/lib/kcl/featureTree/bodiesEditorView'
-import { createFeatureTreeEditorMode } from '@src/lib/kcl/featureTree/editorView'
+import { createBodiesArea } from '@src/lib/kcl/featureTree/bodiesEditorView'
+import { createFeatureTreeArea } from '@src/lib/kcl/featureTree/editorView'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
@@ -60,14 +60,14 @@ import {
 } from '@preact/signals-core'
 import { editorKclHighlight } from '@src/editor/plugins/theme'
 import {
-  type EditorViewInstance,
+  type EditorAreaGroup,
   codeEditorsExtensionFacet,
   editorLanguagesFacet,
-  editorViewsFacet,
+  workspaceAreasFacet,
   editorTabIndicatorsFacet,
   observations as editorInputs,
 } from '@src/lib/editors/registry/contract'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import {
   executorCapabilityFacet,
   observations as executorInputs,
@@ -78,8 +78,8 @@ import {
 } from '@src/lib/kcl/modeling/viewExecution'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
 import { createLogsView } from '@src/lib/kcl/registry/logs'
-import { defineDrawingsView } from '@src/lib/kcl/drawings/registry'
-import { defineVariablesView } from '@src/lib/kcl/registry/variables'
+import { defineDrawingsArea } from '@src/lib/kcl/drawings/registry'
+import { defineVariablesArea } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { openKclScene } from '@src/lib/kcl/scene/open'
 import { createSceneHandoffs } from '@src/lib/kcl/scene/connectionHandoff'
@@ -110,7 +110,7 @@ export const kclEditorsExtension = factory({
   key: 'kcl',
   dependencies: {
     correspondence: correspondenceExtension,
-    namedViews: namedViewsEditorMode,
+    namedViews: namedViewsArea,
     modelExportActions: modelingViewActions,
     camera: cameraCommands,
     render: renderCommands,
@@ -148,7 +148,7 @@ export const kclEditorsExtension = factory({
     const thumbnails = new WeakMap<OpenProjectSession, ProjectThumbnailState>()
     const freshness = createStaleModelIndicator(
       (instance) =>
-        editorsInput.editorsService.current.value?.viewState(instance).value
+        editorsInput.editorsService.current.value?.areaState(instance).value
           .selected?.id === 'kcl.modeling'
     )
     const getWasm = () =>
@@ -173,14 +173,14 @@ export const kclEditorsExtension = factory({
           .currentSignal.value ?? Themes.System
       )
     const logs = createLogsView(readTheme)
-    const variablesView = defineVariablesView({
+    const variablesView = defineVariablesArea({
       capability: execution.capability,
       getExecutors: () => executorsInput.executorsService.required(),
       getWasm: () => wasmInput.wasmPromiseFacet.value,
       nativeSettings,
       readTheme,
     })
-    const drawingsView = defineDrawingsView({
+    const drawingsView = defineDrawingsArea({
       capability: execution.capability,
       getExecutors: () => executorsInput.executorsService.required(),
       getSettings: () => settingsInput.settingsService.required(),
@@ -189,23 +189,23 @@ export const kclEditorsExtension = factory({
       nativeSettings,
       attachRender: render.attach,
     })
-    function openModeling(instance: EditorViewInstance) {
+    function openModeling(instance: EditorAreaGroup) {
       const editors = editorsInput.editorsService.required()
-      const result = editors.setView(instance.id, 'kcl.modeling')
+      const result = editors.selectArea(instance.id, 'kcl.modeling')
       if (isErr(result)) reportRejection(result)
     }
-    const bodies = createBodiesEditorMode()
-    const featureTree = createFeatureTreeEditorMode(openModeling)
-    const debug = createDebugEditorView(
+    const bodies = createBodiesArea()
+    const featureTree = createFeatureTreeArea(openModeling)
+    const debug = createDebugArea(
       () =>
         settingsInput.settingsService.current.value?.current.value.debug
           .showPanel.currentSignal.value ?? false,
       openModeling
     )
-    const contexts = signal<
-      ReadonlyMap<EditorViewInstance, ModelingViewContext>
-    >(new Map())
-    const modelingView = defineEditorView(({ editor, instance, onDispose }) => {
+    const contexts = signal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>(
+      new Map()
+    )
+    const modelingView = defineEditorArea(({ editor, instance, onDispose }) => {
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
       const executors = executorsInput.executorsService.required()
       const lease = executors.acquireExecutor(editor)
@@ -500,6 +500,9 @@ export const kclEditorsExtension = factory({
     })({
       id: 'kcl.modeling',
       label: 'Modeling',
+      icon: 'model',
+      independentSurface: true,
+      focusPriority: 100,
       matches: ({ languageId }) => languageId === 'kcl',
       priority: 1000,
       Component: KclScene,
@@ -514,17 +517,17 @@ export const kclEditorsExtension = factory({
           () => streamedSketchPresentation
         ),
         contribute(executorCapabilityFacet, () => execution.capability),
-        contribute(editorViewsFacet, () => modelingView),
-        contribute(editorViewsFacet, () => namedViews.contribution),
-        contribute(editorViewsFacet, () => debug.contribution),
-        contribute(editorViewsFacet, () => variablesView),
-        contribute(editorViewsFacet, () => logs.view),
+        contribute(workspaceAreasFacet, () => modelingView),
+        contribute(workspaceAreasFacet, () => namedViews.contribution),
+        contribute(workspaceAreasFacet, () => debug.contribution),
+        contribute(workspaceAreasFacet, () => variablesView),
+        contribute(workspaceAreasFacet, () => logs.view),
         withUserFeature(
-          contribute(editorViewsFacet, () => drawingsView),
+          contribute(workspaceAreasFacet, () => drawingsView),
           'drawings'
         ),
-        contribute(editorViewsFacet, () => featureTree.view),
-        contribute(editorViewsFacet, () => bodies.view),
+        contribute(workspaceAreasFacet, () => featureTree.view),
+        contribute(workspaceAreasFacet, () => bodies.view),
         contribute(editorLanguagesFacet, () => ({
           id: 'kcl',
           matches: '.kcl' as const,

@@ -15,7 +15,7 @@ import kclExtension from '@src/lib/kcl/registry'
 import {
   codeEditorsExtensionFacet,
   editorLanguagesFacet,
-  editorViewsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
 
 it('discovers KCL Code and Modeling contributions without the legacy app or generated artifacts', async () => {
@@ -31,7 +31,7 @@ it('discovers KCL Code and Modeling contributions without the legacy app or gene
         .get(codeEditorsExtensionFacet)
         .some((extension) => extension.id === 'editors.kcl')
     ).toBe(true)
-    expect(registry.get(editorViewsFacet).map(({ id }) => id)).toEqual(
+    expect(registry.get(workspaceAreasFacet).map(({ id }) => id)).toEqual(
       expect.arrayContaining(['kcl.modeling', 'kcl.feature-tree'])
     )
   } finally {

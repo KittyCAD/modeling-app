@@ -635,9 +635,9 @@ describe('cloud project loader', () => {
         const editor = registry.required(editorsService).editors.peek()[0]
         expect(editor.src.peek()).toBe('/__zoo_cloud__/api-id/main.kcl')
         expect(editor.contents.peek()).toBe('cloud file contents')
-        expect(registry.required(editorsService).views.peek()[0].editor).toBe(
-          editor
-        )
+        expect(
+          registry.required(editorsService).areaGroups.peek()[0].editor
+        ).toBe(editor)
         expect(readFile).toHaveBeenCalledWith('/__zoo_cloud__/api-id/main.kcl')
         expect(loadAndValidateSettings).not.toHaveBeenCalled()
       } finally {

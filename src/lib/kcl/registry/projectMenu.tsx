@@ -8,7 +8,7 @@ import { isDesktop } from '@src/lib/isDesktop'
 import type { Command } from '@src/lib/commandTypes'
 import {
   editorsService,
-  type EditorViewInstance,
+  type EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import type { ModelingBehaviorHost } from '@src/lib/kcl/modeling/behavior'
 import {
@@ -46,13 +46,14 @@ export const modelingViewActions = factory({
     commands: observeService(commandSystemService),
   },
   create: ({ settings, paneTarget, contextual, editors, commands }) => {
-    const mounted = signal(new Map<EditorViewInstance, ExportView>())
-    function modelTarget(view: EditorViewInstance) {
+    const mounted = signal(new Map<EditorAreaGroup, ExportView>())
+    function modelTarget(view: EditorAreaGroup) {
       return mounted.value.get(view)?.presentation.value?.modelExportActions
     }
     function focusedTarget() {
       const view = contextual.current.value?.active.value?.view
-      return view && editors.current.value?.viewsForProject().includes(view)
+      return view &&
+        editors.current.value?.areaGroupsForProject().includes(view)
         ? modelTarget(view)
         : undefined
     }
@@ -94,9 +95,9 @@ export const modelingViewActions = factory({
     }: ProjectMenuItemProps & { action: ModelExportAction }) {
       useSignals()
       const views = (
-        editors.current.value?.viewsForProject(session) ?? []
+        editors.current.value?.areaGroupsForProject(session) ?? []
       ).filter((view) => mounted.value.has(view))
-      function reasonFor(view: EditorViewInstance) {
+      function reasonFor(view: EditorAreaGroup) {
         if (session.signal.aborted) return 'This project has closed.'
         const target = modelTarget(view)
         if (!target) return 'This Modeling view is unavailable.'
@@ -121,7 +122,7 @@ export const modelingViewActions = factory({
           system.send({ type: 'Open' })
           system.send({ type: 'Select command', data: { command } })
         }
-        function commandFor(view: EditorViewInstance) {
+        function commandFor(view: EditorAreaGroup) {
           if (!reasonFor(view)) return modelTarget(view)?.prepare(action)
         }
         const eligible = views.filter((view) => !reasonFor(view))
@@ -207,7 +208,7 @@ export const modelingViewActions = factory({
     }
     return {
       exports: {
-        attach(view: EditorViewInstance, behavior: ExportView) {
+        attach(view: EditorAreaGroup, behavior: ExportView) {
           mounted.value = new Map(mounted.peek()).set(view, behavior)
           return () => {
             if (mounted.peek().get(view) !== behavior) return

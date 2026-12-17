@@ -164,7 +164,7 @@ it('keeps displayed selection and analysis available when the model is out of da
     await act(async () => {
       await view.resource.selection.pick({ clientX: 1, clientY: 0 })
       view.editor.dispatch({ changes: { from: 0, insert: '// unrendered\n' } })
-      view.viewState.value = { ...view.viewState.peek(), stale: true }
+      view.areaState.value = { ...view.areaState.peek(), stale: true }
     })
     expect(
       await within(bar).findByLabelText('Scene selection')
@@ -190,8 +190,8 @@ it('keeps displayed selection and analysis available when the model is out of da
 it('shows the engine spinner only during native execution', async () => {
   const view = modelingTestContext()
   try {
-    view.viewState.value = {
-      ...view.viewState.peek(),
+    view.areaState.value = {
+      ...view.areaState.peek(),
       running: true,
       stale: true,
     }

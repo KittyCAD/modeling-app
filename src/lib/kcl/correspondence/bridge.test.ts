@@ -305,10 +305,10 @@ it('withholds picks from a stale scene even when the shared editor has a current
   try {
     bridge.registerCode({ id: code, editor: view.editor, decorate: () => {} })
     bridge.registerModel({ id: Symbol(), context: view.context })
-    view.viewState.value = { ...view.viewState.peek(), stale: true }
+    view.areaState.value = { ...view.areaState.peek(), stale: true }
     bridge.selectCode(code, [[12, 12, 0]])
     expect(pick.values.peek()).toEqual([])
-    view.viewState.value = { ...view.viewState.peek(), stale: false }
+    view.areaState.value = { ...view.areaState.peek(), stale: false }
     bridge.selectCode(code, [[12, 12, 0]])
     expect(pick.values.peek()).toHaveLength(1)
   } finally {

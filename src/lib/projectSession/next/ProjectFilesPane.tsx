@@ -76,7 +76,7 @@ export function createProjectPaneFiles(
     })
     if (isErr(error)) return Promise.reject(error)
   }
-  const open = async (path: string, modeId?: string) => {
+  const open = async (path: string, areaId?: string) => {
     if (!isCurrent()) return
     openRequest?.abort()
     const controller = new AbortController()
@@ -95,10 +95,10 @@ export function createProjectPaneFiles(
     if (signal.aborted || !isCurrent()) return
     if (isErr(editor)) return Promise.reject(editor)
     const view =
-      editors.views.peek().find((view) => view.editor === editor) ??
-      editors.createView(editor)
+      editors.areaGroups.peek().find((view) => view.editor === editor) ??
+      editors.createAreaGroup(editor)
     if (isErr(view)) return Promise.reject(view)
-    editors.revealView(view.id, modeId)
+    editors.revealArea(view.id, areaId)
   }
   const openCreatedFile = async (path: string) => {
     if (!isCurrent()) return

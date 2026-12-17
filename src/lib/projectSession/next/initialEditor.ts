@@ -33,8 +33,8 @@ export async function openInitialProjectEditor(
   if (isErr(editor)) return editor
   if (projects.currentSession.peek() !== session)
     return new Error('The project changed before its editor opened')
-  if (!editors.views.peek().some((view) => view.editor === editor)) {
-    const view = editors.createView(editor)
+  if (!editors.areaGroups.peek().some((view) => view.editor === editor)) {
+    const view = editors.createAreaGroup(editor)
     if (isErr(view)) return view
   }
 }

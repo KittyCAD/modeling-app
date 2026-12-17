@@ -183,14 +183,14 @@ describe('editors extension', () => {
     const service = registry.required(editorsService)
     const standalone = requireSuccess(service.createEditor())
     const first = selectProject()
-    requireSuccess(service.createView(standalone))
+    requireSuccess(service.createAreaGroup(standalone))
     const owned = requireSuccess(service.createEditor())
-    const view = requireSuccess(service.createView(owned))
-    expect(service.viewsForProject(first)).toEqual([view])
+    const view = requireSuccess(service.createAreaGroup(owned))
+    expect(service.areaGroupsForProject(first)).toEqual([view])
     registry.required(projectSessionService).closeProject()
     const reopened = selectProject()
-    expect(service.viewsForProject(first)).toEqual([])
-    expect(service.viewsForProject(reopened)).toEqual([])
+    expect(service.areaGroupsForProject(first)).toEqual([])
+    expect(service.areaGroupsForProject(reopened)).toEqual([])
   })
   it('creates a fully populated view synchronously without reading storage', () => {
     const service = registry.required(editorsService)
@@ -478,12 +478,12 @@ describe('editors extension', () => {
   it('names a new buffer without replacing its document, history, or explicitly selected Code surface', async () => {
     const service = registry.required(editorsService)
     const editor = requireSuccess(service.createEditor())
-    requireSuccess(service.createView(editor, 'editors.code'))
+    requireSuccess(service.createAreaGroup(editor, 'editors.code'))
     const view = codeSurface(registry.required(editorsService), editor)
     expect(editor.src.value).toBeUndefined()
     expect(editor.classification.value).toBeUndefined()
     expect(
-      service.viewState(presentation(registry.required(editorsService), editor))
+      service.areaState(presentation(registry.required(editorsService), editor))
         .value.selected?.id
     ).toBe('editors.code')
     view.dispatch({
@@ -511,7 +511,9 @@ describe('editors extension', () => {
   it('reclassifies renamed sources and preserves the view, contents, and history', () => {
     const service = registry.required(editorsService)
     const editor = requireSuccess(service.openEditor('/notes.MD', '# Heading'))
-    const instance = requireSuccess(service.createView(editor, 'editors.code'))
+    const instance = requireSuccess(
+      service.createAreaGroup(editor, 'editors.code')
+    )
     const view = instance.codeView.peek()!
     expect(view.state.facet(language)?.name).toBe('markdown')
     const sources: (string | undefined)[] = []
@@ -647,8 +649,8 @@ describe('editors extension', () => {
     const editors = registry.required(editorsService)
     const editor = requireSuccess(editors.createEditor())
     editors.closeEditor(editor.id)
-    expect(editors.createView(editor)).toBeInstanceOf(Error)
-    expect(editors.views.peek()).toHaveLength(0)
+    expect(editors.createAreaGroup(editor)).toBeInstanceOf(Error)
+    expect(editors.areaGroups.peek()).toHaveLength(0)
     await registry.dispose()
     expect(editors.createEditor()).toBeInstanceOf(Error)
     expect(editors.editors.peek()).toHaveLength(0)
