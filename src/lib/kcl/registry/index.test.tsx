@@ -33,6 +33,10 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
 import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
 import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { area } from '@src/lib/workspaces/presets'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
@@ -129,6 +133,111 @@ beforeAll(async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
 })
 afterEach(() => vi.restoreAllMocks())
+
+async function modelingRegistry(
+  settingsProvider: ReturnType<typeof createTestSettings>,
+  wasm = new Promise<ModuleType>(() => {})
+) {
+  const registry = new Registry()
+  await registry.configure([
+    testCommands,
+    testKeymap,
+    userFeaturesExtension,
+    editorsExtension,
+    executorsExtension,
+    kclExtension,
+    provide(fileOperationsService, testFileOperations),
+    [
+      [provide(settingsService, settingsProvider)],
+      [contribute(wasmPromiseFacet, () => wasm)],
+    ],
+  ])
+  return registry
+}
+
+it.each([false, true])(
+  'runs two visible Modeling Areas without competing for one connection (local rendering: %s)',
+  async (local) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+    const shared: KclSceneResource[] = []
+    const independent: KclSceneResource[] = []
+    vi.mocked(openKclScene).mockImplementation(async (options) => {
+      const scene = createTestKclScene(options.presentation, {
+        preferences: options.preferences,
+      })
+      if (options.connectionPolicy) shared.push(scene)
+      else independent.push(scene)
+      return scene
+    })
+    const settings = createTestSettings()
+    settings.current.peek().modeling.useLocalRenderer.user = local
+    const registry = await modelingRegistry(settings)
+    const projects = createProjectSessionService(testFileOperations)
+    const opening = projects.openProject({
+      contents: { name: 'Example', path: '/Example', children: [] },
+      metadata: { title: 'Example', readWriteAccess: true },
+    })
+    try {
+      const editors = registry.required(editorsService)
+      const editor = requireSuccess(
+        editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
+      )
+      requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+      const active = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
+      )
+      const tree = (collapsed: boolean) => (
+        <WorkspaceHost
+          layout={{
+            kind: 'split',
+            id: 'root',
+            direction: 'horizontal',
+            sizes: [50, 50],
+            children: [
+              area('left', 'file', 'kcl.modeling'),
+              area('right', 'file', 'kcl.modeling', collapsed),
+            ],
+          }}
+          context={{
+            scope: 'file',
+            opening,
+            editors,
+            active,
+            Files: () => null,
+          }}
+          areas={registry.get(workspaceAreasFacet)}
+          update={() => {}}
+        />
+      )
+      const mounted = render(tree(false))
+      await vi.waitFor(() => {
+        expect(shared).toHaveLength(1)
+        expect(independent).toHaveLength(1)
+        expect(shared[0].runtime.execute).toHaveBeenCalled()
+        expect(independent[0].runtime.execute).toHaveBeenCalled()
+      })
+      const [primary] = shared
+      const [additional] = independent
+      expect(primary.runtime).not.toBe(additional.runtime)
+      expect(primary.presentation).toBe(local ? 'local' : 'streamed')
+      expect(additional.presentation).toBe(primary.presentation)
+      expect(editors.areaGroups.peek().map((group) => group.editor)).toEqual([
+        editor,
+        editor,
+      ])
+      mounted.rerender(tree(true))
+      await vi.waitFor(() => expect(additional.dispose).toHaveBeenCalledOnce())
+      expect(primary.dispose).not.toHaveBeenCalled()
+      expect(editors.areaGroups.peek()).toEqual([active])
+      mounted.unmount()
+    } finally {
+      projects.closeProject()
+      await registry.dispose()
+    }
+  }
+)
+
 it.each([false, true])(
   'binds classified buffers to independent Modeling scenes (local rendering: %s)',
   async (local) => {
@@ -150,20 +259,7 @@ it.each([false, true])(
     settings.modeling.highlightEdges.user = false
     settings.modeling.useLocalRenderer.user = local
     const wasm = new Promise<ModuleType>(() => {})
-    const registry = new Registry()
-    await registry.configure([
-      testCommands,
-      testKeymap,
-      userFeaturesExtension,
-      editorsExtension,
-      executorsExtension,
-      kclExtension,
-      provide(fileOperationsService, testFileOperations),
-      [
-        [provide(settingsService, settingsProvider)],
-        [contribute(wasmPromiseFacet, () => wasm)],
-      ],
-    ])
+    const registry = await modelingRegistry(settingsProvider, wasm)
     try {
       const editors = registry.required(editorsService)
       const editor = requireSuccess(
