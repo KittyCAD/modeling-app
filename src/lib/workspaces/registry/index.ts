@@ -1,3 +1,5 @@
+import { projectNavigation } from '@src/lib/workspaces/navigation'
+import { navigationFacet } from '@src/lib/workspaces/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
@@ -69,6 +71,9 @@ const tabLifetime = factory({
   },
 })
 export default [
+  contribute(navigationFacet, () => projectNavigation, {
+    precedence: 'lowest',
+  }),
   ...presets.map((candidate) =>
     contribute(workspaceDefinitionsFacet, () => candidate)
   ),

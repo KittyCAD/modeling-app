@@ -4,6 +4,7 @@ import type {
 } from '@src/lib/projectSession/address'
 import { mountedCloudPath } from '@src/lib/cloudProjects/runtime/paths'
 import { projectRoute } from '@src/lib/routePaths'
+import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { batch } from '@preact/signals-core'
 import { readBrowserApiSubdomain } from '@src/env'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
@@ -30,7 +31,14 @@ import { redirect } from 'react-router-dom'
 import { waitFor } from 'xstate'
 import { readProject } from '@src/lib/projectSession/next/utils'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { openInitialProjectEditor } from '@src/lib/projectSession/next/initialEditor'
+import {
+  workspaceTabsService,
+  navigationFacet,
+} from '@src/lib/workspaces/registry/contract'
+import {
+  openProjectRouteEditor,
+  projectRouteFile,
+} from '@src/lib/projectSession/next/routeEditor'
 import { isErr } from '@src/lib/trap'
 import { isDesktop } from '@src/lib/isDesktop'
 import { generateSignInUrl } from '@src/routes/utils'
@@ -133,6 +141,49 @@ async function loadProjectSession(
       app.registry.optional(cloudStorageService) === source.cloud)
   request.signal.throwIfAborted()
   if (!ownsServices()) return redirect(PATHS.HOME)
+  const { target } = resolveNavigation(
+    new URL(request.url),
+    app.registry.get(navigationFacet)
+  )
+  const retained = app.registry
+    .optional(workspaceTabsService)
+    ?.items.peek()
+    .find((tab) => {
+      if (tab.scope === 'global' || tab.opening.signal.aborted) return false
+      const current = tab.opening.project.peek()
+      return source.type === 'cloud'
+        ? current.storage?.projectId === source.projectId
+        : !current.storage && current.contents.path === source.path
+    })
+  if (retained && retained.scope !== 'global') {
+    const opening = retained.opening
+    const project = opening.project.peek()
+    const file = projectRouteFile(target, project)
+    if (isErr(file)) return Promise.reject(file)
+    if (projects.currentSession.peek() !== opening) {
+      const settings = await prepareProjectSessionSettings(
+        app,
+        project,
+        request.signal
+      )
+      request.signal.throwIfAborted()
+      if (!ownsServices() || opening.signal.aborted) return redirect(PATHS.HOME)
+      const error = settings.applyToSession(opening.signal)
+      if (isErr(error)) return Promise.reject(error)
+      projects.openProject(project, { reuse: true })
+    }
+    const error =
+      file &&
+      (await openProjectRouteEditor(
+        app,
+        opening,
+        file,
+        request.signal,
+        fileOperations
+      ))
+    if (isErr(error)) return Promise.reject(error)
+    return opening
+  }
   const path =
     source.type === 'cloud'
       ? await source.cloud.openProject(source.projectId)
@@ -169,6 +220,8 @@ async function loadProjectSession(
           },
         }
       : loadedProject
+  const file = projectRouteFile(target, project)
+  if (isErr(file)) return Promise.reject(file)
   const prepared = await prepareProjectSessionSettings(
     app,
     project,
@@ -177,7 +230,7 @@ async function loadProjectSession(
   request.signal.throwIfAborted()
   if (!ownsServices()) return redirect(PATHS.HOME)
   const session = batch(() => {
-    if (source.type === 'cloud') app.closeProject()
+    if (source.type === 'cloud') app.closeLegacyProject?.()
     const projectSession = projects.openProject(project, { reuse: true })
     return prepared.applyToSession(projectSession.signal) ?? projectSession
   })
@@ -185,13 +238,15 @@ async function loadProjectSession(
     projects.suspend()
     return Promise.reject(session)
   }
-  const error = await openInitialProjectEditor(
-    app,
-    session,
-    request.signal,
-    fileOperations,
-    new URL(request.url).searchParams.get('file')
-  )
+  const error =
+    file &&
+    (await openProjectRouteEditor(
+      app,
+      session,
+      file,
+      request.signal,
+      fileOperations
+    ))
   if (isErr(error)) return Promise.reject(error)
   return session
 }
@@ -246,5 +301,10 @@ export const redirectFileBookmark =
 export const homeLoader =
   ({ app }: { app: App }): LoaderFunction =>
   async (): Promise<HomeLoaderData | Response> => {
-    return loadHomeProjects(app)
+    return loadHomeProjects(app, () => {
+      const tabs = app.registry?.optional(workspaceTabsService)
+      if (!tabs) return app.closeProject()
+      app.registry.optional(projectSessionService)?.suspend()
+      app.closeLegacyProject()
+    })
   }
