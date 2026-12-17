@@ -252,6 +252,7 @@ export type ModelingMachineInternalContext = {
   // sketch solve context
   sketchSolveInit?: DefaultPlane | OffsetPlane | ExtrudeFacePlane | null
   sketchSolveId?: number
+  newSketchSource?: { path: string; before: string; empty: string }
   initialSceneGraphDelta: SceneGraphDelta
   // TODO are these both used?
   sketchSolveTool: EquipTool | null

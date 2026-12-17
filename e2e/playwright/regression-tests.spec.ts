@@ -40,6 +40,7 @@ test.describe('Regression tests', { tag: '@web' }, () => {
         }
         await expect(page).toHaveURL(new RegExp(`${fileName}$`))
         await scene.settled()
+        const before = await editor.getCurrentCode()
         await toolbar.startSketchPlaneSelection()
         const [clickPlane] = scene.makeMouseHelpers(0.5, 0.6, {
           format: 'ratio',
@@ -50,8 +51,9 @@ test.describe('Regression tests', { tag: '@web' }, () => {
             const code = await editor.getCurrentCode()
             return code.match(/sketch\(on = XY\)/g)?.length ?? 0
           })
-          .toBe(index === 2 ? 2 : 1)
+          .toBe(1)
         await toolbar.exitSketch()
+        await expect.poll(() => editor.getCurrentCode()).toBe(before)
       })
     }
   })
