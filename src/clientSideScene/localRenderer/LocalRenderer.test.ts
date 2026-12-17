@@ -1875,7 +1875,9 @@ describe('local GLB loading', () => {
     f.gpu.scene.add(preview)
     f.done(false)
     expect(f.state.executionPreviewModel).toBe(preview)
-    expect(f.state.nativePreviewNotice?.textContent).toBe('Preview unavailable')
+    expect(f.state.nativePreviewNotice?.textContent).toBe(
+      'Model couldn’t be updated'
+    )
     f.renderer.setPickingEnabled(true)
     expect(await f.pick(true)).toEqual({})
     expect(f.picker.pick).not.toHaveBeenCalled()
@@ -1888,7 +1890,9 @@ describe('local GLB loading', () => {
     f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
     expect(f.gpu.planeRenderer.planes.has('offset')).toBe(false)
     expect(f.gpu.planeRenderer.planes.has('plane-xy')).toBe(true)
-    expect(f.state.nativePreviewNotice?.textContent).toBe('Preview unavailable')
+    expect(f.state.nativePreviewNotice?.textContent).toBe(
+      'Model couldn’t be updated'
+    )
     f.renderer.dispose()
   })
 
@@ -1906,7 +1910,7 @@ describe('local GLB loading', () => {
     expect(await f.pick(true)).toEqual({})
     expect(f.picker.pick).not.toHaveBeenCalled()
     expect(f.state.nativePreviewNotice?.textContent).toContain(
-      'Preview unavailable'
+      'Model couldn’t be updated'
     )
     f.renderer.dispose()
   })
@@ -1918,7 +1922,9 @@ describe('local GLB loading', () => {
     const previous = f.state.currentModel
     f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
     expect(f.state.currentModel).toBe(previous)
-    expect(f.state.nativePreviewNotice?.textContent).toBe('Preview unavailable')
+    expect(f.state.nativePreviewNotice?.textContent).toBe(
+      'Model couldn’t be updated'
+    )
     f.manager.path = '/new-file.kcl'
     f.manager.dispatchEvent(new CustomEvent('file-changed'))
     expect(f.state.currentModel).toBeNull()
@@ -2013,7 +2019,7 @@ describe('local GLB loading', () => {
       expect(f.manager.engineCommandManager.sendCommand).not.toHaveBeenCalled()
       expect(f.state.currentModel).toBe(model)
       expect(f.state.nativePreviewNotice?.textContent).toBe(
-        'Preview unavailable'
+        'Model couldn’t be updated'
       )
     } finally {
       f.renderer.dispose()
@@ -2077,7 +2083,9 @@ describe('local GLB loading', () => {
     const result = previewWorkerResult(worker)
     onmessage(result)
     expect(f.state.executionPreviewModel).not.toBeNull()
-    expect(f.state.nativePreviewNotice?.textContent).toBe('Preview unavailable')
+    expect(f.state.nativePreviewNotice?.textContent).toBe(
+      'Model couldn’t be updated'
+    )
     expect(f.manager.rustContext.export).not.toHaveBeenCalled()
     f.manager.path = '/other.kcl'
     f.manager.dispatchEvent(new CustomEvent('file-changed'))
