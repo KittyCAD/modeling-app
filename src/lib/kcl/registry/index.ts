@@ -1,3 +1,9 @@
+import {
+  trackProjectThumbnail,
+  type ProjectThumbnailState,
+} from '@src/lib/kcl/scene/projectThumbnail'
+import { observations as storageInput } from '@src/lib/projectSession/storage'
+import { isAdoptedCloudSource } from '@src/lib/cloudProjects/next/session'
 import { kclLanguageServer } from '@src/lib/kcl/registry/languageServer'
 import correspondenceExtension from '@src/lib/kcl/correspondence/registry'
 import { modelingCorrespondenceEndpoint } from '@src/lib/kcl/correspondence/modelEndpoint'
@@ -12,7 +18,10 @@ import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
-import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
+import {
+  observations as projectsInput,
+  type OpenProjectSession,
+} from '@src/lib/projectSession/next/contract'
 import { createBodiesEditorMode } from '@src/lib/kcl/featureTree/bodiesEditorView'
 import { createFeatureTreeEditorMode } from '@src/lib/kcl/featureTree/editorView'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
@@ -111,6 +120,7 @@ export const kclEditorsExtension = factory({
     nativeSettings: kclExecutionSettingsFactory,
     sources: projectSourcesExtension,
     projectsInput,
+    storageInput,
     settingsInput: settingsInputs,
     auth: authInputs,
     wasmInput: wasmInputs,
@@ -128,6 +138,7 @@ export const kclEditorsExtension = factory({
     nativeSettings,
     sources,
     projectsInput,
+    storageInput,
     settingsInput,
     auth,
     wasmInput,
@@ -137,6 +148,7 @@ export const kclEditorsExtension = factory({
     modelingInput,
   }) => {
     const handoffs = createSceneHandoffs()
+    const thumbnails = new WeakMap<OpenProjectSession, ProjectThumbnailState>()
     const freshness = createStaleModelIndicator(
       (instance) =>
         editorsInput.editorsService.current.value?.viewState(instance).value
@@ -274,6 +286,37 @@ export const kclEditorsExtension = factory({
           viewExecution?.state.peek().running ?? executor.output.peek().running
       )
       onDispose(session.dispose)
+      const opening = editorsInput.editorsService.current
+        .peek()
+        ?.openingFor(editor)
+      if (opening) {
+        const thumbnail = thumbnails.get(opening) ?? {}
+        thumbnails.set(opening, thumbnail)
+        onDispose(
+          effect(() => {
+            const scene = session.resource.value
+            if (!scene) return
+            return trackProjectThumbnail(
+              scene,
+              () => opening.project.peek(),
+              () => ({
+                path: editor.src.peek(),
+                code: editor.contents.peek(),
+                adopted: isAdoptedCloudSource(editor),
+              }),
+              filesInput.fileOperationsService.required(),
+              (root) => {
+                for (const resolve of storageInput.projectStorageProvidersFacet
+                  .value) {
+                  const storage = resolve(root)
+                  if (storage) return storage
+                }
+              },
+              thumbnail
+            )
+          })
+        )
+      }
       viewExecution = createKclViewExecution(
         executor,
         execution.capability,
