@@ -234,7 +234,12 @@ export interface EditorsService {
   setLanguage: (id: symbol, languageId: string | undefined) => Error | undefined
   /** Observe the compatible Areas and selection of one presentation, independently of React mounts. */
   areaState: (instance: EditorAreaGroup) => ReadonlySignal<EditorAreaState>
-  /** Docked hosts reveal Areas in separate panes within a single group. */
+  /**
+   * Temporary until WorkspaceHost replaces the pane layout in #16011.
+   * ProjectLayout uses separate panes for Code and Modeling. While it is
+   * mounted, revealing source should open Code without replacing Modeling
+   * as the group's selected Area.
+   */
   docked?: ReadonlySignal<boolean>
   attachDockedHost?: () => () => void
   /** Retain another surface of this presentation for a simultaneously visible pane. */
