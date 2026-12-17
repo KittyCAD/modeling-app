@@ -34,7 +34,7 @@ export interface ZookeeperHomeService {
   runConversationAction(
     project: HomeProjectEntry,
     conversationId: string,
-    editor: ZookeeperSessionEditor,
+    getEditor: () => ZookeeperSessionEditor,
     action: ConversationAction
   ): Promise<Error | undefined>
   selectConversation(projectPath: string, conversationId?: string): void
