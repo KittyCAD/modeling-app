@@ -346,7 +346,7 @@ describe('local directory loader', () => {
       )
     }
   )
-  it('falls back to an existing KCL file', async () => {
+  it('falls back to the first KCL path alphabetically regardless of listing order', async () => {
     const { app, data, editors } = await setup()
     await registry.configure([
       editorsExtension,
@@ -354,6 +354,11 @@ describe('local directory loader', () => {
       provide(projectSettingsService, { prepare: prepareSettings }),
     ])
     data.contents.children = [
+      {
+        name: 'wheel.kcl',
+        path: `${data.contents.path}/wheel.kcl`,
+        children: null,
+      },
       {
         name: 'part.kcl',
         path: `${data.contents.path}/part.kcl`,

@@ -31,7 +31,9 @@ export async function openInitialProjectEditor(
     files.find((file) => file.path === requested) ??
     files.find((file) => file.path === configured) ??
     files.find((file) => file.path === entrypoint) ??
-    files.find((file) => fsZds.extname(file.path).toLowerCase() === '.kcl')
+    files
+      .filter((file) => fsZds.extname(file.path).toLowerCase() === '.kcl')
+      .sort((a, b) => a.path.localeCompare(b.path))[0]
   if (!initial) return
   const editors = app.registry.required(editorsService)
   const editor = await loadProjectEditor(
