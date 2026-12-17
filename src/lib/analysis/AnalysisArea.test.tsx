@@ -17,6 +17,8 @@ import AnalysisArea from '@src/lib/analysis/AnalysisArea'
 import { showAnalysis } from '@src/lib/analysis/AnalysisShortcut'
 import analysis from '@src/lib/analysis/registry'
 import { reportSummary } from '@src/lib/analysis/summary'
+import * as pdf from '@src/lib/analysis/pdf'
+import * as browser from '@src/lib/browserSaveFile'
 import { deliveredPlots, reportPlots } from '@src/lib/analysis/reports'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
@@ -40,6 +42,7 @@ vi.mock('@src/lib/fs-zds', async () => ({
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -403,12 +406,33 @@ it('shows only the headline results, warnings and plots ahead of the full legacy
     })
   ).toBeVisible()
   expect(screen.getByText('Stress (MPa)')).toBeVisible()
+  const generate = vi.spyOn(pdf, 'analysisPdf').mockResolvedValue({
+    name: 'Clevis link.pdf',
+    contents: new Uint8Array([37, 80, 68, 70]),
+  })
+  const download = vi
+    .spyOn(browser, 'saveWithDownloadLink')
+    .mockImplementation(() => {})
+  fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
+  await waitFor(() => expect(download).toHaveBeenCalledTimes(1))
+  expect(generate.mock.calls[0][0]).toMatchObject({
+    id: job,
+    details: undefined,
+    plots: [
+      { caption: 'Stress (MPa), undeformed geometry', blob: expect.any(Blob) },
+    ],
+  })
+  expect(download.mock.calls[0][0].type).toBe('application/pdf')
+  expect(download.mock.calls[0][1]).toBe('Clevis link.pdf')
   const details = screen.getByText('Full report')
   expect(details.closest('details')).not.toHaveAttribute('open')
   expect(screen.queryByText(/0123456789abcdef/)).toBeNull()
   fireEvent.click(details)
   expect(await screen.findByText('−4,905 N')).toBeVisible()
   expect(screen.getByText(/0123456789abcdef/)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Export full PDF' }))
+  await waitFor(() => expect(download).toHaveBeenCalledTimes(2))
+  expect(generate.mock.calls[1][0].details).toBe(report)
   expect(createFile).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'New analysis' }))
   expect(screen.getByRole('textbox')).toBeVisible()

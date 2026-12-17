@@ -1,6 +1,10 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSelector } from '@xstate/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import toast from 'react-hot-toast'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { saveWithDownloadLink } from '@src/lib/browserSaveFile'
+import { exportSave } from '@src/lib/exportSave'
 import { plotLabel, reportSummary } from '@src/lib/analysis/summary'
 import { MarkdownText } from '@src/components/MarkdownText'
 import type { Services } from '@src/lib/analysis/AnalysisArea'
@@ -48,6 +52,8 @@ export function Report({
   const [stored, setStored] = useState<string | Error>()
   const [revision, retry] = useState(0)
   const [expanded, setExpanded] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const images = useRef(new Map<string, Blob>())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const exchanges = useSelector(
@@ -173,6 +179,50 @@ export function Report({
   const plots = reportPlots(text, [...saved, ...deliveries.keys()])
   const compact =
     plots.length > 0 || summary.metrics.length > 0 || summary.takeaway
+  const includeDetails = expanded || !compact
+  const exportPdf = async () => {
+    if (!operations || exporting) return
+    const snapshots = []
+    for (const { name, caption } of plots) {
+      const blob = images.current.get(name)
+      if (!blob) {
+        toast.error('Load all plots before exporting the PDF.')
+        return
+      }
+      snapshots.push({ caption, blob })
+    }
+    setExporting(true)
+    const toastId = toast.loading('Exporting PDF...')
+    try {
+      const { analysisPdf } = await import('@src/lib/analysis/pdf')
+      const file = await analysisPdf({
+        id: report.id,
+        summary,
+        plots: snapshots,
+        details: includeDetails ? text : undefined,
+      })
+      if (opening.signal.aborted) {
+        toast.dismiss(toastId)
+        return
+      }
+      if (window.electron) {
+        await exportSave({
+          fileOperations: operations,
+          files: [file],
+          fileName: file.name,
+          toastId,
+        })
+      } else {
+        const pdf = new Blob([file.contents], { type: 'application/pdf' })
+        saveWithDownloadLink(pdf, file.name, toastId)
+      }
+    } catch (cause) {
+      console.error('Analysis PDF export failed', cause)
+      toast.error('Could not export the analysis PDF.', { id: toastId })
+    } finally {
+      setExporting(false)
+    }
+  }
   const fullReport = (
     <MarkdownText
       as="div"
@@ -182,125 +232,150 @@ export function Report({
     />
   )
   return (
-    <article aria-label="Analysis results" className={styles.report}>
-      {compact && (
-        <>
-          {summary.title && (
-            <header>
-              <h2 className="m-0 text-base font-semibold leading-tight">
-                {summary.title}
-              </h2>
-              {summary.subtitle && (
-                <p className="m-0 mt-0.5 text-xs text-2">{summary.subtitle}</p>
-              )}
-            </header>
-          )}
-          {summary.metrics.length > 0 && (
-            <dl className={styles.metrics}>
-              {summary.metrics.map(({ label, value }) => (
-                <div key={label + value}>
-                  <dt className="text-xs leading-tight text-2">{label}</dt>
-                  <dd className="m-0 text-base font-semibold tabular-nums">
-                    {value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {summary.takeaway && (
-            <p className="m-0 leading-snug">{summary.takeaway}</p>
-          )}
-          {summary.limit && <p className={styles.limit}>{summary.limit}</p>}
-        </>
-      )}
-      {unsaved.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-2 p-2 text-xs">
-          <span>
-            {unsaved.length === 1
-              ? '1 plot in chat'
-              : unsaved.length + ' plots in chat'}
-          </span>
-          {project.metadata.readWriteAccess && operations && projects && (
-            <button
-              type="button"
-              className="rounded border b-4 bg-default px-2 py-1 text-default hover:bg-3"
-              disabled={saving}
-              onClick={() => void save()}
-            >
-              {saving ? 'Saving…' : 'Save plots to project'}
-            </button>
-          )}
-        </div>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {plots.length > 0 && (
-        <div className={styles.plots}>
-          {plots.map((block) => {
-            const delivery = deliveries.get(block.name)
-            const ref = delivery?.file.attachment_ref
-            const loading = delivery?.fetch?.status === 'loading'
-            const local = saved.has(block.name)
-            return (
-              <figure
-                key={block.name}
-                className="m-0 flex min-w-0 flex-col gap-1"
-              >
-                {local || delivery?.file.data.length ? (
-                  <Plot
-                    name={block.name}
-                    caption={block.caption}
-                    opening={opening}
-                    operations={operations}
-                    data={local ? undefined : delivery?.file.data}
-                    folder={folder}
-                  />
-                ) : ref && actor ? (
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() =>
-                      actor.send({
-                        type: ZookeeperManagerTransitions.AttachmentFetch,
-                        attachmentRef: ref,
-                      })
-                    }
-                  >
-                    {loading
-                      ? 'Loading plot…'
-                      : delivery?.fetch?.status === 'error'
-                        ? 'Retry loading plot'
-                        : 'Load plot from chat'}
-                  </button>
-                ) : (
-                  <p className="rounded bg-2 p-2 text-xs">
-                    Waiting for {block.name}. Open the Zookeeper chat for this
-                    run to load the plot.
+    <article
+      aria-label="Analysis results"
+      className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col"
+    >
+      <div className={styles.report}>
+        {compact && (
+          <>
+            {summary.title && (
+              <header>
+                <h2 className="m-0 text-base font-semibold leading-tight">
+                  {summary.title}
+                </h2>
+                {summary.subtitle && (
+                  <p className="m-0 mt-0.5 text-xs text-2">
+                    {summary.subtitle}
                   </p>
                 )}
-                <figcaption className="text-xs text-2" title={block.caption}>
-                  {plotLabel(block.caption)}
-                </figcaption>
-              </figure>
-            )
-          })}
-        </div>
-      )}
-      {compact ? (
-        <details
-          className={styles.details}
-          onToggle={(event) => setExpanded(event.currentTarget.open)}
+              </header>
+            )}
+            {summary.metrics.length > 0 && (
+              <dl className={styles.metrics}>
+                {summary.metrics.map(({ label, value }) => (
+                  <div key={label + value}>
+                    <dt className="text-xs leading-tight text-2">{label}</dt>
+                    <dd className="m-0 text-base font-semibold tabular-nums">
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {summary.takeaway && (
+              <p className="m-0 leading-snug">{summary.takeaway}</p>
+            )}
+            {summary.limit && <p className={styles.limit}>{summary.limit}</p>}
+          </>
+        )}
+        {unsaved.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-2 p-2 text-xs">
+            <span>
+              {unsaved.length === 1
+                ? '1 plot in chat'
+                : unsaved.length + ' plots in chat'}
+            </span>
+            {project.metadata.readWriteAccess && operations && projects && (
+              <button
+                type="button"
+                className="rounded border b-4 bg-default px-2 py-1 text-default hover:bg-3"
+                disabled={saving}
+                onClick={() => void save()}
+              >
+                {saving ? 'Saving…' : 'Save plots to project'}
+              </button>
+            )}
+          </div>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {plots.length > 0 && (
+          <div className={styles.plots}>
+            {plots.map((block) => {
+              const delivery = deliveries.get(block.name)
+              const ref = delivery?.file.attachment_ref
+              const loading = delivery?.fetch?.status === 'loading'
+              const local = saved.has(block.name)
+              return (
+                <figure
+                  key={block.name}
+                  className="m-0 flex min-w-0 flex-col gap-1"
+                >
+                  {local || delivery?.file.data.length ? (
+                    <Plot
+                      images={images}
+                      name={block.name}
+                      caption={block.caption}
+                      opening={opening}
+                      operations={operations}
+                      data={local ? undefined : delivery?.file.data}
+                      folder={folder}
+                    />
+                  ) : ref && actor ? (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() =>
+                        actor.send({
+                          type: ZookeeperManagerTransitions.AttachmentFetch,
+                          attachmentRef: ref,
+                        })
+                      }
+                    >
+                      {loading
+                        ? 'Loading plot…'
+                        : delivery?.fetch?.status === 'error'
+                          ? 'Retry loading plot'
+                          : 'Load plot from chat'}
+                    </button>
+                  ) : (
+                    <p className="rounded bg-2 p-2 text-xs">
+                      Waiting for {block.name}. Open the Zookeeper chat for this
+                      run to load the plot.
+                    </p>
+                  )}
+                  <figcaption className="text-xs text-2" title={block.caption}>
+                    {plotLabel(block.caption)}
+                  </figcaption>
+                </figure>
+              )
+            })}
+          </div>
+        )}
+        {compact ? (
+          <details
+            className={styles.details}
+            onToggle={(event) => setExpanded(event.currentTarget.open)}
+          >
+            <summary>Full report</summary>
+            {expanded && fullReport}
+          </details>
+        ) : (
+          fullReport
+        )}
+      </div>
+      {operations && (
+        <button
+          type="button"
+          className="mx-2 mb-2 mt-1 flex shrink-0 items-center justify-center gap-1.5 rounded border b-4 bg-2 px-2 py-1.5 text-xs font-medium text-default hover:bg-3 disabled:opacity-60"
+          disabled={exporting}
+          aria-busy={exporting}
+          onClick={() => void exportPdf()}
         >
-          <summary>Full report</summary>
-          {expanded && fullReport}
-        </details>
-      ) : (
-        fullReport
+          <CustomIcon name="download" className="h-4 w-4" aria-hidden />
+          {exporting
+            ? 'Exporting...'
+            : expanded
+              ? 'Export full PDF'
+              : 'Export PDF'}
+        </button>
       )}
     </article>
   )
 }
 
 function Plot({
+  images,
   name,
   caption,
   opening,
@@ -312,12 +387,14 @@ function Plot({
   caption: string
   folder: string
   data?: number[]
+  images: RefObject<Map<string, Blob>>
 }) {
   const [url, setUrl] = useState<string>()
   const [failed, setFailed] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     let cancelled = false
+    const files = images.current
     let source: string | undefined
     async function load() {
       const root = opening.project.peek().contents.path
@@ -334,9 +411,9 @@ function Plot({
         setFailed(true)
         return
       }
-      source = URL.createObjectURL(
-        new Blob([Uint8Array.from(bytes)], { type: 'image/png' })
-      )
+      const blob = new Blob([Uint8Array.from(bytes)], { type: 'image/png' })
+      source = URL.createObjectURL(blob)
+      files.set(name, blob)
       setFailed(false)
       setUrl(source)
     }
@@ -345,9 +422,10 @@ function Plot({
     })
     return () => {
       cancelled = true
+      files.delete(name)
       if (source) URL.revokeObjectURL(source)
     }
-  }, [data, folder, name, opening, operations])
+  }, [data, folder, images, name, opening, operations])
   if (failed) return <p role="alert">Could not display {name}.</p>
   if (!url) return <p role="status">Loading plot…</p>
   return (
@@ -362,7 +440,10 @@ function Plot({
           alt={caption}
           className="w-full rounded"
           src={url}
-          onError={() => setFailed(true)}
+          onError={() => {
+            images.current.delete(name)
+            setFailed(true)
+          }}
         />
       </button>
       <dialog

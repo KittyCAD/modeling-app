@@ -21,8 +21,12 @@
 }
 
 .report {
-  @apply mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-3 p-3;
+  @apply flex flex-1 flex-col gap-3 overflow-auto p-3;
   overflow-wrap: anywhere;
+
+  > * {
+    flex-shrink: 0;
+  }
 }
 
 .metrics {
@@ -47,9 +51,16 @@
   @apply cursor-pointer py-2 text-xs font-medium text-2 hover:text-default;
 }
 
-@container analysis (width < 16rem) {
+@container analysis (width < 20rem) {
   .report {
     @apply gap-2 p-2;
+  }
+  .plots figcaption {
+    @apply text-center;
+  }
+  .plots:has(> figure + figure) button > img {
+    @apply mx-auto w-auto max-w-full;
+    max-height: clamp(8.5rem, 50cqh - 12rem, 20rem);
   }
 }
 
