@@ -1,5 +1,4 @@
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
-import { lspService, type LspService } from '@src/lang/lsp/registry/contract'
 import { APP_NAME } from '@src/lib/constants'
 import { MemoryRouter } from 'react-router-dom'
 import { AppHeaderView } from '@src/lib/appHeader/AppHeaderView'
@@ -44,7 +43,6 @@ it('updates both header zones when extensions are installed and removed', async 
   const contributions = slot([])
   await registry.configure([
     contributions,
-    provide(lspService, {} as LspService),
   ])
   render(
     <MemoryRouter>

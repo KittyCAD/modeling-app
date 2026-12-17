@@ -299,12 +299,16 @@ describe('project system', () => {
       })
     }
   })
-  it('always closes a the last project before opening a new one', async () => {
+  it('clears shared undo history on project replacement and close', async () => {
     const app = createAppForTest()
     vi.fn(window.electron?.watchFileOn).mockImplementation(() => {})
     vi.fn(window.electron?.watchFileOff).mockImplementation(() => {})
     const project1 = await app.openProject(mockProject)
     const closeFn = vi.spyOn(project1, 'close')
+    const clearHistory = vi.spyOn(
+      app.singletons.kclManager,
+      'clearGlobalHistory'
+    )
     const projectPath = 'some-other-one'
     await app.openProject({
       ...mockProject,
@@ -313,7 +317,9 @@ describe('project system', () => {
       default_file: fsZds.join(projectPath, 'main.kcl'),
     })
     expect(closeFn).toHaveBeenCalled()
+    expect(clearHistory).toHaveBeenCalledOnce()
     app.closeProject()
+    expect(clearHistory).toHaveBeenCalledTimes(2)
     await app.dispose()
   })
   it('uses registry runtime dependencies by default', async () => {

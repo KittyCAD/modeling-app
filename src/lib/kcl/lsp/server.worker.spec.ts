@@ -22,31 +22,9 @@ const mocks = vi.hoisted(() => ({
   }),
 }))
 
-vi.mock('@kittycad/codemirror-lsp-client', () => {
-  const emptyAsyncIterable = {
-    async *[Symbol.asyncIterator]() {},
-  }
-  return {
-    Codec: {
-      decode: vi.fn(),
-      encode: vi.fn(),
-    },
-    FromServer: {
-      create: vi.fn(() => ({
-        notifications: emptyAsyncIterable,
-        requests: emptyAsyncIterable,
-        responses: new Map(),
-      })),
-    },
-    IntoServer: class {
-      enqueue = vi.fn()
-    },
-    LspWorkerEventType: {
-      Call: 'call',
-      Init: 'init',
-    },
-  }
-})
+vi.mock('@src/lib/fileSystem/workerBridge', () => ({
+  createFileReadClient: vi.fn(),
+}))
 
 vi.mock('@rust/kcl-wasm-lib/pkg/kcl_wasm_lib?wasm-factory', () => ({
   default: () => ({
@@ -60,7 +38,7 @@ vi.mock('@rust/kcl-wasm-lib/pkg/kcl_wasm_lib?wasm-factory', () => ({
 }))
 
 vi.mock('@src/lang/std/fileSystemManager', () => ({
-  projectFsManager: {},
+  projectFsManager: { setOperations: vi.fn() },
 }))
 
 describe('KCL LSP worker initialization', () => {
@@ -82,7 +60,7 @@ describe('KCL LSP worker initialization', () => {
           arrayBuffer: async () => new ArrayBuffer(0),
         }))
       )
-      await import('@src/lang/lsp/worker')
+      await import('@src/lib/kcl/lsp/server.worker')
       const workerGlobal = globalThis as typeof globalThis & {
         onmessage: (event: MessageEvent) => void
       }
@@ -94,14 +72,11 @@ describe('KCL LSP worker initialization', () => {
       workerGlobal.onmessage(
         new MessageEvent('message', {
           data: {
-            worker: 'kcl',
-            eventType: 'init',
-            eventData: {
-              wasmUrl: '/kcl.wasm',
-              token: 'token',
-              apiBaseUrl: 'https://api.example.com',
-              kclRuntimeFlags,
-            },
+            fileReads: {},
+            wasmUrl: '/kcl.wasm',
+            token: 'token',
+            apiBaseUrl: 'https://api.example.com',
+            kclRuntimeFlags,
           },
         })
       )

@@ -1,5 +1,4 @@
 import type { Diagnostic } from '@codemirror/lint'
-import { lspCodeActionEvent } from '@kittycad/codemirror-lsp-client'
 import type { Discovered } from '@rust/kcl-lib/bindings/Discovered'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { LegacyAngleRefactorMeta } from '@rust/kcl-lib/bindings/LegacyAngleRefactorMeta'
@@ -127,7 +126,6 @@ async function createZ0006Actions({
                 to: view.state.doc.length,
                 insert: newSource,
               },
-              annotations: [lspCodeActionEvent],
             })
           } catch (e) {
             console.warn('[lintAst] Z0006 apply dispatch failed:', e)
@@ -180,7 +178,6 @@ function createZ0007Actions({
               to: view.state.doc.length,
               insert: convertedSource,
             },
-            annotations: [lspCodeActionEvent],
           })
         },
       },

@@ -2,7 +2,6 @@ import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSetting
 import { computed, effect, type Signal, signal } from '@preact/signals-core'
 import { buildFSHistoryExtension } from '@src/editor/plugins/fs'
 import { KclManager } from '@src/lang/KclManager'
-import { lspService } from '@src/lang/lsp/registry/contract'
 import { type BillingRegistryService, billingService } from '@src/lib/billing'
 import { createAuthCommands } from '@src/lib/commandBarConfigs/authCommandConfig'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -352,10 +351,7 @@ export class App implements AppSubsystems {
     const projectIORefSignal = signal(ownedProject)
     const nextProject = await ZDSProject.open(projectIORefSignal, this)
     assertCurrent()
-    this.disposeProjectHistoryExtensions?.()
-    // We only ever allow one project to be open at a time in the app,
-    // so we gotta clean up after ourselves and close any open project.
-    this.project?.close()
+    this.releaseProject()
     this.project = nextProject
 
     // These extensions make global project operations un/redoable.
@@ -423,11 +419,15 @@ export class App implements AppSubsystems {
   }
   closeProject() {
     this.registry.optional(projectSessionService)?.closeProject()
-
+    this.releaseProject()
+    this.project = undefined
+  }
+  private releaseProject() {
     this.disposeProjectHistoryExtensions?.()
     this.disposeProjectHistoryExtensions = undefined
-    this.project?.close()
-    this.project = undefined
+    if (!this.project) return
+    this.legacySingletons?.kclManager.clearGlobalHistory()
+    this.project.close()
   }
   syncUserFeaturesFromAuth = (
     snapshot: SnapshotFrom<typeof this.auth.actor>
@@ -682,7 +682,6 @@ export class App implements AppSubsystems {
         ],
       ])
     )
-    this.registry.required(lspService).attachKclManager(kclManager)
     return {
       kclManager,
     }

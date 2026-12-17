@@ -18,7 +18,7 @@ import type {
   SemanticTokens,
   VersionedTextDocumentIdentifier,
 } from 'vscode-languageserver-protocol'
-import { colorPicker } from '@src/lang/lsp/kcl/colors'
+import { colorPicker } from '@src/lib/kcl/lsp/colors'
 import { reportRejection } from '@src/lib/trap'
 
 const tokenTags: Record<string, Tag> = {

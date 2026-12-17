@@ -1,5 +1,4 @@
 import type { Diagnostic as CodeMirrorDiagnostic } from '@codemirror/lint'
-import { lspCodeActionEvent } from '@kittycad/codemirror-lsp-client'
 import type { EditorView } from 'codemirror'
 
 import type { CompilationIssue } from '@rust/kcl-lib/bindings/CompilationIssue'
@@ -237,7 +236,6 @@ export function compilationIssuesToDiagnostics(
                   to: toUtf16(suggestion.source_range[1], sourceCode),
                   insert: suggestion.insert,
                 },
-                annotations: [lspCodeActionEvent],
               })
             },
           },
