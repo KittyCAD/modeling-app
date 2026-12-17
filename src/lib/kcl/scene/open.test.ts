@@ -43,6 +43,7 @@ const owned = vi.hoisted(() => {
     setViewportRendering = vi.fn()
   }
   class TestInfra {
+    baseUnit = ''
     theme = 'system'
     renderer = { domElement: document.createElement('canvas') }
     labelRenderer = { domElement: document.createElement('div') }
@@ -118,6 +119,22 @@ function setup() {
     },
   }
 }
+it('projects sketch handles in the document unit even when new files use inches', async () => {
+  const { model, preferences, options } = setup()
+  options.settings.current.value.modeling.defaultUnit.user = 'in'
+  const scene = await openKclScene({ ...options, presentation: 'local' })
+  if (scene instanceof Error) return expect.fail(scene.message)
+  try {
+    expect(owned.infra[0].baseUnit).toBe('mm')
+    model.fileSettings.value = { defaultLengthUnit: 'cm' }
+    expect(owned.infra[0].baseUnit).toBe('cm')
+    model.fileSettings.value = {}
+    expect(owned.infra[0].baseUnit).toBe('mm')
+  } finally {
+    await scene.dispose()
+    preferences.dispose()
+  }
+})
 it.each(['local', 'streamed'] as const)(
   'supplies the native model to the %s presentation and releases owned resources',
   async (presentation) => {

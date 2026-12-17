@@ -209,9 +209,6 @@ export async function openMachineModelingOwner(
       scene.runtime.state.peek()
     )
     model.fileSettings = scene.runtime.fileSettings.peek()
-    scene.sceneInfra.baseUnit =
-      scene.runtime.fileSettings.peek().defaultLengthUnit ??
-      scene.preferences.defaultUnit.peek()
     await rust.adoptExecutedProject(
       scene.runtime.state.peek().defaultPlanes,
       scene.runtime.state.peek().engineSceneGeneration

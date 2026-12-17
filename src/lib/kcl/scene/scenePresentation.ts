@@ -1,3 +1,4 @@
+import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
 import { computed, effect, untracked } from '@preact/signals-core'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
@@ -266,7 +267,7 @@ function observeVisualSettings(
             next.visible,
             next.fixed,
             model.fileSettings.peek().defaultLengthUnit ??
-              settings.current.peek().modeling.defaultUnit.current,
+              DEFAULT_DEFAULT_LENGTH_UNIT,
             () =>
               !isClosed() &&
               previous.visible === next.visible &&
