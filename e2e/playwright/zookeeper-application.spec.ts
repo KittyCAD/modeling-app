@@ -103,6 +103,12 @@ test(
     expect(catalog).toContainEqual(
       expect.objectContaining({ id: 'docs.search' })
     )
+    const docs = page.getByRole('region', { name: 'Docs', exact: true })
+    const search = docs.getByRole('searchbox', { name: 'Search docs' })
+    expect(await command('docs.search', { query: ' ' })).toMatchObject({
+      status: 'rejected',
+    })
+    await expect(docs).toHaveCount(0)
     const lookup = await command('docs.search', { query: 'extrude solid' })
     const result = lookup?.result
     if (!isRecord(result) || !isArray(result.results))
@@ -112,8 +118,12 @@ test(
     )
     if (!isRecord(match) || typeof match.url !== 'string')
       throw new Error('Missing Extrude Solid URL')
-    const docs = page.getByRole('region', { name: 'Docs', exact: true })
-    await expect(docs).toHaveCount(0)
+    await expect(search).toHaveValue('extrude solid')
+    await expect(
+      docs.getByRole('button', { name: 'Extrude Solid', exact: true })
+    ).toBeVisible()
+    expect(result.displayed).toBe(true)
+    await expect(page).toHaveURL(/workspace=home.preview/)
     const inspection = (await command('workspaces.inspect'))?.result
     if (!isRecord(inspection)) throw new Error('No area context')
     expect(inspection.areaContext).toContainEqual(
@@ -154,12 +164,27 @@ test(
     await expect(
       docs.getByRole('article', { name: 'Extrude Solid' })
     ).toBeVisible()
+    await docs.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(search).toHaveValue('extrude solid')
+    await command('docs.search', { query: 'zoo auth login' })
+    await expect(docs).toHaveCount(1)
+    await expect(search).toHaveValue('zoo auth login')
+    await expect(
+      docs.getByRole('button', { name: 'zoo auth login', exact: true })
+    ).toBeVisible()
     expect(usage).not.toContain('Use blue fasteners.')
     expect(usage).not.toContain('home.preview')
     const chat = page.getByTestId('zookeeper-conversation-scroll')
     await expect(chat).toContainText('Show me the project files')
     await expect(chat).not.toContainText('blue fasteners')
     await chat.getByRole('button', { name: 'Undo all' }).click()
+    await expect(docs).toHaveCount(0)
+    expect(
+      await command('docs.search', { query: 'extrude solid' })
+    ).toMatchObject({
+      status: 'succeeded',
+      result: { displayed: false, results: expect.arrayContaining([match]) },
+    })
     await expect(docs).toHaveCount(0)
     const initial = (await command('workspaces.inspect'))?.result
     if (!isRecord(initial)) throw new Error('No Home snapshot')
