@@ -236,7 +236,10 @@ export function useWorkspace(
           : publish(binding, id),
         {
           replace: location.pathname.endsWith(PATHS.SETTINGS),
-          state: workspaceTabHistory(tabId ?? ''),
+          state: {
+            ...workspaceTabHistory(tabId ?? ''),
+            newHomeProject: location.state?.newHomeProject,
+          },
         }
       ),
   }

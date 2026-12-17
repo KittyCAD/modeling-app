@@ -1,7 +1,13 @@
 import { workspaceAreas } from '@src/lib/workspaces/matching'
 import { projectKey } from '@src/lib/workspaces/projectDefinitions'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
-import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
+import {
+  modeling,
+  area,
+  withFiles,
+  newProjectHome,
+  homePreview,
+} from '@src/lib/workspaces/presets'
 import {
   arrangementKey,
   createArrangement,
@@ -89,26 +95,57 @@ export function ProjectLayout({
   const saved =
     configs['project-shell-default']?.layout ?? configs.default?.layout
   const workspace = selected?.workspace
-  // A Home tab can visit several projects. Each keeps its own Areas and Undo history.
-  const namespace =
-    workspace?.id === 'home.preview' || workspace?.id.startsWith('shared.')
-      ? projectKey(opening)
-      : undefined
-  const arrangement =
-    workspace && selected?.tabId
+  // Project-defined Workspaces are private to their project. Home belongs
+  // to the tab, including when Recent Chats changes the active project.
+  const definition = workspace === newProjectHome ? homePreview : workspace
+  const namespace = definition?.id.startsWith('shared.')
+    ? projectKey(opening)
+    : undefined
+  const shared =
+    definition && selected?.tabId
       ? selected.tabs?.arrangement(
           selected.tabId,
-          arrangementKey(workspace, namespace),
+          arrangementKey(definition, namespace),
           () =>
             createArrangement(
-              workspace,
-              workspace.id === 'modeling' ? saved : undefined,
+              definition,
+              definition.id === 'modeling' ? saved : undefined,
               undefined,
               () => bindings?.value ?? [],
               namespace
             )
         )
       : undefined
+
+  // A new project starts with just the chat. Keep that temporary view out
+  // of saved layouts until the user or Zookeeper opens Modeling.
+  const arrangement =
+    workspace === newProjectHome && selected?.tabId
+      ? selected.tabs?.arrangement(selected.tabId, 'home.starting', () =>
+          createArrangement(
+            newProjectHome,
+            undefined,
+            {
+              getItem: () => null,
+              setItem: () => {},
+            },
+            () => bindings?.value ?? []
+          )
+        )
+      : shared
+  const startingLayout =
+    arrangement !== shared && !arrangement?.arranging.value
+      ? arrangement?.get()
+      : undefined
+  useLayoutEffect(() => {
+    if (
+      startingLayout &&
+      leaves(startingLayout).some((item) => item.areaId === 'kcl.modeling') &&
+      shared &&
+      shared.get() !== startingLayout
+    )
+      shared.set(startingLayout)
+  }, [shared, startingLayout])
 
   const [fallback, setFallback] = useState<Layout>(modeling)
   const available = active ? editors.areaState(active).value.available : []
