@@ -8,6 +8,7 @@
 
 .field {
   display: grid;
+  flex: none;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas: "text text" "actions send";
   padding: 0 6px 6px;
@@ -15,20 +16,28 @@
 }
 
 .conversation {
+  --column-width: min(39rem, 100cqi - 1.5rem);
   display: flex;
-  flex: 1;
+  width: 100%;
   flex-direction: column;
-  min-width: 0;
-  overflow: auto;
-  padding: clamp(4px, 2cqi, 12px);
+  max-height: 100%;
+  margin-block: auto;
+  overflow-y: auto;
+  padding-block: clamp(4px, 2cqb, 12px);
 }
 
-.prompt {
-  display: grid;
-  width: min(100%, 624px);
-  grid-template-columns: minmax(0, 1fr);
-  margin: auto;
-  gap: 5px;
+.welcomeScroll {
+  margin-bottom: clamp(8px, 6cqb, 24px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+
+.welcomeScroll > *,
+.field {
+  width: var(--column-width);
+  max-width: 100%;
+  margin-inline: auto;
 }
 
 .actions {
@@ -73,28 +82,12 @@
   }
 }
 
-.logo {
-  justify-self: center;
-  width: min(126px, 60%);
-  margin-bottom: clamp(2px, 4cqb, 15px);
-}
-
-.prompt textarea {
+.field textarea {
   grid-area: text;
 }
 
-@container composer (height < 15rem) or (width < 11rem) {
-  .logo {
-    display: none;
-  }
-}
-
 @container composer (height < 8rem) {
-  .conversation {
-    padding: 4px;
-  }
-
-  .prompt textarea {
+  .field textarea {
     min-height: 48px;
     padding: 6px 8px 2px;
   }

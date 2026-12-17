@@ -159,7 +159,7 @@ function ProjectRow({
 }: {
   project: HomeProjectEntry
   expanded: boolean
-  onToggle: () => void
+  onToggle: (open: () => void) => void
 }) {
   useSignals()
   const { registry, fileOperations, commands } = useApp()
@@ -284,8 +284,13 @@ function ProjectRow({
     })
   }
 
+  function handleOpen() {
+    if (row.current) void openProject().catch(reportRejection)
+  }
+
   async function openProject() {
     if (
+      opening ||
       !href ||
       actions.pendingActions.peek().has(project.id) ||
       !actions.canOpen(project, true)
@@ -341,7 +346,7 @@ function ProjectRow({
               aria-labelledby={`${labelId} ${labelId}-files ${labelId}-location ${labelId}-edited`}
               aria-expanded={expanded}
               title={description ?? name}
-              onClick={onToggle}
+              onClick={() => onToggle(handleOpen)}
               className={`${styles.rowToggle} truncate text-sm font-medium`}
             >
               {name}
@@ -452,7 +457,7 @@ function ProjectRow({
                 size="sm"
                 disabled={!!openDisabledReason}
                 title={openDisabledReason}
-                onClick={() => void openProject().catch(reportRejection)}
+                onClick={handleOpen}
               >
                 Open Project
               </ActionButton>
@@ -470,6 +475,7 @@ export default function Design() {
   const projectSearchRef = useProjectSearchFocus()
   const [previewEmpty, setPreviewEmpty] = useState(false)
   const [expandedId, setExpandedId] = useState<string>()
+  const openOnSecondClick = useRef<(() => void) | undefined>(undefined)
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase()
   const visible = visibleHomeProjects(registry)
@@ -596,17 +602,30 @@ export default function Design() {
             </div>
           </div>
           {projects.length ? (
-            <ul ref={list} className="overflow-y-auto">
+            <ul
+              ref={list}
+              className="overflow-y-auto"
+              onClickCapture={(event) => {
+                // Expanding a row can scroll an action button under the pointer.
+                const open = openOnSecondClick.current
+                openOnSecondClick.current = undefined
+                if (event.detail !== 2 || !open) return
+                event.preventDefault()
+                event.stopPropagation()
+                open()
+              }}
+            >
               {projects.map((project) => (
                 <ProjectRow
                   key={project.id}
                   project={project}
                   expanded={expandedId === project.id}
-                  onToggle={() =>
+                  onToggle={(open) => {
+                    openOnSecondClick.current = open
                     setExpandedId(
                       expandedId === project.id ? undefined : project.id
                     )
-                  }
+                  }}
                 />
               ))}
             </ul>

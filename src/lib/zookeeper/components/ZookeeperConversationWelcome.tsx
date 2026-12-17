@@ -1,4 +1,5 @@
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
+import styles from './ZookeeperConversationWelcome.module.css'
 
 /**
  * Local authoring surface for the Zookeeper welcome message.
@@ -8,24 +9,39 @@ import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
  * `welcomeMessage` prop. That keeps the conversation layout logic unchanged
  * while swapping the content source.
  */
-export const ZookeeperConversationWelcome = () => {
+export const ZookeeperConversationWelcome = ({
+  variant = 'project',
+}: {
+  variant?: 'project' | 'global'
+}) => {
+  const globalComposer = variant === 'global'
   return (
     <div
       data-testid="ml-ephant-conversation-welcome"
-      className="mx-auto max-w-sm px-4 py-6"
+      className={
+        globalComposer ? styles.globalWelcome : 'mx-auto max-w-sm px-4 py-6'
+      }
     >
-      <div className="mb-5 text-center">
+      <div
+        className={
+          globalComposer ? 'flex items-center gap-4' : 'mb-5 text-center'
+        }
+      >
         <div
-          className="bg-img-mel mx-auto mb-3 h-14 w-14 rounded-xl"
+          className={`bg-img-mel h-14 w-14 shrink-0 rounded-xl ${globalComposer ? '' : 'mx-auto mb-3'}`}
           role="img"
           aria-label="Zookeeper"
         />
-        <h2 className="text-lg font-semibold tracking-tight">
-          Hello there, I’m Zookeeper.
-        </h2>
-        <p className="mt-1 text-sm text-2">
-          I can help you build and edit parametric CAD models in this project.
-        </p>
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">
+            Hello there, I’m Zookeeper.
+          </h2>
+          <p className="mt-1 text-sm text-2">
+            {globalComposer
+              ? 'I can help you build, edit, analyze, and manufacture parametric CAD models.'
+              : 'I can help you build and edit parametric CAD models in this project.'}
+          </p>
+        </div>
       </div>
       <ul className="grid gap-4">
         <WelcomeItem icon="model" heading="Design a part">
@@ -35,7 +51,9 @@ export const ZookeeperConversationWelcome = () => {
           Ask how to improve a part for manufacturing.
         </WelcomeItem>
         <WelcomeItem icon="ruler" heading="Analyze geometry">
-          Check volume, surface area or center of mass.
+          {globalComposer
+            ? 'Run engineering simulations or calculate physical properties.'
+            : 'Check volume, surface area or center of mass.'}
         </WelcomeItem>
         <WelcomeItem icon="paperclip" heading="Work from an image">
           Attach a reference image to guide the design.

@@ -4,7 +4,7 @@ import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { useApp } from '@src/lib/boot'
 import { visibleHomeProjects } from '@src/lib/homeProjects/visibility'
 import { ActionButton } from '@src/components/ActionButton'
-import { Logo } from '@src/components/Logo'
+import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import { ZookeeperPromptField } from '@src/lib/zookeeper/components/ZookeeperPromptField'
 import styles from './Composer.module.css'
 
@@ -80,39 +80,35 @@ export function Composer() {
       className={`${styles.area} bg-default text-default`}
     >
       <div className={styles.conversation}>
-        <div className={styles.prompt}>
-          <Logo
-            className={`${styles.logo} text-primary`}
-            role="img"
-            aria-label="Zoo"
-          />
-          <ZookeeperPromptField className={styles.field}>
-            <textarea
-              aria-label="Message Zookeeper"
-              placeholder="What would you like to do?"
-              rows={2}
-              className="w-full resize-none border-0 bg-transparent text-sm text-default placeholder:text-2 focus-visible:outline-none"
-            />
-            <div className={styles.actions}>
-              <ProjectPicker />
-              <Tool label="Attach a file" />
-            </div>
-            <div className={styles.send}>
-              <div className={styles.mode}>
-                <SearchablePicker
-                  placement="inline"
-                  label="Zookeeper mode"
-                  buttonLabel="Show Zookeeper modes"
-                  value={mode}
-                  options={modes}
-                  onChange={setMode}
-                />
-              </div>
-              <Tool label="Voice input" />
-              <Tool label="Send message" />
-            </div>
-          </ZookeeperPromptField>
+        <div className={styles.welcomeScroll}>
+          <ZookeeperConversationWelcome variant="global" />
         </div>
+        <ZookeeperPromptField className={styles.field}>
+          <textarea
+            aria-label="Message Zookeeper"
+            placeholder="What would you like to do?"
+            rows={2}
+            className="w-full resize-none border-0 bg-transparent text-sm text-default placeholder:text-2 focus-visible:outline-none"
+          />
+          <div className={styles.actions}>
+            <ProjectPicker />
+            <Tool label="Attach a file" />
+          </div>
+          <div className={styles.send}>
+            <div className={styles.mode}>
+              <SearchablePicker
+                placement="inline"
+                label="Zookeeper mode"
+                buttonLabel="Show Zookeeper modes"
+                value={mode}
+                options={modes}
+                onChange={setMode}
+              />
+            </div>
+            <Tool label="Voice input" />
+            <Tool label="Send message" />
+          </div>
+        </ZookeeperPromptField>
       </div>
     </section>
   )

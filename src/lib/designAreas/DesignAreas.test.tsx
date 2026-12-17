@@ -296,6 +296,44 @@ it('expands one project at a time and prefills only that source for duplication'
   expect(screen.queryByText('Open Project')).toBeNull()
 })
 
+it.each([
+  ['Bearing', '/local/%2Fbearing'],
+  ['Hub', '/project/hub'],
+])(
+  'opens %s once on double-click without toggling the row twice',
+  async (name, href) => {
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter>
+        <Design />
+      </MemoryRouter>
+    )
+    const row = screen.getByRole('button', { name: new RegExp(name) })
+    await user.dblClick(row)
+    expect(navigate).toHaveBeenCalledTimes(1)
+    expect(navigate).toHaveBeenCalledWith(href, {
+      state: { newWorkspaceTab: true },
+    })
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+  }
+)
+
+it('opens the original project when expansion moves an action under the pointer', () => {
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  fireEvent.click(screen.getByRole('button', { name: /Hub/ }), { detail: 1 })
+  fireEvent.click(screen.getByRole('button', { name: 'Delete Project' }), {
+    detail: 2,
+  })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(navigate).toHaveBeenCalledWith('/project/hub', {
+    state: { newWorkspaceTab: true },
+  })
+})
+
 it('renames the expanded project inline without opening it and cancels with Escape', async () => {
   const user = userEvent.setup()
   render(
@@ -360,6 +398,10 @@ it('checks opening permissions and destination availability independently', () =
     </MemoryRouter>
   )
   fireEvent.click(screen.getByRole('button', { name: /Bearing/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Bearing/ }), {
+    detail: 2,
+  })
+  expect(navigate).not.toHaveBeenCalled()
   expect(actions.canOpen).toHaveBeenCalledWith(entries[0], true)
   expect(screen.getByRole('button', { name: 'Open Project' })).toBeDisabled()
   expect(
@@ -466,6 +508,8 @@ it('disables all row actions while a project is busy and restores them when it i
   })
   expect(screen.getByText('Deleting')).toBeVisible()
   expect(hub).toHaveAccessibleName(/Deleting/)
+  fireEvent.click(hub, { detail: 2 })
+  expect(navigate).not.toHaveBeenCalled()
   expect(screen.getByRole('button', { name: 'Rename project' })).toBeDisabled()
   expect(hub).toHaveAccessibleDescription(
     'Wait for the current project action to finish.'
@@ -496,6 +540,9 @@ it('prevents repeat activation until workspace navigation settles', async () => 
     screen.getByRole('button', { name: 'Duplicate Project' })
   ).toBeDisabled()
   fireEvent.click(open)
+  const hub = screen.getByRole('button', { name: /Hub/ })
+  fireEvent.click(hub)
+  await userEvent.setup().dblClick(hub)
   expect(navigate).toHaveBeenCalledTimes(1)
   expect(navigate).toHaveBeenCalledWith('/project/hub', {
     state: { newWorkspaceTab: true },
@@ -503,7 +550,7 @@ it('prevents repeat activation until workspace navigation settles', async () => 
   await act(async () => {
     pending.resolve(undefined)
   })
-  expect(open).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Open Project' })).toBeEnabled()
 })
 
 it('allows opening view-only cloud projects and surfaces sync and shared history warnings', () => {
@@ -659,7 +706,19 @@ it('shows sample chats only in the standalone Recent Chats Area', () => {
     </>
   )
   const composer = within(screen.getByRole('region', { name: 'Zookeeper' }))
-  expect(composer.queryByRole('list')).toBeNull()
+  expect(composer.getByRole('img', { name: 'Zookeeper' })).toBeTruthy()
+  expect(composer.queryByRole('img', { name: 'Zoo' })).toBeNull()
+  expect(
+    composer
+      .getAllByRole('heading', { level: 3 })
+      .map((heading) => heading.textContent)
+  ).toEqual([
+    'Design a part',
+    'Review a design',
+    'Analyze geometry',
+    'Work from an image',
+  ])
+  expect(composer.queryByText('Bracket')).toBeNull()
   expect(composer.queryByLabelText('Hide Recent Chats')).toBeNull()
   expect(composer.queryByLabelText('New chat')).toBeNull()
   expect(composer.queryByLabelText('Toggle project preview')).toBeNull()
