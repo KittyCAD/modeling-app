@@ -1,3 +1,5 @@
+const STREAM_POLL_INTERVAL_MS = 45_000
+const STREAM_POLL_JITTER_MS = 30_000
 const POLL_INTERVALS_MS = [1_500, 3_000, 6_000, 12_000].flatMap((interval) =>
   Array.from({ length: 5 }, () => interval)
 )
@@ -24,7 +26,8 @@ export function createProjectPoller({
   let due = Infinity
   let timer: ReturnType<typeof setTimeout> | undefined
   const delay = () => {
-    if (streamReady && failureInterval === 0) return 45_000 + random() * 30_000
+    if (streamReady && failureInterval === 0)
+      return STREAM_POLL_INTERVAL_MS + random() * STREAM_POLL_JITTER_MS
     const base = Math.max(
       POLL_INTERVALS_MS[Math.max(step, 0)] ?? 1_500,
       failureInterval

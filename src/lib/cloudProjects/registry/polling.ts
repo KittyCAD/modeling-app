@@ -1,4 +1,5 @@
 import { computed, effect } from '@preact/signals-core'
+import { normalizeApiSubdomainOverride } from '@src/env'
 import { observations as authObservations } from '@src/lib/auth/registry/contract'
 import { watchCloudProject } from '@src/lib/cloudProjects/polling'
 import { observations as cloudProjectsObservations } from '@src/lib/cloudProjects/registry/contract'
@@ -81,12 +82,11 @@ export const cloudProjectPollingExtension: Factory = defineFactory({
           const suffix = `.${baseDomain.toLowerCase()}`
           if (url?.protocol !== 'https:' || !url.hostname.endsWith(suffix))
             return
-          const subdomain = url.hostname.slice(0, -suffix.length)
-          if (
-            subdomain === 'api' ||
-            !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(subdomain)
+          const subdomain = normalizeApiSubdomainOverride(
+            url.hostname,
+            baseDomain
           )
-            return
+          if (subdomain instanceof Error || subdomain === 'api') return
 
           return connectProjectEvents({
             baseUrl: apiBaseUrl,
