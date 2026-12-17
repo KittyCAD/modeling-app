@@ -1,6 +1,6 @@
 import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
-import { computed, effect, untracked } from '@preact/signals-core'
+import { computed, effect, signal, untracked } from '@preact/signals-core'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import {
@@ -76,6 +76,7 @@ function createLocalPresentation({
   let initialCameraFramePending = true
   return {
     localHost: {
+      framingCamera: signal(false),
       claimInitialCameraFrame: () => {
         const pending = initialCameraFramePending
         initialCameraFramePending = false
