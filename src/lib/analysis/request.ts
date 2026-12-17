@@ -5,7 +5,13 @@ that materially affects the result (e.g. material, load magnitude, direction and
 constraints, fluid conditions or acceptance limit). Wait for answers before solving. Confirm consequential
 assumptions. Preserve the original geometry. Use inspected faces and the supported solver tools.
 Retrieve the result with get_job_execution and inspect the returned artifacts. Distinguish solving,
-postprocessing and attachment delivery. Recover an existing job rather than resubmitting to recover plots.
+postprocessing and attachment delivery. For structural results, attach the contour PNGs and both
+vertex-colored surface meshes (von_mises.obj and displacement.obj) to the conversation. Also attach
+fields.vtu from this solve for probing, sections and deformation. Check the returned artifact IDs and
+which files were actually sent. For missing attachments, use use_job_execution_artifact with action
+download on the existing solver job and each corresponding artifact ID. Never rerun to recover files.
+Do not duplicate delivered files, substitute CAD meshes, import binary files as text or embed their
+contents in the report. If an artifact is unavailable or delivery fails, name it in chat.
 Never invent inputs, values, units, filenames, or safety conclusions. If blocked before submission, explain
 what is missing in chat. If a job fails, identify the stage and diagnostic, with no fabricated results.
 
@@ -47,7 +53,7 @@ export function analysisRequest(model: string, question: string) {
     prompt: [
       'Analyze ' +
         JSON.stringify(model) +
-        ' and save a Markdown report with the returned plots as specified in the attached analysis brief.',
+        ' and save a Markdown report with plots. Attach the structural result meshes and fields as specified in the attached analysis brief.',
       question.trim() || 'Ask me what I want to test.',
     ].join('\n'),
     attachments: [new File([brief], name, { type: 'text/plain' })],

@@ -27,15 +27,15 @@ export function findReports(entries: FileEntry[]) {
 
 export type AnalysisReport = ReturnType<typeof findReports>[number]
 
-// Only assistant deliveries carrying this solver execution's identity may supply plots.
+// Only assistant deliveries carrying this solver execution's identity may supply plots or meshes.
 // A replay can contain a reference instead of the original bytes.
-export function deliveredPlots(
+export function deliveredResults(
   id: string,
   exchanges: readonly Exchange[],
   fetches: Record<string, ZookeeperAttachmentFetchState>,
   brief?: string
 ) {
-  const plots = new Map<
+  const files = new Map<
     string,
     {
       file: MlCopilotFile
@@ -57,8 +57,10 @@ export function deliveredPlots(
       for (const file of response.files.files) {
         if (
           file.metadata?.execution_job_id?.toLowerCase() !== id.toLowerCase() ||
-          !isPlot(file.name) ||
-          file.mimetype !== 'image/png'
+          (!(isPlot(file.name) && file.mimetype === 'image/png') &&
+            file.name !== 'von_mises.obj' &&
+            file.name !== 'displacement.obj' &&
+            file.name !== 'fields.vtu')
         )
           continue
         const ref = file.attachment_ref
@@ -72,14 +74,19 @@ export function deliveredPlots(
               file.metadata.execution_job_id)
         )
           continue
-        if (resolved.data.length || !plots.has(file.name)) {
-          plots.set(file.name, { file: resolved, fetch, requested })
+        if (resolved.data.length || !files.has(file.name)) {
+          files.set(file.name, { file: resolved, fetch, requested })
         }
       }
     }
   }
-  return plots
+  return {
+    plots: new Map([...files].filter(([name]) => isPlot(name))),
+    meshes: new Map([...files].filter(([name]) => !isPlot(name))),
+  }
 }
+
+export type MeshFiles = ReturnType<typeof deliveredResults>['meshes']
 
 // Only standalone, local PNG references may load images. Keep the report's
 // order, then append any remaining solver plots once.
