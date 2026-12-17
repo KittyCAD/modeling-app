@@ -10,6 +10,28 @@ test.beforeEach(async ({ context, page }, info) => {
 })
 
 test(
+  'New chat is an icon above the right edge of the prompt and focuses the draft',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const newChat = page.getByRole('button', { name: 'New chat', exact: true })
+    await prompt.fill('Design a bracket')
+    await expect(newChat).toHaveText('')
+    await expect(newChat.locator('svg')).toBeVisible()
+    const icon = await newChat.boundingBox()
+    const input = await prompt.boundingBox()
+    if (!icon || !input) throw new Error('Expected a visible composer')
+    expect(icon.x + icon.width).toBeCloseTo(input.x + input.width)
+    const gap = input.y - (icon.y + icon.height)
+    expect(gap).toBeGreaterThanOrEqual(0)
+    expect(gap).toBeLessThanOrEqual(8)
+    await newChat.click()
+    await expect(prompt).toBeFocused()
+    await expect(prompt).toHaveValue('Design a bracket')
+  }
+)
+
+test(
   'Home shows command completions below the composer without moving it',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {

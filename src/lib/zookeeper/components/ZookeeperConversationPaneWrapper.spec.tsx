@@ -164,7 +164,7 @@ describe('ZookeeperConversationPaneWrapper', () => {
     mocks.settingsSend.mockClear()
   })
 
-  test('starts a chat in the current Workspace from the Zookeeper Area header', () => {
+  test('passes New chat to the composer without duplicating it in the Area header', () => {
     const onNewChat = vi.fn()
     render(
       <ZookeeperPane
@@ -179,8 +179,8 @@ describe('ZookeeperConversationPaneWrapper', () => {
         }
       />
     )
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
-    expect(onNewChat).toHaveBeenCalledOnce()
+    expect(mocks.paneProps).toMatchObject({ composer: { onNewChat } })
+    expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull()
   })
 
   test('renders the pane chrome and wires the presentation props', () => {
