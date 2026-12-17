@@ -113,6 +113,7 @@ function Article({
 
 export type DocsReader = {
   element: HTMLElement
+  search: (query: string) => void
   show: (url: string) => Error | undefined
 }
 
@@ -131,6 +132,13 @@ export default function Docs({
     if (!root.current || !register) return
     return register({
       element: root.current,
+      search(query) {
+        setHistory((previous) =>
+          previous[previous.length - 1].query === query
+            ? previous
+            : [...previous, { query }]
+        )
+      },
       show(url) {
         const target = url.startsWith('https://zoo.dev/docs/')
           ? byPath.get(url.slice('https://zoo.dev'.length))
