@@ -16,6 +16,8 @@ it('keeps case-sensitive cloud buffers distinct with Windows path semantics', as
     src: signal(`${folder}\\${name}`),
     contents: signal(`unsaved ${name}`),
   })
+  const part = editor('part.kcl')
+  const buffers = new Set([editor('Part.kcl'), part])
   const files = projectReads(
     {
       signal: new AbortController().signal,
@@ -37,12 +39,15 @@ it('keeps case-sensitive cloud buffers distinct with Windows path semantics', as
       }),
       readBytes,
     },
-    new Set([editor('Part.kcl'), editor('part.kcl')])
+    buffers
   )
 
   const read = async (path: string) =>
     new TextDecoder().decode(await files.readFile(path))
   expect(await read('c:/Cloud/project/parts/part.kcl')).toBe('unsaved part.kcl')
+  expect(await read('c:/Cloud/project/parts/Part.kcl')).toBe('unsaved Part.kcl')
+  buffers.delete(part)
+  expect(await read('c:/Cloud/project/parts/part.kcl')).toBe('parts\\part.kcl')
   expect(await read('c:/Cloud/project/parts/Part.kcl')).toBe('unsaved Part.kcl')
   expect(await read('c:/Cloud/project/parts/PART.kcl')).toBe('parts\\PART.kcl')
   expect(await files.exists('c:/Cloud/project/PARTS/part.kcl')).toBe(false)

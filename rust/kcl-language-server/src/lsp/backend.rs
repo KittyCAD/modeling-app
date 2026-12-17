@@ -92,6 +92,11 @@ where
     /// Get the current code map.
     fn code_map(&self) -> &DashMap<String, Vec<u8>>;
 
+    /// An open document belongs to the client until it sends didClose.
+    fn is_open_document(&self, _uri: &str) -> bool {
+        false
+    }
+
     /// Insert a new code map.
     async fn insert_code_map(&self, uri: String, text: Vec<u8>);
 
@@ -136,9 +141,11 @@ where
         // Read over all the files in the directory and add them to our current code map.
         let files = self.fs().get_all_files(path, Default::default()).await?;
         for file in files {
-            // Read the file.
-            let contents = self.fs().read(&file, Default::default()).await?;
             let file_path = file_uri(&file)?.to_string();
+            if self.is_open_document(&file_path) {
+                continue;
+            }
+            let contents = self.fs().read(&file, Default::default()).await?;
             self.insert_code_map(file_path, contents).await;
         }
 
