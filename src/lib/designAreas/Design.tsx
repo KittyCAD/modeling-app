@@ -46,6 +46,34 @@ const syncDetails = {
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
+const editedLabel = 'Last Edited'
+
+function projectDetails(project: HomeProjectEntry) {
+  const count = project.kclFileCount
+  return {
+    name: project.title || project.name,
+    files:
+      count == null
+        ? 'Files unknown'
+        : `${count} file${count === 1 ? '' : 's'}`,
+    location: project.source === 'remote' ? 'Cloud' : 'Local',
+    sync: syncDetails[project.status],
+    edited:
+      project.modified == null ? 'Date unknown' : date.format(project.modified),
+  }
+}
+
+function matchesProject(project: HomeProjectEntry, search: string) {
+  const { name, files, location, sync, edited } = projectDetails(project)
+  return [
+    name,
+    project.name,
+    files,
+    `${location} ${sync}`,
+    `${editedLabel} ${edited}`,
+  ].some((field) => field.toLocaleLowerCase().includes(search))
+}
+
 function ProjectRow({ project }: { project: HomeProjectEntry }) {
   useSignals()
   const { registry, fileOperations } = useApp()
@@ -73,8 +101,7 @@ function ProjectRow({ project }: { project: HomeProjectEntry }) {
       ? { id: project.remoteProjectId, watch }
       : undefined
   )
-  const count = project.kclFileCount
-  const name = project.title || project.name
+  const { name, files, location, sync, edited } = projectDetails(project)
   const href = recentProjectHref(project)
   const content = (
     <>
@@ -88,25 +115,19 @@ function ProjectRow({ project }: { project: HomeProjectEntry }) {
       <span className={`${styles.name} truncate font-medium`} title={name}>
         {name}
       </span>
-      <span className={`${styles.count} text-xs text-2`}>
-        {count == null
-          ? 'Files unknown'
-          : `${count} file${count === 1 ? '' : 's'}`}
-      </span>
+      <span className={`${styles.count} text-xs text-2`}>{files}</span>
       <span className={`${styles.location} text-xs text-2`}>
-        {project.source === 'remote' ? 'Cloud' : 'Local'}
-        {syncDetails[project.status] && (
-          <span className="block">{syncDetails[project.status]}</span>
-        )}
+        {location}
+        {sync && <span className="block">{sync}</span>}
       </span>
       <dl className={`${styles.edited} text-xs tabular-nums`}>
-        <dt className="text-2">Last Edited</dt>
+        <dt className="text-2">{editedLabel}</dt>
         <dd>
           {project.modified == null ? (
-            'Date unknown'
+            edited
           ) : (
             <time dateTime={new Date(project.modified).toISOString()}>
-              {date.format(project.modified)}
+              {edited}
             </time>
           )}
         </dd>
@@ -146,11 +167,7 @@ export default function Design() {
     resetScroll,
   } = useListSort(
     search
-      ? entries.filter(({ title, name }) =>
-          [title, name].some((value) =>
-            value?.toLocaleLowerCase().includes(search)
-          )
-        )
+      ? entries.filter((project) => matchesProject(project, search))
       : entries
   )
   const loading =
@@ -207,7 +224,7 @@ export default function Design() {
           <div className={`${styles.heading} ${styles.toolbar}`}>
             {controls}
             <ListSearch
-              label="Search projects by name"
+              label="Search projects"
               query={query}
               onChange={(value) => {
                 setQuery(value)
