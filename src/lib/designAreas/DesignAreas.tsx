@@ -6,9 +6,15 @@ import { isDesktop } from '@src/lib/isDesktop'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import styles from './DesignAreas.module.css'
 
+const jobDate = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeZone: 'UTC',
+})
+
 const jobs = [
   {
     id: 1048,
+    submitted: Date.parse('2026-12-15'),
     modified: Date.parse('2026-12-16'),
     name: 'Slotted bracket',
     status: 'In review',
@@ -18,6 +24,7 @@ const jobs = [
   },
   {
     id: 1045,
+    submitted: Date.parse('2026-12-10'),
     modified: Date.parse('2026-12-17'),
     name: 'Fan housing',
     status: 'In production',
@@ -27,6 +34,7 @@ const jobs = [
   },
   {
     id: 1039,
+    submitted: Date.parse('2026-12-03'),
     modified: Date.parse('2026-12-11'),
     name: 'Bearing mount',
     status: 'Shipped',
@@ -69,6 +77,19 @@ function PreviewButton({
       <CustomIcon name={icon} aria-hidden="true" />
       <span>{label}</span>
     </ActionButton>
+  )
+}
+
+function JobDate({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <dt className="text-2">{label}</dt>
+      <dd>
+        <time dateTime={new Date(value).toISOString().slice(0, 10)}>
+          {jobDate.format(value)}
+        </time>
+      </dd>
+    </div>
   )
 }
 
@@ -133,10 +154,14 @@ export function Manufacturing() {
                     <span className={`${styles.thumbnail} bg-2`}>
                       <img src={`${screenshots}/${job.thumbnail}.png`} alt="" />
                     </span>
-                    <div>
+                    <div className={styles.jobDetails}>
                       <p className="font-medium">{job.name}</p>
                       <span className="text-xs text-2">Job #{job.id}</span>
                     </div>
+                    <dl className={`${styles.jobDates} text-xs tabular-nums`}>
+                      <JobDate label="Date Submitted" value={job.submitted} />
+                      <JobDate label="Last Updated" value={job.modified} />
+                    </dl>
                     <span
                       className={`${styles.jobStatus} flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${job.statusColor}`}
                     >

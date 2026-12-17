@@ -51,16 +51,20 @@ export function Composer() {
             role="img"
             aria-label="Zoo"
           />
-          <textarea
-            aria-label="Message Zookeeper"
-            placeholder="What would you like to design?"
-            rows={1}
-            className="w-full resize-none rounded-md border-0 bg-2 text-sm text-default placeholder:text-2 focus:bg-3/50"
-          />
-          <div className={styles.actions}>
-            <Tool label="Attach a file" />
-            <Tool label="Voice input" />
-            <Tool label="Send message" />
+          <div
+            className={`${styles.field} rounded-md bg-2 focus-within:bg-3/50`}
+          >
+            <textarea
+              aria-label="Message Zookeeper"
+              placeholder="What would you like to design?"
+              rows={2}
+              className="w-full resize-none border-0 bg-transparent text-sm text-default placeholder:text-2 focus-visible:outline-none"
+            />
+            <div className={styles.actions}>
+              <Tool label="Attach a file" />
+              <Tool label="Voice input" />
+              <Tool label="Send message" />
+            </div>
           </div>
         </div>
       </div>

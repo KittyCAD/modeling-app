@@ -6,7 +6,12 @@
   overflow: hidden;
 }
 
-.area textarea:focus-visible {
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.field:has(textarea:focus-visible) {
   outline: 1px solid var(--primary);
   outline-offset: -1px;
 }
@@ -22,7 +27,9 @@
 
 .actions {
   display: flex;
-  justify-self: end;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 0 6px 6px;
   gap: 4px;
 }
 
@@ -42,9 +49,9 @@
 
 .prompt textarea {
   field-sizing: content;
-  min-height: 44px;
-  max-height: 112px;
-  padding: 12px 14px;
+  min-height: 54px;
+  max-height: 94px;
+  padding: 12px 14px 2px;
   line-height: 20px;
 }
 
@@ -60,7 +67,7 @@
   }
 
   .prompt textarea {
-    min-height: 32px;
-    padding: 6px;
+    min-height: 48px;
+    padding: 6px 8px 2px;
   }
 }

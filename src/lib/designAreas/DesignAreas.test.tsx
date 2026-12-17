@@ -234,6 +234,24 @@ it.each([
   })
 })
 
+it('shows submission and update dates in order for each job', () => {
+  render(<Manufacturing />)
+  const rows = screen.getAllByRole('listitem')
+  for (const row of rows) {
+    expect(
+      within(row)
+        .getAllByRole('term')
+        .map((term) => term.textContent)
+    ).toEqual(['Date Submitted', 'Last Updated'])
+  }
+  expect(rows[0]).toHaveTextContent('Fan housing')
+  expect(
+    within(rows[0])
+      .getAllByRole('time')
+      .map((time) => time.getAttribute('datetime'))
+  ).toEqual(['2026-12-10', '2026-12-17'])
+})
+
 it('sorts jobs by update date, name and numeric job number in either direction', () => {
   render(<Manufacturing />)
   const first = () => screen.getAllByRole('listitem')[0].textContent
