@@ -27,9 +27,9 @@ afterEach(() => {
 })
 
 describe('Home announcements', () => {
-  it('keeps banners separate and plays popup videos on demand without taking focus', async () => {
-    const input = render(<input />).getByRole('textbox')
-    input.focus()
+  it('opens a modal with on-demand video and keeps banners separate', async () => {
+    const resume = vi.fn()
+    const suspend = vi.fn(() => resume)
     const transport = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
@@ -42,12 +42,12 @@ describe('Home announcements', () => {
         Response.json({ items: [{ ...popup, video }], next_page: null })
       )
     vi.stubGlobal('fetch', transport)
-    render(<Announcements popupUserId="alex" />)
+    render(<Announcements popupUserId="alex" suspendShortcuts={suspend} />)
 
-    const dialog = within(
-      await screen.findByRole('dialog', { name: popup.title })
-    )
-    expect(document.activeElement).toBe(input)
+    const modal = await screen.findByRole('dialog', { name: popup.title })
+    expect(modal.getAttribute('aria-modal')).toBe('true')
+    expect(suspend).toHaveBeenCalledOnce()
+    const dialog = within(modal)
     expect(screen.getAllByTestId('announcement-banner')).toHaveLength(1)
     expect(screen.getByText(banner.title)).toBeTruthy()
     expect(screen.queryByText('Tip')).toBeNull()
@@ -67,6 +67,22 @@ describe('Home announcements', () => {
     fireEvent.error(player)
     expect(dialog.queryByRole('button', { name: 'Sound' })).toBeNull()
     expect(dialog.getByText(popup.body)).toBeTruthy()
+    fireEvent.click(dialog.getByRole('button', { name: 'Close announcement' }))
+    expect(resume).toHaveBeenCalledOnce()
+  })
+
+  it('does not open over another dialog on Home', async () => {
+    respondWith(popup, banner)
+    render(
+      <>
+        <div role="dialog" aria-modal="true">
+          Create project
+        </div>
+        <Announcements popupUserId="alex" />
+      </>
+    )
+    await screen.findByText(banner.title)
+    expect(screen.queryByText(popup.title)).toBeNull()
   })
 
   it('uses a cover on its own as an image and falls back to the message on load errors', async () => {
@@ -96,7 +112,9 @@ describe('Home announcements', () => {
     await screen.findByText(banner.title)
     expect(screen.queryByRole('dialog')).toBeNull()
     next.rerender(<Announcements popupUserId="sam" />)
-    expect(screen.getByRole('dialog', { name: 'Edited title' })).toBeTruthy()
+    expect(
+      await screen.findByRole('dialog', { name: 'Edited title' })
+    ).toBeTruthy()
     next.unmount()
 
     respondWith({ ...popup, id: 'new' })
@@ -116,7 +134,7 @@ describe('Home announcements', () => {
     await screen.findByText(banner.title)
     expect(screen.queryByText(popup.title)).toBeNull()
     home.rerender(<Announcements popupUserId="alex" />)
-    const dialog = screen.getByRole('dialog')
+    const dialog = await screen.findByRole('dialog')
     expect(dialog.querySelector('video, img')).toBeNull()
     fireEvent.keyDown(
       screen.getByRole('button', { name: 'Close announcement' }),

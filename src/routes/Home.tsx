@@ -787,8 +787,11 @@ const Home = () => {
             <li className="contents">
               <Announcements
                 token={apiToken}
+                suspendShortcuts={keymap?.suspendListening}
                 popupUserId={
                   location.pathname === PATHS.HOME &&
+                  !query &&
+                  commands.actor.getSnapshot().matches('Closed') &&
                   !needsToOnboard(onboardingStatus)
                     ? userId
                     : undefined

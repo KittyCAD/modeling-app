@@ -8,9 +8,11 @@ import { useEffect, useState } from 'react'
 export function Announcements({
   token,
   popupUserId,
+  suspendShortcuts,
 }: {
   token?: string
   popupUserId?: string
+  suspendShortcuts?: () => () => void
 }) {
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
 
@@ -55,6 +57,7 @@ export function Announcements({
           key={popupUserId + '.' + popup.id}
           announcement={popup}
           userId={popupUserId}
+          suspendShortcuts={suspendShortcuts}
         />
       )}
       {banners.map((announcement) => (
