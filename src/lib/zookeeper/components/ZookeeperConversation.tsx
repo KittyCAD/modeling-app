@@ -66,6 +66,7 @@ import {
 } from 'react'
 
 const MAX_INLINE_PASTE_LENGTH = 5_000
+const homeSlideDuration = 320
 
 export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
 export type { QueuedMessage }
@@ -1225,17 +1226,42 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const column = useRef<HTMLDivElement>(null)
   const origin = useContext(ProjectZookeeperContext)?.composerOrigin
   const reducedMotion = useReducedMotion()
+  // The controller briefly queues the first prompt while it connects. Keep
+  // the queue controls available if setup stalls, or a follow-up is queued.
+  const firstQueued =
+    home &&
+    !hasMessages &&
+    props.queue.length === 1 &&
+    !props.needsReconnect &&
+    !props.showManualConnect &&
+    !props.isLoadingAttachments
+      ? props.queue[0].id
+      : undefined
+  const [waitingFor, setWaitingFor] = useState<string>()
+  useEffect(() => {
+    if (!firstQueued) return
+    const timer = setTimeout(
+      () => setWaitingFor(firstQueued),
+      homeSlideDuration
+    )
+    return () => clearTimeout(timer)
+  }, [firstQueued])
+  const starting = firstQueued !== undefined && firstQueued !== waitingFor
   useLayoutEffect(() => {
     if (!home || emptyHome || origin?.current === undefined) return
-    const start = origin.current
-    origin.current = undefined
     const element = column.current
-    if (!element || reducedMotion) return
-    // A new project's Area can mount before its Workspace gives it a size.
+    if (!element || reducedMotion) {
+      origin.current = undefined
+      return
+    }
     let slide: Animation | undefined
-    const observer = new ResizeObserver(() => {
-      if (!element.clientHeight) return
-      observer.disconnect()
+    let cancelled = false
+    // Area portals attach in the parent's layout effect. Measure after that
+    // commit, before a frame can show the prompt at its destination.
+    queueMicrotask(() => {
+      if (cancelled || origin.current === undefined) return
+      const start = origin.current
+      origin.current = undefined
       const end = getHomePromptTop(element)
       if (end === undefined || end <= start) return
       slide = element.animate(
@@ -1243,12 +1269,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
           { transform: `translateY(${start - end}px)` },
           { transform: 'translateY(0)' },
         ],
-        { duration: 320, easing: 'ease' }
+        { duration: homeSlideDuration, easing: 'ease' }
       )
     })
-    observer.observe(element)
     return () => {
-      observer.disconnect()
+      cancelled = true
       slide?.cancel()
     }
   }, [home, emptyHome, origin, reducedMotion])
@@ -1304,7 +1329,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   onCheckBilling={props.onCheckBilling}
                   onOpenBilling={props.onOpenBilling}
                 />
-              ) : props.isLoading === false ? (
+              ) : starting ? null : props.isLoading === false ? (
                 <>
                   {shouldShowWelcomeMessage && (
                     <div
@@ -1389,12 +1414,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                             </>
                           )}
                         </div>
-                      ) : lastExchange &&
-                        !isEndOfStream &&
-                        props.isProcessing ? (
-                        <div
-                          className={`absolute z-10 bottom-0 h-[1px] bg-ml-green animate-shimmer ${home ? 'inset-x-4' : 'inset-x-0'}`}
-                        />
                       ) : null}
                     </>
                   ) : null}
@@ -1417,7 +1436,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               )}
             </div>
           </div>
-          {props.queue.length > 0 && (
+          {!starting && props.queue.length > 0 && (
             <div className="border-t b-4 px-4 py-2 flex flex-col gap-1">
               <span className="text-xs text-3">Queued</span>
               {props.queue.map((msg, index) => (
@@ -1469,7 +1488,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                 : 'flex shrink-0 flex-col border-t b-4'
             }
           >
-            {home && <ComposerLogo visible={!!emptyHome} />}
+            {emptyHome && <ComposerLogo visible />}
             <ZookeeperConversationInput
               key={props.draftKey}
               draftKey={props.draftKey}

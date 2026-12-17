@@ -4,7 +4,6 @@ import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictatio
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   useLayoutEffect,
-  lazy,
   Suspense,
   useMemo,
   useRef,
@@ -15,15 +14,8 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { ProjectComposerLauncher } from '@src/lib/zookeeper/components/ProjectComposerLauncher'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { ProjectChatConnection } from '@src/lib/zookeeper/components/ProjectChat'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
-
-const Connection = lazy(() =>
-  import('@src/lib/zookeeper/components/ProjectZookeeper').then(
-    ({ ProjectZookeeperConnection }) => ({
-      default: ProjectZookeeperConnection,
-    })
-  )
-)
 
 export function ProjectConversationProvider({
   opening,
@@ -62,7 +54,7 @@ export function ProjectConversationProvider({
   return (
     <ProjectZookeeperContext.Provider value={chat}>
       <Suspense fallback={null}>
-        <Connection
+        <ProjectChatConnection
           activeGroup={active}
           opening={opening}
           inputs={inputs}

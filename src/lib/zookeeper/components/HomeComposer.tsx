@@ -22,6 +22,7 @@ import { err } from '@src/lib/trap'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
 import { ComposerLogo } from '@src/lib/zookeeper/components/ComposerLogo'
+import { loadProjectChat } from '@src/lib/zookeeper/components/ProjectChat'
 import styles from './Composer.module.css'
 import { firstPromptKey } from '@src/lib/zookeeper/components/composerDraft'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
@@ -254,7 +255,10 @@ function HomeComposerContent() {
       message: 'Creating project…',
     })
     let discard: (() => void) | undefined
+    let opened = false
     try {
+      await loadProjectChat()
+      if (!isCurrent()) return false
       const title = details.name
       const units =
         details.units ??
@@ -294,7 +298,7 @@ function HomeComposerContent() {
         attachments,
         composerTop: getHomePromptTop(container.current),
       })
-      const opened = await navigation.openNewProject(ref)
+      opened = await navigation.openNewProject(ref)
       if (!opened) discard()
       return opened
     } catch (cause) {
@@ -304,11 +308,14 @@ function HomeComposerContent() {
       return false
     } finally {
       if (creating.current === revision) creating.current = undefined
-      setProjectActivity((current) =>
-        current?.revision === revision && current.kind === 'working'
-          ? undefined
-          : current
-      )
+      // The router can resolve before Home unmounts. Don't replay the logo.
+      if (!opened) {
+        setProjectActivity((current) =>
+          current?.revision === revision && current.kind === 'working'
+            ? undefined
+            : current
+        )
+      }
     }
   }
 

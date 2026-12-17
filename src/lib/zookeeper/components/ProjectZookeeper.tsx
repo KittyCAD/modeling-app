@@ -34,7 +34,7 @@ import {
   type ZookeeperSessionController,
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
-import { useContext, useEffect } from 'react'
+import { useContext, useLayoutEffect } from 'react'
 import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
@@ -93,7 +93,7 @@ export function ProjectZookeeperConnection({
   const loggedIn = auth?.isLoggedIn.value
   const account = auth?.user.value?.id
   const readOnly = !opening.project.value.metadata.readWriteAccess
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (
       !auth ||
       !connections ||
