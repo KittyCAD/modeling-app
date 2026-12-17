@@ -1,3 +1,4 @@
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { routerService } from '@src/registry/contracts/router'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { signal } from '@preact/signals-core'
@@ -210,6 +211,7 @@ it('does not invent a Feature Tree shortcut when no keymap service is installed'
 })
 
 it('opens an imported module at the beginning of its own file', async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   environment = await setup()
   const model = environment.input.kclManager
   model.hasEditsSinceLastExecutionSignal.value = false
