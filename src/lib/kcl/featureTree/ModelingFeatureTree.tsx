@@ -9,6 +9,7 @@ import {
 } from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { sendSelectionEvent } from '@src/lib/kcl/featureTree'
 import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
+import { codeCursor } from '@src/lib/kcl/machine/codeSketch'
 import { bindModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
@@ -43,9 +44,10 @@ export function ModelingFeatureTree({
         sourceRange,
         kclManager: model,
         modelingSend: owner.scene.sceneInfra.modelingSend,
+        currentSelection: owner.modelingSnapshot.peek().context.selectionRanges,
       })
     },
-    [context.scene, execution, model, owner.scene]
+    [context.scene, execution, model, owner]
   )
 
   const revealSource = useCallback<FeatureTreeRowHost['revealSource']>(
@@ -73,14 +75,18 @@ export function ModelingFeatureTree({
     },
     [navigate, context, execution, owner.scene, snapshot]
   )
+  const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
   const rowHost: FeatureTreeRowHost = {
     fileOperations,
     openModeling,
     revealSource,
-    isOperationSelected: (item) =>
-      !state.readOnly &&
-      'sourceRange' in item &&
-      modelingState.context.selectionRanges.graphSelections.some(
+    isOperationSelected: (item) => {
+      if (state.readOnly || !('sourceRange' in item)) return false
+      if (cursor !== undefined) {
+        const [start, end, module] = item.sourceRange
+        return module === ROOT_MODULE_ID && start <= cursor && cursor <= end
+      }
+      return modelingState.context.selectionRanges.graphSelections.some(
         (selection) => {
           const ref = resolveToCodeRef(selection, model.artifactGraph)?.codeRef
           return (
@@ -89,7 +95,8 @@ export function ModelingFeatureTree({
             isOverlap(ref.range, item.sourceRange)
           )
         }
-      ),
+      )
+    },
   }
   const systemDeps = useMemo(
     () => ({

@@ -322,7 +322,6 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
     toolbar,
     cmdBar,
     modelingDialog,
-    page,
     folderSetupFn,
   }) => {
     const initialInput = '23'
@@ -419,16 +418,15 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
           Value: '46', // Shows calculated result
         },
       })
-      await cmdBar.progressCmdBar()
+      await scene.waitForExecutionDoneAfter(() => cmdBar.progressCmdBar())
       await editor.expectEditor.toContain(editedParameterValue)
     })
 
     await test.step('Edit the parameter value in the editor', async () => {
-      await editor.replaceCode('23 * 2', '42')
-      await editor.expectEditor.toContain('= 42')
-      await page.evaluate(() =>
-        window.app.singletons.kclManager.flushPendingEditorExecution()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCodeByTyping(editedParameterValue, '42')
       )
+      await editor.expectEditor.toContain('= 42')
       // The parameter value should be updated in the feature tree.
       const operationButton = await toolbar.getFeatureTreeOperation(
         'length001',
@@ -536,9 +534,7 @@ profile003 = startProfile(sketch001, at = [0, -4.93])
 
     await homePage.openProject('test-sample')
     await scene.settled()
-    const local = await page.evaluate(
-      () => window.engineCommandManager.geometryOnly
-    )
+    const local = await scene.geometryOnly()
 
     await test.step(`Verify we see the sketch`, async () => {
       if (local) {

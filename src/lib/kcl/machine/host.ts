@@ -1,6 +1,7 @@
 import type { FileEntry } from '@src/lib/project'
 import {
   createKclImportCommand,
+  createEditParameterCommand,
   createParameterCommand,
 } from '@src/lib/kclCommands'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
@@ -386,15 +387,23 @@ export async function openMachineModelingOwner(
       !context.editor.readOnly.peek() &&
       !deps.projectLifetime?.aborted &&
       context.scene.peek() === scene
+    const expressionContext = () => ({
+      model,
+      selectionRanges: modelingSnapshot.peek().context.selectionRanges,
+    })
     const commandDefinitions = computed(() => {
       void model.kclProgramVersionSignal.value
       const actorCommands = [
         ...commonCommands,
         {
-          ...createParameterCommand(model, isCurrentEditor, () => ({
-            model,
-            selectionRanges: modelingSnapshot.peek().context.selectionRanges,
-          })),
+          ...createParameterCommand(model, isCurrentEditor, expressionContext),
+          scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
+        },
+        {
+          ...createEditParameterCommand(
+            { kclManager: model, wasmInstance: wasm, isCurrentEditor },
+            expressionContext
+          ),
           scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
         },
         {

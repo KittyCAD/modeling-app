@@ -3820,6 +3820,11 @@ export class KclManager extends File {
     }
     return false
   }
+  // The machine's editor is detached in the shell. Only explicit navigation
+  // should move the cursor in the Code pane paired with this scene.
+  revealCodeSelection(selection: EditorSelection) {
+    this.viewHost?.selectCode(selection)
+  }
   selectRange(selections: Selections) {
     if (selections?.graphSelections?.length === 0) {
       return
@@ -3828,9 +3833,7 @@ export class KclManager extends File {
       return
     }
     const codeBaseSelections = this.createEditorSelection(selections)
-    // The machine's private editor is detached in the project shell. A codemod
-    // explicitly requests focus in the Code surface paired with this scene.
-    this.viewHost?.selectCode(codeBaseSelections)
+    this.revealCodeSelection(codeBaseSelections)
     this._editorView.dispatch({
       selection: codeBaseSelections,
       annotations: [
