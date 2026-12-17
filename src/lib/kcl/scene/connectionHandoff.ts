@@ -72,6 +72,35 @@ export function createSceneConnectionHandoff(
     ownerToken = undefined
     lifetime.removeEventListener('abort', drop)
   }
+  function lease(
+    leased: SceneTransport,
+    done: () => void
+  ): SceneTransportLease {
+    let releasing: Promise<void> | undefined
+    async function release(
+      cleanup: Promise<void>,
+      disposition: ConnectionDisposition
+    ) {
+      try {
+        if (disposition === 'drop' || lifetime.aborted) {
+          drop()
+          // Unblock the next file immediately. Only the outgoing owner waits for cleanup.
+          return cleanup
+        }
+        const ready = await prepareForHandoff(leased, cleanup)
+        if (!ready || lifetime.aborted) return drop()
+        // Switching to a non-modeling file can leave the presentation alive without a successor.
+        expiry = setTimeout(drop, warmConnectionMs)
+      } finally {
+        done()
+      }
+    }
+    return {
+      ...leased,
+      release: (cleanup, disposition) =>
+        (releasing ??= release(cleanup, disposition)),
+    }
+  }
   return {
     async acquire({ signal, token, presentation, kclVersion, open }) {
       const cancelled = new Error('The KCL scene closed while opening')
@@ -126,33 +155,8 @@ export function createSceneConnectionHandoff(
             openingSignal.removeEventListener('abort', cancelOpening)
           }
         }
-        const leased = transport
-        let releasing: Promise<void> | undefined
         handedOff = true
-        return {
-          ...leased,
-          release(cleanup, disposition) {
-            releasing ??= (async () => {
-              try {
-                if (disposition === 'drop' || lifetime.aborted) {
-                  drop()
-                  // A discarded transport no longer blocks the next lease.
-                  // The outgoing owner still awaits its own native cleanup.
-                  return cleanup
-                }
-                if (await prepareForHandoff(leased, cleanup)) {
-                  if (!lifetime.aborted)
-                    expiry = setTimeout(drop, warmConnectionMs)
-                } else {
-                  drop()
-                }
-              } finally {
-                done.resolve(undefined)
-              }
-            })()
-            return releasing
-          },
-        }
+        return lease(transport, () => done.resolve(undefined))
       } finally {
         if (!handedOff) done.resolve(undefined)
       }

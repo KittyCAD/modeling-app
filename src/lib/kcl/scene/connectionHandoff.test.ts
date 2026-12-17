@@ -203,3 +203,21 @@ it('reuses a presentation across mounts and releases only its own connection on 
     handoffs.dispose()
   }
 })
+
+it('expires an unused connection but leaves a reclaimed connection alone', async () => {
+  vi.useFakeTimers()
+  const { acquire, project } = fixture()
+  try {
+    const first = requireSuccess(await acquire())
+    await first.release(Promise.resolve(), 'handoff')
+    const next = requireSuccess(await acquire())
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(next.connection).toBe(first.connection)
+    expect(next.connection.dispose).not.toHaveBeenCalled()
+    await next.release(Promise.resolve(), 'handoff')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(next.connection.dispose).toHaveBeenCalledOnce()
+  } finally {
+    project.abort()
+  }
+})
