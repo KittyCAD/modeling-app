@@ -1,3 +1,4 @@
+import type { SourceRange } from '@src/lang/wasm'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
@@ -34,6 +35,8 @@ export interface ModelingBehaviorContext {
 
 /** A behavior supplies its controls and input policy without exposing its controller. */
 export interface ModelingBehaviorPresentation {
+  importFile?: (projectRelativePath: string) => void
+  selectSource?: (ranges: readonly SourceRange[]) => void
   Component: ComponentType
   Bodies?: ComponentType
   NamedViews?: ComponentType<{

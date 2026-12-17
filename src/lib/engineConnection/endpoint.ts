@@ -9,8 +9,9 @@ const parameterPolicy = {
   webrtc: 'reconnect',
   post_effect: 'reconnect',
   show_grid: 'reconnect',
-  kcl_version: 'reconnect',
-} as const satisfies Record<string, 'resize' | 'reconnect'>
+  // Execution sends set_kcl_version before evaluating each document.
+  kcl_version: 'update',
+} as const satisfies Record<string, 'resize' | 'update' | 'reconnect'>
 
 export function engineWebSocketURL(
   parameters: Partial<
@@ -28,7 +29,7 @@ export function engineWebSocketURL(
 export function engineEndpoint(url: string) {
   const endpoint = new URL(url)
   for (const [key, policy] of Object.entries(parameterPolicy)) {
-    if (policy === 'resize') endpoint.searchParams.delete(key)
+    if (policy !== 'reconnect') endpoint.searchParams.delete(key)
   }
   return endpoint.href
 }

@@ -1,3 +1,5 @@
+import { SNAP_TO_GRID_HOTKEY } from '@src/lib/hotkeys'
+import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import {
   cameraViewDefinitions,
   type CameraShortcutHints,
@@ -81,4 +83,48 @@ export function createCameraViewMenuItems({
       Center view on selection
     </ContextMenuItem>,
   ]
+}
+
+export function sketchGridMenuItems(
+  settings: Pick<SettingsRegistryService, 'send'>,
+  sketching: boolean,
+  showSketchGrid: boolean,
+  snapToGrid: boolean
+) {
+  return sketching
+    ? [
+        <ContextMenuDivider key="sketch-grid-divider" />,
+        <ContextMenuItem
+          key="show-sketch-grid"
+          icon={showSketchGrid ? 'checkmark' : undefined}
+          onClick={() => {
+            settings.send({
+              type: 'set.modeling.showSketchGrid',
+              data: {
+                level: 'project',
+                value: !showSketchGrid,
+              },
+            })
+          }}
+        >
+          Show Sketch Grid
+        </ContextMenuItem>,
+        <ContextMenuItem
+          key="snap-to-grid"
+          icon={snapToGrid ? 'checkmark' : undefined}
+          hotkey={SNAP_TO_GRID_HOTKEY}
+          onClick={() => {
+            settings.send({
+              type: 'set.modeling.snapToGrid',
+              data: {
+                level: 'project',
+                value: !snapToGrid,
+              },
+            })
+          }}
+        >
+          Snap to Grid
+        </ContextMenuItem>,
+      ]
+    : []
 }

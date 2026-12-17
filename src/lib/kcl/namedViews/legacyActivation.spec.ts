@@ -282,6 +282,7 @@ async function activateFront(f: ReturnType<typeof fakes>) {
 }
 
 function modelingTab(result: ExecState) {
+  const framingCamera = signal(false)
   const controls = fakes()
   const runtime = {
     state: signal(result),
@@ -290,6 +291,7 @@ function modelingTab(result: ExecState) {
     failed: signal(false),
   }
   const resource = signal({
+    localHost: { framingCamera },
     sceneInfra: controls.raw.sceneInfra,
     machineInput: { manager: controls.raw.engineCommandManager },
     isConnected: () => true,
@@ -302,8 +304,44 @@ function modelingTab(result: ExecState) {
     settingsActor: controls.raw.systemDeps
       .settings as unknown as SettingsActorType,
   })
-  return { controls, runtime, views }
+  return { controls, runtime, views, framingCamera }
 }
+
+it('keeps Default View during the first model fit and clears it on the next manual move', () => {
+  const tab = modelingTab(execStateWith())
+  const controls = tab.controls.raw.sceneInfra.camControls
+  try {
+    tab.framingCamera.value = true
+    controls.camera.position.z += 5
+    controls.cameraChange.dispatch()
+    tab.framingCamera.value = false
+    controls.cameraChange.dispatch()
+    expect(tab.views.active.value).toBe('kclDefault')
+    controls.camera.position.z += 1
+    controls.cameraChange.dispatch()
+    expect(tab.views.active.value).toBeNull()
+  } finally {
+    tab.views.dispose()
+  }
+})
+
+it('names the removed view when the Modeling session returns to Default View', async () => {
+  const tab = modelingTab(execStateWith({ views: ['Top'] }))
+  try {
+    const view = tab.views.execState.value?.namedViews?.batch.namedViews[0]
+    if (!view) throw new Error('Expected Top')
+    tab.views.activate({ kind: 'declared', view })
+    await flush()
+    tab.runtime.state.value = execStateWith({ views: [] })
+    await flush()
+    expect(tab.views.active.value).toBe('kclDefault')
+    expect(mockToast.error).toHaveBeenCalledWith(
+      'The view "Top" is no longer in this program.'
+    )
+  } finally {
+    tab.views.dispose()
+  }
+})
 
 it('applies a named view from a separate pane to the last active Modeling camera', async () => {
   const documentModel = modelingTestContext()

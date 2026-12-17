@@ -1,3 +1,5 @@
+import type { KclExpressionInputContext } from '@src/components/CommandBar/CommandKclInput'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EntityType } from '@kittycad/lib'
 import type { ReactNode } from 'react'
 import type {
@@ -379,6 +381,12 @@ export type CommandArgumentConfig<
 ) &
   CommandArgumentStatusAndRequired<C>
 
+// A scene can own the expression input even while focus is in another pane.
+export interface CommandExpressionContext {
+  model: KclExpressionInputContext
+  selectionRanges: Selections
+}
+
 export type CommandArgument<
   OutputType,
   T extends AnyStateMachine = AnyStateMachine,
@@ -450,6 +458,7 @@ export type CommandArgument<
       }) => Promise<boolean | string>
     }
   | {
+      expressionContext?: () => CommandExpressionContext
       inputType: 'kcl'
       allowArrays?: boolean
       allowStringArrays?: boolean
