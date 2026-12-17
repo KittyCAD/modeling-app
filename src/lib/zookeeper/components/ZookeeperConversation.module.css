@@ -3,6 +3,17 @@
   overflow-wrap: anywhere;
 }
 
+@container projectChat (width > 48rem) {
+  .scroll {
+    scrollbar-gutter: stable both-edges;
+  }
+
+  .scroll > * {
+    max-width: 48rem;
+    margin-inline: auto;
+  }
+}
+
 .composer {
   --zookeeper-prompt-max-lines: 6;
   display: flex;

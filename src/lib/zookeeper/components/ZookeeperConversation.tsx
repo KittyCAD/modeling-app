@@ -20,6 +20,11 @@ import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { err, reportRejection, trap } from '@src/lib/trap'
 import { isNonNullable } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
+import {
+  animateNewTurn,
+  animateShortThread,
+  useConversationMotion,
+} from '@src/lib/zookeeper/components/useConversationMotion'
 import { ZookeeperPromptField } from '@src/lib/zookeeper/components/ZookeeperPromptField'
 import styles from './ZookeeperConversation.module.css'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
@@ -853,6 +858,7 @@ export const ZookeeperConversationInput = (
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const refScroll = useRef<HTMLDivElement>(null)
   const shouldFollowActivityRef = useRef(true)
+  const { active, follow, stop } = useConversationMotion()
   const exchangesLength = props.conversation?.exchanges.length ?? 0
   const hasMessages = exchangesLength > 0
   const lastExchange = exchangesLength
@@ -869,6 +875,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
 
   const previousScrollState = useRef({
     length: 0,
+    loaded: false,
     isEndOfStream: false,
     lastResponseCount: 0,
     hasStructuredActivity: false,
@@ -888,30 +895,42 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     const scroll = refScroll.current
     if (!scroll || !hasMessages || typeof ResizeObserver === 'undefined') return
 
+    const viewport = scroll.parentElement
     let previousHeight = scroll.clientHeight
+    let previousSpace =
+      (viewport?.clientHeight ?? previousHeight) - previousHeight
     const observer = new ResizeObserver(() => {
       const height = scroll.clientHeight
       const wasAtBottom =
         scroll.scrollHeight - scroll.scrollTop <= previousHeight + 1
-      if (height < previousHeight && wasAtBottom && !historyAnchor.current) {
-        scroll.scrollTop = scroll.scrollHeight
+      const space = (viewport?.clientHeight ?? height) - height
+      if (!historyAnchor.current) {
+        if (height < previousHeight && wasAtBottom) {
+          stop()
+          scroll.scrollTop = scroll.scrollHeight
+        }
+        animateShortThread(scroll, previousSpace - space)
       }
       previousHeight = height
+      previousSpace = space
     })
     observer.observe(scroll)
+    if (viewport) observer.observe(viewport)
     return () => observer.disconnect()
-  }, [hasMessages])
+  }, [hasMessages, stop])
 
   useLayoutEffect(() => {
     const previous = previousScrollState.current
     previousScrollState.current = {
       length: exchangesLength,
+      loaded: !props.isLoading,
       isEndOfStream,
       lastResponseCount,
       hasStructuredActivity,
     }
     const scroll = refScroll.current
     if (!scroll || exchangesLength === 0) {
+      stop()
       historyAnchor.current = undefined
       return
     }
@@ -934,7 +953,18 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
       if (exchangesLength !== previous.length) {
         shouldFollowActivityRef.current = true
       }
-      scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'instant' })
+      const newTurn =
+        previous.loaded &&
+        exchangesLength === previous.length + 1 &&
+        props.isProcessing &&
+        lastExchange?.request?.type === 'user'
+      if (newTurn) animateNewTurn(scroll, previous.length === 0)
+      if (newTurn || exchangesLength === previous.length) {
+        follow(scroll)
+      } else {
+        stop()
+        scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'instant' })
+      }
     } else if (
       hasStructuredActivity &&
       !isEndOfStream &&
@@ -943,7 +973,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
         hasStructuredActivity !== previous.hasStructuredActivity ||
         isEndOfStream !== previous.isEndOfStream)
     ) {
-      scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'auto' })
+      follow(scroll)
     }
   }, [
     exchangesLength,
@@ -951,10 +981,16 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     lastResponseCount,
     hasStructuredActivity,
     props.conversation,
+    props.isLoading,
+    props.isProcessing,
+    lastExchange?.request,
+    follow,
+    stop,
     props.isLoadingOlderMessages,
   ])
 
   const loadOlderMessages = () => {
+    stop()
     const scroll = refScroll.current
     if (scroll) {
       const top = scroll.getBoundingClientRect().top
@@ -1000,20 +1036,25 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
       <div
         className={`${styles.pane} absolute inset-0 bg-default text-default`}
       >
-        <div className="mx-auto flex h-full max-w-3xl flex-col overflow-y-auto">
+        <div className="flex h-full flex-col overflow-y-auto">
           <div
             className={`relative flex min-h-8 flex-1 flex-col overflow-hidden ${hasMessages ? 'justify-end' : 'justify-center'}`}
           >
             <div
-              className={
-                props.showManualConnect
-                  ? 'h-full min-h-0 overflow-auto'
-                  : 'min-h-0 overflow-auto'
-              }
+              className={`${styles.scroll} min-h-0 overflow-auto ${props.showManualConnect ? 'h-full' : ''}`}
               ref={refScroll}
               data-testid="zookeeper-conversation-scroll"
+              onWheel={stop}
+              onTouchStart={stop}
+              onPointerDown={stop}
               onScroll={(event) => {
                 const element = event.currentTarget
+                if (
+                  active.current &&
+                  Math.abs(element.scrollTop - active.current.top) <= 1
+                )
+                  return
+                stop()
                 shouldFollowActivityRef.current =
                   element.scrollHeight -
                     element.scrollTop -
@@ -1139,7 +1180,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             </div>
           </div>
           {props.queue.length > 0 && (
-            <div className="flex max-h-[25%] shrink-0 flex-col gap-1 overflow-y-auto px-3 pt-2">
+            <div className="mx-auto flex w-full max-w-3xl max-h-[25%] shrink-0 flex-col gap-1 overflow-y-auto px-3 pt-2">
               <span className="text-xs text-3">Queued</span>
               {props.queue.map((msg, index) => (
                 <div
@@ -1197,11 +1238,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             </div>
           )}
           {props.isLoadingAttachments ? (
-            <div className="px-3 pt-2 text-xs text-2">
+            <div className="mx-auto w-full max-w-3xl px-3 pt-2 text-xs text-2">
               Progressively loading attachments into context...
             </div>
           ) : null}
-          <div className="flex shrink-0 flex-col">
+          <div className="mx-auto flex w-full max-w-3xl shrink-0 flex-col">
             <ZookeeperConversationInput
               contexts={props.contexts}
               disabled={props.disabled || props.isLoading}

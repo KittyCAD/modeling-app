@@ -588,28 +588,11 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
     isEndOfStream ? '' : 'zk-activity-card-running'
   }`
 
-  return (
-    <div className={cssCard}>
-      <div className="py-1 text-center text-xs text-2">
-        {ms(Date.now() - startedAt.getTime(), { long: true })} ago
-      </div>
-      {userRequest && (
-        <RequestCard
-          {...userRequest}
-          userAvatar={<AvatarUser src={props.userAvatar} />}
-          attachmentFetches={props.attachmentFetches}
-          onFetchAttachment={props.onFetchAttachment}
-        />
-      )}
-      <div
-        className={`mb-2 flex items-center gap-1.5 text-[13px] font-medium ${userRequest ? 'mt-10' : 'mt-4'}`}
-      >
-        <span
-          aria-hidden="true"
-          className="bg-img-mel h-6 w-6 shrink-0 rounded-md"
-        />
-        Zookeeper
-      </div>
+  const reply = (
+    <div
+      data-zookeeper-reply
+      className="flex min-w-0 flex-col gap-2 empty:hidden"
+    >
       {hasStructuredActivity && (
         <div className="mb-2">
           {!showActivity ? (
@@ -746,6 +729,35 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
         onFetchAttachment={props.onFetchAttachment}
         showThinkingPlaceholder={!hasStructuredActivity}
       />
+    </div>
+  )
+
+  return (
+    <div className={cssCard}>
+      <div data-zookeeper-request className="flex min-w-0 flex-col gap-2">
+        <div className="py-1 text-center text-xs text-2">
+          {ms(Date.now() - startedAt.getTime(), { long: true })} ago
+        </div>
+        {userRequest && (
+          <RequestCard
+            {...userRequest}
+            userAvatar={<AvatarUser src={props.userAvatar} />}
+            attachmentFetches={props.attachmentFetches}
+            onFetchAttachment={props.onFetchAttachment}
+          />
+        )}
+      </div>
+      <div
+        data-zookeeper-author
+        className={`mb-2 flex items-center gap-1.5 text-[13px] font-medium ${userRequest ? 'mt-10' : 'mt-4'}`}
+      >
+        <span
+          aria-hidden="true"
+          className="bg-img-mel h-6 w-6 shrink-0 rounded-md"
+        />
+        Zookeeper
+      </div>
+      {reply}
     </div>
   )
 }
