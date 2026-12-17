@@ -342,6 +342,7 @@ export interface PendingFeatureTreeSourceSelection {
 /** A Modeling view lends its document and scene; the legacy file route continues to allocate them. */
 export interface KclManagerViewHost {
   document: ModelingDocumentAdapter
+  selectCode: (selection: EditorSelection) => void
   sceneInfra: SceneInfra
   publishState: (state: ExecState) => void
 }
@@ -3827,6 +3828,9 @@ export class KclManager extends File {
       return
     }
     const codeBaseSelections = this.createEditorSelection(selections)
+    // The machine's private editor is detached in the project shell. A codemod
+    // explicitly requests focus in the Code surface paired with this scene.
+    this.viewHost?.selectCode(codeBaseSelections)
     this._editorView.dispatch({
       selection: codeBaseSelections,
       annotations: [

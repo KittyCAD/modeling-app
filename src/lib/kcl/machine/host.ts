@@ -160,7 +160,16 @@ export async function openMachineModelingOwner(
         userFeatures: deps.userFeatures,
       },
       0,
-      { document, sceneInfra: scene.sceneInfra, publishState: lease.publish }
+      {
+        document,
+        sceneInfra: scene.sceneInfra,
+        publishState: lease.publish,
+        selectCode(selection) {
+          const code = context.view.codeView.peek()
+          if (!code || !code.state.doc.eq(context.editor.state.doc)) return
+          code.dispatch({ selection, scrollIntoView: true })
+        },
+      }
     )
     rollback.push(() => {
       model.close()
