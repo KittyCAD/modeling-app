@@ -5,11 +5,9 @@ vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
-import { createContextualCommands } from '@src/lib/commands/contextual'
-import {
-  modelingBehaviorTestContext,
-  modelingTestContext,
-} from '@src/lib/kcl/modeling/testContext'
+import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import { Themes } from '@src/lib/theme'
+import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import type { ActiveSelectionItem } from '@src/lib/kcl/modeling/selection'
 import type { ModelingStatusItem } from '@src/lib/kcl/registry/contract'
 
@@ -18,61 +16,48 @@ beforeAll(async () => {
   await import('@src/lib/kcl/modeling/statusItemViews')
 })
 
-it('only offers palette commands from the primary Workspace scene and leaves standalone footers alone', () => {
-  const paletteOpen = signal(false)
-  const commands = createContextualCommands(paletteOpen)
-  const scene = () => {
-    const model = modelingTestContext()
-    const { view } = modelingBehaviorTestContext(model.context)
-    const source = commands.register({
-      view,
-      commands: signal([]),
-      scopes: signal([]),
-    })
-    model.context.behavior.presentation = signal({
-      Component: () => null,
-      pickingEnabled: signal(true),
-      offerCommandsInPalette: source.offerInPalette,
-      attachCommands: () => () => {},
-    })
-    return { ...model, view }
+it.each(['local', 'streamed'] as const)(
+  'matches the Modeling header to the %s viewer and restores it on unmount',
+  async (presentation) => {
+    const view = modelingTestContext(presentation)
+    const settings = view.context.settings.current.peek()
+    settings.app.theme.user = Themes.Light
+    settings.modeling.viewportRendering.user = 'default'
+    const header = document.createElement('header')
+    const menu = document.createElement('div')
+    header.append(menu)
+    const mounted = render(
+      <AreaMenuTarget.Provider value={menu}>
+        <KclScene context={view.context} />
+      </AreaMenuTarget.Provider>
+    )
+    const streamed = presentation === 'streamed'
+    try {
+      expect(header.style.backgroundColor).toBe(
+        streamed ? 'rgb(249, 249, 249)' : 'rgb(250, 250, 250)'
+      )
+      await act(async () => {
+        settings.app.theme.user = Themes.Dark
+      })
+      expect(header.style.backgroundColor).toBe(
+        streamed ? 'rgb(28, 28, 28)' : 'rgb(30, 30, 30)'
+      )
+      await act(async () => {
+        settings.app.theme.user = Themes.Light
+        settings.modeling.viewportRendering.user = 'retrocad'
+      })
+      expect(header.style.backgroundColor).toBe(
+        streamed ? 'rgb(0, 0, 0)' : 'rgb(250, 250, 250)'
+      )
+      expect(header.classList.contains('dark')).toBe(streamed)
+    } finally {
+      mounted.unmount()
+      view.dispose()
+    }
+    expect(header.style.background).toBe('')
+    expect(header.classList.contains('dark')).toBe(false)
   }
-  const first = scene()
-  const second = scene()
-  const standalone = scene()
-  const tree = (primary: typeof first.view) => (
-    <>
-      <KclScene
-        workspaceRole={primary === first.view ? 'primary' : 'additional'}
-        context={first.context}
-      />
-      <KclScene
-        workspaceRole={primary === second.view ? 'primary' : 'additional'}
-        context={second.context}
-      />
-
-      <KclScene instance={standalone.view} context={standalone.context} />
-    </>
-  )
-  try {
-    const mounted = render(tree(first.view))
-    expect(commands.commandSource.peek()).toBeUndefined()
-    paletteOpen.value = true
-    expect(commands.commandSource.peek()?.view).toBe(first.view)
-    expect(
-      screen.getAllByRole('contentinfo', { name: 'Modeling view status' })
-    ).toHaveLength(1)
-    mounted.rerender(tree(second.view))
-    expect(commands.commandSource.peek()?.view).toBe(second.view)
-    mounted.unmount()
-    expect(commands.commandSource.peek()).toBeUndefined()
-  } finally {
-    commands.dispose()
-    first.dispose()
-    second.dispose()
-    standalone.dispose()
-  }
-})
+)
 
 it('keeps selection across remounts and clears it from the owning view status bar', async () => {
   const first = modelingTestContext(),
