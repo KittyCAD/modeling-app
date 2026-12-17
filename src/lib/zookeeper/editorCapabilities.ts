@@ -16,10 +16,13 @@ export type ZookeeperFileEditEditor = Pick<
   ModelingEditor,
   | 'path'
   | 'code'
-  | 'clearModelSelection'
-  | 'refreshAfterEdit'
-  | 'applyProjectCode'
-  | 'deferFileReload'
+  | 'engineCommandManager'
+  | 'hasUnsavedLocalChanges'
+  | 'modelingState'
+  | 'scheduleCurrentCodeExecution'
+  | 'synchronizeCurrentEditorAfterDirectGlobalReplay'
+  | 'updateCodeEditor'
+  | 'zookeeperManagerMachineBulkManipulatingFileSystem'
 >
 
 /** Only the legacy project runtime boots from an executing editor's WASM instance. */
