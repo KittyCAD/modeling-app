@@ -39,6 +39,8 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
+  type UIEvent,
   type CSSProperties,
 } from 'react'
 import {
@@ -309,6 +311,32 @@ function AreaHeader({
   )
 }
 
+const scrollbarFades = new WeakMap<HTMLElement, Animation>()
+
+function revealScrollbar({ currentTarget, target }: UIEvent<HTMLElement>) {
+  if (!(target instanceof HTMLElement) || !currentTarget.contains(target))
+    return
+  const fade = scrollbarFades.get(target)
+  if (fade?.playState === 'running') {
+    fade.currentTime = 0
+    return
+  }
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const animation = target.animate(
+    [
+      { scrollbarColor: 'oklch(var(--_foreground-3)) transparent' },
+      { scrollbarColor: 'transparent transparent' },
+    ],
+    {
+      delay: 650,
+      duration: reduced ? 0 : 300,
+      fill: 'backwards',
+      easing: 'ease-out',
+    }
+  )
+  scrollbarFades.set(target, animation)
+}
+
 function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
   const [target, setTarget] = useState<HTMLDivElement | null>(null)
   const area = host.areas.find(
@@ -347,7 +375,8 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
     <section
       aria-label={label}
       tabIndex={-1}
-      className={`${styles.area} ${styles.tile} bg-default`}
+      onScrollCapture={revealScrollbar}
+      className={`${styles.area} ${styles.tile} bg-default ${host.edit.reveal && !host.edit.arranging ? styles.reveal : ''}`}
     >
       <AreaHeader host={host} layout={layout} menu={setTarget} />
       {host.edit.arranging && !host.edit.source && (

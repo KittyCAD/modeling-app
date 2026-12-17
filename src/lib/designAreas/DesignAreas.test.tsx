@@ -16,6 +16,8 @@ const entries = [
   {
     id: 'a',
     name: 'Bearing',
+    source: 'local',
+    status: 'synced',
     modified: 100,
     localProjectPath: '/bearing',
     kclFileCount: 1,
@@ -23,6 +25,8 @@ const entries = [
   {
     id: 'b',
     name: 'Hub',
+    source: 'remote',
+    status: 'cloud-only',
     modified: 200,
     remoteProjectId: 'hub',
     kclFileCount: 3,
@@ -53,6 +57,9 @@ it('lists the latest library projects first with their workspace links', () => {
   )
   const [hub, bearing] = screen.getAllByRole('link')
   expect(hub.textContent).toContain('Hub3 files')
+  expect(within(hub).getByText('Cloud')).toBeTruthy()
+  expect(within(bearing).getByText('Local')).toBeTruthy()
+  expect(within(bearing).getByText('Synced')).toBeTruthy()
   expect(hub.getAttribute('href')).toContain('/project/hub')
   expect(bearing.textContent).toContain('Bearing1 file')
   expect(bearing.getAttribute('href')).toContain('/local/')
@@ -98,5 +105,40 @@ it('keeps Composer drafts local to each copy with no active actions', () => {
   expect(screen.getByDisplayValue('')).toBe(second)
   for (const button of screen.getAllByRole('button')) {
     expect(button.getAttribute('aria-disabled')).toBe('true')
+  }
+})
+
+it('shows all projects and all matches without pagination and resets on Escape', () => {
+  const extra = Array.from({ length: 11 }, (_, i) => ({
+    ...entries[0],
+    id: String(i),
+    name: 'Plate ' + i,
+    modified: i + 300,
+  }))
+  entries.push(...extra)
+  try {
+    render(
+      <MemoryRouter>
+        <Cad />
+      </MemoryRouter>
+    )
+    expect(screen.getAllByRole('link')).toHaveLength(13)
+    expect(screen.getByText('Bearing')).toBeTruthy()
+    const toggle = screen.getByRole('button', { name: 'Search projects' })
+    fireEvent.click(toggle)
+    const input = screen.getByRole('searchbox')
+    expect(document.activeElement).toBe(input)
+    fireEvent.change(input, { target: { value: ' bEaR ' } })
+    expect(screen.getByRole('link').textContent).toContain('Bearing')
+    fireEvent.change(input, { target: { value: 'missing' } })
+    expect(screen.getByText('No matching projects')).toBeTruthy()
+    fireEvent.change(input, { target: { value: 'plate' } })
+    expect(screen.getAllByRole('link')).toHaveLength(11)
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    expect(document.activeElement).toBe(toggle)
+    expect(screen.getAllByRole('link')).toHaveLength(13)
+  } finally {
+    entries.splice(-extra.length)
   }
 })

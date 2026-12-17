@@ -78,8 +78,10 @@ export function Manufacturing() {
             />
           </div>
         ) : (
-          <div className={styles.content}>
-            <h2 className="text-sm font-semibold">Manufacturing jobs</h2>
+          <div className={`${styles.content} ${styles.compact}`}>
+            <h2 className={`${styles.heading} text-sm font-semibold`}>
+              Manufacturing jobs
+            </h2>
             <ul>
               {jobs.map((job) => (
                 <li

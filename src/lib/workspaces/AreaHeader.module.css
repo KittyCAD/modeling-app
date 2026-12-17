@@ -1,3 +1,9 @@
+@media (forced-colors: none) {
+  .area * {
+    scrollbar-color: transparent transparent;
+  }
+}
+
 .area {
   container: workspaceArea / size;
   overflow: clip;
@@ -26,8 +32,14 @@
   }
 }
 
-.canvas {
+.canvas,
+.activeTab {
   --canvas: #e4e5e6;
+}
+:global(.dark) :is(.canvas, .activeTab) {
+  --canvas: #18191a;
+}
+.canvas {
   --cell: #edeef0;
   --edge: #d6d7d9;
   display: flex;
@@ -38,11 +50,11 @@
   padding: var(--gutter);
 }
 :global(.dark) .canvas {
-  --canvas: #18191a;
   --cell: #232426;
   --edge: #303133;
 }
 .canvas,
+.activeTab,
 .canvasColor {
   background: var(--canvas);
 }
@@ -86,7 +98,7 @@
 .divider::after {
   content: "";
   position: absolute;
-  inset: -2px;
+  inset: calc((var(--gutter) - 10px) / 2);
   z-index: 10;
 }
 .divider:is(:hover, :focus-visible, :active)::before {
