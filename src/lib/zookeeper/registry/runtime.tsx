@@ -1,3 +1,4 @@
+import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
 import { zookeeperPaneButton } from '@src/lib/zookeeper/paneStyle'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
@@ -91,6 +92,7 @@ import {
   ZOOKEEPER_PROJECT_DRAWER,
   zookeeperHomeService,
   zookeeperQuickPromptService,
+  projectConnectionsService,
   conversationKey,
   type PreparingQuickPrompt,
   type ConversationAction,
@@ -858,6 +860,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         () => fileOperationsInputs.projectOperationsService.current.value
       ),
     })
+    const connections = createProjectConnections(projectWriteLocks)
     const projectController = signal<ZookeeperSessionController>()
     const selection = createConversationSelection(
       computed(() => projectController.value ?? runtime.session.value)
@@ -887,9 +890,10 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     const environment = signal(getEnvironmentNameFromEnv(env()) ?? '')
     const projectConversationInputs = (path: string) => ({
       path,
-      controller: runtime.sessions.value.find(
-        (entry) => entry.projectPath === path
-      )?.controller,
+      controller:
+        connections.forPath(path) ??
+        runtime.sessions.value.find((entry) => entry.projectPath === path)
+          ?.controller,
       savedIds: overviews.entries.value.get(path),
       catalog: catalog.entries.value,
       replays: replays.entries.value,
@@ -922,15 +926,27 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           ids === undefined || ids.some((id) => !settled || pending.has(id))
         )
       },
-      cancelConversation: runtime.cancelConversation,
-      runConversationAction: (project, id, editor, action) =>
-        runtime.runConversationAction(
+      cancelConversation(project, id) {
+        const path = conversationProjectPath(project)
+        const controller = path && connections.forPath(path)
+        if (controller && controller.currentConversationId.peek() === id) {
+          controller.cancel()
+          return
+        }
+        return runtime.cancelConversation(project, id)
+      },
+      runConversationAction: async (project, id, editor, action) => {
+        const path = conversationProjectPath(project)
+        const controller = path && connections.forPath(path)
+        if (controller) return controller.runConversationAction(id, action)
+        return runtime.runConversationAction(
           project,
           id,
           editor,
           action,
           homeProjectInputs.homeProjectActionsService.current.value
-        ),
+        )
+      },
       selectConversation(projectPath, conversationId) {
         selection.selectConversation(projectPath, conversationId)
         layout.peek()?.openPane(DefaultLayoutPaneID.Zookeeper)
@@ -944,6 +960,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     let stopOverviews: (() => void) | undefined
     let stopReplays: (() => void) | undefined
     let stopSelection: (() => void) | undefined
+    let stopConnections: (() => void) | undefined
     let stopQuickPrompt: (() => void) | undefined
     const isPaneOpen = computed(() => {
       const node = layout.value?.signal.value
@@ -1111,6 +1128,14 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     return {
       start: () => {
         runtime.start()
+        let previousAccount: string | undefined
+        stopConnections = effect(() => {
+          const account = accountId.value
+          const token = authInputs.authService.current.value?.token.value
+          if (!account || previousAccount !== account) connections.clear()
+          previousAccount = account
+          if (account) connections.updateToken(token ?? '')
+        })
         stopSelection = selection.start()
         stopQuickPrompt = effect(() => {
           const request = pendingPrompt.value
@@ -1191,12 +1216,14 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           )
         })
         stopEnvironment = onEnvironmentDomainChange(() => {
+          connections.clear()
           environment.value = getEnvironmentNameFromEnv(env()) ?? ''
           refreshCatalog()
         })
       },
       items: [
         provide(zookeeperHomeService, home),
+        provide(projectConnectionsService, connections),
         contribute(layoutAreaLibraryFacet, () => areaLibrary.value),
         contribute(engineSceneViewExtensionsFacet, () => projectSwitchOverlay, {
           key: projectSwitchOverlay.id,
@@ -1243,10 +1270,11 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         stopReplays?.()
         stopSelection?.()
         stopQuickPrompt?.()
+        stopConnections?.()
         overviews.clear()
         replays.clear()
         catalog.clear()
-        return runtime.dispose()
+        return waitForDisposals([connections.dispose(), runtime.dispose()])
       },
     }
   },

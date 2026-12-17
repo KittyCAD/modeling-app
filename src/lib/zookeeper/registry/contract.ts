@@ -1,3 +1,4 @@
+import type { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
@@ -45,6 +46,10 @@ export const zookeeperHomeContract = contract({
 })
 
 export const { zookeeperHomeService } = zookeeperHomeContract
+
+export const projectConnectionsService = service<
+  ReturnType<typeof createProjectConnections>
+>('zookeeper.projectConnections')
 
 export const zookeeperQuickPromptService = service<{
   openWithPrompt: (
