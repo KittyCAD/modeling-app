@@ -71,7 +71,11 @@ it.each(['local', 'cloud'] as const)(
         items: [provide(fileOperationsService, operations)],
       }),
     })
-    const cloud = { openProject: vi.fn(async () => path), projects: signal([]) }
+    const cloud = {
+      openProject: vi.fn(async () => path),
+      isReadOnlyProject: () => false,
+      projects: signal([]),
+    }
     const earlier = new Facet(
       'earlier feature',
       (values: readonly number[]) => values

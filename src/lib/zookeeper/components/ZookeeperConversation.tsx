@@ -1,3 +1,5 @@
+import { createContext, useContext } from 'react'
+import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
 import { Popover } from '@headlessui/react'
 import type { AttachmentRef, MlCopilotAccessDeniedCode } from '@kittycad/lib'
 import { ActionButton } from '@src/components/ActionButton'
@@ -285,18 +287,54 @@ export type ZookeeperManagerPromptContext =
       data: typeof DummyContent
     }
 
+type SelectionModel = Pick<ModelingEditor, 'ast' | 'artifactGraph'>
+
+export const ZookeeperSelectionModel = createContext<
+  SelectionModel | undefined
+>(undefined)
+
 export interface ZookeeperContextsProps {
   contexts: ZookeeperManagerPromptContext[]
 }
 
-const MlCopilotSelectionsContext = (props: {
-  selections: Extract<ZookeeperManagerPromptContext, { type: 'selections' }>
-}) => {
+type SelectionContext = Extract<
+  ZookeeperManagerPromptContext,
+  { type: 'selections' }
+>
+
+function MlCopilotSelectionsContext({
+  selections,
+}: {
+  selections: SelectionContext
+}) {
+  const model = useContext(ZookeeperSelectionModel)
+  return model ? (
+    <ZookeeperSelectionBadge selections={selections} model={model} />
+  ) : (
+    <LegacyZookeeperSelectionBadge selections={selections} />
+  )
+}
+
+function LegacyZookeeperSelectionBadge({
+  selections,
+}: {
+  selections: SelectionContext
+}) {
   const { kclManager } = useSingletons()
+  return <ZookeeperSelectionBadge selections={selections} model={kclManager} />
+}
+
+function ZookeeperSelectionBadge({
+  selections,
+  model,
+}: {
+  selections: SelectionContext
+  model: SelectionModel
+}) {
   const selectionText = getSelectionTypeDisplayText(
-    kclManager.astSignal.value,
-    props.selections.data,
-    kclManager.artifactGraph
+    model.ast,
+    selections.data,
+    model.artifactGraph
   )
   return selectionText ? (
     <button className="group/tool h-7 bg-default flex-none flex flex-row items-center gap-1 m-0 pl-1 pr-2 rounded-sm">

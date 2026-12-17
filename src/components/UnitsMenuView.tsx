@@ -1,6 +1,6 @@
 import type { UnitLength } from '@kittycad/lib'
 import { Popover } from '@headlessui/react'
-import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
+import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
 import Tooltip from '@src/components/Tooltip'
 import { baseUnitLabels, baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 /** File-route and editor-view hosts supply unit state and mutation separately. */

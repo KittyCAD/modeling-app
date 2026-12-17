@@ -56,20 +56,9 @@ import {
   saveMigrationOriginal,
 } from '@src/lib/zookeeper/kclMigrationRestore'
 import { S } from '@src/machines/utils'
-import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createActor, fromPromise, toPromise, waitFor } from 'xstate'
 import toast from 'react-hot-toast'
-
-// Prompt construction is stubbed in the race test, so these dependencies are
-// only forwarded by the manager. Avoid loading the editor or Wasm for them.
-vi.mock('@src/unitTestUtils', () => ({
-  buildTheWorldAndNoEngineConnection: vi.fn(async () => ({
-    kclManager: {},
-    engineCommandManager: { apiCallId: 'engine-api-call-id' },
-    instance: {},
-  })),
-}))
 
 let stopClientErrorReporting: (() => void) | undefined
 function stubClientErrorFetch() {
@@ -270,8 +259,6 @@ describe('completed live edit retention', () => {
         data: new Blob([new Uint8Array(data)]),
       })),
     })
-    const { kclManager, engineCommandManager, instance } =
-      await buildTheWorldAndNoEngineConnection(true)
     actor.send({
       type: ZookeeperManagerTransitions.MessageSend,
       prompt: 'Migrate this project to KCL 3.0.',
@@ -297,9 +284,8 @@ describe('completed live edit retention', () => {
       projectFiles: [],
       selections: null,
       artifactGraph: new Map(),
-      kclManager,
-      engineCommandManager,
-      wasmInstance: instance,
+      engineApiCallId: 'engine-api-call-id',
+      resolveReferences: async () => [],
       migration: { request_id: 'request-1', project_snapshot: projectSnapshot },
     })
     await waitFor(actor, (state) => state.context.awaitingResponse)
@@ -462,8 +448,6 @@ describe('completed live edit retention', () => {
     const prepare = vi
       .spyOn(zookeeperPromptRequest, 'constructZookeeperUserPromptRequest')
       .mockReturnValueOnce(preparation)
-    const { kclManager, engineCommandManager, instance } =
-      await buildTheWorldAndNoEngineConnection(true)
     const currentFile = {
       entry: { name: 'main.kcl', path: '/demo/main.kcl', children: null },
       content: 'width = 25',
@@ -482,9 +466,8 @@ describe('completed live edit retention', () => {
       projectFiles: [],
       selections: null,
       artifactGraph: new Map(),
-      kclManager,
-      engineCommandManager,
-      wasmInstance: instance,
+      engineApiCallId: 'engine-api-call-id',
+      resolveReferences: async () => [],
     })
     await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce())
     applied(result)
@@ -1741,8 +1724,6 @@ describe('zookeeperManagerMachine', () => {
       const ws = new TestSocket() as TestWebSocket
       const send = vi.fn()
       ws.send = send
-      const { kclManager, engineCommandManager, instance } =
-        await buildTheWorldAndNoEngineConnection(true)
       const binaryFile = new Blob([new Uint8Array([0, 255, 128])])
       const readBinary = vi.spyOn(binaryFile, 'arrayBuffer')
       const slowRead = storage === 'cloud' && !workerSupportsSave
@@ -1803,9 +1784,8 @@ describe('zookeeperManagerMachine', () => {
         projectFiles,
         selections: null,
         artifactGraph: new Map(),
-        kclManager,
-        engineCommandManager,
-        wasmInstance: instance,
+        engineApiCallId: 'engine-api-call-id',
+        resolveReferences: async () => [],
         additionalFiles: [
           new File([new Uint8Array([0, 127, 128, 255])], 'reference.pdf', {
             type: 'application/pdf',
@@ -1885,8 +1865,6 @@ describe('zookeeperManagerMachine', () => {
     const ws: TestWebSocket = new TestSocket() as TestWebSocket
     const send = vi.fn()
     ws.send = send
-    const { kclManager, engineCommandManager, instance } =
-      await buildTheWorldAndNoEngineConnection(true)
     const event: ZookeeperManagerEvents = {
       type: ZookeeperManagerTransitions.MessageSend,
       prompt: 'Inspect the project',
@@ -1907,9 +1885,8 @@ describe('zookeeperManagerMachine', () => {
       projectFiles: [],
       selections: null,
       artifactGraph: new Map(),
-      kclManager,
-      engineCommandManager,
-      wasmInstance: instance,
+      engineApiCallId: 'engine-api-call-id',
+      resolveReferences: async () => [],
     }
     const logic =
       zookeeperManagerMachine.implementations.actors[

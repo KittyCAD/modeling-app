@@ -6,7 +6,7 @@ import { zookeeperRuntimeRegistryItem } from '@src/lib/zookeeper/registry/runtim
 import {
   nullableStatusBarItem,
   statusBarLocalItemsFacet,
-} from '@src/registry/contracts/statusBar'
+} from '@src/lib/statusBar/registry/contract'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { factory as defineFactory, contribute, type Factory } from 'plankton'
 import { createElement, lazy, Suspense } from 'react'
