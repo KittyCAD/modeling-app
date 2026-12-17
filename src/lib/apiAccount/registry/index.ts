@@ -1,5 +1,7 @@
-import { lazy } from 'react'
-import { contribute } from 'plankton'
+import { createElement, lazy } from 'react'
+import { contribute, factory } from 'plankton'
+import { createPlaygrounds } from '@src/lib/apiAccount/playgrounds'
+import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
   workspaceAreasFacet,
   type AreaContribution,
@@ -44,7 +46,44 @@ const apiAreas: AreaContribution[] = [
     })),
   },
 ]
+const Recipes = lazy(async () => ({
+  default: (await import('@src/lib/apiAccount/Recipes')).RecipesArea,
+}))
+const Playground = lazy(async () => ({
+  default: (await import('@src/lib/apiAccount/ApiPlayground')).PlaygroundArea,
+}))
 
-export default apiAreas.map((area) =>
-  contribute(workspaceAreasFacet, () => area)
+// Share the focused Playground only between these two Areas in this registry.
+const playgrounds = factory({
+  key: 'api.playgrounds',
+  create: () => {
+    const targets = createPlaygrounds()
+    const areas: AreaContribution[] = [
+      {
+        id: 'api.recipes',
+        scope: 'global',
+        label: 'API Recipes',
+        icon: 'clipboard',
+        Component: () => createElement(Recipes, { targets }),
+      },
+      {
+        id: 'api.playground',
+        scope: 'global',
+        label: 'API Playground',
+        icon: 'play',
+        Component: () => createElement(Playground, { targets }),
+      },
+    ]
+    return {
+      items: areas.map((area) => contribute(workspaceAreasFacet, () => area)),
+    }
+  },
+})
+
+export default withProjectShellFeature(
+  [
+    ...apiAreas.map((area) => contribute(workspaceAreasFacet, () => area)),
+    playgrounds,
+  ],
+  'apiAccount.areas'
 )

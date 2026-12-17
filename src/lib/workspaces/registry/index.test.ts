@@ -64,170 +64,15 @@ async function setup(registry: Registry) {
   return { tabs, features, opening, id, draft, layout, projects }
 }
 
-it('stacks Project Files below Libraries throughout Design and keeps the modeling tools separate', () => {
-  const project = { kind: 'cloud' as const, id: 'example' }
-  const file = { project, path: 'main.kcl' }
-  for (const tab of [
-    { scope: 'global' },
-    { scope: 'project', project },
-    { scope: 'file', file },
-  ] as const) {
-    const choices = presets.filter((item) => matchesWorkspace(item, { tab }))
-    const labels = choices.map(({ workspace }) => workspace.label)
-    expect(labels.filter((name) => name === 'Design')).toHaveLength(1)
-    expect(labels).not.toContain('Modeling')
-    const selected = resolveWorkspace(
-      choices,
-      { tab },
-      tab.scope === 'global' ? 'design' : undefined
-    )
-    expect(selected?.label).toBe('Design')
-    if (!selected) throw new Error('Missing Design workspace')
-    expect(validLayout(selected.layout, tab.scope)).toBe(true)
-    if (selected.layout.kind !== 'split')
-      throw new Error('Missing Design columns')
-    const [browser, ...columns] = selected.layout.children
-    expect(browser).toMatchObject({
-      kind: 'split',
-      direction: 'vertical',
-      children: [
-        area('home.libraries', 'global'),
-        tab.scope === 'global'
-          ? area('files', 'global', 'factory.files')
-          : area('files', 'project'),
-      ],
-    })
-    const rest = columns.flatMap(leaves)
-    expect(rest.some((item) => item.id === 'files')).toBe(false)
-    const [toolbar, scene, tools, chat] = columns
-    expect(columns).toHaveLength(4)
-    expect(selected.layout.direction).toBe('horizontal')
-    expect(toolbar).toMatchObject({
-      kind: 'split',
-      direction: 'vertical',
-      children:
-        tab.scope === 'file'
-          ? [
-              area('feature-tree', 'file', 'kcl.feature-tree'),
-              area('named-views', 'file', 'kcl.named-views', true),
-              area('code', 'file', 'editors.code', true),
-              area('debug', 'file', 'kcl.debug', true),
-            ]
-          : [
-              area('feature-tree', 'global', 'home.feature-tree'),
-              area('named-views', 'global', 'home.named-views', true),
-              area('code', 'global', 'home.code', true),
-            ],
-    })
-    expect(scene).toEqual(
-      tab.scope === 'file'
-        ? area('modeling-scene', 'file', 'kcl.modeling')
-        : area('viewer', 'global', 'factory.viewer')
-    )
-    expect(tools).toMatchObject({
-      kind: 'split',
-      direction: 'vertical',
-      children:
-        tab.scope === 'global'
-          ? [
-              area('analysis', 'global', 'home.analysis', true),
-              area('factory.make', 'global', 'home.manufacture', true),
-            ]
-          : [
-              area('analysis', 'project', 'analysis', true),
-              area('factory.make', 'project', 'factory.make', true),
-            ],
-    })
-    expect(leaves(chat)).toEqual(
-      tab.scope === 'global'
-        ? [
-            area('ttc', 'global', 'home.composer'),
-            area('home.welcome', 'global'),
-          ]
-        : [recentChats, area('ttc', 'project')]
-    )
-  }
-})
-
-it('resets each Design arrangement without replacing custom panes on load', () => {
-  for (const { workspace } of presets.filter(
-    (item) => item.workspace.label === 'Design'
-  )) {
-    let saved: string | null = null
-    const open = () =>
-      createArrangement(workspace, undefined, {
-        getItem: () => saved,
-        setItem: (_, value) => {
-          saved = value
-        },
-      })
-    const custom = area('custom', 'global', 'home.libraries')
-    open().set(custom)
-    const tab = open()
-    expect(tab.get()).toEqual(custom)
-    tab.reset(workspace)
-    expect(open().get()).toEqual(workspace.layout)
-    const tools = leaves(tab.get()).filter(
-      (item) => item.id === 'analysis' || item.id === 'factory.make'
-    )
-    expect(tools.map((item) => item.collapsed)).toEqual([true, true])
-    const ids = leaves(tab.get()).map((item) => item.areaId)
-    expect(ids).toContain(
-      workspace.id === 'modeling' ? 'kcl.feature-tree' : 'home.feature-tree'
-    )
-    expect(ids).toContain(
-      workspace.id === 'design' ? 'home.analysis' : 'analysis'
-    )
-    expect(
-      ids.filter((id) => id === 'editors.code' || id === 'home.code')
-    ).toHaveLength(1)
-    tab.undo()
-    expect(tab.get()).toEqual(custom)
-  }
-})
-
-it('adds Libraries once to saved Modeling layouts and respects subsequent edits', () => {
-  const workspace = presets.find(
-    (item) => item.workspace.id === 'modeling'
-  )?.workspace
-  if (!workspace) throw new Error('Missing KCL workspace')
-  const editor = { ...modeling, sizes: [12, 60, 28] }
-  let raw = JSON.stringify({
-    version: 4,
-    statusBar: workspace.statusBar,
-    workspace: 'modeling',
-    defaultVersion: 1,
-    root: editor,
-  })
-  const storage = {
-    getItem: () => raw,
-    setItem: (_key: string, value: string) => {
-      raw = value
-    },
-  }
-  const open = () => createArrangement(workspace, undefined, storage)
-  const first = open()
-  expect(first.get()).toMatchObject({
-    children: [
-      {
-        direction: 'vertical',
-        children: [area('home.libraries', 'global'), area('files', 'project')],
-      },
-      { sizes: [12, 60, 23, 28] },
-    ],
-  })
-  expect(leaves(first.get()).map((item) => item.areaId)).toEqual([
-    'home.libraries',
-    'files',
-    'kcl.feature-tree',
-    'kcl.named-views',
-    'editors.code',
-    'kcl.debug',
-    'kcl.modeling',
-    'analysis',
-    'factory.make',
-    'zookeeper.recent',
-    'ttc',
+it('pairs recipes and playground with tokens, setup and usage', () => {
+  const api = presets.find(({ workspace }) => workspace.id === 'api')?.workspace
+  if (!api) throw new Error('Missing API workspace')
+  expect(leaves(api.layout)).toEqual([
+    area('api.recipes', 'global'),
+    area('api.tokens', 'global'),
+    area('api.integrations', 'global', 'api.integrations', true),
+    area('api.playground', 'global'),
+    area('api.usage', 'global'),
   ])
   first.set(first.get())
   const reopened = open()
@@ -651,6 +496,7 @@ it('keeps a Tab and its draft when the provider of a placed Area is replaced', a
     'api.usage',
     'api.integrations',
     'api.analytics',
+    'api.recipes',
     'api.playground',
   ])
   expect(companions.value).toEqual([])

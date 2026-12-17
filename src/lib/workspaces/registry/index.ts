@@ -76,26 +76,27 @@ export const presets: WorkspaceCandidate[] = [
         kind: 'split',
         id: 'api',
         direction: 'horizontal',
-        sizes: [40, 60],
+        sizes: [34, 66],
         children: [
           {
             kind: 'split',
             id: 'api-setup',
             direction: 'vertical',
-            sizes: [42, 58],
+            sizes: [45, 32, 23],
             children: [
+              area('api.recipes', 'global'),
               area('api.tokens', 'global'),
-              area('api.integrations', 'global'),
+              area('api.integrations', 'global', 'api.integrations', true),
             ],
           },
           {
             kind: 'split',
             id: 'api-activity',
             direction: 'vertical',
-            sizes: [53, 47],
+            sizes: [66, 34],
             children: [
+              area('api.playground', 'global'),
               area('api.usage', 'global'),
-              area('api.analytics', 'global'),
             ],
           },
         ],

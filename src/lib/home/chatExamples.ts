@@ -45,6 +45,32 @@ export interface ChatExample {
 }
 
 // Local examples only. Dimensions in millimeters, with Z up.
+export const sampleMount: ChatExample = {
+  name: 'Mount',
+  color: 0xa2b697,
+  messages: [
+    [
+      'Show the mounting flange.',
+      'The central collar rises 22 mm above the flange.',
+    ],
+    [
+      'How are the four mounting holes laid out?',
+      'They are equally spaced on a 90 mm bolt circle.',
+    ],
+  ],
+  geometry() {
+    const flange = disc(56)
+    const collar = disc(30)
+    hole(flange, 0, 0, 17)
+    hole(collar, 0, 0, 17)
+    for (const offset of [-45, 45]) {
+      hole(flange, offset, 0, 5)
+      hole(flange, 0, offset, 5)
+    }
+    return [extrude(flange, 9), extrude(collar, 22).translate(0, 0, 9)]
+  },
+}
+
 export const chatExamples: ChatExample[] = [
   {
     name: 'Bracket',
@@ -102,31 +128,7 @@ export const chatExamples: ChatExample[] = [
       ]
     },
   },
-  {
-    name: 'Mount',
-    color: 0xa2b697,
-    messages: [
-      [
-        'Show the mounting flange.',
-        'The central collar rises 22 mm above the flange.',
-      ],
-      [
-        'How are the four mounting holes laid out?',
-        'They are equally spaced on a 90 mm bolt circle.',
-      ],
-    ],
-    geometry() {
-      const flange = disc(56)
-      const collar = disc(30)
-      hole(flange, 0, 0, 17)
-      hole(collar, 0, 0, 17)
-      for (const offset of [-45, 45]) {
-        hole(flange, offset, 0, 5)
-        hole(flange, 0, offset, 5)
-      }
-      return [extrude(flange, 9), extrude(collar, 22).translate(0, 0, 9)]
-    },
-  },
+  sampleMount,
   {
     name: 'Drive Gear',
     color: 0x9eaabe,
