@@ -216,6 +216,8 @@ export const AllSettingsFields = forwardRef(
                         description="Replay the onboarding process"
                       >
                         <ActionButton
+                          variant="secondary"
+                          size="sm"
                           Element="button"
                           aria-busy={isOnboardingStartPending}
                           disabled={isOnboardingStartPending}
@@ -227,10 +229,9 @@ export const AllSettingsFields = forwardRef(
                           className="disabled:cursor-wait disabled:opacity-70"
                           iconStart={{
                             icon: 'refresh',
-                            size: 'sm',
-                            className: `p-1 ${
-                              isOnboardingStartPending ? 'animate-spin' : ''
-                            }`,
+                            iconClassName: isOnboardingStartPending
+                              ? 'animate-spin'
+                              : undefined,
                           }}
                         >
                           {isOnboardingStartPending
@@ -252,6 +253,8 @@ export const AllSettingsFields = forwardRef(
                         <div className="flex flex-col items-start gap-4">
                           {canRevealSettingsFolder && (
                             <ActionButton
+                              variant="secondary"
+                              size="sm"
                               Element="button"
                               onClick={toSync(async () => {
                                 const paths =
@@ -262,16 +265,14 @@ export const AllSettingsFields = forwardRef(
                                 }
                                 revealInFileExplorer(finalPath)
                               }, reportRejection)}
-                              iconStart={{
-                                icon: 'folder',
-                                size: 'sm',
-                                className: 'p-1',
-                              }}
+                              iconStart={{ icon: 'folder' }}
                             >
                               Show in Folder
                             </ActionButton>
                           )}
                           <ActionButton
+                            variant="destructive"
+                            size="sm"
                             Element="button"
                             onClick={() => {
                               settings.send({
@@ -279,12 +280,7 @@ export const AllSettingsFields = forwardRef(
                                 level: searchParamTab,
                               })
                             }}
-                            iconStart={{
-                              icon: 'refresh',
-                              size: 'sm',
-                              className: 'p-1 text-chalkboard-10',
-                              bgClassName: 'bg-destroy-70',
-                            }}
+                            iconStart={{ icon: 'refresh' }}
                           >
                             Reset {capitaliseFC(searchParamTab)}-Level Settings
                           </ActionButton>
@@ -296,13 +292,11 @@ export const AllSettingsFields = forwardRef(
                         description="Reset to the default layout"
                       >
                         <ActionButton
+                          variant="secondary"
+                          size="sm"
                           Element="button"
                           onClick={layout.reset}
-                          iconStart={{
-                            icon: 'refresh',
-                            size: 'sm',
-                            className: 'p-1',
-                          }}
+                          iconStart={{ icon: 'refresh' }}
                         >
                           Reset Layout
                         </ActionButton>
@@ -315,25 +309,25 @@ export const AllSettingsFields = forwardRef(
                       <div className="flex gap-2 flex-wrap my-4">
                         {APP_VERSION && (
                           <ActionButton
+                            variant="secondary"
+                            size="sm"
                             Element="externalLink"
                             to={getReleaseUrl()}
-                            iconStart={{ icon: 'file', className: 'p-1' }}
+                            iconStart={{ icon: 'file' }}
                           >
                             View version on GitHub
                           </ActionButton>
                         )}
                         <ActionButton
+                          variant="secondary"
+                          size="sm"
                           Element="button"
                           onClick={() => {
                             window.electron
                               ?.appCheckForUpdates()
                               .catch(reportRejection)
                           }}
-                          iconStart={{
-                            icon: 'refresh',
-                            size: 'sm',
-                            className: 'p-1',
-                          }}
+                          iconStart={{ icon: 'refresh' }}
                         >
                           Check for Updates
                         </ActionButton>

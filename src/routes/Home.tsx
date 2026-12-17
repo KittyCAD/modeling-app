@@ -465,8 +465,7 @@ const Home = () => {
     platform()
   )
   const sort = searchParams.get('sort_by') ?? 'modified:desc'
-  const sidebarButtonClasses =
-    'flex items-center p-2 gap-2 leading-tight border-transparent dark:border-transparent enabled:dark:border-transparent enabled:hover:border-primary/50 enabled:dark:hover:border-inherit active:border-primary dark:bg-transparent hover:bg-transparent'
+  const sidebarButtonClasses = '!justify-start text-left'
   const duplicateProjectToLibrary = useCallback(
     (project: HomeProjectEntry, libraryId?: string) => {
       if (!homeProjectActions.canDuplicateToLibrary(project)) {
@@ -679,10 +678,12 @@ const Home = () => {
             data-testid="home-sidebar"
             className="flex min-h-full flex-col justify-between gap-6"
           >
-            <ul className="flex flex-col">
+            <ul className="flex flex-col gap-1">
               {needsToOnboard(onboardingStatus) && (
                 <li className="flex group">
                   <ActionButton
+                    variant="secondary"
+                    size="md"
                     Element="button"
                     onClick={() => {
                       void acceptOnboarding({
@@ -691,24 +692,21 @@ const Home = () => {
                         navigate,
                       }).catch(reportOnboardingStartFailure)
                     }}
-                    className={`${sidebarButtonClasses} !text-primary flex-1`}
-                    iconStart={{
-                      icon: 'play',
-                      bgClassName: '!bg-primary rounded-sm',
-                      iconClassName: '!text-white',
-                    }}
+                    className={`${sidebarButtonClasses} flex-1`}
+                    iconStart={{ icon: 'play' }}
                     data-testid="home-tutorial-button"
                   >
                     {onboardingStatus === '' ? 'Start' : 'Continue'} tutorial
                   </ActionButton>
                   <ActionButton
+                    variant="secondary"
+                    size="sm"
+                    iconOnly
                     Element="button"
                     onClick={() => onDismissOnboardingInvite(settingsActor)}
-                    className={`${sidebarButtonClasses} hidden group-hover:flex flex-none ml-auto`}
-                    iconStart={{
-                      icon: 'close',
-                      bgClassName: '!bg-transparent rounded-sm',
-                    }}
+                    aria-label="Dismiss tutorial"
+                    className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                    iconStart={{ icon: 'close' }}
                     data-testid="onboarding-dismiss"
                   >
                     <Tooltip>Dismiss tutorial</Tooltip>
@@ -717,13 +715,12 @@ const Home = () => {
               )}
               <li className="contents">
                 <ActionButton
+                  variant="primary"
+                  size="md"
                   Element="button"
                   onClick={openCreateProjectCommand}
                   className={sidebarButtonClasses}
-                  iconStart={{
-                    icon: 'plus',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
+                  iconStart={{ icon: 'plus' }}
                   data-testid="home-new-file"
                 >
                   Create project
@@ -732,14 +729,13 @@ const Home = () => {
               {projectLibraries.some(canCreateInLibrary) && (
                 <li className="contents">
                   <ActionButton
+                    variant="secondary"
+                    size="md"
                     Element="button"
                     tabIndex={0}
                     onClick={openImportProjectCommand}
                     className={sidebarButtonClasses}
-                    iconStart={{
-                      icon: 'importFolder',
-                      bgClassName: '!bg-transparent rounded-sm',
-                    }}
+                    iconStart={{ icon: 'importFolder' }}
                   >
                     Import project
                   </ActionButton>
@@ -747,6 +743,8 @@ const Home = () => {
               )}
               <li className="contents">
                 <ActionButton
+                  variant="secondary"
+                  size="md"
                   Element="button"
                   onClick={() =>
                     selectCommand(commands, {
@@ -763,17 +761,14 @@ const Home = () => {
                     })
                   }
                   className={sidebarButtonClasses}
-                  iconStart={{
-                    icon: 'importFile',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
+                  iconStart={{ icon: 'importFile' }}
                   data-testid="home-create-from-sample"
                 >
                   Create from a sample
                 </ActionButton>
               </li>
             </ul>
-            <ul className="flex flex-col">
+            <ul className="flex flex-col gap-1">
               <li className="contents">
                 <Announcements
                   token={apiToken}
@@ -797,16 +792,15 @@ const Home = () => {
                 ))}
               <li className="contents">
                 <ActionButton
+                  variant="ghost"
+                  size="md"
                   Element="externalLink"
                   to={withSiteBaseURL('/account')}
                   onClick={openExternalBrowserIfDesktop(
                     withSiteBaseURL('/account')
                   )}
                   className={sidebarButtonClasses}
-                  iconStart={{
-                    icon: 'person',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
+                  iconStart={{ icon: 'person' }}
                   data-testid="home-account"
                 >
                   View your account
@@ -814,16 +808,15 @@ const Home = () => {
               </li>
               <li className="contents">
                 <ActionButton
+                  variant="ghost"
+                  size="md"
                   Element="externalLink"
                   to={withSiteBaseURL('/blog')}
                   onClick={openExternalBrowserIfDesktop(
                     withSiteBaseURL('/blog')
                   )}
                   className={sidebarButtonClasses}
-                  iconStart={{
-                    icon: 'glasses',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
+                  iconStart={{ icon: 'glasses' }}
                   data-testid="home-blog"
                 >
                   Read the Zoo blog
@@ -1096,11 +1089,12 @@ function ProjectLibraryOverview({
             'Local Libraries',
             isDesktop() && (
               <ActionButton
+                variant="secondary"
+                size="sm"
                 Element="link"
                 to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
                 aria-label="Manage in Settings"
-                className="text-xs border-primary/10 dark:border-chalkboard-70"
-                iconStart={{ icon: 'settings', bgClassName: '!bg-transparent' }}
+                iconStart={{ icon: 'settings' }}
               >
                 Manage in Settings
               </ActionButton>

@@ -71,15 +71,14 @@ function DirectoryProjectLibrarySettingsDetails({
         }
       />
       <ActionButton
+        variant="secondary"
+        size="sm"
+        iconOnly
         Element="button"
         type="button"
-        tabIndex={0}
         onClick={toSync(chooseLibraryPath, reportRejection)}
-        className="h-7 w-7 shrink-0 justify-center !p-0"
-        iconStart={{
-          icon: 'folder',
-          bgClassName: '!bg-transparent',
-        }}
+        aria-label="Change location"
+        iconStart={{ icon: 'folder' }}
         data-testid={
           index === 0
             ? 'project-directory-button'
@@ -300,16 +299,14 @@ export function ProjectLibrariesSettingInput({
                   data-testid="project-library-title"
                 />
                 <ActionButton
+                  variant="secondary"
+                  size="sm"
+                  iconOnly
                   Element="button"
                   type="button"
-                  tabIndex={0}
                   onClick={() => removeLibrary(index)}
-                  className="h-7 w-7 shrink-0 justify-center !p-0"
-                  iconStart={{
-                    icon: 'trash',
-                    bgClassName: '!bg-transparent',
-                    iconClassName: 'dark:!text-chalkboard-30',
-                  }}
+                  aria-label="Remove library"
+                  iconStart={{ icon: 'trash' }}
                   data-testid="project-library-remove"
                 >
                   <Tooltip position="top-right">Remove library</Tooltip>
@@ -347,12 +344,13 @@ export function ProjectLibrariesSettingInput({
         </ul>
       )}
       <ActionButton
+        variant="secondary"
+        size="sm"
         Element="button"
         type="button"
-        tabIndex={0}
         onClick={toSync(addLibrary, reportRejection)}
         className="self-start"
-        iconStart={{ icon: 'folder', size: 'sm', className: 'p-1' }}
+        iconStart={{ icon: 'folder' }}
         data-testid="project-library-add"
       >
         Create local library

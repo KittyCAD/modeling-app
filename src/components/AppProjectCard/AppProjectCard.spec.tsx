@@ -1,7 +1,4 @@
-import { createTestWasmRegistryItem } from '@src/unitTestUtils'
-import { App } from '@src/lib/app'
-import { AppContext } from '@src/lib/boot'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { PATHS } from '@src/lib/paths'
@@ -780,11 +777,15 @@ describe('ProjectCard', () => {
     )
     expect(screen.getByText('Separate Project Copies')).toBeInTheDocument()
     expect(screen.getByLabelText('/projects/old-cloud-title')).toBeChecked()
-    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass('py-2')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass(
+      getActionButtonClasses({ variant: 'secondary', size: 'md' })
+    )
     const separateButton = screen.getByTestId(
       'separate-project-copies-confirmation'
     )
-    expect(separateButton).toHaveClass('py-2', 'bg-primary')
+    expect(separateButton).toHaveClass(
+      getActionButtonClasses({ variant: 'primary', size: 'md' })
+    )
     expect(within(separateButton).getByLabelText('split')).toBeInTheDocument()
 
     fireEvent.click(screen.getByLabelText('/projects/copied-project'))

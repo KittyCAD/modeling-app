@@ -19,7 +19,8 @@
   height: var(--button-icon);
 }
 
-.button > span > div {
+.button > span > div,
+:global(.dark) .button > span > div {
   background: transparent;
 }
 
@@ -87,6 +88,22 @@
 
 .button:is(.secondary, .ghost):hover {
   @apply bg-3 text-default;
+}
+
+.button.secondary.attention {
+  @apply bg-warn-10/60 text-amber-900;
+}
+
+.button.secondary.attention:hover {
+  @apply bg-warn-20/70;
+}
+
+:global(.dark) .button.secondary.attention {
+  @apply bg-warn-80/40 text-warn-10;
+}
+
+:global(.dark) .button.secondary.attention:hover {
+  @apply bg-warn-80/60;
 }
 
 .button:is(.destructive, .zookeeper):hover {

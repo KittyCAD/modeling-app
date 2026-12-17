@@ -1,3 +1,4 @@
+import { ActionButton } from '@src/components/ActionButton'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useState } from 'react'
 import { reportRejection } from '@src/lib/trap'
@@ -10,8 +11,6 @@ import {
   workspaceDefinitionsFacet,
 } from '@src/lib/workspaces/registry/contract'
 
-const button =
-  'm-0 inline-flex h-7 items-center justify-center gap-1 rounded-md border b-4 bg-default px-2 text-xs text-default hover:bg-3/50 focus-visible:outline focus-visible:outline-primary disabled:opacity-50'
 const field =
   'm-0 w-full h-7 rounded-md border b-4 bg-default px-2 text-xs text-default'
 
@@ -112,8 +111,11 @@ function WorkspaceManager({
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-auto truncate font-medium">{workspace.label}</span>
         {library.definitions.value.some((w) => w.id === workspace.id) && (
-          <button
-            className={button}
+          <ActionButton
+            Element="button"
+            size="sm"
+            type="button"
+            variant="secondary"
             onClick={() => {
               library.save({
                 ...workspace,
@@ -123,7 +125,7 @@ function WorkspaceManager({
             }}
           >
             Update default
-          </button>
+          </ActionButton>
         )}
       </div>
       <form
@@ -157,83 +159,66 @@ function WorkspaceManager({
                 setValue('')
               }}
             >
-              Update default
-            </button>
-          )}
-        </div>
-      )}
-      {(editing || current) && (
-        <form
-          className="flex flex-col gap-2 border-t b-4 pt-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            save()
-          }}
-        >
-          <label htmlFor="workspace-label" className="font-medium">
-            {editing
-              ? 'Edit Workspace'
-              : 'Save current layout as a new Workspace'}
-          </label>
-          <input
-            id="workspace-label"
-            placeholder="Workspace name"
-            className={field}
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            maxLength={80}
-          />
-          {scope === 'file' && (
-            <div className="flex gap-2">
-              <select
+              <option value="any">Any file</option>
+              <option value="language">Language</option>
+              <option value="extension">File extension</option>
+              <option value="path">Project-relative path</option>
+            </select>
+            {rule !== 'any' && (
+              <input
                 className={field}
-                aria-label="Available for"
-                value={rule}
-                onChange={(e) => {
-                  setRule(e.target.value)
-                  setValue('')
-                }}
-              >
-                <option value="any">Any file</option>
-                <option value="language">Language</option>
-                <option value="extension">File extension</option>
-                <option value="path">Project-relative path</option>
-              </select>
-              {rule !== 'any' && (
-                <input
-                  className={field}
-                  aria-label="File rule"
-                  placeholder={
-                    rule === 'language'
-                      ? 'kcl'
-                      : rule === 'extension'
-                        ? '.kcl'
-                        : 'parts/main.kcl'
-                  }
-                  required
-                  value={value}
-                  onChange={(e) => setValue(e.target.value)}
-                />
-              )}
-            </div>
-          )}
-          {error && <span role="alert">{error}</span>}
-          <div className="flex justify-end gap-2">
-            {editing && (
-              <button type="button" className={button} onClick={() => begin()}>
-                Cancel
-              </button>
+                aria-label="File rule"
+                placeholder={
+                  rule === 'language'
+                    ? 'kcl'
+                    : rule === 'extension'
+                      ? '.kcl'
+                      : 'parts/main.kcl'
+                }
+                required
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+              />
             )}
-            <button
-              type="submit"
-              className={button + ' !bg-primary !text-white'}
-            >
-              {editing ? 'Save changes' : 'Create Workspace'}
-            </button>
           </div>
-        </form>
-      )}
-      {definitions.length > 0 && (
+        )}
+        {error && <span role="alert">{error}</span>}
+        <div className="flex flex-wrap justify-end gap-2">
+          {editing && (
+            <ActionButton
+              Element="button"
+              size="sm"
+              type="button"
+              variant="secondary"
+              onClick={() => begin()}
+            >
+              Cancel
+            </ActionButton>
+          )}
+          {share && !editing && (
+            <ActionButton
+              Element="button"
+              size="sm"
+              type="button"
+              variant="secondary"
+              disabled={saving}
+              onClick={() => save(true)}
+            >
+              Save to Project
+            </ActionButton>
+          )}
+          <ActionButton
+            Element="button"
+            size="sm"
+            disabled={saving}
+            type="submit"
+            variant="primary"
+          >
+            {editing ? 'Save changes' : 'Create Workspace'}
+          </ActionButton>
+        </div>
+      </form>
+      {library.definitions.value.length > 0 && (
         <div className="flex max-h-48 flex-col gap-2 overflow-auto border-t b-4 pt-3">
           <strong>My Workspaces</strong>
           {definitions.map((w) => (
@@ -242,11 +227,20 @@ function WorkspaceManager({
                 {w.label}
               </span>
               <span className="text-xs text-2">{w.defaultScope}</span>
-              <button className={button} onClick={() => begin(w)}>
+              <ActionButton
+                Element="button"
+                size="sm"
+                type="button"
+                variant="secondary"
+                onClick={() => begin(w)}
+              >
                 Edit
-              </button>
-              <button
-                className={button}
+              </ActionButton>
+              <ActionButton
+                Element="button"
+                size="sm"
+                type="button"
+                variant={confirm === w.id ? 'destructive' : 'secondary'}
                 onClick={() => {
                   if (confirm === w.id) {
                     updateValue(definitions.filter((item) => item.id !== w.id))
@@ -255,7 +249,7 @@ function WorkspaceManager({
                 }}
               >
                 {confirm === w.id ? 'Confirm delete' : 'Delete'}
-              </button>
+              </ActionButton>
             </div>
           ))}
         </div>

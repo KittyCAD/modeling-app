@@ -35,24 +35,24 @@ export const ProjectCardRenameForm = forwardRef(
         />
         <div className="flex items-center gap-1">
           <ActionButton
+            variant="primary"
+            size="sm"
+            iconOnly
             Element="button"
             type="submit"
-            iconStart={{
-              icon: 'checkmark',
-              bgClassName: '!bg-transparent',
-            }}
-            className="!p-0"
+            aria-label="Rename project"
+            iconStart={{ icon: 'checkmark' }}
           >
             <Tooltip position="left">Rename project</Tooltip>
           </ActionButton>
           <ActionButton
+            variant="secondary"
+            size="sm"
+            iconOnly
             Element="button"
-            iconStart={{
-              icon: 'close',
-              iconClassName: 'dark:!text-chalkboard-20',
-              bgClassName: '!bg-transparent',
-            }}
-            className="!p-0"
+            iconStart={{ icon: 'close' }}
+            type="button"
+            aria-label="Cancel"
             onClick={onDismiss}
           >
             <Tooltip position="left">Cancel</Tooltip>
