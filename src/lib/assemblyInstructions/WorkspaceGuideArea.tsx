@@ -2,7 +2,6 @@ import { effect, signal, type Signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { PaneEmptyStateButton } from '@src/components/PaneEmptyStateButton'
 import { GuideWelcome } from '@src/lib/assemblyInstructions/GuideWelcome'
 import { prepareGuideRequest } from '@src/lib/assemblyInstructions/generateGuide'
@@ -11,10 +10,12 @@ import {
   projectGuides,
 } from '@src/lib/assemblyInstructions/guidePrompt'
 import {
+  parseGuideIndex,
   readMarkdownGuide,
   type GuideSources,
 } from '@src/lib/assemblyInstructions/markdownGuide'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
+import fsZds from '@src/lib/fs-zds'
 import { PageView } from '@src/lib/javascriptPages/PageView'
 import type { PageEngine } from '@src/lib/javascriptPages/engine'
 import type { PageResult } from '@src/lib/javascriptPages/execute'
@@ -26,6 +27,7 @@ import type {
 } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
 import type { ProjectAreaProps } from '@src/lib/workspaces/registry/contract'
+import type { ConversationStatus } from '@src/lib/zookeeper/conversationStatus'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 
 type Job = { reading: boolean; error?: string }
@@ -37,6 +39,84 @@ function jobFor(opening: OpenProjectSession) {
     jobs.set(opening, job)
   }
   return job
+}
+
+function GuideOption({
+  path,
+  number,
+  sources,
+  revision,
+}: {
+  path: string
+  number: number
+  sources: GuideSources
+  revision: unknown
+}) {
+  const [detail, setDetail] = useState('')
+  useEffect(() => {
+    if (!path.endsWith('.md')) return
+    const controller = new AbortController()
+    const { signal } = controller
+    // Source revisions include keystrokes in open files, so debounce index reads.
+    const timer = setTimeout(() => {
+      void sources
+        .read(path, signal)
+        .then((bytes) => {
+          if (signal.aborted) return
+          const index = parseGuideIndex(new TextDecoder().decode(bytes))
+          if (isErr(index)) {
+            setDetail('')
+            return
+          }
+          const title = index.introduction
+            .match(/^#\s+(.+)$/m)?.[1]
+            ?.trim()
+            .replace(/\s+assembly guide$/i, '')
+          const label =
+            title && !/^(?:assembly )?guide$/i.test(title)
+              ? title
+              : fsZds.basename(index.assembly)
+          const count = index.steps.length
+          setDetail(
+            ' · ' + label + ' · ' + count + (count === 1 ? ' step' : ' steps')
+          )
+        })
+        .catch(() => {
+          if (!signal.aborted) setDetail('')
+        })
+    }, 250)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [path, sources, revision])
+  return (
+    <option value={number}>
+      Guide {number}
+      {detail}
+    </option>
+  )
+}
+
+function GuideStatus({ status }: { status?: ConversationStatus }) {
+  const message =
+    status === 'question'
+      ? 'Zookeeper has a question. Answer it in chat to continue.'
+      : status === 'interrupted' || status === 'error'
+        ? 'The request stopped. Check chat before trying again.'
+        : status === 'complete'
+          ? 'The guide hasn’t appeared yet. Check chat for the latest reply.'
+          : 'Your guide will open here when Zookeeper saves the steps.'
+  return (
+    <div role="status">
+      <h3 className="mb-1 text-sm font-medium text-default">
+        {status && status !== 'idle' && status !== 'working'
+          ? 'Check chat'
+          : 'Sent to Zookeeper'}
+      </h3>
+      <p>{message}</p>
+    </div>
+  )
 }
 
 function WorkspaceReader({
@@ -126,12 +206,13 @@ export default function WorkspaceGuideArea({
   )
   const [selection, select] = useState<{
     number: number
-    requested?: boolean
+    request?: { conversationId?: string }
   }>()
   const guide = selection
     ? guides.find((item) => item.number === selection.number)
     : guides[0]
-  const waiting = !guide && selection?.requested
+  const waiting = !guide ? selection?.request : undefined
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
   const sources = useMemo(
     (): GuideSources => ({
       projectRoot: root,
@@ -161,6 +242,10 @@ export default function WorkspaceGuideArea({
   const editor = active?.editor
   const entry = editor?.src.value
   const relative = entry && getRelativePathIfContained(root, entry)
+  function updateDraft(text: string) {
+    if (!entry) return
+    setDrafts((previous) => ({ ...previous, [entry]: text }))
+  }
   const working =
     controller?.queue.value.length ||
     controller?.isClearingChat.value ||
@@ -238,7 +323,11 @@ export default function WorkspaceGuideArea({
         mode.project ?? mode.user,
         request.attachments
       )
-      select({ number: next, requested: true })
+      updateDraft('')
+      select({
+        number: next,
+        request: { conversationId: controller.currentConversationId.peek() },
+      })
     } catch (cause) {
       if (!signal.aborted)
         job.value = {
@@ -254,39 +343,42 @@ export default function WorkspaceGuideArea({
 
   return (
     <>
-      {guide && (
-        <AreaMenu>
+      {(guides.length > 0 || waiting) && (
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b b-4 p-2 text-xs">
+          {guides.length > 0 && (
+            <select
+              aria-label="Saved assembly guides"
+              className="min-w-0 flex-[1_1_5rem] rounded border b-4 bg-2 p-1 text-default"
+              value={guide?.number ?? 0}
+              disabled={job.value.reading}
+              onChange={(event) =>
+                select({ number: Number(event.target.value) })
+              }
+            >
+              {!guide && (
+                <option value={0}>
+                  {waiting ? 'Requested guide' : 'New guide'}
+                </option>
+              )}
+              {guides.map((item) => (
+                <GuideOption
+                  key={item.path}
+                  {...item}
+                  sources={sources}
+                  revision={storage.revision.value}
+                />
+              ))}
+            </select>
+          )}
           <button
             type="button"
-            aria-label="New assembly guide"
-            title="New assembly guide"
-            className="m-0 rounded border-0 bg-transparent p-1 text-default hover:bg-3"
+            className="m-0 ml-auto flex items-center gap-1 rounded border-0 bg-ml-green px-2 py-1 text-xs font-medium text-black hover:bg-ml-green/90 disabled:opacity-50"
+            disabled={!guide && !waiting}
             onClick={() => select({ number: 0 })}
           >
-            <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
+            <CustomIcon name="plus" className="h-3.5 w-3.5" aria-hidden />
+            New guide
           </button>
-        </AreaMenu>
-      )}
-      {guides.length > 0 && (!guide || guides.length > 1) && (
-        <div className="flex shrink-0 border-b b-4 p-2 text-sm">
-          <select
-            aria-label="Saved assembly guides"
-            className="min-w-0 flex-1 rounded border b-4 bg-2 p-1 text-default"
-            value={guide?.number ?? 0}
-            disabled={job.value.reading}
-            onChange={(event) => select({ number: Number(event.target.value) })}
-          >
-            {!guide && (
-              <option value={0}>
-                {waiting ? 'Requested guide' : 'New assembly guide'}
-              </option>
-            )}
-            {guides.map((item) => (
-              <option key={item.path} value={item.number}>
-                Guide {item.number}
-              </option>
-            ))}
-          </select>
         </div>
       )}
       {guide ? (
@@ -301,19 +393,15 @@ export default function WorkspaceGuideArea({
         <GuideWelcome>
           {(descriptionId) =>
             waiting ? (
-              <>
-                <p role="status">
-                  Sent to Zookeeper. Your guide will appear here when the steps
-                  are saved.
-                </p>
-                <button
-                  type="button"
-                  className="rounded border b-4 bg-2 px-3 py-1 text-default"
-                  onClick={() => select({ number: 0 })}
-                >
-                  New assembly guide
-                </button>
-              </>
+              <GuideStatus
+                status={
+                  waiting.conversationId && !controller?.queue.value.length
+                    ? controller?.conversationDetails.value.get(
+                        waiting.conversationId
+                      )?.status
+                    : undefined
+                }
+              />
             ) : !relative || !/\.kcl$/i.test(relative) ? (
               <p role="status">Open a KCL assembly to generate a guide.</p>
             ) : (
@@ -321,6 +409,8 @@ export default function WorkspaceGuideArea({
                 key={entry}
                 model={toWebSafePath(relative)}
                 descriptionId={descriptionId}
+                details={drafts[entry ?? ''] ?? ''}
+                setDetails={updateDraft}
                 generate={generate}
                 job={job.value}
                 reason={reason}
@@ -336,17 +426,20 @@ export default function WorkspaceGuideArea({
 function GuideComposer({
   model,
   descriptionId,
+  details,
+  setDetails,
   generate,
   job,
   reason,
 }: {
   model: string
   descriptionId: string
+  details: string
+  setDetails: (text: string) => void
   generate: (details: string) => Promise<void>
   job: Job
   reason?: string
 }) {
-  const [details, setDetails] = useState('')
   return (
     <>
       <p className="w-full truncate text-xs" title={model}>
