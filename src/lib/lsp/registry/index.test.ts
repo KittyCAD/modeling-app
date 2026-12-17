@@ -2,6 +2,7 @@ import '@src/lib/projectSession/next/testFeature'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node'
+import jsonExtension from '@src/lib/json/registry'
 import { currentCompletions, startCompletion } from '@codemirror/autocomplete'
 import { diagnosticCount } from '@codemirror/lint'
 import { LSPPlugin, type Transport } from '@codemirror/lsp-client'
@@ -69,7 +70,7 @@ function server() {
   }
 }
 
-async function setup(extra: LanguageServer[] = []) {
+async function setup() {
   const registry = new Registry()
   const projects = createProjectSessionService({
     readFile: async () => new Uint8Array(),
@@ -97,9 +98,8 @@ async function setup(extra: LanguageServer[] = []) {
       id: 'kcl',
       matches: '.kcl' as const,
     })),
-    ...[kcl, ...extra].map((item) =>
-      contribute(languageServersFacet, () => item)
-    ),
+    contribute(languageServersFacet, () => kcl),
+    jsonExtension,
   ])
   const open = (path: string) =>
     projects.openProject({
@@ -230,42 +230,48 @@ it('rebinds live surfaces on rename and restart, and rejects a retired projectâ€
   }
 })
 
-it('starts a real JSON server only for JSON and clears its diagnostics after an edit', async () => {
-  const connect = vi.fn<LanguageServer['connect']>((_, publish) => {
-    const executable = createRequire(import.meta.url).resolve(
-      'vscode-json-languageserver/bin/vscode-json-languageserver'
+const started = vi.fn()
+const terminate = vi.fn()
+
+// Run Microsoft's server over stdio in Node while exercising the app's worker transport.
+vi.mock('@src/lib/json/worker.ts?worker', () => ({
+  default: class {
+    onmessage?: (event: MessageEvent) => void
+    private child = spawn(
+      process.execPath,
+      [
+        createRequire(import.meta.url).resolve(
+          'vscode-json-languageserver/bin/vscode-json-languageserver'
+        ),
+        '--stdio',
+      ],
+      { stdio: 'pipe' }
     )
-    const child = spawn(process.execPath, [executable, '--stdio'], {
-      stdio: 'pipe',
-    })
-    const reader = new StreamMessageReader(child.stdout)
-    const writer = new StreamMessageWriter(child.stdin)
-    const listeners = new Set<(message: string) => void>()
-    const subscription = reader.listen((message) => {
-      for (const listener of listeners) listener(JSON.stringify(message))
-    })
-    publish({
-      transport: {
-        send: (message) => {
-          void writer.write(JSON.parse(message))
-        },
-        subscribe: (listener) => listeners.add(listener),
-        unsubscribe: (listener) => listeners.delete(listener),
-      },
-    })
-    return () => {
-      subscription.dispose()
-      reader.dispose()
-      writer.dispose()
-      child.kill()
+    private reader = new StreamMessageReader(this.child.stdout)
+    private writer = new StreamMessageWriter(this.child.stdin)
+    constructor() {
+      started()
+      this.reader.listen((data) =>
+        this.onmessage?.(new MessageEvent('message', { data }))
+      )
     }
-  })
-  const { registry, editors, workers } = await setup([
-    { id: 'json', matches: '.json', connect },
-  ])
+    postMessage(message: Parameters<StreamMessageWriter['write']>[0]) {
+      return this.writer.write(message)
+    }
+    terminate() {
+      terminate()
+      this.reader.dispose()
+      this.writer.dispose()
+      this.child.kill()
+    }
+  },
+}))
+
+it('starts a real JSON server only for JSON and clears its diagnostics after an edit', async () => {
+  const { registry, editors, workers } = await setup()
   try {
     requireSuccess(editors.openEditor('/one/notes.txt', 'notes'))
-    expect(connect).not.toHaveBeenCalled()
+    expect(started).not.toHaveBeenCalled()
     const json = requireSuccess(
       editors.openEditor('/one/config.json', '{"bad": }')
     )
@@ -281,7 +287,13 @@ it('starts a real JSON server only for JSON and clears its diagnostics after an 
       timeout: 5000,
     })
     expect(workers).toHaveLength(0)
-    expect(connect).toHaveBeenCalledOnce()
+    const second = requireSuccess(editors.openEditor('/one/other.JSON', '{}'))
+    expect(second.classification.peek()?.languageId).toBe('json')
+    expect(started).toHaveBeenCalledOnce()
+    editors.setSource(json.id, '/one/config.txt')
+    expect(terminate).not.toHaveBeenCalled()
+    editors.setSource(second.id, '/one/other.txt')
+    expect(terminate).toHaveBeenCalledOnce()
   } finally {
     await registry.dispose()
   }
