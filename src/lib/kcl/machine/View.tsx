@@ -121,7 +121,7 @@ export function MachineModelingView({
       {dialogOpen && (
         <div
           ref={container}
-          className="pointer-events-none absolute inset-x-2 top-20 bottom-2 z-50 flex items-start justify-end"
+          className="pointer-events-none absolute inset-2 z-50 flex items-start justify-end pt-[4.5rem]"
         >
           <ModelingDialog
             containerRef={container}
