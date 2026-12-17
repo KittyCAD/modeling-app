@@ -292,8 +292,18 @@ export default function MeshViewer({
                   ' nodes'}
             </span>
           ) : null}
-          {full && scale > 1 && (
-            <span>Shape exaggerated {scale}× · Values at actual scale</span>
+          {full && maxScale > 0 && (
+            <span className={styles.scaleNote}>
+              <span>
+                {scale === 0
+                  ? 'Undeformed shape'
+                  : scale === 1
+                    ? 'Actual deformation'
+                    : `Shape exaggerated ${scale}×`}
+              </span>
+              <span aria-hidden>·</span>
+              <span>Values at actual scale</span>
+            </span>
           )}
         </div>
       )}
