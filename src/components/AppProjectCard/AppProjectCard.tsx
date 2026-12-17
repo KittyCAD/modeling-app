@@ -47,7 +47,7 @@ type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   projectActions: HomeProjectActionsService
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
   projectStatus?: ProjectStatus
-  density?: 'default' | 'compact' | 'list'
+  density?: ProjectCardDensity
   projectShellEnabled?: boolean
   onDuplicateToLibrary?: (project: HomeProjectEntry) => void
 }
@@ -64,11 +64,18 @@ const listProjectCardClassNames: ProjectCardClassNames = {
   openLink:
     'flex min-w-0 flex-[1_1_26rem] items-center gap-1 p-1.5 !text-default !no-underline',
   thumbnailFrame: 'relative h-12 w-12 shrink-0 overflow-hidden rounded-sm bg-2',
-  thumbnail: 'h-full w-full object-cover',
   body: 'flex min-w-0 flex-1 flex-wrap items-center gap-y-1',
   title:
     'w-full px-2 text-sm font-medium [overflow-wrap:anywhere] [&_.truncate]:whitespace-normal',
 }
+
+const projectCardClassNames = {
+  default: undefined,
+  compact: compactProjectCardClassNames,
+  list: listProjectCardClassNames,
+}
+
+export type ProjectCardDensity = keyof typeof projectCardClassNames
 
 function getCloudSyncFailureTooltip(project: HomeProjectEntry) {
   return (
@@ -704,13 +711,7 @@ function AppProjectCard({
           ]}
         />
       )}
-      classNames={
-        density === 'list'
-          ? listProjectCardClassNames
-          : density === 'compact'
-            ? compactProjectCardClassNames
-            : undefined
-      }
+      classNames={projectCardClassNames[density]}
       renameForm={
         <ProjectCardRenameForm
           onSubmit={handleSave}

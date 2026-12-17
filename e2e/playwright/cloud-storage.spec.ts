@@ -241,10 +241,9 @@ test(
     await expect.poll(sameRow).toBe(false)
     const thumbnail = projects.first().locator('img')
     await expect(thumbnail).toBeVisible()
-    const { width, height } = await thumbnail.evaluate((img) =>
-      img.getBoundingClientRect()
-    )
-    expect(width).toBe(height)
+    const squareThumbnail = () =>
+      thumbnail.evaluate((img) => img.clientWidth === img.clientHeight)
+    await expect.poll(squareThumbnail).toBe(true)
     await expect(thumbnail).toHaveCSS('object-fit', 'cover')
     const name = projects.getByText(title, { exact: true })
     await expect(name).toBeVisible()
@@ -262,6 +261,15 @@ test(
     await expect.poll(sameRow).toBe(false)
     await grid.click()
     await expect.poll(sameRow).toBe(true)
+
+    await page.setViewportSize({ width: 500, height: 900 })
+    await expect.poll(sameRow).toBe(false)
+    await expect(grid).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(squareThumbnail).toBe(false)
+    await list.click()
+    await expect.poll(squareThumbnail).toBe(true)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await expect.poll(sameRow).toBe(false)
   }
 )
 
