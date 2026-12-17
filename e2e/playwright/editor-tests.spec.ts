@@ -211,7 +211,7 @@ cloud = patternCircular3d(body, instances = 10, axis = X, center = [20, 2, 20])
     }
   })
 
-  test('F2 can rename a variable', async ({
+  test('Shift+F2 can rename a variable', async ({
     editor,
     page,
     homePage,
@@ -247,19 +247,11 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
     await page.keyboard.press('ControlOrMeta+Home')
     await page.keyboard.press('ArrowRight')
 
-    await page.waitForTimeout(100)
-
-    // Press F2 to rename the variable
-    await page.keyboard.press('F2')
-
-    // Wait for the rename box.
-    await expect(page.locator('.cm-rename-popup')).toBeVisible()
-
-    // Make sure we are focused on the rename box
-    await expect(page.locator('.cm-rename-popup input')).toBeFocused()
-
-    // Type the new name
-    await page.keyboard.type('myNewName')
+    await page.keyboard.press('Shift+F2')
+    const name = page.getByRole('textbox', { name: /New name/ })
+    await expect(name).toBeFocused()
+    await expect(name).toHaveValue('myVARName')
+    await name.fill('myNewName')
     // Press Enter to accept the rename
     await page.keyboard.press('Enter')
 
@@ -434,7 +426,7 @@ my_var = 1 + 2`.replaceAll('\n', '')
 
     // Hover over  the startSketchOn function
     await page.getByText('startSketchOn').hover()
-    await expect(page.locator('.hover-tooltip')).toBeVisible()
+    await expect(page.locator('.cm-lsp-hover-tooltip')).toBeVisible()
     await expect(
       page.getByText(
         'Start a new 2-dimensional sketch on a specific plane or face'
@@ -443,7 +435,7 @@ my_var = 1 + 2`.replaceAll('\n', '')
 
     // Hover over the line function
     await page.getByText('line').first().hover()
-    await expect(page.locator('.hover-tooltip')).toBeVisible()
+    await expect(page.locator('.cm-lsp-hover-tooltip')).toBeVisible()
     await expect(
       page.getByText('Extend the current sketch with a new straight line.')
     ).toBeVisible()
@@ -604,7 +596,7 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
     await expect(page.locator('.cm-lint-marker-error')).toBeVisible()
 
     // Expect the signature help to NOT be visible
-    await expect(page.locator('.cm-signature-tooltip')).not.toBeVisible()
+    await expect(page.locator('.cm-lsp-signature-tooltip')).not.toBeVisible()
 
     // Click in the editor
     await page.locator('.cm-content').click()
@@ -615,7 +607,7 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
     await page.keyboard.press(',')
 
     // Wait for the signature help to show
-    const signatureTooltip = page.locator('.cm-signature-tooltip')
+    const signatureTooltip = page.locator('.cm-lsp-signature-tooltip')
     await expect(signatureTooltip).toBeVisible()
 
     // Make sure the parameters are correct
@@ -630,10 +622,8 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
       })
       .toBe(true)
 
-    // Make sure the tooltip goes away after a timeout.
-    await expect(signatureTooltip).not.toBeVisible({
-      timeout: 15_000,
-    })
+    await page.keyboard.press('ControlOrMeta+Home')
+    await expect(signatureTooltip).not.toBeVisible()
   })
 
   test(
