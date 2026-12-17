@@ -1267,6 +1267,79 @@ describe('local GLB loading', () => {
     }
   })
 
+  const emptySceneResponse = [
+    {
+      success: false,
+      errors: [
+        { error_code: 'bad_request', message: 'No visible solids to export' },
+      ],
+    },
+  ]
+
+  it('skips grid-only changes and continues requesting previews after empty scenes', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    const send = f.manager.engineCommandManager.sendCommand
+    f.manager.isExecutingSignal.value = true
+    const grid: EngineCommand = {
+      type: 'modeling_cmd_req',
+      cmd_id: 'toggle-grid',
+      cmd: {
+        type: 'object_visible',
+        object_id: 'cfa78409-653d-4c26-96f1-7c45fb784840',
+        hidden: true,
+      },
+    }
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(grid)
+    expect(send).not.toHaveBeenCalled()
+
+    for (let i = 0; i < 3; i++) {
+      send.mockRejectedValueOnce(emptySceneResponse)
+      f.state.nextExecutionPreviewAt = 0
+      await f.state.captureExecutionPreview(previewCheckpoint)
+    }
+    expect(f.state.executionPreviewModel).toBeNull()
+    expect(worker.postMessage).not.toHaveBeenCalled()
+
+    send.mockResolvedValueOnce(nativeExportResponse())
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    expect(worker.postMessage).toHaveBeenCalledOnce()
+    f.renderer.dispose()
+  })
+
+  it('clears the visible preview and keeps the worker when the last solid is hidden', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    f.done()
+    await f.renderer.modelLoadSettled
+    const committed = f.state.currentModel
+    f.manager.isExecutingSignal.value = true
+    const send = f.manager.engineCommandManager.sendCommand
+    send.mockResolvedValueOnce(nativeExportResponse())
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    worker.onmessage?.(previewWorkerResult(worker))
+    const preview = f.state.executionPreviewModel
+    expect(preview?.parent).toBe(f.gpu.scene)
+
+    send.mockRejectedValueOnce(emptySceneResponse)
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview({
+      type: 'modeling_cmd_req',
+      cmd_id: 'hide-solid',
+      cmd: { type: 'object_visible', object_id: 'solid', hidden: true },
+    })
+    expect(preview?.parent).toBeNull()
+    expect(committed?.visible).toBe(false)
+    const empty = f.state.executionPreviewModel as Mesh
+    expect(empty.geometry.getAttribute('position').count).toBe(0)
+    expect(worker.terminate).not.toHaveBeenCalled()
+    expect(worker.postMessage).toHaveBeenCalledOnce()
+    f.renderer.dispose()
+  })
+
   it('stops requesting oversized previews until the next execution', async () => {
     const worker = stubPreviewWorker()
     const f = fixture()

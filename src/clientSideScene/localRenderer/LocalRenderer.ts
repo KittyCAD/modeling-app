@@ -61,6 +61,10 @@ import {
   Themes,
   getThemeBackgroundColor,
 } from '@src/lib/theme'
+import {
+  GRID_OBJECT_ID,
+  GRID_TEXT_OBJECT_ID,
+} from '@src/lib/engineConnection/connectionManager'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { reportRejection, trap } from '@src/lib/trap'
 import { isArray, isNonNullable, isRecord, uuidv4 } from '@src/lib/utils'
@@ -1691,11 +1695,17 @@ export class LocalRenderer {
     )
       return
     if (
-      !commands.some((cmd) =>
-        /^(extrude|twist_extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|set_object_transform|object_visible|remove_scene_objects|solid3d_(fillet|cut|shell|join|multi_join)|entity_(delete_children|linear_pattern|circular_pattern|mirror|clone))/.test(
+      !commands.some((cmd) => {
+        if (
+          cmd.type === 'object_visible' &&
+          (cmd.object_id === GRID_OBJECT_ID ||
+            cmd.object_id === GRID_TEXT_OBJECT_ID)
+        )
+          return false
+        return /^(extrude|twist_extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|set_object_transform|object_visible|remove_scene_objects|solid3d_(fillet|cut|shell|join|multi_join)|entity_(delete_children|linear_pattern|circular_pattern|mirror|clone))/.test(
           cmd.type
         )
-      )
+      })
     )
       return
     if (
@@ -1775,21 +1785,37 @@ export class LocalRenderer {
     } catch (error) {
       if (this.disposed || connectionId !== this.host.commands.connection?.id)
         return
-      const hasErrorCode = (code: 'invalid_json' | 'preview_too_large') =>
+      const hasError = (matches: (error: Record<string, unknown>) => boolean) =>
         isArray(error) &&
         error.some(
           (response) =>
             isRecord(response) &&
             isArray(response.errors) &&
-            response.errors.some((e) => isRecord(e) && e.error_code === code)
+            response.errors.some((e) => isRecord(e) && matches(e))
         )
-      if (connectionId !== undefined && hasErrorCode('invalid_json')) {
+      if (
+        connectionId !== undefined &&
+        hasError((e) => e.error_code === 'invalid_json')
+      ) {
         this.unsupportedPreviewConnectionId = connectionId
         this.cancelDeferredPreview()
       } else if (this.canAcceptPreview(version)) {
-        if (hasErrorCode('preview_too_large')) {
+        if (hasError((e) => e.error_code === 'preview_too_large')) {
           this.previewSizeLimitReached = true
           this.cancelDeferredPreview()
+        } else if (
+          hasError((e) => e.message === 'No visible solids to export')
+        ) {
+          this.nativePreviewFailures = 0
+          // Keep a blank preview when replacing geometry so the old GLB
+          // stays hidden until the final export arrives.
+          if (this.executionPreviewModel) {
+            this.showExecutionPreview(
+              new Float32Array(),
+              new Float32Array(),
+              version
+            )
+          }
         } else {
           this.failNativePreview(error, version)
         }
@@ -1839,30 +1865,7 @@ export class LocalRenderer {
         return
       }
       this.nativePreviewFailures = 0
-      const geometry = new BufferGeometry()
-      geometry.setAttribute(
-        'position',
-        new BufferAttribute(result.positions, 3)
-      )
-      geometry.setAttribute('normal', new BufferAttribute(result.normals, 3))
-      const model = new Mesh(
-        geometry,
-        new MeshStandardMaterial({ color: '#9da7b0', side: DoubleSide })
-      )
-      this.clearExecutionPreview()
-      this.executionPreviewModel = model
-      this.container.dataset.executionPreview = 'true'
-      if (this.currentModel) this.currentModel.visible = false
-      if (this.drawnModel) this.drawnModel.visible = false
-      this.gpu?.mbdRenderer.setVisible(false)
-      this.gpu?.scene.add(model)
-      this.updateAmbientOcclusionScale(new Box3().setFromObject(model))
-      this.invalidateBaseRender()
-      if (this.failedPreviewVersion === version) {
-        this.settleFailedPreview()
-      } else if (!this.host.executing.peek()) {
-        this.showPreviewDuringFinalLoad()
-      }
+      this.showExecutionPreview(result.positions, result.normals, version)
     }
     worker.onerror = (event) => {
       if (!ownsPreview()) return
@@ -1879,6 +1882,34 @@ export class LocalRenderer {
       ])
     } catch (error) {
       this.failNativePreview(error, version)
+    }
+  }
+
+  private showExecutionPreview(
+    positions: Float32Array,
+    normals: Float32Array,
+    version: number
+  ) {
+    const geometry = new BufferGeometry()
+    geometry.setAttribute('position', new BufferAttribute(positions, 3))
+    geometry.setAttribute('normal', new BufferAttribute(normals, 3))
+    const model = new Mesh(
+      geometry,
+      new MeshStandardMaterial({ color: '#9da7b0', side: DoubleSide })
+    )
+    this.clearExecutionPreview()
+    this.executionPreviewModel = model
+    this.container.dataset.executionPreview = 'true'
+    if (this.currentModel) this.currentModel.visible = false
+    if (this.drawnModel) this.drawnModel.visible = false
+    this.gpu?.mbdRenderer.setVisible(false)
+    this.gpu?.scene.add(model)
+    this.updateAmbientOcclusionScale(new Box3().setFromObject(model))
+    this.invalidateBaseRender()
+    if (this.failedPreviewVersion === version) {
+      this.settleFailedPreview()
+    } else if (!this.host.executing.peek()) {
+      this.showPreviewDuringFinalLoad()
     }
   }
 
