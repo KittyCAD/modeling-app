@@ -1,0 +1,306 @@
+import '@src/lib/projectSession/next/testFeature'
+import type { Exchange } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import type { MlCopilotFile } from '@kittycad/lib'
+import { signal } from '@preact/signals-core'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
+import { Registry, slot } from 'plankton'
+import type { ContextType } from 'react'
+import { afterEach, expect, it, vi } from 'vitest'
+import AnalysisArea from '@src/lib/analysis/AnalysisArea'
+import { showAnalysis } from '@src/lib/analysis/AnalysisShortcut'
+import analysis from '@src/lib/analysis/registry'
+import { deliveredPlots, reportBlocks } from '@src/lib/analysis/reports'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { leaves } from '@src/lib/workspaces/layout'
+import { designLayout } from '@src/lib/workspaces/presets'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+
+vi.mock('@src/lib/boot', () => ({}))
+vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
+vi.mock('@src/lib/fs-zds', async () => ({
+  default: (await import('node:path')).posix,
+}))
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+it('installs a project area and opens it once beside Zookeeper, retaining the Design panes', async () => {
+  const registry = new Registry()
+  const extensions = slot([])
+  await registry.configure([extensions])
+  const areas = registry.observe(workspaceAreasFacet)
+  const buttons = registry.observe(appHeaderEndItemsFacet)
+  await registry.replace(extensions, analysis)
+  expect(areas.value).toMatchObject([{ id: 'analysis', scope: 'project' }])
+  expect(buttons.value).toMatchObject([{ id: 'analysis.open' }])
+  const design = designLayout('file')
+  const layout = showAnalysis(design)
+  expect(showAnalysis(layout)).toBe(layout)
+  expect(leaves(layout).filter((item) => item.areaId !== 'analysis')).toEqual(
+    leaves(design)
+  )
+  expect(
+    leaves(layout)
+      .slice(-2)
+      .map((item) => item.areaId)
+  ).toEqual(['analysis', 'ttc'])
+  await registry.replace(extensions, [])
+  expect(areas.value).toEqual([])
+  expect(buttons.value).toEqual([])
+  await registry.replace(extensions, analysis)
+  expect(areas.value).toMatchObject([{ id: 'analysis', scope: 'project' }])
+  await registry.dispose()
+})
+
+const job = 'ac02ce4e-b3b4-46f2-a496-1d3afe9a3089'
+const folder = '/Bracket/analysis/' + job + '/'
+const png = [137, 80, 78, 71, 13, 10, 26, 10]
+const plot: MlCopilotFile = {
+  name: 'stress.png',
+  mimetype: 'image/png',
+  data: png,
+  metadata: { execution_job_id: job },
+}
+const conversation = (...files: MlCopilotFile[]) => [
+  { responses: [{ files: { files } }], deltasAggregated: '' },
+]
+
+it('resolves replay references for this job only and includes omitted plots once', () => {
+  const ref = { prompt_id: 'p', seq: 7, index: 0 }
+  const files = conversation(
+    { ...plot, attachment_ref: ref, data: [] },
+    { ...plot, name: 'other.png', metadata: { execution_job_id: 'other' } },
+    { ...plot, name: '../unsafe.png' },
+    { ...plot, name: 'input.png', metadata: undefined },
+    { ...plot, name: 'disp.png' }
+  )
+  const plots = deliveredPlots(job, files, {
+    'p:7:0': { status: 'loaded', file: plot },
+  })
+  expect(plots.get('stress.png')?.file.data).toEqual(png)
+  expect(
+    reportBlocks(
+      '![Stress](stress.png)\n![x](../outside.png)\n![y](https://bad.example/x.png)',
+      plots.keys()
+    ).filter((block) => 'name' in block)
+  ).toEqual([
+    { name: 'stress.png', caption: 'Stress' },
+    { name: 'disp.png', caption: 'disp.png' },
+  ])
+})
+
+function setup() {
+  const createFile = vi.fn(async () => {})
+  const operations = {
+    stat: async () => ({ kind: 'file' }),
+    createFile,
+  } as unknown as FileOperationsRegistryService
+  const readFile = vi.fn(async (path: string) =>
+    path.endsWith('.png')
+      ? Uint8Array.from(png)
+      : new TextEncoder().encode(
+          '# Tip load\n\n![Stress (MPa)](stress.png)\n\n![remote](https://bad.example/unsafe.png)'
+        )
+  )
+  const projects = createProjectSessionService({ readFile, writeFile: vi.fn() })
+  const opening = projects.openProject({
+    contents: { name: 'Bracket', path: '/Bracket', children: [] },
+    metadata: { title: 'Bracket', readWriteAccess: true },
+  })
+  const active = {
+    editor: { opening, src: signal('/Bracket/body/main.kcl') },
+  } as unknown as EditorAreaGroup
+  const sendOrQueue = vi.fn()
+  const exchanges: Exchange[] = conversation(plot)
+  const snapshot = {
+    context: {
+      conversation: { exchanges },
+      attachmentFetches: {},
+    },
+  }
+  const controller = {
+    sendOrQueue,
+    actor: {
+      getSnapshot: () => snapshot,
+      subscribe: () => ({ unsubscribe: vi.fn() }),
+    },
+    queue: signal([]),
+    isClearingChat: signal(false),
+    showManualConnect: signal(false),
+    conversationDetails: signal(new Map()),
+    currentConversationId: signal('example'),
+  }
+  const chat = {
+    opening,
+    controller: signal(controller),
+    editor: signal(active.editor),
+    settings: signal({
+      current: signal({ app: { zookeeperMode: { user: 'mode' } } }),
+    }),
+  } as unknown as ContextType<typeof ProjectZookeeperContext>
+  const area = (
+    <AnalysisArea
+      opening={opening}
+      active={active}
+      operations={operations}
+      projects={projects}
+      Files={() => null}
+    />
+  )
+  const mounted = render(
+    <ProjectZookeeperContext.Provider value={chat}>
+      {area}
+    </ProjectZookeeperContext.Provider>
+  )
+  return {
+    opening,
+    projects,
+    area,
+    mounted,
+    exchanges,
+    createFile,
+    readFile,
+    sendOrQueue,
+    controller,
+  }
+}
+
+it('attaches a brief, follows a new project report, and saves only matching images for use without chat', async () => {
+  const objectURL = vi.fn(() => 'blob:test')
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = objectURL
+      static revokeObjectURL = vi.fn()
+    }
+  )
+  const {
+    projects,
+    opening,
+    mounted,
+    area,
+    exchanges,
+    createFile,
+    readFile,
+    sendOrQueue,
+  } = setup()
+  fireEvent.change(screen.getByRole('textbox'), {
+    target: { value: 'Check a tip load' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
+  expect(sendOrQueue).toHaveBeenCalledTimes(1)
+  const [prompt, mode, [brief]] = sendOrQueue.mock.calls[0]
+  expect(mode).toBe('mode')
+  expect(prompt).toContain('body/main.kcl')
+  expect(prompt).toContain('Check a tip load')
+  const reader = new FileReader()
+  const text = await new Promise<string>((resolve) => {
+    reader.onload = () => resolve(String(reader.result))
+    reader.readAsText(brief)
+  })
+  expect(text).toContain('analysis/<job_id>/report.md')
+  expect(text).toContain('![Caption](filename.png)')
+  expect(text).toContain('Wait for answers')
+  expect(screen.getByText('Continue in Zookeeper')).toBeTruthy()
+  exchanges.unshift(
+    {
+      request: {
+        type: 'user',
+        content: prompt,
+        additional_files: [
+          { name: brief.name, mimetype: 'text/plain', data: [] },
+        ],
+      },
+      responses: [],
+      deltasAggregated: '',
+    },
+    {
+      request: { type: 'user', content: 'Use 100 N' },
+      responses: [],
+      deltasAggregated: '',
+    }
+  )
+  act(() => {
+    projects.applyFileMutation(opening, {
+      type: 'created',
+      path: folder + 'report.md',
+    })
+  })
+  expect(await screen.findByRole('heading', { name: 'Tip load' })).toBeTruthy()
+  expect(
+    await screen.findByRole('button', { name: 'Enlarge Stress (MPa)' })
+  ).toBeTruthy()
+  expect(document.querySelector('img[src^="https:"]')).toBeNull()
+  await waitFor(() =>
+    expect(createFile).toHaveBeenCalledWith(
+      folder + 'stress.png',
+      Uint8Array.from(png)
+    )
+  )
+  expect(createFile).toHaveBeenCalledTimes(1)
+  expect(projects.listFiles().map((entry) => entry.name)).toContain(
+    'stress.png'
+  )
+  mounted.unmount()
+  readFile.mockClear()
+  render(area)
+  await screen.findByRole('button', { name: 'Enlarge Stress (MPa)' })
+  expect(readFile).toHaveBeenCalledWith(folder + 'stress.png')
+  expect(screen.queryByText('Save plots to project')).toBeNull()
+})
+
+it('does not send requests for a read-only project or during an active turn', () => {
+  const { controller, projects, opening, sendOrQueue } = setup()
+  const ask = screen.getByRole('button', { name: 'Ask Zookeeper' })
+  act(() => {
+    controller.conversationDetails.value = new Map([
+      ['example', { status: 'working' }],
+    ])
+  })
+  fireEvent.click(ask)
+  act(() => {
+    controller.conversationDetails.value = new Map()
+    const current = opening.project.peek()
+    projects.updateProject(opening, {
+      ...current,
+      metadata: { ...current.metadata, readWriteAccess: false },
+    })
+  })
+  fireEvent.click(ask)
+  expect(sendOrQueue).not.toHaveBeenCalled()
+})
+
+it('leaves old plots in chat until requested and recovers from missing report files', async () => {
+  const { projects, opening, createFile, readFile } = setup()
+  readFile.mockRejectedValueOnce(new Error('File not ready'))
+  act(() => {
+    projects.applyFileMutation(opening, {
+      type: 'created',
+      path: folder + 'report.md',
+    })
+  })
+  await screen.findByText(/Could not read the analysis report/)
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  const save = await screen.findByRole('button', {
+    name: 'Save plots to project',
+  })
+  expect(createFile).not.toHaveBeenCalled()
+  createFile.mockRejectedValueOnce(new Error('Plot already exists'))
+  fireEvent.click(save)
+  await screen.findByText('Plot already exists')
+  expect(createFile).toHaveBeenCalledTimes(1)
+  expect(projects.listFiles().map((entry) => entry.name)).toEqual(['report.md'])
+})
