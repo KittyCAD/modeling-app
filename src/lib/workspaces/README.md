@@ -54,9 +54,20 @@ Open the [example Project](../../../docs/app/examples/bracket) and choose **Manu
 
 Choose **New project** or search for a writable project below the prompt.
 Selecting an existing project previews its entrypoint beside the conversation
-by default. Home remembers the layout for each project. Rotate, pan,
+by default. Switching chats on the same Home tab preserves Area sizes, positions
+and collapsed states across projects. Rotate, pan,
 zoom, or select a face or edge to include in your prompt. Zookeeper can change
-the model from the chat. Use the Modeling Workspace for direct edits.
+the model from the chat.
+
+In a writable project, choose **Start Sketch** at the top of the Modeling
+Area and pick a plane or face to open the sketch toolbar. Select an existing
+sketch to use **Edit Sketch** instead. **Cancel Sketch** and **Exit Sketch**
+return you to the preview. The Modeling Workspace has the full modeling toolbar.
+
+Ask Zookeeper, “Let me draw rectangles alongside the circles in sketch001.”
+Zookeeper opens the sketch on Home with **Corner Rectangle** selected.
+Click two opposite corners. You can ask to switch tools, apply a constraint
+to a selection, dimension geometry or exit the sketch from the same chat.
 
 You can change **Reasoning effort** inside the prompt as you type. In a
 full-size Area, the focused prompt starts at two lines, grows to three,
