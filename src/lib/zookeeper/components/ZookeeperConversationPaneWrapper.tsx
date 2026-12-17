@@ -39,11 +39,8 @@ export function ZookeeperConversationPaneWrapper(
     )
 ) {
   useSignals()
-  const { auth, settings, registry, layout, userFeatures, projectSignal } =
-    useApp()
-  const migrationEnabled = userFeatures.useHas('zookeeper_kcl_migration', false)
+  const { auth, settings, registry, layout, projectSignal } = useApp()
   const canMigrateKcl =
-    migrationEnabled &&
     projectSignal.value?.executingEditor.value?.kclProgramVersionSignal
       .value === '2.0'
   const settingsValues = settings.useSettings()

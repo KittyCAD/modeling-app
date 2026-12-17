@@ -711,7 +711,7 @@ fn tessellate_body(
     remaining: &mut usize,
 ) -> Result<Mesh, TessellationError> {
     let max_triangles = max_triangles.min(MAX_SCENE_TRIANGLES);
-    let share = max_triangles / body_count.max(1);
+    let share = (max_triangles / body_count.max(1)).min(remaining_triangles);
     let smoothing_budget = share * 3 / 4;
     let allowance = (*remaining).min(PREPROCESSING_WORK_LIMIT);
     let mut body_remaining = allowance;
@@ -1500,6 +1500,15 @@ mod tests {
                 "A curved face must not become a chord through its body"
             );
         }
+    }
+
+    #[test]
+    fn cylinder_fits_in_the_remaining_scene_budget() {
+        let cylinder: Snapshot = serde_json::from_str(include_str!("../fixtures/cylinder.json")).unwrap();
+        let mut work = PREPROCESSING_WORK_LIMIT;
+        let mesh = tessellate_body(&cylinder, 0, 2, MAX_SCENE_TRIANGLES, 10_000, &mut work).unwrap();
+        assert!((1..=10_000).contains(&(mesh.positions.len() / 9)));
+        assert_eq!(mesh.face_count, cylinder.brep.faces.len());
     }
 
     #[test]

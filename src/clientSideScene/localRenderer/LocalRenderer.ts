@@ -61,6 +61,10 @@ import {
   Themes,
   getThemeBackgroundColor,
 } from '@src/lib/theme'
+import {
+  GRID_OBJECT_ID,
+  GRID_TEXT_OBJECT_ID,
+} from '@src/lib/engineConnection/connectionManager'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { reportRejection, trap } from '@src/lib/trap'
 import { isArray, isNonNullable, isRecord, uuidv4 } from '@src/lib/utils'
@@ -441,6 +445,17 @@ export class LocalRenderer {
       SceneExecutionEvents.FileRenamed,
       this.onFileRenamed
     )
+    const revision = host.executionRevision
+    if (revision) {
+      let observed = revision.peek()
+      this.disposers.push(
+        revision.subscribe((current) => {
+          if (current === observed) return
+          observed = current
+          this.invalidateExecution()
+        })
+      )
+    }
     const dprDetector = new DprDetector(this.updateLocalCamera)
     this.disposers.push(
       () =>
@@ -468,7 +483,7 @@ export class LocalRenderer {
         if (isExecuting) {
           host.sceneInfra.camControls.cancelZoomToFit()
           this.previousSceneGeneration = host.currentSceneGeneration()
-          this.invalidateExecution()
+          if (!revision) this.invalidateExecution()
         }
       }),
       host.selectionFilter.subscribe(() => this.rebuildSelectionTargets()),
@@ -1757,11 +1772,17 @@ export class LocalRenderer {
     )
       return
     if (
-      !commands.some((cmd) =>
-        /^(extrude|twist_extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|set_object_transform|object_visible|remove_scene_objects|solid3d_(fillet|cut|shell|join)|entity_(linear_pattern|circular_pattern|mirror|clone))/.test(
+      !commands.some((cmd) => {
+        if (
+          cmd.type === 'object_visible' &&
+          (cmd.object_id === GRID_OBJECT_ID ||
+            cmd.object_id === GRID_TEXT_OBJECT_ID)
+        )
+          return false
+        return /^(extrude|twist_extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|set_object_transform|object_visible|remove_scene_objects|solid3d_(fillet|cut|shell|join|multi_join)|entity_(delete_children|linear_pattern|circular_pattern|mirror|clone))/.test(
           cmd.type
         )
-      )
+      })
     )
       return
     if (
@@ -1837,25 +1858,41 @@ export class LocalRenderer {
         return
       }
       const snapshot = new Uint8Array(file.contents)
-      this.submitNativePreview(snapshot, version)
+      this.submitNativePreview(snapshot, version, connectionId)
     } catch (error) {
       if (this.disposed || connectionId !== this.host.commands.connection?.id)
         return
-      const hasErrorCode = (code: 'invalid_json' | 'preview_too_large') =>
+      const hasError = (matches: (error: Record<string, unknown>) => boolean) =>
         isArray(error) &&
         error.some(
           (response) =>
             isRecord(response) &&
             isArray(response.errors) &&
-            response.errors.some((e) => isRecord(e) && e.error_code === code)
+            response.errors.some((e) => isRecord(e) && matches(e))
         )
-      if (connectionId !== undefined && hasErrorCode('invalid_json')) {
+      if (
+        connectionId !== undefined &&
+        hasError((e) => e.error_code === 'invalid_json')
+      ) {
         this.unsupportedPreviewConnectionId = connectionId
         this.cancelDeferredPreview()
       } else if (this.canAcceptPreview(version)) {
-        if (hasErrorCode('preview_too_large')) {
+        if (hasError((e) => e.error_code === 'preview_too_large')) {
           this.previewSizeLimitReached = true
           this.cancelDeferredPreview()
+        } else if (
+          hasError((e) => e.message === 'No visible solids to export')
+        ) {
+          this.nativePreviewFailures = 0
+          // Keep a blank preview when replacing geometry so the old GLB
+          // stays hidden until the final export arrives.
+          if (this.executionPreviewModel) {
+            this.showExecutionPreview(
+              new Float32Array(),
+              new Float32Array(),
+              version
+            )
+          }
         } else {
           this.failNativePreview(error, version)
         }
@@ -1870,7 +1907,11 @@ export class LocalRenderer {
     }
   }
 
-  private submitNativePreview(snapshot: Uint8Array, version: number) {
+  private submitNativePreview(
+    snapshot: Uint8Array<ArrayBuffer>,
+    version: number,
+    connectionId: string | undefined
+  ) {
     try {
       this.nativePreviewWorker ??= new Worker(
         new URL('./nativeBrep/worker.ts', import.meta.url),
@@ -1882,9 +1923,15 @@ export class LocalRenderer {
     }
     const revision = ++this.nativePreviewRevision
     const worker = this.nativePreviewWorker
+    const ownsPreview = () => {
+      if (worker !== this.nativePreviewWorker) return false
+      if (connectionId === this.host.commands.connection?.id) return true
+      this.stopNativePreviewWorker()
+      return false
+    }
     this.nativePreviewBusy = true
     worker.onmessage = (event: MessageEvent<TessellationResponse>) => {
-      if (worker !== this.nativePreviewWorker) return
+      if (!ownsPreview()) return
       const result = event.data
       if (result.id !== this.nativePreviewRevision) return
       this.nativePreviewBusy = false
@@ -1894,37 +1941,46 @@ export class LocalRenderer {
         this.failNativePreview(result.error, version)
         return
       }
-      if (!result.positions.length) return
       this.nativePreviewFailures = 0
-      const model = this.createPreviewMesh(result)
-      this.clearExecutionPreview()
-      this.executionPreviewModel = model
-      this.container.dataset.executionPreview = 'true'
-      this.gpu?.scene.add(model)
-      if (this.retainingFollowMesh) this.setFollowMesh(null)
-      this.syncPreviewVisibility()
-      this.updateAmbientOcclusionScale(new Box3().setFromObject(model))
-      this.frameCamera(true)?.catch(reportRejection)
-      this.invalidateBaseRender()
-      if (this.failedPreviewVersion === version) {
-        this.settleFailedPreview()
-      } else if (!this.host.executing.peek()) {
-        this.showPreviewDuringFinalLoad()
-      }
+      this.showExecutionPreview(result.positions, result.normals, version)
     }
     worker.onerror = (event) => {
-      if (worker !== this.nativePreviewWorker) return
+      if (!ownsPreview()) return
       this.failNativePreview(event.message, version)
     }
     clearTimeout(this.nativePreviewTimeout)
     this.nativePreviewTimeout = setTimeout(() => {
-      if (worker === this.nativePreviewWorker)
+      if (ownsPreview())
         this.failNativePreview('Tessellation timed out', version)
     }, 30_000)
     try {
-      worker.postMessage({ id: revision, snapshot, refinement: 0 })
+      worker.postMessage({ id: revision, snapshot, refinement: 0 }, [
+        snapshot.buffer,
+      ])
     } catch (error) {
       this.failNativePreview(error, version)
+    }
+  }
+
+  private showExecutionPreview(
+    positions: Float32Array,
+    normals: Float32Array,
+    version: number
+  ) {
+    const model = this.createPreviewMesh({ positions, normals })
+    this.clearExecutionPreview()
+    this.executionPreviewModel = model
+    this.container.dataset.executionPreview = 'true'
+    this.gpu?.scene.add(model)
+    if (this.retainingFollowMesh) this.setFollowMesh(null)
+    this.syncPreviewVisibility()
+    this.updateAmbientOcclusionScale(new Box3().setFromObject(model))
+    this.frameCamera(true)?.catch(reportRejection)
+    this.invalidateBaseRender()
+    if (this.failedPreviewVersion === version) {
+      this.settleFailedPreview()
+    } else if (!this.host.executing.peek()) {
+      this.showPreviewDuringFinalLoad()
     }
   }
 
@@ -2259,7 +2315,7 @@ export class LocalRenderer {
           : 'Build failed · no preview available'
     )
     this.nativePreviewNotice?.setAttribute('role', 'status')
-    this.nativePreviewNotice?.style.setProperty('border', '1px solid #bf6666')
+    this.nativePreviewNotice?.classList.add('border', 'border-destroy-50')
     this.invalidateBaseRender()
     this.settle()
   }
@@ -2268,8 +2324,7 @@ export class LocalRenderer {
     if (this.disposed || this.host.executing.peek()) return
 
     const { detail } = event as CustomEvent<SceneExecutionDoneDetail>
-    if (detail.machineOwned) this.invalidateExecution()
-    else this.cancelDeferredPreview()
+    this.cancelDeferredPreview()
 
     // A parse failure can retain the generation of the previous build.
     const generation = this.host.currentSceneGeneration()
@@ -2324,8 +2379,8 @@ export class LocalRenderer {
   private showNativePreviewNotice(text: string) {
     const notice = document.createElement('div')
     notice.textContent = text
-    notice.style.cssText =
-      'position:absolute;bottom:12px;left:12px;padding:6px 10px;background:#222c;color:white;border-radius:4px;pointer-events:none;font:12px system-ui'
+    notice.className =
+      'pointer-events-none absolute bottom-3 left-3 rounded bg-2 px-2.5 py-1.5 text-xs text-1'
     this.nativePreviewNotice?.remove()
     this.nativePreviewNotice = notice
     this.container.append(notice)

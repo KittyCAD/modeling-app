@@ -278,6 +278,38 @@ describe('native B-rep worker', () => {
     expect(mocks.tessellate).toHaveBeenCalledTimes(1)
   })
 
+  it('remeshes a repeated body when its cached triangles exceed the remaining budget', async () => {
+    mocks.tessellate.mockImplementation(
+      (_snapshot: string, remaining: number) => {
+        const triangles = Math.min(110_000, remaining)
+        return {
+          positions: () => new Float32Array(triangles * 9),
+          normals: () => new Float32Array(triangles * 9),
+          face_count: () => 1,
+          free,
+        }
+      }
+    )
+    scope.onmessage?.({
+      data: {
+        id: 1,
+        refinement: 0,
+        snapshot: JSON.stringify({
+          version: 1,
+          coordinateSystem: 'z-up',
+          bodies: [
+            { id: 'first', brep },
+            { id: 'copy', brep },
+          ],
+        }),
+      },
+    } as MessageEvent)
+    await vi.waitFor(() => expect(scope.postMessage).toHaveBeenCalledOnce())
+    const [result] = scope.postMessage.mock.calls[0]
+    expect(result.faceCount).toBe(2)
+    expect(result.positions).toHaveLength(200_000 * 9)
+  })
+
   it('returns a partial scene and stops tessellating when the triangle budget is full', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const makeMesh = (triangles: number) => ({

@@ -10,7 +10,7 @@ import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { sceneSelectionAdapter } from '@src/lib/kcl/scene/selectionAdapter'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import type { EntityType } from '@kittycad/lib'
-import { signal } from '@preact/signals-core'
+import { type ReadonlySignal, signal } from '@preact/signals-core'
 import type { TessellationResponse } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 import type { KclManager } from '@src/lang/KclManager'
 import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/legacyHost'
@@ -185,7 +185,8 @@ function fixture(
     0.1,
     10000
   ),
-  claimInitialCameraFrame?: () => boolean
+  claimInitialCameraFrame?: () => boolean,
+  executionRevision?: ReadonlySignal<number>
 ) {
   const manager = Object.assign(new EventTarget(), {
     path: '/model.kcl',
@@ -247,6 +248,7 @@ function fixture(
     {
       ...legacyLocalRendererHost(manager as unknown as KclManager),
       claimInitialCameraFrame,
+      executionRevision,
     },
     {
       theme: Themes.Light,
@@ -486,8 +488,7 @@ describe('local GLB loading', () => {
     }
   )
 
-  function planeFixture(id = 'plane-xy') {
-    const f = fixture()
+  function planeFixture(id = 'plane-xy', f = fixture()) {
     const {
       planeRenderer: planes,
       integerIdPicker: picker,
@@ -1078,6 +1079,25 @@ describe('local GLB loading', () => {
     cmd: { type: 'extrude', target: 'profile', distance: 5 },
   }
 
+  it('ignores tessellation from a replaced connection and accepts its successor', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    const commands = f.manager.engineCommandManager
+    commands.sendCommand.mockResolvedValue(nativeExportResponse())
+    f.manager.isExecutingSignal.value = true
+    Object.assign(commands, { connection: { id: 'original' } })
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    Object.assign(commands, { connection: { id: 'replacement' } })
+    worker.onmessage?.(previewWorkerResult(worker))
+    expect(f.state.executionPreviewModel).toBeNull()
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    worker.onmessage?.(previewWorkerResult(worker))
+    expect(f.state.executionPreviewModel).not.toBeNull()
+    f.renderer.dispose()
+  })
+
   it('stops requesting previews when Engine rejects the request type, then retries after reconnect', async () => {
     const worker = stubPreviewWorker()
     const f = fixture()
@@ -1137,6 +1157,24 @@ describe('local GLB loading', () => {
         transforms: [
           { translate: { property: { x: 5, y: 0, z: 0 }, set: true } },
         ],
+      },
+    },
+    {
+      type: 'modeling_cmd_req',
+      cmd_id: 'delete-face',
+      cmd: {
+        type: 'entity_delete_children',
+        entity_id: 'body',
+        child_entity_ids: ['face'],
+      },
+    },
+    {
+      type: 'modeling_cmd_req',
+      cmd_id: 'join',
+      cmd: {
+        type: 'solid3d_multi_join',
+        object_ids: ['first', 'second'],
+        tolerance: 0.01,
       },
     },
     {
@@ -1392,6 +1430,79 @@ describe('local GLB loading', () => {
     }
   })
 
+  const emptySceneResponse = [
+    {
+      success: false,
+      errors: [
+        { error_code: 'bad_request', message: 'No visible solids to export' },
+      ],
+    },
+  ]
+
+  it('skips grid-only changes and continues requesting previews after empty scenes', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    const send = f.manager.engineCommandManager.sendCommand
+    f.manager.isExecutingSignal.value = true
+    const grid: EngineCommand = {
+      type: 'modeling_cmd_req',
+      cmd_id: 'toggle-grid',
+      cmd: {
+        type: 'object_visible',
+        object_id: 'cfa78409-653d-4c26-96f1-7c45fb784840',
+        hidden: true,
+      },
+    }
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(grid)
+    expect(send).not.toHaveBeenCalled()
+
+    for (let i = 0; i < 3; i++) {
+      send.mockRejectedValueOnce(emptySceneResponse)
+      f.state.nextExecutionPreviewAt = 0
+      await f.state.captureExecutionPreview(previewCheckpoint)
+    }
+    expect(f.state.executionPreviewModel).toBeNull()
+    expect(worker.postMessage).not.toHaveBeenCalled()
+
+    send.mockResolvedValueOnce(nativeExportResponse())
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    expect(worker.postMessage).toHaveBeenCalledOnce()
+    f.renderer.dispose()
+  })
+
+  it('clears the visible preview and keeps the worker when the last solid is hidden', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    f.done()
+    await f.renderer.modelLoadSettled
+    const committed = f.state.currentModel
+    f.manager.isExecutingSignal.value = true
+    const send = f.manager.engineCommandManager.sendCommand
+    send.mockResolvedValueOnce(nativeExportResponse())
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    worker.onmessage?.(previewWorkerResult(worker))
+    const preview = f.state.executionPreviewModel
+    expect(preview?.parent).toBe(f.gpu.scene)
+
+    send.mockRejectedValueOnce(emptySceneResponse)
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview({
+      type: 'modeling_cmd_req',
+      cmd_id: 'hide-solid',
+      cmd: { type: 'object_visible', object_id: 'solid', hidden: true },
+    })
+    expect(preview?.parent).toBeNull()
+    expect(committed?.visible).toBe(false)
+    const empty = f.state.executionPreviewModel as Mesh
+    expect(empty.geometry.getAttribute('position').count).toBe(0)
+    expect(worker.terminate).not.toHaveBeenCalled()
+    expect(worker.postMessage).toHaveBeenCalledOnce()
+    f.renderer.dispose()
+  })
+
   it('stops requesting oversized previews until the next execution', async () => {
     const worker = stubPreviewWorker()
     const f = fixture()
@@ -1526,30 +1637,38 @@ describe('local GLB loading', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('discards an old capture without releasing the next execution capture', async () => {
-    const worker = stubPreviewWorker()
-    const f = fixture()
-    const old = Promise.withResolvers<unknown[]>()
-    const current = Promise.withResolvers<unknown[]>()
-    const send = f.manager.engineCommandManager.sendCommand
-    send.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise)
-    f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
-    const oldCapture = f.state.captureExecutionPreview(previewCheckpoint)
-    f.manager.isExecutingSignal.value = false
-    f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
-    const newCapture = f.state.captureExecutionPreview(previewCheckpoint)
-    old.resolve(nativeExportResponse())
-    await oldCapture
-    expect(worker.postMessage).not.toHaveBeenCalled()
-    await f.state.captureExecutionPreview(previewCheckpoint)
-    expect(send).toHaveBeenCalledTimes(2)
-    current.resolve(nativeExportResponse())
-    await newCapture
-    expect(worker.postMessage).toHaveBeenCalledOnce()
-    f.renderer.dispose()
-  })
+  it.each(['runtime', 'legacy'] as const)(
+    'discards a pending %s preview as soon as the next run starts',
+    async (host) => {
+      const worker = stubPreviewWorker()
+      const revision = host === 'runtime' ? signal(0) : undefined
+      const f = fixture(undefined, undefined, revision)
+      const start = () => {
+        if (revision) revision.value++
+        f.manager.isExecutingSignal.value = true
+      }
+      const old = Promise.withResolvers<unknown[]>()
+      const current = Promise.withResolvers<unknown[]>()
+      const send = f.manager.engineCommandManager.sendCommand
+      send.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise)
+      start()
+      f.state.nextExecutionPreviewAt = 0
+      const oldCapture = f.state.captureExecutionPreview(previewCheckpoint)
+      f.manager.isExecutingSignal.value = false
+      start()
+      f.state.nextExecutionPreviewAt = 0
+      const newCapture = f.state.captureExecutionPreview(previewCheckpoint)
+      old.resolve(nativeExportResponse())
+      await oldCapture
+      expect(worker.postMessage).not.toHaveBeenCalled()
+      await f.state.captureExecutionPreview(previewCheckpoint)
+      expect(send).toHaveBeenCalledTimes(2)
+      current.resolve(nativeExportResponse())
+      await newCapture
+      expect(worker.postMessage).toHaveBeenCalledOnce()
+      f.renderer.dispose()
+    }
+  )
 
   it.each(['constructor', 'postMessage'])(
     'recovers a synchronous worker %s failure without blocking final export',
@@ -1622,7 +1741,11 @@ describe('local GLB loading', () => {
     await f.state.captureExecutionPreview(previewCheckpoint)
     worker.onmessage?.(previewWorkerResult(worker, 0))
     expect(worker.postMessage).toHaveBeenCalledTimes(2)
-    expect(f.state.executionPreviewModel).toBe(preview)
+    const empty = f.state.executionPreviewModel
+    expect(empty).toBeInstanceOf(Mesh)
+    expect((empty as Mesh).geometry.getAttribute('position').count).toBe(0)
+    expect(empty).not.toBe(preview)
+    expect(committed?.visible).toBe(false)
     expect(f.state.nativePreviewBusy).toBe(false)
     expect(f.gpu.mbdRenderer.setVisible).toHaveBeenLastCalledWith(false)
     const camera = new PerspectiveCamera()
@@ -1635,7 +1758,7 @@ describe('local GLB loading', () => {
     expect(f.onModelLoadSettled).not.toHaveBeenCalled()
     expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
     f.done()
-    expect(f.state.executionPreviewModel).toBe(preview)
+    expect(f.state.executionPreviewModel).toBe(empty)
     await f.renderer.modelLoadSettled
     expect(f.state.currentModel).not.toBe(committed)
     expect(f.gpu.mbdRenderer.setVisible).toHaveBeenLastCalledWith(true)
@@ -1645,6 +1768,28 @@ describe('local GLB loading', () => {
       true
     )
     expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith(true)
+    f.renderer.dispose()
+  })
+
+  it('keeps the scene empty if execution fails after removing the last body', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    f.done()
+    await f.renderer.modelLoadSettled
+    f.manager.isExecutingSignal.value = true
+    f.manager.engineCommandManager.sendCommand.mockResolvedValue(
+      nativeExportResponse()
+    )
+    for (const faces of [1, 0]) {
+      f.state.nextExecutionPreviewAt = 0
+      await f.state.captureExecutionPreview(previewCheckpoint)
+      worker.onmessage?.(previewWorkerResult(worker, faces))
+    }
+    f.done(false)
+    expect(f.state.currentModel?.visible).toBe(false)
+    const preview = f.state.executionPreviewModel
+    expect(preview).toBeInstanceOf(Mesh)
+    expect((preview as Mesh).geometry.getAttribute('position').count).toBe(0)
     f.renderer.dispose()
   })
 
@@ -1826,9 +1971,11 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
-  it('loads a successful machine-owned execution after failure without a busy signal', async () => {
-    const f = planeFixture()
+  it('loads the next revision after a failed run without a busy signal', async () => {
+    const revision = signal(0)
+    const f = planeFixture('plane-xy', fixture(undefined, undefined, revision))
     const complete = (successful: boolean) => {
+      revision.value++
       f.manager.engineSceneGenerationSignal.value += 1
       f.manager.dispatchEvent(
         new CustomEvent('execution-done', {
@@ -1836,7 +1983,6 @@ describe('local GLB loading', () => {
             successful,
             isInterrupted: false,
             hasErrors: !successful,
-            machineOwned: true,
           },
         })
       )
