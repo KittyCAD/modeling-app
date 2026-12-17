@@ -216,6 +216,8 @@ export async function mockClientErrorReports(context: BrowserContext) {
   })
 }
 
+const announcementsRoute = (url: URL) => url.pathname === '/announcements'
+
 // settingsOverrides may need to be augmented to take more generic items,
 // but we'll be strict for now
 export async function setup(
@@ -243,6 +245,14 @@ export async function setup(
     !isArray(TEST_SETTINGS.project)
       ? TEST_SETTINGS.project
       : undefined
+
+  // Published Home popups can block interactions even in tests using live APIs.
+  await context.unroute(announcementsRoute)
+  await context.route(announcementsRoute, (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { items: [], next_page: null } })
+      : route.fallback()
+  )
 
   await context.unroute('**/user/features')
   if (mockApiRoutes) {

@@ -30,6 +30,7 @@ import {
   activeTextFileSignal,
   clearActiveTextFile,
   flushActiveTextFileWrite,
+  openActiveTextFile,
   scheduleActiveTextFileWrite,
 } from '@src/lib/activeTextFile'
 import { useApp, useSingletons } from '@src/lib/boot'
@@ -295,65 +296,87 @@ function TextFileEditor({
   if (activeTextFile.status === 'loading') {
     return null
   }
-  if (activeTextFile.status !== 'ready') {
-    const currentProject = project?.projectIORefSignal.value
-    const currentFile = project?.executingFileEntry.value
-    const wasmPromise = registry.observe(wasmPromiseFacet).value
-    const wasm = wasmPromise ? use(wasmPromise) : undefined
-    const canImport =
-      currentProject?.readWriteAccess &&
-      currentFile &&
-      currentFile.path !== activeTextFile.path &&
-      wasm &&
-      isExtensionARelevantExtension(activeTextFile.path, [
-        'kcl',
-        ...wasm.import_file_extensions(),
-      ])
-    return (
-      <div className="h-full p-3 text-sm">
-        {canImport ? (
+  const currentProject = project?.projectIORefSignal.value
+  const currentFile = project?.executingFileEntry.value
+  const wasmPromise =
+    !readOnly && currentProject?.readWriteAccess && currentFile
+      ? registry.observe(wasmPromiseFacet).value
+      : undefined
+  const wasm = wasmPromise ? use(wasmPromise) : undefined
+  const canImport =
+    currentProject &&
+    currentFile &&
+    currentFile.path !== activeTextFile.path &&
+    wasm &&
+    isExtensionARelevantExtension(activeTextFile.path, [
+      'kcl',
+      ...wasm.import_file_extensions(),
+    ])
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {canImport && (
+        <div className="flex shrink-0 flex-col items-start gap-2 border-b b-4 p-3">
+          <p className="text-sm text-2">
+            You can import this file into the current KCL file.
+          </p>
           <ActionButton
             Element="button"
+            type="button"
             className="py-2"
             tabIndex={0}
             onClick={() => {
-              commands.send({
-                type: 'Find and select command',
-                data: {
-                  name: 'Import',
-                  groupId: 'code',
-                  argDefaultValues: {
-                    path: toProjectRelativePath(
-                      currentProject.path,
-                      activeTextFile.path
-                    ),
-                  },
+              selectCommand(commands, {
+                name: 'Import',
+                groupId: 'code',
+                argDefaultValues: {
+                  path: toProjectRelativePath(
+                    currentProject.path,
+                    activeTextFile.path
+                  ),
                 },
               })
             }}
           >
             Import in current file
           </ActionButton>
-        ) : activeTextFile.status === 'error' ? (
-          <p className="text-destroy-80">
-            Failed to open {activeTextFile.name}: {activeTextFile.error}
-          </p>
-        ) : (
+        </div>
+      )}
+      {activeTextFile.status === 'error' && !canImport && (
+        <p className="p-3 text-sm text-destroy-80">
+          Failed to open {activeTextFile.name}: {activeTextFile.error}
+        </p>
+      )}
+      {activeTextFile.status === 'too-large' && (
+        <div className="flex flex-col items-start gap-2 p-3 text-sm">
           <p className="text-2">
-            This file is too large to show in the editor. Try asking Zookeeper
-            to read it.
+            This file is large and may slow down the editor. You can also ask
+            Zookeeper to read it.
           </p>
-        )}
-      </div>
-    )
-  }
-  return (
-    <div className="relative h-full">
-      <div
-        id="code-mirror-override"
-        className="absolute inset-0 pr-1"
-        ref={editorParent}
-      />
+          <ActionButton
+            Element="button"
+            type="button"
+            className="py-2"
+            tabIndex={0}
+            onClick={() => {
+              openActiveTextFile(fileOperations, activeTextFile.path, {
+                approvedBytes: activeTextFile.size,
+              }).catch(reportRejection)
+            }}
+          >
+            Open anyway
+          </ActionButton>
+        </div>
+      )}
+      {activeTextFile.status === 'ready' && (
+        <div className="relative min-h-0 flex-1">
+          <div
+            id="code-mirror-override"
+            className="absolute inset-0 pr-1"
+            ref={editorParent}
+          />
+        </div>
+      )}
     </div>
   )
 }

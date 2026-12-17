@@ -125,8 +125,9 @@ export function ProjectSessionPublishButton({
         session.signal.aborted ||
         !project.metadata.readWriteAccess
       }
+      token={token}
+      username={username}
       isCheckingUser={isCheckingUser}
-      publishRequiresUsername={!isCheckingUser && !!token && !username?.trim()}
       willCloneProjectToCloud={!project.storage}
       accountUrl={withSiteBaseURL('/account')}
       projectStatus={status}

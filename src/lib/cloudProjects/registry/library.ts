@@ -54,6 +54,7 @@ import {
 } from '@src/lib/cloudProjects/runtime/api'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
+  PROJECT_ARTIFACTS_DIRECTORY,
   PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
 import { getProjectInfo, readAppSettingsFile } from '@src/lib/desktop'
@@ -460,7 +461,10 @@ export default defineFactory({
               }))
             const created = await cloud().createProject(
               requestedProjectTitle ?? getHomeProjectDisplayName(project),
-              archive,
+              archive.filter(
+                ({ relativePath }) =>
+                  !relativePath.startsWith(`${PROJECT_ARTIFACTS_DIRECTORY}/`)
+              ),
               { libraryId: getApiProjectLibraryId(library) }
             )
             const info = await projectInfo(created.id)

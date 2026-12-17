@@ -580,11 +580,6 @@ test.describe(
               exact: true,
             })
           ).toBeVisible()
-          await expect(
-            page.getByText('This file is too large to show in the editor.', {
-              exact: false,
-            })
-          ).not.toBeVisible()
           await insertPartIntoAssembly(
             'cube.step',
             'cube',
