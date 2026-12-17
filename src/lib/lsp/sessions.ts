@@ -13,16 +13,15 @@ import {
   type Editor,
 } from '@src/lib/editors/registry/contract'
 import { matchesEditor, editorMatchContext } from '@src/lib/editors/matching'
-import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { reportRejection } from '@src/lib/trap'
-import { projectReads } from '@src/lib/lsp/projectReads'
+import { projectReads, type LanguageProject } from '@src/lib/lsp/projectReads'
 import type { startClient } from '@src/lib/lsp/workspace'
 import { type LanguageServer } from '@src/lib/lsp/registry/contract'
 
 type Client = ReturnType<typeof startClient>
 
 function start(
-  opening: OpenProjectSession,
+  opening: LanguageProject,
   server: LanguageServer,
   editors: Set<Editor>
 ) {
@@ -46,7 +45,7 @@ function start(
       void import('@src/lib/lsp/workspace')
         .then(async ({ startClient }) => {
           if (request !== revision) return
-          const root = opening.project.peek().contents
+          const root = opening.root()
           const client = startClient(connection, {
             uri: URI.file(root.path).toString(),
             name: root.name,
@@ -74,10 +73,11 @@ function start(
 
 /** One session per opening and server. Each matching Editor holds one claim. */
 export function createSessions(
-  servers: ReadonlySignal<readonly LanguageServer[]>
+  servers: ReadonlySignal<readonly LanguageServer[]>,
+  projectFor: (editor: Editor) => LanguageProject | undefined
 ) {
   const openings = new Map<
-    OpenProjectSession,
+    AbortSignal,
     Map<LanguageServer, ReturnType<typeof start>>
   >()
   const bindings = new WeakMap<Editor, Signal<Extension>>()
@@ -89,14 +89,14 @@ export function createSessions(
     }
     return value
   }
-  const buffers = new WeakMap<OpenProjectSession, Set<Editor>>()
+  const buffers = new WeakMap<AbortSignal, Set<Editor>>()
   function setup({ editor, onDispose }: EditorResourceHost) {
-    const opening = editor.opening
+    const opening = projectFor(editor)
     if (!opening || opening.signal.aborted) return
-    let editors = buffers.get(opening)
+    let editors = buffers.get(opening.signal)
     if (!editors) {
       editors = new Set()
-      buffers.set(opening, editors)
+      buffers.set(opening.signal, editors)
     }
     const files = editors
     files.add(editor)
@@ -114,10 +114,10 @@ export function createSessions(
       effect(() => {
         const server = selected.value
         if (!server || opening.signal.aborted) return
-        let sessions = openings.get(opening)
+        let sessions = openings.get(opening.signal)
         if (!sessions) {
           sessions = new Map()
-          openings.set(opening, sessions)
+          openings.set(opening.signal, sessions)
         }
         const session =
           sessions.get(server) ?? untracked(() => start(opening, server, files))
@@ -148,7 +148,7 @@ export function createSessions(
           if (--session.users === 0) {
             sessions.delete(server)
             session.dispose()
-            if (!sessions.size) openings.delete(opening)
+            if (!sessions.size) openings.delete(opening.signal)
           }
         }
       })

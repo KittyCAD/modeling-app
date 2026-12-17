@@ -1,12 +1,19 @@
 import type { Editor } from '@src/lib/editors/registry/contract'
-import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { FileReadOperations } from '@src/lib/fileSystem/workerBridge'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import fsZds from '@src/lib/fs-zds'
 import type { FileEntry } from '@src/lib/project'
+
+/** Each opening has a unique lifetime and a file tree that may change while it stays open. */
+export interface LanguageProject {
+  signal: AbortSignal
+  root: () => FileEntry
+  readBytes: (path: string) => Promise<Uint8Array>
+}
+
 /** Imports resolve against the opening that started this worker, including unsaved text. */
 export function projectReads(
-  opening: OpenProjectSession,
+  opening: LanguageProject,
   editors: Set<Editor>
 ): FileReadOperations {
   const find = (path: string) => {
@@ -17,7 +24,7 @@ export function projectReads(
         if (match) return match
       }
     }
-    return visit(opening.project.peek().contents)
+    return visit(opening.root())
   }
   return {
     exists: async (path) => !!find(path),
@@ -26,7 +33,7 @@ export function projectReads(
     readFile: async (path) => {
       const relative = getContainedRelativePath(
         { relative: (from, to) => fsZds.relative(from, to), sep: fsZds.sep },
-        opening.project.peek().contents.path,
+        opening.root().path,
         path
       )
       if (!relative) return Promise.reject(new Error('Expected a project file'))
@@ -35,7 +42,7 @@ export function projectReads(
         if (src && fsZds.relative(src, path) === '')
           return new TextEncoder().encode(editor.contents.peek())
       }
-      return opening.files.readBytes(relative)
+      return opening.readBytes(relative)
     },
   }
 }

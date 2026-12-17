@@ -20,7 +20,7 @@ import {
 } from '@src/lib/lsp/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { Registry, contribute, provide } from 'plankton'
+import { Registry, contribute, provide, slot } from 'plankton'
 import { beforeAll, expect, it, vi } from 'vitest'
 
 beforeAll(async () => {
@@ -70,7 +70,8 @@ function server() {
   }
 }
 
-async function setup() {
+async function setup(enabled = true) {
+  const support = slot(enabled ? [languageServices] : [], Symbol())
   const registry = new Registry()
   const projects = createProjectSessionService({
     readFile: async () => new Uint8Array(),
@@ -92,7 +93,7 @@ async function setup() {
   }
   await registry.configure([
     editorsExtension,
-    languageServices,
+    support,
     provide(projectSessionService, projects),
     contribute(editorLanguagesFacet, () => ({
       id: 'kcl',
@@ -113,13 +114,50 @@ async function setup() {
       },
     })
   open('/one')
-  return { registry, workers, open, editors: registry.required(editorsService) }
+  return {
+    registry,
+    workers,
+    open,
+    projects,
+    support,
+    editors: registry.required(editorsService),
+  }
 }
 
 const issue = {
   range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } },
   message: 'Unknown name',
 }
+
+it('leaves a standalone Editor unbound when language support starts after project selection', async () => {
+  const { registry, editors, projects, open, workers, support } =
+    await setup(false)
+  try {
+    projects.closeProject()
+    requireSuccess(editors.openEditor('/one/main.kcl', 'standalone'))
+    open('/one')
+    const owned = requireSuccess(
+      editors.openEditor('/one/another.kcl', 'owned')
+    )
+    await registry.replace(support, [languageServices])
+    const client = server()
+    workers[0].publish(client)
+    await vi.waitFor(() =>
+      expect(client.messages('didOpen')).toEqual([
+        {
+          textDocument: expect.objectContaining({
+            uri: 'file:///one/another.kcl',
+            text: 'owned',
+          }),
+        },
+      ])
+    )
+    editors.closeEditor(owned.id)
+    expect(workers[0].dispose).toHaveBeenCalledOnce()
+  } finally {
+    await registry.dispose()
+  }
+})
 
 it('shares completions, edits and versioned diagnostics across Code surfaces', async () => {
   const { registry, workers, editors } = await setup()
