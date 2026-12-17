@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { signal } from '@preact/signals-core'
 import { Registry } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'

@@ -12,7 +12,6 @@ import {
   editorTabIndicatorsFacet,
   type Editor,
 } from '@src/lib/editors/registry/contract'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import autosaveExtension from '@src/lib/save/autosave/registry'
 import persistToFilesExtension from '@src/lib/save/persistToFiles/registry'
 import {
@@ -179,7 +178,7 @@ const extension = factory({
 })
 
 /** The semantic save extension can be installed with any persistence strategy. */
-export const saveExtension = withProjectShellFeature(extension, 'save')
+export const saveExtension = extension
 
 /** The app's default bundle installs file persistence as a separate contribution. */
 export default [saveExtension, persistToFilesExtension, autosaveExtension]

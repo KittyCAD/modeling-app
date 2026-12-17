@@ -49,7 +49,6 @@ import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
 // eslint-disable-next-line zds/no-react-router-hooks -- The dialog stub exercises real route-close navigation.
 import { useNavigate, useLocation } from 'react-router-dom'
 import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
-import '@src/lib/projectSession/next/testFeature'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
 import appLogoExtension from '@src/lib/appLogo/registry'

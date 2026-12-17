@@ -1,5 +1,4 @@
 import { executorsService } from '@src/lib/executors/registry/contract'
-import '@src/lib/projectSession/next/testFeature'
 import type { Feature } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import { createEmptyAst } from '@src/editor/plugins/ast'

@@ -38,7 +38,6 @@ import {
   observations as nextProjectSessionObservations,
   type OpenProjectSession,
 } from '@src/lib/projectSession/next/contract'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { isErr } from '@src/lib/trap'
 import { keymapEventOwnersFacet } from '@src/registry/contracts/keymap'
 import {
@@ -395,4 +394,4 @@ const extension: Factory = defineFactory({
     }
   },
 })
-export default withProjectShellFeature(extension, 'editors')
+export default extension

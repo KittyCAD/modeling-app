@@ -1,6 +1,5 @@
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
-import '@src/lib/projectSession/next/testFeature'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'

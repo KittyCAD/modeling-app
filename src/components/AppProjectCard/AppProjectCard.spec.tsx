@@ -37,8 +37,6 @@ import {
   type Mock,
 } from 'vitest'
 
-const environment = vi.hoisted(() => ({ projectShellEnabled: true }))
-
 const fileOperations = {
   stat: vi.fn().mockResolvedValue({}),
   readFile: vi.fn().mockResolvedValue(new Uint8Array()),
@@ -180,7 +178,6 @@ function renderProjectCard({
   render(
     <BrowserRouter>
       <AppProjectCard
-        projectShellEnabled={environment.projectShellEnabled}
         density={density}
         project={project}
         projectActions={projectActions}
@@ -210,7 +207,6 @@ function submitRenameProject() {
 
 describe('ProjectCard', () => {
   beforeEach(() => {
-    environment.projectShellEnabled = true
     vi.clearAllMocks()
     fileOperations.readFile.mockResolvedValue(new Uint8Array())
     createObjectURLMock = vi.fn(() => 'blob:thumbnail')
@@ -1170,38 +1166,13 @@ describe('ProjectCard', () => {
   })
 
   test.each([
-    {
-      name: 'flag-enabled Shift-click',
-      enabled: true,
-      shiftKey: true,
-      local: true,
-      standalone: true,
-    },
-    {
-      name: 'flag-enabled normal click',
-      enabled: true,
-      shiftKey: false,
-      local: true,
-      standalone: false,
-    },
-    {
-      name: 'flag-disabled Shift-click',
-      enabled: false,
-      shiftKey: true,
-      local: true,
-      standalone: false,
-    },
-    {
-      name: 'cloud-only Shift-click',
-      enabled: true,
-      shiftKey: true,
-      local: false,
-      standalone: true,
-    },
+    { local: true, shiftKey: false },
+    { local: true, shiftKey: true },
+    { local: false, shiftKey: false },
+    { local: false, shiftKey: true },
   ])(
-    '$name uses the expected project route',
-    async ({ enabled, shiftKey, local, standalone }) => {
-      environment.projectShellEnabled = enabled
+    'opens the project route (local $local, Shift $shiftKey)',
+    async ({ local, shiftKey }) => {
       window.history.replaceState({}, '', PATHS.HOME)
       const project = {
         ...cloudProject,
@@ -1212,29 +1183,15 @@ describe('ProjectCard', () => {
       } satisfies HomeProjectEntry
       const { projectActions } = renderProjectCard({ project })
       const link = screen.getByTestId('project-link')
-      if (enabled) {
-        expect(link).toHaveAttribute(
-          'title',
-          'Shift-click to open in the new project shell'
-        )
-      } else {
-        expect(link).not.toHaveAttribute('title')
-      }
       fireEvent.click(link, { shiftKey })
       await waitFor(() =>
         expect(window.location.pathname).toBe(
-          standalone
-            ? local
-              ? `${PATHS.LOCAL}/${encodeURIComponent('/projects/Bracket demo')}`
-              : `${PATHS.PROJECT}/${encodeURIComponent(cloudProject.remoteProjectId)}`
-            : `${PATHS.FILE}/${encodeURIComponent(cloudProject.defaultFile)}`
+          local
+            ? `${PATHS.LOCAL}/${encodeURIComponent('/projects/Bracket demo')}`
+            : `${PATHS.PROJECT}/${encodeURIComponent(cloudProject.remoteProjectId)}`
         )
       )
-      if (standalone) {
-        expect(projectActions.open).not.toHaveBeenCalled()
-      } else {
-        expect(projectActions.open).toHaveBeenCalledExactlyOnceWith(project)
-      }
+      expect(projectActions.open).toHaveBeenCalledExactlyOnceWith(project)
     }
   )
 

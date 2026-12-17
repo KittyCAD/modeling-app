@@ -1,6 +1,5 @@
 import { emptyExecState } from '@src/lang/wasm'
 import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
-import '@src/lib/projectSession/next/testFeature'
 import { signal } from '@preact/signals-core'
 import { act, render, screen, within } from '@testing-library/react'
 import { expect, it } from 'vitest'

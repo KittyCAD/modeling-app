@@ -16,7 +16,6 @@ import { userFeaturesExtension } from '@src/registry/extensions/userFeatures'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { signal } from '@preact/signals-core'
-import '@src/lib/projectSession/next/testFeature'
 import { factory, contribute, provide, Registry, slot } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import {

@@ -8,7 +8,6 @@ import {
   editorReadOnlyPoliciesFacet,
 } from '@src/lib/editors/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
   editorSaveService,
   editorAutosavePoliciesFacet,
@@ -121,4 +120,4 @@ const extension = factory({
   },
 })
 
-export default withProjectShellFeature(extension, 'cloud-projects.next-session')
+export default extension

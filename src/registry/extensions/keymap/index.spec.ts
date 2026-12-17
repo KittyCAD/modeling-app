@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import type { Command } from '@src/lib/commandTypes'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'

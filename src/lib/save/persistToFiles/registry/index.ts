@@ -1,7 +1,6 @@
 import { factory, contribute } from 'plankton'
 import { observations as fileObservations } from '@src/registry/contracts/fileOperations'
 import { editorOnSaveFacet } from '@src/lib/save/registry/contract'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 
 /** The default storage strategy: write the requested snapshot before dependent save steps. */
 const extension = factory({
@@ -22,4 +21,4 @@ const extension = factory({
   }),
 })
 
-export default withProjectShellFeature(extension, 'save.persistToFiles')
+export default extension
