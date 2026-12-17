@@ -9,11 +9,27 @@ import {
   type MachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
 import { lazy, Suspense } from 'react'
+import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { useSignals } from '@preact/signals-react/runtime'
 const MachineModelingView = lazy(() =>
   import('@src/lib/kcl/machine/View').then(({ MachineModelingView }) => ({
     default: MachineModelingView,
   }))
+)
+const ModelingFeatureTree = lazy(() =>
+  import('@src/lib/kcl/featureTree/ModelingFeatureTree').then(
+    ({ ModelingFeatureTree }) => ({
+      default: ModelingFeatureTree,
+    })
+  )
+)
+import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
+const ModelingNamedViewsPanel = lazy(() =>
+  import('@src/lib/kcl/namedViews/ModelingNamedViewsPanel').then(
+    ({ ModelingNamedViewsPanel }) => ({
+      default: ModelingNamedViewsPanel,
+    })
+  )
 )
 const DebugContents = lazy(() =>
   import('@src/lib/kcl/debug/DebugContents').then(({ DebugContents }) => ({
@@ -28,8 +44,29 @@ export function machinePresentation(
   owner: MachineModelingOwner,
   context: ModelingBehaviorContext
 ) {
+  const { revealSource } = context
   return {
+    FeatureTree: revealSource
+      ? (props: ModelingFeatureTreeProps) => (
+          <Suspense fallback={null}>
+            <ModelingFeatureTree
+              {...props}
+              owner={owner}
+              context={context}
+              revealSource={revealSource}
+            />
+          </Suspense>
+        )
+      : undefined,
     Component: () => <MachineModelingView owner={owner} context={context} />,
+    NamedViews: (props: {
+      views: ModelingNamedViews
+      showModeling: () => boolean
+    }) => (
+      <Suspense fallback={null}>
+        <ModelingNamedViewsPanel owner={owner} context={context} {...props} />
+      </Suspense>
+    ),
     Debug: function ModelingDebug() {
       useSignals()
       const scene = owner.scene

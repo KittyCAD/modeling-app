@@ -1,3 +1,4 @@
+import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
 import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
@@ -567,6 +568,85 @@ describe('project screen', () => {
       window.electron = original
     }
   })
+  it('routes Code undo through the project while direct undo stays local', async () => {
+    services
+      .required(projectSessionService)
+      .openProject(createSession('Bracket').project.value)
+    const editors = services.required(editorsService)
+    const first = requireSuccess(
+      editors.openEditor('/projects/Bracket/first.kcl', 'a')
+    )
+    const second = requireSuccess(
+      editors.openEditor('/projects/Bracket/second.kcl', 'b')
+    )
+    const code = codeSurface(editors, first)
+    render(<CodeMirrorView view={code} active />)
+    act(() => {
+      first.dispatch({ changes: { from: 1, insert: '1' } })
+      second.dispatch({ changes: { from: 1, insert: '2' } })
+    })
+    await act(async () => {
+      fireEvent(
+        code.contentDOM,
+        new InputEvent('beforeinput', {
+          inputType: 'historyUndo',
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+    })
+    expect(first.contents.peek()).toBe('a1')
+    expect(second.contents.peek()).toBe('b')
+    await act(async () => {
+      fireEvent.keyDown(code.contentDOM, {
+        key: 'z',
+        metaKey: true,
+        shiftKey: true,
+      })
+    })
+    expect(second.contents.peek()).toBe('b2')
+    act(() => {
+      first.undo()
+    })
+    expect(first.contents.peek()).toBe('a')
+    expect(second.contents.peek()).toBe('b2')
+  })
+
+  it('undoes and redoes changes across open documents from the project header', async () => {
+    const session = services
+      .required(projectSessionService)
+      .openProject(createSession('Bracket').project.value)
+    const editors = services.required(editorsService)
+    const first = requireSuccess(
+      editors.openEditor('/projects/Bracket/first.kcl', 'one')
+    )
+    const second = requireSuccess(
+      editors.openEditor('/projects/Bracket/second.kcl', 'two')
+    )
+    render(
+      <MemoryRouter>
+        <ProjectView inputs={inputs()} session={session} />
+      </MemoryRouter>
+    )
+    const controls = within(await screen.findByTestId('app-header-undo-redo'))
+    expect(controls.getByRole('button', { name: 'Reload' })).toBeEnabled()
+    const undo = controls.getByRole('button', { name: 'Undo' })
+    const redo = controls.getByRole('button', { name: 'Redo' })
+    expect(undo).toBeDisabled()
+    act(() => {
+      first.dispatch({ changes: { from: 0, to: 3, insert: 'first' } })
+      second.dispatch({ changes: { from: 0, to: 3, insert: 'second' } })
+    })
+    await act(async () => fireEvent.click(undo))
+    expect(first.contents.peek()).toBe('first')
+    expect(second.contents.peek()).toBe('two')
+    await act(async () => fireEvent.click(undo))
+    expect(first.contents.peek()).toBe('one')
+    await act(async () => fireEvent.click(redo))
+    expect(first.contents.peek()).toBe('first')
+    expect(second.contents.peek()).toBe('two')
+  })
+
   it('shows the captured project without reading or writing files', () => {
     const session = openProject('Bracket', [
       {

@@ -1,5 +1,7 @@
 import { zookeeperFollowService } from '@src/lib/zookeeper/registry/contract'
-import { observeService } from '@src/registry/inputs'
+import { inputs, observeService } from '@src/registry/inputs'
+import { projectSessionService as nextProjectSessionService } from '@src/lib/projectSession/next/contract'
+import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import { effect, untracked } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
@@ -225,12 +227,17 @@ export const toolbarCommandsItem = defineFactory({
     projectSession: projectSessionObservations,
     userFeatures: userFeaturesObservations,
     follow: observeService(zookeeperFollowService),
+    next: inputs({
+      projectHistoryObservation,
+      project: observeService(nextProjectSessionService),
+    }),
   },
   key: 'toolbar-commands',
   create: ({
     projectSession: projectSessionInputs,
     userFeatures: userFeaturesInputs,
     follow,
+    next,
   }) => {
     const getExecutingEditor = () =>
       untracked(
@@ -245,10 +252,24 @@ export const toolbarCommandsItem = defineFactory({
             getExecutingEditor,
             () => userFeaturesInputs.userFeaturesService.current.value
           ),
-          ...createAppCommands(getExecutingEditor, () => {
-            const session = follow.current.peek()?.current.peek()
-            return session?.running.peek() === true && session.following.peek()
-          }),
+          ...createAppCommands(
+            getExecutingEditor,
+            () => {
+              const opening = next.project.current.peek()?.currentSession.peek()
+              return (
+                opening &&
+                next.projectHistoryObservation.current
+                  .peek()
+                  ?.forSession(opening)
+              )
+            },
+            () => {
+              const session = follow.current.peek()?.current.peek()
+              return (
+                session?.running.peek() === true && session.following.peek()
+              )
+            }
+          ),
         ].map((command) =>
           contribute(commandsFacet, () => command, {
             key: commandKey(command),

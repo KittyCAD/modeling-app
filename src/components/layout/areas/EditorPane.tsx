@@ -351,7 +351,7 @@ function TextFileEditor({
   if (activeTextFile.status === 'loading') {
     return null
   }
-  if (activeTextFile.status === 'error') {
+  if (activeTextFile.status !== 'ready') {
     const currentProject = project?.projectIORefSignal.value
     const currentFile = project?.executingFileEntry.value
     const wasmPromise = registry.observe(wasmPromiseFacet).value
@@ -390,9 +390,14 @@ function TextFileEditor({
           >
             Import in current file
           </ActionButton>
-        ) : (
+        ) : activeTextFile.status === 'error' ? (
           <p className="text-destroy-80">
             Failed to open {activeTextFile.name}: {activeTextFile.error}
+          </p>
+        ) : (
+          <p className="text-2">
+            This file is too large to show in the editor. Try asking Zookeeper
+            to read it.
           </p>
         )}
       </div>

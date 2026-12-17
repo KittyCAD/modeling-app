@@ -428,10 +428,9 @@ export class ZookeeperFileRequestProcessor {
               })
               this.deps.onDetachedThumbnailNeeded?.()
             } else {
-              kclManager.scheduleCurrentCodeExecution(
-                !modeling?.matches('Sketch'),
-                { updateThumbnail: true }
-              )
+              kclManager.scheduleCurrentCodeExecution(true, {
+                updateThumbnail: true,
+              })
               if (kclManager.path !== this.deps.getProject()?.default_file)
                 this.deps.onDetachedThumbnailNeeded?.()
             }

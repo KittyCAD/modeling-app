@@ -45,6 +45,7 @@ const details: CurrentProjectPublicationDetails = {
 function props(workflow: PublicationWorkflow): PublishControlProps {
   return {
     workflow,
+    draftKey: 'bracket',
     disabled: false,
     isCheckingUser: false,
     publishRequiresUsername: false,

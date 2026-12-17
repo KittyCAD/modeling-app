@@ -32,9 +32,9 @@ it('discovers KCL Code and Modeling contributions without the legacy app or gene
         .get(codeEditorsExtensionFacet)
         .some((extension) => extension.id === 'editors.kcl')
     ).toBe(true)
-    expect(
-      registry.get(editorViewsFacet).some((view) => view.id === 'kcl.modeling')
-    ).toBe(true)
+    expect(registry.get(editorViewsFacet).map(({ id }) => id)).toEqual(
+      expect.arrayContaining(['kcl.modeling', 'kcl.feature-tree'])
+    )
   } finally {
     await registry.dispose()
   }

@@ -6,7 +6,6 @@ import { ProjectExplorer } from '@src/components/Explorer/ProjectExplorer'
 import type { FileExplorerEntry } from '@src/components/Explorer/utils'
 import { getProjectExplorerProjectWithPlaceholders } from '@src/components/layout/areas/ProjectExplorerPane.utils'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
-import { useModelingContext } from '@src/hooks/useModelingContext'
 import {
   clearActiveTextFile,
   openActiveTextFile,
@@ -40,11 +39,6 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
   const projectRef = useRef(project?.projectIORefSignal)
   const [theProject, setTheProject] = useState<Project | null>(null)
   const file = project?.executingFileEntry.value
-  const {
-    state: modelingMachineState,
-    send: modelingSend,
-    actor: modelingActor,
-  } = useModelingContext()
 
   useEffect(() => {
     // Have no idea why the project loader data doesn't have the children from the ls on disk
@@ -118,44 +112,17 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
         // Leaving any open text file for the KCL editor.
         clearActiveTextFile()
 
-        const navigateHelper = () => {
-          app.projectSession
-            .openFile(entry.path, { projectPath: project?.path })
-            .catch(reportRejection)
-        }
-        if (modelingMachineState.matches('Sketch')) {
-          modelingSend({ type: 'Cancel' })
-          const waitForIdlePromise = new Promise((resolve) => {
-            const subscription = modelingActor.subscribe((state) => {
-              if (state.matches('idle')) {
-                subscription.unsubscribe()
-                resolve(undefined)
-              }
-            })
-          })
-          waitForIdlePromise.catch(reportRejection).finally(() => {
-            navigateHelper()
-          })
-        } else {
-          // The current project captures outgoing saves without blocking selection.
-          navigateHelper()
-        }
+        // The current project captures outgoing saves without blocking selection.
+        app.projectSession
+          .openFile(entry.path, { projectPath: project?.path })
+          .catch(reportRejection)
       } else if (projectRef.current?.value.name && entry.children == null) {
         // Inspect file contents before allowing edits, regardless of extension.
         openCodeEditorPaneIfClosed()
         openActiveTextFile(fileOperations, entry.path).catch(reportRejection)
       }
     },
-    [
-      follow,
-      fileOperations,
-      modelingActor,
-      modelingMachineState,
-      modelingSend,
-      openCodeEditorPaneIfClosed,
-      app,
-      project,
-    ]
+    [follow, fileOperations, openCodeEditorPaneIfClosed, app, project]
   )
 
   return (
