@@ -1,6 +1,5 @@
 import { observations as storageInput } from '@src/lib/projectSession/storage'
 import { observations as savingInput } from '@src/lib/save/registry/contract'
-import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { refreshSketchSource } from '@src/lib/kcl/machine/refreshSketchSource'
 import { observations as authInput } from '@src/lib/auth/registry/contract'
 import { factory, provide } from 'plankton'
@@ -79,10 +78,7 @@ export const machineBehaviorExtension = factory({
                 saving,
                 storage,
                 (path) =>
-                  readTextFile(
-                    filesInput.fileOperationsService.required(),
-                    path
-                  )
+                  filesInput.fileOperationsService.required().readFile(path)
               )
             },
             contextualCommands:

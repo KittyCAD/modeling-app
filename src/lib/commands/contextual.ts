@@ -1,4 +1,4 @@
-import { signal, type ReadonlySignal } from '@preact/signals-core'
+import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import type { Command } from '@src/lib/commandTypes'
 
@@ -28,13 +28,19 @@ export interface ContextualCommandSource {
  * Once the remaining commands use it, this service and the commands extension's
  * handling of contextual definitions and scopes can be removed.
  */
-export function createContextualCommands() {
+export function createContextualCommands(
+  paletteOpen?: ReadonlySignal<boolean>
+) {
   const active = signal<ContextualCommandSource | undefined>(undefined)
   const paletteFallback = signal<ContextualCommandSource | undefined>(undefined)
   let disposed = false
   return {
     active,
-    paletteFallback,
+    // Palette entries and command scopes must target the same view when focus leaves the canvas.
+    commandSource: computed(
+      () =>
+        active.value ?? (paletteOpen?.value ? paletteFallback.value : undefined)
+    ),
     clear: () => {
       active.value = undefined
     },
@@ -71,5 +77,5 @@ export function createContextualCommands() {
 }
 export type ContextualCommandsService = Pick<
   ReturnType<typeof createContextualCommands>,
-  'register' | 'clear' | 'active'
+  'register' | 'clear' | 'active' | 'commandSource'
 >

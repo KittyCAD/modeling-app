@@ -271,13 +271,18 @@ describe('keymap extension', () => {
     const remove = document.createElement('button')
     remove.type = 'button'
     form.append(selection, remove)
-    document.body.append(form)
+    const scene = document.createElement('div')
+    scene.dataset.modelingViewport = ''
+    const canvas = document.createElement('canvas')
+    canvas.tabIndex = 0
+    scene.append(canvas, form)
+    document.body.append(scene)
     const requestSubmit = vi
       .spyOn(form, 'requestSubmit')
       .mockImplementation(() => {})
-    for (const target of [selection, document.body]) {
-      if (target === selection) selection.focus()
-      else selection.blur()
+    for (const target of [selection, document.body, canvas]) {
+      if (target === document.body) selection.blur()
+      else target.focus()
       expect(
         keymap.handleKeyDown(createKeyboardEventWithTarget('Enter', target), {
           source: 'global',
@@ -296,8 +301,8 @@ describe('keymap extension', () => {
     expect(keymap.getCurrentScopes()).not.toContain(
       MODELING_DIALOG_FOCUSED_COMMAND_SCOPE
     )
-    expect(requestSubmit).toHaveBeenCalledTimes(2)
-    form.remove()
+    expect(requestSubmit).toHaveBeenCalledTimes(3)
+    scene.remove()
     await registry.dispose()
   })
   it('keeps the Import command compatible with saved Insert shortcuts', () => {

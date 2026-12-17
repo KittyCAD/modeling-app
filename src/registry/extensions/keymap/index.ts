@@ -636,10 +636,16 @@ function isEventFromFormControl(target: EventTarget | null) {
   )
 }
 function getFocusedModelingDialogForm(target: EventTarget | null) {
-  const selection =
-    target === document.body
-      ? document.querySelector('[data-modeling-dialog-selection="true"]')
-      : target
+  // Picking moves focus to this scene's canvas. Enter still belongs to
+  // its active collector, even if another view also has an open dialog.
+  const scene =
+    target instanceof HTMLCanvasElement
+      ? target.closest('[data-modeling-viewport]')
+      : null
+  const scope = target === document.body ? document : scene
+  const selection = scope
+    ? scope.querySelector('[data-modeling-dialog-selection="true"]')
+    : target
   return selection instanceof HTMLButtonElement &&
     selection.dataset.modelingDialogSelection === 'true' &&
     !selection.disabled

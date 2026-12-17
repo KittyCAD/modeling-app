@@ -69,6 +69,7 @@ export function KclScene({
       <div
         ref={viewport}
         data-testid="stream"
+        data-modeling-viewport=""
         data-connection-state={session.state.value.type}
         className="relative min-h-0 flex-1 overflow-hidden"
       >
@@ -103,6 +104,8 @@ export function KclScene({
         )}
         {resource && (
           <KclViewControls
+            settings={context.settings}
+            sketching={context.interactions.active.value?.id === 'kcl.sketch'}
             resource={resource}
             target={viewport}
             shortcuts={context.cameraShortcuts.value}
