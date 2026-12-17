@@ -65,6 +65,32 @@ vi.mock('@src/registry/extensions/keymap/persistence', () => ({
   writeUserKeymapFile: async () => {},
 }))
 
+it.each(['local', 'streamed'] as const)(
+  'shows the default planes in an empty %s scene until the user hides one',
+  async (presentation) => {
+    const view = await openMachineTestView(
+      presentation,
+      '@settings(kclVersion = 3.0)\n'
+    )
+    try {
+      const { owner } = view
+      const visibility = () =>
+        owner.modelingSnapshot.peek().context.defaultPlaneVisibility
+      expect(visibility()).toEqual({ xy: true, xz: true, yz: true })
+      const planeId = owner.rust.defaultPlanes?.xy
+      assert(planeId)
+      owner.actor.send({
+        type: 'Toggle default plane visibility',
+        planeKey: 'xy',
+        planeId,
+      })
+      expect(visibility()).toEqual({ xy: false, xz: true, yz: true })
+    } finally {
+      await view.dispose()
+    }
+  }
+)
+
 it.each([false, true])(
   'reveals source and applies Feature Tree fixes in the owning editor (docked: %s)',
   async (docked) => {
