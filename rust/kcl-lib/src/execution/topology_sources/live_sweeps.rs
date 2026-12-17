@@ -8,8 +8,9 @@ async fn local_engine_closing_revolve_keeps_wall_and_removes_caps() {
         let fixture = include_str!("revolve_caps.kcl");
         for (angle, cap_count) in [(270, 1), (360, 0)] {
             let program = fixture.replace("270deg", &format!("{angle}deg"));
-            let (outcome, _) = execute(&ctx, &program).await;
+            let (outcome, state) = execute(&ctx, &program).await;
             let ring = outcome.test_program_memory["ring"].as_solid().unwrap();
+            check_compact_swept_faces(&ctx, &state, &outcome, ring).await;
 
             let [outward] = face_ids(&outcome, "outside", ring.id).try_into().unwrap();
             check_face_owner(&ctx, ring.id, outward).await;
@@ -39,8 +40,9 @@ async fn local_engine_ordinary_sweep_resolves_wall_from_its_region_segment() {
     let ctx = connect_probe_engine(false).await;
     tokio::time::timeout(Duration::from_secs(30), async {
         let program = include_str!("ordinary_sweep.kcl");
-        let (outcome, _) = execute(&ctx, program).await;
+        let (outcome, state) = execute(&ctx, program).await;
         let swept = outcome.test_program_memory["swept"].as_solid().unwrap();
+        check_compact_swept_faces(&ctx, &state, &outcome, swept).await;
         let [front] = face_ids(&outcome, "front", swept.id).try_into().unwrap();
         let [right] = face_ids(&outcome, "right", swept.id).try_into().unwrap();
         assert_ne!(front, right);
@@ -60,6 +62,121 @@ async fn local_engine_ordinary_sweep_resolves_wall_from_its_region_segment() {
     .await
     .expect("timed out checking the sweep");
     ctx.engine.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires a local Engine with compact extrusion reports"]
+async fn local_engine_extrusion_report_keeps_both_walls_of_one_segment() {
+    let ctx = connect_probe_engine(false).await;
+    let program = r#"@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+
+profile = sketch(on = XY) {
+  line1 = line(start = [var -13mm, var -4mm], end = [var 13mm, var -4mm])
+  line2 = line(start = [var 13mm, var -4mm], end = [var 13mm, var 4mm])
+  line3 = line(start = [var 13mm, var 4mm], end = [var -13mm, var 4mm])
+  line4 = line(start = [var -13mm, var 4mm], end = [var -13mm, var -4mm])
+  circle1 = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+}
+section = region(point = [0mm, 0mm], sketch = profile)
+part = extrude(section, length = 8mm)
+curved = wallsOf(part, from = section, segment = profile.circle1)
+start = capsOf(part, from = extrudeIndex(0), side = START)
+end = capsOf(part, from = extrudeIndex(0), side = END)
+"#;
+    let (outcome, state) = execute(&ctx, program).await;
+    let memory = &outcome.test_program_memory;
+    let part = memory["part"].as_solid().unwrap();
+    let walls = check_compact_swept_faces(&ctx, &state, &outcome, part).await;
+    let mut curved = HashSet::new();
+    let mut sides = HashSet::new();
+    for wall in walls {
+        let OkModelingCmdResponse::FaceGetCenter(center) =
+            send(&ctx, mcmd::FaceGetCenter::builder().object_id(wall).build().into())
+                .await
+                .unwrap()
+        else {
+            panic!("expected a wall center");
+        };
+        if center.pos.x.0.abs() > 8.0 {
+            sides.insert(center.pos.x.0.is_sign_positive());
+            curved.insert(wall);
+        }
+    }
+    assert_eq!(sides, HashSet::from([false, true]));
+    assert_eq!(
+        face_ids(&outcome, "curved", part.id)
+            .into_iter()
+            .collect::<HashSet<_>>(),
+        curved
+    );
+    assert_eq!(face_ids(&outcome, "start", part.id), [part.start_cap_id.unwrap()]);
+    assert_eq!(face_ids(&outcome, "end", part.id), [part.end_cap_id.unwrap()]);
+    ctx.engine.close().await;
+}
+
+async fn check_compact_swept_faces(
+    ctx: &ExecutorContext,
+    state: &ExecState,
+    outcome: &ExecOutcome,
+    solid: &crate::execution::Solid,
+) -> HashSet<Uuid> {
+    use kittycad_modeling_cmds::shared::ExtrusionFaceCapType;
+    assert!(
+        !state.global.root_module_artifacts.commands.iter().any(|command| {
+            matches!(&command.command, ModelingCmd::Solid3dGetExtrusionFaceInfo(params) if params.object_id == solid.id)
+        }),
+        "compact report should avoid the legacy query"
+    );
+    let OkModelingCmdResponse::Solid3dGetExtrusionFaceInfo(legacy) = send(
+        ctx,
+        mcmd::Solid3dGetExtrusionFaceInfo::builder()
+            .object_id(solid.id)
+            .build()
+            .into(),
+    )
+    .await
+    .unwrap() else {
+        panic!("expected legacy face information");
+    };
+
+    let walls: HashSet<_> = legacy
+        .faces
+        .iter()
+        .filter(|face| face.cap == ExtrusionFaceCapType::None)
+        .filter_map(|face| face.face_id)
+        .collect();
+    let start = legacy
+        .faces
+        .iter()
+        .find(|face| matches!(face.cap, ExtrusionFaceCapType::Bottom | ExtrusionFaceCapType::Both))
+        .and_then(|face| face.face_id);
+    let end = legacy
+        .faces
+        .iter()
+        .find(|face| matches!(face.cap, ExtrusionFaceCapType::Top | ExtrusionFaceCapType::Both))
+        .and_then(|face| face.face_id);
+    assert_eq!(solid.start_cap_id, start);
+    assert_eq!(solid.end_cap_id, end);
+    assert_eq!(
+        solid
+            .value
+            .iter()
+            .map(|surface| surface.face_id())
+            .filter(|face| Some(*face) != start && Some(*face) != end)
+            .collect::<HashSet<_>>(),
+        walls
+    );
+    for &wall in &walls {
+        assert!(matches!(
+            outcome.artifact_graph.get(&wall.into()),
+            Some(crate::execution::Artifact::Wall(_))
+        ));
+    }
+    walls
 }
 
 fn face_ids(outcome: &ExecOutcome, variable: &str, owner: Uuid) -> Vec<Uuid> {
