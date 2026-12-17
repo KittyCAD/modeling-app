@@ -8,6 +8,7 @@ import {
 import { EditorView } from '@codemirror/view'
 import { isolateHistory } from '@codemirror/commands'
 import {
+  signal,
   batch,
   computed,
   effect,
@@ -28,6 +29,7 @@ export function createCodeSurface(
   run: <T>(callback: () => T) => T
 ) {
   const { editor } = host
+  const mounted = signal(false)
   const compartment = new Compartment()
   const editing = new Compartment()
   let sending = false
@@ -126,8 +128,10 @@ export function createCodeSurface(
     instances.clear()
   })
   const matching = computed(() =>
-    contributions.value.filter((contribution) =>
-      matchesEditor(contribution.matches, editorMatchContext(editor))
+    contributions.value.filter(
+      (contribution) =>
+        (contribution.lifetime !== 'attached' || mounted.value) &&
+        matchesEditor(contribution.matches, editorMatchContext(editor))
     )
   )
   let current: readonly Extension[] = []
@@ -198,5 +202,5 @@ export function createCodeSurface(
       })
     })
   )
-  return view
+  return { view, mounted }
 }

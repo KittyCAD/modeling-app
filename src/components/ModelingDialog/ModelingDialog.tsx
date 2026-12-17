@@ -18,6 +18,7 @@ import type { CommandScopeService } from '@src/registry/contracts/commands'
 import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
 import {
   type DialogField,
+  type SelectionArgument,
   getDialogFields,
   hasValue,
   initializeArguments,
@@ -34,6 +35,7 @@ export default function ModelingDialog({
   commandScopes,
   selectionRanges,
   modelingSend,
+  bindSelectionField,
 }: {
   containerRef: RefObject<HTMLElement | null>
   kclManager: KclManager
@@ -43,6 +45,10 @@ export default function ModelingDialog({
   commandScopes?: CommandScopeService
   selectionRanges: Selections
   modelingSend: EngineSceneViewExtensionProps['modelingSend']
+  bindSelectionField?: (field: {
+    name: string
+    arg: SelectionArgument
+  }) => () => void
 }) {
   useSignals()
   const state = commands.useState()
@@ -76,6 +82,13 @@ export default function ModelingDialog({
     selectionRanges,
     modelingSend,
   })
+  useEffect(() => {
+    if (selection.activeName && selection.activeArg?.inputType === 'selection')
+      return bindSelectionField?.({
+        name: selection.activeName,
+        arg: selection.activeArg,
+      })
+  }, [bindSelectionField, selection.activeName, selection.activeArg])
   const context = {
     ...state.context,
     argumentsToSubmit: {

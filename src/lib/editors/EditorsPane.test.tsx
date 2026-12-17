@@ -459,6 +459,26 @@ describe('EditorsPane', () => {
       codeSurface(service, first).dom
     )
   })
+  it('keeps a manual tab choice after a reveal and selects its nearest neighbor on close', () => {
+    const first = openView('/project/first.kcl', '')
+    const second = openView('/project/second.kcl', '')
+    openView('/project/third.kcl', '')
+    openView('/project/fourth.kcl', '')
+    render(<EditorsPane editors={service} layout={layout} />)
+    act(() => service.revealView(service.views.peek()[0].id))
+    const tab = (name: string) => screen.getByRole('tab', { name })
+    expect(tab('first.kcl')).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(tab('second.kcl'))
+    act(() => {
+      service.closeEditor(first.id)
+    })
+    expect(tab('second.kcl')).toHaveAttribute('aria-selected', 'true')
+    act(() => {
+      service.closeEditor(second.id)
+    })
+    expect(tab('third.kcl')).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('keeps selection by editor identity when another tab closes', async () => {
     const first = openView('/project/first.kcl', '')
     const second = openView('/project/second.kcl', '')

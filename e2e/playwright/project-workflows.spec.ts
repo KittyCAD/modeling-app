@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import {
+  projectHistoryButtons,
   readEditorCode,
   expandFileTreeFolder,
   holdFileRead,
@@ -771,12 +772,7 @@ for (const kind of storageKinds) {
               (await storage.read(root))?.match(/circle\(/g)?.length ?? 0
           )
           .toBe(1)
-        const undo = page.getByRole('button', {
-          name: /^arrow turn left\b/,
-        })
-        const redo = page.getByRole('button', {
-          name: /^arrow turn right\b/,
-        })
+        const { undo, redo } = projectHistoryButtons(page)
         await undo.click()
         await expect.poll(code).not.toContain('circle(')
         await expect.poll(() => storage.read(root)).not.toContain('circle(')
@@ -1430,12 +1426,7 @@ for (const kind of storageKinds) {
         ).toBeVisible()
         await page.getByTestId('delete-confirmation').click()
         await expect(deletedFile).not.toBeAttached()
-        const undo = page.getByRole('button', {
-          name: /^arrow turn left\b/,
-        })
-        const redo = page.getByRole('button', {
-          name: /^arrow turn right\b/,
-        })
+        const { undo, redo } = projectHistoryButtons(page)
         if (kind === 'cloud') {
           await expect(undo).toBeEnabled()
           let failHistoricalDownload = true
@@ -1526,12 +1517,7 @@ for (const kind of storageKinds) {
         await page.getByTestId('delete-confirmation').click()
         await expect(folder).not.toBeAttached()
         await expectEditor(page, blankCode)
-        const undo = page.getByRole('button', {
-          name: /^arrow turn left\b/,
-        })
-        const redo = page.getByRole('button', {
-          name: /^arrow turn right\b/,
-        })
+        const { undo, redo } = projectHistoryButtons(page)
         for (const restore of [true, false, true]) {
           await (restore ? undo : redo).click()
           if (restore) {

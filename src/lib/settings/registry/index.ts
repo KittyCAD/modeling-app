@@ -24,7 +24,7 @@ import {
   type SettingsRegistryService,
   settingsService,
 } from '@src/registry/contracts/settings'
-import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
+import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
 import { useSelector } from '@xstate/react'
 import {

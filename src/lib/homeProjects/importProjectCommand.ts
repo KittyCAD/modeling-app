@@ -42,9 +42,9 @@ export function createImportProjectCommand({
     args: {
       source: {
         displayName: 'Project source',
-        description:
-          'Browse for a project folder, or drop a folder or ZIP archive here.',
+        description: 'You can also drop a project folder or ZIP archive here.',
         inputType: 'path',
+        hideInputLabel: true,
         picker: 'project',
         filters: [],
         required: ({ argumentsToSubmit }) => !argumentsToSubmit.source,
