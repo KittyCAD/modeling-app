@@ -1,7 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSelector } from '@xstate/react'
-import { useContext, useId, useMemo, useState } from 'react'
-import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { useContext, useId, useMemo, useRef, useState } from 'react'
+import type { MeshSettings } from '@src/lib/analysis/mesh'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Report, type ReportView } from '@src/lib/analysis/Report'
 import { projectReports } from '@src/lib/analysis/reports'
@@ -14,6 +14,7 @@ import type { ProjectSessionService } from '@src/lib/projectSession/next/contrac
 import type { ProjectAreaProps } from '@src/lib/workspaces/registry/contract'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import { AnalysisStarters, Beam } from '@src/lib/analysis/AnalysisStarters'
 import styles from './Analysis.module.css'
 
 export type Services = {
@@ -47,8 +48,10 @@ export default function AnalysisArea({
   )
   const [selected, select] = useState<string>()
   const [view, setView] = useState<ReportView>('3D')
+  const [mesh, setMesh] = useState<MeshSettings>({ wireframe: false })
   const [history, setHistory] = useState<{ requests: RunRequest[] }>()
   const hintId = useId()
+  const input = useRef<HTMLTextAreaElement>(null)
   const [question, setQuestion] = useState('')
   const [error, setError] = useState('')
   const requests = history?.requests ?? []
@@ -121,6 +124,7 @@ export default function AnalysisArea({
         requests: [
           {
             run: request.run,
+            requestedAt: request.requestedAt,
             brief: request.attachments[0].name,
             question: question.trim() || model,
           },
@@ -139,19 +143,6 @@ export default function AnalysisArea({
 
   return (
     <div className={styles.area}>
-      <AreaMenu>
-        {report && (
-          <button
-            type="button"
-            aria-label="New analysis"
-            title="New analysis"
-            className="m-0 rounded border-0 bg-transparent p-1 text-default hover:bg-3"
-            onClick={() => select('')}
-          >
-            <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
-          </button>
-        )}
-      </AreaMenu>
       <div className={styles.content}>
         {report ? (
           <Report
@@ -160,15 +151,17 @@ export default function AnalysisArea({
             report={report}
             preferredView={view}
             onViewChange={setView}
+            settings={mesh}
+            onSettingsChange={setMesh}
             actor={controller?.actor}
             brief={current?.brief}
             {...services}
           />
         ) : (
           <div className={styles.prompt}>
-            <Beam />
             {waiting ? (
               <>
+                <Beam />
                 <h2 className="text-base font-semibold">
                   Continue in Zookeeper
                 </h2>
@@ -177,13 +170,6 @@ export default function AnalysisArea({
                   Answer any follow-up questions in chat. The report and plots
                   will appear here when Zookeeper saves the results.
                 </p>
-                <button
-                  type="button"
-                  className="self-start rounded border b-4 bg-2 px-3 py-1 text-default"
-                  onClick={() => select('')}
-                >
-                  New analysis
-                </button>
               </>
             ) : (
               <>
@@ -197,18 +183,26 @@ export default function AnalysisArea({
                     </p>
                   )}
                 </div>
+                <AnalysisStarters
+                  question={question}
+                  onChoose={(draft) => {
+                    setQuestion(draft)
+                    input.current?.focus()
+                  }}
+                />
                 <textarea
+                  ref={input}
                   rows={3}
                   className="w-full grow resize-none rounded-md border b-4 bg-2 p-3 text-default placeholder:text-2"
                   aria-label="Analysis question"
                   aria-describedby={hintId}
-                  placeholder="How far will the tip bend under a 100 N load?"
+                  placeholder="Pick a question or write your own…"
                   value={question}
                   onChange={(event) => setQuestion(event.target.value)}
                 />
                 <p id={hintId} className={styles.hint}>
-                  Zookeeper can ask about loads, supports and materials in chat,
-                  then save a report and plots in this project.
+                  Zookeeper can ask for missing details in chat and save the
+                  report and plots here.
                 </p>
                 <button
                   type="button"
@@ -237,56 +231,5 @@ export default function AnalysisArea({
         {...services}
       />
     </div>
-  )
-}
-
-// Schematic only, never presented as a result.
-function Beam() {
-  const gradient = useId()
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 174 68"
-      className="h-16 w-40 self-center"
-    >
-      <defs>
-        <linearGradient id={gradient}>
-          <stop stopColor="#406eff" />
-          <stop offset=".33" stopColor="#259fc8" />
-          <stop offset=".61" stopColor="#36c8a9" />
-          <stop offset=".82" stopColor="#e9c451" />
-          <stop offset="1" stopColor="#ef7547" />
-        </linearGradient>
-      </defs>
-      <g fill="none" stroke="currentColor" opacity=".45">
-        <path d="M15 5v44m-7-36 7-7m-7 15 7-7m-7 15 7-7m-7 15 7-7m-7 15 7-7" />
-        <path d="M17 17H155v16H17" strokeDasharray="4 4" />
-      </g>
-      <path
-        d="M16 17Q85 17 155 47v16Q85 33 16 33Z"
-        fill={'url(#' + gradient + ')'}
-      />
-      <g stroke="#101c33" opacity=".44" fill="none">
-        <path d="M16 25Q85 25 155 55" />
-        {Array.from({ length: 17 }, (_, i) => (
-          <path
-            key={i}
-            d={
-              'M' +
-              (16 + (139 * i) / 17) +
-              ' ' +
-              (17 + 30 * (i / 17) ** 2) +
-              'v16'
-            }
-          />
-        ))}
-      </g>
-      <path
-        d="M150 5v30m-6-7 6 7 6-7"
-        stroke="currentColor"
-        strokeWidth="2"
-        fill="none"
-      />
-    </svg>
   )
 }

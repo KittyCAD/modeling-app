@@ -44,6 +44,7 @@ vi.mock('@src/lib/fs-zds', async () => ({
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -345,6 +346,96 @@ it('keeps the active 3D field and colored wireframe when switching between resul
   expectMode(false)
 })
 
+it('carries mesh preferences across runs without forcing a missing field', async () => {
+  const { projects, opening, exchanges } = setup()
+  const other = '380d87dd-a069-40da-a926-ace3fe50b585'
+  const data = [
+    ...new TextEncoder().encode(
+      'v 0 0 0 1 0 0\nv 1 0 0 0 1 0\nv 0 1 0 0 0 1\nf 1 2 3'
+    ),
+  ]
+  for (const id of [job, other]) {
+    const names =
+      id === job ? ['von_mises.obj', 'displacement.obj'] : ['von_mises.obj']
+    exchanges.push(
+      ...conversation(
+        ...names.map((name) => ({
+          name,
+          data,
+          mimetype: 'model/obj',
+          metadata: { execution_job_id: id },
+        }))
+      )
+    )
+  }
+  act(() => {
+    for (const [i, id] of [job, other, job].entries()) {
+      projects.applyFileMutation(opening, {
+        type: 'created',
+        path:
+          '/Bracket/analysis/run-170000000000' +
+          i +
+          '-' +
+          id +
+          '/' +
+          id +
+          '/report.md',
+      })
+    }
+  })
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  fireEvent.click(await screen.findByRole('button', { name: 'Mesh' }))
+  fireEvent.click(button('Displacement'))
+  for (const run of [1, 2, 3]) {
+    fireEvent.click(button(new RegExp('^Run ' + run + ' ·')))
+    expect(await screen.findByRole('button', { name: 'Mesh' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    if (run === 2) {
+      expect(button('Displacement')).toBeDisabled()
+      expect(button('Stress')).toHaveAttribute('aria-pressed', 'true')
+    } else {
+      expect(button('Displacement')).toHaveAttribute('aria-pressed', 'true')
+    }
+  }
+})
+
+it('shows elapsed request time while browsing without sending a second request', () => {
+  vi.useFakeTimers()
+  const { sendOrQueue } = setup()
+  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
+  const runs = within(screen.getByRole('region', { name: 'Analysis runs' }))
+  expect(runs.getByText('Requested just now')).toBeVisible()
+  fireEvent.click(runs.getByRole('button', { name: 'New run' }))
+  expect(screen.getByRole('textbox')).toBeVisible()
+  act(() => {
+    vi.advanceTimersByTime(180000)
+  })
+  expect(runs.getByText('Requested 3 min ago')).toBeVisible()
+  expect(sendOrQueue).toHaveBeenCalledTimes(1)
+})
+
+it('finds only the overall stress in a results table, including after the headline rows', () => {
+  const report = [
+    '# Clevis',
+    '## Results',
+    '| Quantity | Result |',
+    '| --- | --- |',
+    '| Peak total displacement | 0.007 mm |',
+    '| Peak von Mises stress on pivot bore | 69.3 MPa |',
+  ].join('\n')
+  expect(reportSummary(report).peakStress).toBeUndefined()
+  expect(
+    reportSummary(report + '\n| Peak von Mises stress | missing |').peakStress
+  ).toBeUndefined()
+  const summary = reportSummary(
+    report + '\n| Peak von Mises stress | **106.7 MPa** |'
+  )
+  expect(summary.peakStress).toBe('106.7 MPa')
+  expect(summary.metrics).toHaveLength(2)
+})
+
 function requestFolder(prompt: string) {
   const match = prompt.match(
     /(analysis\/run-\d{13}-[a-f0-9-]{36}\/)<job_id>\/report\.md/
@@ -385,7 +476,7 @@ it('keeps both reports when consecutive prompts reuse a solve, even after reopen
   const firstRun = () =>
     runs().getByRole('button', { name: 'Run 1 · Original load' })
   await screen.findByRole('heading', { name: 'Original load' })
-  fireEvent.click(screen.getByRole('button', { name: 'New analysis' }))
+  fireEvent.click(screen.getByRole('button', { name: 'New run' }))
   const second = ask()
   expect(second).not.toBe(first)
   const waiting = runs().getByRole('button', {
@@ -399,7 +490,7 @@ it('keeps both reports when consecutive prompts reuse a solve, even after reopen
   expect(screen.getByText('Continue in Zookeeper')).toBeVisible()
   add(second)
   await screen.findByRole('heading', { name: 'Revised load' })
-  expect(runs().queryByText('Requested')).toBeNull()
+  expect(runs().queryByText(/^Requested/)).toBeNull()
   expect(projects.listFiles().map((entry) => entry.path)).toEqual([
     first,
     second,
@@ -502,6 +593,50 @@ it('does not import reports from a late refresh after the project changes', asyn
   expect(opening.signal.aborted).toBe(true)
   expect(readDirectory).not.toHaveBeenCalled()
   expect(projects.listFiles()).toHaveLength(0)
+})
+
+it('lets you switch starters without sending or losing your own details', () => {
+  const { sendOrQueue } = setup()
+  const draft = screen.getByRole('textbox')
+  const bending = screen.getByRole('button', { name: 'How far will it bend?' })
+  const pressure = screen.getByRole('button', {
+    name: 'What’s the pressure drop?',
+  })
+  const drag = screen.getByRole('button', {
+    name: 'How much drag will it create?',
+  })
+  const details = 'Use the dimensions in main.kcl.'
+  fireEvent.change(draft, { target: { value: details } })
+  fireEvent.click(bending)
+  expect(draft).toHaveFocus()
+  expect(screen.getByDisplayValue(/static load/)).toBe(draft)
+  fireEvent.click(pressure)
+  expect(screen.getByDisplayValue(/inlet and outlet/)).toBe(draft)
+  expect(bending).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(pressure)
+  expect(draft).toHaveValue(details)
+  fireEvent.click(drag)
+  expect(drag).toHaveAttribute('aria-pressed', 'true')
+  expect(sendOrQueue).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
+  expect(sendOrQueue).toHaveBeenCalledTimes(1)
+  const [prompt] = sendOrQueue.mock.calls[0]
+  expect(prompt).toContain('drag force')
+  expect(prompt).toContain(details)
+  expect(prompt).not.toContain('pressure drop')
+})
+
+it('keeps an edited starter as custom text when choosing another question', () => {
+  setup()
+  const draft = screen.getByRole('textbox')
+  const bending = screen.getByRole('button', { name: 'How far will it bend?' })
+  fireEvent.click(bending)
+  const edited = 'How far will this bracket bend under a 10 N load?'
+  fireEvent.change(draft, { target: { value: edited } })
+  expect(bending).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(bending)
+  fireEvent.click(bending)
+  expect(draft).toHaveValue(edited)
 })
 
 it('attaches a brief, follows a new project report, and saves only matching images for use without chat', async () => {
@@ -764,18 +899,18 @@ it('shows only the headline results, warnings and plots ahead of the full legacy
   fireEvent.click(screen.getByRole('button', { name: 'Solver plots' }))
   expect(screen.queryByText(/0123456789abcdef/)).toBeNull()
   expect(createFile).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'New analysis' }))
+  fireEvent.click(screen.getByRole('button', { name: 'New run' }))
   const draft = screen.getByRole('textbox')
   fireEvent.change(draft, { target: { value: 'Compare the other bore' } })
   const run = screen.getByRole('button', {
-    name: 'Run 1 · 4.905 kN static pull · Clevis link',
+    name: 'Run 1 · 4.905 kN static pull · Clevis link · Peak von Mises stress 106.7 MPa',
   })
   expect(run).toHaveAttribute('aria-pressed', 'false')
   fireEvent.click(run)
   expect(
     await screen.findByRole('heading', { name: 'Clevis link' })
   ).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'New analysis' }))
+  fireEvent.click(screen.getByRole('button', { name: 'New run' }))
   expect(screen.getByRole('textbox')).toHaveValue('Compare the other bore')
 })
 

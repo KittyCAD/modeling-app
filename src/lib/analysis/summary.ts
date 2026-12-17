@@ -29,6 +29,7 @@ export function reportSummary(text: string) {
   const headers = Array.from(table?.querySelectorAll('th') ?? [], (cell) =>
     cell.textContent?.trim()
   )
+  let peakStress: string | undefined
   const metrics: { label: string; value: string }[] = []
   if (
     /^(quantity|metric|measure)$/i.test(headers[0] ?? '') &&
@@ -37,8 +38,14 @@ export function reportSummary(text: string) {
     for (const row of table?.querySelectorAll('tbody tr') ?? []) {
       const label = row.children[0]?.textContent?.trim()
       const value = row.children[1]?.textContent?.trim()
-      if (label && value) metrics.push({ label, value })
-      if (metrics.length === 2) break
+      if (!label || !value) continue
+      if (metrics.length < 2) metrics.push({ label, value })
+      // Only an overall peak belongs in the run list. A local bore peak is a different quantity.
+      if (
+        /^(?:peak|max(?:imum)?\.?) von mises stress$/i.test(label) &&
+        /^\d+(?:[.,]\d+)?(?:e[+-]?\d+)?\s*(?:G|M|k)?Pa$/.test(value)
+      )
+        peakStress ??= value
     }
   }
 
@@ -64,6 +71,7 @@ export function reportSummary(text: string) {
     title,
     subtitle: load.join(': '),
     metrics,
+    peakStress,
     takeaway,
     limit: [
       limit,
