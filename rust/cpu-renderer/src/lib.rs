@@ -94,7 +94,7 @@ struct BatchRenderOptions {
 struct KittyCadExtras<'a>(&'a serde_json::Map<String, Value>);
 
 impl<'a> KittyCadExtras<'a> {
-    fn from_extras(extras: &'a Value) -> Option<Self> {
+    fn from_extras(extras: &'a gltf::json::Extras) -> Option<Self> {
         extras.get("KITTYCAD")?.as_object().map(Self)
     }
 }
@@ -113,7 +113,7 @@ struct LoadedGlb {
 /// or rendered.
 pub fn render(glb: &[u8], image_options: ImageOptions) -> Result<DynamicImage, String> {
     let image_size = image_options.size();
-    let model = LoadedGlb::parse(glb, io::sink())?;
+    let model = LoadedGlb::parse(glb, None)?;
     let view = model.view(image_size)?;
     model.render_image(&view).map(DynamicImage::ImageRgba8)
 }
@@ -126,24 +126,26 @@ fn current_scene(document: &gltf::Document) -> Result<gltf::Scene<'_>, String> {
 }
 
 impl LoadedGlb {
-    fn parse(glb: &[u8], mut extras_output: impl Write) -> Result<Self, String> {
+    fn parse(glb: &[u8], extras_output: Option<&mut dyn Write>) -> Result<Self, String> {
         let mut gltf =
             gltf::Gltf::from_slice(glb).map_err(|error| format!("could not read B-rep data from GLB: {error}"))?;
-        let scene_index = current_scene(&gltf)?.index();
-        let root = gltf.document.into_json();
-        let json = root
-            .to_value()
-            .map_err(|error| format!("could not inspect GLB extras: {error}"))?;
-        visit_extras(&json, "", &mut |path, extras| {
-            writeln!(extras_output, "GLB extras at {path} = {extras}")
-                .map_err(|error| format!("could not report GLB extras: {error}"))
-        })?;
-        let anchors = match KittyCadExtras::from_extras(&json["scenes"][scene_index]["extras"]) {
+        if let Some(output) = extras_output {
+            let root = gltf.document.into_json();
+            let json = root
+                .to_value()
+                .map_err(|error| format!("could not inspect GLB extras: {error}"))?;
+            visit_extras(&json, "", &mut |path, extras| {
+                writeln!(output, "GLB extras at {path} = {extras}")
+                    .map_err(|error| format!("could not report GLB extras: {error}"))
+            })?;
+            gltf.document = gltf::Document::from_json_without_validation(root);
+        }
+        let scene = current_scene(&gltf)?;
+        let anchors = match KittyCadExtras::from_extras(scene.extras()) {
             Some(metadata) => Anchor::from_extras(metadata)
-                .map_err(|error| format!("could not read anchors at /scenes/{scene_index}/extras: {error}"))?,
+                .map_err(|error| format!("could not read anchors at /scenes/{}/extras: {error}", scene.index()))?,
             None => Vec::new(),
         };
-        gltf.document = gltf::Document::from_json_without_validation(root);
         let edges = BrepRenderData::from_document(&gltf.document)
             .map_err(|error| format!("could not sample B-rep data from GLB: {error}"))?;
         Ok(Self { gltf, edges, anchors })
@@ -215,7 +217,7 @@ pub fn render_from_disk(args: Vec<OsString>) -> Result<(), String> {
         return Ok(());
     };
     let bytes = fs::read(&options.glb).map_err(|error| format!("could not read {}: {error}", options.glb.display()))?;
-    let model = LoadedGlb::parse(&bytes, io::stderr().lock())?;
+    let model = LoadedGlb::parse(&bytes, Some(&mut io::stderr().lock()))?;
     let image_size = options.image_options.size();
 
     let render_started = Instant::now();
@@ -1101,7 +1103,10 @@ mod tests {
 
     #[test]
     fn ignores_anchors_outside_kittycad_metadata() {
-        let extras = serde_json::json!({"anchors": null, "vendor": {"anchor": {}}});
+        let extras = gltf::json::Extras::from([
+            ("anchors".into(), Value::Null),
+            ("vendor".into(), serde_json::json!({"anchor": {}})),
+        ]);
         assert!(KittyCadExtras::from_extras(&extras).is_none());
     }
 
@@ -1151,7 +1156,7 @@ mod tests {
         }});
         let mut locations = |json: &Value| {
             glb.json = serde_json::to_vec(json).unwrap().into();
-            let model = LoadedGlb::parse(&glb.to_vec().unwrap(), io::sink()).unwrap();
+            let model = LoadedGlb::parse(&glb.to_vec().unwrap(), None).unwrap();
             model.anchors.iter().map(|a| a.world_location().x).collect::<Vec<_>>()
         };
         assert_eq!(locations(&json), [2000.]);
@@ -1166,7 +1171,7 @@ mod tests {
         let bytes = triangle_glb(&square_triangles(), 1.0, r#"{"mesh":0}"#);
         let mut extras_output = Vec::new();
         assert!(
-            LoadedGlb::parse(&bytes, &mut extras_output)
+            LoadedGlb::parse(&bytes, Some(&mut extras_output))
                 .err()
                 .unwrap()
                 .contains("KITTYCAD_boundary_representation")
@@ -1190,7 +1195,7 @@ mod tests {
         }});
         glb.json = serde_json::to_vec(&json).unwrap().into();
         let bytes = glb.to_vec().unwrap();
-        let model = LoadedGlb::parse(&bytes, &mut extras_output).unwrap();
+        let model = LoadedGlb::parse(&bytes, Some(&mut extras_output)).unwrap();
         assert_eq!(model.anchors.len(), 1);
         assert!((model.anchors[0].world_location().x - 1.0000000001).abs() < 1e-14);
         let extras_output = String::from_utf8(extras_output).unwrap();
@@ -1206,7 +1211,7 @@ mod tests {
         for color in [Rgba([255, 0, 0, 255]), Rgba([0, 255, 0, 255]), Rgba([0, 0, 255, 255])] {
             assert!(image.pixels().any(|pixel| *pixel == color));
         }
-        assert!(LoadedGlb::parse(&bytes[..bytes.len() - 8], io::sink()).is_err());
+        assert!(LoadedGlb::parse(&bytes[..bytes.len() - 8], None).is_err());
     }
 
     #[test]

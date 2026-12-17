@@ -282,9 +282,12 @@ mod tests {
                 "orientation": [0, 0, 0, 1],
             })
         };
-        let extras = serde_json::json!({"KITTYCAD": {
-            "anchor": anchor(1), "anchors": [anchor(2), anchor(3)]
-        }});
+        let extras = gltf::json::Extras::from([(
+            "KITTYCAD".into(),
+            serde_json::json!({
+                "anchor": anchor(1), "anchors": [anchor(2), anchor(3)]
+            }),
+        )]);
         let anchors = Anchor::from_extras(KittyCadExtras::from_extras(&extras).unwrap()).unwrap();
         let locations: Vec<_> = anchors.iter().map(|anchor| anchor.world_location().x).collect();
         assert_eq!(locations, [1000.0, 2000.0, 3000.0]);
@@ -292,7 +295,7 @@ mod tests {
 
     #[test]
     fn rejects_malformed_anchor_list() {
-        let extras = serde_json::json!({"KITTYCAD": {"anchors": null}});
+        let extras = gltf::json::Extras::from([("KITTYCAD".into(), serde_json::json!({"anchors": null}))]);
         assert!(matches!(
             Anchor::from_extras(KittyCadExtras::from_extras(&extras).unwrap()),
             Err(AnchorError::ExpectedArray)
