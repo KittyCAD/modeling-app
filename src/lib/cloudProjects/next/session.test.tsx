@@ -168,6 +168,27 @@ async function setup(bridge = false) {
     saving,
   }
 }
+it.each([
+  { outcome: 'clears the error for the saved document', editAgain: false },
+  { outcome: 'keeps newer edits dirty', editAgain: true },
+])('retrying a failed upload $outcome', async ({ editAgain }) => {
+  const { cloud, editor, saving } = await setup()
+  editor.dispatch({ changes: { from: 0, insert: 'saved ' } })
+  vi.mocked(api.updateRemoteProject).mockRejectedValueOnce(
+    new Error('Upload failed')
+  )
+  expect(await saving.save(editor)).toBeInstanceOf(Error)
+  expect(saving.state(editor).peek().dirty).toBe(true)
+  const retry = cloud.retry('one')
+  if (editAgain) editor.dispatch({ changes: { from: 0, insert: 'new ' } })
+  await retry
+  expect(editor.contents.peek()).toBe(
+    editAgain ? 'new saved original' : 'saved original'
+  )
+  expect(saving.state(editor).peek().dirty).toBe(editAgain)
+  if (!editAgain) expect(saving.state(editor).peek().error).toBeUndefined()
+})
+
 it('checks metadata during a prompt and downloads the new revision when it finishes', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const { editor } = await setup()
