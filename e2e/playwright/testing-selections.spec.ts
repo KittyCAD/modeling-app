@@ -116,9 +116,7 @@ part001 = startSketchOn(XZ)
 
     await test.step('Right click on bracket navigates to its source', async () => {
       await expect(laterCode).not.toBeInViewport()
-      const [clickBracket] = (await page.evaluate(
-        () => window.engineCommandManager.geometryOnly
-      ))
+      const [clickBracket] = (await scene.usesLocalRenderer())
         ? await scene.findEntity('bodyFace', 0)
         : scene.makeMouseHelpers(0.45, 0.45, { format: 'ratio' })
       await clickBracket()
@@ -174,8 +172,9 @@ shell001 = shell(extrude001, faces = endCap001, thickness = 0.2)`
         let innerFaceId: string | undefined
         if (!streamRenderer) {
           const faces = await scene.getProjectedEntities()
-          innerFaceId = await page.evaluate((faces) => {
-            const { artifactGraph } = window.app.singletons.kclManager
+          innerFaceId = await scene.streamWrapper.evaluate((element, faces) => {
+            const { artifactGraph } =
+              element.playwrightScene!.runtime.state.value
             return faces.find(
               (face) =>
                 face.visible &&
@@ -234,20 +233,27 @@ shell001 = shell(extrude001, faces = capEnd001, thickness = .1)`
     await resetView(scene)
 
     await expect
-      .poll(() => page.evaluate(() => window.app.singletons.kclManager.read()))
+      .poll(() =>
+        page
+          .getByTestId('native-file-menu')
+          .evaluate((element) =>
+            element.playwrightProject!.session.files.read('main.kcl')
+          )
+      )
       .toBe(code)
 
     let innerFaceId: string | undefined
-    if (await page.evaluate(() => window.engineCommandManager.geometryOnly)) {
+    if (await scene.usesLocalRenderer()) {
       await scene.moveCameraTo(
         { x: 7, y: -5, z: 8 },
         { x: 1.76, y: 2.635, z: 0.5 }
       )
-      const response = await page.evaluate(async () => {
-        const shell = window.app.singletons.kclManager.variables.shell001
+      const response = await scene.streamWrapper.evaluate((element) => {
+        const resource = element.playwrightScene!
+        const shell = resource.runtime.state.value.variables.shell001
         if (shell?.type !== 'Solid')
           throw new Error('Expected shell001 to be a solid')
-        return window.engineCommandManager.sendSceneCommand({
+        return resource.commands.sendSceneCommand({
           type: 'modeling_cmd_req',
           cmd_id: crypto.randomUUID(),
           cmd: {

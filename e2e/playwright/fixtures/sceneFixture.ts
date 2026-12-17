@@ -190,7 +190,7 @@ export class SceneFixture {
     })
   }
 
-  private usesLocalRenderer = async () =>
+  usesLocalRenderer = async () =>
     this.expectedLocalRenderer ??
     this.streamWrapper.evaluate(
       (element) => element.playwrightScene!.machineInput!.manager.geometryOnly
