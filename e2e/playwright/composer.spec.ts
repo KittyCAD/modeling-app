@@ -51,6 +51,37 @@ test(
 )
 
 test(
+  'Home reveals the prompt, then tools, then Send after the Zoo mark settles',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const attach = page.getByTestId('ml-ephant-attachments-button')
+    const send = page.getByTestId('ml-ephant-conversation-input-button')
+    const logo = page.getByRole('img', { name: 'Zoo', exact: true })
+    await expect(prompt).toBeVisible()
+    await expect(attach).toBeAttached()
+    await expect(attach).toBeHidden()
+    await prompt.fill('Design a small hinge')
+    await expect(attach).toBeVisible()
+    await expect(send).toBeHidden()
+    await expect(send).toBeVisible({ timeout: 10_000 })
+    const artwork = () =>
+      logo
+        .locator('path:visible')
+        .evaluateAll((paths) =>
+          paths.map((path) => path.getBoundingClientRect().toJSON())
+        )
+    const atReveal = await artwork()
+    expect(atReveal.length).toBeGreaterThan(0)
+    await send.evaluate((button) =>
+      Promise.all(button.getAnimations().map((animation) => animation.finished))
+    )
+    expect(await artwork()).toEqual(atReveal)
+    await expect(prompt).toHaveValue('Design a small hinge')
+  }
+)
+
+test(
   'New project asks for a title before sending and preserves the draft on cancel',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
