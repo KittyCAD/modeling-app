@@ -19,7 +19,7 @@ import analysis from '@src/lib/analysis/registry'
 import { reportSummary } from '@src/lib/analysis/summary'
 import * as pdf from '@src/lib/analysis/pdf'
 import * as browser from '@src/lib/browserSaveFile'
-import { deliveredPlots, reportPlots } from '@src/lib/analysis/reports'
+import { deliveredResults, reportPlots } from '@src/lib/analysis/reports'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
@@ -130,7 +130,7 @@ it('resolves replay references for this job only and includes omitted plots once
     { ...plot, name: 'input.png', metadata: undefined },
     { ...plot, name: 'disp.png' }
   )
-  const plots = deliveredPlots(job, files, {
+  const { plots } = deliveredResults(job, files, {
     'p:7:0': { status: 'loaded', file: plot },
   })
   expect(plots.get('stress.png')?.file.data).toEqual(png)
@@ -143,6 +143,40 @@ it('resolves replay references for this job only and includes omitted plots once
     { name: 'stress.png', caption: 'Stress' },
     { name: 'disp.png', caption: 'disp.png' },
   ])
+})
+
+it('pairs replayed meshes with the solver run and keeps them out of PDF plots', () => {
+  const mesh = {
+    ...plot,
+    name: 'von_mises.obj',
+    mimetype: 'model/obj',
+    data: [10, 20],
+  }
+  const ref = { prompt_id: 'p', seq: 7, index: 3 }
+  const files = conversation(
+    plot,
+    { ...mesh, data: [], attachment_ref: ref },
+    {
+      ...mesh,
+      name: 'displacement.obj',
+      metadata: { execution_job_id: 'other' },
+    },
+    { ...mesh, name: 'fields.vtu', mimetype: 'application/octet-stream' },
+    { ...mesh, name: 'part.obj' }
+  )
+  const { plots, meshes } = deliveredResults(job, files, {
+    'p:7:3': { status: 'loaded', file: mesh },
+  })
+  expect([...plots.keys()]).toEqual(['stress.png'])
+  expect([...meshes.keys()]).toEqual(['von_mises.obj', 'fields.vtu'])
+  expect(meshes.get('von_mises.obj')?.file.data).toEqual(mesh.data)
+  const invalid = deliveredResults(job, files, {
+    'p:7:3': {
+      status: 'loaded',
+      file: { ...mesh, metadata: { execution_job_id: 'other' } },
+    },
+  })
+  expect(invalid.meshes.has('von_mises.obj')).toBe(false)
 })
 
 function setup() {
@@ -257,6 +291,11 @@ it('attaches a brief, follows a new project report, and saves only matching imag
   expect(text).toContain('analysis/<job_id>/report.md')
   expect(text).toContain('![Caption](filename.png)')
   expect(text).toContain('Wait for answers')
+  expect(text).toContain('von_mises.obj')
+  expect(text).toContain('displacement.obj')
+  expect(text).toContain('fields.vtu')
+  expect(text).toContain('use_job_execution_artifact')
+  expect(text).toContain('Never rerun')
   expect(text).toContain('| Quantity | Result | Location |')
   expect(text).toContain('## Takeaway')
   expect(text.indexOf('## Plots')).toBeLessThan(text.indexOf('## Details'))

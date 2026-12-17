@@ -1,6 +1,14 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSelector } from '@xstate/react'
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import toast from 'react-hot-toast'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { saveWithDownloadLink } from '@src/lib/browserSaveFile'
@@ -10,7 +18,7 @@ import { MarkdownText } from '@src/components/MarkdownText'
 import type { Services } from '@src/lib/analysis/AnalysisArea'
 import {
   type AnalysisReport,
-  deliveredPlots,
+  deliveredResults,
   reportPlots,
 } from '@src/lib/analysis/reports'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
@@ -21,6 +29,8 @@ import {
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import styles from './Analysis.module.css'
+
+const MeshViewer = lazy(() => import('@src/lib/analysis/MeshViewer'))
 
 type Props = Services & {
   opening: OpenProjectSession
@@ -64,8 +74,8 @@ export function Report({
     actor,
     (state) => state?.context.attachmentFetches
   )
-  const deliveries = useMemo(
-    () => deliveredPlots(report.id, exchanges ?? [], fetches ?? {}, brief),
+  const { plots: deliveries, meshes } = useMemo(
+    () => deliveredResults(report.id, exchanges ?? [], fetches ?? {}, brief),
     [exchanges, fetches, report.id, brief]
   )
   const unsaved = Array.from(deliveries.values())
@@ -178,7 +188,10 @@ export function Report({
   const saved = new Set(report.plots.map((entry) => entry.name))
   const plots = reportPlots(text, [...saved, ...deliveries.keys()])
   const compact =
-    plots.length > 0 || summary.metrics.length > 0 || summary.takeaway
+    meshes.size > 0 ||
+    plots.length > 0 ||
+    summary.metrics.length > 0 ||
+    summary.takeaway
   const includeDetails = expanded || !compact
   const exportPdf = async () => {
     if (!operations || exporting) return
@@ -223,6 +236,7 @@ export function Report({
       setExporting(false)
     }
   }
+  const PlotGroup = meshes.size > 0 ? 'details' : 'div'
   const fullReport = (
     <MarkdownText
       as="div"
@@ -269,6 +283,19 @@ export function Report({
             {summary.limit && <p className={styles.limit}>{summary.limit}</p>}
           </>
         )}
+        {meshes.size > 0 && (
+          <Suspense fallback={<p role="status">Opening 3D results…</p>}>
+            <MeshViewer
+              files={meshes}
+              actor={actor}
+              opening={opening}
+              operations={operations}
+              job={report.id}
+              title={summary.title}
+              subtitle={summary.subtitle}
+            />
+          </Suspense>
+        )}
         {unsaved.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-2 p-2 text-xs">
             <span>
@@ -290,57 +317,63 @@ export function Report({
         )}
         {error && <p role="alert">{error}</p>}
         {plots.length > 0 && (
-          <div className={styles.plots}>
-            {plots.map((block) => {
-              const delivery = deliveries.get(block.name)
-              const ref = delivery?.file.attachment_ref
-              const loading = delivery?.fetch?.status === 'loading'
-              const local = saved.has(block.name)
-              return (
-                <figure
-                  key={block.name}
-                  className="m-0 flex min-w-0 flex-col gap-1"
-                >
-                  {local || delivery?.file.data.length ? (
-                    <Plot
-                      images={images}
-                      name={block.name}
-                      caption={block.caption}
-                      opening={opening}
-                      operations={operations}
-                      data={local ? undefined : delivery?.file.data}
-                      folder={folder}
-                    />
-                  ) : ref && actor ? (
-                    <button
-                      type="button"
-                      disabled={loading}
-                      onClick={() =>
-                        actor.send({
-                          type: ZookeeperManagerTransitions.AttachmentFetch,
-                          attachmentRef: ref,
-                        })
-                      }
+          <PlotGroup className={meshes.size ? styles.details : undefined}>
+            {meshes.size > 0 && <summary>Solver plots</summary>}
+            <div className={styles.plots}>
+              {plots.map((block) => {
+                const delivery = deliveries.get(block.name)
+                const ref = delivery?.file.attachment_ref
+                const loading = delivery?.fetch?.status === 'loading'
+                const local = saved.has(block.name)
+                return (
+                  <figure
+                    key={block.name}
+                    className="m-0 flex min-w-0 flex-col gap-1"
+                  >
+                    {local || delivery?.file.data.length ? (
+                      <Plot
+                        images={images}
+                        name={block.name}
+                        caption={block.caption}
+                        opening={opening}
+                        operations={operations}
+                        data={local ? undefined : delivery?.file.data}
+                        folder={folder}
+                      />
+                    ) : ref && actor ? (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() =>
+                          actor.send({
+                            type: ZookeeperManagerTransitions.AttachmentFetch,
+                            attachmentRef: ref,
+                          })
+                        }
+                      >
+                        {loading
+                          ? 'Loading plot…'
+                          : delivery?.fetch?.status === 'error'
+                            ? 'Retry loading plot'
+                            : 'Load plot from chat'}
+                      </button>
+                    ) : (
+                      <p className="rounded bg-2 p-2 text-xs">
+                        Waiting for {block.name}. Open the Zookeeper chat for
+                        this run to load the plot.
+                      </p>
+                    )}
+                    <figcaption
+                      className="text-xs text-2"
+                      title={block.caption}
                     >
-                      {loading
-                        ? 'Loading plot…'
-                        : delivery?.fetch?.status === 'error'
-                          ? 'Retry loading plot'
-                          : 'Load plot from chat'}
-                    </button>
-                  ) : (
-                    <p className="rounded bg-2 p-2 text-xs">
-                      Waiting for {block.name}. Open the Zookeeper chat for this
-                      run to load the plot.
-                    </p>
-                  )}
-                  <figcaption className="text-xs text-2" title={block.caption}>
-                    {plotLabel(block.caption)}
-                  </figcaption>
-                </figure>
-              )
-            })}
-          </div>
+                      {plotLabel(block.caption)}
+                    </figcaption>
+                  </figure>
+                )
+              })}
+            </div>
+          </PlotGroup>
         )}
         {compact ? (
           <details
