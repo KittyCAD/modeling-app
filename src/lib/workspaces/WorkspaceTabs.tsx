@@ -4,7 +4,11 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { showsWorkspaceTabs } from '@src/lib/workspaces/tabActions'
 import { reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { historyForTab, type WorkspaceTab } from '@src/lib/workspaces/tabs'
+import {
+  historyForTab,
+  versionLabel,
+  type WorkspaceTab,
+} from '@src/lib/workspaces/tabs'
 import { useApp } from '@src/lib/boot'
 import { routerService } from '@src/registry/contracts/router'
 import { Link } from 'react-router-dom'
@@ -18,7 +22,7 @@ const tabIcons = {
 function tabLabel(tab: WorkspaceTab, showProject: boolean) {
   if (tab.scope === 'global') return tab.label
   const { metadata, version } = tab.opening.project.value
-  const prefix = version ? `@${version.versionId.slice(-8)} ` : ''
+  const prefix = version ? versionLabel(version.versionId) + ' ' : ''
   const project = prefix + metadata.title
   if (tab.scope !== 'file' || !tab.file) return project
   const name = posix.basename(tab.file)

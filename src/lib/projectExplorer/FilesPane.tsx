@@ -1,4 +1,5 @@
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { versionLabel } from '@src/lib/workspaces/tabs'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { FileExplorerHeaderActions } from '@src/components/Explorer/FileExplorerHeaderActions'
@@ -68,7 +69,7 @@ export function FilesPane({
             className="mr-1 text-xs text-2"
             title={`Files from saved version ${versionId}`}
           >
-            @{versionId.slice(-8)}
+            {versionLabel(versionId)}
           </code>
         )}
         <HeaderMenu buttonLabel="Project Files menu">

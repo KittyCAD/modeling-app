@@ -1,4 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
+import { PUBLISHED_VERSION } from '@src/lib/constants'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { VersionHistory } from '@src/lib/versionControl/VersionHistory'
 import {
@@ -22,6 +23,12 @@ export default factory({
       Component: function VersionHistoryArea({ opening }) {
         useSignals()
         const { storage, version } = opening.project.value
+        if (version?.versionId === PUBLISHED_VERSION)
+          return createElement(
+            'p',
+            { className: 'p-3 text-xs text-2' },
+            'Version history is unavailable for published models.'
+          )
         const id = (version ?? storage)?.projectId
         const versions = cloud.current.value?.versions
         if (!id || !versions)

@@ -36,13 +36,13 @@ describe('OpenInDesktopAppHandler', () => {
 
   test('Continue removes only ASK and retains the current route and fragment', async () => {
     const router = renderHandoff(
-      '/home?ask-open-desktop=false&project-id=p&code=a%2Bb%3D&retained=x%26y#details'
+      '/home?ask-open-desktop=false&code=a%2Bb%3D&retained=x%26y#details'
     )
     fireEvent.click(screen.getByRole('button', { name: /Continue to web app/ }))
     await screen.findByText('App contents')
     expect(router.state.location).toMatchObject({
       pathname: '/home',
-      search: '?project-id=p&code=a%2Bb%3D&retained=x%26y',
+      search: '?code=a%2Bb%3D&retained=x%26y',
       hash: '#details',
     })
     expect(screen.queryByText('Continue to web app')).not.toBeInTheDocument()

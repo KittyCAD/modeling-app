@@ -140,6 +140,7 @@ describe('memory cloud storage', () => {
     ])
     const signal = new AbortController().signal
     const saved = await storage.versions.open('one', 'previous', signal)
+    if (saved === 'current') throw new Error('Expected a saved version')
     expect(api.downloadRemoteProjectArchive).toHaveBeenLastCalledWith(
       expect.anything(),
       'one',

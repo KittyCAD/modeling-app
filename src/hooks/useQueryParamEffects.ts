@@ -2,7 +2,6 @@ import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { projectRoute } from '@src/lib/routePaths'
 import { selectCommand } from '@src/lib/commandUtils'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 
 import { base64ToString } from '@src/lib/base64'
 import type { App } from '@src/lib/app'
@@ -17,7 +16,6 @@ import {
   FILE_NAME_QUERY_PARAM,
   POOL_QUERY_PARAM,
   PROJECT_ENTRYPOINT,
-  PROJECT_ID_QUERY_PARAM,
   LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
   SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
 } from '@src/lib/constants'
@@ -25,7 +23,6 @@ import fsZds from '@src/lib/fs-zds'
 import { isDesktop } from '@src/lib/isDesktop'
 import { downloadKclSample } from '@src/lib/kclSamples'
 import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
-import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import { DEFAULT_WEB_PROJECT_NAME } from '@src/lib/routeLoaders'
 import { err } from '@src/lib/trap'
 import { useEffect } from 'react'
@@ -91,8 +88,6 @@ export function useQueryParamEffects() {
   // to different timings.
   const shouldInvokeCreateFile =
     !hasAskToOpen && searchParams.has(CREATE_FILE_URL_PARAM)
-  const shouldOpenProjectId =
-    !hasAskToOpen && searchParams.has(PROJECT_ID_QUERY_PARAM)
   const shouldInvokeGenericCmd =
     !hasAskToOpen &&
     searchParams.has(CMD_NAME_QUERY_PARAM) &&
@@ -125,103 +120,6 @@ export function useQueryParamEffects() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [shouldInvokeCreateFile, setSearchParams, authState])
-
-  useEffect(() => {
-    if (!shouldOpenProjectId || !authState.matches('loggedIn')) return
-
-    const projectId = searchParams.get(PROJECT_ID_QUERY_PARAM)
-    if (!projectId) {
-      return
-    }
-
-    let cancelled = false
-    const clearProjectIdSearchParam = () => {
-      const nextSearchParams = new URLSearchParams(searchParams)
-      nextSearchParams.delete(PROJECT_ID_QUERY_PARAM)
-      setSearchParams(nextSearchParams)
-    }
-
-    void (async () => {
-      // File navigation removes the project-id param while preserving the new
-      // file route. Calling setSearchParams here can re-navigate from the
-      // original query-param route and reopen the project default file.
-      await app.projectLibraries.refreshProjects()
-      if (cancelled) {
-        return
-      }
-
-      await waitFor(app.settings.actor, (state) => state.matches('idle'))
-      if (cancelled) {
-        return
-      }
-
-      const projectLibraryTarget = app.getCreateProjectLibraryTargets()[0]
-      if (!projectLibraryTarget) {
-        return Promise.reject(
-          new Error('No writable project library is available.')
-        )
-      }
-
-      const projectName = await app.registry
-        .required(cloudStorageService)
-        .getProjectNameById(projectId)
-      if (err(projectName)) {
-        return Promise.reject(projectName)
-      }
-      if (cancelled) {
-        return
-      }
-
-      const downloadedProject = await app.registry
-        .required(cloudStorageService)
-        .downloadProjectById(projectId)
-      if (err(downloadedProject)) {
-        return Promise.reject(downloadedProject)
-      }
-      if (cancelled) {
-        return
-      }
-
-      const importedProject = await projectLibraryTarget.createProject.run({
-        library: projectLibraryTarget.library,
-        requestedProjectName: getProjectDirectoryNameFromTitle(
-          projectName,
-          'shared-project'
-        ),
-        requestedProjectTitle: projectName,
-        initialProject: {
-          files: downloadedProject.files,
-          entrypointFilePath:
-            downloadedProject.entrypointFilePath ?? PROJECT_ENTRYPOINT,
-        },
-      })
-      if (!importedProject?.default_file) {
-        return Promise.reject(new Error('Unable to create the shared project.'))
-      }
-      if (cancelled) {
-        return
-      }
-      if (cancelled) {
-        return
-      }
-
-      void navigate(projectRoute(importedProject.address))
-    })().catch((error) => {
-      if (cancelled) {
-        return
-      }
-
-      clearProjectIdSearchParam()
-      toast.error(
-        err(error) ? error.message : 'Failed to open the shared project.'
-      )
-    })
-
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [shouldOpenProjectId, setSearchParams, authState])
 
   /**
    * Generic commands are triggered by query parameters

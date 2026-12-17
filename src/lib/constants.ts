@@ -323,6 +323,7 @@ export const CMD_GROUP_QUERY_PARAM = 'groupId'
 export const POOL_QUERY_PARAM = 'pool'
 /** A query parameter containing the project ID to open inside the app. */
 export const PROJECT_ID_QUERY_PARAM = 'project-id'
+export const PUBLISHED_VERSION = 'published'
 /** A query parameter to create a file
  * @deprecated: supporting old share links with this. For new command URLs, use "cmd"
  */

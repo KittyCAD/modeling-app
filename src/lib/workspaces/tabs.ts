@@ -5,10 +5,15 @@ import type {
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { PATHS } from '@src/lib/routePaths'
+import { PUBLISHED_VERSION } from '@src/lib/constants'
 import type { createArrangement } from '@src/lib/workspaces/layout'
 import type { TabBinding } from '@src/lib/workspaces/scope'
 
 type ProjectBinding = Exclude<TabBinding, { scope: 'global' }>
+
+export function versionLabel(id: string) {
+  return id === PUBLISHED_VERSION ? 'Published' : '@' + id.slice(-8)
+}
 
 export type WorkspaceTab =
   | {
