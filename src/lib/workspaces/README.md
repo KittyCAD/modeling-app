@@ -59,18 +59,30 @@ Selecting a project opens its entrypoint beside the conversation. Rotate, pan,
 zoom, or select a face or edge to include in your prompt. Zookeeper can change
 the model from the chat. Use the Modeling Workspace for direct edits.
 
-Choose **Reasoning effort** and send the first prompt. **New project** creates
-the project then opens its preview. If several libraries are writable, choose
-where to save it. Canceling keeps the prompt on Home. After sending, the lock
-beside the project name shows which project the conversation belongs to.
+You can change **Reasoning effort** inside the prompt as you type. In a
+full-size Area, the focused prompt starts at two lines, grows to three,
+then scrolls.
 
-**New chat** on Home returns to **New project**. In a project Workspace it
-starts a chat in the current project. Each project has one first draft shared
-across Workspaces, plus a separate draft for **New project**. Changing the
-picker with text in the composer moves that draft and replaces the destination
+With **New project** selected, **Send** opens the **Create project** form
+below the prompt. Enter a title and check the units. If you have several
+writable libraries, you can also change the destination. Confirm to create
+the project, open its preview, and send the prompt. Cancel to keep the draft
+on Home without creating a project.
+
+Choose **New** beside the project picker to return to **New project** on Home.
+In Modeling, the project is locked and **New** starts a chat in that project.
+Each project has one first draft shared across Workspaces. **New project** has
+its own draft.
+
+On Home, you can change projects at any time. Before the first send, changing
+projects with text in the composer moves that draft and replaces the destination
 draft. With an empty composer, the picker restores the destination draft.
+After the first send, unsent replies stay with their conversation.
 
 ## Recent Chats
+
+Choose **New chat** at the top of the list to open the **New project** draft
+on Home from any Workspace.
 
 Move **Recent Chats** independently of Zookeeper in Arrange. Search the loaded
 chats by project or summary. Choose **Load older chats** to extend the list.
@@ -88,8 +100,9 @@ indicator.
 The command-palette shortcut expands Zookeeper in place and focuses the composer.
 Type the beginning of any word in a command name, such as `step` for **Export STEP**.
 Click a suggestion to run it, or select it with Tab or an arrow key and press
-Enter. Without a selection, Enter sends the prompt. Canceling a command keeps
-the original text.
+Enter. Without a selection, Enter sends the prompt. Command dialogs open where
+the suggestions appeared, below the composer or above it when space is tight.
+Canceling a command keeps the original text.
 
 Each conversation keeps its own draft. A draft icon appears beside the conversation.
 Draft text is saved locally per signed-in account. Files and screenshots stay in memory until reload or sign-out.
