@@ -6,6 +6,7 @@ import type {
   RemoteProjectSummary,
 } from '@src/lib/cloudProjects/runtime/types'
 import { createCloudProjectRuntime } from '@src/lib/cloudProjects/runtime'
+import { createCloudVersions } from '@src/lib/cloudProjects/versions'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import type { FileOperationsMount } from '@src/lib/fileSystem/mounts'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
@@ -26,6 +27,7 @@ export function createCloudProjectsServices(
   config: () => CloudApiConfig
 ) {
   const fileSystem = createCloudProjectRuntime(paths, config)
+  const history = createCloudVersions(paths, config)
   const { projects } = fileSystem
   const scheduler = createFileOperationsScheduler(fileSystem, {
     // Cloud paths remain case-sensitive on every desktop platform.
@@ -172,6 +174,7 @@ export function createCloudProjectsServices(
   }
   const cloud = {
     ...fileSystem,
+    versions: history.versions,
     projects,
     thumbnails,
     watchThumbnail: (id: string) => {
@@ -344,11 +347,13 @@ export function createCloudProjectsServices(
   return {
     cloud,
     mount,
+    versionMount: history.mount,
     dispose: async () => {
       disposed = true
       stopThumbnailWatcher()
       for (const id of pendingPreviews.keys()) clearPendingPreview(id)
       await fileSystem.detach()
+      await history.dispose()
       await scheduler.dispose()
     },
   }

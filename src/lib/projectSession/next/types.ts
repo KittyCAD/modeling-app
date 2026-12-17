@@ -11,6 +11,8 @@ export interface ProjectDirectory extends FileEntry {
 export interface Project {
   /** Cloud API identity stays separate from the filesystem mount path. Absent for local projects. */
   storage?: CloudProjectAddress
+  /** A fixed snapshot has no live cloud storage to poll or autosave. */
+  version?: { projectId: string; versionId: string }
   contents: ProjectDirectory
   metadata: {
     title: string

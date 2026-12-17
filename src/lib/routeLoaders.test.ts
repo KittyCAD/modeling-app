@@ -1,4 +1,7 @@
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
+import { workspaceItems } from '@src/lib/workspaces/registry'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import type { ProjectSettingsTarget } from '@src/lib/settings/project'
 import { signal } from '@preact/signals-core'
 import * as environmentModule from '@src/env'
@@ -31,6 +34,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vitest'
 
@@ -628,6 +632,7 @@ describe('cloud project loader', () => {
       new TextEncoder().encode('cloud file contents')
     )
     await registry.configure([
+      ...workspaceItems,
       editorsExtension,
       createProjectSessionExtension(
         factory({
@@ -640,7 +645,13 @@ describe('cloud project loader', () => {
       provide(projectSettingsService, { prepare: prepareSettings }),
     ])
     const path = '/__zoo_cloud__/api-id'
+    const snapshot = {
+      path: '/snapshots/old',
+      title: 'Earlier bracket',
+      release: vi.fn(),
+    }
     const cloud = {
+      versions: { open: vi.fn(async () => snapshot) },
       openProject: vi.fn(async () => path),
       isReadOnlyProject: vi.fn(() => false),
       projects: signal([{ id: 'api-id', title: 'Cloud bracket' }]),
@@ -651,7 +662,7 @@ describe('cloud project loader', () => {
     vi.spyOn(app.registry, 'optional').mockImplementation((token) =>
       Object.is(token, cloudStorageService) ? cloud : registry.optional(token)
     )
-    const project: Project = {
+    const projectAt = (path: string): Project => ({
       contents: {
         name: 'api-id',
         path,
@@ -660,17 +671,82 @@ describe('cloud project loader', () => {
         ],
       },
       metadata: { title: 'api-id', readWriteAccess: true },
+    })
+    vi.mocked(readProject).mockImplementation(async (_, root) =>
+      projectAt(root)
+    )
+    const projects = registry.required(projectSessionService)
+    const tabs = registry.required(workspaceTabsService)
+    const loadTab = async (versionId?: string, signal?: AbortSignal) => {
+      const project = { kind: 'cloud' as const, id: 'api-id', versionId }
+      const binding = {
+        scope: 'file' as const,
+        file: { project, path: 'main.kcl' },
+      }
+      const href = projectWorkspaceHref(binding, 'code')
+      await projectLoader({ app })({
+        request: new Request(new URL(href, 'https://app.zoo.dev'), { signal }),
+        params: { id: project.id },
+        context: undefined,
+        unstable_pattern: '/project/:id',
+      })
+      const session = projects.currentSession.peek()!
+      tabs.visitProject(binding, session, projects.retain)
+      return session
     }
-    vi.mocked(readProject).mockResolvedValue(project)
     return {
       app,
       registry,
       cloud,
-      project,
+      project: projectAt(path),
+      projects,
       readFile,
+      loadTab,
+      snapshot,
       closeProject: vi.spyOn(app, 'closeProject'),
     }
   }
+
+  it('keeps a version and the live project in separate tabs even for the same file', async () => {
+    const { registry, cloud, projects, loadTab, snapshot } = await setupCloud()
+    onTestFinished(() => registry.dispose())
+    const live = await loadTab()
+    const saved = await loadTab('old')
+    expect(saved).not.toBe(live)
+    expect(saved.project.peek().metadata).toMatchObject({
+      title: 'Earlier bracket',
+      readWriteAccess: false,
+    })
+    await expect(saved.files.write('main.kcl', 'edit')).rejects.toThrow(
+      'read-only'
+    )
+    expect(await loadTab()).toBe(live)
+    expect(await loadTab('old')).toBe(saved)
+    expect(cloud.openProject).toHaveBeenCalledOnce()
+    expect(cloud.versions.open).toHaveBeenCalledOnce()
+    expect(snapshot.release).not.toHaveBeenCalled()
+    projects.closeProject()
+    expect(snapshot.release).toHaveBeenCalledOnce()
+  })
+
+  it.each(['cancel', 'failure'])(
+    'retires a snapshot on initial editor %s',
+    async (kind) => {
+      const { registry, projects, readFile, loadTab, snapshot } =
+        await setupCloud()
+      onTestFinished(() => registry.dispose())
+      const controller = new AbortController()
+      if (kind === 'cancel')
+        readFile.mockImplementationOnce(async () => {
+          controller.abort()
+          return new Uint8Array()
+        })
+      else readFile.mockRejectedValueOnce(new Error('Editor read failed'))
+      await expect(loadTab('old', controller.signal)).rejects.toThrow()
+      expect(projects.currentSession.peek()).toBeUndefined()
+      expect(snapshot.release).toHaveBeenCalledOnce()
+    }
+  )
 
   it.each([false, true])(
     'opens the cloud mount and initial editor with cloud read-only access %s',

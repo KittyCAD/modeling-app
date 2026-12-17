@@ -1,5 +1,9 @@
 import { signal } from '@preact/signals-core'
 import { createCloudProjectStorageProvider } from '@src/lib/cloudProjects/storage'
+import {
+  CLOUD_DIRECTORIES_FILE,
+  encodeCloudDirectories,
+} from '@src/lib/cloudProjects/runtime/directories'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import type * as ArchiveModule from '@src/lib/cloudProjects/runtime/archive'
 import { parseProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
@@ -103,6 +107,7 @@ const setup = (accountId?: () => string) => {
   }))
   const files = createFileOperationsServices(paths, undefined, () => [
     services.mount,
+    services.versionMount,
   ])
   schedulers.push(services, files)
   const offline = signal(false)
@@ -120,6 +125,46 @@ const setup = (accountId?: () => string) => {
 }
 
 describe('memory cloud storage', () => {
+  it('mounts the requested version read-only without replacing the live project', async () => {
+    const { storage, diskWrite } = setup()
+    const live = await storage.openProject('one')
+    vi.mocked(parseProjectArchive).mockResolvedValueOnce([
+      {
+        relativePath: 'parts/main.kcl',
+        data: new TextEncoder().encode('saved'),
+      },
+      {
+        relativePath: CLOUD_DIRECTORIES_FILE,
+        data: encodeCloudDirectories(['empty']),
+      },
+    ])
+    const signal = new AbortController().signal
+    const saved = await storage.versions.open('one', 'previous', signal)
+    expect(api.downloadRemoteProjectArchive).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'one',
+      'previous',
+      undefined,
+      signal
+    )
+    const file = posix.join(saved.path, 'parts/main.kcl')
+    const { operations } = storage
+    expect(await operations.canReadWrite(saved.path)).toBe(false)
+    expect(
+      await operations.readDirectory(posix.join(saved.path, 'empty'))
+    ).toEqual([])
+    await expect(operations.writeFile(file, 'modified')).rejects.toThrow()
+    await expect(operations.remove(file)).rejects.toThrow()
+    expect(await readTextFile(operations, file)).toBe('saved')
+    saved.release()
+    expect(await operations.exists(file)).toBe(false)
+    expect(await readTextFile(operations, posix.join(live, 'main.kcl'))).toBe(
+      'original'
+    )
+    expect(api.updateRemoteProject).not.toHaveBeenCalled()
+    expect(diskWrite).not.toHaveBeenCalled()
+  })
+
   it('keeps all content off disk and resolves writes after cloud acknowledgement', async () => {
     const { storage, diskWrite } = setup()
     const root = await storage.openProject('one')

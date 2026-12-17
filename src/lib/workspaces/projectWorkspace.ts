@@ -38,10 +38,14 @@ export function createProjectWorkspace(
     const projects = inputs.projects.value
     const project = opening.project.value
     const root = project.contents.path
-    const cloudId = project.storage?.projectId
+    const cloudId = (project.version ?? project.storage)?.projectId
     const ref =
       cloudId !== undefined
-        ? { kind: 'cloud' as const, id: cloudId }
+        ? {
+            kind: 'cloud' as const,
+            id: cloudId,
+            versionId: project.version?.versionId,
+          }
         : { kind: 'local' as const, path: root }
     const url = new URL(
       location.pathname + location.search,
@@ -90,7 +94,8 @@ export function createProjectWorkspace(
     )
     const href = publish(binding, workspace?.id)
 
-    const base = publish({ scope: 'project', project: ref })
+    const base = new URL(publish({ scope: 'project', project: ref }), url)
+      .pathname
     function synchronize() {
       if (
         !tabs ||
@@ -100,8 +105,10 @@ export function createProjectWorkspace(
       )
         return
       if (
-        location.pathname !== base &&
-        decodeURI(location.pathname) !== decodeURI(base)
+        (ref.kind === 'cloud' &&
+          (url.searchParams.get('version') ?? undefined) !== ref.versionId) ||
+        (location.pathname !== base &&
+          decodeURI(location.pathname) !== decodeURI(base))
       )
         return
       const active = tabs.items

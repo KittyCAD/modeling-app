@@ -83,6 +83,11 @@ Cloud project links use `/project/:id`, where the ID is the API project ID.
 Signed-out browser users return to that project link after signing in.
 Sharing a project link does not change who can access it.
 
+The `versionControl` extension contributes **Version history** to the Area picker.
+Opening a save adds `?version=<id>` to the project URL and opens a separate tab.
+The tab reads an isolated, read-only memory mount. It keeps the same version
+when switching files or reloading and releases the archive with the session.
+
 Opening a Personal Cloud card takes you to `/project/:id`. The loader waits for auth, opens the cloud storage mount,
 reads the project, and opens its initial editor
 through the same helper as `/local/:path`. Failed or cancelled discovery leaves

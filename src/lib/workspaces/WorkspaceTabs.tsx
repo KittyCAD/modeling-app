@@ -17,10 +17,12 @@ const tabIcons = {
 
 function tabLabel(tab: WorkspaceTab, showProject: boolean) {
   if (tab.scope === 'global') return tab.label
-  const project = tab.opening.project.value.metadata.title
+  const { metadata, version } = tab.opening.project.value
+  const prefix = version ? `@${version.versionId.slice(-8)} ` : ''
+  const project = prefix + metadata.title
   if (tab.scope !== 'file' || !tab.file) return project
   const name = posix.basename(tab.file)
-  if (!showProject) return name
+  if (!showProject) return prefix + name
   const nested = posix.dirname(tab.file) === '.' ? '' : '../'
   return `${project}/${nested}${name}`
 }
