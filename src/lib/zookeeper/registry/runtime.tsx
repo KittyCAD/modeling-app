@@ -1,11 +1,9 @@
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { observations as shellObservations } from '@src/lib/projectSession/next/contract'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
-import {
-  workspaceRailsFacet,
-  type AreaRailProps,
-} from '@src/lib/workspaces/registry/contract'
-
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
+import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
 import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
 import { zookeeperPaneButton } from '@src/lib/zookeeper/paneStyle'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -822,6 +820,7 @@ const conversationDirectory = defineFactory({
     auth: authObservations,
     layout: layoutObservations,
     shell: shellObservations,
+    visibility: workspaceVisibility,
 
     billing: billingObservations,
     homeProjects: homeProjectObservations,
@@ -834,7 +833,7 @@ const conversationDirectory = defineFactory({
     auth: authInputs,
     layout: layoutInputs,
     shell,
-
+    visibility,
     billing: billingInputs,
     homeProjects: homeProjectInputs,
     fileOperations: fileOperationsInputs,
@@ -883,10 +882,13 @@ const conversationDirectory = defineFactory({
     const currentProject = computed(
       () => shellProject.value ?? runtime.currentProject.value
     )
-    const rail = signal<AreaRailProps>()
+    const drawerCount = signal(0)
+    const includeDrawer = computed(
+      () => drawerCount.value > 0 || runtime.currentProject.value !== undefined
+    )
     const setPaneOpen = (open: boolean) => {
       if (shellProject.peek()) {
-        rail.peek()?.setOpen(open)
+        visibility.setOpen(zookeeperArea, open)
       } else if (isPaneOpen.peek() !== open) {
         layout.peek()?.togglePane(DefaultLayoutPaneID.Zookeeper)
       }
@@ -989,7 +991,7 @@ const conversationDirectory = defineFactory({
     let stopSelection: (() => void) | undefined
     let stopConnections: (() => void) | undefined
     const isPaneOpen = computed(() => {
-      if (shellProject.value) return rail.value?.open ?? false
+      if (shellProject.value) return visibility.isOpen(zookeeperArea.id)
       const node = layout.value?.signal.value
       return (
         node !== undefined &&
@@ -1007,7 +1009,7 @@ const conversationDirectory = defineFactory({
         projectController,
         currentProject,
         shellProject,
-        rail,
+        drawerCount,
         isPaneOpen,
       },
       start: () => {
@@ -1028,11 +1030,11 @@ const conversationDirectory = defineFactory({
             files: fileOperationsInputs.fileOperationsService.current.value,
             environment: environment.value,
             account: accountId.value,
-            includeAllProjects: currentProject.value !== undefined,
+            includeAllProjects: includeDrawer.value,
           })
         })
         stopHomeCatalog = effect(() => {
-          if (currentProject.value !== undefined) return
+          if (includeDrawer.value) return
           const projects = overviews.entries.value
           const ids = [...overviews.visibleProjects.value.keys()].flatMap(
             (path) => projects.get(path) ?? []
@@ -1052,16 +1054,15 @@ const conversationDirectory = defineFactory({
             replays.clear()
             return
           }
-          const includeDrawer = currentProject.value !== undefined
           const visible = overviews.visibleProjects.value
           const discoverMissing = catalog.initialPageSettled.value
           const candidates = new Map<string, number>()
           for (const path of overviews.entries.value.keys()) {
-            if (!includeDrawer && !visible.has(path)) continue
+            if (!includeDrawer.value && !visible.has(path)) continue
             addConversationReplayCandidates(
               candidates,
               projectConversationInputs(path),
-              includeDrawer ? 3 : 1,
+              includeDrawer.value ? 3 : 1,
               discoverMissing
             )
           }
@@ -1124,7 +1125,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       projectController,
       currentProject,
       shellProject,
-      rail,
+      drawerCount,
       isPaneOpen,
     } = directory
     const PaneOutlet = (props: AreaTypeComponentProps) => (
@@ -1136,39 +1137,42 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     }>()
     let openingRequest: symbol | undefined
     let drawerNavigationId: string | undefined
-    async function openDrawerProject(
+    async function openWorkspaceProject(
       project: HomeProjectEntry,
       conversationId?: string
     ) {
       const path = conversationProjectPath(project)
       if (!path) return
-      const opening = shellProject.peek()
-      if (opening) {
-        const token = Symbol()
-        openingRequest = token
-        pendingDestination.value = undefined
-        if (path === opening.path) {
-          home.selectConversation(path, conversationId)
-          return
-        }
-        const router = routerInputs.routerService.required()
-        const origin = router.getLocation().key
-        const result = await homeProjectInputs.homeProjectActionsService
-          .required()
-          .open(project)
-        if (
-          !result ||
-          openingRequest !== token ||
-          router.getLocation().key !== origin
-        )
-          return
-        await navigateToConversation(
-          result.address,
-          result.localProjectPath ?? path,
-          { type: 'select', conversationId }
-        )
+      const token = Symbol()
+      openingRequest = token
+      pendingDestination.value = undefined
+      if (path === shellProject.peek()?.path) {
+        home.selectConversation(path, conversationId)
         return
       }
+      const router = routerInputs.routerService.required()
+      const origin = router.getLocation().key
+      const result = await homeProjectInputs.homeProjectActionsService
+        .required()
+        .open(project)
+      if (
+        !result ||
+        openingRequest !== token ||
+        router.getLocation().key !== origin
+      )
+        return
+      await navigateToConversation(
+        result.address,
+        result.localProjectPath ?? path,
+        { type: 'select', conversationId }
+      )
+    }
+    async function openLegacyProject(
+      project: HomeProjectEntry,
+      conversationId?: string
+    ) {
+      const path = conversationProjectPath(project)
+      if (!path) return
       const previous = projectSwitch.peek()
       if (previous?.project.id === project.id) {
         previous.conversationId = conversationId
@@ -1274,9 +1278,13 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         ? controller?.currentConversationId.value
         : undefined
     })
-    const ProjectDrawer = ({ children }: PropsWithChildren) => (
+    const ProjectDrawer = ({
+      children,
+      inWorkspace = false,
+    }: PropsWithChildren<{ inWorkspace?: boolean }>) => (
       <Suspense fallback={children}>
         <ZookeeperProjectDrawer
+          inWorkspace={inWorkspace}
           paneToggle={children}
           activeId={activeId}
           currentProject={currentProject}
@@ -1288,19 +1296,19 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           }}
           home={home}
           open={isPaneOpen}
-          openProject={openDrawerProject}
+          openProject={inWorkspace ? openWorkspaceProject : openLegacyProject}
           selectedKey={selection.selectedKey}
         />
       </Suspense>
     )
-    function ConversationRail(props: AreaRailProps) {
+    function ProjectDrawerArea() {
       useLayoutEffect(() => {
-        rail.value = props
+        drawerCount.value++
         return () => {
-          if (rail.peek() === props) rail.value = undefined
+          drawerCount.value--
         }
-      }, [props])
-      return <ProjectDrawer />
+      }, [])
+      return <ProjectDrawer inWorkspace />
     }
     type Intent =
       | { type: 'select'; conversationId?: string }
@@ -1400,9 +1408,12 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         contribute(engineSceneViewExtensionsFacet, () => projectSwitchOverlay, {
           key: projectSwitchOverlay.id,
         }),
-        contribute(workspaceRailsFacet, () => ({
-          areaId: 'ttc',
-          Component: ConversationRail,
+        contribute(workspaceAreasFacet, () => ({
+          id: ZOOKEEPER_PROJECT_DRAWER,
+          scope: 'global' as const,
+          label: 'Project Drawer',
+          icon: 'sidebarRight' as const,
+          Component: ProjectDrawerArea,
         })),
         contribute(layoutPaneToolbarsFacet, () => ({
           id: ZOOKEEPER_PROJECT_DRAWER,

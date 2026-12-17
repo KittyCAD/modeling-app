@@ -1,4 +1,5 @@
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
+import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
@@ -24,7 +25,6 @@ import {
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 
 import {
-  workspaceRailsFacet,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
 } from '@src/lib/workspaces/registry/contract'
@@ -32,7 +32,7 @@ export function projectShellInputs(registry: Registry) {
   return {
     areas: registry.observe(workspaceAreasFacet),
     definitions: registry.observe(workspaceDefinitionsFacet),
-    rails: registry.observe(workspaceRailsFacet),
+    visibility: computed(() => registry.optional(workspaceVisibilityService)),
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),

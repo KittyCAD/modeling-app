@@ -9,7 +9,7 @@ import {
   type Workspace,
 } from '@src/lib/workspaces/layout'
 import { resolveWorkspace } from '@src/lib/workspaces/matching'
-import { modeling } from '@src/lib/workspaces/presets'
+import { modeling, withProjectDrawer } from '@src/lib/workspaces/presets'
 import { vi } from 'vitest'
 
 vi.mock('@src/lib/fs-zds', async () => ({
@@ -160,6 +160,21 @@ it('prefers compatible choices and breaks equal priorities in registration order
   expect(resolveWorkspace(candidates, context)?.id).toBe('modeling')
   expect(resolveWorkspace(candidates, context, 'code')?.id).toBe('code')
   expect(resolveWorkspace(candidates, { tab }, 'modeling')?.id).toBe('code')
+})
+it('imports the former split sizes beside the new Global drawer', () => {
+  const previous = structuredClone(legacy)
+  previous.sizes = [37, 63]
+  const arrangement = createArrangement(
+    { ...workspace, layout: withProjectDrawer(workspace.layout) },
+    previous,
+    { getItem: () => null, setItem: vi.fn() }
+  )
+  expect(arrangement.get()).toMatchObject({
+    children: [
+      { sizes: [37, 63] },
+      { areaId: 'zookeeper.projectDrawer', scope: 'global' },
+    ],
+  })
 })
 it('retains split weights when arbitrary Areas collapse and expand', () => {
   fc.assert(

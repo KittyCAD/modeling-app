@@ -1,6 +1,11 @@
 import { contribute } from 'plankton'
 import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
-import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
+import {
+  modeling,
+  area,
+  withFiles,
+  withProjectDrawer,
+} from '@src/lib/workspaces/presets'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 export const presets: readonly WorkspaceCandidate[] = [
   {
@@ -9,7 +14,7 @@ export const presets: readonly WorkspaceCandidate[] = [
       label: 'Project',
       defaultScope: 'project',
       defaultVersion: 1,
-      layout: withFiles(area('ttc', 'project')),
+      layout: withProjectDrawer(withFiles(area('ttc', 'project'))),
     },
   },
   {
@@ -20,7 +25,7 @@ export const presets: readonly WorkspaceCandidate[] = [
       label: 'Modeling',
       defaultScope: 'file',
       defaultVersion: 1,
-      layout: modeling,
+      layout: withProjectDrawer(modeling),
       fileRules: [
         { kind: 'language', id: 'kcl' },
         { kind: 'extension', extension: '.kcl' },

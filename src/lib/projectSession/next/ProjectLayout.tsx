@@ -8,7 +8,7 @@ import {
 import fsZds from '@src/lib/fs-zds'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useEffect, useMemo, useRef } from 'react'
 import type {
   EditorsService,
   EditorAreaGroup,
@@ -23,7 +23,7 @@ export interface ProjectPaneContext {
 
 export function ProjectLayout({
   opening,
-  rails = [],
+  visibility,
   areas,
   definitions,
   active,
@@ -32,7 +32,7 @@ export function ProjectLayout({
   files: Files,
 }: {
   opening: OpenProjectSession
-  rails?: ProjectShellInputs['rails']['value']
+  visibility?: ProjectShellInputs['visibility']['value']
   areas: readonly AreaContribution[]
   definitions: readonly WorkspaceCandidate[]
   active?: EditorAreaGroup
@@ -78,6 +78,10 @@ export function ProjectLayout({
       ),
     [workspace, saved]
   )
+  useLayoutEffect(
+    () => arrangement && visibility?.attach(arrangement),
+    [arrangement, visibility]
+  )
   const layout = arrangement?.get()
   const reveal = editors.areaToReveal.value
   useEffect(() => {
@@ -93,7 +97,6 @@ export function ProjectLayout({
     return <p role="status">No compatible Workspace is available.</p>
   return (
     <WorkspaceHost
-      rails={rails}
       key={workspace?.id}
       layout={layout}
       areas={areas}

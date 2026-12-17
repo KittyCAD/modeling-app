@@ -1,5 +1,8 @@
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { workspaceRailsFacet } from '@src/lib/workspaces/registry/contract'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
+import { createArrangement } from '@src/lib/workspaces/layout'
+import { area } from '@src/lib/workspaces/presets'
 import {
   projectSessionService as shellSession,
   type ProjectSessionService as ShellSession,
@@ -474,7 +477,6 @@ it('reveals the current chat locally and waits for the destination controller wh
   try {
     await registry.configure([
       zookeeperRuntimeRegistryItem,
-
       provide(shellSession, {
         currentProject,
         listFiles: () => [],
@@ -484,16 +486,26 @@ it('reveals the current chat locally and waits for the destination controller wh
         open,
       } as unknown as HomeProjectActionsService),
     ])
-    const toggle = vi.fn()
-
+    const visibility = registry.required(workspaceVisibilityService)
+    const arrangement = createArrangement({
+      id: 'chat-test',
+      defaultScope: 'project',
+      defaultVersion: 1,
+      label: 'Chat',
+      layout: area('chat', 'project', 'ttc', true),
+    })
+    visibility.attach(arrangement)
     const prompts = registry.required(zookeeperQuickPromptService)
     const bracket = controllerFor('/bracket')
     prompts.attach(bracket)
-    const Drawer = registry.get(workspaceRailsFacet)[0].Component
-    render(createElement(Drawer, { open: false, setOpen: toggle }))
+    const drawer = registry
+      .get(workspaceAreasFacet)
+      .find((area) => area.id === ZOOKEEPER_PROJECT_DRAWER)
+    if (drawer?.scope !== 'global') throw new Error('Missing global drawer')
+    render(createElement(drawer.Component, { welcome: null, libraries: null }))
     fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
     expect(bracket.openConversation).toHaveBeenCalledExactlyOnceWith('bracket')
-    expect(toggle).toHaveBeenCalledWith(true)
+    expect(arrangement.get()).toMatchObject({ id: 'chat', collapsed: false })
     expect(open).not.toHaveBeenCalled()
     expect(navigate).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Housing' }))
@@ -506,6 +518,78 @@ it('reveals the current chat locally and waits for the destination controller wh
     prompts.attach(housing)
     expect(housing.openConversation).toHaveBeenCalledExactlyOnceWith('housing')
     expect(navigate).toHaveBeenCalledOnce()
+  } finally {
+    await registry.dispose()
+  }
+})
+
+it('opens a project from the Global drawer and reveals a missing chat Area once', async () => {
+  const registry = new Registry()
+  const router = createRouterRegistryService()
+  router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
+    router.setLocation({
+      ...router.getLocation(),
+      pathname: String(to),
+      key: 'project',
+      state: options?.state,
+    })
+  })
+  const currentProject = signal<{
+    contents: { path: string }
+    metadata: object
+  }>()
+  try {
+    await registry.configure([
+      zookeeperRuntimeRegistryItem,
+      provide(shellSession, {
+        currentProject,
+        listFiles: () => [],
+      } as unknown as ShellSession),
+      provide(routerService, router),
+      provide(homeProjectActionsService, {
+        open: async () => ({
+          address: { type: 'local', path: '/bracket' },
+          localProjectPath: '/bracket',
+        }),
+      } as unknown as HomeProjectActionsService),
+    ])
+    const drawer = registry
+      .get(workspaceAreasFacet)
+      .find((area) => area.id === ZOOKEEPER_PROJECT_DRAWER)
+    if (drawer?.scope !== 'global') throw new Error('Missing global drawer')
+    render(createElement(drawer.Component, { welcome: null, libraries: null }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
+    await waitFor(() =>
+      expect(router.getLocation().pathname).toBe('/local/%2Fbracket')
+    )
+    currentProject.value = { contents: { path: '/bracket' }, metadata: {} }
+    const arrangement = createArrangement(
+      {
+        id: 'drawer-only',
+        defaultScope: 'project',
+        defaultVersion: 1,
+        label: 'Drawer',
+        layout: area('drawer', 'global', ZOOKEEPER_PROJECT_DRAWER),
+      },
+      undefined,
+      { getItem: () => null, setItem: vi.fn() }
+    )
+    registry.required(workspaceVisibilityService).attach(arrangement)
+    const openConversation = vi.fn(async () => undefined)
+    registry.required(zookeeperQuickPromptService).attach({
+      ...createController('/bracket').controller,
+      isClearingChat: signal(false),
+      conversationIds: signal(['bracket']),
+      openConversation,
+    })
+    expect(openConversation).toHaveBeenCalledExactlyOnceWith('bracket')
+    fireEvent.click(screen.getByRole('button', { name: 'Bracket' }))
+    expect(arrangement.get()).toMatchObject({
+      children: [
+        { id: 'drawer' },
+        { areaId: 'ttc', scope: 'project', collapsed: false },
+      ],
+    })
   } finally {
     await registry.dispose()
   }

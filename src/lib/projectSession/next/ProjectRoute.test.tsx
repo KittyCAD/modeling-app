@@ -22,7 +22,6 @@ import type {
   ProjectStorage,
   ProjectWriteAvailability,
 } from '@src/lib/projectSession/storage'
-import { workspaceRailsFacet } from '@src/lib/workspaces/registry/contract'
 import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
@@ -191,13 +190,12 @@ describe('project screen', () => {
     services = new Registry()
     menuEntries = slot([])
     await services.configure([
-      contribute(workspaceRailsFacet, () => ({
-        areaId: 'ttc',
-        Component: ({ open, setOpen }) => (
-          <button aria-expanded={open} onClick={() => setOpen(!open)}>
-            Conversation drawer
-          </button>
-        ),
+      contribute(workspaceAreasFacet, () => ({
+        id: 'zookeeper.projectDrawer',
+        label: 'Project Drawer',
+        scope: 'global' as const,
+        icon: 'sidebarRight' as const,
+        Component: () => <p>Saved conversations</p>,
       })),
       menuEntries,
       projectExplorer,
@@ -1383,12 +1381,15 @@ describe('project screen', () => {
         <ProjectView inputs={inputs()} session={session} />
       </MemoryRouter>
     )
-    const drawer = screen.getByRole('button', { name: 'Conversation drawer' })
-    expect(drawer).toHaveAttribute('aria-expanded', 'true')
-    fireEvent.click(drawer)
-    expect(drawer).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(drawer)
-    expect(drawer).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Saved conversations')).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Collapse Project Drawer' })
+    )
+    expect(screen.queryByText('Saved conversations')).toBeNull()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Expand Project Drawer' })
+    )
+    expect(screen.getByText('Saved conversations')).toBeVisible()
   })
 
   it('follows the active file in the project header', async () => {
