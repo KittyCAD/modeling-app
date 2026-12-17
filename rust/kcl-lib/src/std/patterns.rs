@@ -8,6 +8,7 @@ use kcmc::each_cmd as mcmd;
 use kcmc::length_unit::LengthUnit;
 use kcmc::ok_response::OkModelingCmdResponse;
 use kcmc::shared::Transform;
+use kcmc::websocket::ChangeReport;
 use kcmc::websocket::OkWebSocketResponseData;
 use kittycad_modeling_cmds::shared::Angle;
 use kittycad_modeling_cmds::shared::OriginType;
@@ -353,7 +354,7 @@ async fn send_pattern_transform<T: GeometryTrait>(
     };
 
     let resp = exec_state
-        .send_modeling_cmd(
+        .send_modeling_cmd_with_report(
             ModelingCmdMeta::from_args(exec_state, args),
             ModelingCmd::from(
                 mcmd::EntityLinearPatternTransform::builder()
@@ -362,6 +363,7 @@ async fn send_pattern_transform<T: GeometryTrait>(
                     .transforms(transforms)
                     .build(),
             ),
+            can_report_pattern(geometry, entity_id, exec_state),
         )
         .await?;
 
@@ -385,14 +387,42 @@ async fn send_pattern_transform<T: GeometryTrait>(
         )));
     };
 
+    let change_report = match &resp {
+        OkWebSocketResponseData::Modeling { change_report, .. } => change_report.as_ref(),
+        _ => None,
+    };
+    Ok(pattern_results(geometry, entity_ids, change_report, exec_state))
+}
+
+fn can_report_pattern<T: GeometryTrait>(geometry: &T, entity_id: Uuid, exec: &ExecState) -> bool {
+    // An existing pattern occurrence and its source body can use different face IDs.
+    exec.experimental_features_allowed()
+        && geometry
+            .as_solid()
+            .is_some_and(|solid| solid.id == entity_id && exec.body_face_sources(solid).is_some())
+}
+
+fn pattern_results<T: GeometryTrait>(
+    geometry: &T,
+    entity_ids: &[Uuid],
+    report: Option<&ChangeReport>,
+    exec: &mut ExecState,
+) -> Vec<T> {
     let mut geometries = vec![geometry.clone()];
-    for id in entity_ids.iter().copied() {
-        let mut new_geometry = geometry.clone();
-        new_geometry.set_id(id);
-        new_geometry.set_artifact_id(id);
-        geometries.push(new_geometry);
+    geometries.extend(entity_ids.iter().map(|&id| {
+        let mut copy = geometry.clone();
+        copy.set_id(id);
+        copy.set_artifact_id(id);
+        copy
+    }));
+    if let Some(input) = geometry.as_solid() {
+        let outputs = geometries[1..]
+            .iter()
+            .filter_map(GeometryTrait::as_solid)
+            .collect::<Vec<_>>();
+        exec.apply_copy_face_report(input, &outputs, report);
     }
-    Ok(geometries)
+    geometries
 }
 
 async fn make_transform<T: GeometryTrait>(
@@ -561,6 +591,9 @@ pub trait GeometryTrait: Clone {
     #[allow(async_fn_in_trait)]
     async fn id(&mut self, ctx: &ExecutorContext) -> Result<Uuid, KclError>;
     fn topology_id(&self) -> Uuid;
+    fn as_solid(&self) -> Option<&Solid> {
+        None
+    }
     fn set_id(&mut self, id: Uuid);
     fn set_artifact_id(&mut self, id: Uuid);
     fn array_to_point3d(
@@ -622,6 +655,10 @@ impl GeometryTrait for Solid {
 
     fn topology_id(&self) -> Uuid {
         Solid::topology_id(self)
+    }
+
+    fn as_solid(&self) -> Option<&Solid> {
+        Some(self)
     }
 
     fn array_to_point3d(
@@ -1415,18 +1452,19 @@ async fn pattern_circular<T: GeometryTrait>(
     };
 
     let geometry_id = geometry.id(&args.ctx).await?;
+    let entity_id = if data.use_original() {
+        geometry.topology_id()
+    } else {
+        geometry_id
+    };
     let center = data.center_mm();
     let resp = exec_state
-        .send_modeling_cmd(
+        .send_modeling_cmd_with_report(
             ModelingCmdMeta::from_args(exec_state, args),
             ModelingCmd::from(
                 mcmd::EntityCircularPattern::builder()
                     .axis(kcmc::shared::Point3d::from(data.axis()))
-                    .entity_id(if data.use_original() {
-                        geometry.topology_id()
-                    } else {
-                        geometry_id
-                    })
+                    .entity_id(entity_id)
                     .center(kcmc::shared::Point3d {
                         x: LengthUnit(center[0]),
                         y: LengthUnit(center[1]),
@@ -1437,6 +1475,7 @@ async fn pattern_circular<T: GeometryTrait>(
                     .rotate_duplicates(data.rotate_duplicates().unwrap_or(true))
                     .build(),
             ),
+            can_report_pattern(geometry, entity_id, exec_state),
         )
         .await?;
 
@@ -1462,12 +1501,9 @@ async fn pattern_circular<T: GeometryTrait>(
         )));
     };
 
-    let mut geometries = vec![geometry.clone()];
-    for id in entity_ids.iter().copied() {
-        let mut new_geometry = geometry.clone();
-        new_geometry.set_id(id);
-        new_geometry.set_artifact_id(id);
-        geometries.push(new_geometry);
-    }
-    Ok(geometries)
+    let change_report = match &resp {
+        OkWebSocketResponseData::Modeling { change_report, .. } => change_report.as_ref(),
+        _ => None,
+    };
+    Ok(pattern_results(geometry, entity_ids, change_report, exec_state))
 }

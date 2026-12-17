@@ -132,15 +132,31 @@ async fn inner_clone(
         if args.ctx.no_engine_commands().await {
             res.push(new_geometry);
         } else {
-            exec_state
-                .batch_modeling_cmd_with_entity_clone_info(
-                    ModelingCmdMeta::from_args_id(exec_state, &args, new_id),
-                    ModelingCmd::from(mcmd::EntityClone::builder().entity_id(old_id).build()),
-                    entity_clone_info,
-                )
-                .await?;
+            let can_report = exec_state.experimental_features_allowed()
+                && matches!(&geometry, GeometryWithImportedGeometry::Solid(solid) if exec_state.body_face_sources(solid).is_some());
+            let cmd = ModelingCmd::from(mcmd::EntityClone::builder().entity_id(old_id).build());
+            let meta = ModelingCmdMeta::from_args_id(exec_state, &args, new_id);
+            let change_report = if can_report {
+                let response = exec_state
+                    .send_modeling_cmd_with_report_and_clone_info(meta, cmd, true, entity_clone_info)
+                    .await?;
+                match response {
+                    OkWebSocketResponseData::Modeling { change_report, .. } => change_report,
+                    _ => None,
+                }
+            } else {
+                exec_state
+                    .batch_modeling_cmd_with_entity_clone_info(meta, cmd, entity_clone_info)
+                    .await?;
+                None
+            };
 
             fix_tags_and_references(&mut new_geometry, old_id, source_topology_id, exec_state, &args).await?;
+            if let (GeometryWithImportedGeometry::Solid(input), GeometryWithImportedGeometry::Solid(output)) =
+                (&geometry, &new_geometry)
+            {
+                exec_state.apply_copy_face_report(input, &[output], change_report.as_ref());
+            }
             res.push(new_geometry)
         }
     }

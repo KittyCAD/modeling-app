@@ -235,9 +235,20 @@ impl ExecState {
 
     pub(crate) async fn send_modeling_cmd_with_report(
         &mut self,
+        meta: ModelingCmdMeta<'_>,
+        cmd: ModelingCmd,
+        report_changes: bool,
+    ) -> Result<OkWebSocketResponseData, KclError> {
+        self.send_modeling_cmd_with_report_and_clone_info(meta, cmd, report_changes, None)
+            .await
+    }
+
+    pub(crate) async fn send_modeling_cmd_with_report_and_clone_info(
+        &mut self,
         mut meta: ModelingCmdMeta<'_>,
         cmd: ModelingCmd,
         report_changes: bool,
+        entity_clone_info: Option<EntityCloneInfo>,
     ) -> Result<OkWebSocketResponseData, KclError> {
         if self.is_in_sketch_block() {
             return Err(no_modeling_in_sketch_block_error(meta.source_range));
@@ -247,7 +258,7 @@ impl ExecState {
             cmd_id: id,
             range: meta.source_range,
             command: cmd.clone(),
-            entity_clone_info: None,
+            entity_clone_info,
             omit_from_graph: false,
         });
         meta.ctx

@@ -58,6 +58,7 @@ use crate::execution::sketch_solve::Solved;
 use crate::execution::topology_sources::BodyFaceSources;
 use crate::execution::topology_sources::BodySources;
 use crate::execution::topology_sources::TopologySources;
+use crate::execution::topology_sources::copied_face_sources;
 use crate::execution::topology_sources::subtraction_sources;
 use crate::execution::types::NumericType;
 use crate::id::IncIdGenerator;
@@ -650,6 +651,27 @@ impl ExecState {
             store.invalidate(input.into());
         }
         for output in outputs {
+            match composed.as_mut().and_then(|bodies| bodies.shift_remove(&output.id)) {
+                Some(sources) => store.publish_body(output.into(), sources),
+                None => store.invalidate(output.into()),
+            }
+        }
+    }
+
+    pub(crate) fn apply_copy_face_report(
+        &mut self,
+        input: &super::Solid,
+        outputs: &[&super::Solid],
+        report: Option<&ChangeReport>,
+    ) {
+        let mut composed = report.and_then(|report| {
+            let input_sources = self.body_face_sources(input)?;
+            let owners = outputs.iter().map(|output| output.id).collect::<Vec<_>>();
+            copied_face_sources(report, input.id, input_sources, &owners)
+        });
+
+        let store = &mut self.mod_local.artifacts.topology_sources;
+        for &output in outputs {
             match composed.as_mut().and_then(|bodies| bodies.shift_remove(&output.id)) {
                 Some(sources) => store.publish_body(output.into(), sources),
                 None => store.invalidate(output.into()),
