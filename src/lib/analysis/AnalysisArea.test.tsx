@@ -273,7 +273,7 @@ function setup(cloudProject?: string) {
   }
 }
 
-it('switches the same colored result between faces and wireframe without a solid underlay', async () => {
+it('keeps the active 3D field and colored wireframe when switching between result views', async () => {
   const draw = vi.spyOn(WebGLRenderer.prototype, 'render')
   const { projects, opening, exchanges } = setup()
   const data = [
@@ -310,10 +310,36 @@ it('switches the same colored result between faces and wireframe without a solid
     expect(mesh).toHaveAttribute('aria-pressed', String(wireframe))
     expect(faces).toHaveAttribute('aria-pressed', String(!wireframe))
   }
-  expectMode(false)
+  await waitFor(() => expectMode(false))
   fireEvent.click(mesh)
   expectMode(true)
   fireEvent.click(screen.getByRole('button', { name: 'Displacement' }))
+  expectMode(true)
+  const views = within(screen.getByRole('group', { name: 'Analysis view' }))
+  const model = views.getByRole('button', { name: '3D' })
+  const plots = views.getByRole('button', { name: 'Solver plots' })
+  const report = views.getByRole('button', { name: 'Full report' })
+  expect(model).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByRole('figure')).toBeNull()
+  fireEvent.click(plots)
+  expect(plots).toHaveAttribute('aria-pressed', 'true')
+  expect(mesh).not.toBeVisible()
+  expect(
+    await screen.findByRole('button', { name: 'Enlarge Stress (MPa)' })
+  ).toBeVisible()
+  fireEvent.click(report)
+  expect(report).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByRole('figure')).toBeNull()
+  expect(
+    screen.getByRole('heading', { name: 'Tip load', level: 1 })
+  ).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Export full PDF' })).toBeVisible()
+  fireEvent.click(model)
+  expect(mesh).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Displacement' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
   expectMode(true)
   fireEvent.click(faces)
   expectMode(false)
@@ -693,15 +719,26 @@ it('shows only the headline results, warnings and plots ahead of the full legacy
   })
   expect(download.mock.calls[0][0].type).toBe('application/pdf')
   expect(download.mock.calls[0][1]).toBe('Clevis link.pdf')
-  const details = screen.getByText('Full report')
-  expect(details.closest('details')).not.toHaveAttribute('open')
+  const details = screen.getByRole('button', { name: 'Full report' })
+  expect(screen.queryByRole('button', { name: '3D' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Solver plots' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
   expect(screen.queryByText(/0123456789abcdef/)).toBeNull()
   fireEvent.click(details)
   expect(await screen.findByText('−4,905 N')).toBeVisible()
   expect(screen.getByText(/0123456789abcdef/)).toBeVisible()
+  expect(screen.queryByRole('figure')).toBeNull()
+  expect(screen.queryByRole('definition')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Export full PDF' }))
   await waitFor(() => expect(download).toHaveBeenCalledTimes(2))
   expect(generate.mock.calls[1][0].details).toBe(report)
+  expect(generate.mock.calls[1][0].plots).toEqual(
+    generate.mock.calls[0][0].plots
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Solver plots' }))
+  expect(screen.queryByText(/0123456789abcdef/)).toBeNull()
   expect(createFile).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'New analysis' }))
   const draft = screen.getByRole('textbox')
@@ -759,5 +796,5 @@ it('keeps plain reports readable when there are no plots or structured results',
     })
   })
   expect(await screen.findByText('Mesh generation failed.')).toBeVisible()
-  expect(screen.queryByText('Full report')).toBeNull()
+  expect(screen.queryByRole('group', { name: 'Analysis view' })).toBeNull()
 })

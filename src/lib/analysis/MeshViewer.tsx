@@ -234,7 +234,7 @@ export default function MeshViewer({
             role="status"
           >
             {failed ? (
-              'Unable to display this mesh. See solver plots below.'
+              'Unable to display this mesh.'
             ) : status === 'loading' ? (
               'Loading mesh…'
             ) : ref && actor ? (

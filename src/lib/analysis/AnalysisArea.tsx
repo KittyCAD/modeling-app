@@ -3,7 +3,7 @@ import { useSelector } from '@xstate/react'
 import { useContext, useId, useMemo, useState } from 'react'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { Report } from '@src/lib/analysis/Report'
+import { Report, type ReportView } from '@src/lib/analysis/Report'
 import { projectReports } from '@src/lib/analysis/reports'
 import { RunPicker, type RunRequest } from '@src/lib/analysis/RunPicker'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
@@ -46,6 +46,7 @@ export default function AnalysisArea({
     [opening, services.operations, project.contents.children]
   )
   const [selected, select] = useState<string>()
+  const [view, setView] = useState<ReportView>('3D')
   const [history, setHistory] = useState<{ requests: RunRequest[] }>()
   const hintId = useId()
   const [question, setQuestion] = useState('')
@@ -157,6 +158,8 @@ export default function AnalysisArea({
             key={report.report.path}
             opening={opening}
             report={report}
+            preferredView={view}
+            onViewChange={setView}
             actor={controller?.actor}
             brief={current?.brief}
             {...services}
