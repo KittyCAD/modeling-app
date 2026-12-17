@@ -43,14 +43,15 @@ async function setup(registry: Registry) {
   return { tabs, features, opening, id, draft, layout }
 }
 
-it('opens the four global API Areas by default', () => {
+it('pairs recipes and playground with tokens, setup and usage', () => {
   const api = presets.find(({ workspace }) => workspace.id === 'api')?.workspace
   if (!api) throw new Error('Missing API workspace')
   expect(leaves(api.layout)).toEqual([
+    area('api.recipes', 'global'),
     area('api.tokens', 'global'),
-    area('api.integrations', 'global'),
+    area('api.integrations', 'global', 'api.integrations', true),
+    area('api.playground', 'global'),
     area('api.usage', 'global'),
-    area('api.analytics', 'global'),
   ])
 })
 
@@ -70,6 +71,8 @@ it('keeps a Tab and its draft when the provider of a placed Area is replaced', a
     'api.usage',
     'api.integrations',
     'api.analytics',
+    'api.recipes',
+    'api.playground',
   ])
   expect(companions.value).toEqual([])
   await registry.replace(features, [projectExplorer])

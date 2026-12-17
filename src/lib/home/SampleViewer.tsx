@@ -18,6 +18,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { ChatExample } from '@src/lib/home/chatExamples'
 
+type Model = Pick<ChatExample, 'name' | 'color' | 'geometry'>
+
 function createViewer(
   canvas: HTMLCanvasElement,
   context: WebGL2RenderingContext
@@ -72,7 +74,7 @@ function createViewer(
   }
 
   return {
-    show(example: ChatExample) {
+    show(example: Model) {
       clearModel()
       material.color.setHex(example.color)
       const bounds = new Box3()
@@ -103,7 +105,13 @@ function createViewer(
   }
 }
 
-export function SampleViewer({ example }: { example: ChatExample }) {
+export function SampleViewer({
+  example,
+  title = 'Viewer',
+}: {
+  example: Model
+  title?: string
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<ReturnType<typeof createViewer> | null>(null)
   const [unavailable, setUnavailable] = useState(false)
@@ -128,7 +136,7 @@ export function SampleViewer({ example }: { example: ChatExample }) {
   return (
     <div className="flex h-full min-h-0 flex-col border-l b-4">
       <div className="flex h-10 shrink-0 items-center justify-between border-b b-4 px-3">
-        <strong>Viewer</strong>
+        <strong>{title}</strong>
         <button
           type="button"
           aria-label="Reset view"
