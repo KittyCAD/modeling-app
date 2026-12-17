@@ -1,4 +1,3 @@
-import { Logo } from '@src/components/Logo'
 import { createContext, useContext } from 'react'
 import type { KclManager } from '@src/lang/KclManager'
 import { Popover } from '@headlessui/react'
@@ -28,6 +27,7 @@ import {
   ComposerDictation,
   finishDictation,
 } from '@src/lib/zookeeper/components/ComposerDictation'
+import { ComposerLogo } from '@src/lib/zookeeper/components/ComposerLogo'
 import styles from './Composer.module.css'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
@@ -1179,6 +1179,8 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     !hasMessages &&
     !props.queue.length &&
     !props.isProcessing &&
+    !props.isLoading &&
+    !props.isLoadingAttachments &&
     !props.needsReconnect &&
     !props.showManualConnect
   const promptOnly =
@@ -1186,6 +1188,8 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     (floating &&
       !hasMessages &&
       !props.isLoading &&
+      !props.isProcessing &&
+      !props.isLoadingAttachments &&
       !props.needsReconnect &&
       !props.showManualConnect &&
       !props.canLoadOlderMessages)
@@ -1344,6 +1348,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   </Loading>
                 </div>
               )}
+              {props.isLoadingAttachments && (
+                <p role="status" className="px-4 py-2 text-xs text-2">
+                  Progressively loading attachments into context...
+                </p>
+              )}
             </div>
           </div>
           {props.queue.length > 0 && (
@@ -1391,11 +1400,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               ))}
             </div>
           )}
-          {props.isLoadingAttachments ? (
-            <div className="border-t b-4 px-4 py-2 bg-chalkboard-10 dark:bg-chalkboard-90 text-xs text-chalkboard-70 dark:text-chalkboard-30">
-              Progressively loading attachments into context...
-            </div>
-          ) : null}
           <div
             className={
               home
@@ -1403,13 +1407,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                 : 'flex shrink-0 flex-col border-t b-4'
             }
           >
-            {emptyHome && (
-              <Logo
-                role="img"
-                aria-label="Zoo"
-                className="mx-auto block h-auto w-[126px] max-w-full text-primary"
-              />
-            )}
+            {home && <ComposerLogo visible={!!emptyHome} />}
             <ZookeeperConversationInput
               key={props.draftKey}
               draftKey={props.draftKey}
