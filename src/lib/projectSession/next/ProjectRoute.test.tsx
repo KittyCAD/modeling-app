@@ -994,6 +994,37 @@ describe('project screen', () => {
     }
   )
 
+  it('keeps edits made while an external file change is being read', async () => {
+    await services.replace(menuEntries, [saveExtension])
+    const watchFileOn = vi.fn()
+    vi.stubGlobal('electron', { watchFileOn, watchFileOff: vi.fn() })
+    try {
+      const session = services.required(projectSessionService).openProject({
+        contents: { name: 'Bracket', path: '/projects/Bracket', children: [] },
+        metadata: { title: 'Bracket', readWriteAccess: true },
+      })
+      const pending = Promise.withResolvers<string>()
+      const read = vi
+        .spyOn(session.files, 'read')
+        .mockReturnValue(pending.promise)
+      const editors = services.required(editorsService)
+      const path = join(session.project.peek().contents.path, 'notes.txt')
+      const editor = requireSuccess(editors.openEditor(path, 'before'))
+      const [, , changed] = watchFileOn.mock.calls[0]
+      changed('change', path)
+      expect(read).toHaveBeenCalledWith('notes.txt')
+      editor.dispatch({ changes: { from: 6, insert: ' typing' } })
+      pending.resolve('from disk')
+      await pending.promise
+      expect(editor.contents.peek()).toBe('before typing')
+      expect(
+        services.required(editorSaveService).state(editor).peek().dirty
+      ).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it.each(['file rename', 'folder rename', 'folder drag'])(
     'keeps the active editor and Files sidebar in sync after a %s',
     async (action) => {

@@ -1,7 +1,7 @@
 import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
-import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
+import { useLocalProjectWatcher } from '@src/lib/projectSession/next/useLocalProjectWatcher'
 import { computed } from '@preact/signals-core'
 import { useProjectLayoutActions } from '@src/lib/projectSession/next/useProjectLayoutActions'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
@@ -75,7 +75,7 @@ export function ProjectView({
     model?.modelExportTarget?.value
   )
   useProjectNativeMenu(inputs, session, actionLibrary)
-  useProjectRemoval(session, inputs.router.value)
+  useLocalProjectWatcher(session, inputs.router.value, settings)
   const Files = useMemo(
     () =>
       function Files(props: AreaTypeComponentProps & ProjectPaneContext) {

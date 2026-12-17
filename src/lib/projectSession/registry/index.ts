@@ -5,10 +5,12 @@ import {
   type ProjectHistory,
 } from '@src/lib/projectSession/next/history'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { watchLocalEditor } from '@src/lib/projectSession/next/watchLocalEditor'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { computed } from '@preact/signals-core'
 import { isPathWithinFileExplorerEntry } from '@src/components/Explorer/utils'
 import {
+  editorCapabilityFacet,
   editorReadOnlyPoliciesFacet,
   editorsService,
 } from '@src/lib/editors/registry/contract'
@@ -136,6 +138,17 @@ export const createProjectSessionExtension = (
             id: 'project-session.local-save',
             order: 20,
             Component: LocalSaveStatus,
+          })),
+          contribute(editorCapabilityFacet, () => ({
+            id: 'project-session.local-file-changes',
+            matches: '*' as const,
+            setup: ({ editor, onDispose }) => {
+              const session = service.currentSession.peek()
+              const saving = save.current.peek()
+              if (!session || !saving) return
+              const stop = watchLocalEditor(session, editor, saving)
+              if (stop) onDispose(stop)
+            },
           })),
           contribute(editorReadOnlyPoliciesFacet, () => ({
             id: 'project-session.pending-file-removal',

@@ -11,16 +11,12 @@ import {
   expectRenderedDiagnosticText,
   isOutOfViewInScrollContainer,
 } from '@e2e/playwright/lib/textAssertions'
-import {
-  expectKeybindingsSettingsVisible,
-  tomlToPerProjectSettings,
-} from '@e2e/playwright/lib/settingsSupport'
+import { expectKeybindingsSettingsVisible } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 import {
   DEFAULT_PROJECT_KCL_FILE,
   PROJECT_IMAGE_NAME,
-  REGEXP_UUIDV4,
 } from '@src/lib/constants'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
@@ -28,7 +24,6 @@ import nodeFsSync from 'fs'
 import nodeFs from 'fs/promises'
 import path from 'path'
 import { PNG } from 'pngjs'
-import { NIL as uuidNIL } from 'uuid'
 
 type ProjectCardContextMenuAction = 'rename' | 'delete'
 
@@ -2060,78 +2055,40 @@ test(
 )
 
 test.describe('Project id', { tag: '@desktop' }, () => {
-  // Should work on both web and desktop.
-  test('is created on new project', async ({
-    page,
-    toolbar,
-    context,
-    homePage,
-    folderSetupFn,
-    scene: sceneFixture,
-  }, testInfo) => {
-    const { dir } = await folderSetupFn(async () => {})
-    await page.setBodyDimensions({ width: 1200, height: 500 })
-    await createProject({ name: 'new-project', page, returnHome: true })
-    await homePage.goToModelingScene()
-    await sceneFixture.waitForSketchButtonEnabled()
-
-    await test.step('Open the project settings modal', async () => {
-      await toolbar.projectSidebarToggle.click()
-      await page.getByTestId('project-settings').click()
-      await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
-      await expect(page.getByTestId('project-id')).toHaveCount(0)
-    })
-
-    await test.step('Check project id is not the NIL UUID and not empty', async () => {
-      await expect(async () => {
-        const settings = tomlToPerProjectSettings(
-          await nodeFs.readFile(
-            path.join(dir, 'test-project', 'project.toml'),
-            'utf8'
-          )
+  for (const id of [undefined, '9379bcda-e1e4-4613-851e-a5c4f5c7e83d']) {
+    test(`opening project settings preserves a local project ${id ? 'with' : 'without'} an id`, async ({
+      page,
+      toolbar,
+      homePage,
+      folderSetupFn,
+      scene,
+    }) => {
+      const name = 'project-settings'
+      const toml = id
+        ? `[settings.meta]\nid = "${id}"\n`
+        : 'default_file = "main.kcl"\n'
+      const { dir } = await folderSetupFn(async (dir) => {
+        const root = path.join(dir, name)
+        await nodeFs.mkdir(root, { recursive: true })
+        await nodeFs.writeFile(
+          path.join(root, DEFAULT_PROJECT_KCL_FILE),
+          '@settings(kclVersion = 3.0)\n'
         )
-        expect(settings.settings?.meta?.id).not.toBe(uuidNIL)
-        expect(settings.settings?.meta?.id).toMatch(REGEXP_UUIDV4)
-      }).toPass()
-    })
-  })
-  test('is created on existing project without one', async ({
-    page,
-    toolbar,
-    context,
-    homePage,
-    fs,
-    folderSetupFn,
-    scene: sceneFixture,
-  }, testInfo) => {
-    const { dir } = await folderSetupFn(async () => {})
-    await page.setBodyDimensions({ width: 1200, height: 500 })
-
-    await createProject({ name: 'new-project', page, returnHome: true })
-    await homePage.goToModelingScene()
-
-    await sceneFixture.waitForSketchButtonEnabled()
-
-    await test.step('Open the project settings modal', async () => {
+        await nodeFs.writeFile(path.join(root, 'project.toml'), toml)
+      })
+      await homePage.openProject(name)
+      await scene.settled()
       await toolbar.projectSidebarToggle.click()
-      await page.getByTestId('project-settings').click()
-      await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
+      await page.getByRole('button', { name: 'Project settings' }).click()
+      await expect(
+        page.getByRole('radio', { name: 'This project' })
+      ).toBeChecked()
       await expect(page.getByTestId('project-id')).toHaveCount(0)
+      expect(
+        await nodeFs.readFile(path.join(dir, name, 'project.toml'), 'utf8')
+      ).toBe(toml)
     })
-
-    await test.step('Check project id is not the NIL UUID and not empty', async () => {
-      await expect(async () => {
-        const settings = tomlToPerProjectSettings(
-          await nodeFs.readFile(
-            path.join(dir, 'test-project', 'project.toml'),
-            'utf8'
-          )
-        )
-        expect(settings.settings?.meta?.id).not.toBe(uuidNIL)
-        expect(settings.settings?.meta?.id).toMatch(REGEXP_UUIDV4)
-      }).toPass()
-    })
-  })
+  }
 })
 
 async function seedProjectFromFixture(

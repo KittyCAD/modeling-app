@@ -23,6 +23,7 @@ import {
   clearSettingsAtLevel,
   formatSettingsLabel,
   loadAndValidateSettings,
+  readAndValidateSettings,
   saveSettings,
 } from '@src/lib/settings/settingsUtils'
 import {
@@ -108,9 +109,10 @@ type SettingsLoadInput = Omit<
 
 async function loadSettings(
   input: SettingsLoadInput,
-  project?: ProjectSettingsTarget
+  project?: ProjectSettingsTarget,
+  read = readAndValidateSettings
 ) {
-  const { settings } = await loadAndValidateSettings(
+  const { settings } = await read(
     input.fileOperations,
     input.wasmInstancePromise,
     {
@@ -231,7 +233,9 @@ export const settingsMachine = setup({
         project: ProjectSettingsTarget
         settings: SettingsType
       }
-    >(({ input }) => loadSettings(input, input.project)),
+    >(({ input }) =>
+      loadSettings(input, input.project, loadAndValidateSettings)
+    ),
     reloadSettings: fromPromise<
       SettingsType,
       SettingsLoadInput & { currentProject?: ProjectSettingsTarget }
