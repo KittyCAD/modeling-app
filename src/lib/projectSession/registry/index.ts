@@ -5,7 +5,13 @@ import {
 } from '@src/lib/projectSession/next/history'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
-import { editorsService } from '@src/lib/editors/registry/contract'
+import { computed } from '@preact/signals-core'
+import { isPathWithinFileExplorerEntry } from '@src/components/Explorer/utils'
+import {
+  editorReadOnlyPoliciesFacet,
+  editorsService,
+} from '@src/lib/editors/registry/contract'
+import { pendingFileRemovals } from '@src/lib/projectSession/next/pendingFileRemovals'
 import {
   keymapService,
   keymapScopesFacet,
@@ -62,6 +68,10 @@ export const createProjectSessionExtension = (
       key: id,
       create: ({ editors, save, keymap, scopes, files, menuItems }) => {
         const service = createProjectSessionService(files.operations)
+        const removals = computed(() => {
+          const session = service.currentSession.value
+          return session ? pendingFileRemovals(session).value : []
+        })
         const histories = new WeakMap<OpenProjectSession, ProjectHistory>()
         const forSession = (opening: OpenProjectSession) => {
           const existing = histories.get(opening)
@@ -99,6 +109,14 @@ export const createProjectSessionExtension = (
         return {
           items: [
             provide(projectSessionService, service),
+            contribute(editorReadOnlyPoliciesFacet, () => ({
+              id: 'project-session.pending-file-removal',
+              matches: ({ src }) =>
+                removals.value.some(({ path }) =>
+                  isPathWithinFileExplorerEntry(src, path)
+                ),
+              readOnly: computed(() => removals.value.length > 0),
+            })),
             contribute(appHeaderStartItemsFacet, () => ({
               id: 'project-session.menu',
               order: 0,

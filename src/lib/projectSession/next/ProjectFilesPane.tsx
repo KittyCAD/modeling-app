@@ -1,0 +1,423 @@
+import { batch, computed } from '@preact/signals-core'
+import type { ProjectHistory } from '@src/lib/projectSession/next/history'
+import type { ProjectStorage } from '@src/lib/projectSession/storage'
+import type { Project as SessionProject } from '@src/lib/projectSession/next/types'
+import type { Project } from '@src/lib/project'
+import { useSignals } from '@preact/signals-react/runtime'
+import { use, useMemo, useRef } from 'react'
+import { FilesPane } from '@src/lib/projectExplorer/FilesPane'
+import {
+  ProjectExplorerTree,
+  type ProjectExplorerHost,
+} from '@src/components/Explorer/ProjectExplorer'
+import { withCreationPlaceholders } from '@src/components/Explorer/placeholders'
+import { isPathWithinFileExplorerEntry } from '@src/components/Explorer/utils'
+import { selectCommand } from '@src/lib/commandUtils'
+import {
+  DEFAULT_DEFAULT_LENGTH_UNIT,
+  FILE_EXT,
+  PROJECT_ENTRYPOINT,
+} from '@src/lib/constants'
+import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
+import type { EditorsService } from '@src/lib/editors/registry/contract'
+import fsZds from '@src/lib/fs-zds'
+import type { AreaTypeComponentProps } from '@src/lib/layout'
+import type {
+  OpenProjectSession,
+  ProjectSessionService,
+} from '@src/lib/projectSession/next/contract'
+import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import { pendingFileRemovals } from '@src/lib/projectSession/next/pendingFileRemovals'
+import { getProjectContents } from '@src/lib/projectSession/next/utils'
+import { PROJECT_ARCHIVE_COMMAND } from '@src/lib/projectSession/registry/menuCommands'
+import type { EditorSave } from '@src/lib/save/registry/contract'
+import { isErr, reportRejection } from '@src/lib/trap'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { CommandSystemService } from '@src/registry/contracts/commands'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import type { KeymapService } from '@src/registry/contracts/keymap'
+import type { ProjectExplorerRowContextMenuItem } from '@src/registry/contracts/projectExplorer'
+import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+
+export function createProjectPaneFiles(
+  session: OpenProjectSession,
+  projects: ProjectSessionService,
+  editors: EditorsService,
+  files: FileOperationsRegistryService,
+  save?: EditorSave,
+  history?: ProjectHistory,
+  storage?: ProjectStorage
+) {
+  const root = session.project.peek().contents.path
+  const isCurrent = () =>
+    !session.signal.aborted && projects.currentSession.peek() === session
+  const readOnly = computed(
+    () =>
+      !session.project.value.metadata.readWriteAccess ||
+      storage?.writeAvailability.value.writable === false
+  )
+  let openRequest: AbortController | undefined
+  let latestRefresh = 0
+  const refresh = async () => {
+    if (!isCurrent()) return
+    const request = ++latestRefresh
+    const previous = session.project.peek().contents
+    const contents = await getProjectContents(files, root, session.signal)
+    // A newer scan or a file mutation can supersede this directory read.
+    if (
+      !isCurrent() ||
+      request !== latestRefresh ||
+      session.project.peek().contents !== previous
+    )
+      return
+    const error = projects.updateProject(session, {
+      ...session.project.peek(),
+      contents,
+    })
+    if (isErr(error)) return Promise.reject(error)
+  }
+  const open = async (path: string, modeId?: string) => {
+    if (!isCurrent()) return
+    openRequest?.abort()
+    const controller = new AbortController()
+    openRequest = controller
+    const signal = AbortSignal.any([session.signal, controller.signal])
+    const editor = await loadProjectEditor(
+      path,
+      editors,
+      () => projects,
+      () => files,
+      {
+        reuseExisting: true,
+        signal,
+      }
+    )
+    if (signal.aborted || !isCurrent()) return
+    if (isErr(editor)) return Promise.reject(editor)
+    const view =
+      editors.views.peek().find((view) => view.editor === editor) ??
+      editors.createView(editor)
+    if (isErr(view)) return Promise.reject(view)
+    if (modeId) {
+      const error = editors.setView(view.id, modeId)
+      if (isErr(error)) return Promise.reject(error)
+    }
+    editors.revealView(view.id)
+  }
+  const openCreatedFile = async (path: string) => {
+    if (!isCurrent()) return
+    const error = projects.applyFileMutation(session, { type: 'created', path })
+    if (isErr(error)) return Promise.reject(error)
+    await open(path)
+  }
+  const flush = async (
+    editor: Parameters<EditorSave['save']>[0] | undefined
+  ) => {
+    if (!editor || !save || !save.state(editor).peek().dirty) return true
+    const error = await save.save(editor)
+    if (isErr(error)) return Promise.reject(error)
+    return isCurrent()
+  }
+  const safeMutation = (path: string) => {
+    if (!isCurrent()) return false
+    if (readOnly.peek()) return new Error('The project is read-only.')
+    if (path === root || !isPathWithinFileExplorerEntry(path, root))
+      return new Error('This path is outside the open project.')
+    return true
+  }
+
+  const move = async (from: string, to: string) => {
+    const source = safeMutation(from)
+    const destination = safeMutation(to)
+    if (isErr(source)) return Promise.reject(source)
+    if (isErr(destination)) return Promise.reject(destination)
+    if (!source || !destination || from === to) return false
+    const related = () =>
+      editors.editors
+        .peek()
+        .filter((editor) =>
+          isPathWithinFileExplorerEntry(editor.src.peek(), from)
+        )
+    for (const editor of related()) if (!(await flush(editor))) return false
+    if (!isCurrent()) return false
+
+    const mutate = async () => {
+      if (!isCurrent()) return false
+      if (readOnly.peek()) return new Error('The project is read-only.')
+      await files.rename(from, to)
+      if (!isCurrent()) return false
+      return batch(() => {
+        const treeError = projects.applyFileMutation(session, {
+          type: 'renamed',
+          source: from,
+          destination: to,
+        })
+        for (const editor of related()) {
+          const src = editor.src.peek()
+          if (!src || editor.signal.aborted) continue
+          const error = editors.setSource(
+            editor.id,
+            fsZds.join(to, fsZds.relative(from, src))
+          )
+          if (isErr(error)) return error
+        }
+        return treeError ?? true
+      })
+    }
+    // Include unopened files in case an in-flight open finishes during the move.
+    const sources = [
+      from,
+      ...projects
+        .listFiles()
+        .map(({ path }) => path)
+        .filter((path) => isPathWithinFileExplorerEntry(path, from)),
+      ...related().flatMap((editor) => editor.src.peek() ?? []),
+    ]
+    const result = save
+      ? await save.withSourceLock(sources, mutate)
+      : await mutate()
+    if (isErr(result)) return Promise.reject(result)
+    return result
+  }
+  const rename: ProjectExplorerHost['rename'] = async (from, to) => {
+    if (!(await move(from, to))) return
+    history?.record({
+      undo: () => move(to, from),
+      redo: () => move(from, to),
+    })
+  }
+
+  const removeWhileReadOnly = async <T,>(
+    path: string,
+    removeFromStorage: () => Promise<T>
+  ) => {
+    const allowed = safeMutation(path)
+    if (isErr(allowed)) {
+      return Promise.reject(allowed)
+    }
+    if (!allowed) {
+      return
+    }
+
+    const pending = pendingFileRemovals(session)
+    const removal = { path }
+    pending.value = [...pending.peek(), removal]
+    const related = () =>
+      editors.editors
+        .peek()
+        .filter((editor) =>
+          isPathWithinFileExplorerEntry(editor.src.peek(), path)
+        )
+    try {
+      for (const editor of related()) {
+        if (!(await flush(editor))) {
+          return
+        }
+      }
+      if (!isCurrent()) {
+        return
+      }
+      if (readOnly.peek())
+        return Promise.reject(new Error('The project is read-only.'))
+      const result = await removeFromStorage()
+      if (!isCurrent()) {
+        return
+      }
+      batch(() => {
+        for (const editor of related()) {
+          editors.closeEditor(editor.id)
+        }
+      })
+      return { result }
+    } finally {
+      pending.value = pending.peek().filter((entry) => entry !== removal)
+    }
+  }
+  const remove: ProjectExplorerHost['remove'] = async (
+    path,
+    wasActive,
+    fallback
+  ) => {
+    const removed = await removeWhileReadOnly(path, async () => {
+      if (!history) {
+        return files.remove(path)
+      }
+      return storage
+        ? storage.removeWithHistory(path)
+        : files.removeWithSnapshot(path).then((snapshot) => ({
+            undo: () => files.replayDeletion(snapshot, true),
+            redo: () => files.replayDeletion(snapshot, false),
+          }))
+    })
+    if (!removed || !isCurrent()) {
+      return
+    }
+    const deletion = removed.result
+    if (deletion) {
+      history?.record({
+        undo: async () => {
+          if (!isCurrent()) {
+            return false
+          }
+          await deletion.undo()
+          await refresh().catch(reportRejection)
+          return true
+        },
+        redo: async () => {
+          if (!(await removeWhileReadOnly(path, () => deletion.redo()))) {
+            return false
+          }
+          await refresh().catch(reportRejection)
+          return true
+        },
+      })
+    }
+    await refresh()
+    if (!wasActive || !isCurrent()) return
+    const next =
+      projects.listFiles().find(({ path }) => path === fallback) ??
+      projects
+        .listFiles()
+        .find(
+          ({ path, children }) => children === null && path.endsWith(FILE_EXT)
+        )
+    if (next) await open(next.path)
+  }
+  return {
+    readOnly,
+    refresh,
+    open,
+    openCreatedFile,
+    rename,
+    remove,
+    flush,
+    isCurrent,
+  }
+}
+
+function projectPaneData(
+  { contents, metadata, storage }: SessionProject,
+  entries: ReturnType<ProjectSessionService['listFiles']>
+): Project {
+  return {
+    ...contents,
+    ...metadata.library,
+    metadata: contents.metadata ?? null,
+    title: metadata.title,
+    readWriteAccess: metadata.readWriteAccess,
+    cloudProjectId: storage?.projectId,
+    default_file: fsZds.join(
+      contents.path,
+      metadata.defaultFile ?? PROJECT_ENTRYPOINT
+    ),
+    kcl_file_count: entries.filter(({ path }) => path.endsWith(FILE_EXT))
+      .length,
+    directory_count: entries.filter(({ children }) => children !== null).length,
+  }
+}
+
+export function ProjectFilesPane({
+  session,
+  editors,
+  projects,
+  files,
+  commands,
+  settings,
+  wasm,
+  save,
+  history,
+  storage,
+  keymap,
+  rowItems,
+  active,
+  ...pane
+}: AreaTypeComponentProps & {
+  active?: EditorViewInstance
+  session: OpenProjectSession
+  editors: EditorsService
+  projects: ProjectSessionService
+  files: FileOperationsRegistryService
+  commands: CommandSystemService
+  settings: SettingsRegistryService
+  wasm: Promise<ModuleType>
+  save?: EditorSave
+  history?: ProjectHistory
+  storage?: ProjectStorage
+  keymap?: KeymapService
+  rowItems: readonly ProjectExplorerRowContextMenuItem[]
+}) {
+  useSignals()
+  const wasmInstance = use(wasm)
+  const snapshot = session.project.value
+  const activeSrc = active?.editor.src.value
+  const actions = useMemo(
+    () =>
+      createProjectPaneFiles(
+        session,
+        projects,
+        editors,
+        files,
+        save,
+        history,
+        storage
+      ),
+    [session, projects, editors, files, save, history, storage]
+  )
+  const readOnly = actions.readOnly.value
+  const visible = useRef(active)
+  visible.current = active
+  const { entries, project } = useMemo(() => {
+    const entries = projects.listFiles()
+    return {
+      entries,
+      project: withCreationPlaceholders(projectPaneData(snapshot, entries)),
+    }
+  }, [projects, snapshot])
+  const open = (
+    entry: { path: string; children: unknown },
+    revealCode = false
+  ) => {
+    if (entry.children !== null) return
+    actions
+      .open(entry.path, revealCode ? 'editors.code' : undefined)
+      .catch(reportRejection)
+  }
+  return (
+    <FilesPane
+      {...pane}
+      readOnly={readOnly}
+      downloadProject={() =>
+        selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)
+      }
+      renderTree={(requests) => (
+        <div className="flex h-full w-full flex-col">
+          <ProjectExplorerTree
+            {...requests}
+            wasmInstance={wasmInstance}
+            project={project}
+            file={entries.find(({ path }) => path === activeSrc)}
+            onRowClicked={(entry) => open(entry)}
+            onRowDoubleClicked={(entry) => open(entry, true)}
+            onRowEnter={(entry) => open(entry)}
+            canNavigate
+            readOnly={readOnly}
+            host={{
+              ...actions,
+              commands,
+              keymap,
+              fileOperations: files,
+              rowContextMenuItems: rowItems.filter(
+                ({ id }) => id !== 'import-in-current-file'
+              ),
+              defaultUnit:
+                settings.current.value.modeling.defaultUnit.currentSignal
+                  .value ?? DEFAULT_DEFAULT_LENGTH_UNIT,
+              errors: [],
+              flush: () => actions.flush(visible.current?.editor),
+            }}
+          />
+        </div>
+      )}
+    />
+  )
+}

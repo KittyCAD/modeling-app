@@ -1,4 +1,23 @@
+import {
+  mkdir,
+  mkdtemp,
+  readFile as readDisk,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
+import { FILE_EXPLORER_DRAG_TYPE } from '@src/components/Explorer/utils'
+import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import type { CommandSystemService } from '@src/registry/contracts/commands'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
+import { createProjectPaneFiles } from '@src/lib/projectSession/next/ProjectFilesPane'
+import type {
+  ProjectStorage,
+  ProjectWriteAvailability,
+} from '@src/lib/projectSession/storage'
 import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
@@ -42,7 +61,14 @@ import { createProjectSessionExtension } from '@src/lib/projectSession/registry'
 import type { Project } from '@src/lib/projectSession/next/types'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { projectHistoryService } from '@src/lib/projectSession/next/history'
+import { saveExtension } from '@src/lib/save/registry'
+import {
+  editorOnSaveFacet,
+  editorSaveService,
+} from '@src/lib/save/registry/contract'
 import { ProjectRoute } from '@src/lib/projectSession/next/ProjectRoute'
+import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { ProjectView } from '@src/lib/projectSession/next/ProjectView'
 import {
   act,
@@ -645,6 +671,506 @@ describe('project screen', () => {
     await act(async () => fireEvent.click(redo))
     expect(first.contents.peek()).toBe('first')
     expect(second.contents.peek()).toBe('two')
+  })
+
+  const starterKcl = '@settings(kclVersion = 3.0)\n'
+
+  async function renderFilesPane(
+    session: OpenProjectSession,
+    shellInputs = inputs()
+  ) {
+    const shell = {
+      ...shellInputs,
+      wasm: signal(
+        Promise.resolve({
+          change_kcl_version: () => starterKcl,
+        } as unknown as ModuleType)
+      ),
+      settings: signal(createTestSettings()),
+      commands: signal(commands as unknown as CommandSystemService),
+    }
+    await act(async () => {
+      render(
+        <MemoryRouter>
+          <ProjectView inputs={shell} session={session} />
+        </MemoryRouter>
+      )
+    })
+  }
+
+  it.each([
+    ['New file', 'notes.txt'],
+    ['New folder', 'parts'],
+  ])('%s creates the named entry in the open project', async (button, name) => {
+    const root = await mkdtemp(join(tmpdir(), 'project-sidebar-'))
+    try {
+      const session = services.required(projectSessionService).openProject({
+        contents: { name: basename(root), path: root, children: [] },
+        metadata: { title: 'Bracket', readWriteAccess: true },
+      })
+      await renderFilesPane(session)
+      const pane = within(
+        await screen.findByRole('region', { name: 'Project Files' })
+      )
+      fireEvent.click(pane.getByRole('button', { name: button }))
+      const field = await pane.findByRole('textbox')
+      expect(field).toHaveFocus()
+      expect(session.project.value.contents.children).toEqual([])
+      fireEvent.change(field, { target: { value: name } })
+      fireEvent.keyUp(field, { key: 'Enter' })
+      expect(await pane.findByText(name)).toBeVisible()
+      const entry = await stat(join(root, name))
+      expect(entry.isDirectory()).toBe(button === 'New folder')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it.each([
+    { existingNames: ['main.kcl'], createdName: 'widget.kcl' },
+    { existingNames: ['main.kcl', 'widget.kcl'], createdName: 'widget-1.kcl' },
+  ])(
+    'creates and opens $createdName from the Files sidebar',
+    async ({ existingNames, createdName }) => {
+      const root = await mkdtemp(join(tmpdir(), 'project-sidebar-'))
+      try {
+        const children = existingNames.map((name) => ({
+          name,
+          path: join(root, name),
+          children: null,
+        }))
+        for (const { path } of children) await writeFile(path, starterKcl)
+        const projects = services.required(projectSessionService)
+        const session = projects.openProject({
+          contents: { name: basename(root), path: root, children },
+          metadata: { title: 'Bracket', readWriteAccess: true },
+        })
+        const editors = services.required(editorsService)
+        const main = requireSuccess(
+          editors.openEditor(join(root, 'main.kcl'), starterKcl)
+        )
+        editors.revealView(requireSuccess(editors.createView(main)).id)
+        await renderFilesPane(session)
+        expect(
+          await screen.findByRole('tab', { name: 'main.kcl' })
+        ).toHaveAttribute('aria-selected', 'true')
+
+        const pane = within(
+          await screen.findByRole('region', { name: 'Project Files' })
+        )
+        fireEvent.click(pane.getByRole('button', { name: 'New file' }))
+        const field = await pane.findByRole('textbox')
+        fireEvent.change(field, { target: { value: 'widget' } })
+        fireEvent.keyUp(field, { key: 'Enter' })
+
+        const createdPath = join(root, createdName)
+        await vi.waitFor(async () => {
+          expect(await readDisk(createdPath, 'utf8')).toBe(starterKcl)
+        })
+        expect(
+          await pane.findByRole('treeitem', { name: createdName })
+        ).toBeVisible()
+        expect(projects.listFiles()).toContainEqual(
+          expect.objectContaining({ path: createdPath })
+        )
+        expect(
+          await screen.findByRole('tab', { name: createdName })
+        ).toHaveAttribute('aria-selected', 'true')
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.each(['file rename', 'folder rename', 'folder drag'])(
+    'keeps the active editor and Files sidebar in sync after a %s',
+    async (action) => {
+      const root = await mkdtemp(join(tmpdir(), 'project-sidebar-'))
+      try {
+        const folder = { name: 'parts', path: join(root, 'parts') }
+        const target = {
+          name: 'target',
+          path: join(root, 'target'),
+          children: [],
+        }
+        const part = {
+          name: 'part.txt',
+          path: join(folder.path, 'part.txt'),
+          children: null,
+        }
+        const entry = { ...folder, children: [part] }
+        await mkdir(folder.path)
+        await mkdir(target.path)
+        await writeFile(part.path, 'original')
+        const projects = services.required(projectSessionService)
+        const session = projects.openProject({
+          contents: {
+            name: basename(root),
+            path: root,
+            children: [entry, target],
+          },
+          metadata: { title: 'Bracket', readWriteAccess: true },
+        })
+        const editors = services.required(editorsService)
+        const editor = requireSuccess(editors.openEditor(part.path, 'original'))
+        const view = requireSuccess(editors.createView(editor))
+        editors.revealView(view.id)
+        editor.dispatch({ selection: { anchor: 3 } })
+        await renderFilesPane(session)
+        const pane = within(
+          await screen.findByRole('region', { name: 'Project Files' })
+        )
+        const fileRename = action === 'file rename'
+        const destination = fileRename
+          ? join(folder.path, 'renamed.txt')
+          : action === 'folder rename'
+            ? join(root, 'renamed', part.name)
+            : join(target.path, folder.name, part.name)
+        const folderRow = await pane.findByRole('treeitem', {
+          name: folder.name,
+        })
+        if (action === 'folder drag') {
+          const dataTransfer = new DataTransfer()
+          dataTransfer.setData(
+            FILE_EXPLORER_DRAG_TYPE,
+            JSON.stringify({
+              ...entry,
+              parentPath: root,
+            })
+          )
+          fireEvent.drop(pane.getByRole('treeitem', { name: /target/ }), {
+            dataTransfer,
+          })
+        } else {
+          if (fileRename && folderRow.getAttribute('aria-expanded') !== 'true')
+            fireEvent.click(folderRow)
+          const row = fileRename
+            ? await pane.findByRole('treeitem', { name: part.name })
+            : folderRow
+          fireEvent.contextMenu(row)
+          fireEvent.click(await screen.findByTestId('context-menu-rename'))
+          const field = pane.getByRole('textbox')
+          fireEvent.change(field, {
+            target: { value: fileRename ? 'renamed.txt' : 'renamed' },
+          })
+          fireEvent.keyUp(field, { key: 'Enter' })
+        }
+        await vi.waitFor(() => {
+          expect(projects.listFiles().map(({ path }) => path)).toEqual([
+            destination,
+          ])
+          expect(editor.src.peek()).toBe(destination)
+        })
+        expect(
+          await pane.findByText(
+            fileRename
+              ? 'renamed.txt'
+              : action === 'folder rename'
+                ? 'renamed'
+                : 'parts'
+          )
+        ).toBeVisible()
+        expect(editors.views.peek()).toContain(view)
+        expect(editor.state.selection.main.anchor).toBe(3)
+        expect(await readDisk(destination, 'utf8')).toBe('original')
+        await expect(stat(part.path)).rejects.toHaveProperty('code', 'ENOENT')
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.each(['succeeds', 'fails'])(
+    'protects descendant editors while a sidebar deletion %s',
+    async (outcome) => {
+      const root = await mkdtemp(join(tmpdir(), 'project-sidebar-delete-'))
+      const saveGate = Promise.withResolvers<undefined>()
+      const deleteGate = Promise.withResolvers<undefined>()
+      const redoGate = Promise.withResolvers<undefined>()
+      try {
+        const folder = join(root, 'parts')
+        const notes = join(folder, 'nested', 'notes.txt')
+        const other = join(root, 'other.txt')
+        await mkdir(join(folder, 'nested'), { recursive: true })
+        await writeFile(notes, 'before')
+        await writeFile(other, 'unrelated')
+        const saveFile = vi.fn(async (src: string, contents: string) => {
+          await saveGate.promise
+          await testFileOperations.writeFile(src, contents)
+          return undefined
+        })
+        await services.replace(menuEntries, [
+          saveExtension,
+          contribute(editorOnSaveFacet, () => ({
+            id: 'test-sidebar-deletion-save',
+            matches: '*' as const,
+            onSave: ({ src, contents }) => saveFile(src, contents),
+          })),
+        ])
+        const projects = services.required(projectSessionService)
+        const session = projects.openProject({
+          contents: await getProjectContents(testFileOperations, root),
+          metadata: { title: 'Bracket', readWriteAccess: true },
+        })
+        const history = services
+          .required(projectHistoryService)
+          .forSession(session)
+        const saving = services.required(editorSaveService)
+        const editors = services.required(editorsService)
+        const editor = requireSuccess(editors.openEditor(notes, 'before'))
+        const otherEditor = requireSuccess(
+          editors.openEditor(other, 'unrelated')
+        )
+        editors.revealView(requireSuccess(editors.createView(editor)).id)
+        const code = codeSurface(editors, editor)
+        const append = (surface: typeof code, insert: string) =>
+          surface.dispatch({
+            changes: { from: surface.state.doc.length, insert },
+          })
+        const expectEditBlocked = (surface: typeof code, contents: string) => {
+          act(() => append(surface, ' late'))
+          expect(surface.state.doc.toString()).toBe(contents)
+          expect(surface.contentDOM).toHaveAttribute('contenteditable', 'false')
+        }
+        append(code, ' saved')
+        expect(saving.state(editor).peek().dirty).toBe(true)
+
+        const removeWithSnapshot = vi.fn(async (path: string) => {
+          await deleteGate.promise
+          if (outcome === 'fails') {
+            return Promise.reject(new Error('Deletion failed'))
+          }
+          return testFileOperations.removeWithSnapshot(path)
+        })
+        const replayDeletion = vi.fn<typeof testFileOperations.replayDeletion>(
+          async (snapshot, restore) => {
+            if (!restore) {
+              await redoGate.promise
+            }
+            await testFileOperations.replayDeletion(snapshot, restore)
+          }
+        )
+        await renderFilesPane(session, {
+          ...inputs(),
+          files: signal({
+            ...testFileOperations,
+            removeWithSnapshot,
+            replayDeletion,
+          }),
+        })
+        fireEvent.contextMenu(
+          await screen.findByRole('treeitem', { name: 'parts' })
+        )
+        fireEvent.click(await screen.findByTestId('context-menu-delete'))
+        fireEvent.click(await screen.findByTestId('delete-confirmation'))
+
+        await vi.waitFor(() =>
+          expect(saveFile).toHaveBeenCalledWith(notes, 'before saved')
+        )
+        expectEditBlocked(code, 'before saved')
+        expect(editor.contents.peek()).toBe('before saved')
+        expect(otherEditor.readOnly.peek()).toBe(false)
+
+        await act(async () => saveGate.resolve(undefined))
+        await vi.waitFor(() =>
+          expect(removeWithSnapshot).toHaveBeenCalledWith(folder)
+        )
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expectEditBlocked(code, 'before saved')
+        expect(editor.contents.peek()).toBe('before saved')
+
+        await act(async () => deleteGate.resolve(undefined))
+        if (outcome === 'fails') {
+          await vi.waitFor(() =>
+            expect(code.contentDOM).toHaveAttribute('contenteditable', 'true')
+          )
+          act(() => append(code, ' after failure'))
+          expect(editor.contents.peek()).toBe('before saved after failure')
+          expect(saving.state(editor).peek().dirty).toBe(true)
+          expect(await readDisk(notes, 'utf8')).toBe('before saved')
+          return
+        }
+
+        await vi.waitFor(() => expect(editor.signal.aborted).toBe(true))
+        expect(editors.editors.peek()).toContain(otherEditor)
+        await act(async () => {
+          expect(await history.run('undo')).toBe(true)
+        })
+        const contents = await readDisk(notes, 'utf8')
+        expect(contents).toBe('before saved')
+        const restored = requireSuccess(editors.openEditor(notes, contents))
+        const restoredCode = codeSurface(editors, restored)
+
+        await act(async () => {
+          const redo = history.run('redo')
+          try {
+            await vi.waitFor(() =>
+              expect(replayDeletion).toHaveBeenLastCalledWith(
+                expect.anything(),
+                false
+              )
+            )
+            expectEditBlocked(restoredCode, contents)
+            expect(restored.contents.peek()).toBe(contents)
+          } finally {
+            redoGate.resolve(undefined)
+            expect(await redo).toBe(true)
+          }
+        })
+        expect(restored.signal.aborted).toBe(true)
+        await expect(stat(notes)).rejects.toHaveProperty('code', 'ENOENT')
+        await act(async () => {
+          expect(await history.run('undo')).toBe(true)
+        })
+        expect(await readDisk(notes, 'utf8')).toBe(contents)
+      } finally {
+        saveGate.resolve(undefined)
+        deleteGate.resolve(undefined)
+        redoGate.resolve(undefined)
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it('closes Project Files from its header and reopens it from the same rail', async () => {
+    await renderFilesPane(openProject('Bracket'))
+    const rail = screen.getByRole('switch', { name: 'Project Files' })
+    const pane = await screen.findByRole('region', { name: 'Project Files' })
+    expect(rail).toBeChecked()
+    fireEvent.click(within(pane).getByRole('button', { name: /close/i }))
+    expect(pane).not.toBeInTheDocument()
+    expect(rail).not.toBeChecked()
+    fireEvent.click(rail)
+    expect(
+      await screen.findByRole('region', { name: 'Project Files' })
+    ).toBeVisible()
+    expect(rail).toBeChecked()
+  })
+
+  it('disables sidebar writes while offline and restores them on reconnect', async () => {
+    const session = services.required(projectSessionService).openProject({
+      contents: {
+        name: 'Bracket',
+        path: '/projects/Bracket',
+        children: [
+          {
+            name: 'main.kcl',
+            path: '/projects/Bracket/main.kcl',
+            children: null,
+          },
+        ],
+      },
+      metadata: { title: 'Bracket', readWriteAccess: true },
+    })
+    const writeAvailability = signal<ProjectWriteAvailability>({
+      writable: true,
+    })
+    const storage: ProjectStorage = {
+      root: session.project.peek().contents.path,
+      writeAvailability,
+      externalChanges: 'snapshot',
+      createMissingEntrypoint: false,
+      watch: vi.fn(),
+      batch: vi.fn(),
+      refresh: vi.fn(),
+      retry: vi.fn(),
+      editorChanged: vi.fn(),
+      removeWithHistory: vi.fn(),
+      writeThumbnail: vi.fn(),
+    }
+    await renderFilesPane(session, {
+      ...inputs(),
+      storage: signal([() => storage]),
+    })
+    const pane = within(
+      await screen.findByRole('region', { name: 'Project Files' })
+    )
+    const file = await pane.findByRole('treeitem', { name: 'main.kcl' })
+    const newFile = pane.getByRole('button', { name: 'New file' })
+    const newFolder = pane.getByRole('button', { name: 'New folder' })
+    expect(newFile).toBeEnabled()
+    expect(newFolder).toBeEnabled()
+    await act(async () => {
+      writeAvailability.value = { writable: false, reason: 'Offline' }
+    })
+    expect(newFile).toBeDisabled()
+    expect(newFolder).toBeDisabled()
+    expect(file).toHaveAttribute('draggable', 'false')
+    await act(async () => {
+      writeAvailability.value = { writable: true }
+    })
+    expect(newFile).toBeEnabled()
+    expect(newFolder).toBeEnabled()
+    expect(file).toHaveAttribute('draggable', 'true')
+  })
+
+  it('keeps a newly created folder when an earlier sidebar refresh finishes last', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'sidebar-refresh-'))
+    try {
+      const projects = services.required(projectSessionService)
+      const session = projects.openProject({
+        contents: await getProjectContents(testFileOperations, root),
+        metadata: { title: 'Bracket', readWriteAccess: true },
+      })
+      const started = Promise.withResolvers<undefined>()
+      const release = Promise.withResolvers<undefined>()
+      const readDirectory = vi
+        .fn(testFileOperations.readDirectory)
+        .mockImplementationOnce(async (path) => {
+          const oldEntries = await testFileOperations.readDirectory(path)
+          started.resolve(undefined)
+          await release.promise
+          return oldEntries
+        })
+      const pane = createProjectPaneFiles(
+        session,
+        projects,
+        services.required(editorsService),
+        { ...testFileOperations, readDirectory }
+      )
+      const manual = pane.refresh()
+      await started.promise
+      await mkdir(join(root, 'parts'))
+      await pane.refresh()
+      release.resolve(undefined)
+      await manual
+      expect(
+        session.project.peek().contents.children.map(({ name }) => name)
+      ).toEqual(['parts'])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('disables sidebar file changes and still opens files in a view-only project', async () => {
+    const session = openProject('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+      { name: 'parts', path: '/projects/Bracket/parts', children: [] },
+    ])
+    await renderFilesPane(session)
+    expect(screen.getByText('View-only')).toBeVisible()
+    const pane = within(
+      await screen.findByRole('region', { name: 'Project Files' })
+    )
+    expect(pane.getByRole('button', { name: 'New file' })).toBeDisabled()
+    expect(pane.getByRole('button', { name: 'New folder' })).toBeDisabled()
+
+    const file = await pane.findByRole('treeitem', { name: 'main.kcl' })
+    expect(file).toHaveAttribute('draggable', 'false')
+    fireEvent.click(file)
+    expect(
+      await screen.findByRole('tab', { name: 'main.kcl' })
+    ).toHaveAttribute('aria-selected', 'true')
+    fireEvent.contextMenu(file)
+    fireEvent.click(await screen.findByTestId('context-menu-copy'))
+
+    const folder = pane.getByRole('treeitem', { name: 'parts' })
+    fireEvent.contextMenu(folder)
+    const nestedCreate = await screen.findByTestId('context-menu-create-file')
+    expect(nestedCreate).toBeDisabled()
+    expect(screen.getByTestId('context-menu-rename')).toBeDisabled()
+    expect(screen.getByTestId('context-menu-delete')).toBeDisabled()
+    expect(screen.getByTestId('context-menu-paste')).toBeDisabled()
   })
 
   it('shows the captured project without reading or writing files', () => {

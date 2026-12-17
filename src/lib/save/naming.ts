@@ -35,10 +35,6 @@ export function createEditorNaming(
   getEditors: () => EditorsService | undefined,
   getFiles: () => FileOperationsRegistryService | undefined,
   saving: EditorSave,
-  withSourceLock: (
-    src: string,
-    operation: () => Promise<undefined | Error>
-  ) => Promise<undefined | Error>,
   focusEditor: (editor: Editor) => void,
   options: {
     defaultExtension?: (
@@ -267,7 +263,7 @@ export function createEditorNaming(
         PROJECT_SETTINGS_FILE_NAME
       )
       if (settingsPath !== source) {
-        const updated = await withSourceLock(settingsPath, () =>
+        const updated = await saving.withSourceLock([settingsPath], () =>
           renameDefaultFile({
             session: current.session,
             projects: current.projects,
@@ -369,7 +365,7 @@ export function createEditorNaming(
         const mutate = () =>
           persistPath(editor, current, destination, editors, files)
         const result = current.source
-          ? await withSourceLock(current.source, mutate)
+          ? await saving.withSourceLock([current.source], mutate)
           : await mutate()
         if (isErr(result)) {
           fail(result.message)
