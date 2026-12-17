@@ -150,6 +150,11 @@ export const modelingFileRole = (
         click: sendMenuAction(mainWindow, 'File.Add file to project'),
       },
       {
+        label: 'Convert',
+        id: 'File.Convert',
+        click: sendMenuAction(mainWindow, 'File.Convert'),
+      },
+      {
         label: EXPORT_MODEL_LABEL,
         id: 'File.Export current part',
         click: sendMenuAction(mainWindow, 'File.Export current part'),
