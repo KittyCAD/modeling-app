@@ -32,6 +32,8 @@ import type {
   ProjectStorage,
   ProjectWriteAvailability,
 } from '@src/lib/projectSession/storage'
+import { layoutPaneToolbarsFacet } from '@src/registry/contracts/layout'
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
 import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
@@ -204,6 +206,14 @@ describe('project screen', () => {
     services = new Registry()
     menuEntries = slot([])
     await services.configure([
+      contribute(layoutPaneToolbarsFacet, () => ({
+        id: ZOOKEEPER_PROJECT_DRAWER,
+        Component: ({ children }) => (
+          <div aria-label="Conversation drawer" role="toolbar">
+            {children}
+          </div>
+        ),
+      })),
       menuEntries,
       editorsExtension,
       accountMenu,
@@ -1477,6 +1487,20 @@ describe('project screen', () => {
       })
     ).not.toBeInTheDocument()
   })
+  it('renders the contributed conversation drawer in the project sidebar', () => {
+    const session = services
+      .required(projectSessionService)
+      .openProject(createSession('Bracket').project.value)
+    render(
+      <MemoryRouter>
+        <ProjectView inputs={inputs()} session={session} />
+      </MemoryRouter>
+    )
+    expect(
+      screen.getByRole('toolbar', { name: 'Conversation drawer' })
+    ).toBeVisible()
+  })
+
   it('follows the active file in the project header', async () => {
     const project = createSession('Bracket').project.value
     const session = services.required(projectSessionService).openProject({
