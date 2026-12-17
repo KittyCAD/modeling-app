@@ -776,6 +776,8 @@ export const ZookeeperConversationInput = (
   )
   const home = props.composer?.home
   const newChat = props.composer?.onNewChat
+  const highlightSend =
+    !props.disabled && (value.trim().length > 0 || attachments.length > 0)
   const fieldClassName = home
     ? `${styles.field} ${styles.homeField} bg-transparent px-3 py-2 text-[13px] leading-5 placeholder:text-2`
     : `min-h-0 bg-transparent text-sm ${props.composer ? styles.field : ''}`
@@ -1025,7 +1027,7 @@ export const ZookeeperConversationInput = (
               disabled={props.disabled}
               onClick={onClick}
               aria-label={props.isProcessing ? 'Queue' : 'Send'}
-              className={`m-0 flex items-center justify-center p-1 rounded-sm border-none ${home ? 'bg-3/60 text-default hover:bg-3' : 'bg-ml-green hover:bg-ml-green text-chalkboard-100'}`}
+              className={`m-0 flex items-center justify-center p-1 rounded-sm border-none ${highlightSend ? 'bg-ml-green hover:bg-ml-green text-chalkboard-100' : 'bg-3/60 text-default enabled:hover:bg-3'}`}
             >
               <CustomIcon name="arrowShortUp" className="w-5 h-5" />
               <Tooltip position="top" hoverOnly={true}>
