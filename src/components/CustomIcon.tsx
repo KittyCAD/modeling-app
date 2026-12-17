@@ -1550,6 +1550,20 @@ const CustomIconMap = Object.freeze({
       <path d="M13.5 3H17.5V9.5L15.5 8L13.5 9.5V3Z" fill="currentColor" />
     </svg>
   ),
+  newConversation: (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M10 3H3v10h10V8m-6 1 1-.2L14 3.2 12.8 2 7.2 7.7z" />
+    </svg>
+  ),
   normal: (
     <svg
       viewBox="0 0 20 20"
