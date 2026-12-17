@@ -22,7 +22,6 @@ import type {
 } from '@src/lib/settings/settingsTypes'
 import {
   formatSettingsLabel,
-  shouldHideSetting,
   shouldShowSettingInput,
 } from '@src/lib/settings/settingsUtils'
 import { reportRejection } from '@src/lib/trap'
@@ -63,7 +62,9 @@ export const AllSettingsFields = forwardRef(
     const location = useLocation()
     const navigate = useNavigate()
     const workspaceLibrary =
-      app.registry.optional(workspaceTabsService)?.library
+      searchParamTab === 'user'
+        ? app.registry.optional(workspaceTabsService)?.library
+        : undefined
     const context = settings.useSettings()
     const userFeaturesContext = userFeatures.useContext()
     const isOnboardingStartPending = useOnboardingStartPending()
@@ -85,16 +86,18 @@ export const AllSettingsFields = forwardRef(
       })
     }
 
-    const visibleCategories = Object.entries(context).filter(
-      ([category, fields]) =>
-        category !== 'plugins' &&
-        Object.values(fields).some(
-          (setting) =>
-            !shouldHideSetting(setting, searchParamTab, context, hasFeature)
+    const visibleCategories = Object.entries(context).flatMap(
+      ([name, settings]) => {
+        if (name === 'plugins') return []
+        const fields = Object.entries(settings).filter(([, setting]) =>
+          shouldShowSettingInput(setting, searchParamTab, context, hasFeature)
         )
+        const hasWorkspaces = name === 'layout' && workspaceLibrary
+        return fields.length || hasWorkspaces ? [{ name, fields }] : []
+      }
     )
     const categories = [
-      ...visibleCategories.map(([name]) => name),
+      ...visibleCategories.map(({ name }) => name),
       'resets',
       'about',
     ]
@@ -104,19 +107,13 @@ export const AllSettingsFields = forwardRef(
         : decodeURIComponent(location.hash.slice(1))
     const selected =
       categories.find((name) => target === sectionId(name)) ??
-      visibleCategories.find(([, fields]) =>
-        Object.hasOwn(fields, target)
-      )?.[0] ??
+      visibleCategories.find(({ fields }) =>
+        fields.some(([name]) => name === target)
+      )?.name ??
       (categories.includes('app') ? 'app' : categories[0])
 
-    const categorySettings = visibleCategories.find(
-      ([name]) => name === selected
-    )?.[1]
-
-    const fields = Object.entries(categorySettings ?? {}).filter(
-      ([, setting]) =>
-        shouldShowSettingInput(setting, searchParamTab, context, hasFeature)
-    )
+    const fields =
+      visibleCategories.find(({ name }) => name === selected)?.fields ?? []
 
     function renderSetting([settingName, setting]: [string, Setting<unknown>]) {
       const parentValue = setting[setting.getParentLevel(searchParamTab)]
@@ -208,11 +205,9 @@ export const AllSettingsFields = forwardRef(
               ) : (
                 <div className={styles.subsection}>
                   {fields.map(renderSetting)}
-                  {selected === 'layout' &&
-                    searchParamTab === 'user' &&
-                    workspaceLibrary && (
-                      <WorkspaceSettings library={workspaceLibrary} />
-                    )}
+                  {selected === 'layout' && workspaceLibrary && (
+                    <WorkspaceSettings library={workspaceLibrary} />
+                  )}
                   {selected === 'resets' && (
                     <>
                       <SettingsSection
