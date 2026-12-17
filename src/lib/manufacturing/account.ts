@@ -133,7 +133,7 @@ export function createFactoryAccount(
           loading.value = false
           failed.value = false
           history.value = [
-            { ...summary(outcome), title: order.part.files[0].path },
+            { ...summary(outcome), title: order.part.entry },
             ...history.peek().filter((job) => job.id !== outcome.id),
           ]
         }

@@ -63,7 +63,7 @@ function Request({
           <section role="status" className={styles.stack}>
             <h2 className={styles.title}>Quote requested</h2>
             <span>
-              {part?.files[0].path} · Job {receipt.id}
+              {part?.entry} · Job {receipt.id}
             </span>
             <div className={styles.actions}>
               <Portal job={receipt.id} />
@@ -96,10 +96,9 @@ function Request({
             )}
             {binding &&
               part &&
-              (projectRoot !== root ||
-                part.files[0].path !== binding.activePath) && (
+              (projectRoot !== root || part.entry !== binding.activePath) && (
                 <div role="status" className="rounded-md bg-primary/10 p-3">
-                  This job still uses <strong>{part.files[0].path}</strong>
+                  This job still uses <strong>{part.entry}</strong>
                   {projectRoot && (
                     <>
                       {' '}
@@ -132,7 +131,7 @@ function Request({
               />
             ) : (
               <div className={styles.stack}>
-                <span>{part.files[0].path}</span>
+                <span>{part.entry}</span>
                 <button className={styles.secondary} onClick={reset}>
                   Change part
                 </button>
