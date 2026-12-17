@@ -1,6 +1,6 @@
 ---
 name: style-for-plankton
-description: Style or review Zoo Design Studio (ZDS) Workspace Areas and shared workspace chrome in modeling-app. Use for visual hierarchy, ActionButton variants, spacing, responsive lists, search and sort controls, thumbnails, empty states, dark mode contrast, and focus behavior.
+description: Style or review Zoo Design Studio (ZDS) Workspace Areas and shared workspace chrome in modeling-app. Use for visual hierarchy, ActionButton variants, spacing, responsive lists, search and sort controls, thumbnails, empty states, dark mode contrast, focus behavior, and Zookeeper chat layout, motion and scrolling.
 ---
 
 # Style for Plankton
@@ -11,7 +11,7 @@ Paths below are relative to the active modeling-app checkout. Follow its current
 
 ## Choose where to change the UI
 
-- For one Area, keep styles with its feature. Compare `src/lib/designAreas/Design.tsx`, `DesignAreas.tsx`, and `DesignAreas.module.css` for lists and empty states, `RecentChats.tsx` for compact previews, and `Composer.tsx` for the Zookeeper prompt.
+- For one Area, keep styles with its feature. Compare `src/lib/designAreas/Design.tsx`, `DesignAreas.tsx`, and `DesignAreas.module.css` for lists and empty states, `RecentChats.tsx` for compact previews, and `Composer.tsx` for the Home Zookeeper prompt.
 - For a new Area or changes to its binding, use the repo's `author-area` guidance. Use `design-with-plankton` for contribution and resource ownership. Preserve stable Area IDs, saved layouts, per-instance state, and existing commands during visual work. Keep visual demos local to each instance.
 - Change shared chrome or button defaults only when the request has that scope. For a new visual direction, show a representative Area first and consult the user on broad choices before rolling it out across the app.
 
@@ -64,10 +64,13 @@ Use `src/components/ActionButton.tsx` with an explicit `variant`. Omitting it se
 
 Use `sm` (28px) for dense toolbars, `md` (32px) for ordinary and empty-state actions, and `lg` (40px) for larger targets. Keep the shared 6px radius, hover, pressed, disabled and focus-visible states. Give icon buttons an accessible name, hide decorative icons from assistive tech, and keep the primary fill when labels collapse. Keep DOM and visual order aligned.
 
-## Zookeeper prompt
+## Zookeeper prompts and conversation
 
-- Keep the prompt two lines tall initially. Use the inline `SearchablePicker` for project and mode. Group the project picker with Attach on the left and the mode picker with Voice and Send on the right. Let the groups wrap inside narrow prompts.
-- In `src/lib/designAreas/Composer.module.css`, match the 1px inset outline to Send’s `ml-green` in light mode. In dark mode, use that green for the leading edge and mix 52% green with 48% black for the trail and resting outline. Keep the Area’s blue focus glow independent.
+For the live project pane, read [Zookeeper in a project](references/zookeeper.md) before changing message layout, reasoning indicators, prompt controls, animations or scroll behavior. Keep the scrollbar at the pane edge and the content centered. Animate new turns only and yield to manual scrolling.
+
+- Home and project chat share `src/lib/zookeeper/components/ZookeeperPromptField.tsx` and `ZookeeperPromptField.module.css`. Start at two lines and grow with wrapping or explicit line breaks before scrolling internally. Home caps at four lines. Project chat sets `--zookeeper-prompt-max-lines` to six.
+- In Home’s `src/lib/designAreas/Composer.tsx`, use the inline `SearchablePicker` for project and mode. Group the project picker with Attach on the left and the mode picker with Voice and Send on the right. Let the groups wrap inside narrow prompts. Keep these visual controls separate from live project actions.
+- Match the shared 1px inset focus outline to Send’s `ml-green` in light mode. In dark mode, use that green for the leading edge and mix 52% green with 48% black for the trail and resting outline. Keep the Area’s blue focus glow independent.
 - Play the 1.6s clockwise sweep only on the first prompt focus per mounted composer. Start at the top left, accelerate growth and travel to half coverage at 800ms, then slow both until the ends meet at the bottom right. Clip the effect to the field to prevent scrollbars or layout shifts. Show the settled outline immediately on refocus, even after an interrupted sweep, and skip motion for reduced motion or forced colors.
 
 ## List toolbars
