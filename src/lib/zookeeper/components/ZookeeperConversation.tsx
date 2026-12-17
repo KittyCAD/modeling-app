@@ -154,40 +154,41 @@ export interface MlCopilotModesProps {
 
 const MlCopilotModes = (props: MlCopilotModesProps) => {
   const [panel, setPanel] = useState<HTMLDivElement | null>(null)
-  useCommandPanel(props.anchor, panel, 'dialog')
+  useCommandPanel(props.anchor, panel, 'effort')
   const options = (
     <Popover.Panel
       ref={props.anchor ? setPanel : undefined}
-      className={`flex flex-col gap-2 rounded-md border b-4 bg-default p-2 text-xs ${props.anchor ? 'fixed z-50 shadow-lg' : 'absolute bottom-full left-0 z-20 mb-1 min-w-[240px]'}`}
+      className={`flex flex-col rounded-lg border b-4 bg-default p-1 text-xs text-default shadow-lg dark:bg-chalkboard-80 ${props.anchor ? 'fixed z-50 max-w-[18rem]' : 'absolute bottom-full left-0 z-20 mb-1 w-72'}`}
     >
       {({ close }) => (
         <>
+          <div className="px-2 py-1.5 text-xs font-medium text-2">
+            Reasoning effort
+          </div>
           {props.modeOptions.map((mode) => (
             <button
               type="button"
               key={mode.id}
+              aria-pressed={props.current === mode.id}
               disabled={mode.disabled}
               onClick={() => {
                 if (mode.disabled) return
                 close()
                 props.onClick(mode.id)
               }}
-              className={`flex w-full flex-row items-start gap-2 p-2 pr-4 rounded-md border text-left ${
-                props.current === mode.id ? 'border-primary' : ''
-              } ${
-                mode.disabled
-                  ? 'cursor-not-allowed opacity-60'
-                  : 'cursor-pointer hover:bg-2'
-              }`}
+              className="m-0 flex w-full shrink-0 items-start gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left enabled:hover:bg-3 disabled:cursor-not-allowed disabled:opacity-60"
               data-testid={`ml-copilot-effort-button-${mode.id}`}
             >
               <CustomIcon
                 name={mode.icon}
-                className="w-5 h-5 shrink-0 mt-0.5"
+                aria-hidden
+                className="mt-0.5 h-4 w-4 shrink-0 text-2"
               />
-              <div className="flex flex-col gap-0.5 min-w-0">
-                <span className="font-medium">{mode.label}</span>
-                <span className="text-chalkboard-70 text-[11px] leading-tight">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-[13px] font-medium leading-5">
+                  {mode.label}
+                </span>
+                <span className="text-xs leading-4 text-2">
                   {mode.description}
                 </span>
                 {mode.disabled && (
@@ -195,7 +196,14 @@ const MlCopilotModes = (props: MlCopilotModesProps) => {
                     Upgrade your plan to use this mode.
                   </span>
                 )}
-              </div>
+              </span>
+              {props.current === mode.id && (
+                <CustomIcon
+                  name="checkmark"
+                  aria-hidden
+                  className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                />
+              )}
             </button>
           ))}
         </>
@@ -207,12 +215,13 @@ const MlCopilotModes = (props: MlCopilotModesProps) => {
       <Popover.Button
         data-testid="ml-copilot-efforts-button"
         aria-label={props.anchor ? 'Reasoning effort' : undefined}
-        className="h-7 max-w-full min-w-0 bg-default flex flex-row items-center gap-1 m-0 pl-1 pr-1.5 rounded-sm"
+        className={`m-0 flex h-7 min-w-0 max-w-full items-center gap-1 ${props.anchor ? 'rounded-md border-0 bg-transparent px-1.5 text-xs font-medium text-2 hover:bg-3 hover:text-default ui-open:bg-3 ui-open:text-default' : 'rounded-sm bg-default pl-1 pr-1.5'}`}
       >
         {props.children}
         <CustomIcon
           name={props.anchor ? 'caretDown' : 'caretUp'}
-          className="w-5 h-5 flex-none ui-open:rotate-180"
+          aria-hidden
+          className={`flex-none ui-open:rotate-180 ${props.anchor ? 'h-4 w-4' : 'h-5 w-5'}`}
         />
       </Popover.Button>
 

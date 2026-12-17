@@ -5,21 +5,22 @@ import { useLayoutEffect, type RefObject } from 'react'
 export function useCommandPanel(
   anchor: RefObject<HTMLElement | null> | undefined,
   panel: HTMLElement | null,
-  kind: 'completions' | 'dialog'
+  kind: 'completions' | 'dialog' | 'effort'
 ) {
   useLayoutEffect(() => {
     const box = anchor?.current
     if (!box || !panel) return
     const gap = 4
     const update = () => {
-      const { top, bottom, left, width } = box.getBoundingClientRect()
+      const { top, bottom, left, right, width } = box.getBoundingClientRect()
       const below = window.innerHeight - bottom
       const minimum = kind === 'completions' ? 40 : 200
       const above = below < minimum && top > below
       const space = Math.max(0, (above ? top : below) - gap * 2)
       Object.assign(panel.style, {
         position: 'fixed',
-        left: `${left}px`,
+        left: kind === 'effort' ? 'auto' : `${left}px`,
+        right: kind === 'effort' ? `${window.innerWidth - right}px` : 'auto',
         width: `${width}px`,
         top: above ? 'auto' : `${bottom + gap}px`,
         bottom: above ? `${window.innerHeight - top + gap}px` : 'auto',
