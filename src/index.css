@@ -587,6 +587,18 @@ code,
   display: inline-block;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .zk-activity-pulse {
+    animation: zk-activity-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes zk-activity-pulse {
+  50% {
+    opacity: 0;
+  }
+}
+
 @property --zk-activity-border-angle {
   syntax: "<angle>";
   inherits: false;
