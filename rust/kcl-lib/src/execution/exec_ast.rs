@@ -1178,7 +1178,7 @@ impl ExecutorContext {
         )?;
         let std_module_minimum = match &module_path {
             ModulePath::Std { value } if value == "view" => Some((value, KclVersion::V3Preview, 3)),
-            ModulePath::Std { value } if matches!(value.as_str(), "drawing" | "assembly") => {
+            ModulePath::Std { value } if matches!(value.as_str(), "drawing" | "assembly" | "assembly::lang") => {
                 Some((value, KclVersion::V4Preview, 4))
             }
             _ => None,
@@ -1743,9 +1743,17 @@ impl ExecutorContext {
                 Ok(id)
             }
             ImportPath::Std { .. } => {
-                if resolved_path.is_solver_module() && exec_state.mod_local.sketch_block.is_none() {
+                let required_block = match resolved_path {
+                    ModulePath::Std { value } if value == "solver" && exec_state.mod_local.sketch_block.is_none() => {
+                        Some("sketch")
+                    }
+                    // Assembly blocks are not implemented yet.
+                    ModulePath::Std { value } if value == "assembly::lang" => Some("assembly"),
+                    _ => None,
+                };
+                if let Some(block) = required_block {
                     return Err(KclError::new_semantic(KclErrorDetails::new(
-                        format!("The `{resolved_path}` module is only available inside sketch blocks."),
+                        format!("The `{resolved_path}` module is only available inside {block} blocks."),
                         vec![source_range],
                     )));
                 }

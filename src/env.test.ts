@@ -2,10 +2,13 @@ import env, {
   generateDomainsFromBaseDomain,
   getEnvironmentNameFromEnv,
   processEnv,
+  readBrowserApiSubdomain,
+  saveBrowserApiSubdomain,
+  updateEnvironment,
   viteEnv,
   windowElectronProcessEnv,
 } from '@src/env'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 describe('@src/env', () => {
   describe('default export', () => {
@@ -158,6 +161,67 @@ describe('@src/env', () => {
           VITE_ZOO_API_BASE_URL: undefined,
         })
       ).toBeUndefined()
+    })
+  })
+
+  it('uses the desktop override for API requests and clears it on environment change', () => {
+    vi.stubGlobal('electron', {})
+    try {
+      updateEnvironment('dev.zoo.dev', 'api-pr-3072')
+      expect(env()).toMatchObject({
+        VITE_ZOO_API_BASE_URL: 'https://api-pr-3072.dev.zoo.dev',
+        VITE_ZOO_BASE_DOMAIN: 'dev.zoo.dev',
+        VITE_ZOO_SITE_BASE_URL: 'https://dev.zoo.dev',
+        VITE_KITTYCAD_WEBSOCKET_URL:
+          'wss://api.dev.zoo.dev/ws/modeling/commands',
+      })
+      updateEnvironment('zoo.dev')
+      expect(env().VITE_ZOO_API_BASE_URL).not.toContain('api-pr-3072')
+    } finally {
+      updateEnvironment(null)
+      vi.unstubAllGlobals()
+    }
+  })
+
+  describe('browser API override', () => {
+    beforeEach(() => {
+      vi.stubEnv('VITE_ZOO_BASE_DOMAIN', 'zoo.dev')
+      vi.stubEnv('VITE_ZOO_API_BASE_URL', 'https://api.zoo.dev')
+      vi.stubGlobal('window', {
+        location: new URL('https://test.vercel.dev.zoo.dev'),
+        localStorage: window.localStorage,
+      })
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+      window.localStorage.removeItem('zds-api-subdomain-override')
+    })
+
+    it('uses the preview API and staging sign-in, then restores the build defaults', () => {
+      expect(
+        saveBrowserApiSubdomain('https://api-pr-3072.dev.zoo.dev')
+      ).toBeUndefined()
+      expect(env()).toMatchObject({
+        VITE_ZOO_API_BASE_URL: 'https://api-pr-3072.dev.zoo.dev',
+        VITE_ZOO_SITE_BASE_URL: 'https://dev.zoo.dev',
+      })
+      expect(saveBrowserApiSubdomain('')).toBeUndefined()
+      expect(env().VITE_ZOO_API_BASE_URL).toBe('https://api.zoo.dev')
+    })
+
+    it('rejects unrelated hostnames and ignores the override on the production site', () => {
+      expect(
+        saveBrowserApiSubdomain('https://external.example')
+      ).toBeInstanceOf(Error)
+      expect(readBrowserApiSubdomain()).toBe('')
+      expect(saveBrowserApiSubdomain('api-pr-3072')).toBeUndefined()
+      vi.stubGlobal('window', {
+        location: new URL('https://app.zoo.dev'),
+        localStorage: window.localStorage,
+      })
+      expect(env().VITE_ZOO_API_BASE_URL).toBe('https://api.zoo.dev')
     })
   })
 })

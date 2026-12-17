@@ -237,7 +237,7 @@ export const ChatBubble = (props: {
       className={`flex justify-end items-end gap-2 w-full ${props.side === 'right' ? 'flex-row' : 'flex-row-reverse'}`}
       data-testid={props.dataTestId}
     >
-      <div className="flex flex-col items-end gap-2 w-full">
+      <div className="flex min-w-0 flex-col items-end gap-2 w-full">
         <div style={{ wordBreak: 'break-word' }} className={cssRequest}>
           {hasVisibleChildren(props.children) ? (
             props.children
@@ -407,6 +407,7 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
       <MarkdownText
         key="response"
         text={props.deltasAggregated}
+        as="div"
         className="whitespace-normal"
       />
     ) : null

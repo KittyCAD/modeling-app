@@ -1,9 +1,13 @@
 import { Popover } from '@headlessui/react'
 import type { MarkdownEditorActions } from '@kittycad/ui-components'
-import { PublishDialog } from '@src/lib/publishing/PublishDialog'
+import {
+  PublishDialog,
+  type PublishDraft,
+} from '@src/lib/publishing/PublishDialog'
 import type { CurrentProjectPublicationDetails } from '@src/lib/publishing/publication'
+import { Editor } from '@tiptap/core'
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const category = {
@@ -52,6 +56,61 @@ describe('PublishDialog', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('restores an edited draft when reopened and clears it after submission', async () => {
+    let draft: PublishDraft = {}
+    const onSubmit = vi.fn().mockResolvedValue(true)
+    const dialog = () => (
+      <Popover>
+        <PublishDialog
+          draft={draft}
+          onDraftChange={(update) => {
+            draft = typeof update === 'function' ? update(draft) : update
+          }}
+          onSubmit={onSubmit}
+          accountUrl="https://zoo.dev/account"
+          publicationDetails={makePublicationDetails('draft')}
+        />
+      </Popover>
+    )
+    const firstOpen = render(dialog())
+    const element = await screen.findByTestId(
+      'publish-project-description-editor'
+    )
+    if (!('editor' in element) || !(element.editor instanceof Editor)) {
+      throw new Error('Missing project description editor')
+    }
+    const { editor } = element
+    act(() => {
+      editor.commands.selectAll()
+      editor.commands.insertContent('My draft description.')
+    })
+    fireEvent.change(screen.getByLabelText('Title*'), {
+      target: { value: 'My draft title' },
+    })
+    const checkbox = await screen.findByRole('checkbox', { name: /Robotics/ })
+    fireEvent.click(checkbox)
+    fireEvent.click(checkbox)
+    firstOpen.unmount()
+
+    render(dialog())
+    expect(screen.getByLabelText('Title*')).toHaveValue('My draft title')
+    expect(
+      screen.getByTestId('publish-project-description-editor')
+    ).toHaveTextContent('My draft description.')
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Submit for review' })
+      ).toBeEnabled()
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Submit for review' }))
+    await waitFor(() => expect(draft).toEqual({}))
+    expect(onSubmit).toHaveBeenCalledWith({
+      title: 'My draft title',
+      description: 'My draft description.',
+      categoryIds: ['robotics'],
+    })
   })
 
   it('shows Aquarium review feedback and republishing guidance', () => {
@@ -335,7 +394,7 @@ describe('PublishDialog', () => {
           next_page: null,
         })
       )
-      const onSubmit = vi.fn().mockResolvedValue(true)
+      const onSubmit = vi.fn().mockResolvedValue(false)
       const publicationDetails = makePublicationDetails(
         categoryIds.length ? 'published' : 'draft'
       )
