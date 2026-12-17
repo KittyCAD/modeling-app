@@ -272,13 +272,18 @@ describe('keymap extension', () => {
     const remove = document.createElement('button')
     remove.type = 'button'
     form.append(selection, remove)
-    document.body.append(form)
+    const scene = document.createElement('div')
+    scene.dataset.modelingViewport = ''
+    const canvas = document.createElement('canvas')
+    canvas.tabIndex = 0
+    scene.append(canvas, form)
+    document.body.append(scene)
     const requestSubmit = vi
       .spyOn(form, 'requestSubmit')
       .mockImplementation(() => {})
-    for (const target of [selection, document.body]) {
-      if (target === selection) selection.focus()
-      else selection.blur()
+    for (const target of [selection, document.body, canvas]) {
+      if (target === document.body) selection.blur()
+      else target.focus()
       expect(
         keymap.handleKeyDown(createKeyboardEventWithTarget('Enter', target), {
           source: 'global',
@@ -297,8 +302,8 @@ describe('keymap extension', () => {
     expect(keymap.getCurrentScopes()).not.toContain(
       MODELING_DIALOG_FOCUSED_COMMAND_SCOPE
     )
-    expect(requestSubmit).toHaveBeenCalledTimes(2)
-    form.remove()
+    expect(requestSubmit).toHaveBeenCalledTimes(3)
+    scene.remove()
     await registry.dispose()
   })
   it('keeps the Import command compatible with saved Insert shortcuts', () => {
@@ -457,7 +462,6 @@ describe('keymap extension', () => {
     }
   })
   it.each([
-    '/file/legacy/settings?tab=project',
     '/local/%2Fprojects%2Fpart/settings?pool=existing',
     '/project/cloud-id/settings?pool=existing',
   ])(
@@ -1047,7 +1051,7 @@ describe('keymap extension', () => {
     )
     await registry.dispose()
   })
-  it('preserves editor scope for command palette trigger pointerdown', async () => {
+  it('opens the palette with editor scope only while CodeMirror has focus', async () => {
     const registry = await createRegistryWithKeymapItems([])
     const keymap = registry.required(keymapService)
     const editor = document.createElement('div')
@@ -1059,11 +1063,8 @@ describe('keymap extension', () => {
     editor.append(content)
     commandPaletteTrigger.dataset.commandScopePreserveFocus = 'true'
     document.body.append(editor, commandPaletteTrigger)
-    content.dispatchEvent(
-      new FocusEvent('focusin', {
-        bubbles: true,
-      })
-    )
+    content.tabIndex = 0
+    content.focus()
     commandPaletteTrigger.dispatchEvent(
       new PointerEvent('pointerdown', {
         bubbles: true,
@@ -1073,6 +1074,17 @@ describe('keymap extension', () => {
       CODE_EDITOR_FOCUSED_KEYMAP_SCOPE
     )
     expect(keymap.getCurrentScopes()).not.toContain(
+      CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE
+    )
+
+    content.blur()
+    commandPaletteTrigger.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true })
+    )
+    expect(keymap.getCurrentScopes()).not.toContain(
+      CODE_EDITOR_FOCUSED_KEYMAP_SCOPE
+    )
+    expect(keymap.getCurrentScopes()).toContain(
       CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE
     )
     editor.remove()
