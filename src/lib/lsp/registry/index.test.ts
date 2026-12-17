@@ -1,0 +1,288 @@
+import '@src/lib/projectSession/next/testFeature'
+import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node'
+import { currentCompletions, startCompletion } from '@codemirror/autocomplete'
+import { diagnosticCount } from '@codemirror/lint'
+import { LSPPlugin, type Transport } from '@codemirror/lsp-client'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import editorsExtension from '@src/lib/editors/registry'
+import {
+  editorLanguagesFacet,
+  editorsService,
+} from '@src/lib/editors/registry/contract'
+import { requireSuccess } from '@src/lib/editors/testViews'
+import languageServices from '@src/lib/lsp/registry'
+import {
+  languageServersFacet,
+  type LanguageServer,
+} from '@src/lib/lsp/registry/contract'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { Registry, contribute, provide } from 'plankton'
+import { beforeAll, expect, it, vi } from 'vitest'
+
+beforeAll(async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+})
+
+function server() {
+  const handlers = new Set<(message: string) => void>()
+  const receive = (message: object) => {
+    for (const handle of handlers)
+      handle(JSON.stringify({ jsonrpc: '2.0', ...message }))
+  }
+  const messages: { method: string; params: unknown }[] = []
+  const transport: Transport = {
+    subscribe: (fn) => handlers.add(fn),
+    unsubscribe: (fn) => handlers.delete(fn),
+    send(message) {
+      const request = JSON.parse(message) as {
+        id?: number
+        method: string
+        params: unknown
+      }
+      messages.push(request)
+      if (request.id === undefined) return
+      const result =
+        request.method === 'initialize'
+          ? { capabilities: { textDocumentSync: 1, completionProvider: {} } }
+          : [{ label: 'extrude' }]
+      queueMicrotask(() => receive({ id: request.id, result }))
+    },
+  }
+  return {
+    transport,
+    messages: (method: string) =>
+      messages
+        .filter((m) => m.method === 'textDocument/' + method)
+        .map((m) => m.params),
+    notify: (
+      version: number,
+      diagnostics: unknown[],
+      uri = 'file:///one/main.kcl'
+    ) =>
+      receive({
+        method: 'textDocument/publishDiagnostics',
+        params: { uri, version, diagnostics },
+      }),
+  }
+}
+
+async function setup(extra: LanguageServer[] = []) {
+  const registry = new Registry()
+  const projects = createProjectSessionService({
+    readFile: async () => new Uint8Array(),
+    writeFile: async () => {},
+  })
+  const workers: {
+    files: Parameters<LanguageServer['connect']>[0]
+    publish: Parameters<LanguageServer['connect']>[1]
+    dispose: ReturnType<typeof vi.fn>
+  }[] = []
+  const kcl: LanguageServer = {
+    id: 'kcl',
+    matches: ({ languageId }) => languageId === 'kcl',
+    connect: (files, publish) => {
+      const dispose = vi.fn()
+      workers.push({ files, publish, dispose })
+      return dispose
+    },
+  }
+  await registry.configure([
+    editorsExtension,
+    languageServices,
+    provide(projectSessionService, projects),
+    contribute(editorLanguagesFacet, () => ({
+      id: 'kcl',
+      matches: '.kcl' as const,
+    })),
+    ...[kcl, ...extra].map((item) =>
+      contribute(languageServersFacet, () => item)
+    ),
+  ])
+  const open = (path: string) =>
+    projects.openProject({
+      metadata: { title: 'project', readWriteAccess: true },
+      contents: {
+        path,
+        name: 'project',
+        children: [
+          { name: 'main.kcl', path: path + '/main.kcl', children: null },
+        ],
+      },
+    })
+  open('/one')
+  return { registry, workers, open, editors: registry.required(editorsService) }
+}
+
+const issue = {
+  range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } },
+  message: 'Unknown name',
+}
+
+it('shares completions, edits and versioned diagnostics across Code surfaces', async () => {
+  const { registry, workers, editors } = await setup()
+  try {
+    const editor = requireSuccess(editors.openEditor('/one/main.kcl', 'ext'))
+    const first = requireSuccess(editors.createView(editor))
+    const second = requireSuccess(editors.createView(editor))
+    const view = first.codeView.peek()!
+    const client = server()
+    workers[0].publish(client)
+    await vi.waitFor(() =>
+      expect(client.messages('didOpen')).toEqual([
+        {
+          textDocument: {
+            uri: 'file:///one/main.kcl',
+            languageId: 'kcl',
+            version: 1,
+            text: 'ext',
+          },
+        },
+      ])
+    )
+    view.dispatch({ selection: { anchor: 3 } })
+    expect(startCompletion(view)).toBe(true)
+    await vi.waitFor(() =>
+      expect(
+        currentCompletions(view.state).map((item) => item.label)
+      ).toContain('extrude')
+    )
+    client.notify(1, [issue])
+    expect(diagnosticCount(view.state)).toBe(1)
+    expect(diagnosticCount(second.codeView.peek()!.state)).toBe(1)
+    view.dispatch({ changes: { from: 3, insert: 'rude' } })
+    await vi.waitFor(() =>
+      expect(client.messages('didChange')).toEqual([
+        {
+          textDocument: { uri: 'file:///one/main.kcl', version: 2 },
+          contentChanges: [{ text: 'extrude' }],
+        },
+      ])
+    )
+    expect(
+      new TextDecoder().decode(await workers[0].files.readFile('/one/main.kcl'))
+    ).toBe('extrude')
+    client.notify(2, [])
+    client.notify(1, [issue])
+    expect(diagnosticCount(view.state)).toBe(0)
+    editors.closeView(first.id)
+    expect(client.messages('didClose')).toHaveLength(0)
+    client.notify(2, [issue])
+    expect(diagnosticCount(second.codeView.peek()!.state)).toBe(1)
+    requireSuccess(editors.openEditor('/one/another.kcl', ''))
+    editors.closeView(second.id)
+    await vi.waitFor(() => expect(client.messages('didClose')).toHaveLength(1))
+  } finally {
+    await registry.dispose()
+  }
+})
+
+it('rebinds live surfaces on rename and restart, and rejects a retired project’s replies', async () => {
+  const { registry, workers, editors, open } = await setup()
+  try {
+    const editor = requireSuccess(editors.openEditor('/one/main.kcl', 'one'))
+    const view = requireSuccess(editors.createView(editor)).codeView.peek()!
+    const first = server()
+    workers[0].publish(first)
+    await vi.waitFor(() => expect(first.messages('didOpen')).toHaveLength(1))
+    editors.setSource(editor.id, '/one/new.kcl')
+    await vi.waitFor(() =>
+      expect(LSPPlugin.get(view)?.uri).toBe('file:///one/new.kcl')
+    )
+    expect(first.messages('didClose')).toEqual([
+      { textDocument: { uri: 'file:///one/main.kcl' } },
+    ])
+    expect(workers).toHaveLength(1)
+    const restarted = server()
+    workers[0].publish(restarted)
+    await vi.waitFor(() =>
+      expect(restarted.messages('didOpen')).toHaveLength(1)
+    )
+    first.notify(1, [issue], 'file:///one/new.kcl')
+    expect(diagnosticCount(view.state)).toBe(0)
+    restarted.notify(1, [issue], 'file:///one/new.kcl')
+    expect(diagnosticCount(view.state)).toBe(1)
+    open('/two')
+    expect(workers[0].dispose).toHaveBeenCalledOnce()
+    requireSuccess(editors.openEditor('/two/main.kcl', 'two'))
+    const next = server()
+    workers[0].publish(next)
+    workers[1].publish(next)
+    await vi.waitFor(() =>
+      expect(next.messages('didOpen')).toEqual([
+        {
+          textDocument: {
+            uri: 'file:///two/main.kcl',
+            languageId: 'kcl',
+            version: 1,
+            text: 'two',
+          },
+        },
+      ])
+    )
+    await expect(workers[1].files.readFile('/one/new.kcl')).rejects.toThrow(
+      'project file'
+    )
+  } finally {
+    await registry.dispose()
+  }
+})
+
+it('starts a real JSON server only for JSON and clears its diagnostics after an edit', async () => {
+  const connect = vi.fn<LanguageServer['connect']>((_, publish) => {
+    const executable = createRequire(import.meta.url).resolve(
+      'vscode-json-languageserver/bin/vscode-json-languageserver'
+    )
+    const child = spawn(process.execPath, [executable, '--stdio'], {
+      stdio: 'pipe',
+    })
+    const reader = new StreamMessageReader(child.stdout)
+    const writer = new StreamMessageWriter(child.stdin)
+    const listeners = new Set<(message: string) => void>()
+    const subscription = reader.listen((message) => {
+      for (const listener of listeners) listener(JSON.stringify(message))
+    })
+    publish({
+      transport: {
+        send: (message) => {
+          void writer.write(JSON.parse(message))
+        },
+        subscribe: (listener) => listeners.add(listener),
+        unsubscribe: (listener) => listeners.delete(listener),
+      },
+    })
+    return () => {
+      subscription.dispose()
+      reader.dispose()
+      writer.dispose()
+      child.kill()
+    }
+  })
+  const { registry, editors, workers } = await setup([
+    { id: 'json', matches: '.json', connect },
+  ])
+  try {
+    requireSuccess(editors.openEditor('/one/notes.txt', 'notes'))
+    expect(connect).not.toHaveBeenCalled()
+    const json = requireSuccess(
+      editors.openEditor('/one/config.json', '{"bad": }')
+    )
+    const view = requireSuccess(editors.createView(json)).codeView.peek()!
+    await vi.waitFor(
+      () => expect(diagnosticCount(view.state)).toBeGreaterThan(0),
+      { timeout: 5000 }
+    )
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: '{}' },
+    })
+    await vi.waitFor(() => expect(diagnosticCount(view.state)).toBe(0), {
+      timeout: 5000,
+    })
+    expect(workers).toHaveLength(0)
+    expect(connect).toHaveBeenCalledOnce()
+  } finally {
+    await registry.dispose()
+  }
+}, 15000)
