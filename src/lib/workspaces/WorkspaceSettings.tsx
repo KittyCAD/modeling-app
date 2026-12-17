@@ -1,3 +1,4 @@
+import { ActionButton } from '@src/components/ActionButton'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useState } from 'react'
 import { reportRejection } from '@src/lib/trap'
@@ -7,8 +8,6 @@ import type {
   WorkspaceManagement,
 } from '@src/lib/workspaces/library'
 
-const button =
-  'm-0 inline-flex h-7 items-center justify-center gap-1 rounded-md border b-4 bg-default px-2 text-xs text-default hover:bg-3/50 focus-visible:outline focus-visible:outline-primary disabled:opacity-50'
 const field =
   'm-0 w-full h-7 rounded-md border b-4 bg-default px-2 text-xs text-default'
 
@@ -128,8 +127,11 @@ function WorkspaceManager({
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-auto truncate font-medium">{workspace.label}</span>
         {library.definitions.value.some((w) => w.id === workspace.id) && (
-          <button
-            className={button}
+          <ActionButton
+            Element="button"
+            size="sm"
+            type="button"
+            variant="secondary"
             onClick={() => {
               library.save({
                 ...workspace,
@@ -139,7 +141,7 @@ function WorkspaceManager({
             }}
           >
             Update default
-          </button>
+          </ActionButton>
         )}
       </div>
       <form
@@ -197,29 +199,39 @@ function WorkspaceManager({
           </div>
         )}
         {error && <span role="alert">{error}</span>}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           {editing && (
-            <button type="button" className={button} onClick={() => begin()}>
+            <ActionButton
+              Element="button"
+              size="sm"
+              type="button"
+              variant="secondary"
+              onClick={() => begin()}
+            >
               Cancel
-            </button>
+            </ActionButton>
           )}
           {share && !editing && (
-            <button
+            <ActionButton
+              Element="button"
+              size="sm"
               type="button"
-              className={button}
+              variant="secondary"
               disabled={saving}
               onClick={() => save(true)}
             >
               Save to Project
-            </button>
+            </ActionButton>
           )}
-          <button
+          <ActionButton
+            Element="button"
+            size="sm"
             disabled={saving}
             type="submit"
-            className={button + ' !bg-primary !text-white'}
+            variant="primary"
           >
             {editing ? 'Save changes' : 'Create Workspace'}
-          </button>
+          </ActionButton>
         </div>
       </form>
       {library.definitions.value.length > 0 && (
@@ -231,11 +243,20 @@ function WorkspaceManager({
                 {w.label}
               </span>
               <span className="text-xs text-2">{w.defaultScope}</span>
-              <button className={button} onClick={() => begin(w)}>
+              <ActionButton
+                Element="button"
+                size="sm"
+                type="button"
+                variant="secondary"
+                onClick={() => begin(w)}
+              >
                 Edit
-              </button>
-              <button
-                className={button}
+              </ActionButton>
+              <ActionButton
+                Element="button"
+                size="sm"
+                type="button"
+                variant={confirm === w.id ? 'destructive' : 'secondary'}
                 onClick={() => {
                   if (confirm === w.id) {
                     library.remove(w.id)
@@ -244,7 +265,7 @@ function WorkspaceManager({
                 }}
               >
                 {confirm === w.id ? 'Confirm delete' : 'Delete'}
-              </button>
+              </ActionButton>
             </div>
           ))}
         </div>

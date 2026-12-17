@@ -1,4 +1,4 @@
-import { CustomIcon } from '@src/components/CustomIcon'
+import { ActionButton } from '@src/components/ActionButton'
 import { SettingsSearchBar } from '@src/components/Settings/SettingsSearchBar'
 import { SettingsTabs } from '@src/components/Settings/SettingsTabs'
 import headerStyles from './SettingsHeader.module.css'
@@ -32,15 +32,17 @@ export function SettingsHeader({
           hasOpenProject={hasOpenProject}
         />
       </div>
-      <button
+      <ActionButton
+        Element="button"
+        size="sm"
+        variant="secondary"
+        iconOnly
+        iconStart={{ icon: 'close' }}
         type="button"
         onClick={close}
         aria-label="Close settings"
-        className="m-0 flex h-7 w-7 shrink-0 items-center justify-center border-none p-0 text-2 hover:bg-2 hover:text-default focus-visible:ring-2 focus-visible:ring-primary"
         data-testid="settings-close-button"
-      >
-        <CustomIcon name="close" aria-hidden="true" className="w-5 h-5" />
-      </button>
+      />
     </div>
   )
 }

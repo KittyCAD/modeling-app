@@ -116,50 +116,40 @@ export function HomeHeader({
           <div className="flex gap-2 items-center">
             <small>Sort by</small>
             <ActionButton
+              variant={isSortByModified ? 'ghost' : 'secondary'}
+              size="sm"
               Element="button"
               data-testid="home-sort-by-name"
-              className={`text-xs border-primary/10 ${
-                !sort.includes('name')
-                  ? 'text-chalkboard-80 dark:text-chalkboard-40'
-                  : ''
-              }`}
+              aria-pressed={!isSortByModified}
               onClick={() => setSearchParams(getNextSearchParams(sort, 'name'))}
               iconStart={{
                 icon: getSortIcon(sort, 'name'),
-                bgClassName: 'bg-transparent',
-                iconClassName: !sort.includes('name')
-                  ? '!text-chalkboard-90 dark:!text-chalkboard-30'
-                  : '',
               }}
             >
               Name
             </ActionButton>
             <ActionButton
+              variant={isSortByModified ? 'secondary' : 'ghost'}
+              size="sm"
               Element="button"
               data-testid="home-sort-by-modified"
-              className={`text-xs border-primary/10 ${
-                !isSortByModified
-                  ? 'text-chalkboard-80 dark:text-chalkboard-40'
-                  : ''
-              }`}
+              aria-pressed={isSortByModified}
               onClick={() =>
                 setSearchParams(getNextSearchParams(sort, 'modified'))
               }
               iconStart={{
                 icon: sort ? getSortIcon(sort, 'modified') : 'arrowDown',
-                bgClassName: 'bg-transparent',
-                iconClassName: !isSortByModified
-                  ? '!text-chalkboard-90 dark:!text-chalkboard-30'
-                  : '',
               }}
             >
               Last Modified
             </ActionButton>
             {onRefresh && (
               <ActionButton
+                variant="secondary"
+                size="sm"
+                iconOnly
                 Element="button"
                 type="button"
-                tabIndex={0}
                 onClick={() => {
                   setRefreshCoolingDown(true)
                   onRefresh()
@@ -167,11 +157,10 @@ export function HomeHeader({
                 disabled={isRefreshing || refreshCoolingDown}
                 aria-label="Refresh projects"
                 aria-busy={isRefreshing}
-                className="ml-auto w-6 shrink-0 justify-center border-primary/10 !p-0"
+                className="!ml-auto"
                 iconStart={{
                   icon: 'arrowRotateRight',
                   className: 'overflow-hidden',
-                  bgClassName: 'bg-transparent',
                   iconClassName: isRefreshing ? 'animate-spin' : '',
                 }}
               >
