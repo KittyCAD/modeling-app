@@ -2,12 +2,83 @@ import { expect, test } from '@e2e/playwright/base-test'
 import { setup } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
+import { randomUUID } from 'node:crypto'
 
 test.beforeEach(async ({ context, page }, info) => {
-  await mockCloudStorage(context, { startEmpty: true })
+  await mockCloudStorage(context)
+  await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
+    socket.onMessage((frame) => {
+      if (typeof frame === 'string' && JSON.parse(frame).type === 'headers') {
+        socket.send(
+          JSON.stringify({ conversation_id: { conversation_id: randomUUID() } })
+        )
+      }
+    })
+  })
   await setup(context, page, info, [PROJECT_SHELL_FEATURE])
   await page.goto('/home')
 })
+
+test(
+  'New chat in Recent Chats returns to New project and leaves the project draft behind',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const project = page.getByRole('combobox', { name: 'Project', exact: true })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await project.click()
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(project).toHaveValue('Cloud memory model')
+    await prompt.fill('Make a bracket')
+    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
+    const newChat = page
+      .getByRole('region', { name: 'Recent Chats' })
+      .locator('header')
+      .getByRole('button', { name: 'New chat in a new project' })
+    await newChat.click()
+    await expect(project).toHaveValue('New project')
+    await expect(prompt).toHaveValue('')
+    await expect(prompt).toBeFocused()
+    await prompt.fill('Build a table')
+    await page
+      .getByRole('button', { name: /Cloud memory model.*Make a bracket/ })
+      .click()
+    await expect(prompt).toHaveValue('Make a bracket')
+    await newChat.click()
+    await expect(project).toHaveValue('New project')
+    await expect(prompt).toHaveValue('Build a table')
+  }
+)
+
+test(
+  'Home keeps the picker after sending and Modeling locks the active project',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const project = page.getByRole('combobox', { name: 'Project', exact: true })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await project.click()
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(project).toHaveValue('Cloud memory model')
+    await prompt.fill('Design a base plate')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(prompt).toHaveValue('')
+    await expect(project).toHaveValue('Cloud memory model')
+    await project.click()
+    await expect(
+      page.getByRole('option', { name: 'New project' })
+    ).toBeVisible()
+    await project.press('Escape')
+    await page.getByRole('button', { name: 'Show workspaces' }).click()
+    await page.getByRole('option', { name: 'Modeling', exact: true }).click()
+    await expect(page.getByLabel('Project locked')).toBeVisible()
+    await expect(project).toBeHidden()
+    await page.getByRole('button', { name: 'New chat', exact: true }).click()
+    await expect(page.getByLabel('Project locked')).toBeVisible()
+    await page
+      .getByRole('button', { name: 'New chat in a new project' })
+      .click()
+    await expect(project).toHaveValue('New project')
+  }
+)
 
 test(
   'New chat is an icon above the right edge of the prompt and focuses the draft',
