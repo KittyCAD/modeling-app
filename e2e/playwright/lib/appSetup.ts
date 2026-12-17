@@ -98,7 +98,10 @@ export async function waitForAuthentication(page: Page) {
 }
 
 export async function waitForAppLoad(page: Page) {
-  const home = page.getByTestId('home-section')
+  const home = page
+    .getByTestId('home-section')
+    .or(page.locator('[data-area-type="cad"]'))
+    .first()
   const modelingScene = page.getByRole('button', { name: 'Start Sketch' })
   const continueInBrowser = page.getByTestId('continue-to-web-app-button')
   await expect(home.or(modelingScene).or(continueInBrowser)).toBeVisible({

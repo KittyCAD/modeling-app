@@ -1,3 +1,4 @@
+import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
@@ -22,6 +23,7 @@ import {
   PROJECT_IMAGE_NAME,
   REGEXP_UUIDV4,
 } from '@src/lib/constants'
+import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import nodeFsSync from 'fs'
@@ -31,6 +33,41 @@ import { PNG } from 'pngjs'
 import { NIL as uuidNIL } from 'uuid'
 
 type ProjectCardContextMenuAction = 'rename' | 'delete'
+
+test.describe('Design project creation', () => {
+  test.use({
+    userFeatures: [PROJECT_SHELL_FEATURE],
+    context: async ({ context }, provide) => {
+      await mockCloudStorage(context, { startEmpty: true })
+      await provide(context)
+    },
+  })
+
+  test(
+    'Create Project opens a local project in a new workspace tab',
+    { tag: ['@web', '@zookeeper'] },
+    async ({ page, homePage }) => {
+      const design = page.locator('[data-area-type="cad"]')
+      await design
+        .getByRole('button', { name: 'Create Project', exact: true })
+        .click()
+      await homePage.projectTextName.fill('Test bracket')
+      await homePage.projectButtonContinue.click()
+
+      await expect(page).toHaveURL(/\/local\/.*test-bracket.*file=main\.kcl/)
+      const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+      await expect(tabs.getByRole('link')).toHaveCount(2)
+      await expect(
+        page.locator('[data-area-type="kcl.modeling"]')
+      ).toBeVisible()
+      await expect(page.locator('[data-area-type="ttc"]')).toBeVisible()
+      await tabs.getByRole('link', { name: 'Home' }).click()
+      await expect(
+        design.getByText('Test bracket', { exact: true })
+      ).toBeVisible()
+    }
+  )
+})
 
 test(
   'Create project units default to user settings and can be overridden',

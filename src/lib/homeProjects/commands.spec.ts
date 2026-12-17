@@ -236,6 +236,38 @@ describe('project command config', () => {
     expect(dependencies.projectOperations.createProject).not.toHaveBeenCalled()
   })
 
+  it.each([
+    {
+      library: createLibrary('local', 'Local'),
+      project: createProject({ name: 'bracket-2' }),
+      href: '/local/%2Fprojects%2Fbracket-2',
+    },
+    {
+      library: personalDesigns,
+      project: {
+        ...createProject({ name: 'mounted' }),
+        cloudProjectId: 'remote-id',
+      },
+      href: '/project/remote-id',
+    },
+  ])(
+    'opens a new $library.type project through the workspace router',
+    async ({ library, project, href }) => {
+      const navigate = vi.fn()
+      const commands = createProjectCommands({
+        ...createCommandDependencies(),
+        getCreateProjectLibraryTargets: () => [
+          { library, createProject: { run: async () => project } },
+        ],
+        workspaceNavigation: () => navigate,
+      })
+      await commands
+        .find((command) => command.name === 'Create project')
+        ?.onSubmit({ name: 'Bracket', libraryId: library.id })
+      expect(navigate).toHaveBeenCalledWith(href)
+    }
+  )
+
   it('offers optional project units using the latest user default', () => {
     const getDefaultProjectUnits = vi.fn<() => BaseUnit>(() => 'cm')
     const commands = createProjectCommands({
