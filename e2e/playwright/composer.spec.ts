@@ -189,12 +189,18 @@ test(
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
     const title = page.getByTestId('cmd-bar-arg-value')
+    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     await prompt.fill('Design a bracket with two holes')
     await send.click()
     await expect(page.getByTestId('cmd-bar-arg-name')).toContainText('Title')
     await expect(title).toHaveValue('')
     await expect(project).toHaveValue('New project')
     await title.fill('Discard this title')
+    const composer = await prompt.boundingBox()
+    if (!composer) throw new Error('Expected a visible composer')
+    await expect
+      .poll(() => page.getByTestId('command-bar').boundingBox())
+      .toMatchObject({ x: composer.x, width: composer.width })
     await title.press('Escape')
     await expect(title).toBeHidden()
     await expect(project).toHaveValue('New project')
@@ -272,6 +278,33 @@ test(
 )
 
 test(
+  'the chat scrollbar appears on hover or scroll without shifting messages',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await prompt.fill('Design a bracket with two mounting holes. '.repeat(90))
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    const title = page.getByTestId('cmd-bar-arg-value')
+    await title.fill('Bracket')
+    await title.press('Enter')
+    const chat = page.getByTestId('zookeeper-conversation-scroll')
+    await expect(chat).toBeVisible()
+    await prompt.hover()
+    const transparent = 'rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)'
+    await expect(chat).toHaveCSS('scrollbar-color', transparent)
+    const width = await chat.evaluate((element) => element.clientWidth)
+    await chat.hover()
+    await expect(chat).not.toHaveCSS('scrollbar-color', transparent)
+    expect(await chat.evaluate((element) => element.clientWidth)).toBe(width)
+    await prompt.hover()
+    await expect(chat).toHaveCSS('scrollbar-color', transparent)
+    await chat.evaluate((element) => element.scrollTo(0, 0))
+    await expect(chat).not.toHaveCSS('scrollbar-color', transparent)
+    await expect(chat).toHaveCSS('scrollbar-color', transparent)
+  }
+)
+
+test(
   'Home keeps the picker after sending and Modeling locks the active project',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
@@ -304,6 +337,135 @@ test(
 )
 
 test(
+  'the Cancel icon stays centered beside Queue at wide and narrow widths',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    await page
+      .getByRole('textbox', { name: 'Ask Zookeeper' })
+      .fill('Make a plate')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    const title = page.getByTestId('cmd-bar-arg-value')
+    await title.fill('Plate')
+    await title.press('Enter')
+
+    const cancel = page.getByTestId('ml-ephant-conversation-cancel-button')
+    const queue = page.getByRole('button', { name: 'Queue', exact: true })
+    await expect(cancel).toBeVisible()
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 760 })
+      const button = await cancel.boundingBox()
+      const icon = await cancel.locator('svg').boundingBox()
+      const next = await queue.boundingBox()
+      if (!button || !icon || !next) throw new Error('Expected the actions')
+      expect(icon.x + icon.width / 2).toBeCloseTo(
+        button.x + button.width / 2,
+        0
+      )
+      expect(icon.y + icon.height / 2).toBeCloseTo(
+        button.y + button.height / 2,
+        0
+      )
+      expect(button.y).toBeCloseTo(next.y, 0)
+      expect(button.height).toBeCloseTo(next.height, 0)
+    }
+  }
+)
+
+test(
+  'the paperclip stays above the left edge of the prompt as attachments wrap',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    const filename = 'Early design and assembly notes.txt'
+    const secondFilename = 'Dimensions and material specifications.txt'
+    const attach = page.getByRole('button', { name: 'Attach files' })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const initialButton = await attach.boundingBox()
+    const initialInput = await prompt.boundingBox()
+    if (!initialButton || !initialInput) {
+      throw new Error('Expected the paperclip and prompt')
+    }
+    expect(initialButton.x).toBeCloseTo(initialInput.x, 0)
+    expect(initialButton.y + initialButton.height).toBeLessThan(initialInput.y)
+
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      attach.click(),
+    ])
+    await chooser.setFiles(
+      [filename, secondFilename].map((name) => ({
+        name,
+        mimeType: 'text/plain',
+        buffer: Buffer.from('Design notes'),
+      }))
+    )
+    const label = page.getByText(filename, { exact: true })
+    const second = page.getByText(secondFilename, { exact: true })
+    const remove = page.getByRole('button', { name: `Remove ${filename}` })
+    await expect(label).toBeVisible()
+    const text = await label.boundingBox()
+    const icon = await remove.locator('svg').boundingBox()
+    const next = await second.boundingBox()
+    const input = await prompt.boundingBox()
+    const button = await attach.boundingBox()
+    if (!text || !icon || !next || !input || !button) {
+      throw new Error('Expected both attachments and the prompt')
+    }
+    expect(button.x).toBeCloseTo(input.x, 0)
+    expect(button.x + button.width).toBeLessThan(text.x)
+    expect(next.y).toBeGreaterThanOrEqual(text.y + text.height)
+    expect(next.y + next.height).toBeLessThanOrEqual(input.y)
+    expect(icon.y + icon.height / 2).toBeCloseTo(text.y + text.height / 2, 0)
+    await remove.click()
+    await expect(label).toBeHidden()
+    await expect(second).toBeVisible()
+  }
+)
+
+test(
+  'the Zoo logo slides up to make room for attachments',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const logo = page.getByRole('img', { name: 'Zoo', exact: true })
+    await expect(logo).toBeVisible()
+
+    const addAttachment = () =>
+      logo.evaluate(async (mark) => {
+        const fileInput =
+          document.querySelector<HTMLInputElement>('input[type="file"]')
+        if (!fileInput) throw new Error('Expected the Compose attachment input')
+        const start = mark.getBoundingClientRect().top
+        const files = new DataTransfer()
+        files.items.add(
+          new File(['Notes'], 'Notes.txt', { type: 'text/plain' })
+        )
+        fileInput.files = files.files
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }))
+
+        const positions: number[] = []
+        const sampleUntil = performance.now() + 420
+        do {
+          await new Promise(requestAnimationFrame)
+          positions.push(mark.getBoundingClientRect().top)
+        } while (performance.now() < sampleUntil)
+        const end = mark.getBoundingClientRect().top
+        return {
+          movedUp: end < start - 1,
+          slid: positions.some((y) => y < start - 0.5 && y > end + 0.5),
+        }
+      })
+
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    expect(await addAttachment()).toEqual({ movedUp: true, slid: true })
+    await expect(page.getByText('Notes.txt', { exact: true })).toBeVisible()
+
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.getByRole('button', { name: 'Remove Notes.txt' }).click()
+    expect(await addAttachment()).toEqual({ movedUp: true, slid: false })
+  }
+)
+
+test(
   'New chat sits beside the project picker and focuses the draft',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
@@ -332,6 +494,7 @@ test(
       if (!attach) throw new Error('Expected an attachment button')
       expect(
         button.x + button.width <= attach.x ||
+          attach.y + attach.height <= button.y ||
           button.y + button.height <= attach.y
       ).toBe(true)
     }
@@ -445,6 +608,7 @@ test(
   async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1280, height: 440 })
+    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const list = page.getByRole('listbox', { name: 'Command completions' })
     const panel = page.getByTestId('command-bar')
@@ -461,8 +625,17 @@ test(
       await panel.evaluate((el) => el.getBoundingClientRect().bottom)
     ).toBe(edge)
 
-    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+    await prompt.fill('Design a bracket with two holes')
     const send = page.getByRole('button', { name: 'Send', exact: true })
+    await send.click()
+    await expect(page.getByTestId('cmd-bar-arg-value')).toBeVisible()
+    expect(
+      await panel.evaluate((el) => el.getBoundingClientRect().bottom)
+    ).toBe(edge)
+
+    await page.setViewportSize({ width: 1280, height: 800 })
     const bottom = await send.evaluate(
       (el) => el.getBoundingClientRect().bottom
     )
@@ -473,26 +646,49 @@ test(
 )
 
 test(
-  'a command opens with an empty prompt and restores the draft on cancel',
+  'a command replaces its completions in a split workspace and restores the draft on cancel',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const list = page.getByRole('listbox', { name: 'Command completions' })
     const panel = page.getByTestId('command-bar')
     await prompt.fill('create project')
     await expect(list).toBeVisible()
-    const position = await list.boundingBox()
+    const suggestions = await list.boundingBox()
     await list.getByRole('option', { name: /Create project/ }).click()
     await expect(panel).toBeVisible()
     await expect(prompt).toHaveValue('')
     await expect(list).toBeHidden()
+    if (!suggestions) throw new Error('Expected command completions')
     expect(await panel.boundingBox()).toMatchObject({
-      x: position?.x,
-      y: position?.y,
-      width: position?.width,
+      x: suggestions.x,
+      y: suggestions.y,
+      width: suggestions.width,
     })
-    await page.keyboard.press('Escape')
+    const cancel = panel.getByRole('button', { name: 'Cancel command' })
+    const heading = await panel.getByTestId('command-name').boundingBox()
+    const closeIcon = await cancel.locator('svg').boundingBox()
+    if (!heading || !closeIcon) throw new Error('Expected the command header')
+    expect(
+      Math.abs(
+        heading.y + heading.height / 2 - closeIcon.y - closeIcon.height / 2
+      )
+    ).toBeLessThanOrEqual(1)
+
+    await page.setViewportSize({ width: 360, height: 760 })
+    await expect(panel).toBeInViewport({ ratio: 1 })
+    const resized = await prompt.boundingBox()
+    if (!resized) throw new Error('Expected a visible composer after resize')
+    await expect
+      .poll(() => panel.boundingBox())
+      .toMatchObject({
+        x: resized.x,
+        width: resized.width,
+      })
+    await cancel.click()
     await expect(panel).toBeHidden()
     await expect(prompt).toHaveValue('create project')
     await expect(prompt).toBeFocused()
