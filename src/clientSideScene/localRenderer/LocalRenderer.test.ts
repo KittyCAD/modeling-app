@@ -1037,7 +1037,7 @@ describe('local GLB loading', () => {
         expect(camControls.zoomToFit).toHaveBeenCalledOnce()
         f.done(false)
         expect(f.state.nativePreviewNotice?.textContent).toBe(
-          'Preview unavailable'
+          'Model couldn’t be updated'
         )
         if (manualZoom) camControls.zoomInteractionRevision += 1
         camControls.zoomToFit.mockClear()
