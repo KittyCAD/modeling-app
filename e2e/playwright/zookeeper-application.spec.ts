@@ -8,7 +8,7 @@ import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { isRecord } from '@src/lib/utils'
 import { decode } from '@msgpack/msgpack'
-import type { WebSocketRoute } from '@playwright/test'
+import type { Page, WebSocketRoute } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 
 test(
@@ -201,22 +201,31 @@ test(
   }
 )
 
+async function mockChat(
+  page: Page,
+  onPrompt?: (socket: WebSocketRoute) => void
+) {
+  await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
+    socket.onMessage((frame) => {
+      const message: unknown =
+        typeof frame === 'string' ? JSON.parse(frame) : decode(frame)
+      if (!isRecord(message)) return
+      if (message.type === 'headers') {
+        socket.send(
+          JSON.stringify({ conversation_id: { conversation_id: randomUUID() } })
+        )
+      }
+      if (message.type === 'user') onPrompt?.(socket)
+    })
+  })
+}
+
 test(
   'a new project starts in chat even after previewing another project on Home',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
-    await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
-      socket.onMessage((frame) => {
-        if (typeof frame === 'string' && JSON.parse(frame).type === 'headers') {
-          socket.send(
-            JSON.stringify({
-              conversation_id: { conversation_id: randomUUID() },
-            })
-          )
-        }
-      })
-    })
+    await mockChat(page)
     await setup(context, page, info, [PROJECT_SHELL_FEATURE])
     await page.goto('/home')
     const picker = page.getByRole('combobox', { name: 'Project', exact: true })
@@ -261,3 +270,144 @@ test(
     await expect(viewer).toHaveCount(0)
   }
 )
+
+test(
+  'Home keeps chat and reasoning within the composer as the pane resizes',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    await mockCloudStorage(context)
+    await mockChat(page, (socket) => {
+      socket.send(
+        JSON.stringify({
+          activity: { kind: 'commentary', text: 'Checking the dimensions.' },
+        })
+      )
+      socket.send(
+        JSON.stringify({ delta: { delta: 'How thick is the plate?' } })
+      )
+    })
+    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await page.goto('/home')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await prompt.fill('Design a mounting plate')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    const title = page.getByTestId('cmd-bar-arg-value')
+    await title.fill('Mounting plate')
+    await title.press('Enter')
+    const activity = page.getByTestId('zookeeper-activity-card')
+    await expect(activity).toBeVisible()
+    const answer = page.getByTestId('ml-response-chat-bubble')
+    await expect(answer).toContainText('How thick is the plate?')
+    async function checkColumn(width: number) {
+      await page.setViewportSize({ width, height: 900 })
+      const input = await prompt.boundingBox()
+      if (!input) throw new Error('Expected a visible composer')
+      for (const item of [
+        page.getByTestId('ml-request-chat-bubble'),
+        activity,
+        answer,
+      ]) {
+        const box = await item.boundingBox()
+        if (!box) throw new Error('Expected a visible chat item')
+        expect(box.x).toBeGreaterThanOrEqual(input.x)
+        expect(box.x + box.width).toBeLessThanOrEqual(input.x + input.width)
+      }
+    }
+    await checkColumn(1440)
+    await activity.click()
+    await expect(activity.getByText('Hide activity')).toBeVisible()
+    await checkColumn(500)
+  }
+)
+
+for (const { project, reduceMotion } of [
+  { project: 'new', reduceMotion: false },
+  { project: 'existing', reduceMotion: false },
+  { project: 'new', reduceMotion: true },
+]) {
+  test(
+    reduceMotion
+      ? 'the first prompt moves straight to the bottom of Home with reduced motion'
+      : `the first prompt slides to the bottom of Home for ${project} projects`,
+    { tag: ['@web', '@zookeeper'] },
+    async ({ page, context }, info) => {
+      await mockCloudStorage(context)
+      await mockChat(page)
+      await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+      await page.emulateMedia({
+        reducedMotion: reduceMotion ? 'reduce' : 'no-preference',
+      })
+      await page.goto('/home')
+      const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+      const send = page.getByRole('button', { name: 'Send', exact: true })
+      if (project === 'existing') {
+        await page
+          .getByRole('combobox', { name: 'Project', exact: true })
+          .click()
+        await page.getByRole('option', { name: 'Cloud memory model' }).click()
+        await expect(
+          page.getByRole('region', { name: 'Modeling', exact: true })
+        ).toBeVisible()
+      }
+      await prompt.fill('Design a key')
+      const title = page.getByTestId('cmd-bar-arg-value')
+      if (project === 'new') {
+        await send.click()
+        await title.fill('Key')
+      } else {
+        await expect(send).toBeVisible()
+      }
+      const samples = await page.evaluateHandle(() => {
+        const positions: number[] = []
+        let frame: number
+        function sample() {
+          const field = document.querySelector(
+            'textarea[data-zookeeper-composer]'
+          )
+          if (field?.getClientRects().length)
+            positions.push(field.getBoundingClientRect().top)
+          frame = requestAnimationFrame(sample)
+        }
+        sample()
+        return async () => {
+          const field = document.querySelector(
+            'textarea[data-zookeeper-composer]'
+          )
+          const slides = document
+            .getAnimations()
+            .filter(
+              ({ effect }) =>
+                effect instanceof KeyframeEffect &&
+                effect.target?.contains(field)
+            )
+          await Promise.allSettled(
+            slides.map((animation) => animation.finished)
+          )
+          await new Promise(requestAnimationFrame)
+          cancelAnimationFrame(frame)
+          return positions
+        }
+      })
+      if (project === 'new') await title.press('Enter')
+      else await send.click()
+      await expect(page.getByTestId('ml-request-chat-bubble')).toBeVisible()
+      await expect
+        .poll(() =>
+          prompt.evaluate(
+            (field) => field.getBoundingClientRect().top / innerHeight
+          )
+        )
+        .toBeGreaterThan(0.75)
+      const positions = await samples.evaluate((finish) => finish())
+      const start = positions[0]
+      const end = positions.at(-1) ?? start
+      expect(end - start).toBeGreaterThan(100)
+      const movedThroughMiddle = positions.some(
+        (top) => top > start + 30 && top < end - 30
+      )
+      expect(movedThroughMiddle, JSON.stringify(positions)).toBe(!reduceMotion)
+      expect(positions.every((top) => top <= end + 1)).toBe(true)
+    }
+  )
+}
