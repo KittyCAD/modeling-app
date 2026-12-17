@@ -114,6 +114,10 @@ module.exports = {
         })
       })
       addVariant('light', 'body:not(.dark) &')
+      addVariant(
+        'app-motion',
+        '@media (prefers-reduced-motion: no-preference) { :where(:root:not([data-reduce-motion])) & }'
+      )
     }),
   ],
 }

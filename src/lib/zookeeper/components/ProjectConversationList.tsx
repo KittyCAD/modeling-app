@@ -183,7 +183,7 @@ function ProjectRow({
           {isWorking && (
             <span
               aria-label="In progress"
-              className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-inset ring-primary animate-pulse motion-reduce:animate-none"
+              className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-inset ring-primary app-motion:animate-pulse"
             />
           )}
           {compact && row.conversations[0] && (

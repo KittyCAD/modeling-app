@@ -75,7 +75,7 @@ export function SearchablePicker({
       {({ open }) => (
         <>
           <div
-            className={`group/picker relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 motion-safe:transition-colors motion-safe:duration-150 focus-within:ring-1 focus-within:ring-primary ${triggerStyle[placement]} ${compact && open ? 'w-44 max-w-full' : ''}`}
+            className={`group/picker relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 app-motion:transition-colors app-motion:duration-150 focus-within:ring-1 focus-within:ring-primary ${triggerStyle[placement]} ${compact && open ? 'w-44 max-w-full' : ''}`}
           >
             <Combobox.Button
               ref={trigger}
@@ -96,7 +96,7 @@ export function SearchablePicker({
               )}
               <CustomIcon
                 name="caretDown"
-                className={`ml-auto h-4 w-4 motion-safe:transition-[opacity,transform] motion-safe:duration-150 ${open ? 'rotate-180' : compact ? 'opacity-50 group-hover/picker:opacity-100 group-focus-within/picker:opacity-100' : ''}`}
+                className={`ml-auto h-4 w-4 app-motion:transition-[opacity,transform] app-motion:duration-150 ${open ? 'rotate-180' : compact ? 'opacity-50 group-hover/picker:opacity-100 group-focus-within/picker:opacity-100' : ''}`}
                 aria-hidden
               />
             </Combobox.Button>

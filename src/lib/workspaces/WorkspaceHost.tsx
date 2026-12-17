@@ -657,7 +657,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
               />
             )}
             <Panel
-              className={`flex min-h-0 min-w-0 flex-col ${host.edit.arranging ? 'motion-safe:transition-[flex-grow] motion-safe:duration-[50ms] motion-safe:ease-out' : ''}`}
+              className={`flex min-h-0 min-w-0 flex-col ${host.edit.arranging ? 'app-motion:transition-[flex-grow] app-motion:duration-[50ms] app-motion:ease-out' : ''}`}
               id={child.id}
               order={index}
               minSize={minimums[position]}

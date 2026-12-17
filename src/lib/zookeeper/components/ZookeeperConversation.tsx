@@ -18,7 +18,6 @@ import { isImageMimetype } from '@src/lib/mimeTypes'
 import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { dataUrlToFile } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
-import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { err, reportRejection } from '@src/lib/trap'
 import { isNonNullable } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
@@ -34,7 +33,11 @@ import { ComposerLogo } from '@src/lib/zookeeper/components/ComposerLogo'
 import styles from './Composer.module.css'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
-import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import {
+  homeSlideDuration,
+  prepareHomeChatTransition,
+  useHomeChatTransition,
+} from '@src/lib/zookeeper/components/useHomeChatTransition'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
@@ -66,7 +69,6 @@ import {
 } from 'react'
 
 const MAX_INLINE_PASTE_LENGTH = 5_000
-const homeSlideDuration = 320
 
 export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
 export type { QueuedMessage }
@@ -396,6 +398,7 @@ function ZookeeperSelectionBadge({
 }
 
 interface ZookeeperConversationInputProps {
+  className: string
   composerBoxRef?: RefObject<HTMLDivElement | null>
   draftKey?: string
   composer?: ZookeeperConversationProps['composer']
@@ -834,10 +837,18 @@ export const ZookeeperConversationInput = (
   )
 
   return (
-    <div
-      className={`flex min-h-0 flex-col gap-2 ${home ? '' : props.composer ? styles.composer : 'p-4'}`}
-    >
-      <div
+    <div className={props.className}>
+      {newChat && (
+        <AreaMenu>
+          <NewChatButton
+            onClick={() => {
+              newChat()
+              refDiv.current?.focus()
+            }}
+          />
+        </AreaMenu>
+      )}
+      <ZookeeperPromptField
         ref={composerBox}
         className={`relative flex min-h-0 flex-col ${home ? '' : 'gap-2 border b-4 p-2 focus-within:b-default'} ${isDraggingOver && !home ? 'border-ml-green border-dashed' : ''}`}
         onDragOver={handleDragOver}
@@ -1095,12 +1106,6 @@ export const ZookeeperConversationInput = (
   )
 }
 
-export function getHomePromptTop(container: HTMLElement | null) {
-  return container
-    ?.querySelector('textarea[data-zookeeper-composer]')
-    ?.getBoundingClientRect().top
-}
-
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const refScroll = useRef<HTMLDivElement>(null)
   const hideScrollbarTimer = useRef<number | undefined>(undefined)
@@ -1326,9 +1331,14 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const shouldShowWelcomeMessage =
     !home && !floating && isNonNullable(props.welcomeMessage)
 
-  const column = useRef<HTMLDivElement>(null)
-  const origin = useContext(ProjectZookeeperContext)?.composerOrigin
-  const reducedMotion = useReducedMotion()
+  const { registry } = useApp()
+  const scene =
+    props.composer && !floating
+      ? emptyHome || shouldShowWelcomeMessage
+        ? 'welcome'
+        : 'chat'
+      : undefined
+  const column = useHomeChatTransition(scene)
   // The controller briefly queues the first prompt while it connects. Keep
   // the queue controls available if setup stalls, or a follow-up is queued.
   const firstQueued =
@@ -1350,36 +1360,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     return () => clearTimeout(timer)
   }, [firstQueued])
   const starting = firstQueued !== undefined && firstQueued !== waitingFor
-  useLayoutEffect(() => {
-    if (!home || emptyHome || origin?.current === undefined) return
-    const element = column.current
-    if (!element || reducedMotion) {
-      origin.current = undefined
-      return
-    }
-    let slide: Animation | undefined
-    let cancelled = false
-    // Area portals attach in the parent's layout effect. Measure after that
-    // commit, before a frame can show the prompt at its destination.
-    queueMicrotask(() => {
-      if (cancelled || origin.current === undefined) return
-      const start = origin.current
-      origin.current = undefined
-      const end = getHomePromptTop(element)
-      if (end === undefined || end <= start) return
-      slide = element.animate(
-        [
-          { transform: `translateY(${start - end}px)` },
-          { transform: 'translateY(0)' },
-        ],
-        { duration: homeSlideDuration, easing: 'ease' }
-      )
-    })
-    return () => {
-      cancelled = true
-      slide?.cancel()
-    }
-  }, [home, emptyHome, origin, reducedMotion])
 
   return (
     <div
@@ -1388,9 +1368,13 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
       <div className={promptOnly ? undefined : 'absolute inset-0'}>
         <div
           ref={column}
-          className={`flex h-full flex-col overflow-y-auto ${home ? 'mx-auto w-full max-w-[572px]' : ''}`}
+          data-zookeeper-home={home ? scene : undefined}
+          className={
+            emptyHome ? homeStyles.area : 'flex h-full flex-col overflow-y-auto'
+          }
         >
           <div
+            data-zookeeper-thread=""
             className={
               promptOnly
                 ? 'hidden'
@@ -1599,6 +1583,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             </div>
           )}
           <div
+            data-zookeeper-column=""
             className={
               home
                 ? `${styles.home} flex shrink-0 flex-col gap-6 p-4`
@@ -1607,6 +1592,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
           >
             {emptyHome && <ComposerLogo visible />}
             <ZookeeperConversationInput
+              className={emptyHome ? homeStyles.input : styles.composer}
               key={props.draftKey}
               draftKey={props.draftKey}
               composer={props.composer}
@@ -1615,8 +1601,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               hasPromptCompleted={props.hasPromptCompleted}
               needsReconnect={props.needsReconnect}
               onProcess={(...args) => {
-                if (emptyHome && origin)
-                  origin.current = getHomePromptTop(column.current)
+                if (scene === 'welcome' && column.current)
+                  prepareHomeChatTransition(
+                    home ? registry : column.current,
+                    'chat'
+                  )
                 return props.onProcess(...args)
               }}
               initialMlCopilotMode={

@@ -63,8 +63,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .area > header::before,
-  .area > header [data-collapse] {
+  :global(:root:not([data-reduce-motion])) .area > header::before,
+  :global(:root:not([data-reduce-motion])) .area > header [data-collapse] {
     transition:
       opacity 140ms ease-out,
       background-color 140ms ease-out;

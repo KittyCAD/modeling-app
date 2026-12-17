@@ -1,5 +1,9 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useContext } from 'react'
+import {
+  prepareHomeChatTransition,
+  returnToHomeChat,
+} from '@src/lib/zookeeper/components/useHomeChatTransition'
 import { useApp } from '@src/lib/boot'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
@@ -42,6 +46,11 @@ export function useRecentChatNavigation() {
   ) {
     if (!tabs || !router || !sessions) return false
     const { href, state } = chatDestination(tabs, project, home)
+    if (home)
+      prepareHomeChatTransition(
+        registry,
+        conversationId || newProject ? 'chat' : 'welcome'
+      )
     sessions.select(project, conversationId)
     const request = sessions.selection.peek()
     await router.navigate(href, {
@@ -59,9 +68,12 @@ export function useRecentChatNavigation() {
         preview ||
         tabs.library.active.peek()?.definition.id !== 'home.composer'
       ) {
-        await router.navigate(PATHS.HOME, {
-          state: workspaceTabHistory(homeTabId(tabs)),
-        })
+        const openHome = () =>
+          router.navigate(PATHS.HOME, {
+            state: workspaceTabHistory(homeTabId(tabs)),
+          })
+        if (preview) await returnToHomeChat(registry, openHome)
+        else await openHome()
       }
       reveal('home.composer')
       sessions.startHomeChat()

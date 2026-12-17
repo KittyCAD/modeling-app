@@ -230,7 +230,7 @@ export const AllSettingsFields = forwardRef(
                           iconStart={{
                             icon: 'refresh',
                             iconClassName: isOnboardingStartPending
-                              ? 'animate-spin'
+                              ? 'app-motion:animate-spin'
                               : undefined,
                           }}
                         >

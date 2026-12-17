@@ -432,8 +432,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .entry,
-  .history button {
+  :global(:root:not([data-reduce-motion])) .entry,
+  :global(:root:not([data-reduce-motion])) .history button {
     transition: background-color 140ms ease-out;
   }
 }

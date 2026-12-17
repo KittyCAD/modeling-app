@@ -400,8 +400,7 @@ test(
     await select(project.title)
     const initial = await width()
     await page
-      .getByRole('slider', { name: 'Resize Areas' })
-      .last()
+      .locator('[data-layout-divider]:has(+ [data-panel-id="modeling-scene"])')
       .press('Shift+ArrowLeft')
     await expect.poll(width).toBeGreaterThan(initial)
     const resized = await width()
@@ -496,7 +495,10 @@ test(
     await expect(answer).toContainText('How thick is the plate?')
     async function checkColumn(width: number) {
       await page.setViewportSize({ width, height: 900 })
-      const input = await prompt.boundingBox()
+      const input = await page
+        .locator('[data-zookeeper-prompt]')
+        .filter({ has: prompt })
+        .boundingBox()
       if (!input) throw new Error('Expected a visible composer')
       for (const item of [
         page.getByTestId('ml-request-chat-bubble'),
@@ -510,6 +512,28 @@ test(
       }
     }
     await checkColumn(1440)
+    const reasoningMotion = () =>
+      Promise.all([
+        activity.evaluate(
+          (card) => getComputedStyle(card, '::before').animationName
+        ),
+        activity
+          .locator('.zk-activity-pulse')
+          .evaluate((bar) => getComputedStyle(bar).animationName),
+      ])
+    expect(await reasoningMotion()).toEqual(['none', 'none'])
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect
+      .poll(reasoningMotion)
+      .toEqual(['zk-activity-border-chase', 'zk-activity-pulse'])
+    await page.getByTestId('settings-link').click()
+    await page.getByRole('radio', { name: 'User' }).click()
+    await page.getByTestId('reduceMotion').getByRole('checkbox').press('Space')
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'close' })
+      .click()
+    await expect.poll(reasoningMotion).toEqual(['none', 'none'])
     await activity.click()
     await expect(activity.getByText('Hide activity')).toBeVisible()
     await checkColumn(500)
@@ -517,23 +541,40 @@ test(
 )
 
 for (const { project, reduceMotion } of [
-  { project: 'new', reduceMotion: false },
-  { project: 'existing', reduceMotion: false },
-  { project: 'new', reduceMotion: true },
+  { project: 'new', reduceMotion: undefined },
+  { project: 'existing', reduceMotion: undefined },
+  { project: 'new', reduceMotion: 'system' },
+  { project: 'new', reduceMotion: 'app' },
 ]) {
   test(
     reduceMotion
-      ? 'the first prompt moves straight to the bottom of Home with reduced motion'
+      ? 'the first prompt docks immediately with reduced motion enabled by the ' +
+          reduceMotion
       : `the first prompt slides to the bottom of Home for ${project} projects`,
     { tag: ['@web', '@zookeeper'] },
     async ({ page, context }, info) => {
+      await page.setViewportSize({ width: 1440, height: 1320 })
       await mockCloudStorage(context)
       await mockChat(page)
       await setup(context, page, info, [PROJECT_SHELL_FEATURE])
       await page.emulateMedia({
-        reducedMotion: reduceMotion ? 'reduce' : 'no-preference',
+        reducedMotion: reduceMotion === 'system' ? 'reduce' : 'no-preference',
       })
       await page.goto('/home')
+      if (reduceMotion === 'app') {
+        await page.getByTestId('settings-link').click()
+        const motion = page.getByTestId('reduceMotion')
+        await motion.getByText('On', { exact: true }).click()
+        await expect(motion.getByRole('checkbox')).toBeChecked()
+        await expect(page.locator('html')).toHaveAttribute(
+          'data-reduce-motion',
+          ''
+        )
+        await page
+          .getByRole('dialog')
+          .getByRole('button', { name: 'close' })
+          .click()
+      }
       const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
       const send = page.getByRole('button', { name: 'Send', exact: true })
       if (project === 'existing') {
@@ -596,11 +637,17 @@ for (const { project, reduceMotion } of [
       await expect(page.getByTestId('ml-request-chat-bubble')).toBeVisible()
       await expect
         .poll(() =>
-          prompt.evaluate(
-            (field) => field.getBoundingClientRect().top / innerHeight
-          )
+          prompt.evaluate((field) => {
+            const area = field.closest('[data-area-type="ttc"]')
+            const box = field.closest('[data-zookeeper-prompt]')
+            if (!area || !box) return Infinity
+            return Math.abs(
+              area.getBoundingClientRect().bottom -
+                box.getBoundingClientRect().bottom
+            )
+          })
         )
-        .toBeGreaterThan(0.75)
+        .toBeLessThanOrEqual(9)
       const { positions, missingFrames } = await samples.evaluate((finish) =>
         finish()
       )

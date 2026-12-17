@@ -28,10 +28,8 @@ import { firstPromptKey } from '@src/lib/zookeeper/components/composerDraft'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
 import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
-import {
-  getHomePromptTop,
-  ZookeeperConversationInput,
-} from '@src/lib/zookeeper/components/ZookeeperConversation'
+import { ZookeeperConversationInput } from '@src/lib/zookeeper/components/ZookeeperConversation'
+import { useHomeChatTransition } from '@src/lib/zookeeper/components/useHomeChatTransition'
 import {
   composerLauncherService,
   homeComposerPrompts,
@@ -62,6 +60,16 @@ export function HomeComposer() {
 function HomeComposerContent() {
   useSignals()
   const app = useApp()
+  const reducedMotion = useReducedMotion()
+  const area = useHomeChatTransition('welcome')
+  const [intro, setIntro] = useState(
+    () => !introduced.has(app.registry) && !reducedMotion
+  )
+  const finishIntro = useCallback(() => setIntro(false), [])
+  useEffect(() => {
+    introduced.add(app.registry)
+    if (reducedMotion) finishIntro()
+  }, [app.registry, reducedMotion, finishIntro])
   const navigation = useRecentChatNavigation()
   const sessions = app.registry.optional(homeComposerPrompts)
   useLayoutEffect(() => {
@@ -296,7 +304,6 @@ function HomeComposerContent() {
         text,
         mode,
         attachments,
-        composerTop: getHomePromptTop(container.current),
       })
       opened = await navigation.openNewProject(ref)
       if (!opened) discard()
@@ -320,15 +327,26 @@ function HomeComposerContent() {
   }
 
   return (
-    <div className="grid min-h-0 flex-1 overflow-y-auto p-4">
-      <div className={`${styles.home} m-auto w-full min-w-0 max-w-[540px]`}>
-        <div className="relative h-[66px]">
-          <ComposerLogo visible={!activity} />
-          <section
-            aria-label="Zookeeper activity"
-            className="absolute inset-0 flex items-end overflow-y-auto px-2 pb-2 text-xs text-2"
-          >
-            {activity && (
+    <div
+      ref={area}
+      data-zookeeper-home="welcome"
+      className={styles.area}
+      onFocusCapture={finishIntro}
+      onPointerDownCapture={finishIntro}
+    >
+      <div data-zookeeper-column="" className={styles.conversation}>
+        <div className={styles.welcomeScroll}>
+          <div className={styles.welcome} data-busy={!!activity || undefined}>
+            <ZookeeperConversationWelcome variant="global" />
+          </div>
+          {intro && !activity && !reducedMotion && (
+            <ComposerLogo onFinish={finishIntro} />
+          )}
+          {activity && (
+            <section
+              aria-label="Zookeeper activity"
+              className="absolute inset-0 flex items-end overflow-y-auto px-2 text-xs text-2"
+            >
               <p
                 role={busy ? 'status' : 'alert'}
                 className="flex items-center gap-2"
@@ -336,7 +354,7 @@ function HomeComposerContent() {
                 {busy && (
                   <Spinner
                     aria-hidden="true"
-                    className="size-3 shrink-0 text-ml-green motion-reduce:[&>circle]:animate-none"
+                    className={`size-3 shrink-0 text-ml-green ${reducedMotion ? '[&>circle]:animate-none' : ''}`}
                   />
                 )}
                 {activity.message}
@@ -345,6 +363,7 @@ function HomeComposerContent() {
           </section>
         </div>
         <ZookeeperConversationInput
+          className={styles.input}
           composerBoxRef={container}
           draftKey={firstPromptKey()}
           composer={{
