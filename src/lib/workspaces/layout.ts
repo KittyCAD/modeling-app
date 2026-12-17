@@ -234,9 +234,9 @@ export function validLayout(root: Layout, scope: Scope): boolean {
 // Pre-Design tabs stored the editor by itself. Wrap that tree once so its
 // placements, split weights and status links survive the new browser column.
 function previousDesignLayout(workspace: Workspace): Layout | undefined {
-  if (workspace.id === 'modeling' && workspace.defaultVersion === 8)
+  if (workspace.id === 'modeling' && workspace.defaultVersion === 9)
     return modeling
-  if (workspace.id === 'project' && workspace.defaultVersion === 6)
+  if (workspace.id === 'project' && workspace.defaultVersion === 7)
     return withFiles(presetArea('ttc', 'project'))
 }
 
@@ -251,42 +251,85 @@ function addLibraries(root: Layout): Layout {
   }
 }
 
-// Preserve manual placements and split weights. A sidebar created via the
-// Analysis shortcut can have generated IDs instead of the default preset IDs.
+// Recognize the original sidebar even when the Analysis shortcut assigned
+// placement IDs or the legacy editor nested it under a single right toolbar.
 function upgradeDesignTools(root: Layout, version: number): Layout {
   const items = leaves(root)
-  if (items.some((item) => item.areaId === 'factory.make')) return root
-  const analysis = items.find((item) => item.areaId === 'analysis')
-  if (!analysis) {
-    if (version >= 3) return root
-    const chat = items.find(
-      (item) => item.id === 'ttc' && item.areaId === 'ttc'
-    )
-    if (!chat) return root
-    const updated = updateLayout(root, chat.id, designTools)
-    return validLayout(updated, 'file') ? updated : root
-  }
-  function insert(node: Layout): Layout {
-    if (node.kind === 'area') return node
-    const [top, bottom] = node.children
-    if (
-      node.direction === 'vertical' &&
-      node.children.length === 2 &&
-      top.id === analysis?.id &&
-      bottom.kind === 'area' &&
-      bottom.areaId === 'ttc'
-    ) {
-      const [a, b] = node.sizes
-      return {
-        ...node,
-        children: [top, presetArea('factory.make', 'project'), bottom],
-        sizes: [a * 0.86, (a + b) * 0.14, b * 0.86],
-      }
+  const addAnalysis =
+    version < 3 && !items.some((item) => item.areaId === 'analysis')
+  const addMake =
+    version < 4 && !items.some((item) => item.areaId === 'factory.make')
+
+  function columns(node: Layout): Layout[] | undefined {
+    if (node.kind === 'area') {
+      if (addAnalysis && addMake && node.id === 'ttc' && node.areaId === 'ttc')
+        return [designTools(), node]
+      return
     }
-    return { ...node, children: node.children.map(insert) }
+    if (node.direction !== 'vertical') return
+    if (node.id === 'right-toolbar' && node.children.length === 1)
+      return columns(node.children[0])
+
+    const [analysis, make, chat] = node.children
+    if (
+      analysis?.kind !== 'area' ||
+      analysis.areaId !== 'analysis' ||
+      make?.kind !== 'area'
+    )
+      return
+    if (node.children.length === 2 && addMake && make.areaId === 'ttc') {
+      return [
+        {
+          ...node,
+          sizes: [44, 14],
+          children: [analysis, presetArea('factory.make', 'project')],
+        },
+        make,
+      ]
+    }
+    if (
+      node.children.length !== 3 ||
+      make.areaId !== 'factory.make' ||
+      chat?.kind !== 'area' ||
+      chat.areaId !== 'ttc'
+    )
+      return
+    const sizes = node.sizes.slice(0, 2)
+    return [
+      {
+        ...node,
+        children: [analysis, make],
+        sizes: sizes.some(Boolean) ? sizes : [44, 14],
+      },
+      chat,
+    ]
   }
-  const updated = insert(root)
-  return validLayout(updated, 'file') ? updated : root
+
+  function visit(node: Layout): Layout {
+    if (node.kind === 'area') return node
+    const last = node.children.at(-1)
+    const sidebar = node.direction === 'horizontal' && last && columns(last)
+    if (!sidebar) return { ...node, children: node.children.map(visit) }
+    const sizes = [...node.sizes]
+    // Give the new column room while keeping the other widths proportional.
+    sizes.splice(-1, 0, sizes.reduce((sum, size) => sum + size, 0) * 0.23)
+    return {
+      ...node,
+      sizes,
+      children: [...node.children.slice(0, -1), ...sidebar],
+    }
+  }
+
+  const sidebar = columns(root)
+  if (sidebar)
+    return {
+      kind: 'split',
+      id: 'design-sidebar',
+      direction: 'horizontal',
+      sizes: [23, 24],
+      children: sidebar,
+    }
+  return visit(root)
 }
 
 export type Arrangement = ReturnType<typeof createArrangement>
@@ -333,20 +376,22 @@ export function createArrangement(
         restored &&
         validLayout(restored, workspace.defaultScope)
       ) {
-        const tools =
-          upgradeDesign && parsed.defaultVersion < 4
-            ? upgradeDesignTools(restored, parsed.defaultVersion)
-            : restored
-        let updated = tools
-        if (upgradeBrowser) {
-          updated =
-            parsed.defaultVersion >= 6
-              ? updateLayout(tools, 'left-toolbar', (node) =>
-                  designToolbar(node, parsed.defaultVersion)
-                )
-              : stackDesignFiles(tools)
-        }
-        layout = validLayout(updated, workspace.defaultScope) ? updated : tools
+        let updated = restored
+        if (upgradeBrowser && parsed.defaultVersion < 6)
+          updated = stackDesignFiles(updated)
+        if (
+          upgradeDesign &&
+          workspace.id === 'modeling' &&
+          [6, 7].includes(parsed.defaultVersion)
+        )
+          updated = updateLayout(updated, 'left-toolbar', (node) =>
+            designToolbar(node, parsed.defaultVersion)
+          )
+        if (upgradeDesign)
+          updated = upgradeDesignTools(updated, parsed.defaultVersion)
+        layout = validLayout(updated, workspace.defaultScope)
+          ? updated
+          : restored
         if (parsed.version === 4) statusBar = parsed.statusBar
       } else writable = false
     } else if (legacy) {
@@ -354,7 +399,7 @@ export function createArrangement(
       const migrated = migrateV1(previous ?? layout, migrateV6(legacy))
       if (migrated)
         layout = previous
-          ? stackDesignFiles(upgradeDesignTools(addLibraries(migrated), 1))
+          ? upgradeDesignTools(stackDesignFiles(addLibraries(migrated)), 1)
           : migrated
     }
   } catch {

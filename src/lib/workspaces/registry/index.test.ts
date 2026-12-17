@@ -89,17 +89,13 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
       expect(rest.some((item) => item.areaId === 'analysis')).toBe(false)
       continue
     }
-    expect(
-      selected.layout.kind === 'split' && selected.layout.children.at(-1)
-    ).toMatchObject({
+    expect(selected.layout.children.at(-2)).toMatchObject({
       kind: 'split',
       direction: 'vertical',
-      children: [
-        area('analysis', 'project'),
-        area('factory.make', 'project'),
-        area('ttc', 'project'),
-      ],
+      children: [area('analysis', 'project'), area('factory.make', 'project')],
     })
+    expect(selected.layout.direction).toBe('horizontal')
+    expect(selected.layout.children.at(-1)).toEqual(area('ttc', 'project'))
     expect(
       rest.filter(
         (item) => item.areaId !== 'analysis' && item.areaId !== 'factory.make'
@@ -146,7 +142,7 @@ it('adds Libraries once to saved Modeling layouts and respects subsequent edits'
         direction: 'vertical',
         children: [area('home.libraries', 'global'), area('files', 'project')],
       },
-      { sizes: editor.sizes },
+      { sizes: [12, 60, 23, 28] },
     ],
   })
   expect(leaves(first.get()).map((item) => item.areaId)).toEqual([
@@ -197,7 +193,7 @@ it('upgrades a saved Design sidebar once and preserves custom sizes and later re
       setItem: vi.fn(),
     }).get()
   const upgraded = open(root)
-  expect(upgraded).toEqual({ ...workspace.layout, sizes: [15, 55, 30] })
+  expect(upgraded).toEqual({ ...workspace.layout, sizes: [15, 55, 23, 30] })
   expect(open(upgraded)).toEqual(upgraded)
   expect(open(root, 3)).toMatchObject({
     children: [
@@ -243,14 +239,21 @@ it('moves the saved default Files placement once, preserving custom placements a
     ),
     sizes: [10, 20, 30, 40, 50, 60, 70],
   }
+  const analysis = area('placed-analysis', 'project', 'analysis')
+  const make = area('factory.make', 'project', 'factory.make', true)
+  const chat = area('ttc', 'project')
+  const sidebar = {
+    kind: 'split',
+    id: 'placed',
+    direction: 'vertical',
+    sizes: [47, 10, 43],
+    children: [analysis, make, chat],
+  } as const
+  const stack = { ...sidebar, sizes: [47, 10], children: [analysis, make] }
   const old = {
     ...workspace.layout,
-    children: [
-      area('home.libraries', 'global'),
-      oldToolbar,
-      scene,
-      workspace.layout.children[3],
-    ],
+    sizes: [21, 19, 36, 24],
+    children: [area('home.libraries', 'global'), oldToolbar, scene, sidebar],
   }
   const open = (root: Layout, defaultVersion = 4) =>
     createArrangement(workspace, undefined, {
@@ -266,7 +269,7 @@ it('moves the saved default Files placement once, preserving custom placements a
     }).get()
   const changed = open(old)
   expect(changed).toMatchObject({
-    sizes: old.sizes,
+    sizes: workspace.layout.sizes,
     children: [
       {
         direction: 'vertical',
@@ -274,7 +277,8 @@ it('moves the saved default Files placement once, preserving custom placements a
       },
       { sizes: [10, 70, 20, 60] },
       scene,
-      old.children[3],
+      stack,
+      chat,
     ],
   })
   expect(open(changed)).toEqual(changed)
@@ -283,7 +287,20 @@ it('moves the saved default Files placement once, preserving custom placements a
     sizes: [14, 86],
     children: [
       old.children[0],
-      { ...modeling, children: old.children.slice(1) },
+      {
+        ...modeling,
+        children: [
+          oldToolbar,
+          scene,
+          {
+            kind: 'split' as const,
+            id: 'right-toolbar',
+            direction: 'vertical' as const,
+            sizes: [100],
+            children: [sidebar],
+          },
+        ],
+      },
     ],
   }
   expect(open(nested, 5)).toMatchObject({
@@ -291,13 +308,13 @@ it('moves the saved default Files placement once, preserving custom placements a
     children: [
       { children: [old.children[0], files] },
       {
-        sizes: modeling.sizes,
-        children: [{ sizes: [10, 70, 20, 60] }, scene, old.children[3]],
+        sizes: [20, 50, 23, 30],
+        children: [{ sizes: [10, 70, 20, 60] }, scene, stack, chat],
       },
     ],
   })
   const stacked = {
-    ...workspace.layout,
+    ...old,
     children: [
       workspace.layout.children[0],
       {
@@ -314,7 +331,8 @@ it('moves the saved default Files placement once, preserving custom placements a
       stacked.children[0],
       { sizes: [10, 70, 20, 60] },
       scene,
-      old.children[3],
+      stack,
+      chat,
     ],
   })
   // A v7 user can have added Variables and Logs back to the toolbar.
@@ -327,7 +345,8 @@ it('moves the saved default Files placement once, preserving custom placements a
       stacked.children[0],
       { sizes: [10, 70, 20, 40, 50, 60] },
       scene,
-      old.children[3],
+      stack,
+      chat,
     ],
   })
   expect(leaves(reordered).slice(3, 5)).toEqual([
@@ -337,12 +356,24 @@ it('moves the saved default Files placement once, preserving custom placements a
   const expanded = area('variables', 'file', 'kcl.variables')
   const customized = updateLayout(stacked, 'variables', () => expanded)
   expect(leaves(open(customized, 6))).toContainEqual(expanded)
+  const v8 = {
+    ...stacked,
+    children: [...workspace.layout.children.slice(0, -2), sidebar],
+  }
+  expect(open(v8, 8)).toEqual({
+    ...workspace.layout,
+    children: [...v8.children.slice(0, -1), stack, chat],
+  })
   expect(open(stacked, workspace.defaultVersion)).toEqual(stacked)
   const custom = {
     ...old,
     children: [old.children[0], scene, oldToolbar, old.children[3]],
   }
-  expect(open(custom)).toEqual(custom)
+  expect(open(custom)).toEqual({
+    ...custom,
+    sizes: workspace.layout.sizes,
+    children: [old.children[0], scene, oldToolbar, stack, chat],
+  })
 })
 
 it('offers one Interface workspace alongside Design on Home, projects and files', () => {

@@ -21,7 +21,12 @@ import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { leaves } from '@src/lib/workspaces/layout'
-import { designLayout, modeling } from '@src/lib/workspaces/presets'
+import {
+  area,
+  designLayout,
+  designTools,
+  modeling,
+} from '@src/lib/workspaces/presets'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -48,6 +53,39 @@ it('installs a project area and opens it once beside Zookeeper, retaining the De
   expect(buttons.value).toMatchObject([{ id: 'analysis.open' }])
   const design = designLayout('file')
   expect(showAnalysis(design)).toBe(design)
+  const chat = area('ttc', 'project')
+  const make = area('factory.make', 'project')
+  expect(
+    showAnalysis({
+      kind: 'split',
+      id: 'design',
+      direction: 'horizontal',
+      sizes: [45, 55],
+      children: [make, chat],
+    })
+  ).toMatchObject({
+    direction: 'horizontal',
+    children: [
+      { direction: 'vertical', children: [{ areaId: 'analysis' }, make] },
+      chat,
+    ],
+  })
+  expect(showAnalysis(chat)).toMatchObject({
+    direction: 'horizontal',
+    children: [{ areaId: 'analysis' }, chat],
+  })
+  const stack = designTools()
+  expect(showAnalysis(stack)).toMatchObject({
+    direction: 'horizontal',
+    children: [stack, { areaId: 'ttc' }],
+  })
+  expect(showAnalysis(make)).toMatchObject({
+    direction: 'horizontal',
+    children: [
+      { direction: 'vertical', children: [{ areaId: 'analysis' }, make] },
+      { areaId: 'ttc' },
+    ],
+  })
   const layout = showAnalysis(modeling)
   expect(showAnalysis(layout)).toBe(layout)
   expect(leaves(layout).filter((item) => item.areaId !== 'analysis')).toEqual(

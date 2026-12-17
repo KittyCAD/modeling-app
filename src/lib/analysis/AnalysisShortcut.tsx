@@ -18,32 +18,37 @@ export function showAnalysis(root: Layout): Layout {
   const existing = items.find((item) => item.areaId === 'analysis')
   const visible = revealArea(revealArea(root, 'ttc'), 'analysis')
   if (existing && chat) return visible
+  const make = items.find((item) => item.areaId === 'factory.make')
   const pane = area(crypto.randomUUID(), 'project', 'analysis')
-  const conversation = area(crypto.randomUUID(), 'project', 'ttc')
-  const target = existing ?? chat
-  if (target)
-    return updateLayout(visible, target.id, (node) => ({
+  if (chat && !make)
+    return updateLayout(visible, chat.id, (node) => ({
       kind: 'split',
       id: crypto.randomUUID(),
-      direction: 'vertical',
-      sizes: [50, 50],
-      children: existing ? [node, conversation] : [pane, node],
+      direction: 'horizontal',
+      sizes: [46, 54],
+      children: [pane, node],
     }))
+
+  const layout =
+    make && !existing
+      ? updateLayout(visible, make.id, (node) => ({
+          kind: 'split',
+          id: crypto.randomUUID(),
+          direction: 'vertical',
+          sizes: [44, 14],
+          children: [pane, node],
+        }))
+      : visible
+  if (chat) return layout
+
+  const conversation = area(crypto.randomUUID(), 'project', 'ttc')
   return {
     kind: 'split',
     id: crypto.randomUUID(),
     direction: 'horizontal',
-    sizes: [70, 30],
-    children: [
-      root,
-      {
-        kind: 'split',
-        id: crypto.randomUUID(),
-        direction: 'vertical',
-        sizes: [50, 50],
-        children: [pane, conversation],
-      },
-    ],
+    sizes: existing || make ? [76, 24] : [55, 21, 24],
+    children:
+      existing || make ? [layout, conversation] : [layout, pane, conversation],
   }
 }
 

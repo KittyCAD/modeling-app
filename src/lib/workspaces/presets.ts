@@ -49,17 +49,13 @@ export const modeling = {
   ],
 } satisfies Layout
 
-export function designTools(chat: Layout = area('ttc', 'project')): Layout {
+export function designTools(): Layout {
   return {
     kind: 'split',
     id: 'design-tools',
     direction: 'vertical',
-    sizes: [44, 14, 42],
-    children: [
-      area('analysis', 'project'),
-      area('factory.make', 'project'),
-      chat,
-    ],
+    sizes: [44, 14],
+    children: [area('analysis', 'project'), area('factory.make', 'project')],
   }
 }
 
@@ -174,17 +170,19 @@ export function designLayout(scope: Workspace['defaultScope']): Layout {
   const hasProject = scope !== 'global'
   const content =
     scope === 'file'
-      ? [modeling.children[0], modeling.children[1], designTools()]
+      ? [modeling.children[0], modeling.children[1]]
       : [
           hasProject ? files : area('files', 'global', 'factory.files'),
           area('viewer', 'global', 'factory.viewer'),
-          hasProject ? designTools() : area('home.welcome', 'global'),
         ]
+  const sidebar = hasProject
+    ? [designTools(), area('ttc', 'project')]
+    : [area('home.welcome', 'global')]
   return stackDesignFiles({
     kind: 'split',
     id: 'design',
     direction: 'horizontal',
-    sizes: [21, 19, 36, 24],
-    children: [area('home.libraries', 'global'), ...content],
+    sizes: hasProject ? [21, 19, 36, 23, 24] : [21, 19, 36, 24],
+    children: [area('home.libraries', 'global'), ...content, ...sidebar],
   })
 }
