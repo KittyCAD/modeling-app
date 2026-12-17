@@ -127,7 +127,11 @@ function CommandBarPathInput({
         <label
           htmlFor="cmd-bar-path-input"
           data-testid="cmd-bar-arg-name"
-          className={`capitalize px-2 py-1 bg-chalkboard-100 dark:bg-chalkboard-80 text-chalkboard-10 ${projectPicker ? 'shrink-0 whitespace-nowrap max-[420px]:sr-only' : ''}`}
+          className={
+            arg.hideInputLabel
+              ? 'sr-only'
+              : 'capitalize px-2 py-1 bg-chalkboard-100 dark:bg-chalkboard-80 text-chalkboard-10'
+          }
         >
           {arg.displayName || arg.name}
         </label>

@@ -44,6 +44,7 @@ export function createImportProjectCommand({
         displayName: 'Project source',
         description: 'You can also drop a project folder or ZIP archive here.',
         inputType: 'path',
+        hideInputLabel: true,
         picker: 'project',
         filters: [],
         required: ({ argumentsToSubmit }) => !argumentsToSubmit.source,
