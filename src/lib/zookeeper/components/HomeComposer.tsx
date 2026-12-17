@@ -298,7 +298,7 @@ export function HomeComposer() {
 
   return (
     <div className="grid min-h-0 flex-1 overflow-y-auto p-4">
-      <div ref={container} className="m-auto w-full max-w-[540px]">
+      <div ref={container} className="m-auto w-full min-w-0 max-w-[540px]">
         <div className="relative h-[66px]">
           <ComposerLogo visible={!activity} />
           <section

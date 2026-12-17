@@ -108,6 +108,12 @@
   max-block-size: 112px;
 }
 
+@container (width >= 23rem) {
+  .homeField:placeholder-shown:not(:focus):not([data-command-open]) {
+    padding-block: 0.75rem;
+  }
+}
+
 /* Leave room for a two-line placeholder without shrinking on the first key. */
 @container (width < 23rem) {
   .homeField {
@@ -146,7 +152,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 2px;
+  gap: 0.25rem;
 }
 
 .projectControls {
@@ -159,15 +165,35 @@
 
 @container workspaceArea (inline-size < 21rem) {
   .homeActions {
-    align-items: end;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
   }
 
   .homeActions > div:first-child {
+    display: contents;
+  }
+
+  .homeActions .projectControls,
+  .homeActions > [role="status"] {
+    flex-basis: 100%;
+  }
+}
+
+@container workspaceArea (inline-size < 12rem) {
+  .homeActions .projectControls {
     flex-wrap: wrap;
   }
 
-  .homeActions .projectControls {
-    flex-basis: 100%;
+  .prompt:has(.homeField) .reasoning {
+    position: static;
+    justify-self: end;
+    max-inline-size: 100%;
+    margin: 0 0.25rem 0.25rem;
+  }
+
+  .prompt:has(.reasoning) .homeField {
+    padding-inline-end: 0.75rem;
   }
 }
 

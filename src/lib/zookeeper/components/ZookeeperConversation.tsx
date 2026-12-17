@@ -824,11 +824,11 @@ export const ZookeeperConversationInput = (
 
   return (
     <div
-      className={`flex min-h-0 flex-col ${home ? 'gap-1' : 'gap-2'} ${home ? '' : props.composer ? styles.composer : 'p-4'}`}
+      className={`flex min-h-0 flex-col gap-2 ${home ? '' : props.composer ? styles.composer : 'p-4'}`}
     >
       <div
         ref={composerBox}
-        className={`relative flex min-h-0 flex-col ${home ? 'gap-1' : 'gap-2 border b-4 p-2 focus-within:b-default'} ${isDraggingOver && !home ? 'border-ml-green border-dashed' : ''}`}
+        className={`relative flex min-h-0 flex-col gap-2 ${home ? '' : 'border b-4 p-2 focus-within:b-default'} ${isDraggingOver && !home ? 'border-ml-green border-dashed' : ''}`}
         onDragOver={handleDragOver}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
@@ -1407,7 +1407,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
           <div
             className={
               home
-                ? 'mx-auto flex w-full max-w-[572px] shrink-0 flex-col p-4'
+                ? 'mx-auto flex w-full max-w-[572px] shrink-0 flex-col gap-6 p-4'
                 : 'flex shrink-0 flex-col border-t b-4'
             }
           >
