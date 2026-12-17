@@ -49,7 +49,11 @@ export interface ModelingCorrespondenceEndpoint {
 }
 /** A provider receives a handle scoped to its own Code endpoint, never another view's publisher. */
 export interface CodeCorrespondenceHandle {
-  select: (ranges: readonly SourceRange[]) => void
+  select: (
+    ranges: readonly SourceRange[],
+    options?: { preview: boolean }
+  ) => void
+  commitSelection: () => void
   invalidate: () => void
   dispose: () => void
 }

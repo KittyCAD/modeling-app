@@ -25,6 +25,21 @@ interface CodeRegistration extends CodeCorrespondenceEndpoint {
   selection: Signal<ReturnType<typeof sourceSelection> | undefined>
 }
 
+const artifactQueries = new WeakMap<
+  CorrespondenceExecution,
+  ReturnType<typeof createArtifactCorrespondence>
+>()
+
+function queryFor(execution: CorrespondenceExecution) {
+  const previous = artifactQueries.get(execution)
+  if (previous) {
+    return previous
+  }
+  const query = createArtifactCorrespondence(execution.state.artifactGraph)
+  artifactQueries.set(execution, query)
+  return query
+}
+
 /** A highlight and a dialog pick can use the same graph scan. A new text selection or execution starts a fresh lookup. */
 function sourceSelection(ranges: readonly SourceRange[]) {
   const matches = new WeakMap<
@@ -34,7 +49,7 @@ function sourceSelection(ranges: readonly SourceRange[]) {
   return (execution: CorrespondenceExecution, module: number) => {
     const previous = matches.get(execution)
     if (previous?.module === module) return previous.groups
-    const query = createArtifactCorrespondence(execution.state.artifactGraph)
+    const query = queryFor(execution)
     const groups = ranges.map(([from, to]) => query.forCode([from, to, module]))
     matches.set(execution, { module, groups })
     return groups
@@ -101,7 +116,7 @@ export function createCorrespondenceBridge(routing: {
     for (const model of models.value) {
       const run = model.execution.value
       if (!run) continue
-      const query = createArtifactCorrespondence(run.state.artifactGraph)
+      const query = queryFor(run)
       const entities = new Map<string, EntityReference>()
       for (const code of codes.value) {
         if (!linked(code, model)) continue
@@ -171,8 +186,20 @@ export function createCorrespondenceBridge(routing: {
       }
       cleanups.add(dispose)
       return {
-        select: (ranges) => {
-          if (!closed) selectCode(code, ranges)
+        select: (ranges, options) => {
+          if (closed || disposed) {
+            return
+          }
+          code.selection.value = sourceSelection(ranges)
+          error.value = undefined
+          if (!options?.preview) {
+            pickFromCode(code)
+          }
+        },
+        commitSelection: () => {
+          if (!closed) {
+            pickFromCode(code)
+          }
         },
         invalidate: () => {
           if (!closed) code.selection.value = undefined
@@ -204,14 +231,11 @@ export function createCorrespondenceBridge(routing: {
     },
   }
   /** Only intentional Code selections enter this path. Decoration updates cannot echo into picking. */
-  const selectCode = (
-    code: CodeRegistration,
-    ranges: readonly SourceRange[]
-  ) => {
-    if (disposed) return
-    const selection = sourceSelection(ranges)
-    code.selection.value = selection
-    error.value = undefined
+  const pickFromCode = (code: CodeRegistration) => {
+    const selection = code.selection.peek()
+    if (disposed || !selection) {
+      return
+    }
     const targetId = routing.links.pickingTarget(kclSelectionBridge.id, code.id)
     const destination = models.peek().find((item) => item.id === targetId)
     if (!destination) return

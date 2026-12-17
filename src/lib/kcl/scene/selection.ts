@@ -91,6 +91,18 @@ interface DialogState {
   active: Signal<PickingArgument | undefined>
 }
 
+function uniqueSelections(values: readonly SceneSelection[]) {
+  const seen = new Set<string | null>()
+  return values.filter(({ reference }) => {
+    const key = entityReferenceKey(reference)
+    if (seen.has(key)) {
+      return false
+    }
+    seen.add(key)
+    return true
+  })
+}
+
 /**
  * Manages selection for one Modeling view. Without a dialog, scene clicks
  * update `selected`. While a picking session is open, clicks update the active
@@ -164,14 +176,7 @@ export function createSceneSelection(
     const values =
       dialog.value || (machine && !canProject)
         ? displayed.value
-        : [...displayed.value, ...correspondence.value].filter(
-            (value, index, values) =>
-              values.findIndex(
-                (item) =>
-                  entityReferenceKey(item.reference) ===
-                  entityReferenceKey(value.reference)
-              ) === index
-          )
+        : uniqueSelections([...displayed.value, ...correspondence.value])
     const currentFilter = filter.value
     const ticket = ++projection
     if (!currentModel) return
@@ -311,17 +316,6 @@ export function createSceneSelection(
       }))
       return undefined
     },
-    /** Programmatic promotion is deliberately unused by UI; navigation remains a separate capability. */
-    // TODO: Keep promotion unbound from UI while its interaction semantics are evaluated.
-    promoteCorrespondence: () => {
-      if (disposed || dialog.peek() || !model.peek())
-        return new Error(
-          'A picking session owns selection, or the model is unavailable.'
-        )
-      changeOwner()
-      selected.value = [...correspondence.peek()]
-      return undefined
-    },
     /** Linked modalities offer complete, validated picks to the active argument without mutating view selection. */
     offer: (values: readonly SceneSelection[], additive = false) => {
       if (disposed) return new Error('This selection owner closed.')
@@ -360,14 +354,7 @@ export function createSceneSelection(
       const next = additive
         ? [...argument.value.peek(), ...values]
         : [...values]
-      const unique = next.filter(
-        (value, index) =>
-          next.findIndex(
-            (item) =>
-              entityReferenceKey(item.reference) ===
-              entityReferenceKey(value.reference)
-          ) === index
-      )
+      const unique = uniqueSelections(next)
       if (!argument.multiple && unique.length !== 1)
         return new Error('This argument accepts one entity.')
       changeOwner()

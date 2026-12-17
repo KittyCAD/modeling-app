@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
 import {
@@ -80,6 +80,38 @@ it('explains a wall through both its segment and generating operation without ma
       true
     )
   ).toBeInstanceOf(Error)
+})
+
+it('indexes consumed segments once and preserves edge-cut provenance', () => {
+  const artifacts = graph()
+  for (let i = 0; i < 10; i++) {
+    const edgeCutId = `cut-${i}`
+    artifacts.set(edgeCutId, {
+      type: 'edgeCut',
+      id: edgeCutId,
+      subType: 'fillet',
+      codeRef: codeRef(60, 70),
+      edgeIds: [],
+    })
+    artifacts.set(`consumed-${i}`, {
+      type: 'segment',
+      id: `consumed-${i}`,
+      edgeCutId,
+      pathId: 'path',
+      codeRef: codeRef(10, 20),
+      edgeIds: [],
+      commonSurfaceIds: [],
+    })
+  }
+  const scans = vi.spyOn(artifacts, 'values')
+  const query = createArtifactCorrespondence(artifacts)
+  expect(query.forCode([80, 80, 0])).toEqual([])
+  expect(query.forCode([80, 80, 0])).toEqual([])
+  expect(scans).toHaveBeenCalledTimes(3)
+  expect(query.forEntity({ type: 'face', face_id: 'cut-0' })).toEqual([
+    expect.objectContaining({ relation: 'generated-by', range: [60, 70, 0] }),
+    expect.objectContaining({ relation: 'derived-from', range: [10, 20, 0] }),
+  ])
 })
 
 it('preserves the legacy face-to-code policy after extraction', () => {

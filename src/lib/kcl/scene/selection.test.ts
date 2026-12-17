@@ -327,7 +327,6 @@ it('projects correspondence without changing selection, defers it during dialog 
     await vi.waitFor(() =>
       expect(adapter.present.mock.lastCall?.[0]).toEqual([region('3')])
     )
-    expect(selection.promoteCorrespondence()).toBeInstanceOf(Error)
     dialog.close()
     await vi.waitFor(() =>
       expect(adapter.present.mock.lastCall?.[0]).toEqual([
@@ -335,9 +334,8 @@ it('projects correspondence without changing selection, defers it during dialog 
         region('2'),
       ])
     )
-    expect(selection.promoteCorrespondence()).toBeUndefined()
     expect(selection.selected.peek().map((item) => item.reference)).toEqual([
-      region('2'),
+      region('1'),
     ])
     selection.setModel({ sceneId: model.sceneId, executionId: Symbol() })
     expect(selection.correspondence.peek()).toEqual([])

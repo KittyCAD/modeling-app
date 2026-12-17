@@ -64,10 +64,7 @@ export function machineDialogPicking(
         owner.model.ast,
         owner.model.artifactGraph
       )
-      owner.actor.send({
-        type: 'Set selection',
-        data: { selectionType: 'completeSelection', selection: next },
-      })
+      owner.applyCodeSelection(next)
     },
   }
 }

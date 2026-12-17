@@ -1,5 +1,10 @@
 import type { EntityReference } from '@kittycad/lib'
-import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
+import type {
+  Artifact,
+  ArtifactGraph,
+  SegmentArtifact,
+  SourceRange,
+} from '@src/lang/wasm'
 import { artifactToEntityRef } from '@src/lang/queryAst'
 import {
   getCodeRefsByArtifactId,
@@ -39,8 +44,24 @@ export const directPickingPolicy: CorrespondencePolicy = {
   relations: ['defined-by', 'generated-by'],
 }
 
-/** Queries borrow one execution's artifact graph. No secondary graph, UI state, or selection coercion is created. */
+/** Queries and their indexes borrow one execution's artifact graph. */
 export function createArtifactCorrespondence(graph: ArtifactGraph) {
+  let consumedSegments: Map<string, SegmentArtifact> | undefined
+  const consumedSegment = (edgeCutId: string) => {
+    if (!consumedSegments) {
+      consumedSegments = new Map()
+      for (const artifact of graph.values()) {
+        if (
+          artifact.type === 'segment' &&
+          artifact.edgeCutId &&
+          !consumedSegments.has(artifact.edgeCutId)
+        ) {
+          consumedSegments.set(artifact.edgeCutId, artifact)
+        }
+      }
+    }
+    return consumedSegments.get(edgeCutId)
+  }
   const forEntity = (
     entity: EntityReference,
     policy: CorrespondencePolicy = explanationPolicy
@@ -73,6 +94,14 @@ export function createArtifactCorrespondence(graph: ArtifactGraph) {
         relation,
       })
     }
+    const addConsumedRange = (artifact: Artifact) => {
+      if (policy.relations.includes('derived-from')) {
+        const range = consumedSegment(artifact.id)?.codeRef.range
+        if (range) {
+          add(artifact, artifact, 'derived-from', range)
+        }
+      }
+    }
     const describe = (artifact: Artifact) => {
       switch (artifact.type) {
         case 'wall': {
@@ -104,10 +133,7 @@ export function createArtifactCorrespondence(graph: ArtifactGraph) {
           break
         case 'edgeCut':
           add(artifact, artifact, 'generated-by')
-          for (const ref of getCodeRefsByArtifactId(artifact.id, graph)?.slice(
-            1
-          ) ?? [])
-            add(artifact, artifact, 'derived-from', ref.range)
+          addConsumedRange(artifact)
           break
         case 'sweep':
         case 'compositeSolid':
@@ -139,9 +165,14 @@ export function createArtifactCorrespondence(graph: ArtifactGraph) {
           : (entity.side_faces ?? [])
       for (const id of new Set(ids)) {
         const artifact = graph.get(id)
-        if (artifact)
-          for (const ref of getCodeRefsByArtifactId(id, graph) ?? [])
+        if (artifact?.type === 'edgeCut') {
+          add(artifact, artifact, 'derived-from')
+          addConsumedRange(artifact)
+        } else if (artifact) {
+          for (const ref of getCodeRefsByArtifactId(id, graph) ?? []) {
             add(artifact, artifact, 'derived-from', ref.range)
+          }
+        }
       }
     } else {
       const id = getEntityRefId(entity)

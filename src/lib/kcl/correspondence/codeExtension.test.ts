@@ -36,6 +36,14 @@ it('decorates code without moving its cursor or echoing a pick, but accepts inte
     commonSurfaceIds: [],
     codeRef: { range: [10, 20, 0], pathToNode: [], nodePath: { steps: [] } },
   })
+  model.resource.runtime.state.value.artifactGraph.set('other', {
+    type: 'segment',
+    id: 'other',
+    pathId: 'path',
+    edgeIds: [],
+    commonSurfaceIds: [],
+    codeRef: { range: [25, 35, 0], pathToNode: [], nodePath: { steps: [] } },
+  })
   bridge.registerModel({ id: Symbol(), context: model.context })
   const view = new EditorView({ doc: model.editor.contents.peek() })
   const instance = {
@@ -97,6 +105,36 @@ it('decorates code without moving its cursor or echoing a pick, but accepts inte
     expect(values.peek().map((item) => item.reference)).toEqual([
       { type: 'segment', path_id: 'path', segment_id: 'segment' },
     ])
+    const original = values.peek()
+    const mouseDown = () => {
+      // Drive the pointer transactions explicitly because this DOM has no text layout.
+      const event = new MouseEvent('mousedown', { button: 0, cancelable: true })
+      event.preventDefault()
+      view.contentDOM.dispatchEvent(event)
+    }
+    const selectPointer = (anchor: number, head = anchor) =>
+      view.dispatch({
+        selection: { anchor, head },
+        userEvent: 'select.pointer',
+      })
+    const mouseUp = () => document.dispatchEvent(new MouseEvent('mouseup'))
+    mouseDown()
+    selectPointer(26)
+    expect(values.peek()).toBe(original)
+    selectPointer(26, 8)
+    mouseUp()
+    await vi.waitFor(() => expect(bridge.error.peek()).toBeInstanceOf(Error))
+    expect(values.peek()).toBe(original)
+
+    mouseDown()
+    selectPointer(26)
+    expect(values.peek()).toBe(original)
+    mouseUp()
+    await vi.waitFor(() =>
+      expect(values.peek().map((item) => item.reference)).toEqual([
+        { type: 'segment', path_id: 'path', segment_id: 'other' },
+      ])
+    )
     expect(model.resource.selection.selected.peek()).toEqual([])
   } finally {
     picking.close()

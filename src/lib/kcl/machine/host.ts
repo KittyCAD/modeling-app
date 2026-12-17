@@ -507,6 +507,7 @@ export async function openMachineModelingOwner(
       scene,
       model,
       pickingArgument: picking.argument,
+      applyCodeSelection: picking.applyCodeSelection,
       keymapTree: deps.keymapTree,
       keymapScopes: deps.keymapScopes,
       rust,

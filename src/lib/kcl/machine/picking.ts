@@ -8,6 +8,7 @@ import {
 } from '@preact/signals-core'
 import type { ActorRefFrom, SnapshotFrom } from 'xstate'
 import type { KclManager } from '@src/lang/KclManager'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import type {
   modelingMachine,
   ModelingMachineEvent,
@@ -142,6 +143,7 @@ export function bindMachinePicking({
       filter
     )
   })
+  let pointQueryRevision = 0
   let pointQueryCallback:
     | Subscription<'query_entity_type_with_point'>['callback']
     | undefined
@@ -160,6 +162,7 @@ export function bindMachinePicking({
     }
     const current = actor.getSnapshot()
     if (current.matches('sketchSolveMode')) return
+    const revision = pointQueryRevision
     void sendQueryEntityTypeWithPointFromSceneClick(
       event,
       scene.sceneInfra.renderer.domElement,
@@ -170,6 +173,7 @@ export function bindMachinePicking({
         // the same connection must not consume a retired owner's late result.
         if (
           !result ||
+          revision !== pointQueryRevision ||
           isInputBlocked() ||
           scene.selection.internalPicking.peek()
         )
@@ -235,6 +239,16 @@ export function bindMachinePicking({
   }
   return {
     argument,
+    applyCodeSelection: (selection: Selections) => {
+      if (isInputBlocked()) {
+        return
+      }
+      pointQueryRevision++
+      actor.send({
+        type: 'Set selection',
+        data: { selectionType: 'completeSelection', selection },
+      })
+    },
     sketch,
     modeling,
     subscribeToPointQueries: ({

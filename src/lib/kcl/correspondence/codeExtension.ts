@@ -64,6 +64,61 @@ export function correspondenceCodeExtension(
       class {
         handle: CodeCorrespondenceHandle | undefined
         destroyed = false
+        mouseSelection:
+          | { events: AbortController; changed: boolean }
+          | undefined
+        startMouseSelection(event: MouseEvent) {
+          if (event.button !== 0) {
+            return
+          }
+          this.cancelMouseSelection()
+          const gesture = { events: new AbortController(), changed: false }
+          this.mouseSelection = gesture
+          const document = host.view.contentDOM.ownerDocument
+          const { signal } = gesture.events
+          document.addEventListener(
+            'mouseup',
+            (release) => {
+              if (release.button !== 0) {
+                return
+              }
+              gesture.events.abort()
+              // CodeMirror can finalize its selection in its own mouseup handler.
+              setTimeout(() => {
+                if (this.mouseSelection === gesture) {
+                  this.mouseSelection = undefined
+                  if (gesture.changed) {
+                    this.handle?.commitSelection()
+                  }
+                }
+              })
+            },
+            { capture: true, signal }
+          )
+          document.addEventListener(
+            'mousemove',
+            (move) => {
+              if (!(move.buttons & 1)) {
+                this.cancelMouseSelection()
+              }
+            },
+            { signal }
+          )
+          document.defaultView?.addEventListener(
+            'blur',
+            () => this.cancelMouseSelection(),
+            { signal }
+          )
+          document.addEventListener(
+            'dragstart',
+            () => this.cancelMouseSelection(),
+            { signal }
+          )
+        }
+        cancelMouseSelection() {
+          this.mouseSelection?.events.abort()
+          this.mouseSelection = undefined
+        }
         constructor() {
           const handle = bridge.registerCode({
             id: Symbol('Code correspondence'),
@@ -91,25 +146,47 @@ export function correspondenceCodeExtension(
           else this.handle = handle
         }
         update(update: ViewUpdate) {
-          if (update.docChanged) this.handle?.invalidate()
+          if (update.docChanged) {
+            this.cancelMouseSelection()
+            this.handle?.invalidate()
+          }
           if (
             update.selectionSet &&
             update.transactions.some((transaction) =>
               transaction.isUserEvent('select')
             )
           ) {
+            const pointer = update.transactions.some((transaction) =>
+              transaction.isUserEvent('select.pointer')
+            )
+            if (!pointer) {
+              this.cancelMouseSelection()
+            }
+            const gesture = this.mouseSelection
+            if (gesture) {
+              gesture.changed = true
+            }
             const source = update.state.doc.toString()
             this.handle?.select(
               update.state.selection.ranges.map((range) =>
                 toUtf8([range.from, range.to, 0], source)
-              )
+              ),
+              { preview: !!gesture }
             )
           }
         }
         destroy() {
           this.destroyed = true
+          this.cancelMouseSelection()
           this.handle?.dispose()
         }
+      },
+      {
+        eventObservers: {
+          mousedown(event) {
+            this.startMouseSelection(event)
+          },
+        },
       }
     ),
   ]
