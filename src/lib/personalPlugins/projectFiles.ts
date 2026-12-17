@@ -2,7 +2,8 @@ import type { App } from '@src/lib/app'
 import fsZds from '@src/lib/fs-zds'
 import type { PluginProjectFiles } from '@src/lib/personalPlugins/InstallPluginFromFile'
 import { matchesPluginSource } from '@src/lib/personalPlugins/source'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import type { ReadonlySignal } from '@preact/signals-core'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { listImportableProjectFiles } from '@src/lib/projectSession/projectTree'
 
 function pluginPaths(tree: Parameters<typeof listImportableProjectFiles>[0]) {
@@ -14,15 +15,16 @@ function pluginPaths(tree: Parameters<typeof listImportableProjectFiles>[0]) {
 /** Capture the opening that owns Settings. A later project at the same path
  * must never supply bytes or inherit a pending review from this opening. */
 export function pluginProjectFiles(
-  app: Pick<App, 'registry' | 'projectSignal'>,
-  root: string | undefined
+  app: Pick<App, 'projectSignal'>,
+  root: string | undefined,
+  current?: ReadonlySignal<OpenProjectSession | undefined>
 ): PluginProjectFiles | undefined {
   if (!root) return
-  const current = app.registry.optional(projectSessionService)?.currentSession
-  const session = current?.value
-  if (session) {
+  if (current) {
+    const session = current.value
+    if (!session || session.signal.aborted) return
     const tree = session.project.value.contents
-    if (session.signal.aborted || tree.path !== root) return
+    if (tree.path !== root) return
     return {
       paths: pluginPaths(tree),
       read: (path) => session.files.read(path),
