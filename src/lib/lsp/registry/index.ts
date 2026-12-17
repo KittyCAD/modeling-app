@@ -23,9 +23,10 @@ export default factory({
     const sessions = createSessions(languages.servers, (editor) => {
       const opening = ownership.editors.current.value?.openingFor(editor)
       if (!opening) return
+      const { storage, version } = opening.project.peek()
       return {
         signal: opening.signal,
-        caseSensitive: opening.project.peek().storage?.type === 'cloud',
+        caseSensitive: !!(storage || version),
         root: () => opening.project.peek().contents,
         readBytes: (path) => opening.files.readBytes(path),
       }

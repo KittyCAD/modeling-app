@@ -156,13 +156,14 @@ export const projectMenuActions = factory({
             Component: OpenDesktopMenuItem,
             isVisible: (session) => {
               const project = session.project.value
-              const id = project.storage?.projectId
+              const id = (project.version ?? project.storage)?.projectId
               return (
                 !isDesktop() &&
                 !!id &&
                 REGEXP_UUIDV4.test(id) &&
-                cloud.cloudStorageService.current.value?.pathFor(id) ===
-                  project.contents.path
+                (!!project.version ||
+                  cloud.cloudStorageService.current.value?.pathFor(id) ===
+                    project.contents.path)
               )
             },
           },

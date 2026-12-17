@@ -13,7 +13,7 @@ export function useProjectRemoval(
   useEffect(() => {
     const electron = window.electron
     const project = session.project.peek()
-    if (!electron?.watchFileOn || project.storage?.type === 'cloud' || !router)
+    if (!electron?.watchFileOn || project.storage || project.version || !router)
       return
     const root = project.contents.path
     const key = uuidv4()

@@ -177,9 +177,11 @@ export function OpenDesktopMenuItem({
   className,
   close,
 }: ProjectMenuItemProps) {
+  const { storage, version } = session.project.value
   return (
     <OpenInDesktopAppLink
-      id={session.project.value.storage?.projectId}
+      id={(version ?? storage)?.projectId}
+      versionId={version?.versionId}
       className={className}
       close={close}
     />
