@@ -17,6 +17,7 @@ export const ZookeeperConversationWelcome = ({
   const globalComposer = variant === 'global'
   return (
     <div
+      data-zookeeper-welcome=""
       data-testid="ml-ephant-conversation-welcome"
       className={
         globalComposer ? styles.globalWelcome : 'mx-auto max-w-sm px-4 py-6'

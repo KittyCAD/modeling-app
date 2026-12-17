@@ -11,6 +11,7 @@ type Destination = WorkspaceTab | 'new' | 'empty'
 export function canAnimateTabs() {
   return (
     typeof document !== 'undefined' &&
+    !document.documentElement.hasAttribute('data-reduce-motion') &&
     typeof document.startViewTransition === 'function' &&
     CSS.supports('selector(:active-view-transition-type(tab-next))') &&
     !window.matchMedia('(prefers-reduced-motion: reduce)').matches

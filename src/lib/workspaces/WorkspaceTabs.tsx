@@ -2,6 +2,7 @@ import styles from './AreaHeader.module.css'
 import './WorkspaceTabs.module.css'
 import { useGesture } from '@src/lib/dragging/gesture'
 import { useState } from 'react'
+import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { posix } from '@chainner/node-path'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -36,6 +37,7 @@ function tabLabel(tab: WorkspaceTab, showProject: boolean) {
 
 export function WorkspaceTabs() {
   const app = useApp()
+  const reduceMotion = useReducedMotion()
   useSignals()
   const store = app.registry.optional(workspaceTabsService)
   const router = app.registry.optional(routerService)
@@ -65,7 +67,10 @@ export function WorkspaceTabs() {
               key={tab.id}
               style={{
                 transform: 'translateX(' + (preview?.get(tab.id) ?? 0) + 'px)',
-                transition: preview ? 'transform 140ms ease-out' : 'none',
+                transition:
+                  preview && !reduceMotion
+                    ? 'transform 140ms ease-out'
+                    : 'none',
               }}
               className={`flex max-w-48 shrink-0 items-center pr-1 ${selected ? styles.activeTab + ' rounded-t-lg pb-1 text-default' : 'h-7 rounded-md text-2 hover:bg-3/50 hover:text-default'}`}
             >

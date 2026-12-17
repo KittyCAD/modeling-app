@@ -96,7 +96,7 @@ function createCoreSettings() {
         defaultValue: false,
         hideOnLevel: 'project',
         description:
-          'Show the composer and workspace areas immediately, without animation. System reduced motion preferences are always respected.',
+          'Reduce animation in tabs, workspace Areas, and Zookeeper. The app also respects your system’s reduced motion preference.',
         validate: (value) => typeof value === 'boolean',
         commandConfig: { inputType: 'boolean' },
       }),

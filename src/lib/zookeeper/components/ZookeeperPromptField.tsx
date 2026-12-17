@@ -12,6 +12,7 @@ export function ZookeeperPromptField({
   return (
     <div
       {...props}
+      data-zookeeper-prompt=""
       className={`${styles.field} rounded-md bg-2 focus-within:bg-3/50 ${className ?? ''}`}
       onBlur={(event) => {
         if (event.target instanceof HTMLTextAreaElement) setAnimateFocus(false)

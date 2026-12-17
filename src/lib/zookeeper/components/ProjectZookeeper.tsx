@@ -68,7 +68,6 @@ export function ProjectZookeeperConnection({
 }) {
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
-  const composerOrigin = chat?.composerOrigin
   const { registry } = useApp()
   const homePrompts = registry.optional(homeComposerPrompts)
   const model = chat?.model
@@ -289,7 +288,6 @@ export function ProjectZookeeperConnection({
     const detach = connection.attach({ model, editor, activeGroup })
     const prompt = homePrompts?.take(path)
     if (prompt) {
-      if (composerOrigin) composerOrigin.current = prompt.composerTop
       controller.sendOrQueue(prompt.text, prompt.mode, prompt.attachments)
     }
     output.value = controller
@@ -313,7 +311,6 @@ export function ProjectZookeeperConnection({
     account,
     selection,
     commands,
-    composerOrigin,
     auth,
     billing,
     editor,

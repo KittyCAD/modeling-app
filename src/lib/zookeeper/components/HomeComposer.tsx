@@ -39,10 +39,8 @@ import { firstPromptKey } from '@src/lib/zookeeper/components/composerDraft'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
 import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
-import {
-  getHomePromptTop,
-  ZookeeperConversationInput,
-} from '@src/lib/zookeeper/components/ZookeeperConversation'
+import { ZookeeperConversationInput } from '@src/lib/zookeeper/components/ZookeeperConversation'
+import { useHomeChatTransition } from '@src/lib/zookeeper/components/useHomeChatTransition'
 import {
   composerLauncherService,
   homeComposerPrompts,
@@ -76,6 +74,7 @@ function HomeComposerContent() {
   useSignals()
   const app = useApp()
   const reducedMotion = useReducedMotion()
+  const area = useHomeChatTransition('welcome')
   const [intro, setIntro] = useState(
     () => !introduced.has(app.registry) && !reducedMotion
   )
@@ -318,7 +317,6 @@ function HomeComposerContent() {
         text,
         mode,
         attachments,
-        composerTop: getHomePromptTop(container.current),
       })
       opened = await navigation.openNewProject(ref)
       if (!opened) discard()
@@ -343,11 +341,13 @@ function HomeComposerContent() {
 
   return (
     <div
+      ref={area}
+      data-zookeeper-home="welcome"
       className={styles.area}
       onFocusCapture={finishIntro}
       onPointerDownCapture={finishIntro}
     >
-      <div className={styles.conversation}>
+      <div data-zookeeper-column="" className={styles.conversation}>
         <div className={styles.welcomeScroll}>
           <div className={styles.welcome} data-busy={!!activity || undefined}>
             <ZookeeperConversationWelcome variant="global" />
@@ -367,7 +367,7 @@ function HomeComposerContent() {
                 {busy && (
                   <Spinner
                     aria-hidden="true"
-                    className="size-3 shrink-0 text-ml-green motion-reduce:[&>circle]:animate-none"
+                    className={`size-3 shrink-0 text-ml-green ${reducedMotion ? '[&>circle]:animate-none' : ''}`}
                   />
                 )}
                 {activity.message}
@@ -376,6 +376,7 @@ function HomeComposerContent() {
           )}
         </div>
         <ZookeeperConversationInput
+          className={styles.input}
           composerBoxRef={container}
           draftKey={firstPromptKey()}
           composer={{

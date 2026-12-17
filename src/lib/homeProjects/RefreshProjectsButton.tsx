@@ -74,7 +74,7 @@ export function RefreshProjectsButton({
       iconStart={{
         icon: 'arrowRotateRight',
         className: 'overflow-hidden',
-        iconClassName: isRefreshing ? 'animate-spin' : '',
+        iconClassName: isRefreshing ? 'app-motion:animate-spin' : '',
       }}
     >
       <Tooltip position="bottom-right">Refresh projects</Tooltip>

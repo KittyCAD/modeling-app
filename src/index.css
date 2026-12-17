@@ -566,17 +566,7 @@ code,
 }
 
 .animate-shimmer {
-  animation-duration: 1s;
-  animation-iteration-count: infinite;
-  animation-name: loading-shimmer;
-  mask: linear-gradient(90deg, #000 30%, #0001, #000 70%) right / 350% 100%;
   display: inline-block;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .zk-activity-pulse {
-    animation: zk-activity-pulse 1.6s ease-in-out infinite;
-  }
 }
 
 @keyframes zk-activity-pulse {
@@ -616,18 +606,26 @@ code,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
   pointer-events: none;
-  animation: zk-activity-border-chase 3s linear infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .animate-shimmer {
+    animation: loading-shimmer 1s infinite;
+    mask: linear-gradient(90deg, #000 30%, #0001, #000 70%) right / 350% 100%;
+  }
+
+  :root:not([data-reduce-motion]) .zk-activity-pulse {
+    animation: zk-activity-pulse 1.6s ease-in-out infinite;
+  }
+
+  :root:not([data-reduce-motion]) .zk-activity-card-running::before {
+    animation: zk-activity-border-chase 3s linear infinite;
+  }
 }
 
 @keyframes zk-activity-border-chase {
   to {
     --zk-activity-border-angle: 360deg;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .zk-activity-card-running::before {
-    animation: none;
   }
 }
 

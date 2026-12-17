@@ -7,6 +7,7 @@ import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
 import { routerService } from '@src/registry/contracts/router'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
 import { useSelector } from '@xstate/react'
+import { useLayoutEffect } from 'react'
 import { Outlet } from 'react-router-dom'
 
 // Root component will live for the entire applications runtime
@@ -17,6 +18,12 @@ function RootLayout() {
   const reduceMotion = useSelector(app.settings.actor, (state) =>
     state.matches('loadingUser') ? null : state.context.app.reduceMotion.current
   )
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.toggleAttribute('data-reduce-motion', reduceMotion !== false)
+    return () => root.removeAttribute('data-reduce-motion')
+  }, [reduceMotion])
+
   return (
     <>
       <RouterServiceSync router={router} />

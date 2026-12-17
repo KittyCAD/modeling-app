@@ -14,7 +14,7 @@ export function ConversationStatusMark({
   if (status === 'working') {
     return (
       <span className="relative grid size-4 place-items-center">
-        <span className="size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
+        <span className="size-2 app-motion:animate-pulse rounded-full bg-primary" />
         {queuedPromptCount > 0 && (
           <span
             role="status"
