@@ -56,6 +56,8 @@ test.describe(
       if (settings instanceof Error) throw settings
       await mockClientErrorReports(context)
       await mockCloudStorage(context, {
+        // File units stay disabled until the modeling scene is ready.
+        mockModeling: !testInfo.tags.includes('@live-modeling'),
         additionalProjects: [
           {
             id: otherProjectId,
@@ -123,38 +125,40 @@ test.describe(
       await expectSavedChat(page)
     })
 
-    test('File units can be selected where the menu overlaps a project card', async ({
-      page,
-    }) => {
-      // Use a short viewport to put the project card behind the open menu.
-      await page.setViewportSize({ width: 1100, height: 450 })
-      const unitsMenu = page.getByRole('button', { name: 'File units' })
-      await unitsMenu.click()
-      const feet = page.getByRole('button', { name: 'Feet', exact: true })
-      await expect(feet).toBeVisible()
+    test(
+      'File units can be selected where the menu overlaps a project card',
+      { tag: '@live-modeling' },
+      async ({ page }) => {
+        // Use a short viewport to put the project card behind the open menu.
+        await page.setViewportSize({ width: 1100, height: 450 })
+        const unitsMenu = page.getByRole('button', { name: 'File units' })
+        await unitsMenu.click()
+        const feet = page.getByRole('button', { name: 'Feet', exact: true })
+        await expect(feet).toBeVisible()
 
-      const card = await otherProject(page).boundingBox()
-      const option = await feet.boundingBox()
-      if (!card || !option) {
-        throw new Error('Expected the card and units option')
+        const card = await otherProject(page).boundingBox()
+        const option = await feet.boundingBox()
+        if (!card || !option) {
+          throw new Error('Expected the card and units option')
+        }
+        const left = Math.max(card.x, option.x)
+        const right = Math.min(card.x + card.width, option.x + option.width)
+        const top = Math.max(card.y, option.y)
+        const bottom = Math.min(card.y + card.height, option.y + option.height)
+        expect(right, 'horizontal overlap').toBeGreaterThan(left)
+        expect(bottom, 'vertical overlap').toBeGreaterThan(top)
+
+        await feet.click({
+          position: {
+            x: (left + right) / 2 - option.x,
+            y: (top + bottom) / 2 - option.y,
+          },
+        })
+        await expect(
+          page.getByText('Updated per-file units to ft.')
+        ).toBeVisible()
       }
-      const left = Math.max(card.x, option.x)
-      const right = Math.min(card.x + card.width, option.x + option.width)
-      const top = Math.max(card.y, option.y)
-      const bottom = Math.min(card.y + card.height, option.y + option.height)
-      expect(right, 'horizontal overlap').toBeGreaterThan(left)
-      expect(bottom, 'vertical overlap').toBeGreaterThan(top)
-
-      await feet.click({
-        position: {
-          x: (left + right) / 2 - option.x,
-          y: (top + bottom) / 2 - option.y,
-        },
-      })
-      await expect(
-        page.getByText('Updated per-file units to ft.')
-      ).toBeVisible()
-    })
+    )
 
     test('restores another project’s saved chat when its settings request fails after reload', async ({
       context,
