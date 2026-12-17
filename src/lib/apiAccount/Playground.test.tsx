@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PlaygroundArea } from '@src/lib/apiAccount/ApiPlayground'
@@ -260,6 +266,41 @@ it('rejects missing geometry and lets the user retry a failed conversion', async
   expect(await screen.findByRole('alert')).toHaveTextContent('valid solid')
 })
 
+it('shows all four paths together before opening a prompt or code sample', () => {
+  setup('design')
+  const actions = screen.getByRole('group', { name: 'Use this design' })
+  for (const name of [
+    'Share a web app',
+    'AI assistant · Zoo MCP',
+    'Automate with an SDK',
+    'Export CAD files',
+  ]) {
+    expect(within(actions).getByRole('heading', { name })).toBeVisible()
+  }
+  for (const name of [
+    'Codex or Claude prompt',
+    'Python',
+    'TypeScript',
+    'Download STL',
+  ]) {
+    expect(within(actions).getByRole('button', { name })).toBeEnabled()
+  }
+  for (const name of [
+    'Download web app',
+    'Download DXF',
+    'Set up MCP',
+    '3D embed guide',
+  ]) {
+    expect(within(actions).getByRole('link', { name })).toBeVisible()
+  }
+  click('Python')
+  expect(screen.getByLabelText('Python')).toBeVisible()
+  expect(screen.getByLabelText('Bore')).not.toBeVisible()
+  click('Back to design')
+  expect(screen.getByLabelText('Bore')).toBeVisible()
+  expect(send).not.toHaveBeenCalled()
+})
+
 it('hands the current dimensions to both assistants and SDKs without sending anything', () => {
   setup('design')
   expect(screen.getByText('205.9 g')).toBeVisible()
@@ -273,11 +314,10 @@ it('hands the current dimensions to both assistants and SDKs without sending any
     target: { value: 'Brass' },
   })
   expect(screen.getByText('642.2 g')).toBeVisible()
-  click('AI assistant')
+  click('Codex or Claude prompt')
   const prompt = screen.getByLabelText('MCP prompt')
   expect(prompt).toHaveTextContent('7 equally spaced')
   expect(prompt).toHaveTextContent('642.2 g')
-  click('SDK')
   for (const name of ['Python', 'TypeScript']) {
     click(name)
     const code = screen.getByLabelText(name)
@@ -285,6 +325,7 @@ it('hands the current dimensions to both assistants and SDKs without sending any
     expect(code).toHaveTextContent('642.2')
     expect(code).not.toHaveTextContent('never-print-this')
   }
+  click('Back to design')
   click(/family of sizes/)
   fireEvent.change(screen.getByLabelText('Zookeeper project'), {
     target: { value: 'p' },

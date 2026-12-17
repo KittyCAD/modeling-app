@@ -17,6 +17,7 @@ import {
   assistantPrompt,
   type Playgrounds,
 } from '@src/lib/apiAccount/playgrounds'
+import { External } from '@src/lib/apiAccount/Examples'
 import { recipes } from '@src/lib/apiAccount/recipeRequest'
 import styles from './Playground.module.css'
 
@@ -130,6 +131,18 @@ export function RecipesArea({ targets }: { targets: Playgrounds }) {
             Open API Playground from the Area picker to run recipes.
           </p>
         )}
+        <div className={styles.guides}>
+          <strong>Guides</strong>
+          <External href="https://zoo.dev/docs/developer-tools/tutorials/beginner-onboarding-js">
+            Engine API
+          </External>
+          <External href="https://zoo.dev/docs/developer-tools/tutorials/beginner-onboarding-py">
+            Agent API
+          </External>
+          <External href="https://zoo.dev/docs/developer-tools/file-format-api">
+            File API
+          </External>
+        </div>
         <div className={styles.prompts}>
           <h3 className="m-0 flex items-center gap-1.5 text-sm font-semibold">
             <CustomIcon
