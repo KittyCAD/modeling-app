@@ -1586,7 +1586,71 @@ describe('project screen', () => {
       </>
     )
   }
-  it('switches a single global tab between Home and API and restores Home on Back', async () => {
+  it('returns to a custom Workspace through browser history', async ({
+    onTestFinished,
+  }) => {
+    const key = 'zds.workspaceLibrary'
+    const previous = window.localStorage.getItem(key)
+    window.localStorage.removeItem(key)
+    onTestFinished(() => {
+      if (previous === null) window.localStorage.removeItem(key)
+      else window.localStorage.setItem(key, previous)
+    })
+    await services.replace(menuEntries, [workspaces])
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/home',
+          element: (
+            <>
+              <Home />
+              <Outlet />
+            </>
+          ),
+          children: [
+            {
+              path: 'settings',
+              element: (
+                <WorkspaceSettings
+                  library={services.required(workspaceTabsService).library}
+                />
+              ),
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/home'] }
+    )
+    render(<RouterProvider router={router} />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Workspace options' })
+    )
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Manage Workspaces' })
+    )
+    const name = await screen.findByPlaceholderText('Workspace name')
+    expect(router.state.location.pathname).toBe('/home/settings')
+    expect(router.state.location.hash).toBe('#workspaces')
+    fireEvent.change(name, {
+      target: { value: 'Reading' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create Workspace' }))
+    expect(
+      await screen.findByRole('link', { name: 'Reading' })
+    ).toHaveAttribute('aria-current', 'page')
+    expect(router.state.location.search).toMatch(/^\?workspace=user\.global\./)
+    await act(() => router.navigate(-1))
+    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
+      'Home'
+    )
+    await act(() => router.navigate(1))
+    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
+      'Reading'
+    )
+    router.dispose()
+  })
+  it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
+    await services.replace(menuEntries, [workspaces])
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?sort_by=name'],
     })
@@ -1596,11 +1660,10 @@ describe('project screen', () => {
       'Project browser'
     )
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'API' }))
-    expect(await screen.findByRole('link', { name: 'API' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    )
+    fireEvent.click(await screen.findByRole('option', { name: 'Interface' }))
+    expect(
+      await screen.findByRole('link', { name: 'Interface' })
+    ).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
     expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
     const signedOut = await screen.findAllByText(

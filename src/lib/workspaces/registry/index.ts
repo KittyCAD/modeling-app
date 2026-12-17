@@ -69,7 +69,7 @@ export const presets: WorkspaceCandidate[] = [
   {
     workspace: {
       id: 'api',
-      label: 'API',
+      label: 'Interface',
       defaultScope: 'global',
       defaultVersion: 1,
       layout: {
