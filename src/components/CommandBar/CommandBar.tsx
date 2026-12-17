@@ -246,10 +246,12 @@ export const CommandBar = () => {
               interactions.commandPaletteClose.budgetMs
             }
             onClick={() => cmd.send({ type: 'Close' })}
-            className="group m-0 p-0 border-none bg-transparent hover:bg-transparent"
+            aria-label="Cancel command"
+            className="group m-0 flex h-7 w-7 items-center justify-center border-none bg-transparent p-0 hover:bg-transparent"
           >
             <CustomIcon
               name="close"
+              aria-hidden="true"
               className="w-5 h-5 rounded-sm bg-destroy-10 text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10 group-hover:bg-destroy-20 dark:group-hover:bg-destroy-70"
             />
             <Tooltip position="bottom">

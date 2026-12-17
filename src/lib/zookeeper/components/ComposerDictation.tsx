@@ -208,7 +208,6 @@ function start(
 
 export function ComposerDictation({
   idleContent,
-  beforeMicrophone,
   disabled,
   onTranscript,
   onActiveChange,
@@ -218,7 +217,6 @@ export function ComposerDictation({
   onStart,
 }: {
   idleContent?: ReactNode
-  beforeMicrophone?: ReactNode
   disabled: boolean
   onTranscript: (text: string, final: boolean) => void
   onActiveChange: (active: boolean) => void
@@ -256,7 +254,6 @@ export function ComposerDictation({
     return (
       <div className="flex min-w-0 items-center justify-end gap-1">
         {idleContent}
-        {beforeMicrophone}
       </div>
     )
   const active = phase !== 'idle'
@@ -274,7 +271,6 @@ export function ComposerDictation({
             className={`h-7 w-0 min-w-0 grow text-primary ${active ? '' : 'invisible'}`}
           />
         )}
-        {beforeMicrophone}
         <button
           type="button"
           disabled={(!active && disabled) || phase === 'finishing'}

@@ -238,11 +238,9 @@ const MlCopilotModes = (props: MlCopilotModesProps) => {
 
 export interface ZookeeperExtraInputsProps {
   hideReasoning?: boolean
-  home?: boolean
   context?: Extract<ZookeeperManagerPromptContext, { type: 'selections' }>
   mode?: MlCopilotModeId
   onSetMode: (mode: MlCopilotModeId) => void
-  onAttachFiles: () => void
   onCaptureScreenshot: () => void
   onAnnotateScreenshot: () => void
   attachmentsDisabled?: boolean
@@ -256,9 +254,7 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
 
   return (
     <div
-      className={
-        props.home ? 'ml-auto flex shrink-0' : 'flex min-w-0 flex-1 items-end'
-      }
+      className="flex min-w-0 flex-1 items-end"
       data-testid="ml-ephant-extra-inputs"
     >
       <div className="flex w-full min-w-0 flex-wrap items-end gap-1">
@@ -282,52 +278,35 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
           )}
         <button
           type="button"
-          data-testid="ml-ephant-attachments-button"
-          onClick={props.onAttachFiles}
+          data-testid="ml-ephant-screenshot-button"
+          onClick={props.onCaptureScreenshot}
           disabled={props.attachmentsDisabled}
-          className={`h-7 w-7 flex items-center justify-center rounded-sm m-0 p-0 flex-none disabled:opacity-60 ${props.home ? 'border-0 bg-transparent text-2 hover:bg-3 hover:text-default' : 'bg-default'}`}
-          aria-label="Attach files"
+          className="h-7 w-7 bg-default flex items-center justify-center rounded-sm m-0 p-0 flex-none disabled:opacity-60"
+          aria-label="Capture viewport screenshot"
         >
-          <CustomIcon name="paperclip" className="w-5 h-5" />
+          <CustomIcon name="camera" className="w-5 h-5" />
           <Tooltip position="top" hoverOnly={true}>
-            <span>Attach files</span>
+            <span>Capture viewport screenshot</span>
           </Tooltip>
         </button>
-        {!props.home && (
-          <>
-            <button
-              type="button"
-              data-testid="ml-ephant-screenshot-button"
-              onClick={props.onCaptureScreenshot}
-              disabled={props.attachmentsDisabled}
-              className="h-7 w-7 bg-default flex items-center justify-center rounded-sm m-0 p-0 flex-none disabled:opacity-60"
-              aria-label="Capture viewport screenshot"
-            >
-              <CustomIcon name="camera" className="w-5 h-5" />
-              <Tooltip position="top" hoverOnly={true}>
-                <span>Capture viewport screenshot</span>
-              </Tooltip>
-            </button>
-            <button
-              type="button"
-              data-testid="ml-ephant-annotate-screenshot-button"
-              onClick={props.onAnnotateScreenshot}
-              disabled={props.attachmentsDisabled && !props.isZoodleActive}
-              aria-pressed={props.isZoodleActive ?? false}
-              className={`h-7 w-7 flex items-center justify-center rounded-sm m-0 p-0 flex-none disabled:opacity-60 ${
-                props.isZoodleActive
-                  ? 'bg-ml-green text-chalkboard-100 hover:bg-ml-green'
-                  : 'bg-default'
-              }`}
-              aria-label="Zoodle"
-            >
-              <CustomIcon name="sketch" className="w-5 h-5" />
-              <Tooltip position="top" hoverOnly={true}>
-                <span>Zoodle</span>
-              </Tooltip>
-            </button>
-          </>
-        )}
+        <button
+          type="button"
+          data-testid="ml-ephant-annotate-screenshot-button"
+          onClick={props.onAnnotateScreenshot}
+          disabled={props.attachmentsDisabled && !props.isZoodleActive}
+          aria-pressed={props.isZoodleActive ?? false}
+          className={`h-7 w-7 flex items-center justify-center rounded-sm m-0 p-0 flex-none disabled:opacity-60 ${
+            props.isZoodleActive
+              ? 'bg-ml-green text-chalkboard-100 hover:bg-ml-green'
+              : 'bg-default'
+          }`}
+          aria-label="Zoodle"
+        >
+          <CustomIcon name="sketch" className="w-5 h-5" />
+          <Tooltip position="top" hoverOnly={true}>
+            <span>Zoodle</span>
+          </Tooltip>
+        </button>
       </div>
     </div>
   )
@@ -401,6 +380,7 @@ function ZookeeperSelectionBadge({
 }
 
 interface ZookeeperConversationInputProps {
+  composerBoxRef?: RefObject<HTMLDivElement | null>
   draftKey?: string
   composer?: ZookeeperConversationProps['composer']
   contexts: ZookeeperManagerPromptContext[]
@@ -440,11 +420,26 @@ function observePromptHeight(frame: HTMLDivElement | null) {
   return () => observer.disconnect()
 }
 
+function observeAttachmentHeight(tray: HTMLDivElement | null) {
+  const previews = tray?.firstElementChild
+  if (!tray || !previews || typeof ResizeObserver === 'undefined') return
+
+  const update = () => {
+    const { height } = previews.getBoundingClientRect()
+    tray.style.setProperty('--attachment-height', `${height}px`)
+  }
+  update()
+  const observer = new ResizeObserver(update)
+  observer.observe(previews, { box: 'border-box' })
+  return () => observer.disconnect()
+}
+
 export const ZookeeperConversationInput = (
   props: ZookeeperConversationInputProps
 ) => {
   const { registry, commands } = useApp()
-  const composerBox = useRef<HTMLDivElement>(null)
+  const localComposerBox = useRef<HTMLDivElement>(null)
+  const composerBox = props.composerBoxRef ?? localComposerBox
   const refDiv = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { draft, text: value, attachments } = useComposerDraft(props.draftKey)
@@ -783,10 +778,9 @@ export const ZookeeperConversationInput = (
   const fieldClassName = home
     ? `${styles.field} ${styles.homeField} bg-transparent px-3 py-2 text-[13px] leading-5 placeholder:text-2`
     : `min-h-0 bg-transparent text-sm ${props.composer ? styles.field : ''}`
-  const extraInputs = (
+  const extraInputs = !home && (
     <ZookeeperExtraInputs
       hideReasoning={!!props.composer}
-      home={home}
       context={selectionsContext}
       mode={mode}
       onSetMode={(m) => {
@@ -794,7 +788,6 @@ export const ZookeeperConversationInput = (
         setMode(m)
         props.onMlCopilotModeChange?.(m)
       }}
-      onAttachFiles={onAttachFiles}
       onCaptureScreenshot={onCaptureScreenshot}
       onAnnotateScreenshot={onAnnotateScreenshot}
       attachmentsDisabled={props.disabled}
@@ -829,7 +822,7 @@ export const ZookeeperConversationInput = (
     >
       <div
         ref={composerBox}
-        className={`relative flex min-h-0 flex-col gap-2 ${home ? '' : 'border b-4 p-2 focus-within:b-default'} ${isDraggingOver && !home ? 'border-ml-green border-dashed' : ''}`}
+        className={`relative flex min-h-0 flex-col ${home ? '' : 'gap-2 border b-4 p-2 focus-within:b-default'} ${isDraggingOver && !home ? 'border-ml-green border-dashed' : ''}`}
         onDragOver={handleDragOver}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
@@ -849,6 +842,65 @@ export const ZookeeperConversationInput = (
           onChange={onFileInputChange}
           className="hidden"
         />
+        <div
+          className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-1 ${home ? 'pb-2' : ''}`}
+        >
+          <button
+            type="button"
+            data-testid="ml-ephant-attachments-button"
+            onClick={onAttachFiles}
+            disabled={props.disabled}
+            className={`m-0 flex items-center justify-center p-0 disabled:opacity-60 ${home ? 'h-8 w-8 rounded-md border-0 bg-transparent text-2 hover:bg-3 hover:text-default' : 'h-7 w-7 rounded-sm bg-default'}`}
+            aria-label="Attach files"
+          >
+            <CustomIcon
+              name="paperclip"
+              className={home ? 'h-4 w-4' : 'h-5 w-5'}
+            />
+            <Tooltip position="top" hoverOnly={true}>
+              <span>Attach files</span>
+            </Tooltip>
+          </button>
+          <div
+            ref={home ? observeAttachmentHeight : undefined}
+            className={home ? styles.attachmentTray : undefined}
+          >
+            <div className="flex flex-wrap content-start items-center gap-1">
+              {attachments.map(({ file, isPastedText }, index) => (
+                <div
+                  key={`${file.name}-${file.lastModified}-${file.size}`}
+                  className={`relative flex items-center gap-1 rounded bg-chalkboard-10 dark:bg-chalkboard-90 border border-chalkboard-20 dark:border-chalkboard-80 text-xs ${isImageMimetype(file.type) ? '' : 'py-1 pl-2 pr-8'}`}
+                  title={file.name}
+                >
+                  <ZookeeperAttachment
+                    file={file}
+                    className="m-0 flex min-w-0 items-center gap-1 border-0 bg-transparent p-0 text-left text-xs focus-visible:ring-2 focus-visible:ring-ml-green"
+                  >
+                    <ZookeeperAttachmentPreview
+                      file={file}
+                      isPastedText={isPastedText}
+                    />
+                  </ZookeeperAttachment>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveAttachment(index)}
+                    className={`group absolute right-0 top-0 m-0 flex h-6 w-6 items-center justify-center rounded-sm border-none bg-transparent p-0 hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-appForeground ${isImageMimetype(file.type) ? '' : 'bottom-0 my-auto'}`}
+                    aria-label={
+                      isImageMimetype(file.type)
+                        ? `Remove image ${index + 1}`
+                        : `Remove ${file.name}`
+                    }
+                  >
+                    <CustomIcon
+                      name="close"
+                      className="w-5 h-5 rounded-sm bg-chalkboard-20 text-chalkboard-80 dark:bg-chalkboard-80 dark:text-chalkboard-20 group-hover:brightness-110"
+                    />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
         <div
           ref={props.composer ? observePromptHeight : undefined}
           className={
@@ -910,42 +962,6 @@ export const ZookeeperConversationInput = (
           ></textarea>
           {reasoning}
         </div>
-        {attachments.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {attachments.map(({ file, isPastedText }, index) => (
-              <div
-                key={`${file.name}-${file.lastModified}-${file.size}`}
-                className={`relative flex items-center gap-1 rounded bg-chalkboard-10 dark:bg-chalkboard-90 border border-chalkboard-20 dark:border-chalkboard-80 text-xs ${isImageMimetype(file.type) ? '' : 'py-1 pl-2 pr-8'}`}
-                title={file.name}
-              >
-                <ZookeeperAttachment
-                  file={file}
-                  className="m-0 flex min-w-0 items-center gap-1 border-0 bg-transparent p-0 text-left text-xs focus-visible:ring-2 focus-visible:ring-ml-green"
-                >
-                  <ZookeeperAttachmentPreview
-                    file={file}
-                    isPastedText={isPastedText}
-                  />
-                </ZookeeperAttachment>
-                <button
-                  type="button"
-                  onClick={() => onRemoveAttachment(index)}
-                  className="group absolute right-0 top-0 m-0 flex h-6 w-6 items-center justify-center rounded-sm border-none bg-transparent p-0 hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-appForeground"
-                  aria-label={
-                    isImageMimetype(file.type)
-                      ? `Remove image ${index + 1}`
-                      : `Remove ${file.name}`
-                  }
-                >
-                  <CustomIcon
-                    name="close"
-                    className="w-5 h-5 rounded-sm bg-chalkboard-20 text-chalkboard-80 dark:bg-chalkboard-80 dark:text-chalkboard-20 group-hover:brightness-110"
-                  />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
         <div
           className={
             home
@@ -971,7 +987,6 @@ export const ZookeeperConversationInput = (
                   )}
                 </div>
               }
-              beforeMicrophone={home ? extraInputs : undefined}
               disabled={!!props.disabled}
               onActiveChange={setDictating}
               owner={draft}
@@ -988,7 +1003,7 @@ export const ZookeeperConversationInput = (
               onTranscript={(words, final) => draft.insertSpeech(words, final)}
             />
           )}
-          {!home && extraInputs}
+          {extraInputs}
           <div className="flex flex-none flex-row gap-1">
             {props.onRestoreMigration && (
               <ActionButton
@@ -1015,11 +1030,17 @@ export const ZookeeperConversationInput = (
             )}
             {props.isProcessing && (
               <button
+                type="button"
+                aria-label="Cancel"
                 data-testid="ml-ephant-conversation-cancel-button"
                 onClick={props.onCancel}
-                className="m-0 p-1 rounded-sm border-none bg-destroy-10 text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10 group-hover:brightness-110"
+                className="m-0 flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border-none bg-destroy-10 p-0 text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10 group-hover:brightness-110"
               >
-                <CustomIcon name="close" className="w-5 h-5" />
+                <CustomIcon
+                  name="close"
+                  aria-hidden="true"
+                  className="w-5 h-5"
+                />
                 <Tooltip position="top" hoverOnly={true}>
                   <span>Cancel</span>
                 </Tooltip>
@@ -1030,7 +1051,7 @@ export const ZookeeperConversationInput = (
               disabled={props.disabled}
               onClick={onClick}
               aria-label={props.isProcessing ? 'Queue' : 'Send'}
-              className={`${styles.send} m-0 flex items-center justify-center p-1 rounded-sm border-none ${highlightSend ? 'bg-ml-green hover:bg-ml-green text-chalkboard-100' : 'bg-3/60 text-default enabled:hover:bg-3'}`}
+              className={`${styles.send} m-0 flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border-none p-0 ${highlightSend ? 'bg-ml-green hover:bg-ml-green text-chalkboard-100' : 'bg-3/60 text-default enabled:hover:bg-3'}`}
             >
               <CustomIcon name="arrowShortUp" className="w-5 h-5" />
               <Tooltip position="top" hoverOnly={true}>
@@ -1061,6 +1082,8 @@ export function getHomePromptTop(container: HTMLElement | null) {
 
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const refScroll = useRef<HTMLDivElement>(null)
+  const hideScrollbarTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(hideScrollbarTimer.current), [])
   const shouldFollowActivityRef = useRef(true)
   const exchangesLength = props.conversation?.exchanges.length ?? 0
   const hasMessages = exchangesLength > 0
@@ -1314,15 +1337,16 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             }
           >
             <div
-              className={
-                props.showManualConnect
-                  ? 'h-full min-h-0 overflow-auto'
-                  : 'min-h-0 overflow-auto'
-              }
+              className={`${styles.transcript} min-h-0 overflow-auto ${props.showManualConnect ? 'h-full' : ''}`}
               ref={refScroll}
               data-testid="zookeeper-conversation-scroll"
               onScroll={(event) => {
                 const element = event.currentTarget
+                element.dataset.scrolling = ''
+                window.clearTimeout(hideScrollbarTimer.current)
+                hideScrollbarTimer.current = window.setTimeout(() => {
+                  delete element.dataset.scrolling
+                }, 700)
                 shouldFollowActivityRef.current =
                   element.scrollHeight -
                     element.scrollTop -

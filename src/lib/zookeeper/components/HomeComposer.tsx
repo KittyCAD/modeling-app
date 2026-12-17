@@ -321,10 +321,7 @@ function HomeComposerContent() {
 
   return (
     <div className="grid min-h-0 flex-1 overflow-y-auto p-4">
-      <div
-        ref={container}
-        className={`${styles.home} m-auto w-full min-w-0 max-w-[540px]`}
-      >
+      <div className={`${styles.home} m-auto w-full min-w-0 max-w-[540px]`}>
         <div className="relative h-[66px]">
           <ComposerLogo visible={!activity} />
           <section
@@ -348,6 +345,7 @@ function HomeComposerContent() {
           </section>
         </div>
         <ZookeeperConversationInput
+          composerBoxRef={container}
           draftKey={firstPromptKey()}
           composer={{
             autoFocus: false,
