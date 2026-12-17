@@ -11,8 +11,13 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react'
-import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
+import {
+  DockedHeaderActions,
+  LayoutPanel,
+  LayoutPanelHeader,
+} from '@src/components/layout/Panel'
 import { EditorView, useEditorBinding } from '@src/lib/editors/EditorView'
 import type {
   EditorsService,
@@ -175,6 +180,7 @@ export function ProjectLayout({
         onClose,
       }: AreaTypeComponentProps) {
         const { active } = useContext(PaneContext)
+        const [actions, setActions] = useState<HTMLSpanElement | null>(null)
         return (
           <LayoutPanel
             id={`${layout.id}-pane`}
@@ -184,12 +190,19 @@ export function ProjectLayout({
             <LayoutPanelHeader
               id={layout.id}
               icon={icon}
+              Menu={<span className="contents" ref={setActions} />}
               title={layout.label}
               onClose={onClose && (() => onClose(closeWith))}
             />
             <Suspense fallback={null}>
               {active && (
-                <DockedMode editors={editors} instance={active} modeId={mode} />
+                <DockedHeaderActions.Provider value={actions}>
+                  <DockedMode
+                    editors={editors}
+                    instance={active}
+                    modeId={mode}
+                  />
+                </DockedHeaderActions.Provider>
               )}
             </Suspense>
           </LayoutPanel>

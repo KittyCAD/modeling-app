@@ -2,8 +2,13 @@ import { ActionButton } from '@src/components/ActionButton'
 import { ActionIcon } from '@src/components/ActionIcon'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
-import type { ReactNode } from 'react'
+import { createContext, type ReactNode } from 'react'
 import styles from './index.module.css'
+
+/** A dock owns the header. Its action slot is null until mounted and absent outside a dock. */
+export const DockedHeaderActions = createContext<
+  HTMLElement | null | undefined
+>(undefined)
 
 export interface LayoutPanelProps {
   id: string

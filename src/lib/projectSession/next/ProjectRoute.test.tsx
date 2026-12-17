@@ -24,6 +24,7 @@ import {
   commandSystemService,
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
+import { Themes } from '@src/lib/theme'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
 import { createProjectPaneFiles } from '@src/lib/projectSession/next/ProjectFilesPane'
@@ -61,7 +62,15 @@ import { signal } from '@preact/signals-core'
 import { contribute, factory, Registry, provide, slot } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import markdownExtension from '@src/lib/markdown/registry'
-import { editorsService } from '@src/lib/editors/registry/contract'
+import {
+  editorsService,
+  editorViewsFacet,
+} from '@src/lib/editors/registry/contract'
+import { defineEditorView } from '@src/lib/editors/views'
+import {
+  VariablesEditorView,
+  type VariablesState,
+} from '@src/lib/kcl/variables/VariablesEditorView'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import {
@@ -700,6 +709,51 @@ describe('project screen', () => {
     })
     return settings.current.peek().layout
   }
+
+  it('keeps Copy and Close in one Variables header', async () => {
+    const state = signal<VariablesState>({ type: 'loading' })
+    await services.replace(menuEntries, [
+      contribute(editorViewsFacet, () =>
+        defineEditorView({
+          id: 'kcl.variables',
+          label: 'Variables',
+          matches: '*',
+          priority: -110,
+          Component: () => (
+            <VariablesEditorView state={state} readTheme={() => Themes.Light} />
+          ),
+        })
+      ),
+    ])
+    const session = openProject('Bracket')
+    persistLayouts()
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor('/projects/Bracket/main.kcl', '')
+    )
+    editors.revealView(requireSuccess(editors.createView(editor)).id)
+    render(
+      <MemoryRouter>
+        <ProjectView inputs={inputs()} session={session} />
+      </MemoryRouter>
+    )
+    const toggle = screen.getByRole('switch', { name: 'Variables' })
+    fireEvent.click(toggle)
+    const pane = within(
+      await screen.findByRole('region', { name: 'Variables' })
+    )
+    await pane.findByText('Evaluating variables...')
+    expect(pane.getAllByText('Variables')).toHaveLength(1)
+    act(() => {
+      state.value = { type: 'ready', variables: {}, wasm: {} as ModuleType }
+    })
+    expect(pane.getAllByText('Variables')).toHaveLength(1)
+    expect(
+      pane.getByRole('button', { name: 'Copy variables to clipboard' })
+    ).toBeVisible()
+    fireEvent.click(pane.getByRole('button', { name: 'Close' }))
+    expect(toggle).not.toBeChecked()
+  })
 
   it('restores saved panes and honors Single on load and after a preference change', async () => {
     const session = openProject('Bracket')
