@@ -1,0 +1,62 @@
+---
+name: style-for-plankton
+description: Style or review Zoo Design Studio (ZDS) Workspace Areas and shared workspace chrome in modeling-app. Use for visual hierarchy, ActionButton variants, spacing, responsive lists, thumbnails, toolbars, empty states, and theme or interaction polish.
+---
+
+# Style for Plankton
+
+Start with the closest existing Area and its rendered states. Identify which element owns the visual problem before editing. For example, excess margins in a wide list can come from a content width cap, uneven edges from scrollbar space, and a header border from the parent tile outline.
+
+Paths below are relative to the active modeling-app checkout. Follow its current tokens and components when they evolve. Treat the measurements here as baselines for comparable layouts. Preserve the user's explicit design choices.
+
+## Choose where to change the UI
+
+- For one Area, keep styles with its feature. Compare `src/lib/designAreas/Design.tsx`, `DesignAreas.tsx`, and `DesignAreas.module.css` for lists and empty states, `RecentChats.tsx` for compact previews, and `Composer.tsx` for the Zookeeper prompt.
+- For a new Area or changes to its binding, use the repo's `author-area` guidance. Use `design-with-plankton` for contribution and resource ownership. Preserve stable Area IDs, saved layouts, per-instance state, and existing commands during visual work. Keep visual demos local to each instance.
+- Change shared chrome or button defaults only when the request has that scope. For a new visual direction, show a representative Area first and consult the user on broad choices before rolling it out across the app.
+
+## Workspace chrome
+
+Inspect `src/lib/workspaces/geometry.ts`, `AreaHeader.module.css`, `WorkspaceHost.tsx`, `WorkspaceTabs.tsx`, and `src/lib/searchablePicker/SearchablePicker.tsx`.
+
+- Match outer Workspace padding to the interior gutter (4px). Use the shared geometry for layout, drag previews and snapping. Keep the larger invisible resize target and the 10px Area radius.
+- The active tab shares the canvas color and meets the gutter at the bottom like a folder tab. Keep its top corners rounded.
+- Keep the 36px Area bar subtly contrasted (`bg-2`) with just a bottom divider. Let the fill reach the rounded top and side edges. Preserve the body outline. The title picker is transparent at rest with feedback on hover and keyboard focus.
+- Let the host supply the title, icon, picker and collapse affordance. Avoid a second title in the body. Put header actions such as a requested demo toggle in `AreaMenu`. Keep task controls in the body.
+- Use native scrolling. The host reveals scrollbars on scroll and fades them after inactivity. Preserve reduced-motion and forced-color behavior. Avoid per-Area timers or permanently hiding scrollbars.
+
+## Buttons and color
+
+Follow `docs/design-system/appearance.md`. Prefer `bg-default`, `bg-2`, `bg-3`, `text-default`, `text-2` and subtle `b-4/50` separators. Use background contrast to define buttons. Reserve gradients and decorative emphasis for intentional focal points.
+
+Use `src/components/ActionButton.tsx` with an explicit `variant`. Omitting it selects legacy styling. Check `actionButtonStyles.ts` and `ActionButton.module.css` before adding overrides.
+
+| Role | Treatment |
+| --- | --- |
+| `primary` | Zoo Blue with white text for the main action. Use the shared contrast-adjusted fill. |
+| `secondary` | Grey for supporting actions and equal peers. Interface gives all six destinations equal weight. |
+| `secondary` with `iconOnly` | Transparent at rest. Preserve a square hit target and hover fill. Apply the same behavior when a labeled button collapses via CSS using `--secondary-button-bg: transparent`. |
+| `ghost` | Quiet controls such as sort direction and preview toggles. |
+| `zookeeper` | Green with dark foreground for a key AI action such as Send. |
+| `destructive` | Reserve for destructive actions. |
+
+Use `sm` (28px) for dense toolbars, `md` (32px) for ordinary and empty-state actions, and `lg` (40px) for larger targets. Keep the shared 6px radius, hover, pressed, disabled and focus-visible states. Give icon buttons an accessible name, hide decorative icons from assistive tech, and keep the primary fill when labels collapse. Keep DOM and visual order aligned.
+
+## Lists that resize with the Area
+
+Use container queries on the Area's available space. Two copies can have different widths on the same screen.
+
+- Let data lists fill wide Areas. Use a bounded measure for focused content such as the Zookeeper prompt. For compact lists, start with 10px horizontal and 6px vertical insets and a 4px gap. Keep the toolbar pinned above a scrolling list using grid rows `auto minmax(0, 1fr)`. Balance scrollbar gutters on both edges. Let long lists scroll without an arbitrary display limit.
+- Reuse `src/lib/designAreas/ListSort.tsx` for compatible lists. Show the current sort value, default to Recent, and put the reversal arrow beside it. Give the selector an accessible name. In Design, search follows the arrow, expands inline, filters immediately and closes on Escape. Compress actions before crowding the search field.
+- Place the main toolbar action at the far right. Design uses Duplicate Project, Import Project, Create Project. Manufacturing uses Manufacturing Portal, Submit a New Job. Keep labels when space allows, then collapse to recognizable icons.
+- Keep row margins even. Put breathing room inside the row, especially after the last value. Match thumbnail left, top and bottom insets (4px). Use rounded hover surfaces (10px), subtle separators, medium-weight names and smaller secondary metadata. Keep thumbnails proportional.
+- Keep useful information as width shrinks. Design's wide order is thumbnail, name, edited date, file count, location. Below 41rem the date moves under the name. Below 30rem count stacks above location. Below 23rem details stack beside the image. Below 17rem place the full-width 4:3 thumbnail above all text. Grow rows with their content and keep the image visible. Use these transitions where the content needs them.
+- Manufacturing places job name and number beside the image and status at right. Pair color with an icon and text. In review is amber, In production blue, Shipped green. Move the badge below the details as space tightens. In the vertical layout preserve the original left-to-right reading order from top to bottom.
+
+## Empty states and verification
+
+For a truly empty list, remove irrelevant sort, search and duplicate controls. Center a muted 40px Area icon, short medium-weight heading and relevant actions with 12px gaps. Put the primary action first and secondary next, wrapping into a centered stack when narrow. Keep loading and zero search results distinct. Leave search available to clear an unmatched query.
+
+Inspect light and dark themes, keyboard focus, hover, text contrast, long names and real scroll overflow. Resize across the affected breakpoints, including a short Area, a very narrow column and a wide split. Check that input, selection and focus survive resizing. Confirm that pinned controls stay visible and rows do not shift when scrolling starts.
+
+Run relevant tests and the repository checks in `CONTRIBUTING.md`. For visual work, show contrasting widths when useful and identify any sample data, simulated behavior or unverified states.
