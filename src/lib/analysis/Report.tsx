@@ -1,12 +1,13 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSelector } from '@xstate/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { plotLabel, reportSummary } from '@src/lib/analysis/summary'
 import { MarkdownText } from '@src/components/MarkdownText'
 import type { Services } from '@src/lib/analysis/AnalysisArea'
 import {
   type AnalysisReport,
   deliveredPlots,
-  reportBlocks,
+  reportPlots,
 } from '@src/lib/analysis/reports'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import fsZds from '@src/lib/fs-zds'
@@ -46,6 +47,7 @@ export function Report({
   )?.contents.value
   const [stored, setStored] = useState<string | Error>()
   const [revision, retry] = useState(0)
+  const [expanded, setExpanded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const exchanges = useSelector(
@@ -126,6 +128,11 @@ export function Report({
   // Leave failed or replayed attachments available for an explicit retry.
   const attempted = useRef(new Set<string>())
   const text = buffer ?? stored
+  const summary = useMemo(
+    () =>
+      typeof text === 'string' && text.trim() ? reportSummary(text) : undefined,
+    [text]
+  )
   useEffect(() => {
     if (
       !brief ||
@@ -156,19 +163,56 @@ export function Report({
         </button>
       </p>
     )
-  if (text === undefined || !text.trim())
+  if (text === undefined || !summary)
     return (
       <p role="status" className="p-3">
         Reading report…
       </p>
     )
   const saved = new Set(report.plots.map((entry) => entry.name))
-  const blocks = reportBlocks(text, [...saved, ...deliveries.keys()])
+  const plots = reportPlots(text, [...saved, ...deliveries.keys()])
+  const compact =
+    plots.length > 0 || summary.metrics.length > 0 || summary.takeaway
+  const fullReport = (
+    <MarkdownText
+      as="div"
+      text={text}
+      className={styles.document}
+      allowImages={false}
+    />
+  )
   return (
-    <article
-      aria-label="Analysis results"
-      className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-3 [overflow-wrap:anywhere]"
-    >
+    <article aria-label="Analysis results" className={styles.report}>
+      {compact && (
+        <>
+          {summary.title && (
+            <header>
+              <h2 className="m-0 text-base font-semibold leading-tight">
+                {summary.title}
+              </h2>
+              {summary.subtitle && (
+                <p className="m-0 mt-0.5 text-xs text-2">{summary.subtitle}</p>
+              )}
+            </header>
+          )}
+          {summary.metrics.length > 0 && (
+            <dl className={styles.metrics}>
+              {summary.metrics.map(({ label, value }) => (
+                <div key={label + value}>
+                  <dt className="text-xs leading-tight text-2">{label}</dt>
+                  <dd className="m-0 text-base font-semibold tabular-nums">
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {summary.takeaway && (
+            <p className="m-0 leading-snug">{summary.takeaway}</p>
+          )}
+          {summary.limit && <p className={styles.limit}>{summary.limit}</p>}
+        </>
+      )}
       {unsaved.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-2 p-2 text-xs">
           <span>
@@ -189,61 +233,69 @@ export function Report({
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      {blocks.map((block, i) => {
-        if ('text' in block)
-          return (
-            block.text.trim() && (
-              <MarkdownText
-                key={i}
-                as="div"
-                text={block.text}
-                className={styles.document}
-                allowImages={false}
-              />
-            )
-          )
-        const delivery = deliveries.get(block.name)
-        const ref = delivery?.file.attachment_ref
-        const loading = delivery?.fetch?.status === 'loading'
-        const local = saved.has(block.name)
-        return (
-          <figure key={block.name + i} className="m-0 flex flex-col gap-1">
-            {local || delivery?.file.data.length ? (
-              <Plot
-                name={block.name}
-                caption={block.caption}
-                opening={opening}
-                operations={operations}
-                data={local ? undefined : delivery?.file.data}
-                folder={folder}
-              />
-            ) : ref && actor ? (
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() =>
-                  actor.send({
-                    type: ZookeeperManagerTransitions.AttachmentFetch,
-                    attachmentRef: ref,
-                  })
-                }
+      {plots.length > 0 && (
+        <div className={styles.plots}>
+          {plots.map((block) => {
+            const delivery = deliveries.get(block.name)
+            const ref = delivery?.file.attachment_ref
+            const loading = delivery?.fetch?.status === 'loading'
+            const local = saved.has(block.name)
+            return (
+              <figure
+                key={block.name}
+                className="m-0 flex min-w-0 flex-col gap-1"
               >
-                {loading
-                  ? 'Loading plot…'
-                  : delivery?.fetch?.status === 'error'
-                    ? 'Retry loading plot'
-                    : 'Load plot from chat'}
-              </button>
-            ) : (
-              <p className="rounded bg-2 p-2 text-xs">
-                Waiting for {block.name}. Open the Zookeeper chat for this run
-                to load the plot.
-              </p>
-            )}
-            <figcaption className="text-xs text-2">{block.caption}</figcaption>
-          </figure>
-        )
-      })}
+                {local || delivery?.file.data.length ? (
+                  <Plot
+                    name={block.name}
+                    caption={block.caption}
+                    opening={opening}
+                    operations={operations}
+                    data={local ? undefined : delivery?.file.data}
+                    folder={folder}
+                  />
+                ) : ref && actor ? (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() =>
+                      actor.send({
+                        type: ZookeeperManagerTransitions.AttachmentFetch,
+                        attachmentRef: ref,
+                      })
+                    }
+                  >
+                    {loading
+                      ? 'Loading plot…'
+                      : delivery?.fetch?.status === 'error'
+                        ? 'Retry loading plot'
+                        : 'Load plot from chat'}
+                  </button>
+                ) : (
+                  <p className="rounded bg-2 p-2 text-xs">
+                    Waiting for {block.name}. Open the Zookeeper chat for this
+                    run to load the plot.
+                  </p>
+                )}
+                <figcaption className="text-xs text-2" title={block.caption}>
+                  {plotLabel(block.caption)}
+                </figcaption>
+              </figure>
+            )
+          })}
+        </div>
+      )}
+      {compact ? (
+        <details
+          className={styles.details}
+          onToggle={(event) => setExpanded(event.currentTarget.open)}
+        >
+          <summary>Full report</summary>
+          {expanded && fullReport}
+        </details>
+      ) : (
+        fullReport
+      )}
     </article>
   )
 }

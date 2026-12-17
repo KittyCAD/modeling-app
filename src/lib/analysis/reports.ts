@@ -81,24 +81,18 @@ export function deliveredPlots(
   return plots
 }
 
-// Markdown stays portable. Render standalone local figures separately and disable all
-// other image loading in the Markdown renderer, including remote tracking pixels.
-export function reportBlocks(markdown: string, available: Iterable<string>) {
-  const remaining = new Set(available)
-  const blocks: Array<{ text: string } | { name: string; caption: string }> = []
-  let start = 0
+// Only standalone, local PNG references may load images. Keep the report's
+// order, then append any remaining solver plots once.
+export function reportPlots(markdown: string, available: Iterable<string>) {
+  const plots = new Map<string, string>()
   for (const match of markdown.matchAll(
     /^[ \t]*!\[([^\]\r\n]*)\]\(([^)\r\n]+)\)[ \t]*\r?$/gm
   )) {
-    const name = match[2]
-    if (!isPlot(name)) continue
-    blocks.push({ text: markdown.slice(start, match.index) })
-    blocks.push({ name, caption: match[1] || name })
-    remaining.delete(name)
-    start = match.index + match[0].length
+    const [, caption, name] = match
+    if (isPlot(name) && !plots.has(name)) plots.set(name, caption || name)
   }
-  blocks.push({ text: markdown.slice(start) })
-  // Include all returned plots even if the agent omitted a reference.
-  for (const name of remaining) blocks.push({ name, caption: name })
-  return blocks
+  for (const name of available) {
+    if (isPlot(name) && !plots.has(name)) plots.set(name, name)
+  }
+  return Array.from(plots, ([name, caption]) => ({ name, caption }))
 }
