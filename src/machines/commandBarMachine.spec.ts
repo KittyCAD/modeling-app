@@ -3,6 +3,8 @@ import { validateGdtText } from '@src/lib/gdtTextValidation'
 import { createActor } from 'xstate'
 import toast from 'react-hot-toast'
 
+import type { App } from '@src/lib/app'
+import { createApplicationCommands } from '@src/lib/commandBarConfigs/applicationCommandConfig'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { Command } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -11,6 +13,40 @@ import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 
 describe('commandBarMachine', () => {
+  it('opens the API override input and accepts an explicit blank submit', async () => {
+    const wasmInstance = {} as ModuleType
+    vi.stubGlobal('navigator', { userAgent: 'Electron' })
+    const commands = createApplicationCommands({
+      app: { layout: { reset: vi.fn() } } as unknown as App,
+      wasmInstance,
+    })
+    const command = commands.find(({ name }) => name === 'override-api')
+    if (!command) throw new Error('Missing Override API command')
+    const onSubmit = vi.fn()
+    const actor = createActor(commandBarMachine, {
+      input: {
+        commands: [{ ...command, onSubmit }],
+        wasmInstancePromise: Promise.resolve(wasmInstance),
+        machineManager: {} as MachineManager,
+      },
+    }).start()
+    try {
+      actor.send({
+        type: 'Find and select command',
+        data: { groupId: 'application', name: 'override-api' },
+      })
+      expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
+      expect(onSubmit).not.toHaveBeenCalled()
+      actor.send({ type: 'Submit argument', data: { subdomain: '' } })
+      await vi.waitFor(() =>
+        expect(onSubmit).toHaveBeenCalledWith({ subdomain: '' })
+      )
+    } finally {
+      actor.stop()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it.each([false, true])(
     'keeps invalid GDT text at the input step and accepts a corrected value (prefilled: %s)',
     async (prefilled) => {

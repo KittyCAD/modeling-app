@@ -2481,6 +2481,8 @@ fn useSketch(sketch) { return sketch() { parameter = 5 } }
 fn sketch(code: Block) { return code }
 import * from "materials.kcl"
 sketch() { shadowed = 6 }
+import "std::nested::sketch"
+sketch::sketch(on = XY) { nestedModule = 7 }
 "#;
         let program = Program::parse_no_errs(source).unwrap();
         for (name, expected) in [
@@ -2490,6 +2492,7 @@ sketch() { shadowed = 6 }
             ("aliased", false),
             ("parameter", false),
             ("shadowed", false),
+            ("nestedModule", false),
         ] {
             assert_eq!(
                 Backend::is_in_sketch_block(&program, source.find(name).unwrap()),

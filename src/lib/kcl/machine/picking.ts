@@ -146,7 +146,7 @@ export function bindMachinePicking({
       return
     }
     const current = actor.getSnapshot()
-    if (current.matches('Sketch') || current.matches('sketchSolveMode')) return
+    if (current.matches('sketchSolveMode')) return
     void sendQueryEntityTypeWithPointFromSceneClick(
       event,
       scene.sceneInfra.renderer.domElement,

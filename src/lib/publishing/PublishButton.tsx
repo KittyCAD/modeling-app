@@ -117,6 +117,7 @@ export const PublishButton = memo(function PublishButton({
   return (
     <PublishControl
       workflow={workflow}
+      draftKey={JSON.stringify([username, project.path])}
       disabled={
         editor.isAstBodyEmpty(editor.astSignal.value) || editor.hasErrors()
       }

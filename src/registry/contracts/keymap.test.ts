@@ -11,7 +11,6 @@ import {
   keymapKeystrokesDisplay,
   MODE_MODELING_KEYMAP_SCOPE,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
-  MODE_SKETCHING_KEYMAP_SCOPE,
   matchKeymapKeystrokes,
   normalizeEventKey,
   normalizeKeymapChord,
@@ -218,19 +217,19 @@ describe('keymap contract', () => {
       id: 'mode.line',
       command: 'mode.line',
       keystrokes: ['l'],
-      when: [MODE_SKETCHING_KEYMAP_SCOPE],
+      when: [MODE_SKETCH_SOLVE_KEYMAP_SCOPE],
     })
 
     const tree = createKeymapTree([item])
     const scopeMetadata = [
-      createContextScope(MODE_SKETCHING_KEYMAP_SCOPE, 100),
+      createContextScope(MODE_SKETCH_SOLVE_KEYMAP_SCOPE, 100),
       createContextScope(CODE_EDITOR_FOCUSED_KEYMAP_SCOPE, 1000),
     ]
 
     expect(
       matchKeymapKeystrokes(
         tree,
-        [MODE_SKETCHING_KEYMAP_SCOPE],
+        [MODE_SKETCH_SOLVE_KEYMAP_SCOPE],
         ['l'],
         scopeMetadata
       )
@@ -241,7 +240,7 @@ describe('keymap contract', () => {
     expect(
       matchKeymapKeystrokes(
         tree,
-        [MODE_SKETCHING_KEYMAP_SCOPE, CODE_EDITOR_FOCUSED_KEYMAP_SCOPE],
+        [MODE_SKETCH_SOLVE_KEYMAP_SCOPE, CODE_EDITOR_FOCUSED_KEYMAP_SCOPE],
         ['l'],
         scopeMetadata
       )
@@ -253,11 +252,11 @@ describe('keymap contract', () => {
       id: 'mode.line',
       command: 'mode.line',
       keystrokes: ['l'],
-      when: [MODE_SKETCHING_KEYMAP_SCOPE],
+      when: [MODE_SKETCH_SOLVE_KEYMAP_SCOPE],
     })
     const tree = createKeymapTree([item])
     const scopeMetadata = [
-      createContextScope(MODE_SKETCHING_KEYMAP_SCOPE, 100),
+      createContextScope(MODE_SKETCH_SOLVE_KEYMAP_SCOPE, 100),
       createContextScope(CODE_EDITOR_FOCUSED_KEYMAP_SCOPE, 1000),
     ]
 
@@ -265,7 +264,7 @@ describe('keymap contract', () => {
       findKeymapItemForCommand(
         tree,
         'mode.line',
-        [MODE_SKETCHING_KEYMAP_SCOPE],
+        [MODE_SKETCH_SOLVE_KEYMAP_SCOPE],
         scopeMetadata
       )
     ).toBe(item)
@@ -273,7 +272,7 @@ describe('keymap contract', () => {
       findKeymapItemForCommand(
         tree,
         'mode.line',
-        [MODE_SKETCHING_KEYMAP_SCOPE, CODE_EDITOR_FOCUSED_KEYMAP_SCOPE],
+        [MODE_SKETCH_SOLVE_KEYMAP_SCOPE, CODE_EDITOR_FOCUSED_KEYMAP_SCOPE],
         scopeMetadata
       )
     ).toBeUndefined()

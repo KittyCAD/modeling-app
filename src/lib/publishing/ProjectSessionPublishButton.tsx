@@ -115,6 +115,7 @@ export function ProjectSessionPublishButton({
   return (
     <PublishControl
       workflow={workflow}
+      draftKey={JSON.stringify([username, project.contents.path])}
       disabled={
         !wasm ||
         offline ||
