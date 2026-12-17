@@ -189,11 +189,14 @@ export function createArtifactCorrespondence(graph: ArtifactGraph) {
   ) => {
     const result: ArtifactCorrespondence[] = []
     for (const artifact of graph.values()) {
-      const entity = artifactToEntityRef(
-        artifact.type,
-        artifact.id,
-        artifact.type === 'segment' ? artifact.pathId : undefined
-      )
+      const entity: EntityReference | undefined =
+        artifact.type === 'path' && artifact.subType === 'region'
+          ? { type: 'region', region_id: artifact.id }
+          : artifactToEntityRef(
+              artifact.type,
+              artifact.id,
+              artifact.type === 'segment' ? artifact.pathId : undefined
+            )
       if (!entity) continue
       result.push(
         ...forEntity(entity, policy)
@@ -236,8 +239,17 @@ export function resolvePickingCandidates(
     const width = Math.min(
       ...direct.map((item) => item.range[1] - item.range[0])
     )
+    // A region and its generated boundary segments share the source of the
+    // region() call. Keep unrelated geometry ambiguous, including other regions.
+    const regions = new Set(
+      direct.flatMap(({ entity }) =>
+        entity.type === 'region' ? [entity.region_id] : []
+      )
+    )
     const candidates = new Map<string, EntityReference>()
     for (const item of direct) {
+      if (item.entity.type === 'segment' && regions.has(item.entity.path_id))
+        continue
       const key = entityReferenceKey(item.entity)
       if (key && (!cursorQuery || item.range[1] - item.range[0] === width))
         candidates.set(key, item.entity)
