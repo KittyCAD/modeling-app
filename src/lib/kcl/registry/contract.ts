@@ -6,6 +6,7 @@ import type {
   ModelingBehaviorFactory,
   ModelingBehaviorHost,
 } from '@src/lib/kcl/modeling/behavior'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import type {
   createModelingInteractions,
   ModelingInteractionAccess,
@@ -91,6 +92,7 @@ export interface ModelingViewRuntime extends ModelingViewContext {
   executor: Executor
   session: KclSession
   viewExecution: KclViewExecution
+  revealSource: (location?: ModelingSourceLocation) => Promise<void>
   interactions: ReturnType<typeof createModelingInteractions>
   behavior: Pick<ModelingBehaviorHost, 'presentation' | 'error'>
 }

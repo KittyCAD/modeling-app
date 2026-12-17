@@ -1,5 +1,7 @@
 import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
+import type { WebSocketResponse } from '@kittycad/lib'
+import { encode as msgpackEncode } from '@msgpack/msgpack'
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
@@ -79,6 +81,7 @@ export async function createKclRuntime(
   const executing = signal(false)
   const logs = signal<string[]>([])
   const program = signal<Node<Program> | null>(null)
+  const attemptedProgram = signal<Node<Program> | null>(null)
   const fileSettings = signal<KclSettingsAnnotation>({})
   const executionRevision = signal(0)
   const executionElapsedMs = signal<number | null>(null)
@@ -181,6 +184,7 @@ export async function createKclRuntime(
           new KclParseFailure(compilationIssuesToDiagnostics(ast.errors, code))
         )
       }
+      attemptedProgram.value = ast.program
       const annotation = getSettingsAnnotation(ast.program, wasm)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       const delta: SceneGraphDelta = yield* fromPromise(() =>
@@ -266,6 +270,7 @@ export async function createKclRuntime(
             executionRevision.value++
             batch(() => {
               logs.value = []
+              attemptedProgram.value = null
               executing.value = true
             })
             const started = performance.now()
@@ -331,6 +336,10 @@ export async function createKclRuntime(
   }
   return {
     nativeContextHost,
+    sendResponse: (response: WebSocketResponse) =>
+      nativeContextHost.deliverResponse(() =>
+        native.sendResponse(msgpackEncode(response))
+      ),
     /** The machine owns native edits until external source/settings changes require a full executor run. */
     borrowModel: (invalidate: () => Promise<void>) => {
       if (disposed || disposing || sketch)
@@ -371,6 +380,7 @@ export async function createKclRuntime(
     },
     state,
     ast: program,
+    attemptedProgram,
     fileSettings,
     sources,
     executionRevision,

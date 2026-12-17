@@ -3,7 +3,10 @@ import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/re
 import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
+import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
+import { SceneExecutionWarning } from '@src/lib/kcl/scene/SceneExecutionWarning'
+import { reportRejection } from '@src/lib/trap'
 import { useEffect, useRef, Suspense } from 'react'
 
 const hiddenPlanes = { xy: false, xz: false, yz: false }
@@ -17,12 +20,28 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
   useSignals()
   const viewport = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
-  const { session, attachCameraViewport } = context
+  const { session, viewExecution, attachCameraViewport } = context
   const resource = session.resource.value
   const behavior = context.behavior.presentation.value
   const BehaviorView = behavior?.Component
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
+  const { error: executionError, running } = viewExecution.state.value
+  const executionWarning =
+    session.state.value.type === 'ready' &&
+    !running &&
+    executionError &&
+    !isExecutionInterruption(executionError) ? (
+      <SceneExecutionWarning
+        error={executionError}
+        program={resource?.runtime.attemptedProgram.value ?? null}
+        onShowCode={() => {
+          context
+            .revealSource(viewExecution.sourceLocationForError(executionError))
+            .catch(reportRejection)
+        }}
+      />
+    ) : undefined
   useEffect(() => {
     if (container.current) return session.attach(container.current)
   }, [session])
@@ -41,7 +60,7 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
     <div className="flex h-full min-h-0 w-full flex-col">
       <div ref={viewport} className="relative min-h-0 flex-1 overflow-hidden">
         <div ref={container} className="absolute inset-0" />
-        {resource?.localHost && preferences && (
+        {resource?.localHost && preferences ? (
           <LocalWebGPUSceneView
             host={resource.localHost}
             theme={preferences.theme}
@@ -50,6 +69,7 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
             shouldHighlightEdges={preferences.highlightEdges}
             fixedSizeGrid={preferences.fixedSizeGrid}
             backfaceColor={preferences.backfaceColor}
+            executionWarning={executionWarning}
             pickingEnabled={
               behavior
                 ? behavior.pickingEnabled.value
@@ -60,6 +80,8 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
               hiddenPlanes
             }
           />
+        ) : (
+          executionWarning
         )}
         {context.interactions.views.value.map(({ id, Component }) => (
           <Component key={id} />

@@ -33,9 +33,11 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
 import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
 import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
+import { staleExecutionError } from '@src/lang/executionInterruption'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import { openKclScene } from '@src/lib/kcl/scene/open'
@@ -439,10 +441,19 @@ it.each([false, true])(
   }
 )
 
-it('reports execution failures in the status bar of a ready scene', async () => {
+it('reports execution failures in a ready scene and its status bar', async () => {
   const view = modelingTestContext()
+  const ready = view.viewState.peek()
+  const location: ModelingSourceLocation = {
+    source: 'part',
+    range: [0, 4, 0],
+    isCurrent: () => true,
+  }
+  vi.mocked(view.context.viewExecution.sourceLocationForError).mockReturnValue(
+    location
+  )
   view.viewState.value = {
-    ...view.viewState.peek(),
+    ...ready,
     error: new Error('Model failed to execute'),
   }
   const mounted = render(<KclScene context={view.context} />)
@@ -450,7 +461,18 @@ it('reports execution failures in the status bar of a ready scene', async () => 
     expect(
       await screen.findByRole('status', { name: 'Model failed to execute' })
     ).toBeVisible()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "The scene couldn't update"
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Show in Code' }))
+    expect(view.context.revealSource).toHaveBeenCalledExactlyOnceWith(location)
+
+    for (const error of [undefined, staleExecutionError()]) {
+      act(() => {
+        view.viewState.value = { ...ready, error }
+      })
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    }
   } finally {
     mounted.unmount()
     view.dispose()

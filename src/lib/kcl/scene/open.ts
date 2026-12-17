@@ -150,6 +150,11 @@ export async function openKclScene({
       size: getDimensions(size.width, size.height),
       presentation,
       signal,
+      rustContext: {
+        sendResponse: async (response) => {
+          await runtime?.sendResponse(response)
+        },
+      },
       kclVersion,
       timeoutMs: 30_000,
     })

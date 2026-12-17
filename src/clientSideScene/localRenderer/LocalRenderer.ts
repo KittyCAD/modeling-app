@@ -59,7 +59,6 @@ import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { reportRejection, trap } from '@src/lib/trap'
 import { isArray, isNonNullable, uuidv4 } from '@src/lib/utils'
 import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
-import toast from 'react-hot-toast'
 import {
   Box3,
   BufferGeometry,
@@ -128,8 +127,6 @@ import type { ViewportRendering } from '@src/lib/settings/viewportRendering'
 const ENGINE_MILLIMETERS_TO_GLTF_METERS = 1 / 1000
 // About how many Retro CAD grid cells span the model's largest dimension.
 const RETRO_CAD_GRID_CELLS = 32
-
-const MODEL_LOAD_ERROR_TOAST_ID = 'local-renderer-model-load-error'
 
 // If the filter selects whole bodies, returns which kind: 'solid3d' (the "Bodies"
 // filter) or 'object' (set by commands, also allows planes and regions).
@@ -250,6 +247,11 @@ export interface LocalRendererFailure {
   message: string
 }
 
+export interface LocalModelWarning {
+  generation: number | null
+  details: string
+}
+
 /** Camera intent when a model arrives; the first load also consumes the host's framing claim. */
 type CameraFraming =
   | { phase: 'initial-load'; reset: 'host-policy' | 'requested' }
@@ -264,6 +266,7 @@ export interface LocalRendererProps {
   backfaceColor: string
   /** isNewModel: the result of a finished execution is now in the scene. */
   onModelLoadSettled?: (isNewModel?: boolean) => void
+  onModelWarning?: (warning: LocalModelWarning | undefined) => void
   onRendererFailed?: (failure: LocalRendererFailure) => void
 }
 
@@ -272,6 +275,7 @@ export class LocalRenderer {
   private readonly host: LocalRendererHost
   private readonly settings: RendererSettings
   private readonly onModelLoadSettled: LocalRendererProps['onModelLoadSettled']
+  private readonly onModelWarning: LocalRendererProps['onModelWarning']
   private readonly onRendererFailed: LocalRendererProps['onRendererFailed']
   private gpu: GpuResources | null = null
   /** Undo what this renderer registered elsewhere; dispose() runs them. */
@@ -352,6 +356,7 @@ export class LocalRenderer {
       defaultPlaneVisibility: { xy: true, xz: true, yz: true },
     }
     this.onModelLoadSettled = props.onModelLoadSettled
+    this.onModelWarning = props.onModelWarning
     this.onRendererFailed = props.onRendererFailed
     this.backfaceColor.value.set(props.backfaceColor)
     const materialPlugin = modelMaterialPlugin(this.backfaceColor, {
@@ -1785,6 +1790,7 @@ export class LocalRenderer {
       if (!this.isLoadedSceneCurrent()) {
         // The failed run replaced the scene, so its old geometry is stale.
         this.clearModel()
+        this.onModelWarning?.(undefined)
         this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
       }
       this.rebuildSelectionTargets()
@@ -1826,6 +1832,7 @@ export class LocalRenderer {
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
       this.clearModel()
+      this.onModelWarning?.(undefined)
       this.rebuildSelectionTargets()
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (isCurrent()) {
@@ -1848,7 +1855,8 @@ export class LocalRenderer {
       const file = files?.find((file) => file.name.endsWith('.glb'))
       if (!file) {
         this.handleModelLoadError(
-          new Error('Engine export returned no GLB file.')
+          new Error('Engine export returned no GLB file.'),
+          sceneGeneration
         )
         return
       }
@@ -1917,7 +1925,7 @@ export class LocalRenderer {
       this.modelBounds.copy(bounds)
       this.updateAmbientOcclusionScale(bounds)
       this.invalidateBaseRender()
-      toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
+      this.onModelWarning?.(undefined)
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (!isCurrent()) return
       const model = gltf.scene
@@ -1943,17 +1951,18 @@ export class LocalRenderer {
         this.settle(framed)
       }
     } catch (error) {
-      if (isCurrent()) this.handleModelLoadError(error)
+      if (isCurrent()) this.handleModelLoadError(error, sceneGeneration)
     }
   }
 
-  private handleModelLoadError(error: unknown) {
+  private handleModelLoadError(error: unknown, generation: number | null) {
     this.clearModel()
     this.rebuildSelectionTargets()
     console.error('[LocalRenderer] GLB model load failed', error)
     reportRejection(error)
-    toast.error('Failed to load the model for display.', {
-      id: MODEL_LOAD_ERROR_TOAST_ID,
+    this.onModelWarning?.({
+      generation,
+      details: error instanceof Error ? error.message : String(error),
     })
     this.settle()
   }

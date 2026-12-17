@@ -3,6 +3,8 @@ import * as Scope from 'effect/Scope'
 import * as Exit from 'effect/Exit'
 import * as ExecutionStrategy from 'effect/ExecutionStrategy'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
+import { KCLError } from '@src/lang/errors'
+import { isTopLevelModule } from '@src/lang/util'
 import type { ExecState } from '@src/lang/wasm'
 import type {
   Executor,
@@ -10,6 +12,7 @@ import type {
 } from '@src/lib/executors/registry/contract'
 import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import { isErr } from '@src/lib/trap'
 
@@ -145,6 +148,25 @@ export function createKclViewExecution(
           !Object.is(published?.revision, readRevision()),
       }
     }),
+    sourceLocationForError: (
+      error: Error
+    ): ModelingSourceLocation | undefined => {
+      const { error: nativeError, failedSources } = state.peek()
+      if (
+        !(error instanceof KCLError) ||
+        nativeError !== error ||
+        !failedSources ||
+        !isTopLevelModule(error.sourceRange)
+      )
+        return
+      const bytes = failedSources.files.get(failedSources.src)
+      if (!bytes) return
+      const source = new TextDecoder().decode(bytes)
+      const isCurrent = () =>
+        state.value.error === error && executor.editor.contents.value === source
+      if (!isCurrent()) return
+      return { range: error.sourceRange, source, isCurrent }
+    },
     run: (sources: KclSourceSnapshot) => {
       const input = executor.result(capability).peek().input
       const settings =

@@ -7,9 +7,12 @@ import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import { reportRejection } from '@src/lib/trap'
 import { shallowEqual, useSelector } from '@xstate/react'
 import { useCallback, useMemo } from 'react'
+import type { ReactNode } from 'react'
 import { waitFor } from 'xstate'
 
-export const LocalWebGPUScene = (props: LocalRendererProps) => {
+export const LocalWebGPUScene = (
+  props: LocalRendererProps & { executionWarning?: ReactNode }
+) => {
   const { kclManager } = useSingletons()
   const host = useMemo(() => legacyLocalRendererHost(kclManager), [kclManager])
   const { settings } = useApp()

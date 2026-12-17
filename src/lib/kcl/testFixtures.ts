@@ -63,6 +63,7 @@ export function createTestKclRuntime() {
       () => new Error('No native model in this fixture')
     ),
     ast: signal<KclRuntime['ast']['value']>(null),
+    attemptedProgram: signal<KclRuntime['attemptedProgram']['value']>(null),
     fileSettings: signal<KclRuntime['fileSettings']['value']>({}),
     executionRevision: signal(0),
     executionElapsedMs: signal<number | null>(null),
@@ -71,6 +72,7 @@ export function createTestKclRuntime() {
     executing: signal(false),
     logs: signal<string[]>([]),
     failed: signal(false),
+    sendResponse: vi.fn<KclRuntime['sendResponse']>(async () => {}),
     execute: vi.fn<KclRuntime['execute']>(async () => emptyExecState()),
     exportModel: vi
       .fn<KclRuntime['exportModel']>()

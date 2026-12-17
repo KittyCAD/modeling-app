@@ -200,6 +200,7 @@ function fixture(
   })
   manager.sceneInfra.camControls.camera.position.set(100, -100, 100)
   const onModelLoadSettled = vi.fn()
+  const onModelWarning = vi.fn()
   const onRendererFailed = vi.fn()
   const renderer = new LocalRenderer(
     document.createElement('div'),
@@ -215,6 +216,7 @@ function fixture(
       fixedSizeGrid: true,
       backfaceColor: '#00D5FF',
       onModelLoadSettled,
+      onModelWarning,
       onRendererFailed,
     }
   )
@@ -238,6 +240,7 @@ function fixture(
     manager,
     done,
     onModelLoadSettled,
+    onModelWarning,
     onRendererFailed,
   }
 }
@@ -982,6 +985,9 @@ describe('local GLB loading', () => {
     await vi.waitFor(() => expect(errorLog).toHaveBeenCalledOnce())
     expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
     expect(f.onModelLoadSettled).toHaveBeenCalledTimes(2)
+    expect(f.onModelWarning).toHaveBeenLastCalledWith(
+      expect.objectContaining({ details: expect.stringContaining('no GLB') })
+    )
     f.renderer.dispose()
   })
 

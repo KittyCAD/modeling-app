@@ -1,14 +1,18 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import {
   LocalRenderer,
+  type LocalModelWarning,
   type LocalRendererFailure,
   type LocalRendererProps,
 } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import { ActionButton } from '@src/components/ActionButton'
 import { Spinner } from '@src/components/Spinner'
+import { SceneWarning } from '@src/lib/kcl/scene/SceneWarning'
 import { PROJECT_THUMBNAIL_SIZE } from '@src/lib/screenshot'
 import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 
 // How often the pending command count is read, as the status bar's tooltip does.
 const PENDING_COMMAND_POLL_MS = 100
@@ -24,14 +28,16 @@ export const LocalWebGPUSceneView = ({
   pickingEnabled,
   defaultPlaneVisibility,
   onSwitchToStreaming,
+  executionWarning,
   ...props
 }: LocalRendererProps & {
   host: LocalRendererHost
   pickingEnabled: boolean
   defaultPlaneVisibility: PlaneVisibilityMap
-  /** Offered when the renderer fails; the button is hidden when omitted. */
   onSwitchToStreaming?: () => void
+  executionWarning?: ReactNode
 }) => {
+  useSignals()
   const {
     theme,
     enableSSAO,
@@ -48,7 +54,9 @@ export const LocalWebGPUSceneView = ({
   const [isAwaitingModel, setIsAwaitingModel] = useState(false)
   const [pendingCommandCount, setPendingCommandCount] = useState(0)
   const [failure, setFailure] = useState<LocalRendererFailure | null>(null)
+  const [modelWarning, setModelWarning] = useState<LocalModelWarning>()
   const isLoadingModel = !failure && (isExecuting || isAwaitingModel)
+  const currentGeneration = host.currentSceneGeneration()
 
   latestPropsRef.current = props
 
@@ -110,6 +118,7 @@ export const LocalWebGPUSceneView = ({
     const renderer = new LocalRenderer(container, host, {
       ...latestPropsRef.current,
       onModelLoadSettled: handleModelLoadSettled,
+      onModelWarning: setModelWarning,
       onRendererFailed: setFailure,
     })
     rendererRef.current = renderer
@@ -165,6 +174,17 @@ export const LocalWebGPUSceneView = ({
         ref={containerRef}
         className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-200 opacity-0"
       />
+      {!failure &&
+        (executionWarning ??
+          (!isLoadingModel &&
+            modelWarning?.generation === currentGeneration && (
+              <SceneWarning
+                title="Local rendering couldn't show the model"
+                details={modelWarning.details}
+              >
+                Try rendering the model again.
+              </SceneWarning>
+            )))}
       {isLoadingModel && (
         <output
           data-testid="local-renderer-loading"
@@ -193,7 +213,9 @@ export const LocalWebGPUSceneView = ({
                 : "Local rendering couldn't start on this device"}
             </h2>
             <p className="text-sm text-2">
-              Reload to try local rendering again, or switch to streaming.
+              {onSwitchToStreaming
+                ? 'Reload to try local rendering again, or switch to streaming.'
+                : 'Reload to try local rendering again.'}
             </p>
             <details className="text-xs text-3">
               <summary className="cursor-pointer py-1">Details</summary>
