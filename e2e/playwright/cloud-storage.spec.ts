@@ -238,6 +238,13 @@ test(
     await expect.poll(sameRow).toBe(true)
     await list.click()
     await expect.poll(sameRow).toBe(false)
+    const thumbnail = projects.first().locator('img')
+    await expect(thumbnail).toBeVisible()
+    const { width, height } = await thumbnail.evaluate((img) =>
+      img.getBoundingClientRect()
+    )
+    expect(width).toBe(height)
+    await expect(thumbnail).toHaveCSS('object-fit', 'cover')
     const name = projects.getByText(title, { exact: true })
     await expect(name).toBeVisible()
     expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(

@@ -63,8 +63,8 @@ const listProjectCardClassNames: ProjectCardClassNames = {
   root: 'group relative flex flex-wrap items-center rounded-sm border b-4 hover:border-primary [&>form]:max-w-full [&>form>div]:border-t-0',
   openLink:
     'flex min-w-0 flex-[1_1_26rem] items-center gap-1 p-1.5 !text-default !no-underline',
-  thumbnailFrame: 'relative h-12 w-16 shrink-0 overflow-hidden rounded-sm bg-2',
-  thumbnail: 'h-full w-full object-contain',
+  thumbnailFrame: 'relative h-12 w-12 shrink-0 overflow-hidden rounded-sm bg-2',
+  thumbnail: 'h-full w-full object-cover',
   body: 'flex min-w-0 flex-1 flex-wrap items-center gap-y-1',
   title:
     'w-full px-2 text-sm font-medium [overflow-wrap:anywhere] [&_.truncate]:whitespace-normal',
