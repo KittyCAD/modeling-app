@@ -2505,6 +2505,7 @@ for (const kind of storageKinds) {
                 : { type: 'local', path: firstRoot }
             )
           )
+          await scene.settled()
           await expectEditor(page, `${solidCode}// Direct project load\n`)
           await expect
             .poll(() =>
