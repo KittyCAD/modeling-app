@@ -78,6 +78,7 @@ test(
       .getByRole('button', { name: 'New chat in a new project' })
       .click()
     await expect(project).toHaveValue('New project')
+    await expect(prompt).toBeFocused()
   }
 )
 
