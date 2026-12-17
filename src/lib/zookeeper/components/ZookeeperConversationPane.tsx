@@ -35,7 +35,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 export const ZookeeperConversationPane = (props: {
-  composer?: ZookeeperConversationProps['composer'] & { onNewChat?: () => void }
+  composer?: ZookeeperConversationProps['composer']
   controller: ZookeeperSessionController
   canMigrateKcl?: boolean
   selectionRanges: ModelingMachineContext['selectionRanges'] | null

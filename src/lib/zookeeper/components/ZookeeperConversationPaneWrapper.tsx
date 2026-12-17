@@ -115,18 +115,7 @@ export function ZookeeperPane(
 ) {
   const { controller } = props
   const menu = controller && (
-    <>
-      {props.composer?.onNewChat && (
-        <button
-          type="button"
-          className="m-0 whitespace-nowrap rounded border-0 bg-transparent px-2 py-1 text-xs hover:bg-3"
-          onClick={props.composer.onNewChat}
-        >
-          New chat
-        </button>
-      )}
-      <ZookeeperConversationMenu actor={controller.actor} />
-    </>
+    <ZookeeperConversationMenu actor={controller.actor} />
   )
   const content = controller ? (
     <ZookeeperConversationPane
