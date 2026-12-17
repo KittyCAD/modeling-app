@@ -22,13 +22,17 @@
   overflow: clip;
   pointer-events: none;
   border-radius: inherit;
-  --trail-color: color-mix(in srgb, currentColor 52%, black);
+  --trail-color: currentColor;
   padding: 1px;
   mask:
     linear-gradient(black 0 0) content-box,
     linear-gradient(black 0 0);
   mask-composite: exclude;
   @apply text-ml-green;
+}
+
+:global(.dark) .focusOutline {
+  --trail-color: color-mix(in srgb, currentColor 52%, black);
 }
 
 .field:has(textarea:focus-visible) .focusOutline {

@@ -31,7 +31,7 @@ const entries = [
     name: 'Hub',
     source: 'remote',
     status: 'cloud-only',
-    modified: 200,
+    modified: Date.parse('2026-12-15'),
     remoteProjectId: 'hub',
     kclFileCount: 3,
   },
@@ -266,7 +266,7 @@ it('shows all projects and all matches without pagination and resets on Escape',
     expect(screen.getAllByRole('link')).toHaveLength(13)
     expect(screen.getByText('Bearing')).toBeTruthy()
     const input = screen.getByRole('searchbox', {
-      name: 'Search projects by name',
+      name: 'Search projects',
     })
     input.focus()
     fireEvent.change(input, { target: { value: ' bEaR ' } })
@@ -281,6 +281,29 @@ it('shows all projects and all matches without pagination and resets on Escape',
     expect(screen.getAllByRole('link')).toHaveLength(13)
   } finally {
     entries.splice(-extra.length)
+  }
+})
+
+it('filters Design projects by displayed dates, file counts, locations and sync status', () => {
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  const search = screen.getByRole('searchbox', { name: 'Search projects' })
+  const [hub] = screen.getAllByRole('link')
+  const edited = within(hub).getByRole('time').textContent
+  for (const [value, name] of [
+    [edited, 'Hub'],
+    [`Last Edited ${edited}`, 'Hub'],
+    ['3 files', 'Hub'],
+    ['  cLoUd  ', 'Hub'],
+    ['1 file', 'Bearing'],
+    ['local', 'Bearing'],
+    ['Synced', 'Bearing'],
+  ]) {
+    fireEvent.change(search, { target: { value } })
+    expect(screen.getByRole('link')).toHaveTextContent(name)
   }
 })
 

@@ -23,20 +23,6 @@ export function useListSort<T extends { name: string; modified?: number }>(
   }
   const controls = (
     <div className="flex min-w-0 items-center">
-      <select
-        aria-label="Sort by"
-        className="min-w-0 cursor-pointer h-7 rounded !bg-transparent px-1 text-xs font-medium text-default hover:!bg-2"
-        value={sort}
-        onChange={(event) => {
-          setSort(event.target.value)
-          setReversed(false)
-          resetScroll()
-        }}
-      >
-        <option value="recent">Recent</option>
-        <option value="name">Alphabetical</option>
-        {jobNumber && <option value="job">Job #</option>}
-      </select>
       <ActionButton
         Element="button"
         type="button"
@@ -55,6 +41,20 @@ export function useListSort<T extends { name: string; modified?: number }>(
           name={ascending ? 'arrowUp' : 'arrowDown'}
         />
       </ActionButton>
+      <select
+        aria-label="Sort by"
+        className="min-w-0 cursor-pointer h-7 rounded !bg-transparent px-1 text-xs font-medium text-default hover:!bg-2"
+        value={sort}
+        onChange={(event) => {
+          setSort(event.target.value)
+          setReversed(false)
+          resetScroll()
+        }}
+      >
+        <option value="recent">Recent</option>
+        <option value="name">Alphabetical</option>
+        {jobNumber && <option value="job">Job #</option>}
+      </select>
     </div>
   )
   return { list, sorted, controls, resetScroll }
