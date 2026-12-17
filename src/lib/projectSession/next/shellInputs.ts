@@ -1,3 +1,6 @@
+import { authService } from '@src/lib/auth/registry/contract'
+import { routerService } from '@src/registry/contracts/router'
+import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
 import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
 import { projectPaneService } from '@src/lib/projectSession/registry/paneCommands'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
@@ -27,6 +30,9 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 
 export function projectShellInputs(registry: Registry) {
   return {
+    auth: computed(() => registry.optional(authService)),
+    homeProjects: registry.observe(homeProjectEntriesFacet),
+    router: computed(() => registry.optional(routerService)),
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),
