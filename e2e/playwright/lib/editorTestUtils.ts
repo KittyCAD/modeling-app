@@ -56,24 +56,25 @@ export async function holdModelingOpen(page: Page) {
 
 export async function holdEditorWrites(page: Page, path: string) {
   return page.evaluateHandle((targetPath) => {
-    const io = window.app.singletons.kclManager.textFileIO
-    const write = io.write.bind(io)
+    const io = window.fsZds
+    const write = io.writeFile.bind(io)
     const gate = Promise.withResolvers<undefined>()
     const contents: string[] = []
     Object.assign(io, {
-      write: async (path: string, code: string) => {
+      writeFile: async (...args: Parameters<typeof write>) => {
+        const [path, code] = args
         if (path === targetPath) {
-          contents.push(code)
+          contents.push(new TextDecoder().decode(code))
           await gate.promise
         }
-        return write(path, code)
+        return write(...args)
       },
     })
     return {
       started: () => contents.length > 0,
       contents: () => contents,
       release: () => gate.resolve(undefined),
-      restore: () => Object.assign(io, { write }),
+      restore: () => Object.assign(io, { writeFile: write }),
     }
   }, path)
 }

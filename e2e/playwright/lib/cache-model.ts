@@ -19,18 +19,21 @@ export async function waitForExecutedModel(page: Page, code: string) {
   await expect
     .poll(
       () =>
-        page.evaluate((code) => {
-          const editor = window.app.project?.executingEditor.value
+        page.getByTestId('stream').evaluate((element, code) => {
+          const scene = element.playwrightScene
+          const runtime = scene?.runtime
+          const sources = runtime?.sources.value
+          const bytes = sources?.files.get(sources.src)
           return Boolean(
-            editor &&
-              editor.code.trim() === code.trim() &&
-              editor.lastSuccessfulCode.trim() === code.trim() &&
-              !editor.hasErrors() &&
-              !editor.isExecutingSignal.value &&
-              editor.artifactGraph.size > 0 &&
-              editor.engineCommandManager.isReady &&
-              Object.keys(editor.engineCommandManager.pendingCommands)
-                .length === 0
+            scene &&
+              runtime &&
+              bytes &&
+              new TextDecoder().decode(bytes).trim() === code.trim() &&
+              !runtime.failed.value &&
+              !runtime.executing.value &&
+              runtime.state.value.artifactGraph.size > 0 &&
+              scene.isConnected() &&
+              Object.keys(scene.commands.pendingCommands).length === 0
           )
         }, code),
       { timeout: 30_000 }

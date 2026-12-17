@@ -57,7 +57,7 @@ async function flushEditorAndThumbnailSaves(page: Page) {
     page
       .getByTestId('app-header')
       .getByRole('status')
-      .filter({ hasText: 'Saving...' })
+      .filter({ hasText: /Saving(?:…|\.\.\.)/ })
   ).not.toBeAttached()
 }
 
@@ -280,7 +280,7 @@ test('keeps the modeling viewport stable when the save status changes @web', asy
     }
     await route.fallback()
   })
-  const retry = header.getByRole('button', { name: 'Save failed. Retry' })
+  const retry = header.getByRole('button', { name: 'Retry', exact: true })
   try {
     await editThroughUI(page, editedCode)
     await expect.poll(() => editedUploadStarted).toBe(true)
@@ -289,7 +289,7 @@ test('keeps the modeling viewport stable when the save status changes @web', asy
     for (const state of ['saving', 'failed', 'saved'] as const) {
       if (state === 'saving')
         await expect(
-          header.getByRole('status').filter({ hasText: 'Saving...' })
+          header.getByRole('status').filter({ hasText: /Saving(?:…|\.\.\.)/ })
         ).toBeVisible()
       if (state === 'failed') {
         failedSaveResponse.resolve(undefined)
@@ -1024,7 +1024,7 @@ for (const kind of storageKinds) {
           page
             .getByTestId('app-header')
             .getByRole('status')
-            .filter({ hasText: 'Saving...' })
+            .filter({ hasText: /Saving(?:…|\.\.\.)/ })
         ).not.toBeAttached()
         expect(storage.remote.uploads).toHaveLength(uploadsBefore)
         await page.clock.resume()
@@ -1573,9 +1573,7 @@ for (const kind of storageKinds) {
           const code = `${blankCode}// local edit without internet\n`
           if (kind === 'cloud') {
             await expect(
-              page.getByText('Offline. Cloud project is view-only.', {
-                exact: true,
-              })
+              page.getByRole('status').filter({ hasText: 'Offline' })
             ).toBeVisible()
             await expect(page.locator('.cm-content').first()).toHaveAttribute(
               'contenteditable',
@@ -1693,31 +1691,35 @@ for (const kind of storageKinds) {
             await route.fallback()
           })
         // Inject at the local writer boundary; persistence after recovery is real.
-        const localFailure = await page.evaluateHandle((local) => {
-          const io = window.app.singletons.kclManager.textFileIO
-          const write = io.write.bind(io)
-          const gate = Promise.withResolvers<undefined>()
-          let started = false
-          if (local)
-            Object.assign(io, {
-              write: async () => {
-                started = true
-                await gate.promise
-                return Promise.reject(
-                  Object.assign(new Error('Disk unavailable'), {
-                    code: 'ENOSPC',
-                  })
-                )
+        const localFailure = await page.evaluateHandle(
+          (file) => {
+            const io = window.fsZds
+            const write = io.writeFile.bind(io)
+            const gate = Promise.withResolvers<undefined>()
+            let started = false
+            if (file)
+              Object.assign(io, {
+                writeFile: async (...args: Parameters<typeof write>) => {
+                  if (args[0] !== file) return write(...args)
+                  started = true
+                  await gate.promise
+                  return Promise.reject(
+                    Object.assign(new Error('Disk unavailable'), {
+                      code: 'ENOSPC',
+                    })
+                  )
+                },
+              })
+            return {
+              started: () => started,
+              release: () => gate.resolve(undefined),
+              restore: () => {
+                if (file) Object.assign(io, { writeFile: write })
               },
-            })
-          return {
-            started: () => started,
-            release: () => gate.resolve(undefined),
-            restore: () => {
-              Object.assign(io, { write })
-            },
-          }
-        }, kind === 'local')
+            }
+          },
+          kind === 'local' ? await storage.fs.join(root, 'main.kcl') : undefined
+        )
         try {
           await editThroughUI(page, code)
           await expect
@@ -1730,7 +1732,7 @@ for (const kind of storageKinds) {
           await installPausedClock(page)
           await page.clock.runFor(7_000)
           await expect(
-            page.getByRole('status').filter({ hasText: 'Saving...' })
+            page.getByRole('status').filter({ hasText: /Saving(?:…|\.\.\.)/ })
           ).toBeVisible()
           await expectEditor(page, code)
           expect(await storage.read(root)).toBe(blankCode)
@@ -1738,7 +1740,8 @@ for (const kind of storageKinds) {
           await localFailure.evaluate((f) => f.release())
           await page.clock.resume()
           const retry = page.getByTestId('app-header').getByRole('button', {
-            name: 'Save failed. Retry',
+            name: 'Retry',
+            exact: true,
           })
           await expect(retry).toBeVisible()
           await expectEditor(page, code)
@@ -2196,7 +2199,8 @@ for (const kind of storageKinds) {
             })
             await editThroughUI(page, code)
             const retry = page.getByRole('button', {
-              name: 'Save failed. Retry',
+              name: 'Retry',
+              exact: true,
             })
             await expect(retry).toBeVisible()
             const authoritative =

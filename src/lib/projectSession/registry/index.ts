@@ -20,7 +20,12 @@ import {
 import legacyProjectSession from '@src/lib/projectSession/registry/legacy'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement, useContext, lazy, Suspense } from 'react'
-import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
+import { SaveFeedback } from '@src/lib/save/SaveFeedback'
+import {
+  appHeaderEndItemsFacet,
+  type AppHeaderItemProps,
+  appHeaderStartItemsFacet,
+} from '@src/lib/appHeader/registry/contract'
 import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
 import { ProjectSessionMenu } from '@src/lib/projectSession/next/ProjectSessionMenu'
 import { observe, observeService } from '@src/registry/inputs'
@@ -96,6 +101,23 @@ export const createProjectSessionExtension = (
           })
         )
       }
+      function LocalSaveStatus({ className }: AppHeaderItemProps) {
+        useSignals()
+        const header = useContext(ProjectHeaderSessionContext)
+        const editor = header?.activeEditor
+        const saver = save.current.value
+        if (!editor || !saver || header.session.project.value.storage)
+          return null
+        const state = saver.state(editor).value
+        if (!state.saving && !state.error) return null
+        return createElement(SaveFeedback, {
+          className,
+          status: state.saving ? 'saving' : 'failed',
+          onRetry: () => {
+            void saver.save(editor)
+          },
+        })
+      }
       function ProjectMenuHeaderItem() {
         const header = useContext(ProjectHeaderSessionContext)
         const session = header?.session
@@ -110,6 +132,11 @@ export const createProjectSessionExtension = (
       return {
         items: [
           provide(projectSessionService, service),
+          contribute(appHeaderEndItemsFacet, () => ({
+            id: 'project-session.local-save',
+            order: 20,
+            Component: LocalSaveStatus,
+          })),
           contribute(editorReadOnlyPoliciesFacet, () => ({
             id: 'project-session.pending-file-removal',
             matches: ({ src }) =>
