@@ -135,9 +135,42 @@ test(
 )
 
 test(
+  'the composer grows smoothly on focus and respects reduced motion',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const send = page.getByRole('button', { name: 'Send', exact: true })
+    await expect(prompt).toBeVisible()
+    await expect(send).toBeVisible()
+    const samplePositions = () =>
+      page.evaluate(async () => {
+        const field = document.querySelector<HTMLTextAreaElement>(
+          'textarea[data-zookeeper-composer]'
+        )
+        const button = document.querySelector('button[aria-label="Send"]')
+        if (!field || !button) throw new Error('Expected a visible composer')
+        const positions = new Set([button.getBoundingClientRect().top])
+        field.focus()
+        const start = performance.now()
+        do {
+          await new Promise(requestAnimationFrame)
+          positions.add(button.getBoundingClientRect().top)
+        } while (performance.now() - start < 300)
+        return positions.size
+      })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    expect(await samplePositions()).toBeGreaterThan(2)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await prompt.blur()
+    expect(await samplePositions()).toBe(2)
+  }
+)
+
+test(
   'Home shows command completions below the composer without moving it',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const list = page.getByRole('listbox', { name: 'Command completions' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
@@ -172,6 +205,7 @@ test(
   'a command opens where its suggestions were and returns to the draft on cancel',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const list = page.getByRole('listbox', { name: 'Command completions' })
     const panel = page.getByTestId('command-bar')
