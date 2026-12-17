@@ -47,7 +47,7 @@ type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   projectActions: HomeProjectActionsService
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
   projectStatus?: ProjectStatus
-  density?: 'default' | 'compact'
+  density?: ProjectCardDensity
   projectShellEnabled?: boolean
   onDuplicateToLibrary?: (project: HomeProjectEntry) => void
 }
@@ -58,6 +58,24 @@ const compactProjectCardClassNames: ProjectCardClassNames = {
   body: 'pb-2 flex flex-col flex-grow flex-auto gap-1 rounded-b-sm',
   title: 'font-sans relative z-0 p-2 text-sm truncate',
 }
+
+const listProjectCardClassNames: ProjectCardClassNames = {
+  root: 'group relative flex flex-wrap items-center rounded-sm border b-4 hover:border-primary [&>form]:max-w-full [&>form>div]:border-t-0',
+  openLink:
+    'flex min-w-0 flex-[1_1_26rem] items-center gap-1 p-1.5 !text-default !no-underline',
+  thumbnailFrame: 'relative h-12 w-12 shrink-0 overflow-hidden rounded-sm bg-2',
+  body: 'flex min-w-0 flex-1 flex-wrap items-center gap-y-1',
+  title:
+    'w-full px-2 text-sm font-medium [overflow-wrap:anywhere] [&_.truncate]:whitespace-normal',
+}
+
+const projectCardClassNames = {
+  default: undefined,
+  compact: compactProjectCardClassNames,
+  list: listProjectCardClassNames,
+}
+
+export type ProjectCardDensity = keyof typeof projectCardClassNames
 
 function getCloudSyncFailureTooltip(project: HomeProjectEntry) {
   return (
@@ -328,6 +346,9 @@ function AppProjectCard({
 
   const details = (
     <>
+      {density === 'list' && badges && (
+        <span className="flex flex-wrap gap-1 px-2">{badges}</span>
+      )}
       {project.kclFileCount !== undefined && (
         <span className="px-2 text-chalkboard-60 text-xs">
           {project.source === 'local' &&
@@ -567,7 +588,7 @@ function AppProjectCard({
       isEditing={isEditing}
       thumbnailUrl={imageUrl}
       thumbnailOverlay={<ProjectThumbnailProgress path={projectPath} />}
-      badges={badges}
+      badges={density === 'list' ? undefined : badges}
       details={details}
       footer={
         app.auth.isLoggedIn.value &&
@@ -690,9 +711,7 @@ function AppProjectCard({
           ]}
         />
       )}
-      classNames={
-        density === 'compact' ? compactProjectCardClassNames : undefined
-      }
+      classNames={projectCardClassNames[density]}
       renameForm={
         <ProjectCardRenameForm
           onSubmit={handleSave}

@@ -111,6 +111,7 @@ import {
 
 const HOME_PROJECT_CARD_DRAG_MIME = 'application/x-zoo-home-project'
 const HOME_PROJECT_CARD_DRAG_PREVIEW_ID = 'home-project-card-drag-preview'
+const PROJECT_VIEW_KEY = 'zoo.home.projectView'
 interface HomeProjectCardDragData {
   projectId: string
 }
@@ -346,6 +347,21 @@ const Home = () => {
     }
   }, [app, directory])
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
+  const [listView, setListView] = useState(() => {
+    try {
+      return window.localStorage.getItem(PROJECT_VIEW_KEY) === 'list'
+    } catch {
+      return false
+    }
+  })
+  function changeProjectView(list: boolean) {
+    setListView(list)
+    try {
+      window.localStorage.setItem(PROJECT_VIEW_KEY, list ? 'list' : 'grid')
+    } catch {
+      // Keep the selection for this session if storage is unavailable.
+    }
+  }
   const apiToken = auth.useToken()
   const userId = auth.useUser()?.id
   const networkMachineStatus = useNetworkMachineStatus()
@@ -841,6 +857,8 @@ const Home = () => {
         </aside>
         <HomeHeader
           data-testid="home-header"
+          listView={listView}
+          onListViewChange={changeProjectView}
           onRefresh={refreshProjectList}
           isRefreshing={!projectsLoaded}
           title={
@@ -890,6 +908,7 @@ const Home = () => {
         >
           {libraryId ? (
             <ProjectGrid
+              listView={listView}
               projectShellEnabled={projectShellEnabled}
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
@@ -904,6 +923,7 @@ const Home = () => {
             />
           ) : (
             <ProjectLibraryOverview
+              listView={listView}
               projectShellEnabled={projectShellEnabled}
               libraries={visibleLibraries}
               searchResults={searchResults ?? []}
@@ -962,6 +982,7 @@ function ProjectsLoading() {
   )
 }
 interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
+  listView: boolean
   projectShellEnabled: boolean
   libraries: ProjectLibrary[]
   searchResults: HomeProjectEntry[]
@@ -983,6 +1004,7 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   }[]
 }
 function ProjectLibraryOverview({
+  listView,
   projectShellEnabled,
   libraries,
   searchResults,
@@ -1028,6 +1050,7 @@ function ProjectLibraryOverview({
     projects,
   }: (typeof libraryRows)[number]) => (
     <ProjectLibraryPreviewRow
+      listView={listView}
       projectShellEnabled={projectShellEnabled}
       key={library.id}
       library={library}
@@ -1115,6 +1138,7 @@ function ProjectLibraryOverview({
   )
 }
 interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
+  listView: boolean
   projectShellEnabled: boolean
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
@@ -1128,6 +1152,7 @@ interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
   projectLibraryEmptyTestId?: string
 }
 function ProjectGrid({
+  listView,
   projectShellEnabled,
   searchResults,
   projects,
@@ -1155,6 +1180,7 @@ function ProjectGrid({
         <>
           {searchResults.length > 0 ? (
             <ProjectCardList
+              density={listView ? 'list' : 'default'}
               projectShellEnabled={projectShellEnabled}
               projects={sortedSearchResults}
               projectStatuses={projectStatuses}

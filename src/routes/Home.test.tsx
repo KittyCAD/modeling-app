@@ -67,6 +67,8 @@ function renderHomeHeader({
   render(
     <MemoryRouter>
       <HomeHeader
+        listView={false}
+        onListViewChange={vi.fn()}
         title="Personal Cloud"
         onRefresh={onRefresh}
         isRefreshing={isRefreshing}

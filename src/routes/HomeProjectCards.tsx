@@ -1,4 +1,6 @@
-import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
+import AppProjectCard, {
+  type ProjectCardDensity,
+} from '@src/components/AppProjectCard/AppProjectCard'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
 import Tooltip from '@src/components/Tooltip'
@@ -40,6 +42,7 @@ export interface ProjectLibraryDragController {
 }
 
 interface ProjectLibraryPreviewRowProps {
+  listView?: boolean
   library: ProjectLibrary
   projects: HomeProjectEntry[]
   query: string
@@ -72,6 +75,7 @@ export function ProjectLibraryMenuSlot({
 }
 
 export function ProjectLibraryPreviewRow({
+  listView,
   library,
   projects,
   query,
@@ -170,8 +174,7 @@ export function ProjectLibraryPreviewRow({
           projectShellEnabled={projectShellEnabled}
           onDuplicateToLibrary={onDuplicateToLibrary}
           projectLibraryDrag={projectLibraryDrag}
-          density="compact"
-          className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
+          density={listView ? 'list' : 'compact'}
         />
       ) : (
         <p
@@ -185,6 +188,13 @@ export function ProjectLibraryPreviewRow({
   )
 }
 
+const projectCardGrid = {
+  default: 'gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+  compact:
+    'w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6',
+  list: 'gap-1',
+}
+
 interface ProjectCardListProps {
   projects: HomeProjectEntry[]
   projectStatuses: Map<string, ProjectStatus>
@@ -193,8 +203,7 @@ interface ProjectCardListProps {
   projectShellEnabled?: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
-  density?: 'default' | 'compact'
-  className?: string
+  density?: ProjectCardDensity
 }
 
 export function ProjectCardList({
@@ -206,10 +215,9 @@ export function ProjectCardList({
   onDuplicateToLibrary,
   projectLibraryDrag,
   density = 'default',
-  className = 'grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
 }: ProjectCardListProps) {
   return (
-    <ul className={className}>
+    <ul className={`grid ${projectCardGrid[density]}`}>
       {projects.map((project) => {
         const projectDragProps =
           projectLibraryDrag?.getProjectCardDragProps(project)
