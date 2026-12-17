@@ -752,9 +752,70 @@ export function WorkspaceHost({
             placement={placement}
             visible={!item.collapsed}
           >
-            <Area host={host} layout={item} />
-          </AreaPortal>
-        ))}
+            Open Design
+          </Link>
+        </main>
+      </>
+    )
+  const tabId = tabs.activeId.value
+  const areas = tabs.library.areas.value
+  const arrangement = tabId
+    ? tabs.arrangement(tabId, workspace.id, () =>
+        createArrangement(
+          workspace,
+          undefined,
+          undefined,
+          () => tabs.library.areas.value
+        )
+      )
+    : undefined
+  const layout = arrangement?.get() ?? workspace.layout
+  const select = (next: string) => {
+    const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
+    if (inSettings) params.delete('tab')
+    if (next === 'design') params.delete('workspace')
+    else params.set('workspace', next)
+    return registry.required(routerService).navigate(
+      {
+        pathname: location.pathname.replace(/\/settings$/, ''),
+        search: params.toString(),
+      },
+      {
+        replace: inSettings,
+        state: { ...location.state, workspaceTabId: tabId },
+      }
+    )
+  }
+  return (
+    <>
+      <WorkspaceSelectionContext.Provider
+        value={{
+          workspace,
+          settingsHref: workspaceSettingsHref(location),
+          library: tabs.library,
+          options: candidates.map((candidate) => candidate.workspace),
+          select,
+        }}
+      >
+        {header}
+      </WorkspaceSelectionContext.Provider>
+      <main className="isolate flex flex-col min-h-0 flex-1">
+        <WorkspaceHost
+          key={JSON.stringify([tabId, workspace.id])}
+          context={{ scope: 'global', welcome, libraries: children }}
+          areas={areas}
+          layout={layout}
+          revealHeaders={
+            registry.optional(settingsService)?.current.value.layout
+              .alwaysShowAreaHeaders.currentSignal.value === false
+          }
+          library={tabs.library}
+          arrangement={arrangement}
+          update={(next) => {
+            arrangement?.set(next)
+          }}
+        />
+      </main>
     </>
   )
 }

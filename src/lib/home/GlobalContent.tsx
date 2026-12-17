@@ -11,7 +11,7 @@ export function WelcomeLink() {
       state={newWorkspaceTabHistory}
       className="grid h-full place-items-center p-2 text-sm"
     >
-      Open Home
+      Open Design
     </Link>
   )
 }

@@ -1,4 +1,4 @@
-import type { Layout, LayoutLeaf } from '@src/lib/workspaces/layout'
+import type { Layout, LayoutLeaf, Workspace } from '@src/lib/workspaces/layout'
 export function area(
   id: string,
   scope: LayoutLeaf['scope'],
@@ -17,19 +17,7 @@ export function withFiles(main: Layout): Layout {
     children: [files, main],
   }
 }
-export function withProjectDrawer(content: Layout): Layout {
-  return {
-    kind: 'split',
-    id: 'project-and-drawer',
-    direction: 'horizontal',
-    sizes: [86, 14],
-    children: [
-      content,
-      area('project-drawer', 'global', 'zookeeper.projectDrawer'),
-    ],
-  }
-}
-export const modeling: Layout = {
+export const modeling = {
   kind: 'split',
   id: 'default',
   direction: 'horizontal',
@@ -59,4 +47,24 @@ export const modeling: Layout = {
       children: [area('ttc', 'project')],
     },
   ],
+} satisfies Layout
+
+// The same four columns follow a Design tab as it acquires a project and editor.
+export function designLayout(scope: Workspace['defaultScope']): Layout {
+  const hasProject = scope !== 'global'
+  const content =
+    scope === 'file'
+      ? modeling.children
+      : [
+          hasProject ? files : area('files', 'global', 'factory.files'),
+          area('viewer', 'global', 'factory.viewer'),
+          hasProject ? area('ttc', 'project') : area('home.welcome', 'global'),
+        ]
+  return {
+    kind: 'split',
+    id: 'design',
+    direction: 'horizontal',
+    sizes: [21, 19, 36, 24],
+    children: [area('home.libraries', 'global'), ...content],
+  }
 }

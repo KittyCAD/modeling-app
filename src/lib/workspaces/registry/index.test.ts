@@ -14,22 +14,12 @@ import {
   resolveWorkspace,
 } from '@src/lib/workspaces/matching'
 import {
-  type Layout,
   createArrangement,
   leaves,
-  updateLayout,
   validLayout,
 } from '@src/lib/workspaces/layout'
 import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
-import {
-  area,
-  modeling,
-  libraryView,
-  homePreview,
-  homeTools,
-  newProjectHome,
-  recentChats,
-} from '@src/lib/workspaces/presets'
+import { area, modeling } from '@src/lib/workspaces/presets'
 
 async function setup(registry: Registry) {
   const features = slot([projectExplorer])
@@ -63,6 +53,68 @@ async function setup(registry: Registry) {
   )
   return { tabs, features, opening, id, draft, layout, projects }
 }
+
+it('offers one Design choice and keeps the full modeling layout beside Libraries', () => {
+  const project = { kind: 'cloud' as const, id: 'example' }
+  const file = { project, path: 'main.kcl' }
+  for (const tab of [
+    { scope: 'global' },
+    { scope: 'project', project },
+    { scope: 'file', file },
+  ] as const) {
+    const choices = presets.filter((item) => matchesWorkspace(item, { tab }))
+    const labels = choices.map(({ workspace }) => workspace.label)
+    expect(labels.filter((name) => name === 'Design')).toHaveLength(1)
+    expect(labels).not.toContain('Home')
+    expect(labels).not.toContain('Modeling')
+    const selected = resolveWorkspace(choices, { tab })
+    expect(selected?.label).toBe('Design')
+    if (!selected) throw new Error('Missing Design workspace')
+    expect(validLayout(selected.layout, tab.scope)).toBe(true)
+    const [browser, ...rest] = leaves(selected.layout)
+    expect(browser).toEqual(area('home.libraries', 'global'))
+    if (tab.scope === 'file') {
+      expect(rest).toEqual(leaves(modeling))
+    } else if (tab.scope === 'project') {
+      expect(rest.map((item) => item.areaId)).toEqual([
+        'files',
+        'factory.viewer',
+        'ttc',
+      ])
+    }
+  }
+})
+
+it('adds Libraries once to saved Modeling layouts and respects subsequent edits', () => {
+  const workspace = presets.find(
+    (item) => item.workspace.id === 'modeling'
+  )?.workspace
+  if (!workspace) throw new Error('Missing KCL workspace')
+  const editor = { ...modeling, sizes: [12, 60, 28] }
+  let raw = JSON.stringify({
+    version: 4,
+    statusBar: workspace.statusBar,
+    workspace: 'modeling',
+    defaultVersion: 1,
+    root: editor,
+  })
+  const storage = {
+    getItem: () => raw,
+    setItem: (_key: string, value: string) => {
+      raw = value
+    },
+  }
+  const open = () => createArrangement(workspace, undefined, storage)
+  const first = open()
+  expect(first.get()).toMatchObject({
+    children: [area('home.libraries', 'global'), editor],
+  })
+  first.set(first.get())
+  const reopened = open()
+  expect(reopened.get()).toEqual(first.get())
+  reopened.set(editor)
+  expect(open().get()).toEqual(editor)
+})
 
 it('pairs recipes and playground with tokens, setup and usage', () => {
   const api = presets.find(({ workspace }) => workspace.id === 'api')?.workspace

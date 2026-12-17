@@ -27,7 +27,10 @@ import {
   appHeaderStartItemsFacet,
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
-import { lazy, createElement, Suspense } from 'react'
+import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import type { Workspace } from '@src/lib/workspaces/layout'
+import { designLayout, area, withFiles } from '@src/lib/workspaces/presets'
+import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import {
@@ -47,25 +50,40 @@ const Tabs = lazy(async () => ({
   default: (await import('@src/lib/workspaces/WorkspaceTabs')).WorkspaceTabs,
 }))
 
-export const presets: WorkspaceCandidate[] = [
-  {
+const statusBar = {
+  start: [],
+  end: [
+    { kind: 'launcher', areaType: 'activity', companionId: 'activity.unread' },
+  ],
+  hidden: [],
+} as const
+
+// Project links and saved editor layouts still use their original IDs.
+// Only the Design definition for the current scope appears in the picker.
+function design(scope: Workspace['defaultScope']): WorkspaceCandidate {
+  return {
     workspace: {
-      id: 'home',
-      label: 'Home',
-      defaultScope: 'global',
-      defaultVersion: 2,
-      layout: {
-        kind: 'split',
-        id: 'home',
-        direction: 'horizontal',
-        sizes: [26, 74],
-        children: [
-          area('home.welcome', 'global'),
-          area('home.libraries', 'global'),
-        ],
-      },
+      statusBar,
+      id: { global: 'design', project: 'project', file: 'modeling' }[scope],
+      label: 'Design',
+      defaultScope: scope,
+      defaultVersion: scope === 'global' ? 1 : 2,
+      layout: designLayout(scope),
+      fileRules:
+        scope === 'file'
+          ? [
+              { kind: 'language', id: 'kcl' },
+              { kind: 'extension', extension: '.kcl' },
+            ]
+          : undefined,
     },
-  },
+  }
+}
+
+export const presets: WorkspaceCandidate[] = [
+  design('global'),
+  design('project'),
+  design('file'),
   {
     workspace: {
       id: 'api',
@@ -105,30 +123,7 @@ export const presets: WorkspaceCandidate[] = [
   },
   {
     workspace: {
-      id: 'project',
-      label: 'Project',
-      defaultScope: 'project',
-      defaultVersion: 1,
-      layout: withProjectDrawer(withFiles(area('ttc', 'project'))),
-    },
-  },
-  {
-    matches: ({ available }) =>
-      available?.some((area) => area.id === 'kcl.modeling') ?? false,
-    workspace: {
-      id: 'modeling',
-      label: 'Modeling',
-      defaultScope: 'file',
-      defaultVersion: 1,
-      layout: withProjectDrawer(modeling),
-      fileRules: [
-        { kind: 'language', id: 'kcl' },
-        { kind: 'extension', extension: '.kcl' },
-      ],
-    },
-  },
-  {
-    workspace: {
+      statusBar,
       id: 'code',
       label: 'Code',
       defaultScope: 'file',

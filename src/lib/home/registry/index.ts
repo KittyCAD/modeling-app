@@ -36,6 +36,27 @@ const homeAreas: AreaContribution[] = [
     icon: 'folder',
     Component: LibrariesArea,
   },
+  // Keep the original area IDs for saved Manufacture layouts.
+  {
+    id: 'factory.files',
+    fallbackFor: 'files',
+    scope: 'global',
+    label: 'Project Files',
+    icon: 'folder',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/Browser')).EmptyFiles,
+    })),
+  },
+  {
+    id: 'factory.viewer',
+    fallbackFor: 'kcl.modeling',
+    scope: 'global',
+    label: '3D Viewer',
+    icon: 'model',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/Browser')).EmptyViewer,
+    })),
+  },
   {
     id: 'home.composer',
     scope: 'global',

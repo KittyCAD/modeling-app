@@ -126,8 +126,8 @@ export function WorkspaceTabs({ store }: { store: TabStrip }) {
       </div>
       <button
         type="button"
-        aria-label="New Home tab"
-        title="New Home tab"
+        aria-label="New Design tab"
+        title="New Design tab"
         className="m-0 grid h-7 w-7 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
         onClick={() => void store.newTab().catch(reportRejection)}
       >

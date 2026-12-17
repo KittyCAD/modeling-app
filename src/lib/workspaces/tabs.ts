@@ -28,7 +28,7 @@ export type WorkspaceTab =
       readonly preferred?: string
     }
 
-function homeTab(id: string, href: string, label = 'Home'): WorkspaceTab {
+function homeTab(id: string, href: string, label = 'Design'): WorkspaceTab {
   return { id, href, label, scope: 'global', query: signal('') }
 }
 export function recentProjectHref(
@@ -252,7 +252,7 @@ export function createWorkspaceTabs() {
       href: string,
       requestedId?: string,
       locationKey?: string,
-      label = 'Home'
+      label = 'Design'
     ) {
       const current = items.peek()
       const entry = locationKey ? homeEntries.get(locationKey) : undefined
