@@ -13,8 +13,6 @@ import { routerService } from '@src/registry/contracts/router'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
 import { Outlet } from 'react-router-dom'
 
-// Root component will live for the entire applications runtime
-// This is a great place to add polling code.
 function RootLayout() {
   const app = useApp()
   const router = app.registry.required(routerService)
@@ -36,6 +34,9 @@ function RootLayout() {
 
 export default RootLayout
 
+// TODO: Move sign-in redirects to `Auth` and the desktop settings file watcher
+// to the settings service. Keep redirects behind `OpenInDesktopAppHandler` so
+// they wait for the user's choice, and watch settings across project switches.
 function RouteEffects() {
   const app = useApp()
   const settingsActor = app.settings.actor
