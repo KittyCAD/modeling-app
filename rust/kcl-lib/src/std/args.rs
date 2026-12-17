@@ -28,6 +28,8 @@ use crate::execution::Helix;
 use crate::execution::KclObjectFields;
 use crate::execution::KclValue;
 use crate::execution::Metadata;
+use crate::execution::Part;
+use crate::execution::PartInstance;
 use crate::execution::Plane;
 use crate::execution::PlaneInfo;
 use crate::execution::Segment;
@@ -1631,6 +1633,24 @@ impl<'a> FromKclValue<'a> for bool {
 impl<'a> FromKclValue<'a> for Box<Solid> {
     fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
         let KclValue::Solid { value } = arg else {
+            return None;
+        };
+        Some(value.to_owned())
+    }
+}
+
+impl<'a> FromKclValue<'a> for Box<Part> {
+    fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
+        let KclValue::Part { value } = arg else {
+            return None;
+        };
+        Some(value.to_owned())
+    }
+}
+
+impl<'a> FromKclValue<'a> for Box<PartInstance> {
+    fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
+        let KclValue::PartInstance { value } = arg else {
             return None;
         };
         Some(value.to_owned())
