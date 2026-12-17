@@ -62,6 +62,10 @@ You can change **Reasoning effort** inside the prompt as you type. In a
 full-size Area, the focused prompt starts at two lines, grows to three,
 then scrolls.
 
+When the conversation starts on Home, the composer slides to the bottom.
+Messages and reasoning stay within the same column above it. With **Reduce
+motion** enabled, the composer moves into place immediately.
+
 With **New project** selected, **Send** opens the **Create project** form
 below the prompt. Enter a title and check the units. If you have several
 writable libraries, you can also change the destination. Confirm to create
