@@ -153,6 +153,14 @@ export function createKclViewExecution(
           !Object.is(published?.revision, readRevision()),
       }
     }),
+    cancelPending: () => {
+      if (!state.peek().running) return false
+      run++
+      controller?.abort()
+      retained = published
+      state.value = { running: false, result: state.peek().result }
+      return true
+    },
     run: (sources: KclSourceSnapshot) => {
       const input = executor.result(capability).peek().input
       const settings =
