@@ -152,6 +152,7 @@ export function HomeComposer() {
           data: {
             command: {
               name: 'Create project',
+              commandBarAnchor: container,
               groupId: 'projects',
               scopes: GLOBAL_COMMAND_SCOPES,
               needsReview: false,
