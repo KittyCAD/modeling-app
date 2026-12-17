@@ -7,6 +7,7 @@ import {
 } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
+import { RecentChats } from '@src/lib/designAreas/RecentChats'
 import { Composer } from '@src/lib/designAreas/Composer'
 import Design from '@src/lib/designAreas/Design'
 import { Manufacturing, Interface } from '@src/lib/designAreas/DesignAreas'
@@ -123,7 +124,29 @@ it('keeps all six Interface destinations in preview mode', () => {
     expect(button.getAttribute('aria-disabled')).toBe('true')
 })
 
-it('keeps Composer drafts local to each copy with no active actions', () => {
+it('shows sample chats only in the standalone Recent Chats Area', () => {
+  render(
+    <>
+      <Composer />
+      <RecentChats />
+    </>
+  )
+  const composer = within(screen.getByRole('region', { name: 'Zookeeper' }))
+  expect(composer.queryByRole('list')).toBeNull()
+  expect(composer.queryByLabelText('Hide Recent Chats')).toBeNull()
+  expect(composer.queryByLabelText('New chat')).toBeNull()
+  expect(composer.queryByLabelText('Toggle project preview')).toBeNull()
+  const history = within(screen.getByRole('region', { name: 'Recent Chats' }))
+  expect(history.getAllByRole('listitem')).toHaveLength(6)
+  expect(
+    history
+      .getByText('Bracket')
+      .closest('button')
+      ?.getAttribute('aria-disabled')
+  ).toBe('true')
+})
+
+it('keeps Zookeeper drafts local to each copy with no active actions', () => {
   render(
     <>
       <Composer />

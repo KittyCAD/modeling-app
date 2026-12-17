@@ -11,17 +11,6 @@
   outline-offset: -2px;
 }
 
-.history {
-  flex: 0 0 clamp(9rem, 28%, 18rem);
-  padding: 6px;
-  overflow: auto;
-}
-
-.history button {
-  display: block;
-  padding: 7px 8px;
-}
-
 .conversation {
   display: flex;
   flex: 1;
@@ -31,14 +20,10 @@
   padding: clamp(4px, 2cqi, 12px);
 }
 
-.controls,
 .actions {
   display: flex;
+  justify-self: end;
   gap: 4px;
-}
-
-.controls button:last-child {
-  margin-left: auto;
 }
 
 .prompt {
@@ -63,17 +48,6 @@
   line-height: 20px;
 }
 
-.actions {
-  justify-self: end;
-}
-
-@container composer (width < 27rem) or (height < 10rem) {
-  .history,
-  .controls button:first-child {
-    display: none;
-  }
-}
-
 @container composer (height < 15rem) or (width < 11rem) {
   .logo {
     display: none;
@@ -81,10 +55,6 @@
 }
 
 @container composer (height < 8rem) {
-  .controls {
-    display: none;
-  }
-
   .conversation {
     padding: 4px;
   }

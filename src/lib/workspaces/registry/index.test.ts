@@ -779,8 +779,8 @@ it('opens the dashboard by default', () => {
     ],
   })
   expect(leaves(current.layout).map((item) => item.areaId)).toEqual([
-    'zookeeper.recent',
-    'home.composer',
+    'recent-chats',
+    'composer',
     'cad',
     'manufacturing',
     'interface',
