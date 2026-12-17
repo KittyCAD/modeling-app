@@ -49,13 +49,18 @@ export const modeling = {
   ],
 } satisfies Layout
 
-export function designTools(): Layout {
+export function designTools(hasProject = true): Layout {
   return {
     kind: 'split',
     id: 'design-tools',
     direction: 'vertical',
     sizes: [44, 14],
-    children: [area('analysis', 'project'), area('factory.make', 'project')],
+    children: hasProject
+      ? [area('analysis', 'project'), area('factory.make', 'project')]
+      : [
+          area('analysis', 'global', 'home.analysis'),
+          area('factory.make', 'global', 'home.manufacture'),
+        ],
   }
 }
 
@@ -166,23 +171,69 @@ export function stackDesignFiles(root: Layout): Layout {
   return { ...root, children, sizes }
 }
 
-export function designLayout(scope: Workspace['defaultScope']): Layout {
+// Keep the same columns before and after the first model opens. A starter
+// occupies the placement only until its project or editor can supply the tool.
+export function designLayout(
+  scope: Workspace['defaultScope'] | 'code'
+): Layout {
   const hasProject = scope !== 'global'
-  const content =
-    scope === 'file'
-      ? [modeling.children[0], modeling.children[1]]
-      : [
-          hasProject ? files : area('files', 'global', 'factory.files'),
-          area('viewer', 'global', 'factory.viewer'),
-        ]
-  const sidebar = hasProject
-    ? [designTools(), area('ttc', 'project')]
-    : [area('home.welcome', 'global')]
-  return stackDesignFiles({
+  const kcl = scope === 'file'
+  const toolbar = [
+    kcl
+      ? area('feature-tree', 'file', 'kcl.feature-tree')
+      : area('feature-tree', 'global', 'home.feature-tree'),
+    kcl
+      ? area('named-views', 'file', 'kcl.named-views', true)
+      : area('named-views', 'global', 'home.named-views', true),
+  ]
+  if (kcl) {
+    toolbar.push(area('code', 'file', 'editors.code', true))
+    toolbar.push(area('debug', 'file', 'kcl.debug', true))
+  } else if (scope !== 'code') {
+    toolbar.push(area('code', 'global', 'home.code', true))
+  }
+
+  return {
     kind: 'split',
     id: 'design',
     direction: 'horizontal',
-    sizes: hasProject ? [21, 19, 36, 23, 24] : [21, 19, 36, 24],
-    children: [area('home.libraries', 'global'), ...content, ...sidebar],
-  })
+    sizes: [21, 19, 36, 23, 24],
+    children: [
+      {
+        kind: 'split',
+        id: 'design-browser',
+        direction: 'vertical',
+        sizes: [50, 50],
+        children: [
+          area('home.libraries', 'global'),
+          hasProject ? files : area('files', 'global', 'factory.files'),
+        ],
+      },
+      {
+        kind: 'split',
+        id: 'left-toolbar',
+        direction: 'vertical',
+        sizes: toolbar.map(() => 50),
+        children: toolbar,
+      },
+      kcl
+        ? area('modeling-scene', 'file', 'kcl.modeling')
+        : scope === 'code'
+          ? area('codeEditor', 'file', 'editors.code')
+          : area('viewer', 'global', 'factory.viewer'),
+      designTools(hasProject),
+      hasProject
+        ? area('ttc', 'project')
+        : {
+            kind: 'split',
+            id: 'design-start',
+            direction: 'vertical',
+            sizes: [40, 60],
+            children: [
+              area('ttc', 'global', 'home.ttc'),
+              area('home.welcome', 'global'),
+            ],
+          },
+    ],
+  }
 }

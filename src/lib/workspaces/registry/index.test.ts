@@ -88,33 +88,80 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
     })
     const rest = columns.flatMap(leaves)
     expect(rest.some((item) => item.id === 'files')).toBe(false)
-    if (tab.scope === 'global') {
-      expect(rest.some((item) => item.areaId === 'analysis')).toBe(false)
-      continue
-    }
-    expect(selected.layout.children.at(-2)).toMatchObject({
+    const [toolbar, scene, tools, chat] = columns
+    expect(columns).toHaveLength(4)
+    expect(selected.layout.direction).toBe('horizontal')
+    expect(toolbar).toMatchObject({
       kind: 'split',
       direction: 'vertical',
-      children: [area('analysis', 'project'), area('factory.make', 'project')],
+      children:
+        tab.scope === 'file'
+          ? [
+              area('feature-tree', 'file', 'kcl.feature-tree'),
+              area('named-views', 'file', 'kcl.named-views', true),
+              area('code', 'file', 'editors.code', true),
+              area('debug', 'file', 'kcl.debug', true),
+            ]
+          : [
+              area('feature-tree', 'global', 'home.feature-tree'),
+              area('named-views', 'global', 'home.named-views', true),
+              area('code', 'global', 'home.code', true),
+            ],
     })
-    expect(selected.layout.direction).toBe('horizontal')
-    expect(selected.layout.children.at(-1)).toEqual(area('ttc', 'project'))
-    expect(
-      rest.filter(
-        (item) => item.areaId !== 'analysis' && item.areaId !== 'factory.make'
-      )
-    ).toEqual(
+    expect(scene).toEqual(
       tab.scope === 'file'
-        ? [
-            area('feature-tree', 'file', 'kcl.feature-tree'),
-            area('named-views', 'file', 'kcl.named-views', true),
-            area('code', 'file', 'editors.code', true),
-            area('debug', 'file', 'kcl.debug', true),
-            area('modeling-scene', 'file', 'kcl.modeling'),
-            area('ttc', 'project'),
-          ]
-        : [area('viewer', 'global', 'factory.viewer'), area('ttc', 'project')]
+        ? area('modeling-scene', 'file', 'kcl.modeling')
+        : area('viewer', 'global', 'factory.viewer')
     )
+    expect(tools).toMatchObject({
+      kind: 'split',
+      direction: 'vertical',
+      children:
+        tab.scope === 'global'
+          ? [
+              area('analysis', 'global', 'home.analysis'),
+              area('factory.make', 'global', 'home.manufacture'),
+            ]
+          : [area('analysis', 'project'), area('factory.make', 'project')],
+    })
+    expect(leaves(chat)).toEqual(
+      tab.scope === 'global'
+        ? [area('ttc', 'global', 'home.ttc'), area('home.welcome', 'global')]
+        : [area('ttc', 'project')]
+    )
+  }
+})
+
+it('resets each Design arrangement without replacing custom panes on load', () => {
+  for (const { workspace } of presets.filter(
+    (item) => item.workspace.label === 'Design'
+  )) {
+    let saved: string | null = null
+    const open = () =>
+      createArrangement(workspace, undefined, {
+        getItem: () => saved,
+        setItem: (_, value) => {
+          saved = value
+        },
+      })
+    const custom = area('custom', 'global', 'home.libraries')
+    open().set(custom)
+    const tab = open()
+    expect(tab.get()).toEqual(custom)
+    tab.reset(workspace)
+    expect(open().get()).toEqual(workspace.layout)
+    const ids = leaves(tab.get()).map((item) => item.areaId)
+    expect(ids).toContain(
+      workspace.id === 'modeling' ? 'kcl.feature-tree' : 'home.feature-tree'
+    )
+    expect(ids).toContain(
+      workspace.id === 'design' ? 'home.analysis' : 'analysis'
+    )
+    expect(
+      ids.filter((id) => id === 'editors.code' || id === 'home.code')
+    ).toHaveLength(1)
+    tab.undo()
+    expect(tab.get()).toEqual(custom)
   }
 })
 
@@ -196,7 +243,13 @@ it('upgrades a saved Design sidebar once and preserves custom sizes and later re
       setItem: vi.fn(),
     }).get()
   const upgraded = open(root)
-  expect(upgraded).toEqual({ ...workspace.layout, sizes: [15, 55, 23, 30] })
+  expect(upgraded).toEqual({
+    ...workspace.layout,
+    sizes: [15, 55, 23, 30],
+    children: workspace.layout.children.filter(
+      (child) => child.id !== 'left-toolbar'
+    ),
+  })
   expect(open(upgraded)).toEqual(upgraded)
   expect(open(root, 3)).toMatchObject({
     children: [

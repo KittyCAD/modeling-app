@@ -1,3 +1,5 @@
+import type { CustomIconName } from '@src/components/CustomIcon'
+import type * as Browser from '@src/lib/home/Browser'
 import { LibrariesArea } from '@src/lib/home/LibrariesArea'
 import { createElement, lazy } from 'react'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
@@ -12,6 +14,26 @@ import {
 const WelcomeLink = lazy(async () => ({
   default: (await import('@src/lib/home/GlobalContent')).WelcomeLink,
 }))
+// The picker hides these starters once a project or file supplies the live Area.
+function starter(
+  id: string,
+  fallbackFor: string,
+  label: string,
+  icon: CustomIconName,
+  view: keyof typeof Browser
+): AreaContribution {
+  return {
+    id,
+    fallbackFor,
+    label,
+    icon,
+    scope: 'global',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/Browser'))[view],
+    })),
+  }
+}
+
 const homeAreas: AreaContribution[] = [
   {
     id: welcomeId,
@@ -37,26 +59,38 @@ const homeAreas: AreaContribution[] = [
     Component: LibrariesArea,
   },
   // Keep the original area IDs for saved Manufacture layouts.
-  {
-    id: 'factory.files',
-    fallbackFor: 'files',
-    scope: 'global',
-    label: 'Project Files',
-    icon: 'folder',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/home/Browser')).EmptyFiles,
-    })),
-  },
-  {
-    id: 'factory.viewer',
-    fallbackFor: 'kcl.modeling',
-    scope: 'global',
-    label: '3D Viewer',
-    icon: 'model',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/home/Browser')).EmptyViewer,
-    })),
-  },
+  starter('factory.files', 'files', 'Project Files', 'folder', 'EmptyFiles'),
+  starter(
+    'factory.viewer',
+    'kcl.modeling',
+    '3D Viewer',
+    'model',
+    'EmptyViewer'
+  ),
+  starter(
+    'home.feature-tree',
+    'kcl.feature-tree',
+    'Feature Tree',
+    'model',
+    'EmptyFeatures'
+  ),
+  starter(
+    'home.named-views',
+    'kcl.named-views',
+    'Named Views',
+    'namedView',
+    'EmptyViews'
+  ),
+  starter('home.code', 'editors.code', 'Code', 'code', 'EmptyCode'),
+  starter('home.analysis', 'analysis', 'Analysis', 'ruler', 'EmptyAnalysis'),
+  starter(
+    'home.manufacture',
+    'factory.make',
+    'Manufacture',
+    'clipboardCheckmark',
+    'EmptyManufacture'
+  ),
+  starter('home.ttc', 'ttc', 'Zookeeper', 'sparkles', 'EmptyChat'),
   {
     id: 'home.composer',
     scope: 'global',

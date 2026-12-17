@@ -9,26 +9,26 @@ import {
   keymapFacet,
   matchKeymapKeystrokes,
 } from '@src/registry/contracts/keymap'
-import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
-import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
+import { useState } from 'react'
+import userEvent from '@testing-library/user-event'
+import { area } from '@src/lib/workspaces/presets'
+import type { Layout } from '@src/lib/workspaces/layout'
+import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
+import { HomeWorkspace, WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   newWorkspaceTabHistory,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
+import homeAreas from '@src/lib/home/registry'
+import apiAreas from '@src/lib/apiAccount/registry'
+import projectExplorer from '@src/lib/projectExplorer/registry'
+import workspaces from '@src/lib/workspaces/registry'
 import {
-  mkdir,
-  mkdtemp,
-  readFile as readDisk,
-  rm,
-  stat,
-  writeFile,
-} from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
-import { FILE_EXPLORER_DRAG_TYPE } from '@src/components/Explorer/utils'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+  workspaceDefinitionsFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
   commandSystemService,
@@ -1647,6 +1647,66 @@ describe('project screen', () => {
     expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
       'Reading'
     )
+    router.dispose()
+  })
+  it('restores Design tools from Reset layout before opening a project', async ({
+    onTestFinished,
+  }) => {
+    const key = 'zds.workspace.design'
+    const previous = window.localStorage.getItem(key)
+    onTestFinished(() => {
+      if (previous === null) window.localStorage.removeItem(key)
+      else window.localStorage.setItem(key, previous)
+    })
+    await services.replace(menuEntries, [
+      workspaces,
+      contribute(
+        workspaceDefinitionsFacet,
+        (): WorkspaceCandidate => ({
+          priority: -1,
+          workspace: {
+            id: 'manufacture',
+            label: 'Manufacture',
+            defaultScope: 'global',
+            defaultVersion: 1,
+            layout: area('home.libraries', 'global'),
+          },
+        })
+      ),
+    ])
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    render(<RouterProvider router={router} />)
+    const options = await screen.findByRole('button', {
+      name: 'Workspace options',
+    })
+    const active = services.required(workspaceTabsService).library.active.peek()
+    if (!active) throw new Error('Missing Design layout')
+    act(() => active.set(area('welcome', 'global', 'home.welcome')))
+    expect(screen.queryByRole('region', { name: 'Feature Tree' })).toBeNull()
+    fireEvent.click(options)
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Reset layout' })
+    )
+    for (const name of [
+      'Libraries',
+      'Project Files',
+      'Feature Tree',
+      '3D Viewer',
+      'Analysis',
+      'Manufacture',
+      'Zookeeper',
+      'Welcome',
+    ]) {
+      expect(screen.getByRole('region', { name })).toBeVisible()
+    }
+    expect(await screen.findByText('What do you want to test?')).toBeVisible()
+    expect(screen.queryByText(/is unavailable/)).toBeNull()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Manufacture your design' })
+    )
+    expect(router.state.location.search).toBe('?workspace=manufacture')
     router.dispose()
   })
   it('switches a single global tab between Design and Interface and restores Design on Back', async () => {

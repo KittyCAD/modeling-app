@@ -29,7 +29,7 @@ import {
 } from '@src/lib/appHeader/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import type { Workspace } from '@src/lib/workspaces/layout'
-import { designLayout, area, withFiles } from '@src/lib/workspaces/presets'
+import { designLayout, area } from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import {
@@ -147,7 +147,7 @@ export const presets: WorkspaceCandidate[] = [
       label: 'Design',
       defaultScope: 'file',
       defaultVersion: 1,
-      layout: withFiles(area('codeEditor', 'file', 'editors.code')),
+      layout: designLayout('code'),
     },
   },
   interfaceWorkspace('global'),
