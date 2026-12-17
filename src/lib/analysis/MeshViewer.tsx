@@ -8,7 +8,7 @@ import {
   fields,
   palette,
   resultRanges,
-  type Field,
+  type MeshControls,
   type Ranges,
 } from '@src/lib/analysis/mesh'
 import { createResultView } from '@src/lib/analysis/meshViewport'
@@ -19,7 +19,7 @@ import {
 import { surfaceFor, type Volume, type Cut } from '@src/lib/analysis/volume'
 import styles from './MeshViewer.module.css'
 
-type Props = {
+type Props = MeshControls & {
   files: MeshFiles
   actor?: ZookeeperManagerActor
   job: string
@@ -37,15 +37,18 @@ export default function MeshViewer({
   subtitle,
   opening,
   operations,
+  settings,
+  onSettingsChange,
 }: Props) {
-  const [field, choose] = useState<Field>(
-    files.has('displacement.obj') && !files.has('von_mises.obj')
-      ? 'displacement'
-      : 'von_mises'
-  )
+  const { wireframe, field: preferred } = settings
+  const field =
+    preferred && (files.has(preferred + '.obj') || files.has('fields.vtu'))
+      ? preferred
+      : files.has('displacement.obj') && !files.has('von_mises.obj')
+        ? 'displacement'
+        : 'von_mises'
   const [ranges, setRanges] = useState<Ranges>()
   const [expanded, expand] = useState(false)
-  const [wireframe, setWireframe] = useState(false)
   const [failed, fail] = useState(false)
   const [probe, inspect] = useState<{ value: number; id: number }>()
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -188,7 +191,7 @@ export default function MeshViewer({
           key={key}
           aria-pressed={field === key}
           disabled={!files.has(key + '.obj') && !vtu}
-          onClick={() => choose(key)}
+          onClick={() => onSettingsChange({ field: key, wireframe })}
         >
           {fields[key].label}
         </button>
@@ -360,14 +363,14 @@ export default function MeshViewer({
           <button
             type="button"
             aria-pressed={!wireframe}
-            onClick={() => setWireframe(false)}
+            onClick={() => onSettingsChange({ ...settings, wireframe: false })}
           >
             Faces
           </button>
           <button
             type="button"
             aria-pressed={wireframe}
-            onClick={() => setWireframe(true)}
+            onClick={() => onSettingsChange({ ...settings, wireframe: true })}
           >
             Mesh
           </button>

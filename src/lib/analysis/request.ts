@@ -54,11 +54,13 @@ Verify the report was saved and tell the user its path in chat.`
 
 export function analysisRequest(model: string, question: string) {
   const id = crypto.randomUUID()
-  const run = 'run-' + Date.now() + '-' + id
+  const requestedAt = Date.now()
+  const run = 'run-' + requestedAt + '-' + id
   const folder = 'analysis/' + run
   const name = 'Analysis brief (' + id + ').txt'
   return {
     run,
+    requestedAt,
     prompt: [
       'Analyze ' +
         JSON.stringify(model) +

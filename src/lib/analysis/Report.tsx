@@ -28,20 +28,22 @@ import {
   type ZookeeperManagerActor,
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import type { MeshControls } from '@src/lib/analysis/mesh'
 import styles from './Analysis.module.css'
 
 const MeshViewer = lazy(() => import('@src/lib/analysis/MeshViewer'))
 
 export type ReportView = '3D' | 'Solver plots' | 'Full report'
 
-type Props = Services & {
-  preferredView: ReportView
-  onViewChange: (view: ReportView) => void
-  opening: OpenProjectSession
-  report: ProjectReport
-  actor?: ZookeeperManagerActor
-  brief?: string
-}
+type Props = Services &
+  MeshControls & {
+    preferredView: ReportView
+    onViewChange: (view: ReportView) => void
+    opening: OpenProjectSession
+    report: ProjectReport
+    actor?: ZookeeperManagerActor
+    brief?: string
+  }
 
 const isPng = (data: Uint8Array | number[]) =>
   [137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => data[i] === byte)
@@ -49,6 +51,8 @@ const isPng = (data: Uint8Array | number[]) =>
 export function Report({
   preferredView,
   onViewChange,
+  settings,
+  onSettingsChange,
   opening,
   report,
   actor,
@@ -319,6 +323,8 @@ export function Report({
             <Suspense fallback={<p role="status">Opening 3D results…</p>}>
               <MeshViewer
                 files={meshes}
+                settings={settings}
+                onSettingsChange={onSettingsChange}
                 actor={actor}
                 opening={opening}
                 operations={operations}

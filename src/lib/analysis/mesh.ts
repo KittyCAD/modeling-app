@@ -13,6 +13,11 @@ export const fields = {
   },
 }
 export type Field = keyof typeof fields
+export type MeshSettings = { field?: Field; wireframe: boolean }
+export type MeshControls = {
+  settings: MeshSettings
+  onSettingsChange: (settings: MeshSettings) => void
+}
 export type Range = { min: number; max: number }
 export type Ranges = Partial<Record<Field, Range>>
 // The structural exporter uses ten discrete Viridis intervals over the full volume.
