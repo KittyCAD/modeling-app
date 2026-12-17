@@ -1202,9 +1202,10 @@ export const OperationItem = ({
       visibilityToggle={
         !isStaleReference &&
         !isModuleOwned &&
-        visibilityState.canToggleVisibility
+        (visibilityState.canToggleVisibility || visibilityState.disabledReason)
           ? {
               visible: visibilityState.hideOperation === undefined,
+              disabledReason: visibilityState.disabledReason,
               onVisibilityChange: () => {
                 selectOperation()
                   .then(() => {

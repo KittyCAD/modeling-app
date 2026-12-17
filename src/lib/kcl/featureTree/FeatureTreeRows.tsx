@@ -131,10 +131,6 @@ export function OperationRow({
     />
   )
 }
-interface VisibilityToggleProps {
-  visible: boolean
-  onVisibilityChange: () => unknown
-}
 
 /**
  * A grouping of operation items into a disclosure (or dropdown)
@@ -396,7 +392,7 @@ export const OperationItemWrapper = memo(
     ...props
   }: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'type'> & {
     icon: CustomIconName
-    visibilityToggle?: VisibilityToggleProps
+    visibilityToggle?: ComponentProps<typeof VisibilityToggle>
     customSuffix?: React.JSX.Element
     menuItems?: ComponentProps<typeof ContextMenu>['items']
     errors?: Diagnostic[]
