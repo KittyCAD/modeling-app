@@ -45,7 +45,7 @@ export default function MeshViewer({
   )
   const [ranges, setRanges] = useState<Ranges>()
   const [expanded, expand] = useState(false)
-  const [wireframe, wire] = useState(false)
+  const [wireframe, setWireframe] = useState(false)
   const [failed, fail] = useState(false)
   const [probe, inspect] = useState<{ value: number; id: number }>()
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -178,7 +178,7 @@ export default function MeshViewer({
       fail(true)
     }
   }, [data, surface, range, expanded])
-  useEffect(() => view.current?.edges(wireframe), [wireframe, expanded])
+  useEffect(() => view.current?.setWireframe(wireframe), [wireframe, expanded])
   const ready = !!surface || !!data?.length
   const toolbar = (
     <div className={styles.fields}>
@@ -346,14 +346,22 @@ export default function MeshViewer({
         </div>
       </div>
       <div className={styles.actions}>
-        <label className="flex items-center gap-1">
-          <input
-            type="checkbox"
-            checked={wireframe}
-            onChange={(event) => wire(event.target.checked)}
-          />
-          Mesh
-        </label>
+        <fieldset className={styles.fields} aria-label="Display mode">
+          <button
+            type="button"
+            aria-pressed={!wireframe}
+            onClick={() => setWireframe(false)}
+          >
+            Faces
+          </button>
+          <button
+            type="button"
+            aria-pressed={wireframe}
+            onClick={() => setWireframe(true)}
+          >
+            Mesh
+          </button>
+        </fieldset>
         {expanded && full && (
           <>
             <label className="flex items-center gap-1">
