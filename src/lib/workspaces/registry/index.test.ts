@@ -4,9 +4,9 @@ import { createProjectSessionService } from '@src/lib/projectSession/next/sessio
 import { expect, it, vi } from 'vitest'
 import projectExplorer from '@src/lib/projectExplorer/registry'
 import apiAccount from '@src/lib/apiAccount/registry'
-import workspaces from '@src/lib/workspaces/registry'
+import workspaces, { presets } from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { createArrangement } from '@src/lib/workspaces/layout'
+import { createArrangement, leaves } from '@src/lib/workspaces/layout'
 import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
 
@@ -43,6 +43,17 @@ async function setup(registry: Registry) {
   return { tabs, features, opening, id, draft, layout }
 }
 
+it('opens the four global API Areas by default', () => {
+  const api = presets.find(({ workspace }) => workspace.id === 'api')?.workspace
+  if (!api) throw new Error('Missing API workspace')
+  expect(leaves(api.layout)).toEqual([
+    area('api.tokens', 'global'),
+    area('api.integrations', 'global'),
+    area('api.usage', 'global'),
+    area('api.analytics', 'global'),
+  ])
+})
+
 it('keeps a Tab and its draft when the provider of a placed Area is replaced', async ({
   onTestFinished,
 }) => {
@@ -54,7 +65,12 @@ it('keeps a Tab and its draft when the provider of a placed Area is replaced', a
   expect(areas.value.map((a) => a.id)).toEqual(['files'])
   expect(companions.value.map((c) => c.id)).toEqual(['files.project'])
   await registry.replace(features, [apiAccount])
-  expect(areas.value.map((a) => a.id)).toEqual(['api.tokens', 'api.usage'])
+  expect(areas.value.map((a) => a.id)).toEqual([
+    'api.tokens',
+    'api.usage',
+    'api.integrations',
+    'api.analytics',
+  ])
   expect(companions.value).toEqual([])
   await registry.replace(features, [projectExplorer])
   const retained = registry.required(workspaceTabsService)
