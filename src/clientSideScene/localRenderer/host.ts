@@ -1,8 +1,7 @@
 import type { EntityType } from '@kittycad/lib'
 import type { ReadonlySignal } from '@preact/signals-core'
-import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import type { ArtifactGraph, Program } from '@src/lang/wasm'
+import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type RustContext from '@src/lib/rustContext'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
@@ -25,7 +24,6 @@ export interface LocalRendererHost {
   >
   readonly sceneInfra: SceneInfra
   readonly settingsActor: SettingsActorType
-  program: () => Node<Program> | null
   artifacts: () => ArtifactGraph
   /** Object visibility in the program's default view, by engine ID; true means hidden. */
   defaultView: () => Record<string, boolean>

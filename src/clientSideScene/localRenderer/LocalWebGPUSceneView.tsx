@@ -1,4 +1,3 @@
-import { posix } from '@chainner/node-path'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   LocalRenderer,
@@ -29,7 +28,6 @@ export const LocalWebGPUSceneView = ({
   pickingEnabled,
   defaultPlaneVisibility,
   onSwitchToStreaming,
-  onSwitchToStreamingForMesh = onSwitchToStreaming,
   executionWarning,
   ...props
 }: LocalRendererProps & {
@@ -37,7 +35,6 @@ export const LocalWebGPUSceneView = ({
   pickingEnabled: boolean
   defaultPlaneVisibility: PlaneVisibilityMap
   onSwitchToStreaming?: () => void
-  onSwitchToStreamingForMesh?: () => void
   executionWarning?: ReactNode
 }) => {
   useSignals()
@@ -182,31 +179,10 @@ export const LocalWebGPUSceneView = ({
           (!isLoadingModel &&
             modelWarning?.generation === currentGeneration && (
               <SceneWarning
-                title={
-                  modelWarning.meshPath
-                    ? 'An imported mesh is missing from the scene'
-                    : "Local rendering couldn't show the model"
-                }
+                title="Local rendering couldn't show the model"
                 details={modelWarning.details}
-                action={
-                  modelWarning.meshPath && onSwitchToStreamingForMesh
-                    ? {
-                        label: 'Switch to streaming',
-                        onClick: onSwitchToStreamingForMesh,
-                      }
-                    : undefined
-                }
               >
-                {modelWarning.meshPath ? (
-                  <>
-                    <strong className="break-words">
-                      {posix.basename(modelWarning.meshPath)}
-                    </strong>{' '}
-                    imported successfully. Try streaming to see it in the scene.
-                  </>
-                ) : (
-                  'Try rendering the model again.'
-                )}
+                Try rendering the model again.
               </SceneWarning>
             )))}
       {isLoadingModel && (

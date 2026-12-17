@@ -1,9 +1,10 @@
 import { posix } from '@chainner/node-path'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { KCLError } from '@src/lang/errors'
+import { sourceRangeContains } from '@src/lang/sourceRange'
 import type { Program } from '@src/lang/wasm'
+import { isStepFile } from '@src/lib/fileExtensions'
 import { SceneWarning } from '@src/lib/kcl/scene/SceneWarning'
-import { failedBrepImportPath } from '@src/lib/kcl/scene/importWarnings'
 
 export function SceneExecutionWarning({
   error,
@@ -48,4 +49,30 @@ export function SceneExecutionWarning({
       )}
     </SceneWarning>
   )
+}
+
+function failedBrepImportPath(program: Node<Program> | null, error: KCLError) {
+  const { kind, sourceRange } = error
+  if (kind !== 'engine' && kind !== 'engine_internal') return
+  if (sourceRange[0] === sourceRange[1]) return
+
+  const statement = program?.body.find(
+    (item) =>
+      item.type === 'ImportStatement' &&
+      sourceRangeContains([item.start, item.end, item.moduleId], sourceRange)
+  )
+  if (
+    statement?.type !== 'ImportStatement' ||
+    statement.path.type !== 'Foreign' ||
+    !isStepFile(statement.path.path)
+  )
+    return
+
+  const representation = statement.outerAttrs
+    ?.flatMap((attr) => attr.properties ?? [])
+    .find((property) => property.key.name === 'targetRepresentation')?.value
+  if (representation?.type === 'Name' && representation.name.name === 'mesh')
+    return
+
+  return statement.path.path
 }
