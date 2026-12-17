@@ -438,6 +438,7 @@ impl WebSocketTransport {
 
     async fn request_inline_preview(
         &self,
+        execution_id: Uuid,
         max_bytes: u64,
         source_range: SourceRange,
         deadline: Instant,
@@ -448,6 +449,7 @@ impl WebSocketTransport {
             entity_ids: Vec::new(),
             max_bytes: Some(max_bytes),
             compression: Some(kcmc::shared::CompressionType::Zstd),
+            execution_id: Some(execution_id),
         };
         tokio::time::timeout(
             PREVIEW_RESPONSE_TIMEOUT,
@@ -651,35 +653,35 @@ impl EngineTransport for WebSocketTransport {
         self.inner_fire_modeling_cmd(cmd_id, source_range, cmd, HashMap::new())
             .await?;
         let deadline = Instant::now() + Duration::from_secs(600);
-        let mut in_flight = false;
-        let response = {
-            let relay = async {
-                loop {
-                    if (preview.claim)() {
-                        in_flight = true;
-                        let snapshot = self
-                            .request_inline_preview(preview.max_bytes, source_range, deadline)
-                            .await;
-                        in_flight = false;
-                        (preview.publish)(snapshot);
-                    }
-                    tokio::time::sleep(Duration::from_millis(25)).await;
-                }
-            };
+        let execution = self.wait_for_response(cmd_id, source_range, deadline);
+        tokio::pin!(execution);
+        let mut poll_credit = tokio::time::interval(Duration::from_millis(25));
+        poll_credit.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+        loop {
             tokio::select! {
                 biased;
-                response = self.wait_for_response(cmd_id, source_range, deadline) => response,
-                _ = relay => Err(KclError::new_engine(KclErrorDetails::new(
-                    "3DM preview relay exited before KCL execution finished".to_owned(),
-                    vec![source_range],
-                ))),
+                response = &mut execution => return response,
+                _ = poll_credit.tick() => {}
             }
-        };
-        if in_flight {
-            // Return the browser's credit so the relay can send the completed model.
-            (preview.publish)(Err("KCL execution finished before the next preview".to_owned()));
+            if !(preview.claim)() {
+                continue;
+            }
+
+            let snapshot = self.request_inline_preview(cmd_id, preview.max_bytes, source_range, deadline);
+            tokio::pin!(snapshot);
+            tokio::select! {
+                result = &mut snapshot => (preview.publish)(result),
+                response = &mut execution => {
+                    // The socket reader can record both responses before this task is polled.
+                    let result = tokio::time::timeout(PREVIEW_RESPONSE_TIMEOUT, snapshot)
+                        .await
+                        .unwrap_or_else(|_| Err("3DM preview timed out after KCL execution finished".to_owned()));
+                    (preview.publish)(result);
+                    return response;
+                }
+            }
         }
-        response
     }
 
     async fn close(&self) -> Result<(), TransportCloseError> {
@@ -813,6 +815,7 @@ mod tests {
                     entity_ids: Vec::new(),
                     max_bytes: Some(1024),
                     compression: None,
+                    execution_id: None,
                 },
                 HashMap::new(),
             ),
