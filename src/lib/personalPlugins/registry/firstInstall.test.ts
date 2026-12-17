@@ -37,8 +37,7 @@ it('saves the first installation and later changes when the profile settings dir
   requireSuccess(
     await manager.install(
       reviewed,
-      'snapshot',
-      undefined,
+      { kind: 'snapshot' },
       new Set(['ui.notify'])
     )
   )

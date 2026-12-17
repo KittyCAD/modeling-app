@@ -1,17 +1,19 @@
+import { requireSuccess } from '@src/lib/editors/testViews'
 import {
   createPluginInstallations,
   type PluginInstallations,
 } from '@src/lib/personalPlugins/installations'
 import {
+  createFilePluginStorage,
+  serializePluginPreferences,
+} from '@src/lib/personalPlugins/persistence'
+import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
+import { compilePlugin } from '@src/lib/personalPlugins/source'
+import {
   compiledHello,
   helloPlugin,
   pluginStorageFixture,
 } from '@src/lib/personalPlugins/testSupport'
-import { requireSuccess } from '@src/lib/editors/testViews'
-import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
-import { createFilePluginStorage } from '@src/lib/personalPlugins/persistence'
-import { serializePluginPreferences } from '@src/lib/personalPlugins/persistence'
-import { compilePlugin } from '@src/lib/personalPlugins/source'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 describe('retained plugin installations', () => {
@@ -50,8 +52,9 @@ describe('retained plugin installations', () => {
     requireSuccess(
       await h.manager.install(
         source,
-        mode,
-        '/plugins/hello.zds.ts',
+        mode === 'snapshot'
+          ? { kind: 'snapshot' }
+          : { kind: 'development', path: '/plugins/hello.zds.ts' },
         new Set(permissions)
       )
     )
@@ -111,6 +114,39 @@ describe('retained plugin installations', () => {
     expect(second.messages).toEqual(['New permission'])
   })
 
+  it.each(['disable', 'revoke permissions', 'uninstall'] as const)(
+    'keeps callbacks stopped and retries a failed %s on disk',
+    async (action) => {
+      const h = harness()
+      const id = await install(h)
+      const previous = h.runtimes.get(id)!
+      h.fixture.failWrites(new Error('Disk full'))
+      const stopping =
+        action === 'disable'
+          ? h.manager.setEnabled(id, false)
+          : action === 'uninstall'
+            ? h.manager.uninstall(id)
+            : h.manager.revokePermissions(id)
+      expect(previous.invoke(0)).toBeInstanceOf(Error)
+      expect(await stopping).toBeInstanceOf(Error)
+      await h.manager.settled()
+      expect(h.runtimes.has(id)).toBe(false)
+      expect(h.manager.entries.value[0].status.value).toContain(
+        'Could not ' + action
+      )
+      h.fixture.failWrites(undefined)
+      requireSuccess(await h.manager.retry(id))
+      const restarted = harness(h.fixture)
+      requireSuccess(await restarted.manager.restore())
+      expect(restarted.runtimes.has(id)).toBe(false)
+      const entries = restarted.manager.entries.value
+      if (action === 'uninstall') expect(entries).toHaveLength(0)
+      else if (action === 'disable')
+        expect(entries[0].installation.enabled).toBe(false)
+      else expect(entries[0].granted.value).toEqual([])
+    }
+  )
+
   it('revokes grants immediately and does not restore them on restart', async () => {
     const first = harness()
     const id = await install(first)
@@ -133,13 +169,12 @@ describe('retained plugin installations', () => {
     expect(saved.grants).toEqual([])
     const source = requireSuccess(await compiledHello())
     expect(
-      await h.manager.install(source, 'snapshot', undefined, new Set())
+      await h.manager.install(source, { kind: 'snapshot' }, new Set())
     ).toBeInstanceOf(Error)
     requireSuccess(
       await h.manager.install(
         source,
-        'snapshot',
-        undefined,
+        { kind: 'snapshot' },
         new Set(['ui.notify'])
       )
     )
@@ -153,8 +188,7 @@ describe('retained plugin installations', () => {
     expect(
       await h.manager.install(
         requireSuccess(await compiledHello()),
-        'snapshot',
-        undefined,
+        { kind: 'snapshot' },
         new Set(['ui.notify'])
       )
     ).toBeInstanceOf(Error)
@@ -170,8 +204,9 @@ describe('retained plugin installations', () => {
       requireSuccess(
         await h.manager.install(
           requireSuccess(await compiledHello(mode)),
-          mode,
-          '/plugins/hello.zds.ts',
+          mode === 'snapshot'
+            ? { kind: 'snapshot' }
+            : { kind: 'development', path: '/plugins/hello.zds.ts' },
           new Set(['ui.notify'])
         )
       )
@@ -197,8 +232,7 @@ describe('retained plugin installations', () => {
     expect(
       await h.manager.install(
         requireSuccess(await compiledHello('Replacement')),
-        'development',
-        '/plugins/hello.zds.ts',
+        { kind: 'development', path: '/plugins/hello.zds.ts' },
         new Set(['ui.notify'])
       )
     ).toBeInstanceOf(Error)
@@ -234,8 +268,7 @@ describe('retained plugin installations', () => {
     requireSuccess(
       await h.manager.install(
         requireSuccess(await compiledHello('No grant', [])),
-        'snapshot',
-        undefined,
+        { kind: 'snapshot' },
         new Set()
       )
     )
@@ -256,8 +289,7 @@ describe('retained plugin installations', () => {
         requireSuccess(
           await compilePlugin(helloPlugin('Snapshot', ['ui.notify'], 'other'))
         ),
-        'snapshot',
-        undefined,
+        { kind: 'snapshot' },
         new Set(['ui.notify'])
       )
     )
@@ -316,8 +348,9 @@ describe('retained plugin installations', () => {
       })
       const installing = h.manager.install(
         requireSuccess(await compiledHello('Clicked source')),
-        mode,
-        '/plugins/hello.zds.ts',
+        mode === 'snapshot'
+          ? { kind: 'snapshot' }
+          : { kind: 'development', path: '/plugins/hello.zds.ts' },
         new Set(['ui.notify'])
       )
       try {

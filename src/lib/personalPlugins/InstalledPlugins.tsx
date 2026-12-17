@@ -106,7 +106,14 @@ export function InstalledPlugins({
       )}
       {manager.entries.value.map((entry) => {
         const installation = entry.installation
+        const failedAction = entry.failedAction.value
         const review = entry.review.value
+        const running = entry.session.running.value && !entry.issue.value
+        const pending =
+          review?.manifest.permissions.filter(
+            (permission) =>
+              !entry.granted.value.some((grant) => grant === permission)
+          ) ?? []
         return (
           <article
             key={installation.id}
@@ -157,7 +164,7 @@ export function InstalledPlugins({
                     aria-label="Enabled, including on startup"
                     className="h-4 w-4 accent-primary"
                     checked={installation.enabled}
-                    disabled={busy}
+                    disabled={busy || !!failedAction}
                     onChange={(event) => {
                       void manager
                         .setEnabled(installation.id, event.target.checked)
@@ -177,11 +184,11 @@ export function InstalledPlugins({
                 </label>
                 <p
                   role="status"
-                  className={`flex max-w-full items-center gap-1.5 break-words text-xs ${entry.status.value === 'Running' ? 'text-primary' : 'text-2'}`}
+                  className={`flex max-w-full items-center gap-1.5 break-words text-xs ${running ? 'text-primary' : 'text-2'}`}
                 >
                   <span
                     aria-hidden="true"
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${entry.status.value === 'Running' ? 'bg-primary' : 'bg-4'}`}
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${running ? 'bg-primary' : 'bg-4'}`}
                   />
                   {entry.status.value}
                 </p>
@@ -200,55 +207,37 @@ export function InstalledPlugins({
                     ? 'Can show notifications in ZDS.'
                     : 'No permissions approved.'}
                 </p>
-                {review &&
-                  review.manifest.permissions.some(
-                    (permission) =>
-                      !entry.granted.value.some((grant) => grant === permission)
-                  ) && (
-                    <p className="mt-2 break-words text-xs leading-5 text-2">
-                      Requested access awaiting approval:{' '}
-                      <code className="break-all">
-                        {review.manifest.permissions
-                          .filter(
-                            (permission) =>
-                              !entry.granted.value.some(
-                                (grant) => grant === permission
-                              )
-                          )
-                          .join(', ')}
-                      </code>
-                    </p>
-                  )}
+                {review && pending.length > 0 && (
+                  <p className="mt-2 break-words text-xs leading-5 text-2">
+                    Requested access awaiting approval:{' '}
+                    <code className="break-all">{pending.join(', ')}</code>
+                  </p>
+                )}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {review &&
-                    review.manifest.permissions.some(
-                      (permission) =>
-                        !entry.granted.value.some(
-                          (grant) => grant === permission
-                        )
-                    ) && (
-                      <button
-                        className={pluginPrimaryButton}
-                        type="button"
-                        disabled={
-                          busy ||
-                          !installation.enabled ||
-                          !review.manifest.permissions.every(isPluginPermission)
-                        }
-                        onClick={() => {
-                          void manager
-                            .approve(installation.id, review)
-                            .catch(reportRejection)
-                        }}
-                      >
-                        Approve requested permissions
-                      </button>
-                    )}
+                  {review && pending.length > 0 && (
+                    <button
+                      className={pluginPrimaryButton}
+                      type="button"
+                      disabled={
+                        busy ||
+                        !!failedAction ||
+                        !installation.enabled ||
+                        !review.manifest.permissions.every(isPluginPermission)
+                      }
+                      onClick={() => {
+                        void manager
+                          .approve(installation.id, review)
+                          .catch(reportRejection)
+                      }}
+                    >
+                      Approve requested permissions
+                    </button>
+                  )}
                   {entry.granted.value.length > 0 && (
                     <button
                       className={pluginButton}
                       type="button"
-                      disabled={busy}
+                      disabled={busy || !!failedAction}
                       onClick={() => {
                         void manager
                           .revokePermissions(installation.id)
@@ -265,7 +254,7 @@ export function InstalledPlugins({
               <button
                 className={pluginButton}
                 type="button"
-                disabled={busy || !installation.enabled}
+                disabled={busy || (!failedAction && !installation.enabled)}
                 onClick={() => {
                   void manager.retry(installation.id).catch(reportRejection)
                 }}
@@ -275,12 +264,14 @@ export function InstalledPlugins({
                   aria-hidden="true"
                   className="h-4 w-4"
                 />
-                Retry / reload source
+                {failedAction
+                  ? `Retry: ${failedAction}`
+                  : 'Retry / reload source'}
               </button>
               <button
                 className={pluginQuietButton}
                 type="button"
-                disabled={busy}
+                disabled={busy || !!failedAction}
                 onClick={() => {
                   void manager.uninstall(installation.id).catch(reportRejection)
                 }}

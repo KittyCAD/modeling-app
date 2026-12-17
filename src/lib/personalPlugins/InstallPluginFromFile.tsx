@@ -85,8 +85,7 @@ export function InstallPluginFromFile({
     try {
       const error = await manager.install(
         source,
-        'snapshot',
-        undefined,
+        { kind: 'snapshot' },
         new Set(source.manifest.permissions)
       )
       if (error) showError(error)

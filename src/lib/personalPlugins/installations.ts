@@ -26,7 +26,13 @@ import {
 import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
 import { isErr, reportRejection } from '@src/lib/trap'
 
+type StopAction = 'disable' | 'revoke permissions' | 'uninstall'
+export type InstallationTarget =
+  | { kind: 'snapshot' }
+  | { kind: 'development'; path: string }
+
 export interface InstalledPlugin {
+  failedAction: Signal<StopAction | undefined>
   installation: PluginInstallation
   session: PluginSession
   review: Signal<PluginSource | undefined>
@@ -120,11 +126,17 @@ export function createPluginInstallations({
       notify
     )
     const issue = signal<string | undefined>(undefined)
+    const failedAction = signal<StopAction | undefined>(undefined)
     return {
+      failedAction,
       installation,
       session,
       issue,
-      status: computed(() => issue.value ?? session.status.value),
+      status: computed(() =>
+        failedAction.value
+          ? `Stopped. Could not ${failedAction.value}. Retry to save this change before restarting ZDS.`
+          : (issue.value ?? session.status.value)
+      ),
       review: signal<PluginSource | undefined>(undefined),
       granted: signal<readonly PluginPermission[]>(
         snapshot.preferences.grants.find(
@@ -201,6 +213,60 @@ export function createPluginInstallations({
       }
     }
   }
+  function suspend(entry: InstalledPlugin) {
+    entry.suspended = true
+    entry.epoch++
+  }
+
+  // Stop callbacks synchronously. If persistence fails, retry the same change
+  // without ever restoring the old grants from the saved configuration.
+  function stopAndSave(id: string, action: StopAction) {
+    const active = find(id)
+    if (active) {
+      suspend(active)
+      void active.session.stop().catch(reportRejection)
+    }
+    return enqueue(async () => {
+      const entry = find(id)
+      if (!entry) return new Error('Plugin installation was removed.')
+      if (entry !== active) {
+        suspend(entry)
+        await entry.session.stop()
+      }
+      const preferences = snapshot.preferences
+      const installations =
+        action === 'uninstall'
+          ? preferences.installations.filter((item) => item.id !== id)
+          : action === 'disable'
+            ? preferences.installations.map((item) =>
+                item.id === id ? { ...item, enabled: false } : item
+              )
+            : preferences.installations
+      const grants =
+        action === 'disable'
+          ? preferences.grants
+          : preferences.grants.filter((grant) => grant.installationId !== id)
+      const failed = await save({
+        ...preferences,
+        installations,
+        grants,
+      }).catch((cause: unknown) =>
+        isErr(cause) ? cause : new Error(String(cause))
+      )
+      if (failed) entry.failedAction.value = action
+      if (failed || disposed) return failed
+      entry.failedAction.value = undefined
+      entry.issue.value = undefined
+      if (action === 'uninstall') {
+        await entry.session.dispose()
+        entries.value = entries.peek().filter((item) => item !== entry)
+      } else if (action === 'revoke permissions') {
+        entry.suspended = !entry.installation.enabled
+        await reconcile(entry)
+      }
+      return undefined
+    })
+  }
   const restore = () =>
     enqueue(async () => {
       const generation = ++storeGeneration
@@ -209,8 +275,7 @@ export function createPluginInstallations({
       // A reload revokes old instances before accepting another configuration snapshot.
       ready.value = false
       for (const entry of entries.peek()) {
-        entry.suspended = true
-        entry.epoch++
+        suspend(entry)
       }
       await Promise.all(entries.peek().map((entry) => entry.session.dispose()))
       entries.value = []
@@ -219,8 +284,7 @@ export function createPluginInstallations({
       unsubscribe = store.subscribe?.(() => {
         storeGeneration++
         for (const entry of entries.peek()) {
-          entry.suspended = true
-          entry.epoch++
+          suspend(entry)
           void entry.session.stop().catch(reportRejection)
         }
         void restore().catch(reportRejection)
@@ -242,8 +306,7 @@ export function createPluginInstallations({
     restore,
     install: (
       source: PluginSource,
-      mode: 'snapshot' | 'development',
-      path: string | undefined,
+      target: InstallationTarget,
       approved: ReadonlySet<string>
     ) =>
       enqueue(async () => {
@@ -256,7 +319,7 @@ export function createPluginInstallations({
           return new Error(
             'Approve the plugin permissions before installation.'
           )
-        if (mode === 'development' && !path)
+        if (target.kind === 'development' && !target.path)
           return new Error(
             'Development installations require a saved source path.'
           )
@@ -269,11 +332,16 @@ export function createPluginInstallations({
         const replacedEntries = entries
           .peek()
           .filter((entry) => replacedIds.has(entry.installation.id))
-        const managed =
-          mode === 'snapshot'
-            ? await createManagedPluginSnapshot(source.source)
-            : undefined
-        if (isErr(managed)) return managed
+        let managed: ManagedPluginSnapshot | undefined
+        let installedSource: PluginInstallation['source']
+        if (target.kind === 'snapshot') {
+          const copy = await createManagedPluginSnapshot(source.source)
+          if (isErr(copy)) return copy
+          managed = copy
+          installedSource = { kind: 'snapshot', reference: copy.reference }
+        } else {
+          installedSource = target
+        }
         const installation: PluginInstallation = {
           id: previous[0]?.id ?? crypto.randomUUID(),
           pluginId: source.manifest.id,
@@ -282,9 +350,7 @@ export function createPluginInstallations({
             ? { description: source.manifest.description }
             : {}),
           enabled: true,
-          source: managed
-            ? { kind: 'snapshot', reference: managed.reference }
-            : { kind: 'development', path: path! },
+          source: installedSource,
         }
         const permissions =
           source.manifest.permissions.filter(isPluginPermission)
@@ -311,8 +377,7 @@ export function createPluginInstallations({
         )
         if (failed || disposed) return failed
         for (const entry of replacedEntries) {
-          entry.suspended = true
-          entry.epoch++
+          suspend(entry)
         }
         await Promise.all(
           replacedEntries.map((entry) => entry.session.dispose())
@@ -324,17 +389,14 @@ export function createPluginInstallations({
         )
         await reconcile(
           entry,
-          mode === 'development' ? (currentBuffer(path) ?? source) : source
+          target.kind === 'development'
+            ? (currentBuffer(target.path) ?? source)
+            : source
         )
         return undefined
       }),
     setEnabled: (id: string, enabled: boolean) => {
-      const entry = find(id)
-      if (entry && !enabled) {
-        entry.suspended = true
-        entry.epoch++
-        void entry.session.stop().catch(reportRejection)
-      }
+      if (!enabled) return stopAndSave(id, 'disable')
       return enqueue(async () => {
         const entry = find(id)
         if (!entry) return new Error('Plugin installation was removed.')
@@ -345,20 +407,22 @@ export function createPluginInstallations({
           ),
         })
         if (failed || disposed) return failed
-        entry.suspended = !enabled
+        entry.suspended = false
         entry.issue.value = undefined
-        if (enabled) await reconcile(entry)
-        else await entry.session.stop()
+        await reconcile(entry)
         return undefined
       })
     },
-    retry: (id: string) =>
-      enqueue(async () => {
+    retry: (id: string) => {
+      const failed = find(id)?.failedAction.peek()
+      if (failed) return stopAndSave(id, failed)
+      return enqueue(async () => {
         const entry = find(id)
         if (!entry) return new Error('Plugin installation was removed.')
         await reconcile(entry)
         return undefined
-      }),
+      })
+    },
     approve: (id: string, reviewed: PluginSource) =>
       enqueue(async () => {
         const entry = find(id)
@@ -391,54 +455,8 @@ export function createPluginInstallations({
         await reconcile(entry, reviewed)
         return undefined
       }),
-    revokePermissions: (id: string) => {
-      const active = find(id)
-      if (active) {
-        active.suspended = true
-        active.epoch++
-        void active.session.stop().catch(reportRejection)
-      }
-      return enqueue(async () => {
-        const entry = find(id)
-        if (!entry) return new Error('Plugin installation was removed.')
-        const failed = await save({
-          ...snapshot.preferences,
-          grants: snapshot.preferences.grants.filter(
-            (grant) => grant.installationId !== id
-          ),
-        })
-        if (failed || disposed) return failed
-        await entry.session.stop()
-        entry.issue.value = undefined
-        entry.suspended = !entry.installation.enabled
-        await reconcile(entry)
-        return undefined
-      })
-    },
-    uninstall: (id: string) => {
-      const entry = find(id)
-      if (entry) {
-        entry.suspended = true
-        entry.epoch++
-        void entry.session.stop().catch(reportRejection)
-      }
-      return enqueue(async () => {
-        const entry = find(id)
-        const failed = await save({
-          ...snapshot.preferences,
-          installations: snapshot.preferences.installations.filter(
-            (item) => item.id !== id
-          ),
-          grants: snapshot.preferences.grants.filter(
-            (grant) => grant.installationId !== id
-          ),
-        })
-        if (failed || !entry) return failed
-        await entry.session.dispose()
-        entries.value = entries.peek().filter((item) => item !== entry)
-        return undefined
-      })
-    },
+    revokePermissions: (id: string) => stopAndSave(id, 'revoke permissions'),
+    uninstall: (id: string) => stopAndSave(id, 'uninstall'),
     updateDevelopment: (
       path: string,
       source: PluginSource | Error,
@@ -468,8 +486,7 @@ export function createPluginInstallations({
       unsubscribe = undefined
       buffers.clear()
       for (const entry of entries.peek()) {
-        entry.suspended = true
-        entry.epoch++
+        suspend(entry)
       }
       await Promise.all(entries.peek().map((entry) => entry.session.dispose()))
       await pending
