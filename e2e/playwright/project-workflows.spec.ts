@@ -158,7 +158,12 @@ for (const localRenderer of [false, true]) {
         IS_PLAYWRIGHT_KEY
       )
       await storage.home.openProject(title)
-      await scene.waitForModelReady()
+      // A normal reopen omits the Playwright scene hooks. Wait for the
+      // connected viewport and the persisted render from this opening.
+      await scene.connectionEstablished()
+      await expect(scene.streamWrapper.locator('video')).toHaveCount(
+        localRenderer ? 0 : 1
+      )
       await expect
         .poll(() => project.revision, { timeout: 15_000 })
         .not.toBe(revisionBeforeReopening)

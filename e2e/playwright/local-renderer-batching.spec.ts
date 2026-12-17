@@ -88,19 +88,19 @@ test(
     // The faces are merged into batches after the face depth bias.
     await expect
       .poll(() =>
-        page.evaluate(
-          () =>
+        scene.streamWrapper.evaluate(
+          (element) =>
             (
-              window.app.singletons.kclManager.sceneInfra
-                .localRenderer as unknown as { drawnFaces: unknown }
+              element.playwrightScene!.sceneInfra!.localRenderer as unknown as {
+                drawnFaces: unknown
+              }
             ).drawnFaces !== null
         )
       )
       .toBe(true)
-    const drawn = await page.evaluate(() => {
+    const drawn = await scene.streamWrapper.evaluate((element) => {
       const faces = (
-        window.app.singletons.kclManager.sceneInfra
-          .localRenderer as unknown as {
+        element.playwrightScene!.sceneInfra!.localRenderer as unknown as {
           drawnFaces: DrawnFaces
         }
       ).drawnFaces

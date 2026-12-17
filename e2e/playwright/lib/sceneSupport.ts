@@ -1,3 +1,4 @@
+import type { KclManager } from '@src/lang/KclManager'
 import type { ModelingViewRuntime } from '@src/lib/kcl/registry/contract'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
@@ -5,6 +6,12 @@ import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
 import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
+
+declare module '@src/lib/kcl/modeling/behavior' {
+  interface ModelingBehaviorPresentation {
+    readonly playwrightModel?: KclManager
+  }
+}
 
 declare global {
   interface Element {
@@ -63,9 +70,6 @@ export async function resetView(scene: SceneFixture) {
       button: 'right',
       position: { x: 10, y: 100 },
     })
-    await scene.page
-      .getByTestId('view-controls-menu')
-      .getByRole('button', { name: 'Reset view' })
-      .click()
+    await scene.page.getByRole('button', { name: 'Reset view' }).click()
   })
 }

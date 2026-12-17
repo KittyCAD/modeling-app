@@ -2104,10 +2104,10 @@ region002 = region(point = [-20.0275mm, 10mm], sketch = sketch002)`
       // select line of code
       const codeToSelection = `region002 = region(`
       // revolve
-      await editor.selectText(codeToSelection)
-      await editor.closePane()
       await toolbar.revolveButton.click()
       await modelingDialog.selection('Profiles').click()
+      await editor.selectText(codeToSelection)
+      await editor.closePane()
 
       await expect(modelingDialog.options('axis or edge')).toBeVisible()
       await modelingDialog

@@ -763,8 +763,10 @@ export class SceneFixture {
         () =>
           this.streamWrapper.evaluate(
             (element) =>
-              element.playwrightScene!.sceneInfra!.localRenderer
-                ?.isModelSettled ?? true
+              !!element.playwrightScene?.sceneInfra &&
+              (element.playwrightScene.sceneInfra.localRenderer
+                ?.isModelSettled ??
+                true)
           ),
         { timeout: 30_000 }
       )
