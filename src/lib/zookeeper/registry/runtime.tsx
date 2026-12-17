@@ -1,15 +1,4 @@
-import { observeService } from '@src/registry/inputs'
-import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
-import { editorsService } from '@src/lib/editors/registry/contract'
-import { editorSaveService } from '@src/lib/save/registry/contract'
-import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { observations as shellObservations } from '@src/lib/projectSession/next/contract'
-import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
-import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
-import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
-import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
-import { zookeeperPaneButton } from '@src/lib/zookeeper/paneStyle'
+import { waitFor } from 'xstate'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { Spinner } from '@src/components/Spinner'
@@ -1381,29 +1370,41 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       intent: Intent
       fromKey: string
     }>()
-    async function navigateToConversation(
-      address: ProjectAddress,
-      projectPath: string,
-      intent: Intent
+    function openFileController(file: string) {
+      const project =
+        projectSessionInputs.projectSession.current.value?.project.value
+      const controller = runtime.session.value
+      if (
+        controller &&
+        controller.projectPath === project?.path &&
+        project.executingFileEntry.value?.path === file &&
+        project.executingEditor.value?.path === file
+      )
+        return controller
+    }
+    function openFileStatus(file: string) {
+      const controller = openFileController(file)
+      if (!controller || controller.showManualConnect.value)
+        return 'unavailable'
+      const id = controller.currentConversationId.value
+      if (
+        controller.isClearingChat.value ||
+        controller.queue.value.length ||
+        (id &&
+          controller.conversationDetails.value.get(id)?.status === 'working')
+      )
+        return 'busy'
+      return 'ready'
+    }
+    function sendOpenPrompt(
+      controller: ZookeeperSessionController,
+      prompt: string,
+      attachments: File[] = []
     ) {
-      openingRequest = undefined
-      const router = routerInputs.routerService.required()
-      const request = {
-        id: crypto.randomUUID(),
-        projectPath,
-        intent,
-        fromKey: router.getLocation().key,
-      }
-      pendingDestination.value = request
-      try {
-        await router.navigate(projectRoute(address), {
-          state: { zookeeperQuickPrompt: request.id },
-        })
-      } catch (error) {
-        if (pendingDestination.peek() === request)
-          pendingDestination.value = undefined
-        return Promise.reject(error)
-      }
+      layout.peek()?.openPane(DefaultLayoutPaneID.Zookeeper)
+      const mode = settingsInputs.settingsService.current.peek()?.current.peek()
+        .app.zookeeperMode
+      controller.sendOrQueue(prompt, mode?.project ?? mode?.user, attachments)
     }
     const areaLibrary = computed(() => {
       return {
@@ -1449,15 +1450,8 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             )
             return
           }
-          home.setPaneOpen(true)
-          const mode = settingsInputs.settingsService.current
-            .peek()
-            ?.current.peek().app.zookeeperMode
-          controller.sendOrQueue(
-            request.intent.prompt,
-            mode?.project ?? mode?.user,
-            []
-          )
+          pendingPrompt.value = undefined
+          sendOpenPrompt(controller, request.prompt)
         })
         return () => {
           stopDestination?.()
@@ -1482,11 +1476,69 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           Component: ProjectDrawer,
         })),
         provide(zookeeperQuickPromptService, {
-          attach(controller) {
-            projectController.value = controller
-            return () => {
-              if (projectController.peek() === controller)
-                projectController.value = undefined
+          openFileStatus,
+          async requestFromOpenFile(file, prompt, attachments, signal) {
+            const controller = openFileController(file)
+            if (!controller || openFileStatus(file) !== 'ready')
+              return new Error(
+                'Zookeeper is not ready for this assembly. Check the project conversation and try again.'
+              )
+            signal.throwIfAborted()
+            const actor = controller.actor
+            const before = actor.getSnapshot().context
+            const count = before.conversation?.exchanges.length ?? 0
+            const conversationId = before.conversationId
+            sendOpenPrompt(controller, prompt, attachments)
+            let failure: Error | undefined
+            await waitFor(
+              actor,
+              ({ context }) => {
+                if (
+                  context.setupFailed ||
+                  (conversationId && context.conversationId !== conversationId)
+                ) {
+                  failure = new Error(
+                    'The Zookeeper conversation changed or disconnected.'
+                  )
+                  return true
+                }
+                const exchange = context.conversation?.exchanges
+                  .slice(count)
+                  .find(
+                    (item) =>
+                      item.request?.type === 'user' &&
+                      item.request.content === prompt
+                  )
+                const response = exchange?.responses.findLast(
+                  (item) => 'end_of_stream' in item || 'error' in item
+                )
+                if (response && 'error' in response)
+                  failure = new Error(response.error.detail)
+                return !!response
+              },
+              { signal, timeout: 300_000 }
+            )
+            if (failure) return failure
+            await controller.waitForProjectEdits()
+            return undefined
+          },
+          async openWithPrompt(file, prompt) {
+            const router = routerInputs.routerService.required()
+            const request = {
+              id: crypto.randomUUID(),
+              file,
+              prompt,
+              fromKey: router.getLocation().key,
+            }
+            pendingPrompt.value = request
+            try {
+              await router.navigate(getFileRoute(file), {
+                state: { zookeeperQuickPrompt: request.id },
+              })
+            } catch (error) {
+              if (pendingPrompt.peek() === request)
+                pendingPrompt.value = undefined
+              return Promise.reject(error)
             }
           },
           openWithPrompt(projectPath, prompt, address) {

@@ -58,6 +58,9 @@ export const activeTextFileSignal = signal<ActiveTextFile | null>(null)
  */
 let latestOpenRequestId = 0
 
+/** Signals document edits without replacing the code editor's opening text. */
+export const activeTextFileEdit = signal<{ path: string } | null>(null)
+
 /**
  * The most recent unsaved edit, carrying its own path so a flush always writes
  * to the correct file even if the active file changes before the timer fires.
@@ -73,6 +76,12 @@ const outgoingWrites = new Map<
 >()
 const fileGenerations = new Map<string, number>()
 let pendingWriteTimeout: ReturnType<typeof setTimeout> | undefined
+
+export function getActiveTextFileDraft(path: string): string | undefined {
+  return pendingWrite?.path === path
+    ? pendingWrite.text
+    : outgoingWrites.get(path)?.text
+}
 
 /** Include debounced and failed writes when deciding whether a remote refresh is safe. */
 export function hasPendingActiveTextFileWrite(projectPath: string): boolean {
@@ -139,10 +148,7 @@ export function adoptStorageTextSnapshot(
   ])
   const discardedEdits = [...paths].some((path) => {
     if (!belongs(path)) return false
-    const draft =
-      pendingWrite?.path === path
-        ? pendingWrite.text
-        : outgoingWrites.get(path)?.text
+    const draft = getActiveTextFileDraft(path)
     if (draft === undefined) return false
     const submitted = new TextEncoder().encode(draft)
     const remote = files.get(path)
@@ -240,6 +246,7 @@ export function scheduleActiveTextFileWrite(
   if (activeFile?.path !== path || activeFile.status !== 'ready') {
     return
   }
+  activeTextFileEdit.value = { path }
   pendingWrite = { fileOperations, path, text }
   if (pendingWriteTimeout !== undefined) {
     clearTimeout(pendingWriteTimeout)

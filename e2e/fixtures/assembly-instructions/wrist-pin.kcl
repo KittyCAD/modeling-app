@@ -1,0 +1,9 @@
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+import roundY from "stock.kcl"
+
+pinLength = 21.5mm
+pin = roundY([0mm, -9.5mm, 74mm], r = 2.35mm, length = pinLength)
+hole = roundY([0mm, -9.5mm, 74mm], r = 1.1mm, length = pinLength + 2mm)
+export wristPin = subtract(pin, tools = [hole])
+  |> appearance(color = "#b77f4c", roughness = 35)
