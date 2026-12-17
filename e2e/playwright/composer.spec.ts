@@ -21,6 +21,48 @@ test.beforeEach(async ({ context, page }, info) => {
 })
 
 test(
+  'Reduce motion shows the entire composer immediately and stays on after reload',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const settings = page.getByTestId('settings-link')
+    const toggle = page.getByTestId('reduceMotion').getByRole('checkbox')
+    const logo = page.getByRole('img', { name: 'Zoo', exact: true })
+    const artwork = () => logo.locator('svg:visible').getAttribute('viewBox')
+    const staticLogo = await artwork()
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const send = page.getByRole('button', { name: 'Send', exact: true })
+    await settings.click()
+    await expect(toggle).not.toBeChecked()
+    await toggle.press('Space')
+    await expect(toggle).toBeChecked()
+    await page.keyboard.press('Escape')
+    await expect(toggle).toBeHidden()
+
+    const expectStillComposer = async () => {
+      await expect(prompt).toBeVisible()
+      expect(await artwork()).toBe(staticLogo)
+      expect(await send.isVisible()).toBe(true)
+      expect(
+        await page.getByRole('button', { name: 'Attach files' }).isVisible()
+      ).toBe(true)
+      await prompt.focus()
+      expect(
+        await prompt.evaluate(
+          (field) =>
+            field.closest('section')?.getAnimations({ subtree: true }).length
+        )
+      ).toBe(0)
+    }
+    await expectStillComposer()
+    await page.reload()
+    await expectStillComposer()
+    await settings.click()
+    await expect(toggle).toBeChecked()
+  }
+)
+
+test(
   'the Zoo mark draws in place and returns to the static logo with reduced motion',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {

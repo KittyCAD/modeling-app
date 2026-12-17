@@ -12,6 +12,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
 import { createWorkspaceLibrary } from '@src/lib/workspaces/library'
@@ -130,6 +131,20 @@ it('slides the whole Workspace in opposite directions when switching back and fo
     { transform: expect.stringMatching(/^translateX\(-/) },
     { transform: 'translateX(0)' },
   ])
+})
+
+it('skips Area entrances when Reduce motion is enabled in Settings', async () => {
+  const user = userEvent.setup()
+  const animate = vi.spyOn(HTMLElement.prototype, 'animate')
+  render(
+    <ReduceMotionContext.Provider value={true}>
+      <Example />
+    </ReduceMotionContext.Provider>
+  )
+  await user.click(screen.getByRole('button', { name: 'Collapse Usage' }))
+  await user.click(screen.getByRole('button', { name: 'Expand Usage' }))
+  expect(screen.getByText('API calls')).toBeVisible()
+  expect(animate).not.toHaveBeenCalled()
 })
 
 it('respects reduced motion when expanding an Area', async () => {
