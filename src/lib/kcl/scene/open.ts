@@ -239,7 +239,8 @@ export async function openKclScene({
       // The project preference seeds new files. An existing KCL document
       // without a unit annotation uses the language default.
       sceneInfra.baseUnit =
-        model.fileSettings.value.defaultLengthUnit ?? DEFAULT_DEFAULT_LENGTH_UNIT
+        model.fileSettings.value.defaultLengthUnit ??
+        DEFAULT_DEFAULT_LENGTH_UNIT
     })
     const selectionBinding = createKclSceneSelection(manager, sceneInfra, model)
     picking = selectionBinding
