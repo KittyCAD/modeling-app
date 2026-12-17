@@ -383,6 +383,7 @@ export enum EngineConnectionManagerEvents {
 }
 
 export enum EngineConnectionErrorKind {
+  AuthTokenInvalid = 'auth-token-invalid',
   BackendDisconnect = 'backend-disconnect',
   UnsupportedVideoCodec = 'unsupported-video-codec',
 }

@@ -13,7 +13,6 @@ vi.mock('@src/lib/clientErrors', () => ({
 import { EngineConnectionErrorKind } from '@src/lib/engineConnection/utils'
 import { createOnWebSocketMessage } from '@src/lib/engineConnection/websocketConnection'
 
-const disconnectAll = vi.fn()
 const tearDownManager = vi.fn()
 const getConnectionContext = vi.fn()
 
@@ -21,15 +20,15 @@ const createMessageHandler = (
   cloudProjectId?: string,
   requestReconnect = vi.fn(),
   ping = vi.fn(),
-  webrtc = true
+  webrtc = true,
+  createPeerConnection = vi.fn()
 ) =>
   createOnWebSocketMessage({
-    disconnectAll,
     setPong: vi.fn(),
     dispatchEvent: vi.fn(() => true),
     ping,
     setPing: vi.fn(),
-    createPeerConnection: vi.fn(),
+    createPeerConnection,
     send: vi.fn(),
     setSdpAnswer: vi.fn(),
     initiateConnectionExclusive: vi.fn(),
@@ -228,7 +227,6 @@ describe('createOnWebSocketMessage', () => {
     const onWebSocketReady = vi.fn()
     const requestReconnect = vi.fn()
     const onMessage = createOnWebSocketMessage({
-      disconnectAll: vi.fn(),
       setPong: vi.fn(),
       dispatchEvent: vi.fn(() => true),
       ping: vi.fn(),
@@ -310,6 +308,74 @@ describe('createOnWebSocketMessage', () => {
     )
 
     expect(tearDownManager).not.toHaveBeenCalled()
-    expect(disconnectAll).not.toHaveBeenCalled()
   })
+
+  it('tears down the manager with a terminal error when the auth token is invalid', () => {
+    createMessageHandler()(
+      new MessageEvent('message', {
+        data: JSON.stringify({
+          success: false,
+          request_id: null,
+          errors: [{ error_code: 'auth_token_invalid', message: 'expired' }],
+        }),
+      })
+    )
+
+    expect(tearDownManager).toHaveBeenCalledExactlyOnceWith({
+      route: 'websocket-closed',
+      initiatedBy: 'engine',
+      reason: 'auth_token_invalid',
+      connectionError: {
+        kind: EngineConnectionErrorKind.AuthTokenInvalid,
+        message: 'expired',
+        terminal: true,
+      },
+    })
+  })
+
+  it.each([
+    {
+      step: 'createOffer',
+      createOffer: () => Promise.reject(new Error('offer')),
+      setLocalDescription: () => Promise.resolve(),
+    },
+    {
+      step: 'setLocalDescription',
+      createOffer: () => Promise.resolve({ type: 'offer', sdp: '' }),
+      setLocalDescription: () => Promise.reject(new Error('local')),
+    },
+  ])(
+    'tears down the manager when $step fails during WebRTC setup',
+    async ({ step, createOffer, setLocalDescription }) => {
+      const peerConnection = {
+        setConfiguration: vi.fn(),
+        addTransceiver: vi.fn(),
+        createOffer: vi.fn(createOffer),
+        setLocalDescription: vi.fn(setLocalDescription),
+      }
+      createMessageHandler(
+        undefined,
+        undefined,
+        undefined,
+        true,
+        vi.fn(() => peerConnection)
+      )(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            success: true,
+            request_id: null,
+            resp: { type: 'ice_server_info', data: { ice_servers: [] } },
+          }),
+        })
+      )
+
+      await vi.waitFor(() =>
+        expect(tearDownManager).toHaveBeenCalledExactlyOnceWith({
+          route: 'connection-attempt-failed',
+          initiatedBy: 'client',
+          reason: `${step} failed`,
+        })
+      )
+    }
+  )
 })

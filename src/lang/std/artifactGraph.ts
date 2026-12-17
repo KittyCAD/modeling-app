@@ -1,4 +1,4 @@
-import type { OkWebSocketResponseData, WebSocketRequest } from '@kittycad/lib'
+import type { WebSocketRequest } from '@kittycad/lib'
 
 import type {
   Cap,
@@ -75,10 +75,6 @@ export interface WallArtifactRich extends BaseArtifact {
 }
 
 export type EngineCommand = WebSocketRequest
-
-export interface ResponseMap {
-  [commandId: string]: OkWebSocketResponseData
-}
 
 /** filter map items of a specific type */
 export function filterArtifacts<T extends Artifact['type'][]>(

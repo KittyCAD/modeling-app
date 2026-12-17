@@ -95,7 +95,6 @@ export const createOnWebSocketError = () => {
 }
 
 export const createOnWebSocketMessage = ({
-  disconnectAll,
   setPong,
   dispatchEvent,
   ping,
@@ -116,7 +115,6 @@ export const createOnWebSocketMessage = ({
   tearDownManager,
   requestReconnect,
 }: {
-  disconnectAll: () => void
   setPong: (pong: number) => void
   dispatchEvent: (event: Event) => boolean
   ping: () => number | undefined
@@ -208,7 +206,17 @@ export const createOnWebSocketMessage = ({
       const firstError = message.errors[0]
       if (firstError?.error_code === 'auth_token_invalid') {
         notifySessionExpired('engine-websocket')
-        disconnectAll()
+        // Retrying with the same token cannot succeed.
+        tearDownManager({
+          route: 'websocket-closed',
+          initiatedBy: 'engine',
+          reason: 'auth_token_invalid',
+          connectionError: {
+            kind: EngineConnectionErrorKind.AuthTokenInvalid,
+            message: firstError.message,
+            terminal: true,
+          },
+        })
       }
 
       if (firstError?.error_code === 'internal_api') {
@@ -398,7 +406,11 @@ export const createOnWebSocketMessage = ({
                   message: 'peerConnection.setLocalDescription(offer) failed',
                   metadata: { e },
                 })
-                disconnectAll()
+                tearDownManager({
+                  route: 'connection-attempt-failed',
+                  initiatedBy: 'client',
+                  reason: 'setLocalDescription failed',
+                })
               })
           })
           .catch((e) => {
@@ -407,7 +419,11 @@ export const createOnWebSocketMessage = ({
               message: 'peerConnection.createOffer failed',
               metadata: { e },
             })
-            disconnectAll()
+            tearDownManager({
+              route: 'connection-attempt-failed',
+              initiatedBy: 'client',
+              reason: 'createOffer failed',
+            })
           })
         break
       case 'sdp_answer':

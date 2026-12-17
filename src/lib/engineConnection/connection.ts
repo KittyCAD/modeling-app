@@ -493,7 +493,11 @@ export class Connection extends EventTarget {
       this.cleanUpTimeouts()
     } catch (error) {
       console.warn('Failed to set remote description:', error)
-      this.disconnectAll()
+      this.tearDownManager({
+        route: 'connection-attempt-failed',
+        initiatedBy: 'client',
+        reason: 'setRemoteDescription failed',
+      })
     }
   }
 
@@ -741,7 +745,6 @@ export class Connection extends EventTarget {
     })
     const onWebSocketError = createOnWebSocketError()
     const onWebSocketMessage = createOnWebSocketMessage({
-      disconnectAll: this.disconnectAll.bind(this),
       setPong: this.setPong.bind(this),
       dispatchEvent: this.dispatchEvent.bind(this),
       ping: () => {

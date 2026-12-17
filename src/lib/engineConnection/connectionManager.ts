@@ -16,7 +16,7 @@ import type { useModelingContext } from '@src/hooks/useModelingContext'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { UnitLength as RustUnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
 import { defaultSourceRange } from '@src/lang/sourceRange'
-import type { EngineCommand, ResponseMap } from '@src/lang/std/artifactGraph'
+import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import type { CommandLog } from '@src/lang/std/commandLog'
 import { CommandLogType } from '@src/lang/std/commandLog'
 import type { SourceRange } from '@src/lang/wasm'
@@ -155,11 +155,6 @@ export class ConnectionManager extends EventTarget {
     [commandId: string]: PendingMessage
   } = {}
 
-  /**
-   * A map of the responses to the WASM, this response map allow
-   * us to look up the response by command id
-   */
-  responseMap: ResponseMap = {}
   /**
    * A counter that is incremented with each command sent over the *unreliable* channel to the engine.
    * This is compared to the latest received {@link inSequence} number to determine if we should ignore
@@ -1219,12 +1214,16 @@ export class ConnectionManager extends EventTarget {
       })
     }
 
+    // Cleared on settlement so the timer stops retaining the command and its response.
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
     const wrappedResolved = (value: any) => {
+      clearTimeout(timeoutId)
       resolve(value)
       isSettled = true
       checkReconnectAfterSettlement()
     }
     const wrappedReject = (value: any) => {
+      clearTimeout(timeoutId)
       reject(value)
       isSettled = true
       checkReconnectAfterSettlement()
@@ -1260,7 +1259,7 @@ export class ConnectionManager extends EventTarget {
     }
 
     if (timeoutPendingCommand) {
-      setTimeout(() => {
+      timeoutId = setTimeout(() => {
         if (!isSettled) {
           // TODO: Send this to a logging or error tracking service
           const errorMessage = `sendCommand rejected, you hit the timeout: ${JSON.stringify(message.command)}`
@@ -1385,9 +1384,7 @@ export class ConnectionManager extends EventTarget {
       pending.resolve([message])
       delete this.pendingCommands[message.request_id || '']
 
-      if (message.resp.type === 'export' && message.request_id) {
-        this.responseMap[message.request_id] = message.resp
-      } else if (
+      if (
         message.resp.type === 'modeling' &&
         pending.command.type === 'modeling_cmd_req' &&
         message.request_id
@@ -1404,8 +1401,6 @@ export class ConnectionManager extends EventTarget {
         Object.values(this.subscriptions[modelingResponse.type] || {}).forEach(
           (callback) => callback(modelingResponse)
         )
-
-        this.responseMap[message.request_id] = message.resp
       } else if (
         message.resp.type === 'modeling_batch' &&
         pending.command.type === 'modeling_cmd_batch_req'
@@ -1432,12 +1427,6 @@ export class ConnectionManager extends EventTarget {
             Object.values(
               this.subscriptions[response.response.type] || {}
             ).forEach((callback) => callback(response.response))
-          }
-          this.responseMap[cmd_id] = {
-            type: 'modeling',
-            data: {
-              modeling_response: response.response,
-            },
           }
         })
       }
@@ -1810,10 +1799,9 @@ export class ConnectionManager extends EventTarget {
 
   // Only bound on the WASM side, no JS calls.
   async startNewSession() {
-    this.responseMap = {}
     EngineDebugger.addLog({
       label: 'connectionManager',
-      message: 'startNewSession - responseMap = {}',
+      message: 'startNewSession',
     })
   }
 

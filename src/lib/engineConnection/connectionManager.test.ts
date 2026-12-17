@@ -972,7 +972,6 @@ describe('ConnectionManager', () => {
     await expect(snapshot).resolves.toBe('AQ==')
     receive(reply)
     expect(manager.pendingCommands).toEqual({})
-    expect(manager.responseMap).toEqual({})
     expect(sendResponse).not.toHaveBeenCalled()
     expect(addCommandLog).toHaveBeenCalledTimes(1)
   })
@@ -1218,7 +1217,6 @@ describe('ConnectionManager', () => {
     try {
       retiredWebsocket.dispatchEvent(acknowledgement)
       expect(Object.keys(manager.pendingCommands)).toEqual([requestId])
-      expect(manager.responseMap[requestId]).toBeUndefined()
 
       websocket.dispatchEvent(acknowledgement)
       expect(Object.keys(manager.pendingCommands)).toEqual([])
