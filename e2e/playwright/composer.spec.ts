@@ -51,7 +51,7 @@ test(
 )
 
 test(
-  'Home reveals the prompt, then tools, then Send after the Zoo mark settles',
+  'Home reveals the prompt, tools and Send while the Zoo mark is still drawing',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -67,9 +67,9 @@ test(
     await expect(attach).toBeAttached()
     await expect(attach).toBeHidden()
     await prompt.fill('Design a small hinge')
-    await expect(attach).toBeVisible()
+    await expect.poll(() => attach.isVisible(), { intervals: [100] }).toBe(true)
     await expect(send).toBeHidden()
-    await expect(send).toBeVisible({ timeout: 10_000 })
+    await expect.poll(() => send.isVisible(), { intervals: [100] }).toBe(true)
     const artwork = () =>
       logo
         .locator('path:visible')
@@ -78,12 +78,7 @@ test(
         )
     const atReveal = await artwork()
     expect(atReveal.length).toBeGreaterThan(0)
-    await send.evaluate(async (button) => {
-      await Promise.all(
-        button.getAnimations().map((animation) => animation.finished)
-      )
-    })
-    expect(await artwork()).toEqual(atReveal)
+    await expect.poll(artwork).not.toEqual(atReveal)
     await expect(prompt).toHaveValue('Design a small hinge')
   }
 )
