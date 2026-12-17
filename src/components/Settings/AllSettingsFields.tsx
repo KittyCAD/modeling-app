@@ -32,7 +32,7 @@ import {
   useOnboardingStartPending,
 } from '@src/routes/Onboarding/utils'
 import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
-import type { ComponentType, ForwardedRef } from 'react'
+import type { ComponentType, ForwardedRef, ReactNode } from 'react'
 import { forwardRef } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings filesystem path and hash-based highlighting (useLocation, useNavigate).
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -42,11 +42,17 @@ interface AllSettingsFieldsProps {
   searchParamTab: SettingsLevel
   projectPath: string | undefined
   RestartButton?: ComponentType<{ setting: Setting<unknown> }>
+  children?: ReactNode
 }
 
 export const AllSettingsFields = forwardRef(
   (
-    { searchParamTab, projectPath, RestartButton }: AllSettingsFieldsProps,
+    {
+      searchParamTab,
+      projectPath,
+      RestartButton,
+      children,
+    }: AllSettingsFieldsProps,
     scrollRef: ForwardedRef<HTMLDivElement>
   ) => {
     const app = useApp()
@@ -155,6 +161,7 @@ export const AllSettingsFields = forwardRef(
                   })}
               </Fragment>
             ))}
+          {children}
           <h2 id="settings-resets" className="text-2xl mt-6 font-bold">
             Resets
           </h2>

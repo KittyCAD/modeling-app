@@ -23,6 +23,7 @@ const preferences = (reference = 'a'.repeat(64)): PluginPreferences => ({
     },
   ],
   grants: [{ installationId: id, permissions: ['ui.notify'] }],
+  settings: [],
 })
 
 describe('installed plugin preferences', () => {
