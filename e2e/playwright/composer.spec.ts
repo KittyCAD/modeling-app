@@ -293,7 +293,7 @@ test(
 )
 
 test(
-  'a command opens where its suggestions were and returns to the draft on cancel',
+  'a command opens with an empty prompt and restores the draft on cancel',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -305,6 +305,7 @@ test(
     const position = await list.boundingBox()
     await list.getByRole('option', { name: /Create project/ }).click()
     await expect(panel).toBeVisible()
+    await expect(prompt).toHaveValue('')
     await expect(list).toBeHidden()
     expect(await panel.boundingBox()).toMatchObject({
       x: position?.x,
