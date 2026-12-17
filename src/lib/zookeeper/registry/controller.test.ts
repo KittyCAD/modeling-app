@@ -1422,6 +1422,45 @@ describe('Zookeeper session controller', () => {
     ).toHaveLength(2)
   })
 
+  it('sends the STEP only once the new project chat is ready', async () => {
+    const { controller, actor, executingEditor, kclManager } = createHarness({
+      scoped: true,
+      actorState: 'ready-await',
+      actorContext: { conversationId: 'previous' },
+    })
+    executingEditor.value = kclManager
+    await flushPromises()
+    const file = new File(['part'], 'part.step', { type: 'model/step' })
+    const first = { text: 'Reconstruct this part', attachments: [file] }
+    await controller.startConversation(first)
+    expect(controller.hasPendingWork.value).toBe(true)
+    await expect(controller.startConversation(first)).rejects.toThrow()
+    actor.emit('await')
+    await flushPromises()
+    const sent = () =>
+      sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+    expect(sent()).toHaveLength(0)
+    actor.emit('ready-await', { conversationId: 'new' })
+    await vi.waitFor(() => expect(sent()).toHaveLength(1))
+    expect(sent()[0]).toMatchObject({
+      prompt: first.text,
+      additionalFiles: [file],
+    })
+  })
+
+  it('leaves a running chat alone when asked to start a conversion', async () => {
+    const { controller, actor } = createHarness({
+      actorState: 'ready-await',
+      actorContext: { awaitingResponse: true },
+    })
+    await expect(
+      controller.startConversation({ text: 'Convert', attachments: [] })
+    ).rejects.toThrow('Wait for Zookeeper')
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.ConversationClose)
+    ).toHaveLength(0)
+  })
+
   it('starts one fresh conversation while preserving saved history', async () => {
     const lookup = Promise.withResolvers<string | undefined>()
     const { actor, controller, conversationStore } = createHarness({
