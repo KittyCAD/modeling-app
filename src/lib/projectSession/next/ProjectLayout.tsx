@@ -1,6 +1,5 @@
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { zookeeperPaneButton } from '@src/lib/zookeeper/paneStyle'
-import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
 import { ZookeeperPaneView } from '@src/lib/zookeeper/components/ZookeeperPaneView'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
@@ -35,20 +34,13 @@ import {
   togglePaneLayoutNode,
 } from '@src/lib/layout/utils'
 import {
-  ActionType,
+  type ActionLibrary,
   AreaType,
   type AreaLibrary,
   type AreaTypeComponentProps,
   type Layout,
 } from '@src/lib/layout/types'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
-import type { CommandSystemService } from '@src/registry/contracts/commands'
-import { selectCommand } from '@src/lib/commandUtils'
-import {
-  PROJECT_ARCHIVE_COMMAND,
-  PROJECT_IMPORT_COMMAND,
-} from '@src/lib/projectSession/registry/menuCommands'
-import { isDesktop } from '@src/lib/isDesktop'
 
 const ProjectZookeeperPane = lazy(() =>
   import('@src/lib/zookeeper/components/ProjectZookeeper').then(
@@ -97,16 +89,14 @@ export function ProjectLayout({
   panes,
   editors,
   settings,
-  commands,
+  actionLibrary,
   files: Files,
-  modelExportTarget,
 }: {
   panes?: ProjectShellInputs['panes']['value']
   active?: EditorViewInstance
   editors: EditorsService
   settings: SettingsRegistryService
-  commands: CommandSystemService
-  modelExportTarget?: ModelExportTarget
+  actionLibrary: ActionLibrary
   files: React.ComponentType<AreaTypeComponentProps & ProjectPaneContext>
 }) {
   useSignals()
@@ -275,43 +265,6 @@ export function ProjectLayout({
       },
     }
   }, [editors, showDebugPanel, Files])
-
-  const actionLibrary = useMemo(() => {
-    const modelAction = (name: 'Export' | 'Make') => {
-      return {
-        execute: () => {
-          const command = modelExportTarget?.prepare(name)
-          if (!command) return
-          commands.send({ type: 'Open' })
-          commands.send({ type: 'Select command', data: { command } })
-        },
-        useDisabled: function useModelActionDisabled() {
-          useSignals()
-          return modelExportTarget
-            ? modelExportTarget.disabledReason(name)
-            : 'Awaiting a connected Modeling view'
-        },
-      }
-    }
-    return {
-      [ActionType.AddFile]: {
-        execute: () => selectCommand(commands.actor, PROJECT_IMPORT_COMMAND),
-      },
-      [ActionType.ExportProjectArchive]: {
-        execute: () => selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND),
-      },
-      [ActionType.Export]: modelAction('Export'),
-      [ActionType.Make]: {
-        ...modelAction('Make'),
-        useHidden: () =>
-          !isDesktop() ||
-          !settings.current.value.app.machineApi.currentSignal.value,
-      },
-      [ActionType.CommandBar]: {
-        execute: () => commands.send({ type: 'Open' }),
-      },
-    }
-  }, [commands, modelExportTarget, settings])
 
   return (
     <PaneContext.Provider

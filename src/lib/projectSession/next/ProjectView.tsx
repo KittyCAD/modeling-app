@@ -1,3 +1,4 @@
+import { useProjectLayoutActions } from '@src/lib/projectSession/next/useProjectLayoutActions'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
 import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
@@ -51,6 +52,11 @@ export function ProjectView({
   const modelingStatus = modelingStatusBarItems(model)
   const projects = inputs.projects.value
   const settings = inputs.settings.value
+  const actionLibrary = useProjectLayoutActions(
+    commands,
+    settings,
+    model?.modelExportTarget?.value
+  )
   const Files = useMemo(
     () =>
       function Files(props: AreaTypeComponentProps & ProjectPaneContext) {
@@ -106,9 +112,8 @@ export function ProjectView({
             active={active}
             editors={editors}
             settings={settings}
-            commands={commands}
+            actionLibrary={actionLibrary}
             files={Files}
-            modelExportTarget={model?.modelExportTarget?.value}
           />
         </main>
       </ProjectConversationProvider>
