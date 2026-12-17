@@ -18,7 +18,6 @@ import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPick
 import { firstPromptKey } from '@src/lib/zookeeper/components/composerDraft'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
-import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
 import { ZookeeperConversationInput } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import {
@@ -246,28 +245,17 @@ export function HomeComposer() {
 
   return (
     <div className="grid min-h-0 flex-1 overflow-y-auto p-4">
-      <AreaMenu>
-        <button
-          type="button"
-          className="m-0 whitespace-nowrap rounded border-0 bg-transparent px-2 py-1 text-xs hover:bg-3"
-          onClick={() => {
-            navigation.newChat()
-            container.current?.querySelector('textarea')?.focus()
-          }}
-        >
-          New chat
-        </button>
-      </AreaMenu>
       <div ref={container} className="m-auto w-full max-w-[540px]">
         <Logo
           role="img"
           aria-label="Zoo"
-          className="mx-auto mb-5 block h-auto w-[126px] max-w-full text-primary"
+          className="mx-auto block h-auto w-[126px] max-w-full text-primary"
         />
         <ZookeeperConversationInput
           draftKey={firstPromptKey()}
           composer={{
             autoFocus: false,
+            onNewChat: navigation.newChat,
             home: true,
             projectPicker: <HomeProjectPicker />,
           }}

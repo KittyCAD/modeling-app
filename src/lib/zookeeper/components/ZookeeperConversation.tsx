@@ -70,6 +70,7 @@ export interface ZookeeperConversationProps {
   composer?: {
     autoFocus: boolean
     onCommand?: () => void
+    onNewChat?: () => void
     home?: boolean
     projectPicker?: ReactNode
     homeMode?: MlCopilotModeId
@@ -748,6 +749,7 @@ export const ZookeeperConversationInput = (
     > => context.type === 'selections'
   )
   const home = props.composer?.home
+  const newChat = props.composer?.onNewChat
   const fieldClassName = home
     ? `${styles.field} ${styles.homeField} rounded-lg bg-2 px-3 py-2 text-[13px] leading-5 placeholder:text-2 focus-visible:ring-1 focus-visible:ring-primary`
     : `min-h-0 bg-transparent text-sm ${props.composer ? styles.field : ''}`
@@ -793,8 +795,33 @@ export const ZookeeperConversationInput = (
 
   return (
     <div
-      className={`flex min-h-0 flex-col gap-2 ${home ? '' : props.composer ? styles.composer : 'p-4'}`}
+      className={`flex min-h-0 flex-col ${home ? 'gap-1' : 'gap-2'} ${home ? '' : props.composer ? styles.composer : 'p-4'}`}
     >
+      {newChat && (
+        <button
+          type="button"
+          aria-label="New chat"
+          title="New chat"
+          className="m-0 grid h-6 w-6 shrink-0 place-items-center self-end rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default"
+          onClick={() => {
+            newChat()
+            refDiv.current?.focus()
+          }}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.25"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M10 3H3v10h10V8m-6 1 1-.2L14 3.2 12.8 2 7.2 7.7z" />
+          </svg>
+        </button>
+      )}
       <div
         ref={composerBox}
         className={`relative flex min-h-0 flex-col ${home ? 'gap-1' : 'gap-2 border b-4 p-2 focus-within:b-default'} ${isDraggingOver && !home ? 'border-ml-green border-dashed' : ''}`}
@@ -1358,7 +1385,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               <Logo
                 role="img"
                 aria-label="Zoo"
-                className="mx-auto mb-5 block h-auto w-[126px] max-w-full text-primary"
+                className="mx-auto block h-auto w-[126px] max-w-full text-primary"
               />
             )}
             <ZookeeperConversationInput
