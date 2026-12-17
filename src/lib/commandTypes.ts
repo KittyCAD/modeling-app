@@ -451,6 +451,7 @@ export type CommandArgument<
     }
   | {
       inputType: 'kcl'
+      allowBooleans?: boolean
       allowArrays?: boolean
       allowStringArrays?: boolean
       allowUncalculated?: boolean

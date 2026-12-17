@@ -46,6 +46,7 @@ export async function getCalculatedKclExpressionValue(
   value: string,
   rustContext: KclExpressionRuntime,
   options?: {
+    allowBooleans?: boolean
     allowArrays?: boolean
     allowStringArrays?: boolean
   }
@@ -147,7 +148,8 @@ export async function getCalculatedKclExpressionValue(
     varValue && 'value' in varValue ? varValue.value : undefined
   const valueAsString = resultValueWithUnits
     ? resultValueWithUnits
-    : typeof resultRawValue === 'number'
+    : typeof resultRawValue === 'number' ||
+        (options?.allowBooleans && typeof resultRawValue === 'boolean')
       ? String(resultRawValue)
       : 'NAN'
 
@@ -161,6 +163,7 @@ export async function stringToKclExpression(
   value: string,
   providedRustContext: KclExpressionRuntime,
   options?: {
+    allowBooleans?: boolean
     allowArrays?: boolean
     allowStringArrays?: boolean
   }
