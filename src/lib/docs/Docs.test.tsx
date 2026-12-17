@@ -1,0 +1,121 @@
+import '@src/lib/projectSession/next/testFeature'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
+import { Registry, slot } from 'plankton'
+import { afterEach, expect, it } from 'vitest'
+import docs from './registry'
+import Docs from './Docs'
+import { pages, searchDocs } from './catalog'
+import { searchDocumentation } from './command'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { ClientCommandError } from '@src/lib/zookeeper/clientCommands'
+
+afterEach(cleanup)
+
+it('registers Docs independently of any project and releases it on removal', async ({
+  onTestFinished,
+}) => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  const features = slot([docs])
+  await registry.configure([features])
+  const contributions = () =>
+    registry.get(workspaceAreasFacet).filter((area) => area.id === 'docs')
+  expect(contributions()).toMatchObject([{ label: 'Docs', scope: 'global' }])
+  await registry.replace(features, [])
+  expect(contributions()).toEqual([])
+  await registry.replace(features, [docs])
+  expect(contributions()).toHaveLength(1)
+})
+
+it('finds article text as well as titles and ranks exact matches above mentions', () => {
+  expect(searchDocs('  EXTRUDE   solid ')[0].title).toBe('Extrude Solid')
+  expect(searchDocs('zoo auth login')[0].path).toBe(
+    '/docs/developer-tools/cli/manual/zoo_auth_login'
+  )
+  expect(
+    searchDocs('with-token').some((page) => page.title === 'zoo auth login')
+  ).toBe(true)
+  expect(searchDocs('extrude')[0].path).toBe(
+    '/docs/kcl-std/functions/std-sketch-extrude'
+  )
+  expect(new Set(pages.map((p) => p.path)).size).toBe(pages.length)
+})
+
+it('gives Zookeeper bounded, paged citations with no raw document payload', async () => {
+  const first = await searchDocumentation({ query: 'sketch' })
+  if (first instanceof Error) throw first
+  expect(first.results.length).toBeGreaterThan(0)
+  expect(first.next_offset).toBe(first.results.length)
+  const second = await searchDocumentation({
+    query: 'sketch',
+    offset: first.next_offset,
+  })
+  if (second instanceof Error) throw second
+  const urls = first.results.map((result) => result.url)
+  for (const hit of first.results) {
+    expect(hit.url).toMatch(/^https:\/\/zoo\.dev\/docs\//)
+    expect(hit.excerpt.length).toBeLessThanOrEqual(500)
+    expect(hit).not.toHaveProperty('body')
+  }
+  expect(second.results.every((result) => !urls.includes(result.url))).toBe(
+    true
+  )
+  expect(
+    await searchDocumentation({ query: 'no-such-page-xyzzy' })
+  ).toMatchObject({ results: [] })
+  for (const args of [
+    {},
+    { query: ' ' },
+    { query: 'x'.repeat(301) },
+    { query: 'design', offset: -1 },
+    { query: 'design', offset: 1.5 },
+    { query: 'design', url: 'https://example.org' },
+  ]) {
+    expect(await searchDocumentation(args)).toBeInstanceOf(ClientCommandError)
+  }
+})
+
+it('keeps searches independent and opens linked articles in the same pane', () => {
+  render(
+    <>
+      <section aria-label="First">
+        <Docs />
+      </section>
+      <section aria-label="Second">
+        <Docs />
+      </section>
+    </>
+  )
+  const panel = within(screen.getByRole('region', { name: 'First' }))
+  const field = panel.getByRole('searchbox')
+  fireEvent.change(field, { target: { value: 'extrude surface' } })
+  fireEvent.click(panel.getByRole('button', { name: 'Extrude Surface' }))
+  expect(panel.getByRole('heading', { name: 'Extrude Surface' })).toBeVisible()
+  fireEvent.click(panel.getAllByRole('link', { name: 'Extrude Solid' })[0])
+  expect(panel.getByRole('heading', { name: 'Extrude Solid' })).toBeVisible()
+  expect(
+    panel.getByRole('img', { name: /Extrude Solid tool overview/ })
+  ).toHaveAttribute(
+    'src',
+    expect.stringMatching(/^https:\/\/zoo.dev\/documentation-assets\//)
+  )
+  expect(
+    within(screen.getByRole('region', { name: 'Second' })).getByRole(
+      'searchbox'
+    )
+  ).toHaveValue('')
+  fireEvent.click(panel.getByRole('button', { name: 'Back' }))
+  expect(panel.getByRole('heading', { name: 'Extrude Surface' })).toBeVisible()
+  fireEvent.click(panel.getByRole('button', { name: 'Back' }))
+  expect(panel.getByRole('searchbox')).toHaveValue('extrude surface')
+  fireEvent.change(panel.getByRole('searchbox'), {
+    target: { value: 'absent-query-xyzzy' },
+  })
+  expect(panel.getByText(/No results/)).toBeVisible()
+})
