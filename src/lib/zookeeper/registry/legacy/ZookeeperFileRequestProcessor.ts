@@ -1,4 +1,7 @@
-import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
+import type {
+  ProjectFileEdit,
+  ProjectOperationsService,
+} from '@src/lib/projectSession/projectOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import type { MlCopilotServerMessage, MlToolResult } from '@kittycad/lib'
@@ -26,7 +29,7 @@ interface ZookeeperFileRequestProcessorDependencies {
     Partial<Pick<ProjectSessionService, 'openFile'>>
   onEditApplied: (response: MlCopilotServerMessage) => void
   onQueueIdle?: () => void
-  onProjectFilesChanged?: () => void
+  onProjectFilesChanged?: (edits: readonly ProjectFileEdit[]) => void
   onDetachedThumbnailNeeded?: () => void
 }
 
@@ -148,7 +151,7 @@ export class ZookeeperFileRequestProcessor {
     }
   }
 
-  private async waitForQueuedRequests() {
+  async waitForQueuedRequests() {
     const requests = this.activeRequest
       ? [this.activeRequest, ...this.queue]
       : [...this.queue]
@@ -327,22 +330,23 @@ export class ZookeeperFileRequestProcessor {
           ) {
             releaseWrite = kclManager.deferFileReload('project-write')
           }
+          const edits = [
+            ...payload.files.map((file) => ({
+              path: fsZds.join(requestProjectPath, file.requestedFileName),
+              contents: file.requestedCode,
+            })),
+            ...payload.filesToDelete.map((file) => ({
+              path: fsZds.join(requestProjectPath, file.requestedFileName),
+              contents: null,
+            })),
+          ]
           await projectOperations.applyEdits(
             requestProjectPath,
-            [
-              ...payload.files.map((file) => ({
-                path: fsZds.join(requestProjectPath, file.requestedFileName),
-                contents: file.requestedCode,
-              })),
-              ...payload.filesToDelete.map((file) => ({
-                path: fsZds.join(requestProjectPath, file.requestedFileName),
-                contents: null,
-              })),
-            ],
+            edits,
             ({ written }) => updateWriteProgress(written)
           )
           updateWriteProgress(payload.files.length)
-          if (requestProjectIsCurrent()) this.deps.onProjectFilesChanged?.()
+          if (requestIsCurrent()) this.deps.onProjectFilesChanged?.(edits)
           if (!canFinish()) {
             cancelHistory()
             return

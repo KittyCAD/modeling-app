@@ -58,6 +58,8 @@ export function ProjectZookeeperConnection({
     | 'connections'
     | 'auth'
     | 'billing'
+    | 'editors'
+    | 'save'
     | 'files'
     | 'projectOperations'
     | 'projects'
@@ -191,6 +193,11 @@ export function ProjectZookeeperConnection({
             identity: () => (project.value ? opening : undefined),
             project: () => project.value,
             activeEditor: currentModel,
+            documents: () => {
+              const saving = inputs.save.peek()
+              if (!project.peek() || !saving) return
+              return { editors: inputs.editors.peek().editors.peek(), saving }
+            },
             activeSource: () => {
               const active = view.value?.editor?.value
               const path = active?.src.value
@@ -329,6 +336,8 @@ export function ProjectZookeeperConnection({
     projectOperations,
     projects,
     readOnly,
+    inputs.editors,
+    inputs.save,
     inputs.storage,
     registry,
     settings,
