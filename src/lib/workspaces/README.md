@@ -2,6 +2,14 @@
 
 For the current contribution contract and responsive design guidance, see [Author an Area type](../../../docs/app/authoring-areas.md).
 
+## Account
+
+Choose **Account** in the Workspace picker or **Manage Zoo account** in the user menu. The menu opens a separate Tab and focuses it on subsequent visits. The [Account and Billing Areas](../account/registry/index.ts) are global, so either can be added independently without opening a project.
+
+**Account** edits profile details and email preferences. **Billing** shows the plan, credits, payment methods and invoices. Organization admins see organization billing and can switch the invoice list to personal invoices. Other users see their own billing. Pay-as-you-go is a user preference.
+
+Adding a card, changing or canceling a plan, and reviewing account deletion open Zoo's website. Use **Refresh** in Billing after returning from the website.
+
 ## What an edit preserves
 
 A Tab supplies the resource binding and owns its live Workspace. The Workspace definition supplies the starting Layout. A user's saved arrangement applies to future Tabs, including for built-in Workspaces. Editing one Tab leaves other open Tabs alone.
