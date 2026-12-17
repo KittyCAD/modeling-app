@@ -1,3 +1,4 @@
+import { engineEndpoint } from '@src/lib/engineConnection/endpoint'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type {
@@ -162,13 +163,6 @@ export function createSceneConnectionHandoff(
       }
     },
   }
-}
-
-function engineEndpoint(url: string) {
-  const endpoint = new URL(url)
-  endpoint.searchParams.delete('video_res_width')
-  endpoint.searchParams.delete('video_res_height')
-  return endpoint.href
 }
 
 async function prepareForHandoff(

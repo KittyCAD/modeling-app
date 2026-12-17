@@ -221,3 +221,29 @@ it('expires an unused connection but leaves a reclaimed connection alone', async
     project.abort()
   }
 })
+
+it.each([
+  ['video_res_width', '1234', true],
+  ['video_res_height', '567', true],
+  ['kcl_version', '3.0', false],
+  ['post_effect', 'phosphor', false],
+  ['deployment_option', 'other', false],
+] as const)(
+  'checks %s when deciding whether to reuse a streamed connection',
+  async (name, value, reuse) => {
+    const { acquire, project } = fixture('streamed')
+    try {
+      const first = requireSuccess(await acquire())
+      await first.release(Promise.resolve(), 'handoff')
+      const requested = new URL(first.manager.generateWebsocketURL())
+      requested.searchParams.set(name, value)
+      vi.spyOn(first.manager, 'generateWebsocketURL').mockReturnValue(
+        requested.href
+      )
+      const next = requireSuccess(await acquire())
+      expect(next.connection === first.connection).toBe(reuse)
+    } finally {
+      project.abort()
+    }
+  }
+)
