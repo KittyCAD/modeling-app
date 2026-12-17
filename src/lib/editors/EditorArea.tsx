@@ -39,7 +39,7 @@ export function EditorArea({
     available,
   } = editors.areaState(instance).value
   const preferred = available.find(({ id }) => id === areaId)
-  const docked = useMemo(
+  const requestedBinding = useMemo(
     () => areaId && editors.observeBinding?.(instance, areaId),
     [editors, instance, areaId]
   )
@@ -48,8 +48,8 @@ export function EditorArea({
   }, [editors, instance, preferred])
   if (areaId && !preferred) return null
   const binding =
-    preferred && preferred !== selected && docked
-      ? (docked.value ?? { type: 'unbound' as const })
+    preferred && preferred !== selected && requestedBinding
+      ? (requestedBinding.value ?? { type: 'unbound' as const })
       : selectedBinding
   return (
     <div
