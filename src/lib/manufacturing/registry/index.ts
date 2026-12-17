@@ -83,26 +83,6 @@ const account = factory({
 
 const areas: AreaContribution[] = [
   {
-    id: 'factory.files',
-    fallbackFor: 'files',
-    scope: 'global',
-    label: 'Project Files',
-    icon: 'folder',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/manufacturing/Browser')).EmptyFiles,
-    })),
-  },
-  {
-    id: 'factory.viewer',
-    fallbackFor: 'kcl.modeling',
-    scope: 'global',
-    label: '3D Viewer',
-    icon: 'model',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/manufacturing/Browser')).EmptyViewer,
-    })),
-  },
-  {
     id: 'factory.history',
     scope: 'global',
     label: 'Recent Jobs',

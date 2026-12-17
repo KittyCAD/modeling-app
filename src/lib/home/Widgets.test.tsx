@@ -123,6 +123,8 @@ it('shows a disabled composer above the widgets only on Homebase', async () => {
   await act(() => router.navigate('/home?workspace=home'))
   expect(screen.getByRole('region', { name: 'Libraries' })).toBeVisible()
   expect(composer).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Zookeeper Home' })).toBeNull()
+  expect(await screen.findByText('Start a design')).toBeVisible()
 })
 
 it('switches between Homebase previews and keeps sample chats local', async () => {
@@ -205,7 +207,7 @@ it('offers a starting action in all four widgets and keeps Homebase open in its 
     ])
   )
   for (const [name, search] of [
-    ['All Projects', '?workspace=home'],
+    ['All Projects', '?workspace=design'],
     ['Recent Jobs', '?workspace=manufacture'],
     ['Submit Factory Job', '?workspace=manufacture&action=new-job'],
     ['Create a Plugin', '?workspace=extend&action=new-plugin'],
@@ -218,12 +220,7 @@ it('offers a starting action in all four widgets and keeps Homebase open in its 
     )
     await act(() => router.navigate(-1))
   }
-  await act(() =>
-    registry.replace(providers, [
-      destination('design'),
-      destination('interface'),
-    ])
-  )
+  await act(() => registry.replace(providers, [destination('interface')]))
   click('Open Design workspace')
   expect(router.state.location.search).toBe('?workspace=design')
   await act(() => router.navigate(-1))

@@ -112,6 +112,9 @@ vi.mock('@src/lib/boot', () => ({
     commands,
   }),
 }))
+vi.mock('@src/routes/Home', () => ({
+  DockedLibraries: () => <div>Docked project browser</div>,
+}))
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
 }))
@@ -446,7 +449,7 @@ describe('project screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bracket' }))
     const menu = within(screen.getByTestId('project-sidebar-menu'))
     expect(menu.getAllByRole('separator')).toHaveLength(2)
-    expect(menu.getByRole('link', { name: 'Go to Home' })).toHaveAttribute(
+    expect(menu.getByRole('link', { name: 'Browse projects' })).toHaveAttribute(
       'href',
       '/home'
     )
@@ -814,7 +817,7 @@ describe('project screen', () => {
     expect(router.state.location.search).toMatch(/^\?workspace=user\.global\./)
     await act(() => router.navigate(-1))
     expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
-      'Home'
+      'Design'
     )
     await act(() => router.navigate(1))
     expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
@@ -822,7 +825,7 @@ describe('project screen', () => {
     )
     router.dispose()
   })
-  it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
+  it('switches a single global tab between Design and Interface and restores Design on Back', async () => {
     await services.replace(menuEntries, [workspaces])
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?sort_by=name'],
@@ -837,17 +840,17 @@ describe('project screen', () => {
     expect(
       await screen.findByRole('link', { name: 'Interface' })
     ).toHaveAttribute('aria-current', 'page')
-    expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Design' })).toBeNull()
     expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
     expect(screen.queryByText('Project browser')).toBeNull()
     await act(() => router.navigate(-1))
     expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
-      'Home'
+      'Design'
     )
     expect(screen.getByText('Project browser')).toBeVisible()
     router.dispose()
   })
-  it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
+  it('switches between Design tabs, closes the last tab and starts again from an empty strip', async () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
     await services.replace(menuEntries, [workspaces])
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
@@ -857,7 +860,7 @@ describe('project screen', () => {
     const strip = within(
       await screen.findByRole('navigation', { name: 'Workspace tabs' })
     )
-    const homes = () => strip.queryAllByRole('link', { name: 'Home' })
+    const homes = () => strip.queryAllByRole('link', { name: 'Design' })
     const click = async (name: string) => {
       await act(async () => {
         fireEvent.click(strip.getByRole('button', { name }))
@@ -887,7 +890,7 @@ describe('project screen', () => {
     expect(homes()[1]).toHaveAttribute('aria-current', 'page')
     await act(async () => {
       fireEvent.click(
-        strip.getAllByRole('button', { name: 'Close Home tab' })[1]
+        strip.getAllByRole('button', { name: 'Close Design tab' })[1]
       )
     })
     expect(homes()).toHaveLength(1)
@@ -895,18 +898,18 @@ describe('project screen', () => {
     await shortcut('mod+w')
     expect(homes()).toHaveLength(0)
     expect(screen.queryByText('Project browser')).not.toBeInTheDocument()
-    await click('New Home tab')
+    await click('New Design tab')
     expect(screen.getByText('Project browser')).toBeVisible()
-    await click('New Home tab')
+    await click('New Design tab')
     expect(
       strip.queryByRole('button', { name: 'Close all tabs' })
     ).not.toBeInTheDocument()
     await shortcut('mod+shift+w')
     expect(homes()).toHaveLength(0)
-    expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Open Design' })).toBeVisible()
     router.dispose()
   })
-  it('keeps import and export shortcuts out of the Modeling header', async () => {
+  it('keeps Libraries in Design with a KCL file open and leaves import and export out of the header', async () => {
     await services.replace(menuEntries, [workspaces])
     const session = openProject('Bracket', [
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
@@ -927,7 +930,13 @@ describe('project screen', () => {
     )
     render(<RouterProvider router={router} />)
     const header = within(screen.getByTestId('app-header-end'))
-    expect(await header.findByDisplayValue('Modeling')).toBeVisible()
+    expect(await header.findByDisplayValue('Design')).toBeVisible()
+    expect(
+      await within(
+        screen.getByRole('region', { name: 'Libraries' })
+      ).findByText('Docked project browser')
+    ).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
     for (const name of [
       'Add file to project',
       'Export 3D model',

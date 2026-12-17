@@ -32,7 +32,7 @@ import { routerService } from '@src/registry/contracts/router'
 import styles from './Widgets.module.css'
 
 const destinations = {
-  Design: ['design', 'home'],
+  Design: ['design'],
   Manufacture: ['manufacture'],
   Extend: ['extend'],
   Interface: ['interface', 'api'],
@@ -56,7 +56,7 @@ function useOpenWorkspace(section: Section) {
           matchesWorkspace(candidate, { tab: { scope: 'global' } })
       )
     )
-    // An unknown workspace would silently fall back to Home.
+    // An unknown workspace would silently fall back to the default workspace.
     if (!workspace) {
       toast.error(`The ${section} workspace isn't available yet.`)
       return

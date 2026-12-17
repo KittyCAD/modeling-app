@@ -15,7 +15,7 @@ export function ProjectHomeMenuItem({
         className={className}
         onClick={() => close()}
       >
-        Go to Home
+        Browse projects
       </ActionButton>
     </li>
   )

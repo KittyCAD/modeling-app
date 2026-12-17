@@ -28,7 +28,8 @@ import {
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
-import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
+import type { Workspace } from '@src/lib/workspaces/layout'
+import { designLayout, area, withFiles } from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
@@ -50,26 +51,33 @@ const statusBar = {
   ],
   hidden: [],
 } as const
-export const presets: WorkspaceCandidate[] = [
-  {
+
+// Project links and saved editor layouts still use their original IDs.
+// Only the Design definition for the current scope appears in the picker.
+function design(scope: Workspace['defaultScope']): WorkspaceCandidate {
+  return {
     workspace: {
       statusBar,
-      id: 'home',
-      label: 'Home',
-      defaultScope: 'global',
-      defaultVersion: 2,
-      layout: {
-        kind: 'split',
-        id: 'home',
-        direction: 'horizontal',
-        sizes: [26, 74],
-        children: [
-          area('home.welcome', 'global'),
-          area('home.libraries', 'global'),
-        ],
-      },
+      id: { global: 'design', project: 'project', file: 'modeling' }[scope],
+      label: 'Design',
+      defaultScope: scope,
+      defaultVersion: scope === 'global' ? 1 : 2,
+      layout: designLayout(scope),
+      fileRules:
+        scope === 'file'
+          ? [
+              { kind: 'language', id: 'kcl' },
+              { kind: 'extension', extension: '.kcl' },
+            ]
+          : undefined,
     },
-  },
+  }
+}
+
+export const presets: WorkspaceCandidate[] = [
+  design('global'),
+  design('project'),
+  design('file'),
   {
     workspace: {
       statusBar,
@@ -106,30 +114,6 @@ export const presets: WorkspaceCandidate[] = [
           },
         ],
       },
-    },
-  },
-  {
-    workspace: {
-      statusBar,
-      id: 'project',
-      label: 'Project',
-      defaultScope: 'project',
-      defaultVersion: 1,
-      layout: withFiles(area('ttc', 'project')),
-    },
-  },
-  {
-    workspace: {
-      statusBar,
-      id: 'modeling',
-      label: 'Modeling',
-      defaultScope: 'file',
-      defaultVersion: 1,
-      layout: modeling,
-      fileRules: [
-        { kind: 'language', id: 'kcl' },
-        { kind: 'extension', extension: '.kcl' },
-      ],
     },
   },
   {

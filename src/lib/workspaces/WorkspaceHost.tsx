@@ -855,7 +855,7 @@ export function HomeWorkspace({
             to={PATHS.HOME}
             className="rounded px-3 py-2 text-sm hover:bg-3"
           >
-            Open Home
+            Open Design
           </Link>
         </main>
       </>
@@ -876,7 +876,7 @@ export function HomeWorkspace({
   const select = (next: string) => {
     const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
     if (inSettings) params.delete('tab')
-    if (next === 'home') params.delete('workspace')
+    if (next === 'design') params.delete('workspace')
     else params.set('workspace', next)
     return registry.required(routerService).navigate(
       {

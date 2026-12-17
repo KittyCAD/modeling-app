@@ -52,8 +52,6 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
   for (let i = 0; i < 2; i++) {
     await registry.replace(extensions, manufacture)
     expect(areas.value.map((area) => area.id)).toEqual([
-      'factory.files',
-      'factory.viewer',
       'factory.history',
       'factory.jobs',
       'factory.part',

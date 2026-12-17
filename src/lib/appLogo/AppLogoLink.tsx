@@ -14,7 +14,7 @@ export function AppLogoLink() {
       >
         <Logo data-onboarding-id="app-logo" className="h-4 w-auto text-white" />
       </Link>
-      <Tooltip position="bottom-left">Go home</Tooltip>
+      <Tooltip position="bottom-left">Browse projects</Tooltip>
     </div>
   )
 }
