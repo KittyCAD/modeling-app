@@ -5,6 +5,8 @@ vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
+import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import { Themes } from '@src/lib/theme'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import type { ActiveSelectionItem } from '@src/lib/kcl/modeling/selection'
 import type { ModelingStatusItem } from '@src/lib/kcl/registry/contract'
@@ -13,6 +15,49 @@ beforeAll(async () => {
   // Keep the cold import of the real status controls outside DOM query timeouts.
   await import('@src/lib/kcl/modeling/statusItemViews')
 })
+
+it.each(['local', 'streamed'] as const)(
+  'matches the Modeling header to the %s viewer and restores it on unmount',
+  async (presentation) => {
+    const view = modelingTestContext(presentation)
+    const settings = view.context.settings.current.peek()
+    settings.app.theme.user = Themes.Light
+    settings.modeling.viewportRendering.user = 'default'
+    const header = document.createElement('header')
+    const menu = document.createElement('div')
+    header.append(menu)
+    const mounted = render(
+      <AreaMenuTarget.Provider value={menu}>
+        <KclScene context={view.context} />
+      </AreaMenuTarget.Provider>
+    )
+    const streamed = presentation === 'streamed'
+    try {
+      expect(header.style.backgroundColor).toBe(
+        streamed ? 'rgb(249, 249, 249)' : 'rgb(250, 250, 250)'
+      )
+      await act(async () => {
+        settings.app.theme.user = Themes.Dark
+      })
+      expect(header.style.backgroundColor).toBe(
+        streamed ? 'rgb(28, 28, 28)' : 'rgb(30, 30, 30)'
+      )
+      await act(async () => {
+        settings.app.theme.user = Themes.Light
+        settings.modeling.viewportRendering.user = 'retrocad'
+      })
+      expect(header.style.backgroundColor).toBe(
+        streamed ? 'rgb(0, 0, 0)' : 'rgb(250, 250, 250)'
+      )
+      expect(header.classList.contains('dark')).toBe(streamed)
+    } finally {
+      mounted.unmount()
+      view.dispose()
+    }
+    expect(header.style.background).toBe('')
+    expect(header.classList.contains('dark')).toBe(false)
+  }
+)
 
 it('keeps selection across remounts and clears it from the owning view status bar', async () => {
   const first = modelingTestContext(),
