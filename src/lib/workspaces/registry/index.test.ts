@@ -109,9 +109,14 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
       )
     ).toEqual(
       tab.scope === 'file'
-        ? leaves(modeling).filter(
-            (item) => !['files', 'variables', 'logs'].includes(item.id)
-          )
+        ? [
+            area('feature-tree', 'file', 'kcl.feature-tree'),
+            area('named-views', 'file', 'kcl.named-views', true),
+            area('code', 'file', 'editors.code', true),
+            area('debug', 'file', 'kcl.debug', true),
+            area('modeling-scene', 'file', 'kcl.modeling'),
+            area('ttc', 'project'),
+          ]
         : [area('viewer', 'global', 'factory.viewer'), area('ttc', 'project')]
     )
   }
@@ -150,10 +155,11 @@ it('adds Libraries once to saved Modeling layouts and respects subsequent edits'
   expect(leaves(first.get()).map((item) => item.areaId)).toEqual([
     'home.libraries',
     'files',
-    ...leaves(editor)
-      .slice(0, -1)
-      .filter((item) => !['files', 'variables', 'logs'].includes(item.id))
-      .map((item) => item.areaId),
+    'kcl.feature-tree',
+    'kcl.named-views',
+    'editors.code',
+    'kcl.debug',
+    'kcl.modeling',
     'analysis',
     'factory.make',
     'ttc',
@@ -269,7 +275,7 @@ it('moves the saved default Files placement once, preserving custom placements a
         direction: 'vertical',
         children: [area('home.libraries', 'global'), files],
       },
-      { sizes: [10, 20, 60, 70] },
+      { sizes: [10, 70, 20, 60] },
       scene,
       old.children[3],
     ],
@@ -289,7 +295,7 @@ it('moves the saved default Files placement once, preserving custom placements a
       { children: [old.children[0], files] },
       {
         sizes: modeling.sizes,
-        children: [{ sizes: [10, 20, 60, 70] }, scene, old.children[3]],
+        children: [{ sizes: [10, 70, 20, 60] }, scene, old.children[3]],
       },
     ],
   })
@@ -309,11 +315,28 @@ it('moves the saved default Files placement once, preserving custom placements a
   expect(open(stacked, 6)).toMatchObject({
     children: [
       stacked.children[0],
-      { sizes: [10, 20, 60, 70] },
+      { sizes: [10, 70, 20, 60] },
       scene,
       old.children[3],
     ],
   })
+  // A v7 user can have added Variables and Logs back to the toolbar.
+  const withCodeOpen = updateLayout(stacked, 'code', () =>
+    area('code', 'file', 'editors.code')
+  )
+  const reordered = open(withCodeOpen, 7)
+  expect(reordered).toMatchObject({
+    children: [
+      stacked.children[0],
+      { sizes: [10, 70, 20, 40, 50, 60] },
+      scene,
+      old.children[3],
+    ],
+  })
+  expect(leaves(reordered).slice(3, 5)).toEqual([
+    area('named-views', 'file', 'kcl.named-views', true),
+    area('code', 'file', 'editors.code'),
+  ])
   const expanded = area('variables', 'file', 'kcl.variables')
   const customized = updateLayout(stacked, 'variables', () => expanded)
   expect(leaves(open(customized, 6))).toContainEqual(expanded)
