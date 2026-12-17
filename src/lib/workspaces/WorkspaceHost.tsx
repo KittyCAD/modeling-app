@@ -228,7 +228,7 @@ function AreaHeader({
     <header
       ref={header}
       data-rail-id={layout.collapsed ? layout.id : undefined}
-      className={`flex h-9 shrink-0 items-center gap-1 border-b b-4 bg-2 p-1 ${layout.collapsed ? styles.tile : ''}`}
+      className={`flex h-9 shrink-0 items-center gap-1 px-1.5 py-1 ${layout.collapsed ? styles.tile + ' bg-default' : ''}`}
     >
       {host.edit.arranging && (
         <MoveHandle edit={host.edit} item={layout} label={label} />
@@ -464,7 +464,7 @@ function Rail({
       role="toolbar"
       aria-label="Collapsed areas"
       aria-orientation={vertical ? 'vertical' : 'horizontal'}
-      className={`${styles.tile} flex shrink-0 gap-1 bg-2 p-1 [writing-mode:horizontal-tb] ${vertical ? 'w-9 flex-col overflow-y-auto' : 'h-9 overflow-x-auto'}`}
+      className={`${styles.tile} flex shrink-0 gap-1 bg-default p-1 [writing-mode:horizontal-tb] ${vertical ? 'w-9 flex-col overflow-y-auto' : 'h-9 overflow-x-auto'}`}
     >
       {items.map((item) => {
         const area = host.areas.find(

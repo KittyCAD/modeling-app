@@ -128,7 +128,7 @@ export function Manufacturing() {
             </div>
             <ul ref={list} className="overflow-y-auto">
               {sorted.map((job) => (
-                <li key={job.id} className="border-b b-4/50 last:border-0">
+                <li key={job.id}>
                   <div className={`${styles.row} ${styles.jobRow} hover:bg-2`}>
                     <span className={`${styles.thumbnail} bg-2`}>
                       <img src={`${screenshots}/${job.thumbnail}.png`} alt="" />
