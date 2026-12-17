@@ -119,7 +119,7 @@ export function HomeProjectConversations({
             className="min-h-7 px-1 py-0.5"
             onSelect={() => onOpen(item.id)}
             onResume={() =>
-              service.runConversationAction(project, item.id, getEditor(), {
+              service.runConversationAction(project, item.id, getEditor, {
                 type: 'resume',
               })
             }
@@ -190,7 +190,7 @@ export function HomeProjectConversations({
             setSubmitting(true)
             setError(undefined)
             void service
-              .runConversationAction(project, item.id, getEditor(), {
+              .runConversationAction(project, item.id, getEditor, {
                 type: 'prompt',
                 prompt,
               })
@@ -247,7 +247,7 @@ export function HomeProjectConversations({
           onClose={close}
           onDismiss={dismiss}
           onReply={(prompt) =>
-            service.runConversationAction(project, previewed.id, getEditor(), {
+            service.runConversationAction(project, previewed.id, getEditor, {
               type: 'prompt',
               prompt,
             })

@@ -1,4 +1,7 @@
-import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import type {
+  AreaContribution,
+  AreaRail,
+} from '@src/lib/workspaces/registry/contract'
 
 import { createArrangement, revealArea } from '@src/lib/workspaces/layout'
 import {
@@ -22,6 +25,7 @@ export interface ProjectPaneContext {
 
 export function ProjectLayout({
   opening,
+  rails = [],
   areas,
   definitions,
   active,
@@ -30,6 +34,7 @@ export function ProjectLayout({
   files: Files,
 }: {
   opening: OpenProjectSession
+  rails?: readonly AreaRail[]
   areas: readonly AreaContribution[]
   definitions: readonly WorkspaceCandidate[]
   active?: EditorAreaGroup
@@ -90,6 +95,7 @@ export function ProjectLayout({
     return <p role="status">No compatible Workspace is available.</p>
   return (
     <WorkspaceHost
+      rails={rails}
       key={workspace?.id}
       layout={layout}
       areas={areas}

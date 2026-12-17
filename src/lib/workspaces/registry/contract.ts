@@ -38,6 +38,21 @@ export type AreaContribution =
       Component: ComponentType<GlobalAreaProps>
     }
 
+export interface AreaRailProps {
+  open: boolean
+  setOpen: (open: boolean) => void
+}
+
+/** A rail stays mounted while its Area is collapsed. */
+export interface AreaRail {
+  areaId: string
+  Component: ComponentType<AreaRailProps>
+}
+export const workspaceRailsFacet = new Facet<AreaRail, readonly AreaRail[]>(
+  'workspaces.rails',
+  (values) => values
+)
+
 export const workspaceAreasFacet = new Facet<
   AreaContribution,
   readonly AreaContribution[]

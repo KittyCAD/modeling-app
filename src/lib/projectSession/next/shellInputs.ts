@@ -24,11 +24,13 @@ import {
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 
 import {
+  workspaceRailsFacet,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
 } from '@src/lib/workspaces/registry/contract'
 export function projectShellInputs(registry: Registry) {
   return {
+    rails: registry.observe(workspaceRailsFacet),
     areas: registry.observe(workspaceAreasFacet),
     definitions: registry.observe(workspaceDefinitionsFacet),
     session: computed(

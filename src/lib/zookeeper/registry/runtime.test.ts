@@ -1,4 +1,10 @@
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { workspaceRailsFacet } from '@src/lib/workspaces/registry/contract'
+import {
+  projectSessionService as shellSession,
+  type ProjectSessionService as ShellSession,
+} from '@src/lib/projectSession/next/contract'
+
 import { signal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
 import type { BillingRegistryService } from '@src/lib/billing'
@@ -407,26 +413,108 @@ it('keeps Home prompts running independently and reconnects the original project
   }
 })
 
+const first: HomeProjectEntry = {
+  id: 'bracket',
+  name: 'Bracket',
+  source: 'local',
+  status: 'local',
+  localProjectPath: '/bracket',
+  thumbnail: { type: 'remote', url: 'https://example.com/bracket.png' },
+  readWriteAccess: true,
+}
+const second: HomeProjectEntry = {
+  ...first,
+  id: 'housing',
+  name: 'Housing',
+  localProjectPath: '/housing',
+  thumbnail: undefined,
+}
+vi.mock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
+  ZookeeperProjectDrawer: ({
+    openProject,
+  }: ComponentProps<typeof ZookeeperProjectDrawer>) =>
+    [first, second].map((project) =>
+      createElement(
+        'button',
+        {
+          key: project.id,
+          onClick: () => void openProject(project, project.id),
+        },
+        project.name
+      )
+    ),
+}))
+
+it('reveals the current chat locally and waits for the destination controller when switching projects', async () => {
+  const registry = new Registry()
+  const router = createRouterRegistryService()
+  const navigate = vi.fn(async (to: To | number, options?: NavigateOptions) => {
+    router.setLocation({
+      ...router.getLocation(),
+      pathname: String(to),
+      key: 'housing',
+      state: options?.state,
+    })
+  })
+  router.setNavigate(navigate)
+  const open = vi.fn(async () => ({
+    address: { type: 'local', path: '/housing' },
+    localProjectPath: '/housing',
+  }))
+  const currentProject = signal({
+    contents: { path: '/bracket' },
+    metadata: {},
+  })
+  const controllerFor = (path: string) => ({
+    ...createController(path).controller,
+    isClearingChat: signal(false),
+    conversationIds: signal(['bracket', 'housing']),
+    openConversation: vi.fn(async () => undefined),
+  })
+  try {
+    await registry.configure([
+      zookeeperRuntimeRegistryItem,
+
+      provide(shellSession, {
+        currentProject,
+        listFiles: () => [],
+      } as unknown as ShellSession),
+      provide(routerService, router),
+      provide(homeProjectActionsService, {
+        open,
+      } as unknown as HomeProjectActionsService),
+    ])
+    const toggle = vi.fn()
+
+    const prompts = registry.required(zookeeperQuickPromptService)
+    const bracket = controllerFor('/bracket')
+    prompts.attach(bracket)
+    const Drawer = registry.get(workspaceRailsFacet)[0].Component
+    render(createElement(Drawer, { open: false, setOpen: toggle }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
+    expect(bracket.openConversation).toHaveBeenCalledExactlyOnceWith('bracket')
+    expect(toggle).toHaveBeenCalledWith(true)
+    expect(open).not.toHaveBeenCalled()
+    expect(navigate).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Housing' }))
+    await waitFor(() =>
+      expect(router.getLocation().pathname).toBe('/local/%2Fhousing')
+    )
+    expect(bracket.openConversation).toHaveBeenCalledOnce()
+    const housing = controllerFor('/housing')
+    currentProject.value = { contents: { path: '/housing' }, metadata: {} }
+    prompts.attach(housing)
+    expect(housing.openConversation).toHaveBeenCalledExactlyOnceWith('housing')
+    expect(navigate).toHaveBeenCalledOnce()
+  } finally {
+    await registry.dispose()
+  }
+})
+
 it('keeps the latest drawer preview until that project is rendered', async () => {
   const { services, currentProject, projectFixture } = createServices()
   const stopExecution = vi.fn(async () => {})
   projectFixture.kclManager.stopExecutionForProjectSwitch = stopExecution
-  const first: HomeProjectEntry = {
-    id: 'bracket',
-    name: 'Bracket',
-    source: 'local',
-    status: 'local',
-    localProjectPath: '/bracket',
-    thumbnail: { type: 'remote', url: 'https://example.com/bracket.png' },
-    readWriteAccess: true,
-  }
-  const second: HomeProjectEntry = {
-    ...first,
-    id: 'housing',
-    name: 'Housing',
-    localProjectPath: '/housing',
-    thumbnail: undefined,
-  }
   const bracket = {
     address: { type: 'local' as const, path: '/bracket' },
     localProjectPath: '/bracket',
@@ -467,21 +555,6 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
     })
   })
   router.setNavigate(navigate)
-  vi.doMock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
-    ZookeeperProjectDrawer: ({
-      openProject,
-    }: ComponentProps<typeof ZookeeperProjectDrawer>) =>
-      [first, second].map((project) =>
-        createElement(
-          'button',
-          {
-            key: project.id,
-            onClick: () => void openProject(project),
-          },
-          project.name
-        )
-      ),
-  }))
   const registry = new Registry()
   try {
     await registry.configure([
@@ -534,7 +607,6 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
       screen.queryByRole('status', { name: 'Switching projects' })
     ).toBeNull()
   } finally {
-    vi.doUnmock('@src/lib/zookeeper/components/ZookeeperProjectDrawer')
     await registry.dispose()
   }
 })

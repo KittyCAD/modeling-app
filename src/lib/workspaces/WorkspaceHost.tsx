@@ -20,9 +20,11 @@ import { EditorArea } from '@src/lib/editors/EditorArea'
 import {
   type AreaContext,
   type AreaContribution,
+  type AreaRail,
 } from '@src/lib/workspaces/registry/contract'
 import {
   leaves,
+  revealArea,
   updateLayout,
   type LayoutLeaf,
   type Layout,
@@ -373,11 +375,12 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
 }
 
 export function WorkspaceHost({
+  rails = [],
   layout,
   context,
   areas,
   update,
-}: Host & { layout: Layout }) {
+}: Host & { layout: Layout; rails?: readonly AreaRail[] }) {
   useSignals()
   const available =
     context.scope !== 'global' && context.active
@@ -413,7 +416,7 @@ export function WorkspaceHost({
   useLayoutEffect(() => {
     owners.current = nextOwners
   })
-  return (
+  const tree = (
     <WorkspaceEditorContext.Provider
       value={context.scope === 'global' ? undefined : context.active}
     >
@@ -429,5 +432,38 @@ export function WorkspaceHost({
         }}
       />
     </WorkspaceEditorContext.Provider>
+  )
+  if (!rails.length) return tree
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1">
+      {tree}
+      {rails.map(({ areaId, Component }) => {
+        const placements = leaves(layout).filter(
+          (area) => area.areaId === areaId
+        )
+        const target =
+          placements.find((area) => !area.collapsed) ?? placements[0]
+        if (!target) return null
+        return (
+          <Component
+            key={areaId}
+            open={!target.collapsed}
+            setOpen={(open) => {
+              const current = layout
+              if (open) {
+                const next = revealArea(current, areaId)
+                if (next !== current) update(next)
+              } else {
+                update(
+                  updateLayout(current, target.id, (node) =>
+                    node.kind === 'area' ? { ...node, collapsed: true } : node
+                  )
+                )
+              }
+            }}
+          />
+        )
+      })}
+    </div>
   )
 }

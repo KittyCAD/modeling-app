@@ -22,6 +22,7 @@ import type {
   ProjectStorage,
   ProjectWriteAvailability,
 } from '@src/lib/projectSession/storage'
+import { workspaceRailsFacet } from '@src/lib/workspaces/registry/contract'
 import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
@@ -190,6 +191,14 @@ describe('project screen', () => {
     services = new Registry()
     menuEntries = slot([])
     await services.configure([
+      contribute(workspaceRailsFacet, () => ({
+        areaId: 'ttc',
+        Component: ({ open, setOpen }) => (
+          <button aria-expanded={open} onClick={() => setOpen(!open)}>
+            Conversation drawer
+          </button>
+        ),
+      })),
       menuEntries,
       projectExplorer,
       workspaces,
@@ -1365,6 +1374,23 @@ describe('project screen', () => {
       })
     ).not.toBeInTheDocument()
   })
+  it('renders the contributed conversation drawer in the project sidebar', () => {
+    const session = services
+      .required(projectSessionService)
+      .openProject(createSession('Bracket').project.value)
+    render(
+      <MemoryRouter>
+        <ProjectView inputs={inputs()} session={session} />
+      </MemoryRouter>
+    )
+    const drawer = screen.getByRole('button', { name: 'Conversation drawer' })
+    expect(drawer).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(drawer)
+    expect(drawer).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(drawer)
+    expect(drawer).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('follows the active file in the project header', async () => {
     const project = createSession('Bracket').project.value
     const session = services.required(projectSessionService).openProject({

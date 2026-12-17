@@ -119,6 +119,7 @@ export function ProjectView({
             editors={editors}
             settings={settings}
             opening={session}
+            rails={inputs.rails.value}
             areas={inputs.areas.value}
             definitions={inputs.definitions.value}
             files={Files}

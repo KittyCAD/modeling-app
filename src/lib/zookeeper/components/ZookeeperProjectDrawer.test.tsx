@@ -96,7 +96,7 @@ it.each([
     render(
       <ZookeeperProjectDrawer
         paneToggle={null}
-        session={signal(undefined)}
+        activeId={signal(undefined)}
         currentProject={currentProject}
         projectModificationTimes={signal(new Map())}
         history={{
@@ -197,7 +197,7 @@ it('expands only the loaded chats with the project row’s More button', () => {
   render(
     <ZookeeperProjectDrawer
       paneToggle={null}
-      session={signal(undefined)}
+      activeId={signal(undefined)}
       currentProject={signal(project)}
       projectModificationTimes={signal(new Map())}
       history={{
@@ -255,7 +255,7 @@ it('shows project More at the bottom only when another project has conversations
   render(
     <ZookeeperProjectDrawer
       paneToggle={null}
-      session={signal(undefined)}
+      activeId={signal(undefined)}
       currentProject={signal(project)}
       projectModificationTimes={signal(new Map())}
       history={{ hasMore: signal(false), loading: signal(false), loadMore }}
@@ -309,7 +309,7 @@ it('loads older chats even when their project has no drawer row yet', async () =
   render(
     <ZookeeperProjectDrawer
       paneToggle={null}
-      session={signal(undefined)}
+      activeId={signal(undefined)}
       currentProject={signal(project)}
       projectModificationTimes={signal(new Map())}
       history={{ hasMore, loading, loadMore }}
@@ -381,7 +381,7 @@ it('remembers hidden projects and keeps the chat pane available', () => {
           Zookeeper
         </button>
       }
-      session={signal(undefined)}
+      activeId={signal(undefined)}
       currentProject={signal(project)}
       projectModificationTimes={signal(new Map())}
       history={{
