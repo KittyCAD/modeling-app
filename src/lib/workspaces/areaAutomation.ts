@@ -11,9 +11,12 @@ export interface AreaAutomation {
     id: string
     label: string
     description: string
+    explicitOnly?: boolean
+    ready?: (group: EditorAreaGroup | undefined) => boolean
     run: (
       group: EditorAreaGroup | undefined,
-      value: string
+      value: string,
+      isCurrent: () => boolean
     ) => undefined | Error | Promise<undefined | Error>
   }[]
 }

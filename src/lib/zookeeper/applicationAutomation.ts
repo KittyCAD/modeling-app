@@ -81,7 +81,10 @@ const commands: ClientCommandDefinition[] = [
   },
 ]
 
-function activeInteraction({ registry, activeGroup }: Options) {
+function activeInteraction(
+  { registry, activeGroup }: Options,
+  sketchRequest = false
+) {
   const palette = registry.optional(commandSystemService)?.actor.getSnapshot()
   if (palette && !palette.matches('Closed')) return 'the command form'
   const scopes =
@@ -90,12 +93,14 @@ function activeInteraction({ registry, activeGroup }: Options) {
     return 'file rename'
   if (scopes.includes(MODELING_DIALOG_FOCUSED_COMMAND_SCOPE))
     return 'a modeling dialog'
-  if (SKETCH_COMMAND_SCOPES.some((scope) => scopes.includes(scope)))
-    return 'the sketch tool'
   const group = activeGroup()
   const view =
     group && registry.optional(modelingViewContextsService)?.peek().get(group)
-  if (view?.interactions.active.peek()?.id === 'kcl.sketch')
+  const sketch = view?.interactions.active.peek()?.id === 'kcl.sketch'
+  if (
+    !(sketchRequest && sketch) &&
+    (sketch || SKETCH_COMMAND_SCOPES.some((scope) => scopes.includes(scope)))
+  )
     return 'the sketch tool'
   if (
     view?.interactions.busy.peek() ||
@@ -201,8 +206,13 @@ export function connectApplication(
         )
       const readOnly =
         id === 'application.search' || id === 'workspaces.inspect'
+      const sketchRequest =
+        id === 'application.area' &&
+        args.area_id === 'kcl.modeling' &&
+        args.action === 'sketchToolbar' &&
+        args.intent === 'explicit'
       if (!readOnly) {
-        const tool = activeInteraction(deps)
+        const tool = activeInteraction(deps, sketchRequest)
         if (tool || actionTurn.pending.peek()) {
           if (tool && !actionTurn.pending.peek()) {
             const pausedConversation = conversation
@@ -252,40 +262,59 @@ export function connectApplication(
         if (
           !area ||
           !action ||
+          (action.explicitOnly && args.intent !== 'explicit') ||
           (args.intent !== 'proactive' && args.intent !== 'explicit')
         )
           return new ClientCommandError(
             'Choose a compatible Area action and intent.'
           )
-        const layout = tabs?.library.active.peek()?.get()
-        if (
-          !layout ||
-          !leaves(layout).some(
-            (item) => item.areaId === area.id && !item.collapsed
+        const visible = () => {
+          const layout = tabs?.library.active.peek()?.get()
+          return (
+            layout &&
+            leaves(layout).some(
+              (item) => item.areaId === area.id && !item.collapsed
+            )
           )
-        ) {
+        }
+        const opening = !visible()
+        if (opening) {
           if (!transport.openArea)
             return new ClientCommandError('Cannot open this Area.')
           const opened = await transport.openArea(area.id, args.intent)
           if (opened instanceof Error) return opened
-          // A lazy Area can mount after the layout has already changed.
-          const deadline = performance.now() + 2000
-          while (
-            area.zookeeper?.state &&
-            !area.zookeeper.state(deps.activeGroup()) &&
-            isCurrent() &&
-            performance.now() < deadline
-          ) {
-            await new Promise<void>((resolve) => setTimeout(resolve, 25))
-          }
         }
-        if (!isCurrent() || activeInteraction(deps))
+        // A visible Area can still be loading its model and tools.
+        const group = deps.activeGroup()
+        const ready = () =>
+          action.ready?.(group) ??
+          (!opening || !area.zookeeper?.state || !!area.zookeeper.state(group))
+        const deadline = performance.now() + (action.ready ? 15_000 : 2_000)
+        while (
+          isCurrent() &&
+          group === deps.activeGroup() &&
+          !ready() &&
+          performance.now() < deadline
+        ) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 50))
+        }
+        if (
+          !isCurrent() ||
+          group !== deps.activeGroup() ||
+          !visible() ||
+          activeInteraction(deps, sketchRequest)
+        )
           return new ClientCommandError(
             'The active view changed. Inspect it again.'
           )
+        if (action.ready && !ready())
+          return new ClientCommandError(
+            'The Area is still loading. Inspect it again.'
+          )
         const result = await action.run(
-          deps.activeGroup(),
-          typeof args.value === 'string' ? args.value : ''
+          group,
+          typeof args.value === 'string' ? args.value : '',
+          () => isCurrent() && group === deps.activeGroup() && !!visible()
         )
         if (result) return new ClientCommandError(result.message)
         actionTurn.record({ label: action.label })

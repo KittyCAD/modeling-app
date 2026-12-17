@@ -6,6 +6,18 @@ import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { createContext, type RefObject } from 'react'
 
+/** The project conversation may borrow selection and editing from the current Modeling view. */
+export interface ZookeeperModel {
+  model: KclManager
+  sketchToolbar?: (
+    tool: string,
+    sketchName?: string,
+    isCurrent?: () => boolean
+  ) => Promise<Error | undefined>
+  signal: AbortSignal
+  selection: ReadonlySignal<Selections>
+}
+
 export const ProjectZookeeperContext = createContext<
   | {
       opening: OpenProjectSession

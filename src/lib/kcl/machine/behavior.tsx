@@ -98,7 +98,17 @@ export function machinePresentation(
             />
           </Suspense>
         )
-      : undefined,
+      : undefined
+  return {
+    FeatureTree,
+    zookeeperModel: {
+      model: owner.model,
+      sketchToolbar: owner.sketchToolbar,
+      signal: owner.signal,
+      selection: computed(
+        () => owner.modelingSnapshot.value.context.selectionRanges
+      ),
+    },
     Component: () => <MachineModelingView owner={owner} context={context} />,
     Bodies: function ModelingBodies() {
       useSignals()

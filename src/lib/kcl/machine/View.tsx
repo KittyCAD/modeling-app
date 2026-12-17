@@ -11,7 +11,9 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { useSelector } from '@xstate/react'
 import { useRef, useCallback } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
+import { ActionButton } from '@src/components/ActionButton'
 import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
+import type { ToolbarViewEntry } from '@src/components/Toolbar/ToolbarView'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
 import { ModelingMachineContext } from '@src/machines/modelingMachineContext'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
@@ -22,6 +24,34 @@ import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import { toolbarToastsSignal } from '@src/lib/toolbarToast'
 import type { LegacyProjectMetadata } from '@src/lib/project'
+
+function PreviewSketchButton({
+  items,
+}: {
+  items: readonly ToolbarViewEntry[]
+}) {
+  const sketch = items.find((item) => item !== 'break' && item.id === 'sketch')
+  if (!sketch || sketch === 'break' || !('onClick' in sketch)) return null
+  return (
+    <ActionButton
+      Element="button"
+      type="button"
+      tabIndex={0}
+      aria-label={sketch.title}
+      className="pointer-events-auto mt-2 h-7 gap-1 rounded bg-2 pl-1 shadow-sm hover:bg-3 disabled:opacity-50"
+      iconStart={{
+        icon: sketch.icon,
+        iconColor: sketch.iconColor,
+        bgClassName: '!bg-transparent',
+      }}
+      title={sketch.disabledReason ?? sketch.tooltipTitle}
+      disabled={sketch.disabled}
+      onClick={sketch.onClick}
+    >
+      {sketch.title}
+    </ActionButton>
+  )
+}
 
 /** Reuse the file route's machine-driven views with the manager, commands, and scene owned by this editor view. */
 export function MachineModelingView({
@@ -51,24 +81,7 @@ export function MachineModelingView({
     current &&
     isModelingDialogCommand(current)
   const settings = context.settings.current.value
-  const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
-  const cursorSketch =
-    !context.sourceRunning.value &&
-    !owner.model.isExecutingSignal.value &&
-    modelingSnapshot.matches('idle')
-      ? sketchAtCursor(owner.model.artifactGraph, cursor)
-      : undefined
-  const bindSelectionField = useCallback(
-    (field: { name: string; arg: SelectionArgument }) => {
-      const argument = machineDialogPicking(owner, field)
-      owner.pickingArgument.value = argument
-      return () => {
-        if (owner.pickingArgument.peek() === argument)
-          owner.pickingArgument.value = undefined
-      }
-    },
-    [owner]
-  )
+  const preview = owner.preview.value
   return (
     <ModelingMachineContext.Provider
       value={{
@@ -90,7 +103,7 @@ export function MachineModelingView({
         cameraControls={settings.modeling.mouseControls.current}
         enableTouchControls={settings.modeling.enableTouchControls.current}
       />
-      {!context.preview?.value && (
+      {(!preview || !owner.sketchDisabledReason()) && (
         <div className="toolbar-container pointer-events-none absolute inset-x-0 top-0 z-[19]">
           <ModelingMachineToolbar
             state={modelingSnapshot}
@@ -108,6 +121,7 @@ export function MachineModelingView({
             isStreamReady={owner.scene.isConnected()}
             isStreamAcceptingInput={owner.scene.isConnected()}
             host={{
+              ToolbarComponent: preview ? PreviewSketchButton : undefined,
               toolbarConfig: owner.toolbarConfig,
               registeredCommands: owner.commandDefinitions.value,
               activeDialogCommandKey: dialogOpen
