@@ -575,7 +575,7 @@ function AppProjectCard({
           <HomeProjectConversations
             project={project}
             service={homeConversations}
-            editor={app.singletons.kclManager}
+            getEditor={() => app.singletons.kclManager}
             onOpen={(conversationId) => openProject({ conversationId })}
             onStart={
               quickPrompt && project.readWriteAccess && canOpen

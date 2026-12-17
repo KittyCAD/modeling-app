@@ -40,7 +40,7 @@ it('routes remapped pane shortcuts only to a mounted project outside text inputs
   const panes = registry.required(projectPaneService)
   const keymap = registry.required(keymapService)
   const toggle = vi.fn()
-  const detach = panes.attach({ toggle, showDebugPanel: false })
+  const detach = panes.attach({ toggle, showDebugPanel: false, openPanes: [] })
   const scene = document.createElement('div')
   const code = document.createElement('div')
   code.className = 'cm-editor'
@@ -76,5 +76,26 @@ it('routes remapped pane shortcuts only to a mounted project outside text inputs
   expect(toggle).toHaveBeenCalledWith(Pane.Files)
   detach()
   expect(press(scene, 'j')).toBe(false)
+  expect(toggle).toHaveBeenCalledOnce()
+})
+
+it('reveals a pane in the mounted layout and releases it on detach', async () => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  await registry.configure([projectPaneCommands])
+  const panes = registry.required(projectPaneService)
+  const toggle = vi.fn()
+  const detach = panes.attach({
+    toggle,
+    showDebugPanel: false,
+    openPanes: [Pane.Code],
+  })
+  expect(panes.isOpen(Pane.Code)).toBe(true)
+  expect(panes.isOpen(Pane.Zookeeper)).toBe(false)
+  panes.setOpen(Pane.Zookeeper, true)
+  expect(toggle).toHaveBeenCalledExactlyOnceWith(Pane.Zookeeper, true)
+  detach()
+  expect(panes.isOpen(Pane.Code)).toBe(false)
+  panes.setOpen(Pane.Zookeeper, false)
   expect(toggle).toHaveBeenCalledOnce()
 })
