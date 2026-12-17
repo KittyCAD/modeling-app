@@ -63,7 +63,11 @@ import {
   type OperationsByModule,
   type Program,
   type Expr,
+  getOperationsForModule,
+  parse,
   recast,
+  resultIsOk,
+  ROOT_MODULE_ID,
   pathToNodeFromRustNodePath,
 } from '@src/lang/wasm'
 import type {
@@ -145,21 +149,30 @@ export async function prepareToEditFunctionCall({
   operation: FunctionCallOperation
   kclManager: KclManager
 }): Promise<CommandBarMachineEvent | Error> {
-  const code = kclManager.code
+  const code = kclManager.lastSuccessfulCode
   const path = kclManager.path
-  const ast = kclManager.ast
   const wasmInstance = await kclManager.wasmInstancePromise
   const isCurrent = () => kclManager.code === code && kclManager.path === path
   const staleError = () =>
     new Error(
       'The code changed. Close this dialog and reopen the function to edit it.'
     )
-  if (!isCurrent()) return staleError()
-  if (operation.sourceRange[2] !== 0) {
+  if (operation.sourceRange[2] !== ROOT_MODULE_ID) {
     return new Error(
       'Open the file containing this function call to edit its arguments.'
     )
   }
+  const operations = getOperationsForModule(
+    kclManager.lastSuccessfulOperations,
+    ROOT_MODULE_ID
+  )
+  if (!isCurrent() || !operations.includes(operation)) {
+    return new Error('Render your changes before editing this function call.')
+  }
+  const parsed = parse(code, wasmInstance)
+  if (isErr(parsed)) return parsed
+  if (!resultIsOk(parsed)) return staleError()
+  const ast = parsed.program
   const nodeToEdit = getNodePathFromSourceRange(ast, operation.sourceRange)
   const result = getNodeFromPath<Node<CallExpressionKw>>(
     ast,

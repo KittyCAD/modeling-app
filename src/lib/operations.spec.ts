@@ -241,7 +241,7 @@ function moduleBegin(name: string): Operation {
 }
 
 describe('operations.test.ts', () => {
-  it('rejects a function edit when its file or source changes during the dialog', async () => {
+  it('rejects stale function edits before opening, during validation, and at submit', async () => {
     const world = await buildTheWorldAndNoEngineConnection()
     const { kclManager, rustContext, instance } = world
     const path = kclManager.path
@@ -257,11 +257,16 @@ result = part(size = 10mm)
         isFunctionCallOperation
       )
       if (!operation) throw new Error('Expected a function call')
-      const source = vi.spyOn(kclManager, 'code', 'get').mockReturnValue(code)
-      vi.spyOn(kclManager, 'ast', 'get').mockReturnValue(ast)
+      kclManager.adoptExecution(code, ast, executed)
+      const source = vi.spyOn(kclManager, 'code', 'get')
       const update = vi
         .spyOn(kclManager, 'updateCodeEditor')
         .mockImplementation(() => {})
+      source.mockReturnValue(`${code}\nnewValue = 1`)
+      expect(
+        await prepareToEditFunctionCall({ operation, kclManager })
+      ).toBeInstanceOf(Error)
+      source.mockReturnValue(code)
       const event = await prepareToEditFunctionCall({ operation, kclManager })
       if (isErr(event)) throw event
       if (event.type !== 'Select command')
