@@ -51,7 +51,7 @@ test(
 )
 
 test(
-  'Home reveals the prompt, tools and Send while the Zoo mark is still drawing',
+  'Home brings in the tools, then briefly highlights Send while the Zoo mark draws',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -61,6 +61,13 @@ test(
     // The shared setup starts with reduced motion.
     await expect(attach).toBeVisible()
     await expect(send).toBeVisible()
+    const background = () =>
+      send.evaluate((button) => getComputedStyle(button).backgroundColor)
+    const idle = await background()
+    await prompt.fill('Design a small hinge')
+    const ready = await background()
+    expect(ready).not.toBe(idle)
+    await prompt.clear()
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(prompt).toBeVisible()
@@ -69,7 +76,10 @@ test(
     await prompt.fill('Design a small hinge')
     await expect.poll(() => attach.isVisible(), { intervals: [100] }).toBe(true)
     await expect(send).toBeHidden()
+    await expect(prompt).toHaveValue('Design a small hinge')
+    await prompt.clear()
     await expect.poll(() => send.isVisible(), { intervals: [100] }).toBe(true)
+    expect(await background()).toBe(ready)
     const artwork = () =>
       logo
         .locator('path:visible')
@@ -79,7 +89,7 @@ test(
     const atReveal = await artwork()
     expect(atReveal.length).toBeGreaterThan(0)
     await expect.poll(artwork).not.toEqual(atReveal)
-    await expect(prompt).toHaveValue('Design a small hinge')
+    await expect(send).toHaveCSS('background-color', idle)
   }
 )
 
