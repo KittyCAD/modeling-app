@@ -11,6 +11,14 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
+type PickerPlacement = 'header' | 'area' | 'inline'
+
+const triggerStyle = {
+  header: 'dark:bg-white/5 dark:hover:bg-white/10',
+  area: 'dark:hover:bg-2',
+  inline: 'dark:hover:bg-3',
+}
+
 export interface PickerOption {
   id: string
   label: string
@@ -33,7 +41,7 @@ export function SearchablePicker({
   buttonLabel: string
   value: string
   options: readonly PickerOption[]
-  placement?: 'header' | 'area'
+  placement?: PickerPlacement
   fallbackLabel?: string
   footer?: ReactNode
   onChange: (id: string) => void
@@ -42,8 +50,8 @@ export function SearchablePicker({
   const trigger = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState('')
   const selected = options.find((option) => option.id === value)
-  const isArea = placement === 'area'
-  const icon = selected?.icon ?? (isArea ? 'layout' : undefined)
+  const compact = placement !== 'header'
+  const icon = selected?.icon ?? (placement === 'area' ? 'layout' : undefined)
   const search = query.trim().toLowerCase()
   const filtered = options.filter((option) =>
     option.label.toLowerCase().includes(search)
@@ -57,7 +65,7 @@ export function SearchablePicker({
   return (
     <Combobox
       as="div"
-      className={`relative text-sm text-default ${isArea ? 'min-w-14 max-w-44' : 'w-28 shrink-0'}`}
+      className={`relative text-sm text-default ${compact ? 'min-w-14 max-w-44' : 'w-28 shrink-0'}`}
       value={value}
       onChange={(id) => {
         setQuery('')
@@ -67,7 +75,7 @@ export function SearchablePicker({
       {({ open }) => (
         <>
           <div
-            className={`group/picker relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 motion-safe:transition-colors motion-safe:duration-150 focus-within:ring-1 focus-within:ring-primary ${isArea ? 'dark:hover:bg-2' : 'dark:bg-white/5 dark:hover:bg-white/10'} ${isArea && open ? 'w-44 max-w-full' : ''}`}
+            className={`group/picker relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 motion-safe:transition-colors motion-safe:duration-150 focus-within:ring-1 focus-within:ring-primary ${triggerStyle[placement]} ${compact && open ? 'w-44 max-w-full' : ''}`}
           >
             <Combobox.Button
               ref={trigger}
@@ -88,7 +96,7 @@ export function SearchablePicker({
               )}
               <CustomIcon
                 name="caretDown"
-                className={`ml-auto h-4 w-4 motion-safe:transition-[opacity,transform] motion-safe:duration-150 ${open ? 'rotate-180' : isArea ? 'opacity-50 group-hover/picker:opacity-100 group-focus-within/picker:opacity-100' : ''}`}
+                className={`ml-auto h-4 w-4 motion-safe:transition-[opacity,transform] motion-safe:duration-150 ${open ? 'rotate-180' : compact ? 'opacity-50 group-hover/picker:opacity-100 group-focus-within/picker:opacity-100' : ''}`}
                 aria-hidden
               />
             </Combobox.Button>
@@ -98,7 +106,7 @@ export function SearchablePicker({
               aria-label={label}
               displayValue={() => selected?.label ?? fallbackLabel}
               placeholder={`Search ${label.toLowerCase()}`}
-              className={`relative ${open || icon ? 'ml-7' : 'ml-2'} mr-6 ${isArea ? 'flex-auto text-[13px] tracking-[-0.01em] [field-sizing:content]' : 'flex-1 text-sm'} h-full min-w-0 truncate border-0 bg-transparent p-0 font-medium text-default outline-none focus:ring-0 ${open ? 'cursor-text' : 'cursor-pointer'}`}
+              className={`relative ${open || icon ? 'ml-7' : 'ml-2'} mr-6 ${compact ? 'flex-auto text-[13px] tracking-[-0.01em] [field-sizing:content]' : 'flex-1 text-sm'} h-full min-w-0 truncate border-0 bg-transparent p-0 font-medium text-default outline-none focus:ring-0 ${open ? 'cursor-text' : 'cursor-pointer'}`}
               onClick={() => {
                 if (open) selectText()
                 else trigger.current?.click()
@@ -177,7 +185,7 @@ function Options({
   footer,
 }: {
   trigger: RefObject<HTMLButtonElement | null>
-  placement: 'area' | 'header'
+  placement: PickerPlacement
   children: ReactNode
   footer?: ReactNode
 }) {
@@ -194,7 +202,7 @@ function Options({
         left: Math.max(
           8,
           Math.min(
-            placement === 'area' ? box.left : box.right - width,
+            placement === 'header' ? box.right - width : box.left,
             window.innerWidth - width - 8
           )
         ),

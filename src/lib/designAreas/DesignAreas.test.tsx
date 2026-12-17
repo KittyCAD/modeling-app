@@ -5,6 +5,7 @@ import {
   screen,
   within,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { RecentChats } from '@src/lib/designAreas/RecentChats'
@@ -77,7 +78,6 @@ it('previews an empty Design Area independently and restores its projects', () =
     </MemoryRouter>
   )
   const [first, second] = screen.getAllByRole('region')
-  fireEvent.click(within(first).getByLabelText('Search projects'))
   fireEvent.change(within(first).getByRole('searchbox'), {
     target: { value: 'Hub' },
   })
@@ -86,7 +86,7 @@ it('previews an empty Design Area independently and restores its projects', () =
     within(first).getByRole('heading', { name: 'Start designing with CAD.' })
   ).toBeTruthy()
   expect(within(first).queryByRole('combobox')).toBeNull()
-  expect(within(first).queryByLabelText('Search projects')).toBeNull()
+  expect(within(first).queryByRole('searchbox')).toBeNull()
   expect(within(first).queryByText('Duplicate Project')).toBeNull()
   expect(within(first).getByText('Create Project')).toBeTruthy()
   expect(within(first).getByText('Import Project')).toBeTruthy()
@@ -146,6 +146,83 @@ it('shows sample chats only in the standalone Recent Chats Area', () => {
   ).toBe('true')
 })
 
+it('filters recent chats by title and preview within each Area', async () => {
+  const user = userEvent.setup()
+  render(
+    <>
+      <RecentChats />
+      <RecentChats />
+    </>
+  )
+  const [first, second] = screen.getAllByRole('region', {
+    name: 'Recent Chats',
+  })
+  const history = within(first)
+  const search = history.getByRole('searchbox', { name: 'Search recent chats' })
+  expect(history.getByRole('button', { name: 'New chat' })).toHaveAttribute(
+    'aria-disabled',
+    'true'
+  )
+  await user.type(search, ' GEAR ')
+  expect(history.getAllByRole('listitem')).toHaveLength(1)
+  expect(history.getByText('Drive Gear')).toBeVisible()
+  await user.clear(search)
+  await user.type(search, 'removable')
+  expect(history.getAllByRole('listitem')).toHaveLength(1)
+  expect(history.getByText('Hinge')).toBeVisible()
+  await user.type(search, 'x')
+  expect(history.getByRole('status')).toHaveTextContent('No matching chats')
+  expect(within(second).getAllByRole('listitem')).toHaveLength(6)
+  await user.clear(search)
+  expect(history.getAllByRole('listitem')).toHaveLength(6)
+})
+
+it('defaults each Zookeeper prompt to Thoughtful and keeps its mode local', async () => {
+  const user = userEvent.setup()
+  render(
+    <>
+      <Composer />
+      <Composer />
+    </>
+  )
+  const [first, second] = screen.getAllByRole('combobox', {
+    name: 'Zookeeper mode',
+  })
+  await user.click(first)
+  expect(
+    within(screen.getByRole('listbox'))
+      .getAllByRole('option')
+      .map((option) => option.textContent)
+  ).toEqual(['Standard', 'Thoughtful', 'Pro', 'Ultra', 'Auto'])
+  expect(first).toHaveValue('Thoughtful')
+  await user.click(screen.getByRole('option', { name: 'Ultra' }))
+  expect(first).toHaveValue('Ultra')
+  expect(second).toHaveValue('Thoughtful')
+})
+
+it('offers a new project first and keeps the project choice local to each prompt', async () => {
+  const user = userEvent.setup()
+  render(
+    <>
+      <Composer />
+      <Composer />
+    </>
+  )
+  const [first, second] = screen.getAllByRole('combobox', {
+    name: 'Zookeeper project',
+  })
+  await user.click(first)
+  expect(
+    within(screen.getByRole('listbox'))
+      .getAllByRole('option')
+      .map((option) => option.textContent)
+  ).toEqual(['+ New Project', 'Bearing', 'Hub'])
+  expect(first).toHaveDisplayValue('+ New Project')
+  await user.keyboard('hub{Enter}')
+  expect(first).toHaveDisplayValue('Hub')
+  expect(second).toHaveDisplayValue('+ New Project')
+})
+
 it('keeps Zookeeper drafts local to each copy with no active actions', () => {
   render(
     <>
@@ -160,7 +237,9 @@ it('keeps Zookeeper drafts local to each copy with no active actions', () => {
   fireEvent.click(screen.getAllByRole('button', { name: 'Send message' })[0])
   expect(screen.getByDisplayValue('Round the corners')).toBe(first)
   expect(screen.getByDisplayValue('')).toBe(second)
-  for (const button of screen.getAllByRole('button')) {
+  for (const button of screen.getAllByRole('button', {
+    name: /^(Attach a file|Voice input|Send message)$/,
+  })) {
     expect(button.getAttribute('aria-disabled')).toBe('true')
   }
 })
@@ -181,10 +260,10 @@ it('shows all projects and all matches without pagination and resets on Escape',
     )
     expect(screen.getAllByRole('link')).toHaveLength(13)
     expect(screen.getByText('Bearing')).toBeTruthy()
-    const toggle = screen.getByRole('button', { name: 'Search projects' })
-    fireEvent.click(toggle)
-    const input = screen.getByRole('searchbox')
-    expect(document.activeElement).toBe(input)
+    const input = screen.getByRole('searchbox', {
+      name: 'Search projects by name',
+    })
+    input.focus()
     fireEvent.change(input, { target: { value: ' bEaR ' } })
     expect(screen.getByRole('link').textContent).toContain('Bearing')
     fireEvent.change(input, { target: { value: 'missing' } })
@@ -192,8 +271,8 @@ it('shows all projects and all matches without pagination and resets on Escape',
     fireEvent.change(input, { target: { value: 'plate' } })
     expect(screen.getAllByRole('link')).toHaveLength(11)
     fireEvent.keyDown(input, { key: 'Escape' })
-    expect(screen.queryByRole('searchbox')).toBeNull()
-    expect(document.activeElement).toBe(toggle)
+    expect(input).toHaveValue('')
+    expect(input).toHaveFocus()
     expect(screen.getAllByRole('link')).toHaveLength(13)
   } finally {
     entries.splice(-extra.length)
@@ -226,7 +305,7 @@ it.each([
       <Design />
     </MemoryRouter>
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Search projects' }))
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'hub' } })
   fireEvent.click(screen.getByRole('button', { name: label }))
   expect(send).toHaveBeenLastCalledWith({
     type: 'Find and select command',
@@ -250,6 +329,37 @@ it('shows submission and update dates in order for each job', () => {
       .getAllByRole('time')
       .map((time) => time.getAttribute('datetime'))
   ).toEqual(['2026-12-10', '2026-12-17'])
+})
+
+it('filters jobs by every visible field and keeps the current sort when cleared', () => {
+  render(<Manufacturing />)
+  const search = screen.getByRole('searchbox', {
+    name: 'Search manufacturing jobs',
+  })
+  const fan = screen.getAllByRole('listitem')[0]
+  const [submitted, updated] = within(fan).getAllByRole('time')
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'job' } })
+  const filter = (value: string) =>
+    fireEvent.change(search, { target: { value } })
+  for (const query of [
+    '  FAN  ',
+    '1045',
+    'Job #1045',
+    'in PRODUCTION',
+    submitted.textContent,
+    updated.textContent,
+  ]) {
+    filter(query)
+    expect(screen.getByRole('listitem')).toHaveTextContent('Fan housing')
+  }
+  filter('missing')
+  expect(screen.getByRole('status')).toHaveTextContent('No matching jobs')
+  expect(screen.queryByRole('listitem')).toBeNull()
+  fireEvent.keyDown(search, { key: 'Escape' })
+  expect(search).toHaveValue('')
+  const rows = screen.getAllByRole('listitem')
+  expect(rows).toHaveLength(3)
+  expect(rows[0]).toHaveTextContent('#1048')
 })
 
 it('sorts jobs by update date, name and numeric job number in either direction', () => {

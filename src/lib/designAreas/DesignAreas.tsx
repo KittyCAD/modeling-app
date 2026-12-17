@@ -1,3 +1,4 @@
+import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import { ActionButton } from '@src/components/ActionButton'
 import { useState } from 'react'
@@ -94,7 +95,23 @@ function JobDate({ label, value }: { label: string; value: number }) {
 }
 
 export function Manufacturing() {
-  const { sorted, list, controls } = useListSort(jobs, (job) => job.id)
+  const [query, setQuery] = useState('')
+  const search = query.trim().toLocaleLowerCase()
+  const matches = search
+    ? jobs.filter((job) =>
+        [
+          `Job #${job.id}`,
+          job.name,
+          `Date Submitted ${jobDate.format(job.submitted)}`,
+          `Last Updated ${jobDate.format(job.modified)}`,
+          job.status,
+        ].some((field) => field.toLocaleLowerCase().includes(search))
+      )
+    : jobs
+  const { sorted, list, controls, resetScroll } = useListSort(
+    matches,
+    (job) => job.id
+  )
   const screenshots = `${isDesktop() ? '.' : ''}/kcl-samples/screenshots`
   const [empty, setEmpty] = useState(false)
   return (
@@ -105,7 +122,10 @@ export function Manufacturing() {
           type="button"
           variant="ghost"
           size="sm"
-          onClick={() => setEmpty(!empty)}
+          onClick={() => {
+            setQuery('')
+            setEmpty(!empty)
+          }}
         >
           {empty ? 'Show sample jobs' : 'Show empty state'}
         </ActionButton>
@@ -133,6 +153,14 @@ export function Manufacturing() {
           >
             <div className={`${styles.heading} ${styles.toolbar}`}>
               {controls}
+              <ListSearch
+                label="Search manufacturing jobs"
+                query={query}
+                onChange={(value) => {
+                  setQuery(value)
+                  resetScroll()
+                }}
+              />
               <div className={styles.jobActions}>
                 <PreviewButton
                   size="sm"
@@ -147,16 +175,21 @@ export function Manufacturing() {
                 />
               </div>
             </div>
-            <ul ref={list} className="overflow-y-auto">
+            {!matches.length && (
+              <p className="text-2" role="status">
+                No matching jobs
+              </p>
+            )}
+            <ul hidden={!matches.length} ref={list} className="overflow-y-auto">
               {sorted.map((job) => (
                 <li key={job.id}>
                   <div className={`${styles.row} ${styles.jobRow} hover:bg-2`}>
                     <span className={`${styles.thumbnail} bg-2`}>
                       <img src={`${screenshots}/${job.thumbnail}.png`} alt="" />
                     </span>
-                    <div className={styles.jobDetails}>
-                      <p className="font-medium">{job.name}</p>
-                      <span className="text-xs text-2">Job #{job.id}</span>
+                    <div className={`${styles.jobDetails} text-xs`}>
+                      <p className="text-2 tabular-nums">Job #{job.id}</p>
+                      <p>{job.name}</p>
                     </div>
                     <dl className={`${styles.jobDates} text-xs tabular-nums`}>
                       <JobDate label="Date Submitted" value={job.submitted} />
