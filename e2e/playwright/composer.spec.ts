@@ -34,6 +34,7 @@ test(
       .getByRole('region', { name: 'Recent Chats' })
       .locator('header')
       .getByRole('button', { name: 'New chat in a new project' })
+    await expect(newChat).toHaveText('New')
     await newChat.click()
     await expect(project).toHaveValue('New project')
     await expect(prompt).toHaveValue('')
@@ -81,13 +82,13 @@ test(
 )
 
 test(
-  'New chat is an icon above the right edge of the prompt and focuses the draft',
+  'New chat sits above the right edge of the prompt and focuses the draft',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const newChat = page.getByRole('button', { name: 'New chat', exact: true })
     await prompt.fill('Design a bracket')
-    await expect(newChat).toHaveText('')
+    await expect(newChat).toHaveText('New')
     await expect(newChat.locator('svg')).toBeVisible()
     const icon = await newChat.boundingBox()
     const input = await prompt.boundingBox()
