@@ -53,6 +53,8 @@ import { createProjectSessionService } from '@src/lib/projectSession/next/sessio
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import type * as paths from '@src/lib/paths'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+// The sidebar file operations share a module with the legacy Explorer UI.
+vi.mock('@src/lib/boot', () => ({}))
 vi.mock('@src/lib/paths', async (importOriginal) => ({
   ...(await importOriginal<typeof paths>()),
   PATHS: {
