@@ -1,3 +1,6 @@
+import { isPlaywright } from '@src/lib/isPlaywright'
+import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
+import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
 import { computed } from '@preact/signals-core'
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import { useWorkspace } from '@src/lib/workspaces/useWorkspace'
@@ -74,6 +77,8 @@ export function ProjectView({
   const modelingStatus = modelingStatusBarItems(model)
   const projects = inputs.projects.value
   const settings = inputs.settings.value
+  useProjectNativeMenu(inputs, session, active, model?.modelExportTarget?.value)
+  useProjectRemoval(session, inputs.router.value)
   const Files = useMemo(
     () =>
       function Files(props: ProjectPaneContext) {
@@ -108,6 +113,20 @@ export function ProjectView({
   return (
     <div
       className="flex h-screen flex-col bg-default text-default"
+      ref={
+        isPlaywright()
+          ? (element) => {
+              if (!element) return
+              Object.defineProperty(element, 'playwrightProject', {
+                configurable: true,
+                value: { session, editor: active?.editor },
+              })
+              return () => {
+                Reflect.deleteProperty(element, 'playwrightProject')
+              }
+            }
+          : undefined
+      }
       data-testid="native-file-menu"
       data-native-file-menu={nativeFileMenuCreated}
     >

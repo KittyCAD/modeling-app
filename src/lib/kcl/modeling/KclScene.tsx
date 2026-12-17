@@ -36,10 +36,15 @@ export function KclScene({
       value: resource,
       configurable: true,
     })
+    Object.defineProperty(element, 'playwrightModeling', {
+      value: context,
+      configurable: true,
+    })
     return () => {
+      Reflect.deleteProperty(element, 'playwrightModeling')
       Reflect.deleteProperty(element, 'playwrightScene')
     }
-  }, [resource])
+  }, [context, resource])
   const behavior = context.behavior.presentation.value
   const workspace = useContext(WorkspaceEditorContext)
   const BehaviorView = behavior?.Component

@@ -114,7 +114,8 @@ export const projectFileRole = (
 
 export const modelingFileRole = (
   mainWindow: BrowserWindow,
-  actions: FileMenuActions
+  actions: FileMenuActions,
+  tabbed = false
 ): ZooMenuItemConstructorOptions => {
   return {
     label: 'File',
@@ -202,7 +203,7 @@ export const modelingFileRole = (
         id: 'File.Sign out',
         click: sendMenuAction(mainWindow, 'File.Sign out'),
       },
-      isMac ? { role: 'close' } : { role: 'quit' },
+      isMac ? closeWindowItem(mainWindow, tabbed) : { role: 'quit' },
     ],
   }
 }

@@ -21,6 +21,7 @@ export interface KclViewExecutionState {
   readonly result?: ExecState
   readonly error?: Error
   readonly failedSources?: KclSourceSnapshot
+  readonly successfulSources?: KclSourceSnapshot
 }
 
 /**
@@ -143,6 +144,7 @@ export function createKclViewExecution(
         revision: completedRevision,
         running: native.running || capture.running,
         error: capture.error ?? native.error,
+        successfulSources: published?.sources,
         failedSources: capture.error ? undefined : native.failedSources,
         stale:
           capture.stale ||
