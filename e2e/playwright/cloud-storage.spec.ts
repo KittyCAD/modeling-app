@@ -1,4 +1,5 @@
 import {
+  expectActiveFile,
   projectHistoryButtons,
   readEditorCode,
   holdFileRead,
@@ -566,12 +567,12 @@ test(
       .toBeGreaterThan(metadataAfterChange)
 
     await page.getByRole('treeitem', { name: 'new.kcl', exact: true }).click()
-    await expect(page).toHaveURL(/new\.kcl/)
+    await expectActiveFile(page, 'new.kcl')
     delete remote.project.files['new.kcl']
     remote.project.revision = 'remote-delete'
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await page.clock.runFor(1)
-    await expect(page).toHaveURL(/main\.kcl/)
+    await expectActiveFile(page, 'main.kcl')
     await expect(
       page.getByRole('treeitem', { name: 'new.kcl', exact: true })
     ).not.toBeVisible()
@@ -810,7 +811,7 @@ for (const kind of ['file', 'directory']) {
       })
       // Exercise navigation when deleting the executing file or its parent folder.
       await handle.click()
-      await expect(page).toHaveURL(/handle\.kcl/)
+      await expectActiveFile(page, 'parts/handle.kcl')
       const history = await page.evaluateHandle(() => {
         const manager = window.app.singletons.kclManager
         const original = manager.addGlobalHistoryEvent.bind(manager)
@@ -832,7 +833,7 @@ for (const kind of ['file', 'directory']) {
         await page.getByTestId('context-menu-delete').click()
         await page.getByTestId('delete-confirmation').click()
         await expect(target).not.toBeVisible()
-        await expect(page).toHaveURL(/main\.kcl/)
+        await expectActiveFile(page, 'main.kcl')
         await expect.poll(() => remote.deletions.length).toBe(1)
         expect(remote.deletions[0].paths.toSorted()).toEqual(
           (kind === 'file'
@@ -1023,7 +1024,8 @@ test(
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
       .click()
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
-    await expect(page).toHaveURL(/__zoo_cloud__.*main\.kcl/)
+    await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`))
+    await expectActiveFile(page, 'main.kcl')
     const root = `/__zoo_cloud__/${projectId}`
     await page.evaluate(async (root) => {
       await window.app.fileOperations.writeFile(
@@ -1034,7 +1036,8 @@ test(
     expect(remote.project.files['parts/note.md']).toBe('saved cloud edit')
     expect(remote.uploads).toContain('1')
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(page).toHaveURL(/__zoo_cloud__.*main\.kcl/)
+    await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`))
+    await expectActiveFile(page, 'main.kcl')
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await expect
       .poll(
@@ -1081,7 +1084,8 @@ test(
       .getByTestId('project-link')
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
       .click()
-    await expect(page).toHaveURL(/__zoo_cloud__.*main\.kcl/)
+    await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`))
+    await expectActiveFile(page, 'main.kcl')
     await expect
       .poll(() => page.evaluate(() => window.app.fileOperations.pending()))
       .toBe(0)
@@ -1155,7 +1159,7 @@ test(
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
       .click()
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
-    await expect(page).toHaveURL(/main\.kcl/)
+    await expectActiveFile(page, 'main.kcl')
     await openLayoutPanes(
       page,
       ...[DefaultLayoutPaneID.Code, DefaultLayoutPaneID.Files]
@@ -1279,7 +1283,8 @@ test(
       .getByTestId('project-link')
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
       .click()
-    await expect(page).toHaveURL(/__zoo_cloud__.*main\.kcl/)
+    await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`))
+    await expectActiveFile(page, 'main.kcl')
     await expect.poll(() => connected, { timeout: 30_000 }).toBe(true)
     await expect
       .poll(() => page.evaluate(() => window.app.fileOperations.pending()), {

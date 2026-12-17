@@ -1,6 +1,7 @@
 import { projectRoute } from '@src/lib/routePaths'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
+  expectActiveFile,
   projectHistoryButtons,
   readEditorCode,
   expandFileTreeFolder,
@@ -1829,7 +1830,7 @@ for (const kind of storageKinds) {
         )
         await rename('Source.kcl')
         await expect(item('Source.kcl')).toBeVisible()
-        await expect(page).toHaveURL(/Source\.kcl$/)
+        await expectActiveFile(page, 'parts/Source.kcl')
         await expectEditor(page, nestedCode)
         await rename('cafe\u0301.kcl'.normalize('NFC'), 'Source.kcl')
         await expect(item('cafe\u0301.kcl'.normalize('NFC'))).toBeVisible()
@@ -1839,7 +1840,7 @@ for (const kind of storageKinds) {
         await rename('renamed.kcl', 'cafe\u0301.kcl')
         await expect(item('renamed.kcl')).toBeVisible()
         await expect(item('source.kcl')).toBeHidden()
-        await expect(page).toHaveURL(/renamed\.kcl$/)
+        await expectActiveFile(page, 'parts/renamed.kcl')
         await expectEditor(page, nestedCode)
         await expect
           .poll(() => storage.read(root, 'parts/renamed.kcl'))
@@ -1849,7 +1850,7 @@ for (const kind of storageKinds) {
         await item('renamed.kcl').click({ button: 'right' })
         await page.getByRole('button', { name: 'Delete', exact: true }).click()
         await page.getByTestId('delete-confirmation').click()
-        await expect(page).toHaveURL(/main\.kcl$/)
+        await expectActiveFile(page, 'main.kcl')
         await expectEditor(page, blankCode)
         await expect(item('renamed.kcl')).toBeHidden()
         await expect
@@ -1877,7 +1878,7 @@ for (const kind of storageKinds) {
         await page.getByTestId('create-file-button').click()
         await page.getByTestId('file-rename-field').fill('created')
         await page.keyboard.press('Enter')
-        await expect(page).toHaveURL(/parts%2Fcreated\.kcl$/)
+        await expectActiveFile(page, 'parts/created.kcl')
         await expect(item('created.kcl')).toBeVisible()
         await expect
           .poll(() => storage.read(root, 'parts/created.kcl'))
@@ -1888,7 +1889,7 @@ for (const kind of storageKinds) {
         await page.getByTestId('context-menu-rename').click()
         await page.getByTestId('file-rename-field').fill('components')
         await page.keyboard.press('Enter')
-        await expect(page).toHaveURL(/components%2Fcreated\.kcl$/)
+        await expectActiveFile(page, 'components/created.kcl')
         await expect(item('parts')).toBeHidden()
         await expect(item('components')).toBeVisible()
         expect(await page.evaluate(() => window.app.project?.path)).toBe(root)
@@ -1900,7 +1901,7 @@ for (const kind of storageKinds) {
         await item('components').click({ button: 'right' })
         await page.getByRole('button', { name: 'Delete', exact: true }).click()
         await page.getByTestId('delete-confirmation').click()
-        await expect(page).toHaveURL(/main\.kcl$/)
+        await expectActiveFile(page, 'main.kcl')
         await expectEditor(page, blankCode)
         await expect(item('components')).toBeHidden()
         await storage.refresh()
