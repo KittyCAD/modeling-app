@@ -360,13 +360,20 @@ for (const { project, reduceMotion } of [
       }
       const samples = await page.evaluateHandle(() => {
         const positions: number[] = []
+        let missingFrames = 0
         let frame: number
         function sample() {
           const field = document.querySelector(
             'textarea[data-zookeeper-composer]'
           )
-          if (field?.getClientRects().length)
+          if (
+            field?.checkVisibility({
+              checkOpacity: true,
+              checkVisibilityCSS: true,
+            })
+          )
             positions.push(field.getBoundingClientRect().top)
+          else missingFrames++
           frame = requestAnimationFrame(sample)
         }
         sample()
@@ -386,7 +393,7 @@ for (const { project, reduceMotion } of [
           )
           await new Promise(requestAnimationFrame)
           cancelAnimationFrame(frame)
-          return positions
+          return { positions, missingFrames }
         }
       })
       if (project === 'new') await title.press('Enter')
@@ -399,7 +406,14 @@ for (const { project, reduceMotion } of [
           )
         )
         .toBeGreaterThan(0.75)
-      const positions = await samples.evaluate((finish) => finish())
+      const { positions, missingFrames } = await samples.evaluate((finish) =>
+        finish()
+      )
+      expect(missingFrames).toBe(0)
+      // A frame at the destination before the slide starts looks like a flash.
+      for (const [index, top] of positions.entries()) {
+        if (index) expect(top).toBeGreaterThanOrEqual(positions[index - 1] - 1)
+      }
       const start = positions[0]
       const end = positions.at(-1) ?? start
       expect(end - start).toBeGreaterThan(100)
@@ -409,6 +423,14 @@ for (const { project, reduceMotion } of [
       if (reduceMotion) expect(intermediate.size).toBe(0)
       else expect(intermediate.size).toBeGreaterThan(2)
       expect(positions.every((top) => top <= end + 1)).toBe(true)
+      await expect(
+        page.getByRole('button', { name: 'Queue', exact: true })
+      ).toBeVisible()
+      await expect(
+        page
+          .getByTestId('zookeeper-conversation-scroll')
+          .locator('.bg-ml-green.animate-shimmer')
+      ).toHaveCount(0)
     }
   )
 }
