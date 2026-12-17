@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import type { PluginSource } from '@src/lib/personalPlugins/source'
 import {
   createPluginRuntime,
@@ -19,8 +19,8 @@ export function createPluginSession(
   readSetting?: ReadPluginSetting
 ) {
   const status = signal('Stopped')
-  const running = signal(false)
   const enabled = signal(false)
+  const published = signal<{ source: PluginSource; runtime: PluginRuntime }>()
   let latest: PluginSource | undefined
   let installed: PluginSource | undefined
   let runtime: PluginRuntime | undefined
@@ -95,14 +95,16 @@ export function createPluginSession(
       runtime?.dispose()
       runtime = next
       installed = target
-      running.value = true
+      if (enabled.peek() && !disposed)
+        published.value = { source: target, runtime: next }
       status.value = 'Running'
     })
   }
   return {
     status,
-    running,
+    running: computed(() => !!published.value),
     enabled,
+    published,
     update: (source: PluginSource) => {
       latest = source
       return enabled.peek() ? reload() : Promise.resolve()
@@ -115,8 +117,8 @@ export function createPluginSession(
       return reload(true)
     },
     stop: () => {
-      running.value = false
       enabled.value = false
+      published.value = undefined
       approval = undefined
       generation++
       candidate?.dispose()

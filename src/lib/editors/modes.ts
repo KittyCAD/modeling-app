@@ -72,14 +72,21 @@ export function createEditorModes(
     }
     return instance
   }
+  let previousSource = editor.src.peek()
   let refreshing = false
   const refresh = () => {
     if (lifetime.closed || refreshing) return
     refreshing = true
     try {
       const available = options.peek().available
+      // Unnamed buffers offer every mode before path-specific capabilities exist.
+      // Retry failed bindings when a new path can supply those capabilities.
+      const source = editor.src.peek()
+      const sourceChanged = previousSource !== source
+      previousSource = source
       for (const [view, instance] of instances) {
-        if (available.includes(view)) continue
+        const retry = sourceChanged && instance.binding.type === 'error'
+        if (available.includes(view) && !retry) continue
         // Detach before invoking contributed cleanup, even if it fails.
         instances.delete(view)
         instance.dispose()
