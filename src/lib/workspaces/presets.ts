@@ -1,4 +1,4 @@
-import type { Layout, LayoutLeaf } from '@src/lib/workspaces/layout'
+import type { Layout, LayoutLeaf, Workspace } from '@src/lib/workspaces/layout'
 export function area(
   id: string,
   scope: LayoutLeaf['scope'],
@@ -10,6 +10,19 @@ export function area(
 export const recentChats = {
   ...area('recent-chats', 'global', 'zookeeper.recent', true),
   autoCollapse: true,
+}
+export const homeComposer: Workspace = {
+  id: 'home.composer',
+  label: 'Home',
+  defaultScope: 'global',
+  defaultVersion: 2,
+  layout: {
+    kind: 'split',
+    id: 'home-chat',
+    direction: 'horizontal',
+    sizes: [22, 78],
+    children: [recentChats, area('home.composer', 'global')],
+  },
 }
 const files = area('files', 'project')
 export function withFiles(main: Layout): Layout {

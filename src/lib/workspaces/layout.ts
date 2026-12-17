@@ -250,13 +250,25 @@ export function createArrangement(
       const parsed = Schema.decodeUnknownSync(document)(JSON.parse(raw))
       const candidate =
         parsed.version === 1 ? migrateV1(layout, parsed.root) : parsed.root
+      // Home used version 1 both before and after Recent Chats was added.
+      // Only the original single Area needs the new split.
+      const previousHome =
+        workspace.id === 'home.composer' &&
+        workspace.defaultVersion === 2 &&
+        parsed.defaultVersion === 1
       if (
         parsed.workspace === workspace.id &&
-        parsed.defaultVersion === workspace.defaultVersion &&
+        (parsed.defaultVersion === workspace.defaultVersion || previousHome) &&
         candidate &&
         validLayout(candidate, workspace.defaultScope)
       ) {
-        layout = candidate
+        layout =
+          previousHome &&
+          candidate.kind === 'area' &&
+          candidate.id === 'home.composer' &&
+          candidate.areaId === 'home.composer'
+            ? updateLayout(layout, candidate.id, () => candidate)
+            : candidate
         if (parsed.version === 4) {
           statusBar = parsed.statusBar
           removedComposer = !!parsed.removedComposer
