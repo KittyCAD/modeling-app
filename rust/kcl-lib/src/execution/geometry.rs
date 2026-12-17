@@ -1346,6 +1346,12 @@ pub struct Solid {
 #[ts(export)]
 pub struct PartId(uuid::Uuid);
 
+impl PartId {
+    pub fn new(id: uuid::Uuid) -> Self {
+        Self(id)
+    }
+}
+
 impl std::ops::Deref for PartId {
     type Target = uuid::Uuid;
     fn deref(&self) -> &Self::Target {
@@ -1374,6 +1380,12 @@ impl Part {
 #[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS)]
 #[ts(export)]
 pub struct PartInstanceId(uuid::Uuid);
+
+impl PartInstanceId {
+    pub fn new(id: uuid::Uuid) -> Self {
+        Self(id)
+    }
+}
 
 impl std::ops::Deref for PartInstanceId {
     type Target = uuid::Uuid;

@@ -246,6 +246,14 @@ impl RuntimeType {
         RuntimeType::Primitive(PrimitiveType::Solid)
     }
 
+    pub fn part() -> Self {
+        RuntimeType::Primitive(PrimitiveType::Part)
+    }
+
+    pub fn part_instance() -> Self {
+        RuntimeType::Primitive(PrimitiveType::PartInstance)
+    }
+
     pub fn gdt() -> Self {
         RuntimeType::Primitive(PrimitiveType::GdtAnnotation)
     }
