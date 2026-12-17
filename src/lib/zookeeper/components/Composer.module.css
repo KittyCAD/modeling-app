@@ -95,6 +95,7 @@
   }
 
   .homeField:focus,
+  .homeField[data-command-open],
   .homeField:not(:placeholder-shown) {
     min-block-size: calc(2lh + 1rem);
   }

@@ -47,11 +47,13 @@ export function useComposerCompletions(
   const listId = useId()
   const [selected, select] = useState(-1)
   const [dismissed, dismiss] = useState(false)
+  const [commandPrompt, setCommandPrompt] = useState<string>()
   const [scope, setScope] = useState<{
     ids: readonly string[]
     source: ContextualCommandSource | undefined
   }>()
-  const actor = enabled ? commandSystem.actor : undefined
+  const actor =
+    enabled || commandPrompt !== undefined ? commandSystem.actor : undefined
   const subscribe = useCallback(
     (notify: () => void) => {
       const subscription = actor?.subscribe(notify)
@@ -61,6 +63,8 @@ export function useComposerCompletions(
   )
   const snapshot = useCallback(() => actor?.getSnapshot(), [actor])
   const commandState = useSyncExternalStore(subscribe, snapshot, snapshot)
+  const commandOpen =
+    commandState?.context.selectedCommand?.commandBarAnchor === anchor
   const scopes = enabled
     ? getEffectiveCommandScopeSet(
         scope?.ids ?? [],
@@ -96,6 +100,8 @@ export function useComposerCompletions(
     options,
     active,
     activeId: active ? listId + '-' + selected : undefined,
+    commandOpen,
+    visiblePrompt: commandOpen && commandPrompt === prompt ? '' : prompt,
     focus() {
       if (!enabled) return
       setScope({
@@ -112,6 +118,7 @@ export function useComposerCompletions(
     changed() {
       select(-1)
       dismiss(false)
+      setCommandPrompt(undefined)
     },
     run(command: Command) {
       if (!commandState?.matches('Closed') || !available(command)) return
@@ -127,6 +134,7 @@ export function useComposerCompletions(
           return result
         },
       }
+      setCommandPrompt(prompt)
       onCommand?.()
       commandSystem.send({ type: 'Open' })
       commandSystem.send({
