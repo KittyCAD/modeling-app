@@ -1,5 +1,4 @@
 import { Popover } from '@headlessui/react'
-import { users } from '@kittycad/lib'
 import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
 import { getAquariumStatusBadge } from '@src/components/AquariumStatusBadge'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
@@ -9,13 +8,13 @@ import {
   type PublishDraft,
 } from '@src/lib/publishing/PublishDialog'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
-import { createKCClient, kcCall } from '@src/lib/kcClient'
+import { createUsernameCheck } from '@src/lib/auth/userProfile'
 import type {
   CurrentProjectPublicationDetails,
   ProjectPublishSubmission,
 } from '@src/lib/publishing/publication'
 import type { PublicationWorkflow } from '@src/lib/publishing/workflow'
-import { err, reportRejection } from '@src/lib/trap'
+import { err } from '@src/lib/trap'
 import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 
@@ -106,31 +105,14 @@ function PublishPopoverContent({
   useEffect(() => {
     if (!open || !cachedUsernameMissing || token === 'localhost') return
 
-    let request: AbortController | undefined
-    const refreshUsername = () => {
-      request?.abort()
-      request = new AbortController()
-      const { signal } = request
-      kcCall(() =>
-        users.get_user_self({
-          client: createKCClient(token, undefined, {
-            signal,
-            cache: 'no-store',
-          }),
-        })
-      )
-        .then((user) => {
-          if (signal.aborted || err(user)) return
-          setTokenWithUsername(user.username?.trim() ? token : undefined)
-        })
-        .catch(reportRejection)
-    }
-
-    refreshUsername()
-    window.addEventListener('focus', refreshUsername)
+    const { refresh, cancel } = createUsernameCheck(token, (hasUsername) =>
+      setTokenWithUsername(hasUsername ? token : undefined)
+    )
+    refresh()
+    window.addEventListener('focus', refresh)
     return () => {
-      window.removeEventListener('focus', refreshUsername)
-      request?.abort()
+      window.removeEventListener('focus', refresh)
+      cancel()
     }
   }, [open, token, cachedUsernameMissing])
 

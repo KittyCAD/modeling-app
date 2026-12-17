@@ -1,5 +1,5 @@
 import type { UserResponse } from '@kittycad/lib'
-import { oauth2, users } from '@kittycad/lib'
+import { oauth2 } from '@kittycad/lib'
 import env, {
   updateEnvironment,
   getApiSubdomainOverride,
@@ -7,6 +7,7 @@ import env, {
   updateEnvironmentZookeeperWebSocketUrl,
   generateDomainsFromBaseDomain,
 } from '@src/env'
+import { fetchUserProfile } from '@src/lib/auth/userProfile'
 import {
   COOKIE_NAME_PREFIX,
   IS_PLAYWRIGHT_KEY,
@@ -378,14 +379,6 @@ async function getUser(input: {
       },
     })
   }
-  const client = createKCClient(
-    token,
-    undefined,
-    getApiSubdomainOverride()
-      ? { signal: AbortSignal.timeout(10_000) }
-      : undefined
-  )
-
   /**
    * We do not want to store a token or a user since the developer is running
    * the application and dependencies locally. They know what they are doing.
@@ -399,7 +392,12 @@ async function getUser(input: {
 
   if (!token) return Promise.reject(new Error(NO_TOKEN_FOUND_MESSAGE))
 
-  const me = await kcCall(() => users.get_user_self({ client }))
+  const me = await fetchUserProfile(
+    token,
+    getApiSubdomainOverride()
+      ? { signal: AbortSignal.timeout(10_000) }
+      : undefined
+  )
   if (me instanceof Error) return Promise.reject(me)
 
   // Necessary here because we use Kurt's API key in CI
