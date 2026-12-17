@@ -5,6 +5,9 @@
 @no_std
 @settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
 
+import Point2d from "std::types"
+import Orientation from "std::view"
+
 /// Standard paper sizes. Each variant specifies the short side followed by the long side.
 @(added_in = "4.0")
 export type SheetSize {
@@ -85,3 +88,47 @@ export fn customSheet(
   /// A human-readable name that must be nonblank after trimming whitespace.
   name: string,
 ): Sheet {}
+
+/// Position a projected view by its center, measured right and down from
+/// the top left of the paper. Group placements with `drawing::sheetLayout`.
+///
+/// ```kcl,norun
+/// @settings(kclVersion = "4.0-preview")
+/// front = drawing::place(view::Orientation::Front, at = [110mm, 70mm], scale = 0.75)
+/// ```
+@(added_in = "4.0", feature_tree = false)
+export fn place(
+  /// Orientation of the projected model.
+  @projection: Orientation,
+  /// Center of the view in paper coordinates.
+  at: Point2d,
+  /// Paper length divided by model length. Omit or use zero to fit automatically.
+  scale?: number = 0,
+  /// Section depth as a percentage of model depth. Zero shows the uncut view.
+  section?: number = 0,
+) {
+  return { projection = projection, at = at, scale = scale, section = section }
+}
+
+/// Group projected views on a sheet. The same placements can be reused on other sheets.
+///
+/// ```kcl,norun
+/// @settings(kclVersion = "4.0-preview")
+/// sheet = drawing::standardSheet(
+///   size = drawing::SheetSize::IsoA3,
+///   orientation = drawing::SheetOrientation::Landscape,
+/// )
+/// layout = drawing::sheetLayout(sheet, views = [
+///   drawing::place(view::Orientation::Front, at = [110mm, 70mm]),
+///   drawing::place(view::Orientation::Top, at = [110mm, 190mm]),
+/// ])
+/// ```
+@(added_in = "4.0", feature_tree = false)
+export fn sheetLayout(
+  /// Sheet that receives the views.
+  @sheet: Sheet,
+  /// Ordered list of placements.
+  views: [any],
+) {
+  return { sheet = sheet, views = views }
+}

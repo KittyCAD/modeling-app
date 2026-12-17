@@ -30,6 +30,8 @@ layout: manual
   * [`slice`](/docs/kcl-std/functions/std-array-slice)
 * [**std::drawing**](/docs/kcl-std/modules/std-drawing)
   * [`drawing::customSheet`](/docs/kcl-std/functions/std-drawing-customSheet)
+  * [`drawing::place`](/docs/kcl-std/functions/std-drawing-place)
+  * [`drawing::sheetLayout`](/docs/kcl-std/functions/std-drawing-sheetLayout)
   * [`drawing::standardSheet`](/docs/kcl-std/functions/std-drawing-standardSheet)
 * [**std::gdt**](/docs/kcl-std/modules/std-gdt)
   * [`gdt::angularity`](/docs/kcl-std/functions/std-gdt-angularity)

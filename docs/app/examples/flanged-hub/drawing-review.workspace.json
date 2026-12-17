@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "id": "drawing-review",
+  "label": "Drawing Review",
+  "defaultScope": "file",
+  "defaultVersion": 1,
+  "fileRules": [{ "kind": "extension", "extension": ".kcl" }],
+  "layout": {
+    "kind": "split",
+    "id": "review",
+    "direction": "horizontal",
+    "sizes": [33, 67],
+    "children": [
+      {
+        "kind": "split",
+        "id": "source",
+        "direction": "vertical",
+        "sizes": [52, 48],
+        "children": [
+          { "kind": "area", "id": "part", "areaId": "kcl.modeling", "scope": "file", "collapsed": false },
+          { "kind": "area", "id": "code", "areaId": "editors.code", "scope": "file", "collapsed": false }
+        ]
+      },
+      { "kind": "area", "id": "sheet", "areaId": "drawings.sheet", "scope": "file", "collapsed": false }
+    ]
+  }
+}

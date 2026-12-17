@@ -520,6 +520,8 @@ typed = acceptSheet(square)
             "value = drawing::SheetOrientation::Portrait",
             "value = drawing::standardSheet()",
             "value = drawing::customSheet()",
+            "value = drawing::place()",
+            "value = drawing::sheetLayout()",
             "fn acceptSheet(@value: drawing::Sheet) { return value }",
         ] {
             let code = format!("@settings(kclVersion = 3.0)\n{body}");

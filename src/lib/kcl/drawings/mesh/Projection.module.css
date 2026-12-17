@@ -1,0 +1,79 @@
+.art,
+.art > svg {
+  @apply block h-full w-full select-none;
+}
+.panel {
+  @apply flex h-full shrink-0 flex-col overflow-y-auto border-l b-3/60 bg-2 text-xs;
+  width: min(100%, clamp(174px, 22cqi, 208px));
+  scrollbar-width: thin;
+}
+.group {
+  @apply flex flex-col gap-2 border-b b-3/50 p-3;
+}
+.group:last-child {
+  @apply border-b-0;
+}
+.group strong {
+  @apply font-semibold;
+}
+.panel button,
+.panel select,
+.panel input[type="text"] {
+  @apply m-0 min-w-0 rounded border b-3/60 bg-default px-2 py-1 text-xs text-inherit shadow-none;
+}
+.panel button:hover,
+.panel select:hover {
+  @apply text-primary;
+}
+.panel button:disabled {
+  @apply cursor-default opacity-50;
+}
+.panel input[type="range"] {
+  @apply m-0 h-4 min-w-0 flex-1 p-0;
+}
+.panel label,
+.row {
+  @apply flex items-center gap-2;
+}
+.panel input[type="checkbox"] {
+  @apply m-0;
+}
+.row {
+  @apply justify-between;
+}
+.row select {
+  @apply w-[62%];
+}
+.list {
+  @apply flex flex-col;
+}
+.list button {
+  @apply flex items-center justify-between border-0 bg-transparent py-1.5 text-left;
+}
+.list button span {
+  @apply text-[10px] text-2;
+}
+.list button:hover {
+  @apply bg-3/50;
+}
+.list button[aria-pressed="true"] {
+  @apply bg-primary/10 font-medium text-primary;
+}
+.panel button.save {
+  @apply border-0 bg-primary py-1.5 font-medium text-white;
+}
+.panel button.save:hover {
+  @apply opacity-90;
+}
+@container drawing (block-size < 41rem) {
+  .group {
+    @apply gap-1.5 py-2;
+  }
+  .list button {
+    @apply py-1;
+  }
+}
+
+.warning {
+  @apply absolute top-10 left-3 right-3 z-10 rounded border b-3 bg-default px-2 py-1 text-xs;
+}

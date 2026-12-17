@@ -145,6 +145,8 @@ pub const TEST_NAMES: &[&str] = &[
     "std-math-sin-0",
     "std-math-sqrt-0",
     "std-math-tan-0",
+    "std-drawing-place-0",
+    "std-drawing-sheetLayout-0",
     "std-edgeId-0",
     "std-edgeId-1",
     "std-faceId-0",

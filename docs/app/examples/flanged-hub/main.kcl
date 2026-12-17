@@ -1,0 +1,48 @@
+@settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
+
+assembly = drawing::standardSheet(
+  size = drawing::SheetSize::IsoA3,
+  orientation = drawing::SheetOrientation::Landscape,
+)
+
+assemblyLayout = drawing::sheetLayout(assembly, views = [
+  drawing::place(view::Orientation::Front,
+    at = [110mm, 70mm], scale = 0.75),
+  drawing::place(view::Orientation::Isometric,
+    at = [310mm, 70mm]),
+  drawing::place(view::Orientation::Top,
+    at = [110mm, 190mm], scale = 0.75),
+  drawing::place(view::Orientation::Right,
+    at = [310mm, 190mm], scale = 0.75, section = 50),
+])
+
+detail = drawing::standardSheet(
+  size = drawing::SheetSize::AnsiB,
+  orientation = drawing::SheetOrientation::Landscape,
+)
+
+detailLayout = drawing::sheetLayout(detail, views = [
+  drawing::place(view::Orientation::Isometric,
+    at = [8.5in, 4.5in]),
+])
+
+boreRadius = 16mm
+flangeRadius = 53mm
+thickness = 12mm
+
+profile = sketch(on = XZ) {
+  rim = circle(center = [0, 0], start = [flangeRadius, 0])
+  east = circle(center = [40, 0], start = [45, 0])
+  west = circle(center = [-40, 0], start = [-45, 0])
+  north = circle(center = [0, 40], start = [0, 45])
+  south = circle(center = [0, -40], start = [0, -45])
+}
+base = extrude(region(segments = [profile.rim]), length = thickness)
+boss = sketch(on = faceOf(base, face = END)) {
+  outer = circle(center = [0, 0], start = [28, 0])
+}
+hub = extrude(region(segments = [boss.outer]), length = 22mm)
+drill = sketch(on = faceOf(hub, face = END)) {
+  bore = circle(center = [0, 0], start = [boreRadius, 0])
+}
+part = extrude(region(segments = [drill.bore]), length = -(22mm + thickness))

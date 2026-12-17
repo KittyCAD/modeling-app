@@ -14,6 +14,8 @@ This module requires KCL 4.0-preview or later.
 ## Functions and constants
 
 * [`drawing::customSheet`](/docs/kcl-std/functions/std-drawing-customSheet)
+* [`drawing::place`](/docs/kcl-std/functions/std-drawing-place)
+* [`drawing::sheetLayout`](/docs/kcl-std/functions/std-drawing-sheetLayout)
 * [`drawing::standardSheet`](/docs/kcl-std/functions/std-drawing-standardSheet)
 
 ## Types

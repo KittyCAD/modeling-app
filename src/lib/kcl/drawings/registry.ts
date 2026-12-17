@@ -1,5 +1,11 @@
+import { computed } from '@preact/signals-core'
+import type { DrawingDocument } from '@src/lib/kcl/drawings/placement'
 import { createElement } from 'react'
-import { DrawingsView } from '@src/lib/kcl/drawings/DrawingsView'
+import fsZds from '@src/lib/fs-zds'
+import {
+  DrawingsView,
+  type DrawingDraft,
+} from '@src/lib/kcl/drawings/DrawingsView'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import { defineEditorArea } from '@src/lib/editors/areas'
@@ -90,11 +96,53 @@ export function defineDrawingsArea({
       )
     )
     onDispose(attachRender(editor, () => executor.run(capability)))
-    return { execution: viewExecution.state, session }
+    const exportGlb = async () => {
+      const scene = session.resource.peek()
+      if (!scene) return
+      const files = await scene.runtime.exportModel({
+        type: 'gltf',
+        storage: 'binary',
+        presentation: 'compact',
+        tessellation: { mode: 'visual' },
+        extras: ['geometry_uuids'],
+      })
+      const file = files?.find(({ name }) => name.endsWith('.glb'))
+      if (!file) return new Error('ZDS could not export a mesh for this model.')
+      const path = editor.src.peek()
+      const name = path ? fsZds.basename(path) : 'Model'
+      const title =
+        path && name === 'main.kcl'
+          ? fsZds.basename(fsZds.dirname(path))
+          : name.replace(/\.kcl$/i, '')
+      return new File([new Uint8Array(file.contents)], title + '.glb')
+    }
+    const draft: DrawingDraft = { sheets: new Map() }
+    const drawingDocument = computed<DrawingDocument | undefined>(() => {
+      const runtime = session.resource.value?.runtime
+      const snapshot = runtime?.sources.value
+      const program = runtime?.ast.value
+      if (!runtime || !snapshot || !program) return
+      const bytes = snapshot.files.get(fsZds.join(snapshot.src))
+      if (!bytes) return
+      return {
+        source: new TextDecoder().decode(bytes),
+        program,
+        variables: runtime.state.value.variables,
+      }
+    })
+    return {
+      execution: viewExecution.state,
+      session,
+      exportGlb,
+      draft,
+      drawingDocument,
+      editor,
+    }
   })({
     id: 'drawings.sheet',
     label: 'Drawings',
     icon: 'file',
+    independentSurface: true,
     matches: ({ languageId }) => languageId === 'kcl',
     Component: ({ context }) => createElement(DrawingsView, context),
   })
