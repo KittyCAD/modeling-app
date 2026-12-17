@@ -1,14 +1,24 @@
 import styles from './AreaHeader.module.css'
+import './WorkspaceTabs.module.css'
 import { useGesture } from '@src/lib/dragging/gesture'
-import { useState } from 'react'
+import { type MouseEvent, useState } from 'react'
 import { posix } from '@chainner/node-path'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { CapabilityOf } from 'plankton'
 import { reportRejection } from '@src/lib/trap'
-import type { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { historyForTab, type WorkspaceTab } from '@src/lib/workspaces/tabs'
-import { Link } from 'react-router-dom'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import {
+  type createWorkspaceTabs,
+  historyForTab,
+  type WorkspaceTab,
+} from '@src/lib/workspaces/tabs'
+import { useApp } from '@src/lib/boot'
+import {
+  type RouterRegistryService,
+  routerService,
+} from '@src/registry/contracts/router'
+import { createPath, Link } from 'react-router-dom'
 
 const tabIcons = {
   global: 'layout',
@@ -26,10 +36,71 @@ function tabLabel(tab: WorkspaceTab, showProject: boolean) {
   return `${project}/${nested}${name}`
 }
 
-type TabStrip = Pick<
-  CapabilityOf<typeof workspaceTabsService>,
-  'items' | 'activeId' | 'reorder' | 'newTab' | 'closeTab'
->
+function slideToTab(
+  event: MouseEvent<HTMLAnchorElement>,
+  store: ReturnType<typeof createWorkspaceTabs>,
+  router: RouterRegistryService,
+  tab: WorkspaceTab
+) {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey ||
+    !document.startViewTransition ||
+    !CSS.supports('selector(:active-view-transition-type(tab-next))') ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+    return
+
+  const items = store.items.peek()
+  const from = items.findIndex((item) => item.id === store.activeId.peek())
+  const to = items.indexOf(tab)
+  if (from < 0 || to < 0 || from === to) return
+
+  event.preventDefault()
+  const transition = document.startViewTransition({
+    types: [to > from ? 'tab-next' : 'tab-previous'],
+    async update() {
+      // Loaders can detach the old scene before the new route commits. Wait for
+      // the destination's layout effect, but never freeze the UI on a slow load.
+      const ready = Promise.withResolvers<boolean>()
+      const unsubscribe = store.activeId.subscribe((id) => {
+        if (id === tab.id) ready.resolve(true)
+      })
+      const timeout = setTimeout(() => ready.resolve(false), 150)
+      try {
+        void Promise.resolve(
+          router.navigate(tab.href, {
+            state: historyForTab(tab),
+            replace: createPath(router.location.peek()) === tab.href,
+          })
+        ).catch((error) => {
+          ready.resolve(false)
+          reportRejection(error)
+        })
+        if (!(await ready.promise) || store.activeId.peek() !== tab.id)
+          transition.skipTransition()
+      } finally {
+        clearTimeout(timeout)
+        unsubscribe()
+      }
+    },
+  })
+  void transition.finished.catch(reportRejection)
+}
+
+export function WorkspaceTabs() {
+  const app = useApp()
+  useSignals()
+  const store = app.registry.optional(workspaceTabsService)
+  const router = app.registry.optional(routerService)
+  const drag = useGesture<number>(store?.items.value)
+  const [preview, show] = useState<Map<string, number>>()
+  const path = router?.location.value.pathname
+  if (!store || !showsWorkspaceTabs(path)) return null
 
 export function WorkspaceTabs({ store }: { store: TabStrip }) {
   useSignals()
@@ -95,6 +166,9 @@ export function WorkspaceTabs({ store }: { store: TabStrip }) {
                     tab.id,
                     items.indexOf(tab) + (event.key === 'ArrowLeft' ? -1 : 1)
                   )
+                }}
+                onClick={(event) => {
+                  if (router && !selected) slideToTab(event, store, router, tab)
                 }}
                 to={tab.href}
                 state={historyForTab(tab)}
