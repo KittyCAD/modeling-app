@@ -1,3 +1,4 @@
+import { isPlaywright } from '@src/lib/isPlaywright'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
@@ -23,6 +24,18 @@ export function KclScene({
   const container = useRef<HTMLDivElement>(null)
   const { session, attachScene, attachCameraViewport } = context
   const resource = session.resource.value
+  useEffect(() => {
+    const element = viewport.current
+    if (!element || !resource || !isPlaywright()) return
+    // Keep automation scoped to the viewport, including across reconnects.
+    Object.defineProperty(element, 'playwrightScene', {
+      value: resource,
+      configurable: true,
+    })
+    return () => {
+      Reflect.deleteProperty(element, 'playwrightScene')
+    }
+  }, [resource])
   const behavior = context.behavior.presentation.value
   const docked = context.docked?.value
   const BehaviorView = behavior?.Component
@@ -48,7 +61,12 @@ export function KclScene({
   }, [behavior, docked])
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      <div ref={viewport} className="relative min-h-0 flex-1 overflow-hidden">
+      <div
+        ref={viewport}
+        data-testid="stream"
+        data-connection-state={session.state.value.type}
+        className="relative min-h-0 flex-1 overflow-hidden"
+      >
         <div ref={container} className="absolute inset-0" />
         {resource?.localHost && preferences && (
           <LocalWebGPUSceneView

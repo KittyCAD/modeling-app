@@ -1,3 +1,5 @@
+import { isPlaywright } from '@src/lib/isPlaywright'
+import { playwrightLayoutConfig } from '@src/lib/layout/configs/playwright'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { zookeeperPaneButton } from '@src/lib/zookeeper/paneStyle'
 import { ZookeeperPaneView } from '@src/lib/zookeeper/components/ZookeeperPaneView'
@@ -48,7 +50,8 @@ const ProjectZookeeperPane = lazy(() =>
   )
 )
 
-const layoutName = 'project-shell-default'
+const useTestLayout = isPlaywright()
+const layoutName = useTestLayout ? 'test' : 'project-shell-default'
 
 export interface ProjectPaneContext {
   active: EditorViewInstance | undefined
@@ -107,7 +110,9 @@ export function ProjectLayout({
   const configs = values.layout.configs.currentSignal.value
   const paneOpenBehavior = values.layout.paneOpenBehavior.currentSignal.value
   const showDebugPanel = values.debug.showPanel.currentSignal.value
-  const saved = configs[layoutName]?.layout ?? configs.default?.layout
+  const saved =
+    configs[layoutName]?.layout ??
+    (useTestLayout ? playwrightLayoutConfig : configs.default?.layout)
   const layout = useMemo(
     () => applyPaneOpenBehavior(saved ?? defaultLayoutConfig, paneOpenBehavior),
     [saved, paneOpenBehavior]

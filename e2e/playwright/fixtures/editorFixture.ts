@@ -196,9 +196,10 @@ export class EditorFixture {
     if (!(await this.checkIfPaneIsOpen())) {
       await this.openPane()
     }
-    await this.page.evaluate(
-      ({ findCode, replaceCode }) => {
-        const editorView = window.app.singletons.kclManager.editorView
+    await this.codeContent.evaluate(
+      (element, { findCode, replaceCode }) => {
+        const editorView = window.EditorView.findFromDOM(element)
+        if (!editorView) throw new Error('The Code pane has no mounted editor')
         const currentCode = editorView.state.doc.toString()
         const from = currentCode.indexOf(findCode)
         if (from === -1) {
@@ -235,9 +236,10 @@ export class EditorFixture {
       await this.openPane()
     }
     await expect(this.codeContent).not.toBeEmpty()
-    return this.page.evaluate(
-      (args: { text: string; placeCursor?: boolean }) => {
-        const editorView = window.app.singletons.kclManager.editorView
+    return this.codeContent.evaluate(
+      (element, args: { text: string; placeCursor?: boolean }) => {
+        const editorView = window.EditorView.findFromDOM(element)
+        if (!editorView) throw new Error('The Code pane has no mounted editor')
         const index = editorView.state.doc.toString().indexOf(args.text)
         editorView.focus()
         editorView.dispatch({

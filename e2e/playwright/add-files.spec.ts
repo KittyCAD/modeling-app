@@ -30,10 +30,8 @@ test.describe('Local Drive picker', () => {
     { tag: ['@web', '@browsers'] },
     async ({ page, homePage, toolbar, cmdBar }) => {
       await homePage.createAndGoToProject('local-drive')
-      await page.waitForFunction(() =>
-        window.app.projectOperations.projects.value.some(
-          (project) => project.name === window.app.project?.name
-        )
+      await expect(page.getByTestId('app-header-project-name')).toHaveText(
+        'local-drive'
       )
       await toolbar.openPane(DefaultLayoutPaneID.Code)
       await toolbar.openPane(DefaultLayoutPaneID.Files)
@@ -62,18 +60,21 @@ test.describe('Local Drive picker', () => {
       await expect(
         page.getByRole('treeitem', { name: fileName, exact: true })
       ).toBeVisible()
-      const projectPath = await page.evaluate(() => window.app.project?.path)
+      const projectPath = await page
+        .getByTestId('project-sidebar-toggle')
+        .getAttribute('title')
       if (!projectPath) throw new Error('No project is open')
       await expect
         .poll(() =>
-          page.evaluate(async (fileName) => {
-            const app = window.app
-            return new TextDecoder().decode(
-              await app.fileOperations.readFile(
-                `${app.project!.path}/${fileName}`
+          page.evaluate(
+            async ({ fileName, projectPath }) => {
+              const app = window.app
+              return new TextDecoder().decode(
+                await app.fileOperations.readFile(`${projectPath}/${fileName}`)
               )
-            )
-          }, fileName)
+            },
+            { fileName, projectPath }
+          )
         )
         .toBe(content)
 
@@ -89,10 +90,8 @@ test.describe('Local Drive picker', () => {
     { tag: ['@web', '@browsers'] },
     async ({ page, homePage, toolbar, cmdBar, editor }) => {
       await homePage.createAndGoToProject('local-kcl')
-      await page.waitForFunction(() =>
-        window.app.projectOperations.projects.value.some(
-          (project) => project.name === window.app.project?.name
-        )
+      await expect(page.getByTestId('app-header-project-name')).toHaveText(
+        'local-kcl'
       )
       await toolbar.openPane(DefaultLayoutPaneID.Code)
       const code = '@settings(kclVersion = 3.0)\n// Selected from Local Drive\n'
@@ -108,7 +107,9 @@ test.describe('Local Drive picker', () => {
       })
       await expect(cmdBar.currentArgumentInput).toHaveValue('picked.kcl')
       await cmdBar.progressCmdBar()
-      await expect(page).toHaveURL(/picked\.kcl$/, { timeout: 15_000 })
+      await expect(page.getByTestId('project-sidebar-toggle')).toContainText(
+        'picked.kcl'
+      )
       await editor.expectEditor.toContain('Selected from Local Drive')
     }
   )
@@ -144,7 +145,9 @@ test.describe('Local Drive picker', () => {
       await expect(
         page.getByRole('treeitem', { name: fileName, exact: true })
       ).toBeVisible()
-      const projectPath = await page.evaluate(() => window.app.project?.path)
+      const projectPath = await page
+        .getByTestId('project-sidebar-toggle')
+        .getAttribute('title')
       if (!projectPath) throw new Error('No project is open')
       const filePath = await fs.join(projectPath, fileName)
       await expect.poll(() => fs.readFile(filePath, 'utf8')).toBe(content)

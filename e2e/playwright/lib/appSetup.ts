@@ -99,7 +99,7 @@ export async function waitForAuthentication(page: Page) {
 
 export async function waitForAppLoad(page: Page) {
   const home = page.getByTestId('home-section')
-  const modelingScene = page.getByRole('button', { name: 'Start Sketch' })
+  const modelingScene = page.getByTestId('stream')
   const continueInBrowser = page.getByTestId('continue-to-web-app-button')
   await expect(home.or(modelingScene).or(continueInBrowser)).toBeVisible({
     timeout: 20_000,
