@@ -1025,7 +1025,7 @@ export const ZookeeperConversationInput = (
               disabled={props.disabled}
               onClick={onClick}
               aria-label={props.isProcessing ? 'Queue' : 'Send'}
-              className={`m-0 flex items-center justify-center p-1 rounded-sm border-none ${highlightSend ? 'bg-ml-green hover:bg-ml-green text-chalkboard-100' : 'bg-3/60 text-default enabled:hover:bg-3'}`}
+              className={`${styles.send} m-0 flex items-center justify-center p-1 rounded-sm border-none ${highlightSend ? 'bg-ml-green hover:bg-ml-green text-chalkboard-100' : 'bg-3/60 text-default enabled:hover:bg-3'}`}
             >
               <CustomIcon name="arrowShortUp" className="w-5 h-5" />
               <Tooltip position="top" hoverOnly={true}>
@@ -1403,7 +1403,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
           <div
             className={
               home
-                ? 'mx-auto flex w-full max-w-[572px] shrink-0 flex-col gap-6 p-4'
+                ? `${styles.home} mx-auto flex w-full max-w-[572px] shrink-0 flex-col gap-6 p-4`
                 : 'flex shrink-0 flex-col border-t b-4'
             }
           >

@@ -7,6 +7,7 @@ export function ComposerLogo({ visible }: { visible: boolean }) {
   const host = useRef<HTMLSpanElement>(null)
   const player = useRef<AnimationItem | null>(null)
   const [failed, setFailed] = useState(false)
+  const [introducing, setIntroducing] = useState(visible)
 
   useEffect(() => {
     return () => {
@@ -22,6 +23,7 @@ export function ComposerLogo({ visible }: { visible: boolean }) {
     let disposed = false
 
     const update = async () => {
+      if (motion.matches || !visible) setIntroducing(false)
       if (motion.matches) {
         player.current?.destroy()
         player.current = null
@@ -50,9 +52,12 @@ export function ComposerLogo({ visible }: { visible: boolean }) {
           renderer: 'svg',
           // Frame the artwork inside the website's padded 1440 × 960 canvas.
           rendererSettings: { viewBoxSize: '238 302 969 321' },
+          // The final O settles at frame 110. The rest is a still hold.
+          initialSegment: [0, 111],
           autoplay: false,
           loop: false,
         })
+        player.current.addEventListener('complete', () => setIntroducing(false))
       }
       player.current.setDirection(1)
       player.current.setSpeed(1)
@@ -82,6 +87,7 @@ export function ComposerLogo({ visible }: { visible: boolean }) {
       aria-label="Zoo"
       data-hidden={!visible || undefined}
       data-fallback={failed || undefined}
+      data-intro={(visible && introducing && !failed) || undefined}
       className={`${styles.logo} mx-auto w-[126px] max-w-full text-primary`}
     >
       <Logo aria-hidden="true" className="block h-full w-full" />

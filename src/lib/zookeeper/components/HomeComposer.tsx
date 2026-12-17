@@ -21,6 +21,7 @@ import { err } from '@src/lib/trap'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
 import { ComposerLogo } from '@src/lib/zookeeper/components/ComposerLogo'
+import styles from './Composer.module.css'
 import { firstPromptKey } from '@src/lib/zookeeper/components/composerDraft'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
@@ -298,7 +299,10 @@ export function HomeComposer() {
 
   return (
     <div className="grid min-h-0 flex-1 overflow-y-auto p-4">
-      <div ref={container} className="m-auto w-full min-w-0 max-w-[540px]">
+      <div
+        ref={container}
+        className={`${styles.home} m-auto w-full min-w-0 max-w-[540px]`}
+      >
         <div className="relative h-[66px]">
           <ComposerLogo visible={!activity} />
           <section
