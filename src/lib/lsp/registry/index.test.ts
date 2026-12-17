@@ -64,6 +64,11 @@ function server() {
   }
   return {
     transport,
+    notifyAnalysis: (version: number) =>
+      receive({
+        method: 'kcl/documentAnalysisUpdated',
+        params: { uri: 'file:///one/main.kcl', version },
+      }),
     messages: (method: string) =>
       messages
         .filter((m) => m.method === 'textDocument/' + method)
@@ -238,7 +243,7 @@ it('shares completions, edits and versioned diagnostics across Code surfaces', a
   }
 })
 
-it('uses the current folding analysis when another Code surface opens', async () => {
+it('shares analysis across Code surfaces and refreshes only the reported version', async () => {
   const { registry, workers, editors } = await setup()
   try {
     const editor = requireSuccess(
@@ -258,6 +263,17 @@ it('uses the current folding analysis when another Code surface opens', async ()
     const second = requireSuccess(editors.createView(editor)).codeView.peek()!
     await vi.waitFor(() => expect(folded(second)).toEqual(folded(first)))
     expect(client.messages('foldingRange')).toHaveLength(1)
+
+    first.dispatch({
+      changes: { from: first.state.doc.length, insert: '\nbroken = (' },
+    })
+    await vi.waitFor(() => expect(client.messages('didChange')).toHaveLength(1))
+    client.notifyAnalysis(1)
+    expect(client.messages('foldingRange')).toHaveLength(1)
+    client.notifyAnalysis(2)
+    await vi.waitFor(() =>
+      expect(client.messages('foldingRange')).toHaveLength(2)
+    )
   } finally {
     await registry.dispose()
   }

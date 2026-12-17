@@ -16,6 +16,7 @@ import { tags, type Tag } from '@lezer/highlight'
 import type {
   FoldingRange,
   SemanticTokens,
+  VersionedTextDocumentIdentifier,
 } from 'vscode-languageserver-protocol'
 import { colorPicker } from '@src/lang/lsp/kcl/colors'
 import { reportRejection } from '@src/lib/trap'
@@ -96,7 +97,9 @@ const analysis = StateField.define<Analysis>({
   create: () => empty,
   update(value, tr) {
     for (const effect of tr.effects) if (effect.is(publish)) return effect.value
-    return tr.docChanged ? empty : value
+    return tr.docChanged
+      ? { folds: [], decorations: value.decorations.map(tr.changes) }
+      : value
   },
   provide: (field) =>
     EditorView.decorations.from(field, (value) => value.decorations),
@@ -107,8 +110,7 @@ interface AnalysisRequest {
   result?: { folds: Fold[]; tokens: SemanticTokens | null }
 }
 
-/** The KCL server sends an AST notification without a URI. Refresh each visible
- * document once and share the result across its Code surfaces. */
+/** Refresh the analyzed document and share its result across Code surfaces. */
 export function kclExtensions(): LSPClientExtension[] {
   const views = new Set<EditorView>()
   const requests = new WeakMap<WorkspaceFile, AnalysisRequest>()
@@ -215,12 +217,14 @@ export function kclExtensions(): LSPClientExtension[] {
         }),
       ],
       notificationHandlers: {
-        'kcl/astUpdated': (client) => {
+        'kcl/documentAnalysisUpdated': (
+          client,
+          document: VersionedTextDocumentIdentifier
+        ) => {
           client.sync()
-          for (const file of client.workspace.files) {
-            if (file.getView()) {
-              refresh(client, file)
-            }
+          const file = client.workspace.getFile(document.uri)
+          if (file?.getView() && file.version === document.version) {
+            refresh(client, file)
           }
           return true
         },
