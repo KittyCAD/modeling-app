@@ -354,6 +354,12 @@ test.describe('Workspace Assembly Guide Area', () => {
         guide.nth(i).getByRole('slider', { name: 'Insertion' }).first()
       await ready(insertion(1)).toHaveValue('25')
       await expect(insertion(0)).toHaveValue('100')
+      await guide
+        .nth(1)
+        .getByRole('button', { name: 'New assembly guide' })
+        .click()
+      await expect(guide.nth(1)).toContainText('Open a KCL assembly')
+      await expect(insertion(0)).toHaveValue('100')
     }
   )
 
@@ -390,13 +396,20 @@ test.describe('Workspace Assembly Guide Area', () => {
       })
       const guide = await openGuideArea(page, false)
       const generate = guide.getByRole('button', {
-        name: 'Generate Assembly Guide',
+        name: 'Generate guide',
         exact: true,
       })
+      const details = guide.getByRole('textbox', {
+        name: 'Assembly guide details',
+      })
+      const sample = 'Show the assembly order and how each part fits.'
       await ready(generate).toBeEnabled()
+      await expect(details).toHaveAttribute('placeholder', sample)
+      await expect(details).toHaveValue('')
       await generate.click()
       await ready.poll(() => requests).toHaveLength(1)
       expect(requests[0].prompt).toContain('engine.kcl')
+      expect(requests[0].prompt).toContain(sample)
       expect(requests[0].brief).toContain('instructions/steps/')
       expect(requests[0].brief).toContain('"id":"main-bearing.kcl"')
       sendEdits(connection!, { [stepFile]: step, [entryFile]: index })
@@ -412,6 +425,52 @@ test.describe('Workspace Assembly Guide Area', () => {
         'data-engine',
         /webgpu/
       )
+
+      const add = guide.getByRole('button', { name: 'New assembly guide' })
+      const picker = guide.getByRole('combobox', {
+        name: 'Saved assembly guides',
+      })
+      await add.click()
+      const request = 'Show a section cut through the bearing.'
+      await details.fill(request)
+      await ready(generate).toBeEnabled()
+      await generate.click()
+      await ready.poll(() => requests).toHaveLength(2)
+      expect(requests[1].prompt).toContain(request)
+      expect(requests[1].prompt).not.toContain(sample)
+      expect(requests[1].prompt).toContain('instructions/guide-2/guide.md')
+      expect(requests[1].brief).toContain('instructions/guide-2/steps/')
+      expect(requests[1].brief).toContain('../../engine.kcl')
+      expect(requests[1].brief).toContain('"id":"main-bearing.kcl"')
+      sendEdits(connection!, {
+        'instructions/guide-2/steps/seat-bearing.md': step,
+        'instructions/guide-2/guide.md': index
+          .replace('Engine guide', 'Bearing guide')
+          .replace('../engine.kcl', '../../engine.kcl'),
+      })
+      connection!.send(
+        JSON.stringify({
+          end_of_stream: { whole_response: 'Created the bearing guide.' },
+        })
+      )
+      await ready(
+        guide.getByRole('heading', { name: 'Bearing guide' })
+      ).toBeVisible()
+      await ready(guide.locator('figure canvas')).toHaveAttribute(
+        'data-engine',
+        /webgpu/
+      )
+      await picker.selectOption({ label: 'Guide 1' })
+      await ready(
+        guide.getByRole('heading', { name: 'Engine guide' })
+      ).toBeVisible()
+      await add.click()
+      await expect(details).toHaveValue('')
+      await picker.selectOption({ label: 'Guide 2' })
+      await ready(
+        guide.getByRole('heading', { name: 'Bearing guide' })
+      ).toBeVisible()
+      expect(requests).toHaveLength(2)
     }
   )
 })
