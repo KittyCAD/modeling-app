@@ -508,6 +508,15 @@ describe('Zookeeper project history integration', () => {
       harness.kclManager,
       'boxLength = 200\nboxWidth = 300\nboxHeight = 40\n'
     )
+    const engine = harness.kclManager.engineCommandManager
+    engine.connection = {
+      disconnectAll: () => {},
+      connected: true,
+    } as typeof engine.connection
+    harness.kclManager.setEditorAutomaticallyRender(false)
+    const execute = vi
+      .spyOn(harness.kclManager, 'executeCode')
+      .mockResolvedValue(undefined)
     const capturedEditorState = harness.kclManager.captureEditorHistoryState()
     harness.kclManager.updateCodeEditor(currentAfter, {
       shouldAddToHistory: false,
@@ -517,6 +526,7 @@ describe('Zookeeper project history integration', () => {
       shouldWriteToDisk: false,
     })
     expect(harness.kclManager.undoDepth.value).toBe(0)
+    harness.kclManager.scheduleCurrentCodeExecution(false)
     harness.kclManager.restoreEditorHistoryState(capturedEditorState)
     harness.kclManager.addGlobalHistoryEventWithCodeChange(
       zookeeperEditPatchHistoryEvent({
@@ -532,6 +542,8 @@ describe('Zookeeper project history integration', () => {
       currentAfter,
       currentBefore
     )
+    await harness.kclManager.flushPendingEditorExecution()
+    expect(execute).toHaveBeenCalledExactlyOnceWith(currentAfter, {})
 
     harness.kclManager.undo()
     await waitForHistoryIdle(harness.kclManager)

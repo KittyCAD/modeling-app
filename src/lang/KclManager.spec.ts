@@ -3084,13 +3084,13 @@ describe('KclManager diagnostics', () => {
       try {
         const instance = await kclManager.wasmInstancePromise
         kclManager.engineCommandManager.started = true
-        const started = Promise.withResolvers<void>()
-        const finish = Promise.withResolvers<void>()
+        const started = Promise.withResolvers<undefined>()
+        const finish = Promise.withResolvers<undefined>()
         vi.spyOn(
           kclManager.rustContext,
           'parseForExecution'
         ).mockImplementationOnce(async (code) => {
-          started.resolve()
+          started.resolve(undefined)
           await finish.promise
           return parse(code, instance)
         })
@@ -3101,7 +3101,7 @@ describe('KclManager diagnostics', () => {
         await started.promise
         setEditorBuffer(kclManager, prefix + 'height = 20')
         await kclManager.safeParse(kclManager.code)
-        finish.resolve()
+        finish.resolve(undefined)
         await oldRun
 
         expect(execute).not.toHaveBeenCalled()

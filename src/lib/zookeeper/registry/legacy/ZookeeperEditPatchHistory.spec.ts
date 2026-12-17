@@ -51,7 +51,13 @@ async function savedEdit(after: string) {
     requestIsCurrent: () => true,
   })
   model.scheduleCurrentCodeExecution(false)
-  return { model, editor, history, dispose: opened.dispose }
+  return {
+    model,
+    editor,
+    history,
+    owner: opened.owner,
+    dispose: opened.dispose,
+  }
 }
 
 it.each([
@@ -89,6 +95,22 @@ it.each([
     }
   }
 )
+
+it('keeps the edit undoable when Modeling remounts before the reply ends', async () => {
+  const after = before + '\nstemLength = 20mm'
+  const { owner, editor, history, dispose } = await savedEdit(after)
+  try {
+    await owner.dispose()
+    history.finishPending()
+    expect(editor.contents.peek()).toBe(after)
+    expect(editor.undo()).toBe(true)
+    expect(editor.contents.peek()).toBe(before)
+    expect(editor.redo()).toBe(true)
+    expect(editor.contents.peek()).toBe(after)
+  } finally {
+    await dispose()
+  }
+})
 
 it('keeps a newer edit when a delayed Zookeeper reply finishes', async () => {
   const after = before + '\nstemLength = 20mm'
