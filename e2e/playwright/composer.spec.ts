@@ -202,6 +202,39 @@ test(
 )
 
 test(
+  'completions and the command dialog open above a prompt near the bottom of the window',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 1280, height: 440 })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const list = page.getByRole('listbox', { name: 'Command completions' })
+    const panel = page.getByTestId('command-bar')
+    await prompt.fill('create project')
+    await expect(list).toBeVisible()
+    const top = await prompt.evaluate((el) => el.getBoundingClientRect().top)
+    const edge = await list.evaluate((el) => el.getBoundingClientRect().bottom)
+    expect(edge).toBeLessThanOrEqual(top)
+
+    await list.getByRole('option', { name: /Create project/ }).click()
+    await expect(panel).toBeVisible()
+    await expect(panel).toBeInViewport({ ratio: 1 })
+    expect(
+      await panel.evaluate((el) => el.getBoundingClientRect().bottom)
+    ).toBe(edge)
+
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const send = page.getByRole('button', { name: 'Send', exact: true })
+    const bottom = await send.evaluate(
+      (el) => el.getBoundingClientRect().bottom
+    )
+    await expect
+      .poll(() => panel.evaluate((el) => el.getBoundingClientRect().top))
+      .toBeGreaterThanOrEqual(bottom)
+  }
+)
+
+test(
   'a command opens where its suggestions were and returns to the draft on cancel',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
