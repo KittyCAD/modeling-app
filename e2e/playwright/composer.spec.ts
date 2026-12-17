@@ -43,7 +43,7 @@ test(
     await expect(toggle).toBeHidden()
 
     const expectStillComposer = async () => {
-      await expect(prompt).toBeVisible()
+      await prompt.waitFor()
       expect(await artwork()).toBe(staticLogo)
       expect(await send.isVisible()).toBe(true)
       expect(
