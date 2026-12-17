@@ -193,17 +193,14 @@ hide(profile)
     await page.waitForFunction(() =>
       window.app.settings.actor.getSnapshot().matches('idle')
     )
-    expect(modes).toHaveLength(connectionCount)
-    expect(
-      await page.evaluate(() => window.engineCommandManager.geometryOnly)
-    ).toBe(false)
     await page.getByTestId('settings-close-button').click()
+    await scene.settled()
+    expect(modes).toHaveLength(connectionCount + 1)
+    expect(await scene.geometryOnly()).toBe(true)
 
     await page.reload()
     await scene.settled()
-    expect(
-      await page.evaluate(() => window.engineCommandManager.geometryOnly)
-    ).toBe(true)
+    expect(await scene.geometryOnly()).toBe(true)
     // The local renderer draws Retro CAD on black too.
     await scene.expectPixelColor([0, 0, 0], backgroundPoint, 10, {
       format: 'ratio',
@@ -223,6 +220,9 @@ hide(profile)
     await page.getByTestId('settings-close-button').click()
     await page.reload()
     await scene.settled()
+    expect(await scene.geometryOnly()).toBe(true)
+    expect(modes).toHaveLength(localConnectionCount + 1)
+    const beforeStream = modes.length
     await openSettings()
     await expect(ssao).not.toBeChecked()
     await rendering.selectOption('retrocad')
@@ -234,10 +234,10 @@ hide(profile)
     await page.waitForFunction(() =>
       window.app.settings.actor.getSnapshot().matches('idle')
     )
-    expect(
-      await page.evaluate(() => window.engineCommandManager.geometryOnly)
-    ).toBe(true)
     await page.getByTestId('settings-close-button').click()
+    await scene.settled()
+    expect(await scene.geometryOnly()).toBe(false)
+    expect(modes.slice(beforeStream)).toEqual(['retrocad'])
 
     modes.length = 0
     await page.reload()
