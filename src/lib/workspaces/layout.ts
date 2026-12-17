@@ -10,6 +10,7 @@ import { batch, computed, signal } from '@preact/signals-core'
 import * as Schema from 'effect/Schema'
 import {
   area as presetArea,
+  designTools,
   modeling,
   withFiles,
 } from '@src/lib/workspaces/presets'
@@ -231,7 +232,7 @@ export function validLayout(root: Layout, scope: Scope): boolean {
 // Pre-Design tabs stored the editor by itself. Wrap that tree once so its
 // placements, split weights and status links survive the new browser column.
 function previousDesignLayout(workspace: Workspace): Layout | undefined {
-  if (workspace.defaultVersion !== 2) return
+  if (workspace.defaultVersion !== 3) return
   if (workspace.id === 'modeling') return modeling
   if (workspace.id === 'project') return withFiles(presetArea('ttc', 'project'))
 }
@@ -245,6 +246,17 @@ function addLibraries(root: Layout): Layout {
     sizes: [21, 79],
     children: [presetArea('home.libraries', 'global'), root],
   }
+}
+
+// Upgrade only the original chat placement. Keep manually placed Analysis panes
+// and respect layouts where the user removed or replaced Zookeeper.
+function addAnalysis(root: Layout): Layout {
+  const items = leaves(root)
+  if (items.some((item) => item.areaId === 'analysis')) return root
+  const chat = items.find((item) => item.id === 'ttc' && item.areaId === 'ttc')
+  if (!chat) return root
+  const updated = updateLayout(root, chat.id, designTools)
+  return validLayout(updated, 'file') ? updated : root
 }
 
 export type Arrangement = ReturnType<typeof createArrangement>
@@ -267,29 +279,31 @@ export function createArrangement(
     const raw = storage.getItem(key)
     if (raw !== null) {
       const parsed = Schema.decodeUnknownSync(document)(JSON.parse(raw))
-      const previous =
-        parsed.defaultVersion === 1
-          ? previousDesignLayout(workspace)
-          : undefined
+      const previous = previousDesignLayout(workspace)
+      const beforeLibraries = previous && parsed.defaultVersion === 1
+      const beforeAnalysis =
+        previous && (beforeLibraries || parsed.defaultVersion === 2)
       const candidate =
         parsed.version === 1
-          ? migrateV1(previous ?? layout, parsed.root)
+          ? migrateV1(beforeLibraries ? previous : layout, parsed.root)
           : parsed.root
       const restored =
-        previous && candidate ? addLibraries(candidate) : candidate
+        beforeLibraries && candidate ? addLibraries(candidate) : candidate
       if (
         parsed.workspace === workspace.id &&
-        (previous || parsed.defaultVersion === workspace.defaultVersion) &&
+        (beforeAnalysis ||
+          parsed.defaultVersion === workspace.defaultVersion) &&
         restored &&
         validLayout(restored, workspace.defaultScope)
       ) {
-        layout = restored
+        layout = beforeAnalysis ? addAnalysis(restored) : restored
         if (parsed.version === 4) statusBar = parsed.statusBar
       } else writable = false
     } else if (legacy) {
       const previous = previousDesignLayout(workspace)
       const migrated = migrateV1(previous ?? layout, migrateV6(legacy))
-      if (migrated) layout = previous ? addLibraries(migrated) : migrated
+      if (migrated)
+        layout = previous ? addAnalysis(addLibraries(migrated)) : migrated
     }
   } catch {
     writable = false
