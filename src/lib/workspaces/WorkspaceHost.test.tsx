@@ -217,6 +217,33 @@ it.each(['horizontal', 'vertical'] as const)(
   }
 )
 
+it('keeps keyboard focus when another Area opens beside the focused Area', async () => {
+  const welcome = area('welcome', 'global')
+  function workspace(layout: Layout) {
+    return (
+      <WorkspaceHost
+        layout={layout}
+        update={vi.fn()}
+        areas={areas}
+        context={{ scope: 'global', welcome: null, libraries: null }}
+      />
+    )
+  }
+  const view = render(workspace(welcome))
+  const button = screen.getByRole('button', { name: 'Start tour' })
+  button.focus()
+  view.rerender(
+    workspace({
+      kind: 'split',
+      id: 'root',
+      direction: 'horizontal',
+      sizes: [25, 75],
+      children: [area('usage', 'global'), welcome],
+    })
+  )
+  await waitFor(() => expect(button).toHaveFocus())
+})
+
 it('moves an existing presentation across Splits without remounting it', async () => {
   const user = userEvent.setup()
   render(<Example />)
