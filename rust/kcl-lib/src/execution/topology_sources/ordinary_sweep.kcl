@@ -1,0 +1,18 @@
+@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+
+profile = sketch(on = XY) {
+  front = line(start = [-2mm, -2mm], end = [2mm, -2mm])
+  right = line(start = [2mm, -2mm], end = [2mm, 2mm])
+  back = line(start = [2mm, 2mm], end = [-2mm, 2mm])
+  left = line(start = [-2mm, 2mm], end = [-2mm, -2mm])
+}
+path = sketch(on = XZ) {
+  rise = line(start = [0mm, 0mm], end = [0mm, 16mm])
+  bend = line(start = [0mm, 16mm], end = [12mm, 28mm])
+}
+section = region(segments = [profile.front, profile.right, profile.back, profile.left], tag = $sweepRegion)
+swept = sweep(section, path = [path.rise, path.bend])
+
+front = wallsOf(swept, from = swept.tags.sweepRegion, segment = profile.front)
+right = wallsOf(swept, from = section, segment = profile.right)
+extrudeStart = capsOf(swept, from = extrudeIndex(0), side = START)

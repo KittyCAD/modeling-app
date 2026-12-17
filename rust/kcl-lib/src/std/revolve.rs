@@ -21,6 +21,7 @@ use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
 use crate::execution::Sketch;
 use crate::execution::Solid;
+use crate::execution::topology_sources::SweepKind;
 use crate::execution::types::ArrayLen;
 use crate::execution::types::RuntimeType;
 use crate::parsing::ast::types::TagNode;
@@ -64,6 +65,7 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
     let tolerance: Option<TyF64> = args.get_kw_arg_opt("tolerance", &RuntimeType::length(), exec_state)?;
     let tag_start = args.get_kw_arg_opt("tagStart", &RuntimeType::tag_decl(), exec_state)?;
     let tag_end = args.get_kw_arg_opt("tagEnd", &RuntimeType::tag_decl(), exec_state)?;
+    let tag: Option<TagNode> = args.get_kw_arg_opt("tag", &RuntimeType::tag_decl(), exec_state)?;
     let symmetric = args.get_kw_arg_opt("symmetric", &RuntimeType::bool(), exec_state)?;
     let bidirectional_angle: Option<TyF64> =
         args.get_kw_arg_opt("bidirectionalAngle", &RuntimeType::angle(), exec_state)?;
@@ -95,6 +97,11 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
         args,
     )
     .await?;
+    if let Some(tag) = tag {
+        for solid in &value {
+            exec_state.record_topology_tag(solid.artifact_id, &tag);
+        }
+    }
     Ok(value.into())
 }
 
@@ -288,25 +295,25 @@ async fn inner_revolve(
             break;
         }
 
-        solids.push(
-            do_post_extrude(
-                sketch,
-                new_solid_id.into(),
-                false,
-                &super::extrude::NamedCapTags {
-                    start: tag_start.as_ref(),
-                    end: tag_end.as_ref(),
-                },
-                kittycad_modeling_cmds::shared::ExtrudeMethod::New,
-                exec_state,
-                &args,
-                edge_id,
-                None,
-                body_type,
-                crate::std::extrude::BeingExtruded::Sketch,
-            )
-            .await?,
-        );
+        let solid = do_post_extrude(
+            sketch,
+            new_solid_id.into(),
+            false,
+            &super::extrude::NamedCapTags {
+                start: tag_start.as_ref(),
+                end: tag_end.as_ref(),
+            },
+            kittycad_modeling_cmds::shared::ExtrudeMethod::New,
+            exec_state,
+            &args,
+            edge_id,
+            None,
+            body_type,
+            crate::std::extrude::BeingExtruded::Sketch,
+        )
+        .await?;
+        exec_state.record_swept_topology(&solid, SweepKind::Revolve, args.source_range);
+        solids.push(solid);
     }
 
     Ok(solids)

@@ -28,6 +28,7 @@ use crate::execution::Sketch;
 use crate::execution::SketchSurface;
 use crate::execution::Solid;
 use crate::execution::annotations;
+use crate::execution::topology_sources::SweepKind;
 use crate::execution::types::ArrayLen;
 use crate::execution::types::RuntimeType;
 use crate::parsing::ast::types::TagNode;
@@ -361,25 +362,27 @@ async fn inner_sweep(
             exec_state
                 .batch_modeling_cmds(ModelingCmdMeta::from_args_id(exec_state, &args, sweep_cmd_id), &cmds)
                 .await?;
-            solids.push(
-                do_post_extrude(
-                    &post_extr_sketch,
-                    sweep_cmd_id.into(),
-                    sectional.unwrap_or(false),
-                    &super::extrude::NamedCapTags {
-                        start: tag_start.as_ref(),
-                        end: tag_end.as_ref(),
-                    },
-                    kittycad_modeling_cmds::shared::ExtrudeMethod::New,
-                    exec_state,
-                    &args,
-                    None,
-                    None,
-                    body_type,
-                    being_extruded,
-                )
-                .await?,
-            );
+            let solid = do_post_extrude(
+                &post_extr_sketch,
+                sweep_cmd_id.into(),
+                sectional.unwrap_or(false),
+                &super::extrude::NamedCapTags {
+                    start: tag_start.as_ref(),
+                    end: tag_end.as_ref(),
+                },
+                kittycad_modeling_cmds::shared::ExtrudeMethod::New,
+                exec_state,
+                &args,
+                None,
+                None,
+                body_type,
+                being_extruded,
+            )
+            .await?;
+            if !sectional.unwrap_or(false) {
+                exec_state.record_swept_topology(&solid, SweepKind::Sweep, args.source_range);
+            }
+            solids.push(solid);
         } else {
             return Err(KclError::new_type(KclErrorDetails::new(
                 "Expected a sketch for sweeping".to_owned(),

@@ -56,6 +56,7 @@ use crate::execution::TagEngineInfo;
 use crate::execution::TagIdentifier;
 use crate::execution::annotations;
 use crate::execution::gdt_transforms;
+use crate::execution::topology_sources::SweepKind;
 use crate::execution::types::ArrayLen;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
@@ -948,7 +949,7 @@ async fn inner_extrude(
                 exec_state.invalidate_body_topology(solid.id);
                 exec_state.record_unreported_replacement(&[], std::slice::from_ref(&solid));
             } else {
-                exec_state.record_extrusion_topology(&solid, args.source_range);
+                exec_state.record_swept_topology(&solid, SweepKind::Extrude, args.source_range);
             }
             solids.push(solid);
         } else if is_edge {
@@ -985,7 +986,7 @@ async fn inner_extrude(
                 Extrudable::EdgeSpecifier(_) => None,
             };
             let solid = after_surface_creation(extrude_cmd_id.into(), edge_tag, exec_state, &args).await?;
-            exec_state.record_extrusion_topology(&solid, args.source_range);
+            exec_state.record_swept_topology(&solid, SweepKind::Extrude, args.source_range);
             solids.push(solid);
         } else {
             return Err(KclError::new_type(KclErrorDetails::new(
