@@ -790,21 +790,30 @@ export class SceneFixture {
     action: () => Promise<unknown>,
     { timeout = 30_000 }: { timeout?: number } = {}
   ) => {
-    await this.streamWrapper.evaluate((element) => {
-      element.playwrightScene!.machineInput!.manager?.clearCommandLogs()
+    const before = await this.streamWrapper.evaluateHandle((element) => {
+      const runtime = element.playwrightScene!.runtime
+      return { runtime, revision: runtime.executionRevision.value }
     })
-    await action()
-    await expect
-      .poll(
-        () =>
-          this.streamWrapper.evaluate((element) =>
-            element.playwrightScene!.machineInput!.manager?.commandLogs.some(
-              (log) => log.type === 'execution-done'
-            )
-          ),
-        { timeout }
-      )
-      .toBe(true)
+    try {
+      await action()
+      await expect
+        .poll(
+          () =>
+            this.streamWrapper.evaluate((element, previous) => {
+              const runtime = element.playwrightScene?.runtime
+              return (
+                !!runtime &&
+                !runtime.executing.value &&
+                runtime.executionRevision.value >
+                  (runtime === previous.runtime ? previous.revision : 0)
+              )
+            }, before),
+          { timeout }
+        )
+        .toBe(true)
+    } finally {
+      await before.dispose()
+    }
     await this.waitForLocalModelSettled()
   }
 

@@ -1,3 +1,4 @@
+import { SaveFeedback } from '@src/lib/save/SaveFeedback'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { CloudSaveState } from '@src/lib/cloudProjects/runtime'
 
@@ -24,27 +25,7 @@ export function CloudProjectStatus({
         Offline
       </span>
     )
-  const unsaved = (
-    <span
-      role="img"
-      aria-label="Unsaved changes"
-      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-current"
-    />
-  )
-  if (status === 'saving')
-    return (
-      <span role="status" className={className}>
-        {unsaved} Saving…
-      </span>
-    )
-  if (status !== 'failed') return null
   return (
-    <div role="status" className={className}>
-      {unsaved}
-      <span title="Your edits remain local.">Save failed</span>
-      <button type="button" className="underline" onClick={onRetry}>
-        Retry
-      </button>
-    </div>
+    <SaveFeedback status={status} onRetry={onRetry} className={className} />
   )
 }
