@@ -1,3 +1,4 @@
+import { holdEditorWrites } from '@e2e/playwright/lib/editorTestUtils'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { resetView } from '@e2e/playwright/lib/sceneSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
@@ -1069,14 +1070,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 5mm])'
     const editedLine =
       '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 8mm])'
-    const getWriteToFileCalls = async () => {
-      const calls = await page.evaluate(() =>
-        Reflect.get(window, 'kclWriteToFileCallsForTest')
-      )
-      if (!isArray(calls)) return []
-      return calls.filter((call): call is string => typeof call === 'string')
-    }
-
     await test.step('Set up a sketch and enter sketch edit mode', async () => {
       await page.setBodyDimensions({ width: 1200, height: 600 })
       await homePage.goToModelingScene()
@@ -1099,26 +1092,21 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await expect(toolbar.exitSketchBtn).toBeEnabled()
     })
 
+    const path = await page.getByTestId('stream').evaluate((element) => {
+      const model =
+        element.playwrightModeling?.behavior.presentation.value?.playwrightModel
+      if (!model?.path) throw new Error('No active sketch file')
+      return model.path
+    })
+    const writes = await holdEditorWrites(page, path)
+    await writes.evaluate((gate) => gate.release())
+    const getWriteToFileCalls = () => writes.evaluate((gate) => gate.contents())
+
     await test.step('Delay the next sketch execution and observe editor saves', async () => {
       await page.evaluate(() => {
-        const writeToFileCalls: string[] = []
         const kclManager = document.querySelector('[data-testid="stream"]')
           ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
         if (!kclManager) throw new Error('No active sketch model')
-        // The project shell saves through the Editor's storage service. Record
-        // the actual writes so an old execution cannot silently undo a new edit.
-        const files = window.app.fileOperations
-        const write = files.writeFile.bind(files)
-        Object.assign(files, {
-          writeFile: async (...args: Parameters<typeof write>) => {
-            const [path, contents] = args
-            if (path === kclManager.path && typeof contents === 'string')
-              writeToFileCalls.push(contents)
-            return write(...args)
-          },
-        })
-        Reflect.set(window, 'kclWriteToFileCallsForTest', writeToFileCalls)
-
         const { rustContext } = kclManager
         const originalHackSetProgram =
           rustContext.hackSetProgram.bind(rustContext)
@@ -1194,6 +1182,9 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       )
     })
 
+    await writes.evaluate((gate) => {
+      gate.restore()
+    })
     await test.step('The newer endpoint value should still be in the editor', async () => {
       const currentCode = await editor.getCurrentCode()
 

@@ -495,10 +495,13 @@ const keymapExtension: Factory = defineFactory({
       syncFocusScopeFromEventTarget(event.composedPath()[0] ?? event.target)
     }
     const handleGlobalPointerDown = (event: PointerEvent) => {
-      if (shouldPreserveFocusScope(event.target)) {
-        return
-      }
-      syncFocusScopeFromEventTarget(event.target)
+      // Blurring the editor can leave focus on the document body without a
+      // focusin event. Capture the actual origin before the palette takes focus.
+      syncFocusScopeFromEventTarget(
+        shouldPreserveFocusScope(event.target)
+          ? document.activeElement
+          : event.target
+      )
     }
     return {
       start: () => {
