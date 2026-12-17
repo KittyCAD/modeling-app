@@ -193,6 +193,24 @@ it.each([false, true])(
   }
 )
 
+it('reads a background write into an open editor even when storage already acknowledged the event revision', async () => {
+  vi.useFakeTimers()
+  const { cloud, editor, saving } = await setup()
+  await vi.advanceTimersByTimeAsync(1)
+  const path = cloud.pathFor('one') + '/main.kcl'
+  const files = archive('compact mug')
+  const saved = remoteSnapshot('2', files)
+  vi.mocked(api.updateRemoteProject).mockResolvedValue(saved)
+  await cloud.batch(path, (backing) => backing.writeFile(path, files[0].data))
+  vi.mocked(api.getRemoteProject).mockResolvedValue(saved)
+  cloudServices.notifyRemoteChange('one')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(editor.contents.peek()).toBe('compact mug')
+  expect(saving.state(editor).peek().dirty).toBe(false)
+  expect(api.downloadRemoteProjectArchive).toHaveBeenCalledOnce()
+  expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+})
+
 it('checks only the notified project and catches up again when the stream reconnects', async () => {
   vi.useFakeTimers()
   const { editor, saving } = await setup()
