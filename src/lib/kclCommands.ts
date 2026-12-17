@@ -1,3 +1,4 @@
+import type { CommandExpressionContext } from '@src/lib/commandTypes'
 import type { UnitLength } from '@kittycad/lib'
 import toast from 'react-hot-toast'
 
@@ -240,6 +241,79 @@ export function createKclImportCommand(
   }
 }
 
+export function createParameterCommand(
+  model: Pick<
+    KclManager,
+    'code' | 'safeParse' | 'wasmInstancePromise' | 'updateCodeEditor'
+  >,
+  isCurrentEditor: () => boolean,
+  expressionContext?: () => CommandExpressionContext
+): Command {
+  return {
+    scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
+    name: 'parameter.create',
+    displayName: 'Create parameter',
+    description: 'Add a named constant to use in geometry',
+    groupId: 'code',
+    icon: 'make-variable',
+    needsReview: false,
+    args: {
+      value: {
+        inputType: 'kcl',
+        expressionContext,
+        required: true,
+        createVariable: 'force',
+        variableName: 'myParameter',
+        defaultValue: '5',
+      },
+    },
+    onSubmit: async (data) => {
+      if (!data) {
+        return new Error(NO_INPUT_PROVIDED_MESSAGE)
+      }
+
+      const { value } = data
+      if (!('variableName' in value)) {
+        return new Error('variable name is required')
+      }
+      if (!('insertIndex' in value) || typeof value.insertIndex !== 'number') {
+        return new Error('insert index is required')
+      }
+      if (!('valueText' in value) || typeof value.valueText !== 'string') {
+        return new Error('value text is required')
+      }
+      if (!('variableDeclarationAst' in value)) {
+        return new Error('variable declaration is required')
+      }
+
+      const source = model.code
+      const freshAst = await model.safeParse(source, model.wasmInstancePromise)
+      if (!freshAst) {
+        return new Error('Current code could not be parsed')
+      }
+
+      const modifiedAst = structuredClone(freshAst)
+      insertVariableAndOffsetPathToNode(value, modifiedAst)
+
+      const newCode = recast(modifiedAst, await model.wasmInstancePromise)
+      if (err(newCode)) {
+        return new Error(`Failed to create parameter: ${newCode.message}`)
+      }
+
+      if (!isCurrentEditor() || model.code !== source) {
+        return new Error(
+          'The active file changed. Try creating the parameter again.'
+        )
+      }
+      model.updateCodeEditor(newCode, {
+        shouldExecute: true,
+        shouldWriteToDisk: true,
+        shouldAddToHistory: true,
+      })
+    },
+  }
+}
+
 export function kclCommands(commandProps: KclCommandConfig): Command[] {
   return [
     {
@@ -367,71 +441,10 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
         commandProps.kclManager.format().catch(reportRejection)
       },
     },
-    {
-      scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-      name: 'parameter.create',
-      displayName: 'Create parameter',
-      description: 'Add a named constant to use in geometry',
-      groupId: 'code',
-      icon: 'make-variable',
-      needsReview: false,
-      args: {
-        value: {
-          inputType: 'kcl',
-          required: true,
-          createVariable: 'force',
-          variableName: 'myParameter',
-          defaultValue: '5',
-        },
-      },
-      onSubmit: async (data) => {
-        if (!data) {
-          return new Error(NO_INPUT_PROVIDED_MESSAGE)
-        }
-
-        const { value } = data
-        if (!('variableName' in value)) {
-          return new Error('variable name is required')
-        }
-        if (
-          !('insertIndex' in value) ||
-          typeof value.insertIndex !== 'number'
-        ) {
-          return new Error('insert index is required')
-        }
-        if (!('valueText' in value) || typeof value.valueText !== 'string') {
-          return new Error('value text is required')
-        }
-        if (!('variableDeclarationAst' in value)) {
-          return new Error('variable declaration is required')
-        }
-
-        const freshAst = await commandProps.kclManager.safeParse(
-          commandProps.kclManager.code,
-          commandProps.kclManager.wasmInstancePromise
-        )
-        if (!freshAst) {
-          return new Error('Current code could not be parsed')
-        }
-
-        const modifiedAst = structuredClone(freshAst)
-        insertVariableAndOffsetPathToNode(value, modifiedAst)
-
-        const newCode = recast(
-          modifiedAst,
-          await commandProps.kclManager.wasmInstancePromise
-        )
-        if (err(newCode)) {
-          return new Error(`Failed to create parameter: ${newCode.message}`)
-        }
-
-        commandProps.kclManager.updateCodeEditor(newCode, {
-          shouldExecute: true,
-          shouldWriteToDisk: true,
-          shouldAddToHistory: true,
-        })
-      },
-    },
+    createParameterCommand(
+      commandProps.kclManager,
+      commandProps.isCurrentEditor
+    ),
     {
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       name: 'parameter.edit',
