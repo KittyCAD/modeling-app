@@ -21,7 +21,10 @@ import {
   recast,
 } from '@src/lang/wasm'
 import { relevantFileExtensions } from '@src/lang/wasmUtils'
-import { clearActiveTextFile } from '@src/lib/activeTextFile'
+import {
+  clearActiveTextFile,
+  flushActiveTextFileWritesForPath,
+} from '@src/lib/activeTextFile'
 import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
@@ -54,6 +57,7 @@ interface KclCommandConfig {
     defaultUnit: UnitLength
   }
   getProject: () => Project | undefined
+  isCurrentEditor: () => boolean
 }
 
 const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
@@ -63,7 +67,10 @@ const DEFAULT_IMPORT_REPRESENTATION = 'mesh' as const
 
 /** Resolve paths against the live project tree, including files added after the scene opened. */
 export function createKclImportCommand(
-  commandProps: Pick<KclCommandConfig, 'kclManager' | 'wasmInstance'> & {
+  commandProps: Pick<
+    KclCommandConfig,
+    'kclManager' | 'wasmInstance' | 'isCurrentEditor'
+  > & {
     getProject: () => FileEntry | undefined
   }
 ): Command {
@@ -181,12 +188,33 @@ export function createKclImportCommand(
         ],
       },
     },
-    onSubmit: (data) => {
+    onSubmit: async (data) => {
       if (!data) {
         return new Error(NO_INPUT_PROVIDED_MESSAGE)
       }
 
       const { path: projectRelativePath, localName } = data
+      const projectPath = commandProps.getProject()?.path
+      const editorPath = commandProps.kclManager.path
+      if (projectPath) {
+        try {
+          await flushActiveTextFileWritesForPath(
+            fsZds.join(projectPath, projectRelativePath)
+          )
+        } catch {
+          return new Error('Could not save the source file before importing.')
+        }
+        if (
+          !commandProps.isCurrentEditor() ||
+          commandProps.kclManager.path !== editorPath ||
+          commandProps.getProject()?.path !== projectPath
+        ) {
+          return new Error('The current KCL file changed. Try importing again.')
+        }
+      }
+      if (commandProps.kclManager.isExecuting) {
+        return new Error(EXECUTING_MESSAGE)
+      }
       const path = getImportPath(projectRelativePath)
       const representation = isStepFile(path)
         ? (data.representation ?? DEFAULT_IMPORT_REPRESENTATION)
@@ -199,7 +227,7 @@ export function createKclImportCommand(
         representation,
       })
       clearActiveTextFile()
-      updateModelingState(
+      await updateModelingState(
         modifiedAst,
         EXECUTION_TYPE_REAL,
         commandProps.kclManager,

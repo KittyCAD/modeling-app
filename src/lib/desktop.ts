@@ -1421,10 +1421,7 @@ export const writeProjectThumbnailFile = async (
   )
   await ensureDirectory(fileOperations, directory)
   try {
-    await fileOperations.createFile(
-      fsZds.join(directory, '.gitignore'),
-      `${PROJECT_IMAGE_NAME}\n`
-    )
+    await fileOperations.createFile(fsZds.join(directory, '.gitignore'), '*\n')
   } catch (error) {
     if (!(error instanceof FileAlreadyExists)) return Promise.reject(error)
   }

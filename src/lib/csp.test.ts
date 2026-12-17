@@ -40,9 +40,9 @@ it('allows the configured API preview and removes it after clearing', async () =
     const handle = electron.session.defaultSession.protocol.handle.mock
       .calls[0][1] as (request: Request) => Promise<Response>
     const request = new Request(pathToFileURL(index))
-    expect(await (await handle(request)).text()).toContain(
-      'https://api-pr-3072.dev.zoo.dev'
-    )
+    const html = await (await handle(request)).text()
+    expect(html).toContain('https://api-pr-3072.dev.zoo.dev')
+    expect(html).toContain("media-src 'self' https://zoo.dev;")
 
     await writeFile(config, JSON.stringify({ apiSubdomain: '' }))
     expect(await (await handle(request)).text()).toBe('default policy')
