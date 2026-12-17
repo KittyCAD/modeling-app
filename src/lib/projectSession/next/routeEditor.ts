@@ -31,10 +31,25 @@ export function projectRouteFile(
 ): { path: string; relative: string } | Error | undefined {
   let relative = target.file
   if (relative === null) {
-    if (target.workspace === 'project') return
-    const entrypoint = resolveProjectEntrypoint(project)
-    if (!entrypoint) return
-    relative = toProjectRelativePath(project.contents.path, entrypoint.path)
+    const workspace = target.workspace
+    if (
+      workspace === 'project' ||
+      workspace === 'interface-project' ||
+      workspace?.startsWith('user.project.') ||
+      workspace?.startsWith('shared.project.')
+    )
+      return
+    const configured = project.metadata.defaultFile
+    relative =
+      [configured, 'main.kcl'].find(
+        (path) =>
+          Schema.is(ProjectFilePath)(path) &&
+          hasFile(
+            project.contents.children,
+            fsZds.join(project.contents.path, path)
+          )
+      ) ?? null
+    if (!relative) return
   }
   if (!Schema.is(ProjectFilePath)(relative))
     return new Error('Expected a project-relative file path')

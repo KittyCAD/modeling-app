@@ -1744,7 +1744,7 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Design' })).toBeVisible()
     router.dispose()
   })
-  it('keeps Libraries in Design with a KCL file open and leaves import and export out of the header', async () => {
+  it('switches between Design and Interface in the same KCL tab and keeps the project browser in Design', async () => {
     await services.replace(menuEntries, [workspaces])
     const session = openProject('Bracket', [
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
@@ -1779,6 +1779,23 @@ describe('project screen', () => {
     ]) {
       expect(header.queryByRole('button', { name })).not.toBeInTheDocument()
     }
+    const tabs = services.required(workspaceTabsService)
+    const tabId = tabs.activeId.peek()
+    fireEvent.click(header.getByRole('button', { name: 'Show workspaces' }))
+    const option = await screen.findByRole('option', { name: 'Interface' })
+    expect(screen.queryByRole('option', { name: 'Code' })).toBeNull()
+    fireEvent.click(option)
+    expect(await header.findByDisplayValue('Interface')).toBeVisible()
+    expect(
+      await screen.findByRole('region', { name: 'API Playground' })
+    ).toBeVisible()
+    expect(router.state.location.search).toContain('file=main.kcl')
+    expect(tabs.activeId.peek()).toBe(tabId)
+    fireEvent.click(header.getByRole('button', { name: 'Show workspaces' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Design' }))
+    expect(await header.findByDisplayValue('Design')).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
+    expect(tabs.activeId.peek()).toBe(tabId)
     router.dispose()
   })
   it('resolves a shared Project Workspace link after its definition arrives', async () => {

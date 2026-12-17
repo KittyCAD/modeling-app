@@ -199,11 +199,26 @@ it('imports the former split sizes beside the new Global drawer', () => {
     previous,
     { getItem: () => null, setItem: vi.fn() }
   )
-  expect(arrangement.get()).toMatchObject({
-    children: [
-      { sizes: [37, 63] },
-      { areaId: 'zookeeper.projectDrawer', scope: 'global' },
-    ],
+  expect(url.pathname).toBe('/project/cloud-id')
+  expect([...url.searchParams]).toEqual([
+    ['file', path],
+    ['workspace', 'modeling'],
+  ])
+  expect(projectRouteFile(resolveNavigation(url).target, snapshot)).toEqual({
+    path: '/root/' + path,
+    relative: path,
+  })
+  for (const workspace of ['project', 'interface-project']) {
+    url.search = '?workspace=' + workspace
+    expect(
+      projectRouteFile(resolveNavigation(url).target, snapshot)
+    ).toBeUndefined()
+  }
+  url.search = ''
+  expect(
+    projectRouteFile(resolveNavigation(url).target, snapshot)
+  ).toMatchObject({
+    relative: 'main.kcl',
   })
 })
 it('retains split weights when arbitrary Areas collapse and expand', () => {
