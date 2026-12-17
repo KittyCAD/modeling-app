@@ -25,6 +25,11 @@ const ModelingFeatureTree = lazy(() =>
   )
 )
 import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
+const BodiesContents = lazy(() =>
+  import('@src/lib/kcl/featureTree/BodiesPane').then(({ BodiesContents }) => ({
+    default: BodiesContents,
+  }))
+)
 const ModelingNamedViewsPanel = lazy(() =>
   import('@src/lib/kcl/namedViews/ModelingNamedViewsPanel').then(
     ({ ModelingNamedViewsPanel }) => ({
@@ -60,6 +65,20 @@ export function machinePresentation(
         )
       : undefined,
     Component: () => <MachineModelingView owner={owner} context={context} />,
+    Bodies: function ModelingBodies() {
+      useSignals()
+      return (
+        <BodiesContents
+          host={{
+            kclManager: owner.model,
+            actor: owner.actor,
+            context: owner.modelingSnapshot.value.context,
+            send: owner.scene.sceneInfra.modelingSend,
+            readOnly: context.editor.readOnly.value,
+          }}
+        />
+      )
+    },
     NamedViews: (props: {
       views: ModelingNamedViews
       showModeling: () => boolean
@@ -91,6 +110,7 @@ export function machinePresentation(
       () => !owner.modelingSnapshot.value.matches('sketchSolveMode')
     ),
     modelExportActions: owner.modelExportActions,
+    offerCommandsInPalette: owner.commandSource.offerInPalette,
     selectionActions: computed(() => modelingSelectionActions(owner, context)),
     attachCommands: (viewport: HTMLElement) =>
       bindModelingCommandFocus(

@@ -80,7 +80,7 @@ it.each([
     const loader = vi.fn(() => null)
     router = createMemoryRouter(
       createProjectShellRoutes({
-        inputs: projectShellInputs(new Registry(), { send: vi.fn() }),
+        inputs: projectShellInputs(new Registry()),
         project: loader,
         local: loader,
       }),
@@ -132,7 +132,7 @@ it.each([
   const loader = vi.fn(() => null)
   router = createMemoryRouter(
     createProjectShellRoutes({
-      inputs: projectShellInputs(new Registry(), { send: vi.fn() }),
+      inputs: projectShellInputs(new Registry()),
       project: loader,
       local: loader,
     }),

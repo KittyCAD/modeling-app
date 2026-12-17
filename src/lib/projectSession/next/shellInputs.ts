@@ -1,5 +1,7 @@
-import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
+import { projectPaneService } from '@src/lib/projectSession/registry/paneCommands'
+import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
@@ -20,29 +22,28 @@ import {
   editorNamingService,
   editorTabIndicatorsFacet,
 } from '@src/lib/editors/registry/contract'
-import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
-import type { CommandSystemService } from '@src/registry/contracts/commands'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 
-export function projectShellInputs(
-  registry: Registry,
-  commands: Pick<CommandSystemService, 'send'>
-) {
+export function projectShellInputs(registry: Registry) {
   return {
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),
     conversation: projectConversationInputs(registry),
+    commands: computed(() => registry.required(commandSystemService)),
+    modelingContexts: computed(() =>
+      registry.optional(modelingViewContextsService)
+    ),
     wasm: registry.observe(wasmPromiseFacet),
     save: computed(() => registry.optional(editorSaveService)),
     projects: computed(() => registry.required(projectSessionService)),
     settings: computed(() => registry.required(settingsService)),
     files: computed(() => registry.required(fileOperationsService)),
+    panes: computed(() => registry.optional(projectPaneService)),
     keymap: computed(() => registry.optional(keymapService)),
     history: computed(() => registry.optional(projectHistoryService)),
     storage: registry.observe(projectStorageProvidersFacet),
     rowItems: registry.observe(projectExplorerRowContextMenuItemsFacet),
-    commands: computed(() => registry.required(commandSystemService)),
     header: {
       start: registry.observe(appHeaderStartItemsFacet),
       end: registry.observe(appHeaderEndItemsFacet),
@@ -51,14 +52,6 @@ export function projectShellInputs(
     naming: computed(() => registry.optional(editorNamingService)),
     globalStatusItems: registry.observe(statusBarGlobalItemsFacet),
     indicators: registry.observe(editorTabIndicatorsFacet),
-    openEditor: () =>
-      commands.send({
-        type: 'Find and select command',
-        data: {
-          name: OPEN_EDITOR_COMMAND.name,
-          groupId: OPEN_EDITOR_COMMAND.groupId,
-        },
-      }),
   }
 }
 export type ProjectShellInputs = ReturnType<typeof projectShellInputs>

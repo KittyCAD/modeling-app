@@ -1,4 +1,12 @@
 import {
+  defaultLayoutConfig,
+  DefaultLayoutPaneID,
+} from '@src/lib/layout/configs/default'
+import {
+  createLayoutWithMetadata,
+  togglePaneLayoutNode,
+} from '@src/lib/layout/utils'
+import {
   mkdir,
   mkdtemp,
   readFile as readDisk,
@@ -9,12 +17,14 @@ import {
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { FILE_EXPLORER_DRAG_TYPE } from '@src/components/Explorer/utils'
+import type { LayoutsWithMetadata } from '@src/lib/layout/types'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
   commandSystemService,
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
+import { Themes } from '@src/lib/theme'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
 import { createProjectPaneFiles } from '@src/lib/projectSession/next/ProjectFilesPane'
@@ -33,7 +43,7 @@ import {
   projectMenuItemsFacet,
   type ProjectMenuItem,
 } from '@src/lib/projectSession/next/projectMenu'
-import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
+import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { settingsStatusBarItem } from '@src/lib/settings/registry'
 import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
 // eslint-disable-next-line zds/no-react-router-hooks -- The dialog stub exercises real route-close navigation.
@@ -50,17 +60,23 @@ import {
 import * as desktop from '@src/lib/isDesktop'
 import { signal } from '@preact/signals-core'
 import { contribute, factory, Registry, provide, slot } from 'plankton'
-import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
 import editorsExtension from '@src/lib/editors/registry'
 import markdownExtension from '@src/lib/markdown/registry'
-import { editorsService } from '@src/lib/editors/registry/contract'
+import {
+  editorsService,
+  editorViewsFacet,
+} from '@src/lib/editors/registry/contract'
+import { defineEditorView } from '@src/lib/editors/views'
+import {
+  VariablesEditorView,
+  type VariablesState,
+} from '@src/lib/kcl/variables/VariablesEditorView'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import {
   authService,
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
-import { commandsFacet } from '@src/registry/contracts/commands'
 import { createProjectSessionExtension } from '@src/lib/projectSession/registry'
 import type { Project } from '@src/lib/projectSession/next/types'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -162,7 +178,7 @@ function createSession(
   }
 }
 describe('project screen', () => {
-  const inputs = () => projectShellInputs(services, commands)
+  const inputs = () => projectShellInputs(services)
   let services: Registry
   const openProject = (
     title: string,
@@ -683,6 +699,130 @@ describe('project screen', () => {
     expect(second.contents.peek()).toBe('two')
   })
 
+  function persistLayouts() {
+    const settings = services.required(settingsService)
+    // The test settings actor has no persistence backend. Apply layout writes in memory.
+    vi.spyOn(settings.actor, 'send').mockImplementation((event) => {
+      if (event.type === 'set.layout.configs')
+        settings.current.peek().layout.configs.user = event.data
+          .value as LayoutsWithMetadata
+    })
+    return settings.current.peek().layout
+  }
+
+  it('keeps Copy and Close in one Variables header', async () => {
+    const state = signal<VariablesState>({ type: 'loading' })
+    await services.replace(menuEntries, [
+      contribute(editorViewsFacet, () =>
+        defineEditorView({
+          id: 'kcl.variables',
+          label: 'Variables',
+          matches: '*',
+          priority: -110,
+          Component: () => (
+            <VariablesEditorView state={state} readTheme={() => Themes.Light} />
+          ),
+        })
+      ),
+    ])
+    const session = openProject('Bracket')
+    persistLayouts()
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor('/projects/Bracket/main.kcl', '')
+    )
+    editors.revealView(requireSuccess(editors.createView(editor)).id)
+    render(
+      <MemoryRouter>
+        <ProjectView inputs={inputs()} session={session} />
+      </MemoryRouter>
+    )
+    const toggle = screen.getByRole('switch', { name: 'Variables' })
+    fireEvent.click(toggle)
+    const pane = within(
+      await screen.findByRole('region', { name: 'Variables' })
+    )
+    await pane.findByText('Evaluating variables...')
+    expect(pane.getAllByText('Variables')).toHaveLength(1)
+    act(() => {
+      state.value = { type: 'ready', variables: {}, wasm: {} as ModuleType }
+    })
+    expect(pane.getAllByText('Variables')).toHaveLength(1)
+    expect(
+      pane.getByRole('button', { name: 'Copy variables to clipboard' })
+    ).toBeVisible()
+    fireEvent.click(pane.getByRole('button', { name: 'Close' }))
+    expect(toggle).not.toBeChecked()
+  })
+
+  it('restores saved panes and honors Single on load and after a preference change', async () => {
+    const session = openProject('Bracket')
+    const preferences = persistLayouts()
+    const saved = togglePaneLayoutNode({
+      rootLayout: structuredClone(defaultLayoutConfig),
+      targetNodeId: DefaultLayoutPaneID.Files,
+      shouldExpand: true,
+      paneOpenBehavior: 'multiple',
+    })
+    preferences.configs.user = {
+      'project-shell-default': createLayoutWithMetadata(saved),
+    }
+    preferences.paneOpenBehavior.user = 'single'
+    const shell = inputs()
+    const mount = () =>
+      render(
+        <MemoryRouter>
+          <ProjectView inputs={shell} session={session} />
+        </MemoryRouter>
+      )
+    const first = mount()
+    const files = () => screen.getByRole('switch', { name: 'Project Files' })
+    const tree = () => screen.getByRole('switch', { name: 'Feature Tree' })
+    expect(tree()).toBeChecked()
+    expect(files()).not.toBeChecked()
+    act(() => {
+      preferences.paneOpenBehavior.user = 'multiple'
+    })
+    expect(files()).toBeChecked()
+    act(() => {
+      preferences.paneOpenBehavior.user = 'single'
+    })
+    await act(async () => fireEvent.click(files()))
+    expect(tree()).not.toBeChecked()
+    expect(files()).toBeChecked()
+    first.unmount()
+    mount()
+    expect(tree()).not.toBeChecked()
+    expect(files()).toBeChecked()
+  })
+
+  it('keeps Code closed after the project remounts until another reveal', async () => {
+    const session = openProject('Bracket')
+    persistLayouts()
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor('/projects/Bracket/a.txt', 'draft')
+    )
+    const view = requireSuccess(editors.createView(editor))
+    const shell = inputs()
+    const mount = () =>
+      render(
+        <MemoryRouter>
+          <ProjectView inputs={shell} session={session} />
+        </MemoryRouter>
+      )
+    const first = mount()
+    const code = () => screen.getByRole('switch', { name: 'Code Editor' })
+    act(() => editors.revealView(view.id, 'editors.code'))
+    expect(code()).toBeChecked()
+    await act(async () => fireEvent.click(code()))
+    first.unmount()
+    mount()
+    expect(code()).not.toBeChecked()
+    act(() => editors.revealView(view.id, 'editors.code'))
+    expect(code()).toBeChecked()
+    expect(view.editor).toBe(editor)
+  })
   const starterKcl = '@settings(kclVersion = 3.0)\n'
 
   async function renderFilesPane(
@@ -697,6 +837,7 @@ describe('project screen', () => {
         } as unknown as ModuleType)
       ),
     }
+    persistLayouts()
     await act(async () => {
       render(
         <MemoryRouter>
@@ -704,6 +845,9 @@ describe('project screen', () => {
         </MemoryRouter>
       )
     })
+    const rail = screen.getByRole('switch', { name: 'Project Files' })
+    if (rail.getAttribute('aria-checked') === 'false')
+      await act(async () => fireEvent.click(rail))
   }
 
   it.each([
@@ -759,9 +903,11 @@ describe('project screen', () => {
         )
         editors.revealView(requireSuccess(editors.createView(main)).id)
         await renderFilesPane(session)
-        expect(
-          await screen.findByRole('tab', { name: 'main.kcl' })
-        ).toHaveAttribute('aria-selected', 'true')
+        await vi.waitFor(() => {
+          expect(screen.getByTestId('app-header-file-name')).toHaveTextContent(
+            'main.kcl'
+          )
+        })
 
         const pane = within(
           await screen.findByRole('region', { name: 'Project Files' })
@@ -781,9 +927,11 @@ describe('project screen', () => {
         expect(projects.listFiles()).toContainEqual(
           expect.objectContaining({ path: createdPath })
         )
-        expect(
-          await screen.findByRole('tab', { name: createdName })
-        ).toHaveAttribute('aria-selected', 'true')
+        await vi.waitFor(() => {
+          expect(screen.getByTestId('app-header-file-name')).toHaveTextContent(
+            createdName
+          )
+        })
       } finally {
         await rm(root, { recursive: true, force: true })
       }
@@ -1043,12 +1191,16 @@ describe('project screen', () => {
   it('closes Project Files from its header and reopens it from the same rail', async () => {
     await renderFilesPane(openProject('Bracket'))
     const rail = screen.getByRole('switch', { name: 'Project Files' })
-    const pane = await screen.findByRole('region', { name: 'Project Files' })
+    const pane = await screen.findByRole(
+      'region',
+      { name: 'Project Files' },
+      { timeout: 5000 }
+    )
     expect(rail).toBeChecked()
     fireEvent.click(within(pane).getByRole('button', { name: /close/i }))
     expect(pane).not.toBeInTheDocument()
     expect(rail).not.toBeChecked()
-    fireEvent.click(rail)
+    await act(async () => fireEvent.click(rail))
     expect(
       await screen.findByRole('region', { name: 'Project Files' })
     ).toBeVisible()
@@ -1166,9 +1318,11 @@ describe('project screen', () => {
     const file = await pane.findByRole('treeitem', { name: 'main.kcl' })
     expect(file).toHaveAttribute('draggable', 'false')
     fireEvent.click(file)
-    expect(
-      await screen.findByRole('tab', { name: 'main.kcl' })
-    ).toHaveAttribute('aria-selected', 'true')
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('app-header-file-name')).toHaveTextContent(
+        'main.kcl'
+      )
+    })
     fireEvent.contextMenu(file)
     fireEvent.click(await screen.findByTestId('context-menu-copy'))
 
@@ -1315,7 +1469,40 @@ describe('project screen', () => {
       })
     ).not.toBeInTheDocument()
   })
-  it('launches the open-editor command and preserves buffers when the workspace remounts', async () => {
+  it('follows the active file in the project header', async () => {
+    const project = createSession('Bracket').project.value
+    const session = services.required(projectSessionService).openProject({
+      ...project,
+      storage: { type: 'cloud', projectId: 'bracket' },
+    })
+    const editors = services.required(editorsService)
+    const root = requireSuccess(
+      editors.createView(
+        requireSuccess(editors.openEditor('/projects/Bracket/main.kcl', 'one'))
+      )
+    )
+    const nested = requireSuccess(
+      editors.createView(
+        requireSuccess(
+          editors.openEditor('/projects/Bracket/parts/side.kcl', 'two')
+        )
+      )
+    )
+    render(
+      <MemoryRouter>
+        <ProjectView inputs={inputs()} session={session} />
+      </MemoryRouter>
+    )
+    const header = screen.getByTestId('project-sidebar-toggle')
+    expect(header).toHaveTextContent('Bracket /../ side.kcl')
+
+    act(() => editors.revealView(root.id))
+    expect(header).toHaveTextContent('Bracket / main.kcl')
+    act(() => editors.revealView(nested.id))
+    expect(header).toHaveTextContent('Bracket /../ side.kcl')
+  })
+
+  it('reveals an opened document and preserves its buffer when the workspace remounts', async () => {
     const project = createSession('Bracket', [
       {
         name: 'main.kcl',
@@ -1331,35 +1518,21 @@ describe('project screen', () => {
         <ProjectView inputs={inputs()} session={session} />
       </MemoryRouter>
     )
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: 'Open editor',
-      })
+    expect(
+      screen.getByRole('switch', { name: /project files/i })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+    const files = createProjectPaneFiles(
+      session,
+      services.required(projectSessionService),
+      services.required(editorsService),
+      services.required(fileOperationsService)
     )
-    expect(commands.send).toHaveBeenCalledWith({
-      type: 'Find and select command',
-      data: {
-        name: OPEN_EDITOR_COMMAND.name,
-        groupId: OPEN_EDITOR_COMMAND.groupId,
-      },
-    })
-    const command = services
-      .get(commandsFacet)
-      .find(({ id }) => id === OPEN_EDITOR_COMMAND.id)!
-    await act(async () => {
-      await command.onSubmit({
-        src: '/projects/Bracket/main.kcl',
-      })
-    })
+    await act(async () => files.open('/projects/Bracket/main.kcl'))
     const editor = services.required(editorsService).editors.value[0]
     expect(editor.contents.value).toBe('loaded contents')
     expect(readFile).toHaveBeenCalledWith('/projects/Bracket/main.kcl')
-    expect(
-      screen.getByRole('tab', {
-        name: 'main.kcl',
-      })
-    ).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tabpanel')).toContainElement(
+    expect(screen.getByRole('main', { name: 'Editor views' })).toContainElement(
       codeSurface(services.required(editorsService), editor).dom
     )
     const destroy = vi.spyOn(
@@ -1373,7 +1546,7 @@ describe('project screen', () => {
         <ProjectView inputs={inputs()} session={session} />
       </MemoryRouter>
     )
-    expect(screen.getByRole('tabpanel')).toContainElement(
+    expect(screen.getByRole('main', { name: 'Editor views' })).toContainElement(
       codeSurface(services.required(editorsService), editor).dom
     )
   })

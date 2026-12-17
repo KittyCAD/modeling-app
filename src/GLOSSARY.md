@@ -14,7 +14,7 @@ The element found at the bottom of our interfaces. It is used to get information
 
 ### Project status bar
 
-Information shared across the project's editor views, such as network health, application updates, and the current environment.
+Information shared across the project's editor views, such as application updates and the current environment.
 
 ### Modeling view status bar
 

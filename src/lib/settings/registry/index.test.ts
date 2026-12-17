@@ -1,6 +1,6 @@
 import { openAccountSettings } from '@src/lib/settings/registry/accountSettings'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
+import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { factory, Registry } from 'plankton'
 import type { Location } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'

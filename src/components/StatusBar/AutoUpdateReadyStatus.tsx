@@ -1,6 +1,6 @@
 import { ActionButton } from '@src/components/ActionButton'
 import { MarkdownText } from '@src/components/MarkdownText'
-import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
+import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
 import Tooltip, { type TooltipProps } from '@src/components/Tooltip'
 import type { AutoUpdateReady } from '@src/lib/autoUpdate'
 

@@ -34,6 +34,7 @@ export interface ModelingBehaviorContext {
 /** A behavior supplies its controls and input policy without exposing its controller. */
 export interface ModelingBehaviorPresentation {
   Component: ComponentType
+  Bodies?: ComponentType
   NamedViews?: ComponentType<{
     views: ModelingNamedViews
     showModeling: () => boolean
@@ -41,6 +42,7 @@ export interface ModelingBehaviorPresentation {
   Debug?: ComponentType
   pickingEnabled: ReadonlySignal<boolean>
   modelExportActions?: ModelExportTarget
+  offerCommandsInPalette?: () => () => void
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
   FeatureTree?: ComponentType<ModelingFeatureTreeProps>
   attachCommands: (viewport: HTMLElement) => () => void

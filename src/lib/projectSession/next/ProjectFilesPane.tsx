@@ -26,8 +26,8 @@ import type {
   OpenProjectSession,
   ProjectSessionService,
 } from '@src/lib/projectSession/next/contract'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import { pendingFileRemovals } from '@src/lib/projectSession/next/pendingFileRemovals'
+import type { ProjectPaneContext } from '@src/lib/projectSession/next/ProjectLayout'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { PROJECT_ARCHIVE_COMMAND } from '@src/lib/projectSession/registry/menuCommands'
 import type { EditorSave } from '@src/lib/save/registry/contract'
@@ -98,11 +98,7 @@ export function createProjectPaneFiles(
       editors.views.peek().find((view) => view.editor === editor) ??
       editors.createView(editor)
     if (isErr(view)) return Promise.reject(view)
-    if (modeId) {
-      const error = editors.setView(view.id, modeId)
-      if (isErr(error)) return Promise.reject(error)
-    }
-    editors.revealView(view.id)
+    editors.revealView(view.id, modeId)
   }
   const openCreatedFile = async (path: string) => {
     if (!isCurrent()) return
@@ -331,21 +327,21 @@ export function ProjectFilesPane({
   rowItems,
   active,
   ...pane
-}: AreaTypeComponentProps & {
-  active?: EditorViewInstance
-  session: OpenProjectSession
-  editors: EditorsService
-  projects: ProjectSessionService
-  files: FileOperationsRegistryService
-  commands: CommandSystemService
-  settings: SettingsRegistryService
-  wasm: Promise<ModuleType>
-  save?: EditorSave
-  history?: ProjectHistory
-  storage?: ProjectStorage
-  keymap?: KeymapService
-  rowItems: readonly ProjectExplorerRowContextMenuItem[]
-}) {
+}: AreaTypeComponentProps &
+  ProjectPaneContext & {
+    session: OpenProjectSession
+    editors: EditorsService
+    projects: ProjectSessionService
+    files: FileOperationsRegistryService
+    commands: CommandSystemService
+    settings: SettingsRegistryService
+    wasm: Promise<ModuleType>
+    save?: EditorSave
+    history?: ProjectHistory
+    storage?: ProjectStorage
+    keymap?: KeymapService
+    rowItems: readonly ProjectExplorerRowContextMenuItem[]
+  }) {
   useSignals()
   const wasmInstance = use(wasm)
   const snapshot = session.project.value
