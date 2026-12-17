@@ -357,6 +357,12 @@ export async function openMachineModelingOwner(
             kclManager: model,
             wasmInstance: wasm,
             getProject: deps.projectContents ?? (() => undefined),
+            isCurrentEditor: () =>
+              !closed &&
+              !context.editor.signal.aborted &&
+              !context.editor.readOnly.peek() &&
+              !deps.projectLifetime?.aborted &&
+              context.scene.peek() === scene,
           }),
           scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
         },
