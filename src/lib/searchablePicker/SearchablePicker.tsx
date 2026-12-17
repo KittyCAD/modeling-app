@@ -64,7 +64,9 @@ export function SearchablePicker({
     >
       {({ open }) => (
         <>
-          <div className="relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 dark:bg-white/10 dark:hover:bg-white/15 focus-within:ring-1 focus-within:ring-primary">
+          <div
+            className={`relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 dark:hover:bg-white/15 focus-within:ring-1 focus-within:ring-primary ${placement === 'header' ? 'dark:bg-white/10' : ''}`}
+          >
             <Combobox.Button
               ref={trigger}
               aria-label={buttonLabel}

@@ -1,6 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -8,7 +9,7 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
@@ -239,4 +240,23 @@ it('opens options from the Area picker by keyboard without changing the type', a
   await user.keyboard('{Escape}')
   await waitFor(() => expect(picker).toHaveFocus())
   expect(screen.queryByRole('menu')).toBeNull()
+})
+
+it('restarts the scrollbar fade only on the element being scrolled', () => {
+  render(<Example />)
+  const first = screen.getByText('Getting started')
+  const second = screen.getByText('API calls')
+  const fade = { playState: 'running', currentTime: 150 }
+  const animate = vi.fn(() => fade)
+  const other = vi.fn()
+  Object.assign(first, { animate })
+  Object.assign(second, { animate: other })
+  fireEvent.scroll(first)
+  fireEvent.scroll(first)
+  expect(animate).toHaveBeenCalledTimes(1)
+  expect(fade.currentTime).toBe(0)
+  expect(other).not.toHaveBeenCalled()
+  fade.playState = 'finished'
+  fireEvent.scroll(first)
+  expect(animate).toHaveBeenCalledTimes(2)
 })
