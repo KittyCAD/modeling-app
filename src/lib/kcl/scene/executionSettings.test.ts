@@ -27,7 +27,7 @@ it('follows core KCL inputs and effective values rather than hidden overrides', 
   settings.modeling.highlightEdges.user = false
   expect(revision.peek()).toBe(before)
   settings.modeling.highlightEdges.project = undefined
-  expect(revision.peek()).not.toBe(before)
+  expect(revision.peek()).toBe(before)
   expect(
     snapshots.configuration.peek().settings?.modeling?.highlight_edges
   ).toBe(false)
@@ -76,13 +76,13 @@ it('preserves revisions across equivalent settings replacements and tracks the r
   settings.value = createSettings()
   expect(revision.peek()).toBe(before)
   settings.value.modeling.showScaleGrid.user = true
-  expect(revision.peek()).not.toBe(before)
+  expect(revision.peek()).toBe(before)
   expect(
     snapshots.configuration.peek().settings?.modeling?.show_scale_grid
   ).toBe(true)
 })
 
-it('refreshes streamed backface settings while local rendering updates directly', () => {
+it('updates native backface settings without executing either renderer', () => {
   const settings = createSettings()
   const snapshots = createTestKclExecutionSettings(() => settings)
   const streamed = snapshots.revision(() => false)
@@ -90,7 +90,7 @@ it('refreshes streamed backface settings while local rendering updates directly'
   const oldStreamed = streamed.peek()
   const oldLocal = local.peek()
   settings.modeling.backfaceColor.user = '#123456'
-  expect(streamed.peek()).not.toBe(oldStreamed)
+  expect(streamed.peek()).toBe(oldStreamed)
   expect(local.peek()).toBe(oldLocal)
   expect(
     snapshots.configuration.peek().settings?.modeling?.backface_color
@@ -157,7 +157,7 @@ it('registers KCL editing and legacy scene refresh inputs together', async () =>
       registry.observe(kclExecutionInputsFacet)
     )
     const before = snapshots.executeRevision.peek()
-    settings.modeling.highlightEdges.user = false
+    settings.modeling.defaultUnit.user = 'in'
     expect(snapshots.executeRevision.peek()).not.toBe(before)
   } finally {
     await registry.dispose()

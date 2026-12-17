@@ -152,7 +152,9 @@ export class ConnectionManager extends EventTarget {
    * The pendingCommands object is a map of the commands that have been sent to the engine that are still waiting on a reply
    */
   pendingCommands: {
-    [commandId: string]: PendingMessage
+    [commandId: string]: PendingMessage & {
+      onResponse?: (bytes: Uint8Array) => Promise<void>
+    }
   } = {}
 
   /**
@@ -1182,6 +1184,7 @@ export class ConnectionManager extends EventTarget {
       command: PendingMessage['command']
       range: PendingMessage['range']
       idToRangeMap: PendingMessage['idToRangeMap']
+      onResponse?: (bytes: Uint8Array) => Promise<void>
     },
     isSceneCommand = false
   ): Promise<[WebSocketResponse]> {
@@ -1237,6 +1240,7 @@ export class ConnectionManager extends EventTarget {
       range: message.range,
       idToRangeMap: message.idToRangeMap,
       isSceneCommand,
+      onResponse: message.onResponse,
     }
 
     // For exports do not time out the command
@@ -1336,10 +1340,12 @@ export class ConnectionManager extends EventTarget {
         return
       }
 
-      // If the connection is started from WASM it doesn't need
-      // `sendResponse` at all, because the call is coming from
-      // inside the house, as it were, from WASM itself.
-      rustContext?.sendResponse(message).catch((error) => {
+      // A connection can outlive the scene that sent a command. Route each
+      // async reply to its original runtime, even during a scene handoff.
+      const delivery = pending?.onResponse
+        ? pending.onResponse(msgpackEncode(message))
+        : rustContext?.sendResponse(message)
+      delivery?.catch((error) => {
         console.warn('Error sending response to rust', error)
         EngineDebugger.addLog({
           label: 'rustContext.sendResponse',
@@ -1917,7 +1923,8 @@ export class ConnectionManager extends EventTarget {
     id: string,
     rangeStr: string,
     commandStr: string,
-    idToRangeStr: string
+    idToRangeStr: string,
+    onResponse?: (bytes: Uint8Array) => Promise<void>
   ): undefined | Error {
     if (this.connection === undefined) {
       // wasm-bindgen's synchronous catch binding observes thrown exceptions.
@@ -1951,6 +1958,7 @@ export class ConnectionManager extends EventTarget {
       command,
       range,
       idToRangeMap,
+      onResponse,
     }).catch((e) => {
       if (!isExecutionInterruption(e)) {
         reportRejection(e)
