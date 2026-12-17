@@ -4,6 +4,8 @@ import { createRequire } from 'node:module'
 import { StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node'
 import jsonExtension from '@src/lib/json/registry'
 import { currentCompletions, startCompletion } from '@codemirror/autocomplete'
+import { foldable } from '@codemirror/language'
+import { kclExtensions } from '@src/lib/kcl/lsp/extensions'
 import { diagnosticCount } from '@codemirror/lint'
 import { LSPPlugin, type Transport } from '@codemirror/lsp-client'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -47,8 +49,16 @@ function server() {
       if (request.id === undefined) return
       const result =
         request.method === 'initialize'
-          ? { capabilities: { textDocumentSync: 1, completionProvider: {} } }
-          : [{ label: 'extrude' }]
+          ? {
+              capabilities: {
+                textDocumentSync: 1,
+                completionProvider: {},
+                foldingRangeProvider: true,
+              },
+            }
+          : request.method === 'textDocument/foldingRange'
+            ? [{ startLine: 22, endLine: 36 }]
+            : [{ label: 'extrude' }]
       queueMicrotask(() => receive({ id: request.id, result }))
     },
   }
@@ -59,7 +69,7 @@ function server() {
         .filter((m) => m.method === 'textDocument/' + method)
         .map((m) => m.params),
     notify: (
-      version: number,
+      version: number | undefined,
       diagnostics: unknown[],
       uri = 'file:///one/main.kcl'
     ) =>
@@ -167,7 +177,7 @@ it('shares completions, edits and versioned diagnostics across Code surfaces', a
     const second = requireSuccess(editors.createView(editor))
     const view = first.codeView.peek()!
     const client = server()
-    workers[0].publish(client)
+    workers[0].publish({ ...client, requireDiagnosticVersion: true })
     await vi.waitFor(() =>
       expect(client.messages('didOpen')).toEqual([
         {
@@ -204,14 +214,50 @@ it('shares completions, edits and versioned diagnostics across Code surfaces', a
     ).toBe('extrude')
     client.notify(2, [])
     client.notify(1, [issue])
+    client.notify(undefined, [issue])
+    client.notify(2, [
+      { ...issue, range: { ...issue.range, end: { line: 2, character: 0 } } },
+      { ...issue, range: { ...issue.range, end: { line: 0, character: 99 } } },
+      { ...issue, range: { start: issue.range.end, end: issue.range.start } },
+    ])
     expect(diagnosticCount(view.state)).toBe(0)
     editors.closeView(first.id)
     expect(client.messages('didClose')).toHaveLength(0)
     client.notify(2, [issue])
     expect(diagnosticCount(second.codeView.peek()!.state)).toBe(1)
+    const third = requireSuccess(editors.createView(editor))
+    await vi.waitFor(() =>
+      expect(diagnosticCount(third.codeView.peek()!.state)).toBe(1)
+    )
+    editors.closeView(third.id)
     requireSuccess(editors.openEditor('/one/another.kcl', ''))
     editors.closeView(second.id)
     await vi.waitFor(() => expect(client.messages('didClose')).toHaveLength(1))
+  } finally {
+    await registry.dispose()
+  }
+})
+
+it('uses the current folding analysis when another Code surface opens', async () => {
+  const { registry, workers, editors } = await setup()
+  try {
+    const editor = requireSuccess(
+      editors.openEditor(
+        '/one/main.kcl',
+        '// café\nfn answer() {\n  return 42\n}'
+      )
+    )
+    const first = requireSuccess(editors.createView(editor)).codeView.peek()!
+    const client = server()
+    workers[0].publish({ ...client, extensions: kclExtensions() })
+    const folded = (view: typeof first) => {
+      const row = view.state.doc.line(2)
+      return foldable(view.state, row.from, row.to)
+    }
+    await vi.waitFor(() => expect(folded(first)).not.toBeNull())
+    const second = requireSuccess(editors.createView(editor)).codeView.peek()!
+    await vi.waitFor(() => expect(folded(second)).toEqual(folded(first)))
+    expect(client.messages('foldingRange')).toHaveLength(1)
   } finally {
     await registry.dispose()
   }

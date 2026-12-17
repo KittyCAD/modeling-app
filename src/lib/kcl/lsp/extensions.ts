@@ -1,4 +1,9 @@
-import { LSPPlugin, type LSPClientExtension } from '@codemirror/lsp-client'
+import {
+  LSPPlugin,
+  type LSPClient,
+  type LSPClientExtension,
+  type WorkspaceFile,
+} from '@codemirror/lsp-client'
 import { foldService, highlightingFor } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import {
@@ -47,8 +52,42 @@ function highlights(state: EditorState, data: number[], legend: string[]) {
   return Decoration.set(marks, true)
 }
 
+interface Fold {
+  from: number
+  to: number
+}
+
+function foldingOffsets(doc: string, ranges: FoldingRange[]): Fold[] {
+  // KCL's folding response carries UTF-8 offsets in the line fields.
+  const bytes = new TextEncoder().encode(doc)
+  const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+  const positions = new Map<number, number>()
+  const offsets = new Set(
+    ranges.flatMap((range) => [range.startLine, range.endLine])
+  )
+  let previous = 0
+  let position = 0
+  for (const offset of [...offsets].sort((a, b) => a - b)) {
+    if (!Number.isInteger(offset) || offset < 0 || offset > bytes.length) {
+      continue
+    }
+    position += decoder.decode(bytes.subarray(previous, offset), {
+      stream: true,
+    }).length
+    positions.set(offset, position)
+    previous = offset
+  }
+  return ranges.flatMap((range) => {
+    const from = positions.get(range.startLine)
+    const to = positions.get(range.endLine)
+    return from !== undefined && to !== undefined && to > from
+      ? [{ from, to }]
+      : []
+  })
+}
+
 interface Analysis {
-  folds: FoldingRange[]
+  folds: Fold[]
   decorations: DecorationSet
 }
 const publish = StateEffect.define<Analysis>()
@@ -63,11 +102,84 @@ const analysis = StateField.define<Analysis>({
     EditorView.decorations.from(field, (value) => value.decorations),
 })
 
+interface AnalysisRequest {
+  version: number
+  result?: { folds: Fold[]; tokens: SemanticTokens | null }
+}
+
 /** The KCL server sends an AST notification without a URI. Refresh each visible
  * document once and share the result across its Code surfaces. */
 export function kclExtensions(): LSPClientExtension[] {
   const views = new Set<EditorView>()
-  let generation = 0
+  const requests = new WeakMap<WorkspaceFile, AnalysisRequest>()
+  function render(view: EditorView, client: LSPClient, file: WorkspaceFile) {
+    const request = requests.get(file)
+    const plugin = LSPPlugin.get(view)
+    if (
+      !request?.result ||
+      file.version !== request.version ||
+      plugin?.uri !== file.uri ||
+      plugin.client !== client ||
+      !plugin.unsyncedChanges.empty ||
+      !view.state.doc.eq(file.doc)
+    ) {
+      return
+    }
+    const { folds, tokens } = request.result
+    const provider = client.serverCapabilities?.semanticTokensProvider
+    view.dispatch({
+      effects: publish.of({
+        folds,
+        decorations:
+          provider && tokens
+            ? highlights(view.state, tokens.data, provider.legend.tokenTypes)
+            : Decoration.none,
+      }),
+    })
+  }
+  function refresh(client: LSPClient, file: WorkspaceFile) {
+    const request: AnalysisRequest = { version: file.version }
+    requests.set(file, request)
+    const params = { textDocument: { uri: file.uri } }
+    void Promise.all([
+      client.serverCapabilities?.foldingRangeProvider
+        ? client.request<typeof params, FoldingRange[] | null>(
+            'textDocument/foldingRange',
+            params
+          )
+        : null,
+      client.serverCapabilities?.semanticTokensProvider
+        ? client.request<typeof params, SemanticTokens | null>(
+            'textDocument/semanticTokens/full',
+            params
+          )
+        : null,
+    ])
+      .then(([folds, tokens]) => {
+        if (
+          requests.get(file) !== request ||
+          file.version !== request.version ||
+          client.workspace.getFile(file.uri) !== file
+        ) {
+          return
+        }
+        request.result = {
+          folds: folds ? foldingOffsets(file.doc.toString(), folds) : [],
+          tokens,
+        }
+        for (const view of views) {
+          render(view, client, file)
+        }
+      })
+      .catch((error) => {
+        if (requests.get(file) === request) {
+          requests.delete(file)
+          if (client.workspace.getFile(file.uri) === file) {
+            reportRejection(error)
+          }
+        }
+      })
+  }
   return [
     {
       editorExtension: [
@@ -75,6 +187,20 @@ export function kclExtensions(): LSPClientExtension[] {
         analysis,
         ViewPlugin.define((view) => {
           views.add(view)
+          queueMicrotask(() => {
+            if (!views.has(view)) {
+              return
+            }
+            const plugin = LSPPlugin.get(view)
+            const file = plugin?.client.workspace.getFile(plugin.uri)
+            if (plugin && file) {
+              if (requests.get(file)?.version === file.version) {
+                render(view, plugin.client, file)
+              } else {
+                refresh(plugin.client, file)
+              }
+            }
+          })
           return {
             destroy: () => {
               views.delete(view)
@@ -82,65 +208,19 @@ export function kclExtensions(): LSPClientExtension[] {
           }
         }),
         foldService.of((state, start, end) => {
-          const line = state.doc.lineAt(start)
           const fold = state
             .field(analysis)
-            .folds.find((item) => item.startLine === line.number - 1)
-          if (!fold || fold.endLine >= state.doc.lines) return null
-          const to = state.doc.line(fold.endLine + 1).to
-          return to > end ? { from: end, to } : null
+            .folds.find((item) => item.from >= start && item.from <= end)
+          return fold && fold.to > end ? { from: end, to: fold.to } : null
         }),
       ],
       notificationHandlers: {
         'kcl/astUpdated': (client) => {
-          const request = ++generation
           client.sync()
-          const provider = client.serverCapabilities?.semanticTokensProvider
           for (const file of client.workspace.files) {
-            if (!file.getView()) continue
-            const version = file.version
-            const params = { textDocument: { uri: file.uri } }
-            void Promise.all([
-              client.serverCapabilities?.foldingRangeProvider
-                ? client.request<typeof params, FoldingRange[] | null>(
-                    'textDocument/foldingRange',
-                    params
-                  )
-                : null,
-              provider
-                ? client.request<typeof params, SemanticTokens | null>(
-                    'textDocument/semanticTokens/full',
-                    params
-                  )
-                : null,
-            ])
-              .then(([folds, tokens]) => {
-                if (
-                  request !== generation ||
-                  version !== file.version ||
-                  client.workspace.getFile(file.uri) !== file
-                )
-                  return
-                for (const view of views) {
-                  const plugin = LSPPlugin.get(view)
-                  if (plugin?.uri !== file.uri || !plugin.unsyncedChanges.empty)
-                    continue
-                  view.dispatch({
-                    effects: publish.of({
-                      folds: folds ?? [],
-                      decorations:
-                        provider && tokens
-                          ? highlights(
-                              view.state,
-                              tokens.data,
-                              provider.legend.tokenTypes
-                            )
-                          : Decoration.none,
-                    }),
-                  })
-                }
-              })
-              .catch(reportRejection)
+            if (file.getView()) {
+              refresh(client, file)
+            }
           }
           return true
         },

@@ -7,11 +7,14 @@ import {
   signatureHelp,
   type WorkspaceFile,
 } from '@codemirror/lsp-client'
-import { ChangeSet, type Extension } from '@codemirror/state'
+import { ChangeSet, type Extension, type Text } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { setDiagnostics, type Diagnostic } from '@codemirror/lint'
 import DOMPurify from 'dompurify'
-import type { PublishDiagnosticsParams } from 'vscode-languageserver-protocol'
+import type {
+  Position,
+  PublishDiagnosticsParams,
+} from 'vscode-languageserver-protocol'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { LanguageConnection } from '@src/lib/lsp/registry/contract'
 
@@ -20,6 +23,17 @@ interface Document extends WorkspaceFile {
   views: Set<EditorView>
   changes: ChangeSet
   diagnostics?: PublishDiagnosticsParams
+}
+
+function diagnosticOffset(doc: Text, { line, character }: Position) {
+  if (!Number.isInteger(line) || line < 0 || line >= doc.lines) {
+    return undefined
+  }
+  const row = doc.line(line + 1)
+  if (!Number.isInteger(character) || character < 0 || character > row.length) {
+    return undefined
+  }
+  return row.from + character
 }
 
 /** The Editor owns the protocol document, even while no Code surface is visible. */
@@ -91,12 +105,14 @@ class EditorWorkspace extends Workspace {
       if (!LSPPlugin.get(view)) view.dispatch(setDiagnostics(view.state, []))
     })
   }
-  publish(params: PublishDiagnosticsParams) {
+  publish(params: PublishDiagnosticsParams, requireVersion: boolean) {
     const file = this.files.find((item) => item.uri === params.uri)
     if (
       !file ||
       !file.changes.empty ||
-      (params.version != null && params.version !== file.version)
+      (params.version == null
+        ? requireVersion
+        : params.version !== file.version)
     )
       return
     file.diagnostics = params
@@ -104,11 +120,23 @@ class EditorWorkspace extends Workspace {
   }
   private render(file: Document, view: EditorView) {
     const plugin = LSPPlugin.get(view)
-    if (!plugin || plugin.client !== this.client) return
-    const diagnostics =
-      file.diagnostics?.diagnostics.map<Diagnostic>((item) => ({
-        from: plugin.fromPosition(item.range.start),
-        to: plugin.fromPosition(item.range.end),
+    if (
+      !plugin ||
+      plugin.client !== this.client ||
+      !view.state.doc.eq(file.doc)
+    ) {
+      return
+    }
+    const diagnostics: Diagnostic[] = []
+    for (const item of file.diagnostics?.diagnostics ?? []) {
+      const from = diagnosticOffset(view.state.doc, item.range.start)
+      const to = diagnosticOffset(view.state.doc, item.range.end)
+      if (from === undefined || to === undefined || from > to) {
+        continue
+      }
+      diagnostics.push({
+        from,
+        to,
         message: item.message,
         source: item.source,
         severity:
@@ -119,7 +147,8 @@ class EditorWorkspace extends Workspace {
               : item.severity === 4
                 ? 'hint'
                 : 'error',
-      })) ?? []
+      })
+    }
     view.dispatch(setDiagnostics(view.state, diagnostics))
   }
 }
@@ -150,7 +179,10 @@ export function startClient(
             _client,
             params: PublishDiagnosticsParams
           ) => {
-            workspace.publish(params)
+            workspace.publish(
+              params,
+              connection.requireDiagnosticVersion ?? false
+            )
             return true
           },
         },
