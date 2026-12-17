@@ -30,19 +30,28 @@ test(
     await expect(project).toHaveValue('Cloud memory model')
     await prompt.fill('Make a bracket')
     await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
-    const newChat = page
-      .getByRole('region', { name: 'Recent Chats' })
-      .locator('header')
-      .getByRole('button', { name: 'New chat in a new project' })
-    await expect(newChat).toHaveText('New')
+    const recent = page.getByRole('region', { name: 'Recent Chats' })
+    const newChat = recent.getByRole('button', {
+      name: 'New chat in a new project',
+    })
+    await expect(newChat).toHaveText('New chat')
+    const draft = recent.getByRole('button', {
+      name: /Cloud memory model.*Make a bracket/,
+    })
+    await expect(draft).toBeVisible()
+    const search = await recent.getByRole('searchbox').boundingBox()
+    const action = await newChat.boundingBox()
+    const firstChat = await draft.boundingBox()
+    if (!search || !action || !firstChat)
+      throw new Error('Expected Recent Chats')
+    expect(action.y).toBeGreaterThanOrEqual(search.y + search.height)
+    expect(action.y + action.height).toBeLessThanOrEqual(firstChat.y)
     await newChat.click()
     await expect(project).toHaveValue('New project')
     await expect(prompt).toHaveValue('')
     await expect(prompt).toBeFocused()
     await prompt.fill('Build a table')
-    await page
-      .getByRole('button', { name: /Cloud memory model.*Make a bracket/ })
-      .click()
+    await draft.click()
     await expect(prompt).toHaveValue('Make a bracket')
     await newChat.click()
     await expect(project).toHaveValue('New project')
@@ -93,7 +102,7 @@ test(
     await prompt.fill('Design a bracket')
     await expect(newChat).toHaveText('New')
     await expect(newChat.locator('svg')).toBeVisible()
-    for (const width of [1280, 360]) {
+    for (const width of [1280, 360, 300]) {
       await page.setViewportSize({ width, height: 760 })
       await expect(newChat).toBeInViewport({ ratio: 1 })
       const button = await newChat.boundingBox()
@@ -105,6 +114,14 @@ test(
       const gap = button.x - (picker.x + picker.width)
       expect(gap).toBeGreaterThanOrEqual(0)
       expect(gap).toBeLessThanOrEqual(8)
+      const attach = await page
+        .getByRole('button', { name: 'Attach files' })
+        .boundingBox()
+      if (!attach) throw new Error('Expected an attachment button')
+      expect(
+        button.x + button.width <= attach.x ||
+          button.y + button.height <= attach.y
+      ).toBe(true)
     }
     await newChat.click()
     await expect(prompt).toBeFocused()
