@@ -95,27 +95,16 @@ function bodyTypeRequiredForCommand(
 
 it('defaults STL exports to binary and keeps ASCII available', () => {
   const config = modelingMachineCommandConfig.Export
-  const storage = config && !isArray(config) ? config.args?.storage : undefined
+  const storage =
+    config && !isArray(config) ? config.args?.stlStorage : undefined
   if (
     storage?.inputType !== 'options' ||
-    typeof storage.defaultValue !== 'function' ||
-    typeof storage.options !== 'function'
+    typeof storage.options === 'function'
   ) {
     throw new Error('Export should expose format-specific storage options')
   }
-
-  const context: CommandBarContext = {
-    commands: [],
-    machineManager: {} as MachineManager,
-    wasmInstancePromise: Promise.resolve({} as ModuleType),
-    argumentsToSubmit: { type: 'stl' },
-    argumentDrafts: {},
-  }
-  expect(storage.defaultValue(context)).toBe('binary')
-  expect(storage.options(context)).toMatchObject([
-    { value: 'binary', isCurrent: true },
-    { value: 'ascii', isCurrent: false },
-  ])
+  expect(storage.defaultValue).toBe('binary')
+  expect(storage.options.map(({ value }) => value)).toEqual(['binary', 'ascii'])
 })
 
 describe('STEP schema export options', () => {

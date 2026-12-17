@@ -126,18 +126,22 @@ extrude001 = extrude(sketch001, length = 50)
     await sceneFixture.waitForSketchButtonEnabled()
 
     await test.step('Check arrow down works', async () => {
-      // Open export via the sidebar control so we get format options even when
-      // the command is filtered out of the command-bar search list.
-      await page.getByTestId('export-pane-button').click()
+      await page.evaluate(() => {
+        window.app.settings.actor.send({
+          type: 'set.app.theme',
+          data: { level: 'user', value: 'light' },
+        })
+      })
+      await cmdBar.cmdBarOpenBtn.click()
+      await page.getByText('The overall appearance of the').click()
 
       // press arrow down key twice
       await page.keyboard.press('ArrowDown')
       await page.waitForTimeout(100)
       await page.keyboard.press('ArrowDown')
 
-      // STL is the third option, which makes sense for two arrow downs
       await expect(page.locator('[data-headlessui-state="active"]')).toHaveText(
-        'STL'
+        'system'
       )
 
       await page.keyboard.press('Escape')
@@ -357,7 +361,7 @@ extrude001 = extrude(sketch001, length = 50)
   test(
     'when engine fails export we handle the failure and alert the user',
     { tag: '@skipLocalEngine' },
-    async ({ scene, page, homePage, cmdBar, toolbar, editor }) => {
+    async ({ scene, page, homePage, modelingDialog, toolbar, editor }) => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
 
       await homePage.goToModelingScene()
@@ -371,10 +375,8 @@ extrude001 = extrude(sketch001, length = 50)
       // An empty scene is valid glTF, but STEP requires geometry.
       const exportStep = async () => {
         await page.getByTestId('export-pane-button').click()
-        const stepOption = cmdBar.selectOption({ name: 'STEP' })
-        await expect(stepOption).toBeVisible()
-        await stepOption.click()
-        await cmdBar.submit()
+        await modelingDialog.options('Format').selectOption({ label: 'STEP' })
+        await modelingDialog.submit()
       }
 
       await exportStep()

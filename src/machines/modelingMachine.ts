@@ -3273,18 +3273,27 @@ export const modelingMachine = setup({
           }
           fileName = fileName.replace(/\.kcl$/i, '') // remove trailing .kcl
           fileName = sanitizeProjectName(fileName, 'output') // remove slash, backslash
-          let extension: string = event.data.type
+          const { gltfStorage, stlStorage, plyStorage, ...data } = event.data
+          const storageByFormat: Partial<
+            Record<typeof data.type, typeof data.storage>
+          > = {
+            gltf: gltfStorage,
+            stl: stlStorage,
+            ply: plyStorage,
+          }
+          const storage = storageByFormat[data.type] ?? data.storage
+          let extension: string = data.type
 
-          if (event.data.type === 'gltf' && event.data.storage === 'binary') {
+          if (data.type === 'gltf' && storage === 'binary') {
             extension = 'glb'
-          } else if (event.data.type === 'rhino') {
+          } else if (data.type === 'rhino') {
             extension = '3dm'
           }
 
           fileName += `.${extension}` // add file extension
 
           return {
-            data: event.data,
+            data: { ...data, storage },
             kclManager: context.kclManager,
             rustContext: context.rustContext,
             defaultUnit: context.store.defaultUnit,
