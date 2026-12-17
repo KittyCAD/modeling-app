@@ -379,10 +379,37 @@ export async function resolveMeasurementEntities(
         : new Error('Unable to resolve the selected edge for measurement.')
     }
   }
-  return getMeasurementEntities(
+  const entities = getMeasurementEntities(
     { ...selectionRanges, graphSelections: resolvedGraphSelections },
     artifactGraph
   )
+  for (const entity of entities) {
+    if (entity.kind !== 'curve') continue
+    const segment = artifactGraph.get(entity.id)
+    if (segment?.type !== 'segment') continue
+    const path = artifactGraph.get(segment.pathId)
+    if (path?.type !== 'path' || !path.consumed || !path.sweepId) continue
+
+    // A swept profile can keep the segment UUID on the resulting solid edge.
+    const fallback = 'Unable to resolve the selected segment for measurement.'
+    try {
+      const result = getModelingData(
+        await sendModelingCommand({
+          type: 'get_entity_type',
+          entity_id: entity.id,
+        }),
+        'get_entity_type',
+        fallback
+      )
+      if (result.type === 'error') return result.error
+      const entityType = result.data?.entity_type
+      if (typeof entityType !== 'string') return new Error(fallback)
+      if (entityType === 'edge') entity.kind = 'edge'
+    } catch (error) {
+      return error instanceof Error ? error : new Error(fallback)
+    }
+  }
+  return entities
 }
 
 export function graphSelectionsReferenceCurrentArtifacts(
