@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
+import { CustomIcon } from '@src/components/CustomIcon'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import styles from './DesignAreas.module.css'
 
@@ -41,19 +42,7 @@ export function RecentChats() {
             title="New chat"
             aria-disabled="true"
           >
-            <svg
-              aria-hidden="true"
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.25"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M10 3H3v10h10V8m-6 1 1-.2L14 3.2 12.8 2 7.2 7.7z" />
-            </svg>
+            <CustomIcon name="newConversation" aria-hidden="true" />
           </ActionButton>
         </div>
         {matches.length ? (
