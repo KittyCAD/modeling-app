@@ -36,6 +36,22 @@ it('keeps disabled instructions private and restores the same text when re-enabl
   expect(replaced.instructions).not.toContain(defaultInstructions)
 })
 
+it('warns about oversized personal instructions and falls back to Zoo defaults', async () => {
+  const text = 'µ'.repeat(32769)
+  const problem = await saveInstructionSettings(
+    await loadInstructionSettings(),
+    'replace',
+    text
+  )
+  expect(problem?.message).toContain('64 KiB')
+  localStorage.setItem('zds.zookeeper.zookeeper.md', text)
+  localStorage.setItem('zds.zookeeper.instructionMode', 'replace')
+  const settings = await getApplicationInstructions()
+  expect(settings.mode).toBe('default')
+  expect(settings.personalText).toBeUndefined()
+  expect(settings.instructions).toContain(defaultInstructions)
+})
+
 it('never overwrites changes made during an instruction proposal and rechecks ownership', async () => {
   const alwaysCurrent = () => true
   await proposePersonalInstructions('Use mm.', () => true, alwaysCurrent)

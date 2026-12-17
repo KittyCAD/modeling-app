@@ -6,7 +6,7 @@ import {
 } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
-import { isRecord } from '@src/lib/utils'
+import { isArray, isRecord } from '@src/lib/utils'
 import { decode } from '@msgpack/msgpack'
 import type { Page, WebSocketRoute } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
@@ -34,13 +34,14 @@ test(
         if (message.type === 'user' && typeof message.content === 'string') {
           peer = socket
           const files = new Map<string, string>()
-          for (const file of Array.isArray(message.additional_files)
+          for (const file of isArray(message.additional_files)
             ? message.additional_files
             : []) {
             if (
               !isRecord(file) ||
               typeof file.name !== 'string' ||
-              !Array.isArray(file.data)
+              !isArray(file.data) ||
+              !file.data.every((byte) => typeof byte === 'number')
             )
               throw new Error('Invalid attachment')
             expect(file.metadata).toMatchObject({ zds_instruction: file.name })
@@ -197,7 +198,9 @@ test(
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect.poll(() => prompts.length).toBe(3)
     expect(prompts[2]).toBe('Show me Settings')
-    expect(attachments[2].get('zookeeper.md')).toBe(proposal.text)
+    expect(attachments[2].get('zookeeper.md')).toBe(
+      'Use blue fasteners.\n\n' + proposal.text
+    )
     await prompt.fill('create project')
     await page.getByRole('option', { name: /Create project/ }).click()
     await expect(page.getByTestId('command-bar')).toBeVisible()
