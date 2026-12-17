@@ -464,6 +464,10 @@ impl crate::lsp::backend::Backend for Backend {
         &self.code_map
     }
 
+    fn is_open_document(&self, uri: &str) -> bool {
+        self.diagnostic_versions.contains_key(uri)
+    }
+
     async fn insert_code_map(&self, uri: String, text: Vec<u8>) {
         self.code_map.insert(uri, text);
     }
@@ -2229,9 +2233,57 @@ mod tests {
 
     #[tokio::test]
     async fn document_execution_resolves_transitive_imports_relative_to_source() {
+        use tower_lsp::lsp_types::TextDocumentIdentifier;
+        use tower_lsp::lsp_types::WorkspaceFoldersChangeEvent;
         let server = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../kcl-lib/tests/import_export/input.kcl");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("kcl-lib/tests/import_export/input.kcl");
         let uri = url::Url::from_file_path(&path).unwrap();
+
+        let workspace = || DidChangeWorkspaceFoldersParams {
+            event: WorkspaceFoldersChangeEvent {
+                added: vec![WorkspaceFolder {
+                    uri: uri.join(".").unwrap(),
+                    name: "imports".into(),
+                }],
+                removed: vec![],
+            },
+        };
+        server.did_change_workspace_folders(workspace()).await;
+        let dependency = server
+            .code_map
+            .iter()
+            .find(|entry| entry.key().ends_with("/export_2.kcl"))
+            .expect("workspace scan includes the transitive import")
+            .key()
+            .parse::<url::Url>()
+            .unwrap();
+        let edited = "export other = 42";
+        server
+            .did_open(DidOpenTextDocumentParams {
+                text_document: TextDocumentItem {
+                    uri: dependency.clone(),
+                    language_id: "kcl".into(),
+                    version: 1,
+                    text: edited.into(),
+                },
+            })
+            .await;
+        server.did_change_workspace_folders(workspace()).await;
+        assert_eq!(
+            server.code_map.get(dependency.as_str()).unwrap().as_slice(),
+            edited.as_bytes()
+        );
+        server
+            .did_close(DidCloseTextDocumentParams {
+                text_document: TextDocumentIdentifier {
+                    uri: dependency.clone(),
+                },
+            })
+            .await;
+        assert!(!server.code_map.contains_key(dependency.as_str()));
         server
             .did_open(DidOpenTextDocumentParams {
                 text_document: TextDocumentItem {
