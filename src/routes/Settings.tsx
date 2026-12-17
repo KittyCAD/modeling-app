@@ -10,11 +10,8 @@ import { SettingRestartButton } from '@src/components/Settings/SettingRestartBut
 import { SettingsSectionsList } from '@src/components/Settings/SettingsSectionsList'
 import { SettingsTabs } from '@src/components/Settings/SettingsTabs'
 import { useApp } from '@src/lib/boot'
-import type { PluginProjectFiles } from '@src/lib/personalPlugins/InstallPluginFromFile'
-import { matchesPluginSource } from '@src/lib/personalPlugins/source'
-import fsZds from '@src/lib/fs-zds'
+import { pluginProjectFiles } from '@src/lib/personalPlugins/projectFiles'
 import { PATHS } from '@src/lib/paths'
-import { listImportableProjectFiles } from '@src/lib/projectSession/projectTree'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import { platform } from '@src/lib/utils'
 import {
@@ -46,33 +43,15 @@ export const Settings = () => {
   useSignals()
   const app = useApp()
   const location = useLocation()
-  const project = app.project
-  const projectTree = location.pathname.startsWith(`${PATHS.FILE}/`)
-    ? project?.projectIORefSignal.value
-    : undefined
-  const pluginProject: PluginProjectFiles | undefined =
-    project && projectTree
-      ? {
-          paths: listImportableProjectFiles(projectTree, ['ts', 'js'])
-            .filter((src) => matchesPluginSource({ src }))
-            .sort((a, b) => a.localeCompare(b)),
-          read: (path: string) =>
-            project.textFileIO.read(fsZds.join(projectTree.path, path)),
-          isCurrent: () =>
-            app.projectSignal.peek() === project &&
-            project.projectIORefSignal.peek().path === projectTree.path,
-        }
-      : undefined
-  const projectIO = project?.projectIORefSignal.value
+  const project = app.project?.projectIORefSignal.value
   return (
     <SettingsView
       projectPath={
         location.pathname.startsWith(`${PATHS.FILE}/`)
-          ? projectIO?.path
+          ? project?.path
           : undefined
       }
-      projectReadOnly={projectIO?.readWriteAccess === false}
-      pluginProject={pluginProject}
+      projectReadOnly={project?.readWriteAccess === false}
       RestartButton={SettingRestartButton}
     />
   )
@@ -82,12 +61,10 @@ export const Settings = () => {
 export const SettingsView = ({
   projectPath,
   projectReadOnly = false,
-  pluginProject,
   RestartButton,
 }: {
   projectPath: string | undefined
   projectReadOnly?: boolean
-  pluginProject?: PluginProjectFiles
   RestartButton?: ComponentType<{ setting: Setting<unknown> }>
 }) => {
   useSignals()
@@ -232,7 +209,7 @@ export const SettingsView = ({
               ref={setScrollContainer}
               registry={app.registry}
               plugins={app.registry.observe(plugins).value}
-              project={pluginProject}
+              project={pluginProjectFiles(app, projectPath)}
             />
           ) : null}
         </div>

@@ -1,12 +1,12 @@
 import fsZds from '@src/lib/fs-zds'
 import { isExtensionAnImportExtension } from '@src/lib/paths'
-import type { Project } from '@src/lib/project'
+import type { FileEntry, Project } from '@src/lib/project'
 
 export const getProjectSubdirectories = (project: Project | undefined) =>
   project?.children?.filter((entry) => entry.children !== null) ?? []
 
 export function listImportableProjectFiles(
-  project: Project | undefined,
+  project: FileEntry | undefined,
   extensions: string[]
 ) {
   if (!project) return []
