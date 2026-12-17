@@ -286,7 +286,7 @@ function HomeComposerContent() {
           ? { kind: 'cloud' as const, id: project.cloudProjectId }
           : { kind: 'local' as const, path: project.path }
       discard = handoff.store(project.path, { text, mode, attachments })
-      const opened = await navigation.openProject(ref, undefined, true)
+      const opened = await navigation.openNewProject(ref)
       if (!opened) discard()
       return opened
     } catch (cause) {

@@ -1,3 +1,4 @@
+import { newProjectHome } from '@src/lib/workspaces/presets'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
 import { PATHS } from '@src/lib/routePaths'
@@ -73,12 +74,19 @@ export function useWorkspace(
       ? (tabs?.presentation(tabId, initialView.editor.id) ?? initialView)
       : initialView
   const context = { tab: binding, ...view?.editor.classification.value }
-  const options = inputs.workspaces.value.filter(
-    (candidate) =>
-      (candidate.workspace.id !== 'home.preview' ||
-        target.workspace === 'home.preview') &&
-      matchesWorkspace(candidate, context)
-  )
+  const options = inputs.workspaces.value
+    .filter(
+      (candidate) =>
+        (candidate.workspace.id !== 'home.preview' ||
+          target.workspace === 'home.preview') &&
+        matchesWorkspace(candidate, context)
+    )
+    .map((candidate) =>
+      candidate.workspace.id === newProjectHome.id &&
+      location.state?.newHomeProject === true
+        ? { ...candidate, workspace: newProjectHome }
+        : candidate
+    )
   const requested =
     location.state?.automaticWorkspace === target.workspace
       ? undefined
