@@ -209,6 +209,23 @@ describe('ZookeeperConversation', () => {
     expect(onProcess).not.toHaveBeenCalled()
   })
 
+  test('the effort menu marks just the selected mode when reopened', () => {
+    renderComposer([], {
+      initialMlCopilotMode: 'standard',
+      modeOptions: SERVER_MODE_OPTIONS,
+    })
+    const effort = screen.getByRole('button', { name: 'Reasoning effort' })
+    fireEvent.click(effort)
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(
+      'Standard'
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Deep/ }))
+    fireEvent.click(effort)
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(
+      'Deep'
+    )
+  })
+
   test.each([
     { workspace: 'Home', home: true },
     { workspace: 'Modeling', home: false },
