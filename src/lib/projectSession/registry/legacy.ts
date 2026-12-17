@@ -1,4 +1,3 @@
-import saveStatusHeaderItem from '@src/lib/projectSession/registry/saveStatus'
 import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
@@ -405,8 +404,4 @@ export const projectSessionExtension = defineFactory({
     }
   },
 })
-export default [
-  projectSessionExtension,
-  projectStorageWatcher,
-  saveStatusHeaderItem,
-]
+export default [projectSessionExtension, projectStorageWatcher]

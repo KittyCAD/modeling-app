@@ -1,5 +1,4 @@
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
-import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { lspService, type LspService } from '@src/lang/lsp/registry/contract'
 import { APP_NAME } from '@src/lib/constants'
 import { MemoryRouter } from 'react-router-dom'
@@ -38,32 +37,6 @@ it('lays out the supplied header content without registry providers', () => {
       name: 'Help',
     })
   ).toBeVisible()
-})
-
-it('keeps the legacy project header colors and control styling', async () => {
-  registry = new Registry()
-  await registry.configure([
-    contribute(appHeaderEndItemsFacet, () => ({
-      id: 'account',
-      Component: ({ className }) => (
-        <button className={className}>Account</button>
-      ),
-    })),
-  ])
-  render(<LegacyAppHeader />)
-  expect(screen.queryByText(APP_NAME)).not.toBeInTheDocument()
-
-  expect(screen.getByTestId('app-header')).toHaveClass(
-    'bg-chalkboard-10',
-    'dark:bg-chalkboard-90',
-    'border-chalkboard-30',
-    'dark:border-chalkboard-70'
-  )
-  expect(screen.getByRole('button', { name: 'Account' })).toHaveClass(
-    'bg-chalkboard-10/80',
-    'dark:bg-chalkboard-100/50',
-    'hover:border-chalkboard-40'
-  )
 })
 
 it('updates both header zones when extensions are installed and removed', async () => {

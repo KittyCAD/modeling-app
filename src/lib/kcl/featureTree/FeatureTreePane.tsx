@@ -19,7 +19,7 @@ import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { PlaneName } from '@rust/kcl-lib/bindings/PlaneName'
 import { ContextMenuItem } from '@src/components/ContextMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { selectSketchPlane } from '@src/hooks/useEngineConnectionSubscriptions'
+import { selectSketchPlane } from '@src/lib/selectSketchPlane'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import {
   findOperationArtifact,

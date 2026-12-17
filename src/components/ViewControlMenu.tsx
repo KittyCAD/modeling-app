@@ -13,7 +13,7 @@ import {
   ContextMenuDivider,
   ContextMenuItem,
 } from '@src/components/ContextMenu'
-import { selectSketchPlane } from '@src/hooks/useEngineConnectionSubscriptions'
+import { selectSketchPlane } from '@src/lib/selectSketchPlane'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { getSelectedSketchTarget } from '@src/lang/queryAst'
 import { useApp, useSingletons } from '@src/lib/boot'

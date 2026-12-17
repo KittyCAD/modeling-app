@@ -174,7 +174,10 @@ export class App implements AppSubsystems {
   set project(newProject: ZDSProject | undefined) {
     this.projectSession.setProject(newProject)
   }
-  singletons: ReturnType<typeof this.buildSingletons>
+  private legacySingletons?: ReturnType<typeof this.buildSingletons>
+  get singletons() {
+    return (this.legacySingletons ??= this.buildSingletons())
+  }
   /**
    * THE bundle of WASM, a cornerstone of our app. We use this for:
    * - settings parse/unparse
@@ -249,7 +252,6 @@ export class App implements AppSubsystems {
       })
       .catch(reportRejection)
     this.syncUserFeaturesFromAuth(this.auth.actor.getSnapshot())
-    this.singletons = this.buildSingletons()
     this.settings.actor.subscribe(this.syncPluginSettings)
     this.syncPluginSettingsFromCurrent()
   }
@@ -333,17 +335,6 @@ export class App implements AppSubsystems {
     const combined = Object.assign(defaults, subsystems)
     return new App(combined)
   }
-  private fileRouteLoadGeneration = 0
-  beginFileRouteLoad(signal: AbortSignal) {
-    const generation = ++this.fileRouteLoadGeneration
-    return () => {
-      if (signal.aborted || generation !== this.fileRouteLoadGeneration) {
-        // React Router models cancelled loaders as rejected AbortErrors.
-        // eslint-disable-next-line suggest-no-throw/suggest-no-throw
-        throw new DOMException('Superseded file route load', 'AbortError')
-      }
-    }
-  }
   async openProject(
     projectIORef: Project,
     assertCurrent: () => void = () => {}
@@ -426,15 +417,13 @@ export class App implements AppSubsystems {
     if (this.hasStoppedSubsystems) return
     this.hasStoppedSubsystems = true
     this.closeProject()
-    this.singletons.kclManager.close()
+    this.legacySingletons?.kclManager.close()
     this.unsubscribeFromActiveWasmInstance?.()
     this.unsubscribeFromActiveWasmInstance = undefined
   }
   closeProject() {
     this.registry.optional(projectSessionService)?.closeProject()
-    this.closeLegacyProject()
-  }
-  closeLegacyProject() {
+
     this.disposeProjectHistoryExtensions?.()
     this.disposeProjectHistoryExtensions = undefined
     this.project?.close()
@@ -721,7 +710,7 @@ export class App implements AppSubsystems {
     this.stopSubsystems()
     this.shutdown = Promise.all([
       this.registryReady,
-      this.singletons.kclManager.waitForFileSaves(),
+      this.legacySingletons?.kclManager.waitForFileSaves(),
     ])
       .then(() => this.registry.dispose())
       .finally(() => {

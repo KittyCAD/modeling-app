@@ -1,8 +1,7 @@
 # KCL scenes
 
 This module connects KCL scenes to streamed or local rendering, applies scene
-settings, and manages selection for Modeling views. The legacy file route uses
-the same connection, viewport, and settings helpers through adapters.
+settings, and manages selection for Modeling views.
 
 See [KCL editors](../README.md) for source capture, execution, and view lifetime,
 and [ADR 0001](../../../dev-docs/adr/0001-app-owned-scene-host.md) for the scene-host
@@ -30,8 +29,7 @@ supplies these decisions through
 
 [`LocalRendererHost`](../../../clientSideScene/localRenderer/host.ts) supplies the
 local renderer with native export, execution events, artifacts, camera, selection,
-and settings. `legacyLocalRendererHost` supplies these inputs from `KclManager`
-and the file route. The renderer uses the host's model generations to wait until
+and settings. `legacyLocalRendererHost` supplies these inputs from `KclManager`. The renderer uses the host's model generations to wait until
 geometry and its artifact graph belong to the same execution.
 
 ## Viewport and presentation preferences
@@ -69,7 +67,7 @@ The two rules select which Modeling views request execution:
 - `execute-streamed`: request execution for streamed scenes. Backface color uses
   this rule because the local renderer applies it directly.
 
-The legacy file route uses `legacyRefresh: 'direct'` for edge highlighting,
+The `KclManager` adapter uses `legacyRefresh: 'direct'` for edge highlighting,
 scale-grid visibility and size, and backface color. `KclManager` applies these
 through engine APIs without executing KCL. Default units and contributed inputs
 without this override retain their execution rules in both hosts.
@@ -80,10 +78,7 @@ values into comparison keys and converts settings to native configuration throug
 setting with an equivalent value does not. Project overrides keep their normal
 precedence.
 
-`kclExecutionSettingsService` publishes these settings to both KCL consumers. The
-project shell and the legacy file route share the same core contributions.
-
-For that route,
+`kclExecutionSettingsService` publishes these settings to both KCL consumers.
 [`observeLegacySceneExecutionSettings`](legacyExecutionSettings.ts) watches the
 legacy comparison keys, which exclude inputs applied directly. It requests
 execution when a key changes while the scene is active and connected.
