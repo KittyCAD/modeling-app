@@ -8,6 +8,7 @@ import { isErr } from '@src/lib/trap'
 
 /** Own one runtime generation at a time, retaining the previous instance when replacement fails. */
 export function createPluginSession(
+  // Return an error only when the registry rejected the replacement before commit.
   publish: (
     runtime: PluginRuntime | undefined,
     source?: PluginSource,
