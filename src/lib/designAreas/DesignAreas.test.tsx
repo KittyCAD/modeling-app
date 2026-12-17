@@ -68,6 +68,33 @@ it('lists the latest library projects first with their workspace links', () => {
   expect(bearing.getAttribute('href')).toContain('/local/')
 })
 
+it('previews an empty Design Area independently and restores its projects', () => {
+  render(
+    <MemoryRouter>
+      <Design />
+      <Design />
+    </MemoryRouter>
+  )
+  const [first, second] = screen.getAllByRole('region')
+  fireEvent.click(within(first).getByLabelText('Search projects'))
+  fireEvent.change(within(first).getByRole('searchbox'), {
+    target: { value: 'Hub' },
+  })
+  fireEvent.click(within(first).getByText('Show empty state'))
+  expect(
+    within(first).getByRole('heading', { name: 'Start designing with CAD.' })
+  ).toBeTruthy()
+  expect(within(first).queryByRole('combobox')).toBeNull()
+  expect(within(first).queryByLabelText('Search projects')).toBeNull()
+  expect(within(first).queryByText('Duplicate Project')).toBeNull()
+  expect(within(first).getByText('Create Project')).toBeTruthy()
+  expect(within(first).getByText('Import Project')).toBeTruthy()
+  expect(within(first).queryByRole('link')).toBeNull()
+  expect(within(second).getAllByRole('link')).toHaveLength(2)
+  fireEvent.click(within(first).getByText('Show projects'))
+  expect(within(first).getAllByRole('link')).toHaveLength(2)
+})
+
 it('switches the job preview for one copy at a time', () => {
   render(
     <>
@@ -78,10 +105,14 @@ it('switches the job preview for one copy at a time', () => {
   fireEvent.click(screen.getAllByText('Show empty state')[0])
   const [empty, populated] = screen.getAllByRole('region')
   expect(within(empty).getByText('Want to manufacture a part?')).toBeTruthy()
-  expect(within(empty).queryByText('Submit a New Job')).toBeNull()
+  expect(
+    within(empty)
+      .getAllByRole('button')
+      .map((b) => b.textContent)
+  ).toEqual(['Submit a New Job', 'Manufacturing Portal'])
   expect(within(populated).getByText('In production')).toBeTruthy()
   fireEvent.click(screen.getByText('Show sample jobs'))
-  expect(screen.getAllByText('Submit a New Job')).toHaveLength(2)
+  expect(screen.getAllByText('In production')).toHaveLength(2)
 })
 
 it('keeps all six Interface destinations in preview mode', () => {
