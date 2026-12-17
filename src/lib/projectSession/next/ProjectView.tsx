@@ -1,3 +1,6 @@
+import { isPlaywright } from '@src/lib/isPlaywright'
+import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
+import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
 import { computed } from '@preact/signals-core'
 import { useProjectLayoutActions } from '@src/lib/projectSession/next/useProjectLayoutActions'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
@@ -70,6 +73,8 @@ export function ProjectView({
     settings,
     model?.modelExportTarget?.value
   )
+  useProjectNativeMenu(inputs, session, actionLibrary)
+  useProjectRemoval(session, inputs.router.value)
   const Files = useMemo(
     () =>
       function Files(props: AreaTypeComponentProps & ProjectPaneContext) {
@@ -103,6 +108,20 @@ export function ProjectView({
   return (
     <div
       className="flex h-screen flex-col bg-default text-default"
+      ref={
+        isPlaywright()
+          ? (element) => {
+              if (!element) return
+              Object.defineProperty(element, 'playwrightProject', {
+                configurable: true,
+                value: { session, editor: active?.editor },
+              })
+              return () => {
+                Reflect.deleteProperty(element, 'playwrightProject')
+              }
+            }
+          : undefined
+      }
       data-testid="native-file-menu"
       data-native-file-menu={nativeFileMenuCreated}
     >
@@ -121,6 +140,7 @@ export function ProjectView({
           className="isolate flex min-h-0 flex-1 flex-col"
         >
           <ProjectLayout
+            paneToolbars={inputs.paneToolbars.value}
             panes={inputs.panes.value}
             projectLifetime={session.signal}
             active={active}

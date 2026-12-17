@@ -32,6 +32,8 @@ import type {
   ProjectStorage,
   ProjectWriteAvailability,
 } from '@src/lib/projectSession/storage'
+import { layoutPaneToolbarsFacet } from '@src/registry/contracts/layout'
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
 import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
@@ -203,6 +205,14 @@ describe('project screen', () => {
     services = new Registry()
     menuEntries = slot([])
     await services.configure([
+      contribute(layoutPaneToolbarsFacet, () => ({
+        id: ZOOKEEPER_PROJECT_DRAWER,
+        Component: ({ children }) => (
+          <div aria-label="Conversation drawer" role="toolbar">
+            {children}
+          </div>
+        ),
+      })),
       menuEntries,
       editorsExtension,
       accountMenu,
@@ -577,6 +587,50 @@ describe('project screen', () => {
         })
       )
       expect(appRestart).toHaveBeenCalledOnce()
+    } finally {
+      window.electron = original
+    }
+  })
+  it('opens Code on repeated native menu requests and ignores a replaced opening', () => {
+    persistLayouts()
+    const original = window.electron
+    const listeners = new Set<
+      (data: { menuLabel: 'View.Panes.KCL code' }) => void
+    >()
+    const openCode = () =>
+      act(() => {
+        for (const listener of listeners)
+          listener({ menuLabel: 'View.Panes.KCL code' })
+      })
+    window.electron = {
+      os: { isMac: true },
+      menuOn: (
+        listener: (data: { menuLabel: 'View.Panes.KCL code' }) => void
+      ) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    } as unknown as Window['electron']
+    try {
+      const session = openProject('Bracket')
+      render(
+        <MemoryRouter>
+          <ProjectView inputs={inputs()} session={session} />
+        </MemoryRouter>
+      )
+      const code = screen.getByRole('switch', { name: 'Code Editor' })
+      if (code.getAttribute('aria-checked') === 'true') fireEvent.click(code)
+      expect(code).not.toBeChecked()
+      openCode()
+      expect(code).toBeChecked()
+      openCode()
+      expect(code).toBeChecked()
+      fireEvent.click(code)
+      act(() => {
+        openProject('Other')
+      })
+      openCode()
+      expect(code).not.toBeChecked()
     } finally {
       window.electron = original
     }
@@ -1463,6 +1517,20 @@ describe('project screen', () => {
       })
     ).not.toBeInTheDocument()
   })
+  it('renders the contributed conversation drawer in the project sidebar', () => {
+    const session = services
+      .required(projectSessionService)
+      .openProject(createSession('Bracket').project.value)
+    render(
+      <MemoryRouter>
+        <ProjectView inputs={inputs()} session={session} />
+      </MemoryRouter>
+    )
+    expect(
+      screen.getByRole('toolbar', { name: 'Conversation drawer' })
+    ).toBeVisible()
+  })
+
   it('follows the active file in the project header', async () => {
     const project = createSession('Bracket').project.value
     const session = services.required(projectSessionService).openProject({

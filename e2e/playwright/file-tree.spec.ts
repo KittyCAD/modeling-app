@@ -583,7 +583,7 @@ test.describe('when using the file tree to', { tag: '@desktop' }, () => {
     })
   })
 
-  test('deleting all files recreates a default main.kcl with no code', async ({
+  test('deleting the last file leaves the project open without an active editor', async ({
     page,
     toolbar: toolbarFixture,
     editor: editorFixture,
@@ -605,9 +605,12 @@ test.describe('when using the file tree to', { tag: '@desktop' }, () => {
 
     await fileTreeFixture.deleteFile(mainFile)
 
-    await test.step(`Postcondition: ${mainFile} is recreated but has no content`, async () => {
-      await editorFixture.expectNormalizedCode('')
-    })
+    await expect(fileTreeFixture.file(mainFile)).not.toBeAttached()
+    await expect(page.getByTestId('app-header-file-name')).not.toBeAttached()
+    await expect(page.getByTestId('app-header-project-name')).toHaveText(
+      'project-000'
+    )
+    await expect(editorFixture.codeContent).not.toBeVisible()
   })
 
   test('loading small file, then large, then back to small', async ({
@@ -773,13 +776,10 @@ test.describe('Renaming in the file tree', { tag: '@desktop' }, () => {
         projectMenuButton,
         'Sidebar should show the renamed open file'
       ).toContainText(newFileName + FILE_EXT, { timeout: 30_000 })
-      // Route/hash can update after the tree; sync URL expectations retry like locators.
-      await expect
-        .poll(() => page.url(), {
-          timeout: 30_000,
-          message: 'URL should include the new file segment after navigation',
-        })
-        .toContain(newFileName)
+      await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
+        'title',
+        newFileName + FILE_EXT
+      )
       await expect(
         projectMenuButton,
         'Sidebar should no longer reference the old filename'
@@ -788,19 +788,6 @@ test.describe('Renaming in the file tree', { tag: '@desktop' }, () => {
         projectMenuButton,
         'Sidebar should show only the renamed file, not main.kcl'
       ).not.toContainText('main.kcl', { timeout: 30_000 })
-      await expect
-        .poll(() => page.url(), {
-          timeout: 30_000,
-          message: 'URL should drop the old filename after rename navigation',
-        })
-        .not.toContain('fileToRename.kcl')
-      await expect
-        .poll(() => page.url(), {
-          timeout: 30_000,
-          message: 'URL should not still point at main.kcl',
-        })
-        .not.toContain('main.kcl')
-
       await editorFixture.openPaneAndRevealCode()
       await expect(codeLocator).toContainText('circle(')
     })
@@ -954,8 +941,10 @@ test.describe('Renaming in the file tree', { tag: '@desktop' }, () => {
       await expect(projectMenuButton).toBeVisible()
       await expect(projectMenuButton).toContainText('main.kcl')
 
-      await expect(page).toHaveURL(/main\.kcl/)
-      await expect(page).not.toHaveURL(/folderToRename/)
+      await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
+        'title',
+        'main.kcl'
+      )
 
       await fileTreeFixture.openPane()
       await expect(folderToRename).toBeVisible()
@@ -973,8 +962,10 @@ test.describe('Renaming in the file tree', { tag: '@desktop' }, () => {
     })
 
     await test.step('Verify the folder is renamed, and no navigation occurred', async () => {
-      await expect(page).toHaveURL(/main\.kcl/)
-      await expect(page).not.toHaveURL(/folderToRename/)
+      await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
+        'title',
+        'main.kcl'
+      )
 
       await expect(projectMenuButton).toContainText('main.kcl')
       await expect(renamedFolder).toBeVisible()
@@ -1026,8 +1017,10 @@ test.describe('Renaming in the file tree', { tag: '@desktop' }, () => {
       await expect(projectMenuButton).toBeVisible()
       await expect(projectMenuButton).toContainText('main.kcl')
 
-      await expect(page).toHaveURL(/main\.kcl/)
-      await expect(page).not.toHaveURL(/folderToRename/)
+      await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
+        'title',
+        'main.kcl'
+      )
 
       await fileTreeFixture.openPane()
       await expect(folderToRename).toBeVisible()
@@ -1036,9 +1029,10 @@ test.describe('Renaming in the file tree', { tag: '@desktop' }, () => {
       await fileWithinFolder.click()
 
       await expect(projectMenuButton).toContainText('someFileWithin.kcl')
-      await expect(page).toHaveURL(/folderToRename/)
-      await expect(page).toHaveURL(/someFileWithin\.kcl/)
-      await expect(page).not.toHaveURL(/main\.kcl/)
+      await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
+        'title',
+        await fs.join(originalFolderName, 'someFileWithin.kcl')
+      )
       expect(await checkUnRenamedFolderFS()).toBeTruthy()
       expect(await checkRenamedFolderFS()).toBeFalsy()
     })
@@ -1054,6 +1048,10 @@ test.describe('Renaming in the file tree', { tag: '@desktop' }, () => {
 
     await test.step('Verify the folder is renamed, and navigated to new path', async () => {
       await expect(projectMenuButton).toContainText('someFileWithin.kcl')
+      await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
+        'title',
+        await fs.join(newFolderName, 'someFileWithin.kcl')
+      )
       await expect(renamedFolder).toBeVisible()
       await expect(folderToRename).not.toBeAttached()
 
@@ -1134,33 +1132,15 @@ test.describe('Deleting items from the file pane', { tag: '@desktop' }, () => {
       })
 
       await test.step('Check deletion and navigation', async () => {
-        const normalizeFilePath = (value: string) => value.replaceAll('\\', '/')
-        const expectedPath = normalizeFilePath(mainPath)
         // CodeMirror uses LF internally even when the disk file uses CRLF.
         const expectedEditorCode = new TextDecoder()
           .decode(originalMainBytes)
           .replace(/\r\n?/g, '\n')
         await expect(fileToDelete).not.toBeVisible()
-        await expect
-          .poll(async () => {
-            const state = await page.evaluate(() => ({
-              executingPath: window.app.project?.executingPath,
-              editorPath: window.app.singletons.kclManager.path,
-              editorCode: window.app.singletons.kclManager.code,
-            }))
-            return {
-              ...state,
-              executingPath: state.executingPath
-                ? normalizeFilePath(state.executingPath)
-                : undefined,
-              editorPath: normalizeFilePath(state.editorPath),
-            }
-          })
-          .toEqual({
-            executingPath: expectedPath,
-            editorPath: expectedPath,
-            editorCode: expectedEditorCode,
-          })
+        await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
+          'title',
+          'main.kcl'
+        )
         await expect(page).toHaveURL((url) => {
           const route =
             url.protocol === 'file:' ? url.hash.slice(1) : url.pathname

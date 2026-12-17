@@ -1,8 +1,9 @@
+import { pendingFileOpen } from '@src/lib/projectSession/next/pendingFileOpen'
+import type { FileEntry } from '@src/lib/project'
 import { batch, computed } from '@preact/signals-core'
 import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
-import type { Project as SessionProject } from '@src/lib/projectSession/next/types'
-import type { Project } from '@src/lib/project'
+import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { useSignals } from '@preact/signals-react/runtime'
 import { use, useMemo, useRef } from 'react'
 import { FilesPane } from '@src/lib/projectExplorer/FilesPane'
@@ -16,7 +17,8 @@ import { selectCommand } from '@src/lib/commandUtils'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   FILE_EXT,
-  PROJECT_ENTRYPOINT,
+  PROJECT_SETTINGS_FILE_NAME,
+  SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
@@ -56,7 +58,7 @@ export function createProjectPaneFiles(
       !session.project.value.metadata.readWriteAccess ||
       storage?.writeAvailability.value.writable === false
   )
-  let openRequest: AbortController | undefined
+  const openRequest = pendingFileOpen(session.signal)
   let latestRefresh = 0
   const refresh = async () => {
     if (!isCurrent()) return
@@ -78,27 +80,31 @@ export function createProjectPaneFiles(
   }
   const open = async (path: string, modeId?: string) => {
     if (!isCurrent()) return
-    openRequest?.abort()
+    openRequest.peek()?.abort()
     const controller = new AbortController()
-    openRequest = controller
-    const signal = AbortSignal.any([session.signal, controller.signal])
-    const editor = await loadProjectEditor(
-      path,
-      editors,
-      () => projects,
-      () => files,
-      {
-        reuseExisting: true,
-        signal,
-      }
-    )
-    if (signal.aborted || !isCurrent()) return
-    if (isErr(editor)) return Promise.reject(editor)
-    const view =
-      editors.views.peek().find((view) => view.editor === editor) ??
-      editors.createView(editor)
-    if (isErr(view)) return Promise.reject(view)
-    editors.revealView(view.id, modeId)
+    openRequest.value = controller
+    try {
+      const signal = AbortSignal.any([session.signal, controller.signal])
+      const editor = await loadProjectEditor(
+        path,
+        editors,
+        () => projects,
+        () => files,
+        {
+          reuseExisting: true,
+          signal,
+        }
+      )
+      if (signal.aborted || !isCurrent()) return
+      if (isErr(editor)) return Promise.reject(editor)
+      const view =
+        editors.views.peek().find((view) => view.editor === editor) ??
+        editors.createView(editor)
+      if (isErr(view)) return Promise.reject(view)
+      editors.revealView(view.id, modeId)
+    } finally {
+      if (openRequest.peek() === controller) openRequest.value = undefined
+    }
   }
   const openCreatedFile = async (path: string) => {
     if (!isCurrent()) return
@@ -291,25 +297,19 @@ export function createProjectPaneFiles(
   }
 }
 
-export function projectPaneData(
-  { contents, metadata, storage }: SessionProject,
-  entries: ReturnType<ProjectSessionService['listFiles']>
-): Project {
-  return {
-    ...contents,
-    ...metadata.library,
-    metadata: contents.metadata ?? null,
-    title: metadata.title,
-    readWriteAccess: metadata.readWriteAccess,
-    cloudProjectId: storage?.projectId,
-    default_file: fsZds.join(
-      contents.path,
-      metadata.defaultFile ?? PROJECT_ENTRYPOINT
-    ),
-    kcl_file_count: entries.filter(({ path }) => path.endsWith(FILE_EXT))
-      .length,
-    directory_count: entries.filter(({ children }) => children !== null).length,
-  }
+function visibleEntries(entries: FileEntry[]): FileEntry[] {
+  return entries
+    .filter(
+      ({ name, children }) =>
+        !name.startsWith('.') &&
+        (children !== null ||
+          (name !== PROJECT_SETTINGS_FILE_NAME && name !== SETTINGS_FILE_NAME))
+    )
+    .map((entry) =>
+      entry.children
+        ? { ...entry, children: visibleEntries(entry.children) }
+        : entry
+    )
 }
 
 export function ProjectFilesPane({
@@ -362,13 +362,18 @@ export function ProjectFilesPane({
   const readOnly = actions.readOnly.value
   const visible = useRef(active)
   visible.current = active
+  const showAllFiles =
+    settings.current.value.app.showAllFiles.currentSignal.value
   const { entries, project } = useMemo(() => {
     const entries = projects.listFiles()
+    const project = projectPaneData(snapshot, entries)
+    if (!showAllFiles)
+      project.children = visibleEntries(snapshot.contents.children)
     return {
       entries,
-      project: withCreationPlaceholders(projectPaneData(snapshot, entries)),
+      project: withCreationPlaceholders(project),
     }
-  }, [projects, snapshot])
+  }, [projects, snapshot, showAllFiles])
   const open = (
     entry: { path: string; children: unknown },
     revealCode = false
