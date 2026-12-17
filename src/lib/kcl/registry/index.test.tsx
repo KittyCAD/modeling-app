@@ -211,6 +211,11 @@ it.each([false, true])(
       )
       dock.unmount()
       expect(links.connections.peek()).toEqual([])
+      const reopened = render(
+        <binding.Component editor={editor} instance={first} active />
+      )
+      await vi.waitFor(() => expect(links.connections.peek()).toHaveLength(2))
+      reopened.unmount()
       const nativeSettings = registry.required(kclExecutionSettingsService)
       for (const [options] of vi.mocked(openKclScene).mock.calls) {
         expect(options.wasm).toBe(wasm)

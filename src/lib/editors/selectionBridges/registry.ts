@@ -1,4 +1,3 @@
-import { signal, effect } from '@preact/signals-core'
 import { factory, provide } from 'plankton'
 import { observe } from '@src/registry/inputs'
 import {
@@ -12,14 +11,10 @@ export default factory({
   key: 'editors.selection-bridges',
   dependencies: { definitions: observe(editorSelectionBridgeDefinitions) },
   create: ({ definitions }) => {
-    const current = signal<typeof definitions.value>([])
-    const owner = createEditorSelectionBridges(current)
+    const owner = createEditorSelectionBridges(definitions)
     return {
       exports: owner,
-      start: () =>
-        effect(() => {
-          current.value = definitions.value
-        }),
+      start: owner.watchDefinitions,
       items: [
         provide(editorSelectionLinksService, owner.links),
         provide(editorSelectionEndpointsService, owner.registrations),

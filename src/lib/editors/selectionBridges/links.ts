@@ -61,15 +61,18 @@ export function createEditorSelectionBridges(
       }
     return result
   })
-  const stop = effect(() => {
-    const live = new Set(definitions.value.map((item) => item.id))
-    untracked(() => {
-      explicit.value = explicit.peek().filter((link) => live.has(link.bridgeId))
-      targets.value = new Map(
-        [...targets.peek()].filter(([id]) => live.has(id))
-      )
+  const watchDefinitions = () =>
+    effect(() => {
+      const live = new Set(definitions.value.map((item) => item.id))
+      untracked(() => {
+        explicit.value = explicit
+          .peek()
+          .filter((link) => live.has(link.bridgeId))
+        targets.value = new Map(
+          [...targets.peek()].filter(([id]) => live.has(id))
+        )
+      })
     })
-  })
   const links: EditorSelectionLinks = {
     endpoints,
     connections,
@@ -172,9 +175,9 @@ export function createEditorSelectionBridges(
   return {
     links,
     registrations,
+    watchDefinitions,
     dispose: () => {
       disposed = true
-      stop()
       endpoints.value = []
       explicit.value = []
       targets.value = new Map()

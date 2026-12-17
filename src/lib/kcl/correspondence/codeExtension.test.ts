@@ -49,7 +49,6 @@ it('decorates code without moving its cursor or echoing a pick, but accepts inte
       correspondenceCodeExtension(
         {
           instance,
-          mounted: signal(true),
           editor: model.editor,
           view,
           onDispose: () => {},

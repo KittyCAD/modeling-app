@@ -323,7 +323,6 @@ export const kclEditorsExtension = factory({
       const requestRender = () => executor.run(execution.capability)
       onDispose(render.attach(editor, requestRender))
       let behavior: ReturnType<typeof createModelingBehavior>
-      const mounted = signal(false)
       const context: ModelingViewRuntime = {
         settings,
         get behavior() {
@@ -346,9 +345,15 @@ export const kclEditorsExtension = factory({
             container,
             lifetime && handoffs.forPresentation(lifetime)
           )
-          mounted.value = true
+          const unregister = correspondence.registerModel(
+            modelingCorrespondenceEndpoint(instance.id, context)
+          )
+          if (unregister instanceof Error) {
+            reportRejection(unregister)
+            return detach
+          }
           return () => {
-            mounted.value = false
+            unregister()
             detach()
           }
         },
@@ -395,11 +400,6 @@ export const kclEditorsExtension = factory({
         },
         behaviorProvider
       )
-      const unregister = correspondence.registerModel(
-        modelingCorrespondenceEndpoint(instance.id, context, mounted)
-      )
-      if (unregister instanceof Error) reportRejection(unregister)
-      else onDispose(unregister)
       onDispose(modelExportActions.attach(instance, behavior))
       onDispose(() => {
         behavior.dispose().catch(reportRejection)

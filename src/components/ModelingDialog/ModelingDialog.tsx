@@ -35,7 +35,7 @@ export default function ModelingDialog({
   commandScopes,
   selectionRanges,
   modelingSend,
-  onSelectionFieldChange,
+  bindSelectionField,
 }: {
   containerRef: RefObject<HTMLElement | null>
   kclManager: KclManager
@@ -45,9 +45,10 @@ export default function ModelingDialog({
   commandScopes?: CommandScopeService
   selectionRanges: Selections
   modelingSend: EngineSceneViewExtensionProps['modelingSend']
-  onSelectionFieldChange?: (
-    field: { name: string; arg: SelectionArgument } | undefined
-  ) => void
+  bindSelectionField?: (field: {
+    name: string
+    arg: SelectionArgument
+  }) => () => void
 }) {
   useSignals()
   const state = commands.useState()
@@ -82,13 +83,12 @@ export default function ModelingDialog({
     modelingSend,
   })
   useEffect(() => {
-    onSelectionFieldChange?.(
-      selection.activeName && selection.activeArg?.inputType === 'selection'
-        ? { name: selection.activeName, arg: selection.activeArg }
-        : undefined
-    )
-    return () => onSelectionFieldChange?.(undefined)
-  }, [onSelectionFieldChange, selection.activeName, selection.activeArg])
+    if (selection.activeName && selection.activeArg?.inputType === 'selection')
+      return bindSelectionField?.({
+        name: selection.activeName,
+        arg: selection.activeArg,
+      })
+  }, [bindSelectionField, selection.activeName, selection.activeArg])
   const context = {
     ...state.context,
     argumentsToSubmit: {

@@ -128,8 +128,10 @@ export function createCodeSurface(
     instances.clear()
   })
   const matching = computed(() =>
-    contributions.value.filter((contribution) =>
-      matchesEditor(contribution.matches, editorMatchContext(editor))
+    contributions.value.filter(
+      (contribution) =>
+        (contribution.lifetime !== 'attached' || mounted.value) &&
+        matchesEditor(contribution.matches, editorMatchContext(editor))
     )
   )
   let current: readonly Extension[] = []
@@ -158,7 +160,6 @@ export function createCodeSurface(
             ? run(() =>
                 provided({
                   ...host,
-                  mounted,
                   view,
                   onDispose: (callback) =>
                     resources.onDispose(() => run(callback)),

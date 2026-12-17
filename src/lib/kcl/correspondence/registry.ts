@@ -22,13 +22,10 @@ export default factory({
         contribute(editorSelectionBridgeDefinitions, () => kclSelectionBridge),
         contribute(codeEditorsExtensionFacet, () => ({
           id: 'editors.kcl-correspondence',
+          lifetime: 'attached' as const,
           matches: ({ languageId }) => languageId === 'kcl',
           extensions: (host) =>
-            correspondenceCodeExtension(
-              host,
-              owner.registrations,
-              host.mounted
-            ),
+            correspondenceCodeExtension(host, owner.registrations),
         })),
         provide(kclCorrespondenceEndpointsService, owner.registrations),
         provide(kclCorrespondenceStatusService, owner.service),

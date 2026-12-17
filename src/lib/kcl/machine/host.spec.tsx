@@ -948,6 +948,9 @@ it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogu
     )
     fireEvent.click(within(toolbar).getByRole('button', { name: /^Extrude/ }))
     await screen.findByRole('region', { name: 'Extrude' })
+    await vi.waitFor(() =>
+      expect(view.scene.selection.pickingArgument.peek()).toBeDefined()
+    )
     const shared = view.commandEnv.commands.actor
     expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
       view.owner.actor
@@ -955,6 +958,9 @@ it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogu
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await vi.waitFor(() =>
       expect(shared.getSnapshot().matches('Closed')).toBe(true)
+    )
+    await vi.waitFor(() =>
+      expect(view.scene.selection.pickingArgument.peek()).toBeUndefined()
     )
     act(() => view.scene.sceneInfra.renderer.domElement.focus())
     fireEvent.keyDown(view.scene.sceneInfra.renderer.domElement, {

@@ -277,6 +277,26 @@ it('does not route picks to a retained Modeling context after its view switches 
   }
 })
 
+it('refreshes the highlights for an unchanged selection when a new execution replaces the graph', async () => {
+  const view = fixture()
+  const bridge = createCorrespondenceBridge()
+  const code = Symbol()
+  try {
+    bridge.registerCode({ id: code, editor: view.editor, decorate: () => {} })
+    bridge.registerModel({ id: Symbol(), context: view.context })
+    bridge.selectCode(code, [[12, 12, 0]])
+    await flush()
+    expect(view.resource.selection.correspondence.peek()).toHaveLength(1)
+    const state = view.resource.runtime.state
+    state.value = { ...state.peek(), artifactGraph: new Map() }
+    await flush()
+    expect(view.resource.selection.correspondence.peek()).toEqual([])
+  } finally {
+    bridge.dispose()
+    view.dispose()
+  }
+})
+
 it('withholds picks from a stale scene even when the shared editor has a current result', () => {
   const view = fixture(),
     bridge = createCorrespondenceBridge(),

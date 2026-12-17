@@ -1,5 +1,4 @@
 import { toUtf8, sourceRangeToUtf16 } from '@src/lang/errors'
-import type { ReadonlySignal } from '@preact/signals-core'
 import { StateEffect, StateField } from '@codemirror/state'
 import {
   Decoration,
@@ -51,8 +50,7 @@ const correspondence = StateField.define<DecorationSet>({
 /** Decorations never replace text selection, scroll a pane, or generate new picking intent. */
 export function correspondenceCodeExtension(
   host: CodeEditorHost,
-  bridge: KclCorrespondenceEndpoints,
-  enabled?: ReadonlySignal<boolean>
+  bridge: KclCorrespondenceEndpoints
 ) {
   return [
     correspondence,
@@ -70,12 +68,16 @@ export function correspondenceCodeExtension(
           const handle = bridge.registerCode({
             id: Symbol('Code correspondence'),
             editor: host.editor,
-            enabled,
             decorate: (ranges) => {
               if (
                 !this.destroyed &&
                 host.view.state.field(correspondence, false) !== undefined
               ) {
+                if (
+                  !ranges.length &&
+                  !host.view.state.field(correspondence).size
+                )
+                  return
                 const source = host.view.state.doc.toString()
                 host.view.dispatch({
                   effects: setCorrespondence.of(

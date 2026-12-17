@@ -1,28 +1,33 @@
-# Selection bridges between editor views
+# Selection bridges
 
-The registry composes a generic connection owner and domain-specific adapters.
-The generic owner never receives source ranges, geometry, solver IDs, or a global
-selection store. Endpoints keep their selection data and interpreting adapters
-retain their own typed input/output APIs.
+A selection bridge tells two views how to find each other. For example, Code
+and Modeling link automatically when they show the same Editor. Selecting a
+face can highlight the KCL that created it without moving the text cursor.
 
-Contribute `EditorSelectionBridgeDefinition` through
-`editorSelectionBridgeDefinitions`: give the bridge an ID, a source endpoint
-kind, a target kind, and an explicit same-buffer auto-link policy. For example,
-a diagram extension can connect `diagram.source` and `diagram.canvas`; a KCL
-drawing extension can supply a separate pair without changing this owner.
+The [link service](./links.ts) tracks which views are connected. Each feature
+decides what a selection means. The [KCL bridge](../../kcl/correspondence/bridge.ts)
+looks up geometry and source ranges in the current execution’s artifact graph.
 
-Providers register view ID, backing editor ID, kind, and optional enabled signal
-through `editorSelectionEndpointsService`. A view can register different kinds
-independently. Keep the returned cleanup with that provider's lifetime.
+## Connect a new pair of views
 
-Consumers obtain `editorSelectionLinksService` to inspect enabled connections,
-create explicit links, or choose a picking destination. Every call names the
-bridge ID. One connected target is the default destination; multiple targets
-require an explicit choice, regardless of focus or which dialog happens to be
-open. Disabled endpoints cannot receive picks. Closing endpoints removes their
-explicit links and destination choices. Withdrawing a bridge definition removes
-its connections and explicit intent; adding it again does not revive old links.
+1. Contribute a definition to `editorSelectionBridgeDefinitions`. Give it a
+   unique ID, a source kind, and a target kind. Set `linkSameEditor` to
+   `true` if views of the same Editor should connect automatically.
+2. Register each view with `editorSelectionEndpointsService.register`. Supply
+   its view ID, Editor ID, and kind. Keep the cleanup function and call it
+   when the view stops participating.
+3. Read `editorSelectionLinksService.connections` to find the pairs for your
+   bridge ID. Use `link` to connect a specific pair across Editors. Call the
+   returned function to remove that explicit link.
 
-The KCL correspondence adapter is one independently composed registry factory.
-It queries execution-qualified artifacts and owns CodeMirror decorations. Those
-domain behaviors are deliberately outside the generic routing service.
+## Choose where a pick goes
+
+Highlights can appear in several views. A pick fills a single dialog field.
+If Code is linked to two Modeling scenes, opening a dialog in one scene
+doesn't make it the destination. Use `setPickingTarget` to choose one.
+Without an explicit choice, `pickingTarget` returns a destination only when
+exactly one target is eligible.
+
+Disabling an endpoint temporarily excludes it from routing. Unregistering it
+removes its explicit links and destination choices. Removing a bridge
+definition clears those choices for every view using that bridge.

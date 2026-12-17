@@ -44,11 +44,14 @@ export function MachineModelingView({
     current &&
     isModelingDialogCommand(current)
   const settings = context.settings.current.value
-  const selectionField = useCallback(
-    (field: { name: string; arg: SelectionArgument } | undefined) => {
-      owner.pickingArgument.value = field
-        ? machineDialogPicking(owner, field)
-        : undefined
+  const bindSelectionField = useCallback(
+    (field: { name: string; arg: SelectionArgument }) => {
+      const argument = machineDialogPicking(owner, field)
+      owner.pickingArgument.value = argument
+      return () => {
+        if (owner.pickingArgument.peek() === argument)
+          owner.pickingArgument.value = undefined
+      }
     },
     [owner]
   )
@@ -122,7 +125,7 @@ export function MachineModelingView({
         >
           <ModelingDialog
             containerRef={container}
-            onSelectionFieldChange={selectionField}
+            bindSelectionField={bindSelectionField}
             kclManager={owner.model}
             commands={owner.commands}
             settings={context.settings}

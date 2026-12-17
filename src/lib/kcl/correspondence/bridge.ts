@@ -7,12 +7,14 @@ import type {
 import {
   kclSelectionBridge,
   type CodeCorrespondenceEndpoint,
+  type CorrespondenceExecution,
   type ModelingCorrespondenceEndpoint,
   type KclCorrespondenceEndpoints,
   type KclCorrespondenceStatus,
 } from '@src/lib/kcl/correspondence/contract'
 import type { SourceRange } from '@src/lang/wasm'
 import {
+  type ArtifactCorrespondence,
   createArtifactCorrespondence,
   resolvePickingCandidates,
 } from '@src/lib/kcl/selection/correspondence'
@@ -20,10 +22,29 @@ import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import fsZds from '@src/lib/fs-zds'
 
 interface CodeRegistration extends CodeCorrespondenceEndpoint {
-  ranges: Signal<readonly SourceRange[]>
+  selection: Signal<ReturnType<typeof sourceSelection> | undefined>
 }
 
-/** Explicit links connect view instances, with same-buffer links as the initial policy. No global active-editor lookup. */
+/** A highlight and a dialog pick can use the same graph scan. A new text selection or execution starts a fresh lookup. */
+function sourceSelection(ranges: readonly SourceRange[]) {
+  const matches = new WeakMap<
+    CorrespondenceExecution,
+    { module: number; groups: ArtifactCorrespondence[][] }
+  >()
+  return (execution: CorrespondenceExecution, module: number) => {
+    const previous = matches.get(execution)
+    if (previous?.module === module) return previous.groups
+    const query = createArtifactCorrespondence(execution.state.artifactGraph)
+    const groups = ranges.map(([from, to]) => query.forCode([from, to, module]))
+    matches.set(execution, { module, groups })
+    return groups
+  }
+}
+
+/**
+ * Highlight related KCL and geometry in linked views. Only a selection the user
+ * makes in Code can supply a dialog pick. Highlighting text never triggers one.
+ */
 export function createCorrespondenceBridge(routing: {
   links: EditorSelectionLinks
   registrations: EditorSelectionEndpoints
@@ -43,18 +64,9 @@ export function createCorrespondenceBridge(routing: {
         link.source.viewId === code.id &&
         link.target.viewId === model.id
     )
-  const execution = (endpoint: ModelingCorrespondenceEndpoint) => {
-    const run = endpoint.execution.value
-    return (
-      run && {
-        ...run,
-        query: createArtifactCorrespondence(run.state.artifactGraph),
-      }
-    )
-  }
   const sourceModule = (
     code: CodeRegistration,
-    run: NonNullable<ReturnType<typeof execution>>
+    run: CorrespondenceExecution
   ) => {
     const src = code.editor.src.value
     if (!src)
@@ -82,13 +94,14 @@ export function createCorrespondenceBridge(routing: {
     const geometry = new Map<
       symbol,
       {
-        run: NonNullable<ReturnType<typeof execution>>
+        run: CorrespondenceExecution
         entities: EntityReference[]
       }
     >()
     for (const model of models.value) {
-      const run = execution(model)
+      const run = model.execution.value
       if (!run) continue
+      const query = createArtifactCorrespondence(run.state.artifactGraph)
       const entities = new Map<string, EntityReference>()
       for (const code of codes.value) {
         if (!linked(code, model)) continue
@@ -98,7 +111,7 @@ export function createCorrespondenceBridge(routing: {
         for (const item of model.selection.items.value) {
           if (item.kind === 'model' && item.value.model === run.model)
             ranges.push(
-              ...run.query
+              ...query
                 .forEntity(item.value.reference)
                 .filter((item) => item.range[2] === module)
                 .map((item) => item.range)
@@ -108,8 +121,10 @@ export function createCorrespondenceBridge(routing: {
         codeRanges.set(code.id, ranges)
         // Native sketch interaction owns its surface and must not receive engine selection projections.
         if (model.interacting.value) continue
-        for (const range of code.ranges.value)
-          for (const item of run.query.forCode([range[0], range[1], module])) {
+        const selection = code.selection.value
+        if (!selection) continue
+        for (const group of selection(run, module))
+          for (const item of group) {
             const key = entityReferenceKey(item.entity)
             if (key) entities.set(key, item.entity)
           }
@@ -143,7 +158,7 @@ export function createCorrespondenceBridge(routing: {
         enabled: endpoint.enabled,
       })
       if (unregister instanceof Error) return unregister
-      const code = { ...endpoint, ranges: signal<readonly SourceRange[]>([]) }
+      const code: CodeRegistration = { ...endpoint, selection: signal() }
       codes.value = [...codes.peek(), code]
       let closed = false
       const dispose = () => {
@@ -160,7 +175,7 @@ export function createCorrespondenceBridge(routing: {
           if (!closed) selectCode(code, ranges)
         },
         invalidate: () => {
-          if (!closed) code.ranges.value = []
+          if (!closed) code.selection.value = undefined
         },
         dispose,
       }
@@ -194,18 +209,19 @@ export function createCorrespondenceBridge(routing: {
     ranges: readonly SourceRange[]
   ) => {
     if (disposed) return
-    code.ranges.value = ranges
+    const selection = sourceSelection(ranges)
+    code.selection.value = selection
     error.value = undefined
     const targetId = routing.links.pickingTarget(kclSelectionBridge.id, code.id)
     const destination = models.peek().find((item) => item.id === targetId)
     if (!destination) return
-    const run = execution(destination)
+    const run = destination.execution.peek()
     const argument = destination.pickingArgument.peek()
     if (!run || !argument) return
     const module = sourceModule(code, run)
     if (module === undefined) return
     const candidates = resolvePickingCandidates(
-      ranges.map((range) => run.query.forCode([range[0], range[1], module])),
+      selection(run, module),
       argument.accepts,
       argument.multiple
     )
@@ -219,9 +235,6 @@ export function createCorrespondenceBridge(routing: {
   return {
     service,
     registrations,
-    // TODO: Add opt-in navigation independently of correspondence highlighting and selection promotion.
-    // TODO: A feature-tree endpoint should offer direct entity candidates to the same execution-bound picking session.
-    // TODO: Add a view-link/picking-destination UI; never resolve multiple destinations through global focus or open-dialog order.
     dispose: () => {
       if (disposed) return
       disposed = true
