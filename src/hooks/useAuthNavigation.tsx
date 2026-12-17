@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: authentication query forwarding and redirects (useLocation, useNavigate, useSearchParams).
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
+import { readBrowserApiSubdomain } from '@src/env'
 import { useApp } from '@src/lib/boot'
 import {
   ALLOW_MOBILE_QUERY_PARAM,
@@ -30,6 +31,7 @@ export function useAuthNavigation() {
   // Subscribe to the auth state of the app and navigate accordingly.
   useEffect(() => {
     const onMobile = isMobile()
+    const allowWebSignInRedirect = !isDesktop() && !readBrowserApiSubdomain()
 
     if (
       authState.matches('loggedIn') &&
@@ -40,7 +42,7 @@ export function useAuthNavigation() {
       authState.matches('loggedOut') &&
       !location.pathname.includes(PATHS.SIGN_IN)
     ) {
-      if (requestingImmediateSignInIfNecessary && !isDesktop()) {
+      if (requestingImmediateSignInIfNecessary && allowWebSignInRedirect) {
         window.location.href = generateSignInUrl()
         return
       }
@@ -49,7 +51,7 @@ export function useAuthNavigation() {
     } else if (
       authState.matches('loggedOut') &&
       location.pathname.includes(PATHS.SIGN_IN) &&
-      !isDesktop() &&
+      allowWebSignInRedirect &&
       (!onMobile || hasAllowMobileParam)
     ) {
       window.location.href = generateSignInUrl()

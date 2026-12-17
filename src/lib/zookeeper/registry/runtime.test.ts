@@ -18,7 +18,7 @@ import type { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/Zooke
 import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
 import type {
   ZookeeperSessionController,
-  ZookeeperSessionControllerDependencies,
+  LegacyZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
 import {
   createZookeeperRuntime,
@@ -192,7 +192,7 @@ function createControllerLoader(
 ) {
   const controllers: ReturnType<typeof createController>[] = []
   const createZookeeperSessionController = vi.fn(
-    (deps: ZookeeperSessionControllerDependencies) => {
+    (deps: LegacyZookeeperSessionControllerDependencies) => {
       const controller = createController(
         deps.projectReference.path,
         getDisposal(controllers.length)
@@ -846,11 +846,11 @@ describe('Zookeeper runtime', () => {
     const { services } = createServices()
     const controllerModule = Promise.withResolvers<{
       createZookeeperSessionController: (
-        deps: ZookeeperSessionControllerDependencies
+        deps: LegacyZookeeperSessionControllerDependencies
       ) => ZookeeperSessionController
     }>()
     const createZookeeperSessionController = vi.fn(
-      (deps: ZookeeperSessionControllerDependencies) =>
+      (deps: LegacyZookeeperSessionControllerDependencies) =>
         createController(deps.projectReference.path).controller
     )
     const loadController = vi.fn(() => controllerModule.promise)

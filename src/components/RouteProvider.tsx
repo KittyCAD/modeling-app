@@ -68,14 +68,8 @@ export function RouteProvider({ children }: { children: ReactNode }) {
         return
       }
 
-      // ZOOKEEPER BEHAVIOR EXCEPTION
-      // If the changes are caused by Zookeeper, ignore. The files are bulk
-      // created, but because they are created one-by-one on disk, the system
-      // races between reading and execution.
-      // The zookeeperManagerMachine will set a special exception in kclManager.
-      // Why not pull the actor context in here? Because this RouteProvider
-      // is very high in the context tree, higher than zookeeper's.
-      if (kclManager.zookeeperManagerMachineBulkManipulatingFileSystem) return
+      // A multi-file edit refreshes the model after all imports have been written.
+      if (kclManager.projectWriteInProgress) return
 
       // We only react on files other than the currently-executing one here
       // because the currently-executing one is handled with its own watcher in

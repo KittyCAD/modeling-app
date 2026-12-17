@@ -50,27 +50,15 @@ import {
   ZOOKEEPER_MAX_MESSAGE_BYTES,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import * as zookeeperPromptRequest from '@src/lib/zookeeper/zookeeperPromptRequest'
-import * as projectFileTransport from '@src/lib/zookeeper/projectFileTransport'
 import {
   getRestorableMigrationOriginal,
   recordMigrationRestoreCandidate,
   saveMigrationOriginal,
 } from '@src/lib/zookeeper/kclMigrationRestore'
 import { S } from '@src/machines/utils'
-import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createActor, fromPromise, toPromise, waitFor } from 'xstate'
 import toast from 'react-hot-toast'
-
-// Prompt construction is stubbed in the race test, so these dependencies are
-// only forwarded by the manager. Avoid loading the editor or Wasm for them.
-vi.mock('@src/unitTestUtils', () => ({
-  buildTheWorldAndNoEngineConnection: vi.fn(async () => ({
-    kclManager: {},
-    engineCommandManager: { apiCallId: 'engine-api-call-id' },
-    instance: {},
-  })),
-}))
 
 let stopClientErrorReporting: (() => void) | undefined
 function stubClientErrorFetch() {
@@ -271,8 +259,6 @@ describe('completed live edit retention', () => {
         data: new Blob([new Uint8Array(data)]),
       })),
     })
-    const { kclManager, engineCommandManager, instance } =
-      await buildTheWorldAndNoEngineConnection(true)
     actor.send({
       type: ZookeeperManagerTransitions.MessageSend,
       prompt: 'Migrate this project to KCL 3.0.',
@@ -298,9 +284,8 @@ describe('completed live edit retention', () => {
       projectFiles: [],
       selections: null,
       artifactGraph: new Map(),
-      kclManager,
-      engineCommandManager,
-      wasmInstance: instance,
+      engineApiCallId: 'engine-api-call-id',
+      resolveReferences: async () => [],
       migration: { request_id: 'request-1', project_snapshot: projectSnapshot },
     })
     await waitFor(actor, (state) => state.context.awaitingResponse)
@@ -463,8 +448,6 @@ describe('completed live edit retention', () => {
     const prepare = vi
       .spyOn(zookeeperPromptRequest, 'constructZookeeperUserPromptRequest')
       .mockReturnValueOnce(preparation)
-    const { kclManager, engineCommandManager, instance } =
-      await buildTheWorldAndNoEngineConnection(true)
     const currentFile = {
       entry: { name: 'main.kcl', path: '/demo/main.kcl', children: null },
       content: 'width = 25',
@@ -483,9 +466,8 @@ describe('completed live edit retention', () => {
       projectFiles: [],
       selections: null,
       artifactGraph: new Map(),
-      kclManager,
-      engineCommandManager,
-      wasmInstance: instance,
+      engineApiCallId: 'engine-api-call-id',
+      resolveReferences: async () => [],
     })
     await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce())
     applied(result)
@@ -1729,29 +1711,22 @@ describe('zookeeperManagerMachine', () => {
   })
 
   it.each([
-    ['local', false],
-    ['cloud', false],
-    ['local', true],
-    ['cloud', true],
+    ['local', false, undefined],
+    ['cloud', false, 'saved-rev'],
+    ['local', true, 'saved-rev'],
+    ['cloud', true, 'saved-rev'],
+    ['cloud', true, undefined],
   ] as const)(
-    'sends project files on prompts and resume (%s, SDK project tools: %s)',
-    async (storage, sdkHasProjectTools) => {
-      const selectTransport = projectFileTransport.usesCloudProjectTools
-      vi.spyOn(
-        projectFileTransport,
-        'usesCloudProjectTools'
-      ).mockImplementation((projectId) =>
-        selectTransport(projectId, sdkHasProjectTools)
-      )
-      const cloudTools = storage === 'cloud' && sdkHasProjectTools
+    'sends project files on prompts and resume (%s, worker cloud save: %s, saved revision: %s)',
+    async (storage, workerSupportsSave, savedCloudRevision) => {
+      const cloudTools =
+        storage === 'cloud' && workerSupportsSave && Boolean(savedCloudRevision)
       const ws = new TestSocket() as TestWebSocket
       const send = vi.fn()
       ws.send = send
-      const { kclManager, engineCommandManager, instance } =
-        await buildTheWorldAndNoEngineConnection(true)
       const binaryFile = new Blob([new Uint8Array([0, 255, 128])])
       const readBinary = vi.spyOn(binaryFile, 'arrayBuffer')
-      const slowRead = storage === 'cloud' && !sdkHasProjectTools
+      const slowRead = storage === 'cloud' && !workerSupportsSave
       if (slowRead) {
         vi.useFakeTimers()
         readBinary.mockImplementation(async () => {
@@ -1771,6 +1746,7 @@ describe('zookeeperManagerMachine', () => {
       ]
       const context = {
         ...zookeeperDefaultContext({}),
+        cloudProjectSave: workerSupportsSave,
         ws,
         conversation: {
           exchanges: [
@@ -1788,6 +1764,7 @@ describe('zookeeperManagerMachine', () => {
       > = {
         type: ZookeeperManagerTransitions.MessageSend,
         prompt: 'Inspect the project',
+        savedCloudRevision,
         projectForPromptOutput: createProjectForTest('/demo', {
           name: 'demo',
           default_file: '/demo/parts/main.kcl',
@@ -1807,9 +1784,8 @@ describe('zookeeperManagerMachine', () => {
         projectFiles,
         selections: null,
         artifactGraph: new Map(),
-        kclManager,
-        engineCommandManager,
-        wasmInstance: instance,
+        engineApiCallId: 'engine-api-call-id',
+        resolveReferences: async () => [],
         additionalFiles: [
           new File([new Uint8Array([0, 127, 128, 255])], 'reference.pdf', {
             type: 'application/pdf',
@@ -1854,8 +1830,8 @@ describe('zookeeperManagerMachine', () => {
         expect(request.project_id).toMatch(new RegExp(`^${storage}:`))
         expect(request.active_file).toBe('parts/main.kcl')
         expect(request.current_files).toEqual(
-          cloudTools
-            ? {}
+          cloudTools && request.type === 'user'
+            ? undefined
             : {
                 'parts/main.kcl': Array.from(
                   new TextEncoder().encode('@settings(kclVersion = 3.0)\n')
@@ -1864,7 +1840,13 @@ describe('zookeeperManagerMachine', () => {
               }
         )
       }
-      expect(readBinary).toHaveBeenCalledTimes(cloudTools ? 0 : 2)
+      expect(requests[0].cloud_project).toEqual(
+        cloudTools
+          ? { project_id: 'cloud:remote-one', expected_revision: 'saved-rev' }
+          : undefined
+      )
+      expect(requests[1].cloud_project).toBeUndefined()
+      expect(readBinary).toHaveBeenCalledTimes(cloudTools ? 1 : 2)
       expect(requests[0].additional_files).toStrictEqual([
         {
           name: 'reference.pdf',
@@ -1883,8 +1865,6 @@ describe('zookeeperManagerMachine', () => {
     const ws: TestWebSocket = new TestSocket() as TestWebSocket
     const send = vi.fn()
     ws.send = send
-    const { kclManager, engineCommandManager, instance } =
-      await buildTheWorldAndNoEngineConnection(true)
     const event: ZookeeperManagerEvents = {
       type: ZookeeperManagerTransitions.MessageSend,
       prompt: 'Inspect the project',
@@ -1905,9 +1885,8 @@ describe('zookeeperManagerMachine', () => {
       projectFiles: [],
       selections: null,
       artifactGraph: new Map(),
-      kclManager,
-      engineCommandManager,
-      wasmInstance: instance,
+      engineApiCallId: 'engine-api-call-id',
+      resolveReferences: async () => [],
     }
     const logic =
       zookeeperManagerMachine.implementations.actors[

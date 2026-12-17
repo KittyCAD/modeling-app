@@ -1178,7 +1178,7 @@ impl ExecutorContext {
         )?;
         let std_module_minimum = match &module_path {
             ModulePath::Std { value } if value == "view" => Some((value, KclVersion::V3Preview, 3)),
-            ModulePath::Std { value } if matches!(value.as_str(), "drawing" | "assembly") => {
+            ModulePath::Std { value } if matches!(value.as_str(), "drawing" | "assembly" | "assembly::lang") => {
                 Some((value, KclVersion::V4Preview, 4))
             }
             _ => None,
@@ -1743,9 +1743,17 @@ impl ExecutorContext {
                 Ok(id)
             }
             ImportPath::Std { .. } => {
-                if resolved_path.is_solver_module() && exec_state.mod_local.sketch_block.is_none() {
+                let required_block = match resolved_path {
+                    ModulePath::Std { value } if value == "solver" && exec_state.mod_local.sketch_block.is_none() => {
+                        Some("sketch")
+                    }
+                    // Assembly blocks are not implemented yet.
+                    ModulePath::Std { value } if value == "assembly::lang" => Some("assembly"),
+                    _ => None,
+                };
+                if let Some(block) = required_block {
                     return Err(KclError::new_semantic(KclErrorDetails::new(
-                        format!("The `{resolved_path}` module is only available inside sketch blocks."),
+                        format!("The `{resolved_path}` module is only available inside {block} blocks."),
                         vec![source_range],
                     )));
                 }
@@ -4295,14 +4303,8 @@ impl Node<BinaryExpression> {
             return Ok(KclValue::Bool { value: raw_value, meta });
         }
 
-        // A direct if or else-if condition needs a boolean even inside a sketch.
-        if self.operator == BinaryOperator::Eq
-            && exec_state.mod_local.sketch_block.is_some()
-            && !matches!(
-                self.node_path.as_ref().and_then(|path| path.steps.last()),
-                Some(crate::NodePathStep::IfExpressionCondition | crate::NodePathStep::IfExpressionElseIfCond)
-            )
-        {
+        // Check if we're doing equivalence in sketch mode.
+        if self.operator == BinaryOperator::Eq && exec_state.mod_local.sketch_block.is_some() {
             match (&left_value, &right_value) {
                 // Same sketch variables.
                 (KclValue::SketchVar { value: left_value, .. }, KclValue::SketchVar { value: right_value, .. })
@@ -5903,6 +5905,8 @@ impl Node<BinaryExpression> {
             }
         }
 
+        // Inside sketch blocks, `==` is reserved for equivalence constraints
+        // and has already been handled above.
         if matches!(self.operator, BinaryOperator::Eq | BinaryOperator::Neq)
             && let (KclValue::String { value: left, .. }, KclValue::String { value: right, .. }) =
                 (&left_value, &right_value)

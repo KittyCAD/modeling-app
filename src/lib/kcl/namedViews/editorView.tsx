@@ -1,0 +1,132 @@
+import { computed, signal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
+import { reportRejection } from '@src/lib/trap'
+import type {
+  EditorsService,
+  EditorViewInstance,
+} from '@src/lib/editors/registry/contract'
+import type { createModelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
+import { defineEditorView } from '@src/lib/editors/views'
+import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
+import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
+import { lazy, Suspense } from 'react'
+
+const ReferenceViews = lazy(() =>
+  import('@src/lib/kcl/namedViews/NamedViewsContents').then(
+    ({ NamedViewsContents }) => ({
+      default: NamedViewsContents,
+    })
+  )
+)
+
+interface NamedViewsOwner {
+  views: ModelingNamedViews
+  behavior: Pick<ModelingBehavior, 'presentation'>
+}
+
+export function createNamedViewsEditorMode(
+  target: Pick<
+    ReturnType<typeof createModelingPaneTarget>,
+    'projectViews' | 'modelingViews' | 'preferred'
+  >,
+  editors: () => Pick<EditorsService, 'setView' | 'revealView' | 'docked'>
+) {
+  const owners = new WeakMap<
+    EditorViewInstance,
+    ReturnType<typeof createSlot>
+  >()
+  function createSlot() {
+    return signal<NamedViewsOwner | undefined>()
+  }
+  function slot(instance: EditorViewInstance) {
+    const previous = owners.get(instance)
+    if (previous) return previous
+    const owner = createSlot()
+    owners.set(instance, owner)
+    return owner
+  }
+  return {
+    contribution: defineEditorView(({ instance }) => {
+      const modeling = computed(target.modelingViews)
+      const destination = computed(() => {
+        if (!target.projectViews().includes(instance)) return
+        if (editors().docked?.value) return instance
+        const panes = modeling.value
+        return panes.length ? target.preferred(panes) : instance
+      })
+      const owner = computed(() => {
+        const view = destination.value
+        return view && slot(view).value
+      })
+      return { destination, owner, modeling }
+    })({
+      id: 'kcl.named-views',
+      label: 'Named Views',
+      priority: -145,
+      matches: ({ languageId }) => languageId === 'kcl',
+      Component: function NamedViewsEditor({ context }) {
+        useSignals()
+        const owner = context.owner.value
+        const destination = context.destination.value
+        const showModeling = () => {
+          if (
+            !destination ||
+            context.destination.peek() !== destination ||
+            context.owner.peek() !== owner
+          )
+            return false
+          const service = editors()
+          if (
+            !service.docked?.peek() &&
+            !context.modeling.peek().includes(destination)
+          ) {
+            const error = service.setView(destination.id, 'kcl.modeling')
+            if (error) reportRejection(error)
+            if (!target.modelingViews().includes(destination)) return false
+          }
+          service.revealView(destination.id)
+          return true
+        }
+        const Pane = owner?.behavior.presentation.value?.NamedViews
+        if (owner && Pane)
+          return <Pane views={owner.views} showModeling={showModeling} />
+        if (owner)
+          return (
+            <Suspense fallback={null}>
+              <ReferenceViews
+                execState={owner.views.execState.value}
+                active={owner.views.active.value}
+                activate={owner.views.activate}
+                showModeling={showModeling}
+                actionsDisabled={!owner.views.ready.value}
+              />
+            </Suspense>
+          )
+        if (context.modeling.value.length > 0) {
+          return (
+            <p className="p-2">
+              {context.modeling.value.length === 1
+                ? 'Waiting for Modeling...'
+                : 'Select a Modeling pane to show its named views.'}
+            </p>
+          )
+        }
+        return (
+          <div className="p-2">
+            <button type="button" onClick={showModeling}>
+              Open Modeling
+            </button>
+          </div>
+        )
+      },
+    }),
+    attach(instance: EditorViewInstance, owner: NamedViewsOwner) {
+      const current = slot(instance)
+      current.value = owner
+      return () => {
+        if (current.peek() !== owner) return
+        current.value = undefined
+      }
+    },
+  }
+}

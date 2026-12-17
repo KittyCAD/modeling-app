@@ -2,7 +2,7 @@ import { editorViewForTarget } from '@src/lib/editors/focus'
 import { observations as editorsObservations } from '@src/lib/editors/registry/contract'
 import { computed, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { Command, CommandScopes } from '@src/lib/commandTypes'
 import { selectCommand } from '@src/lib/commandUtils'
 import { PATHS, buildDialogUrl } from '@src/lib/routePaths'
@@ -43,7 +43,7 @@ import {
   normalizePersistedKeymap,
   resolveKeymapItems,
 } from '@src/registry/contracts/keymap'
-import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
+import { statusBarLocalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { defaultKeymapItem } from '@src/registry/extensions/keymap/defaultKeymap'
 import {
   readUserKeymapFile,

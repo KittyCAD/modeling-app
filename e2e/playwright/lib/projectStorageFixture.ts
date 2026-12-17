@@ -160,6 +160,7 @@ export async function prepareStorage(
     return root
   }
   return {
+    kind,
     remote,
     fs,
     home,

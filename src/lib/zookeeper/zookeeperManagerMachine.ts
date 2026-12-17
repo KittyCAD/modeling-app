@@ -54,20 +54,18 @@ import {
 // Uncomment and switch WebSocket below with this MockSocket for development.
 // import { MockSocket } from '@src/mocks/copilot'
 
-import type { KclManager } from '@src/lang/KclManager'
 import type { ArtifactGraph } from '@src/lang/wasm'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type { FileEntry, Project } from '@src/lib/project'
 import type { FileMeta } from '@src/lib/types'
 import type { ProjectReferenceCommandTransport } from '@src/lib/zookeeper/projectReferenceCommands'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { constructZookeeperUserPromptRequest } from '@src/lib/zookeeper/zookeeperPromptRequest'
+import {
+  constructZookeeperUserPromptRequest,
+  type PromptSelection,
+} from '@src/lib/zookeeper/zookeeperPromptRequest'
 import {
   encodeLegacyCurrentFiles,
   encodeLegacyProjectFiles,
 } from '@src/lib/zookeeper/registry/legacy/currentFiles'
-import { usesCloudProjectTools } from '@src/lib/zookeeper/projectFileTransport'
-import type { Selections } from '@src/machines/modelingSharedTypes'
 
 import toast from 'react-hot-toast'
 
@@ -408,25 +406,20 @@ export type ZookeeperManagerEvents =
       // If not present, a new conversation is created.
       conversationId?: string
     }
-  | {
+  | ({
       type: ZookeeperManagerTransitions.MessageSend
       projectForPromptOutput: Project
+      savedCloudRevision?: string
       prompt: string
       applicationProjectDirectory: string
       fileSelectedDuringPrompting: { entry: FileEntry; content: string }
       projectFiles: FileMeta[]
-      selections: Selections | null
-      artifactGraph: ArtifactGraph
-      kclManager: Pick<KclManager, 'ast'>
-      engineCommandManager: Pick<
-        ConnectionManager,
-        'apiCallId' | 'sendSceneCommand'
-      >
-      wasmInstance: ModuleType
       mode?: MlCopilotModeId
       additionalFiles?: File[]
       migration?: Pick<KclMigrationRequest, 'request_id' | 'project_snapshot'>
-    }
+      artifactGraph: ArtifactGraph
+      engineApiCallId?: string
+    } & PromptSelection)
   | {
       type: ZookeeperManagerStates.ContinueCheck
       projectId?: string
@@ -639,6 +632,7 @@ export interface ZookeeperManagerContext {
   replayPageRequestId?: string
   replayPageError?: string
   lastMessageId?: number
+  cloudProjectSave?: boolean
   cloudProjectChange?: CloudProjectToolChange
   lastMessageType?: TypeVariant<MlCopilotServerMessage>
   fileFocusedOnInEditor?: FileEntry
@@ -2141,6 +2135,8 @@ export const zookeeperManagerMachine = setup({
                   exchanges: maybeReplayedExchanges,
                 },
                 conversationId: response.conversation_id.conversation_id,
+                cloudProjectSave:
+                  response.conversation_id.cloud_project_save === true,
                 replayNextCursor,
                 replayAttachmentIds,
                 defaultMode: maybeDefaultMode,
@@ -2241,26 +2237,30 @@ export const zookeeperManagerMachine = setup({
       const projectId = event.projectForPromptOutput.cloudProjectId
         ? `cloud:${event.projectForPromptOutput.cloudProjectId}`
         : `local:${event.projectForPromptOutput.projectId ?? event.projectForPromptOutput.path}`
-      const cloudProjectTools =
-        !event.migration && usesCloudProjectTools(projectId)
+      const cloudProject =
+        !event.migration &&
+        context.cloudProjectSave &&
+        event.projectForPromptOutput.cloudProjectId &&
+        event.savedCloudRevision
+          ? {
+              project_id: projectId,
+              expected_revision: event.savedCloudRevision,
+            }
+          : undefined
       const requestData = await constructZookeeperUserPromptRequest({
         conversationId: context.conversationId ?? '',
-        prompt: event.prompt,
-        selections: event.migration ? null : event.selections,
+        ...(event.migration ? { ...event, selections: null } : event),
         applicationProjectDirectory: event.applicationProjectDirectory,
         projectFiles: event.projectFiles,
-        includeProjectFiles: !cloudProjectTools,
+        includeProjectFiles: !cloudProject,
         artifactGraph: event.artifactGraph,
         projectName: event.projectForPromptOutput.name,
         currentFile: event.fileSelectedDuringPrompting,
         kclVersion: getKclVersion(),
-        kclManager: event.kclManager,
-        engineCommandManager: event.engineCommandManager,
-        wasmInstance: event.wasmInstance,
       })
       if (isErr(requestData)) return Promise.reject(requestData)
 
-      const filesAsByteArrays = cloudProjectTools
+      const filesAsByteArrays = cloudProject
         ? {}
         : await encodeLegacyCurrentFiles(requestData.files)
 
@@ -2277,13 +2277,15 @@ export const zookeeperManagerMachine = setup({
       const request: MlCopilotUserRequest = {
         type: 'user',
         project_id: projectId,
-        ...createZookeeperCorrelation(event.engineCommandManager.apiCallId),
+        ...createZookeeperCorrelation(event.engineApiCallId),
         content: requestData.body.prompt ?? '',
         project_name: requestData.body.project_name,
         ...(requestData.body.source_ranges !== undefined
           ? { source_ranges: requestData.body.source_ranges }
           : {}),
-        current_files: filesAsByteArrays,
+        ...(cloudProject
+          ? { cloud_project: cloudProject }
+          : { current_files: filesAsByteArrays }),
         ...(requestData.activeFile
           ? { active_file: requestData.activeFile }
           : {}),
@@ -2366,9 +2368,9 @@ export const zookeeperManagerMachine = setup({
         }
       }
 
-      const filesAsByteArrays = usesCloudProjectTools(event.projectId)
-        ? {}
-        : await encodeLegacyProjectFiles(event.projectFiles)
+      const filesAsByteArrays = await encodeLegacyProjectFiles(
+        event.projectFiles
+      )
 
       const requestProjectContext: MlCopilotProjectContextRequest = {
         type: 'project_context',
