@@ -1,3 +1,5 @@
+import type { FileEntry } from '@src/lib/project'
+import { createKclImportCommand } from '@src/lib/kclCommands'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
@@ -74,6 +76,7 @@ interface Dependencies {
   machineManager: MachineManager
   project: ProjectSystemDeps['project']
   projectPath: ProjectSystemDeps['projectPath']
+  projectContents?: () => FileEntry | undefined
   projectLifetime?: AbortSignal
   canExportSolidWorks?: () => boolean
 }
@@ -346,6 +349,14 @@ export async function openMachineModelingOwner(
       void model.kclProgramVersionSignal.value
       const actorCommands = [
         ...commonCommands,
+        {
+          ...createKclImportCommand({
+            kclManager: model,
+            wasmInstance: wasm,
+            getProject: deps.projectContents ?? (() => undefined),
+          }),
+          scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
+        },
         ...createMachineCommands({
           machineId: 'modeling',
           actor,

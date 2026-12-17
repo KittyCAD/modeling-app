@@ -76,6 +76,7 @@ export const machineBehaviorExtension = factory({
             machineManager:
               machinesInput.manager.current.value?.manager ??
               new MachineManager(),
+            projectContents: () => opening?.project.peek().contents,
             project: metadata.project,
             projectPath: metadata.projectPath,
           })

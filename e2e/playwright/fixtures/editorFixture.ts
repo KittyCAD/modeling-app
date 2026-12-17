@@ -198,6 +198,8 @@ export class EditorFixture {
     }
     await this.codeContent.evaluate(
       (element, { findCode, replaceCode }) => {
+        if (!(element instanceof HTMLElement))
+          throw new Error('Expected an HTML code editor')
         const editorView = window.EditorView.findFromDOM(element)
         if (!editorView) throw new Error('The Code pane has no mounted editor')
         const currentCode = editorView.state.doc.toString()
@@ -238,6 +240,8 @@ export class EditorFixture {
     await expect(this.codeContent).not.toBeEmpty()
     return this.codeContent.evaluate(
       (element, args: { text: string; placeCursor?: boolean }) => {
+        if (!(element instanceof HTMLElement))
+          throw new Error('Expected an HTML code editor')
         const editorView = window.EditorView.findFromDOM(element)
         if (!editorView) throw new Error('The Code pane has no mounted editor')
         const index = editorView.state.doc.toString().indexOf(args.text)
