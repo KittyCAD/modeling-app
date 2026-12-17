@@ -18,6 +18,21 @@ function setup(random = () => 0.5) {
 }
 
 describe('cloud project polling', () => {
+  it('checks once more immediately for notifications received during a short probe', async () => {
+    const { check, poller } = setup()
+    const gate = Promise.withResolvers<boolean>()
+    check.mockReturnValueOnce(gate.promise)
+    await vi.advanceTimersByTimeAsync(5)
+    poller.checkNow()
+    poller.checkNow()
+    poller.activity()
+    expect(check).toHaveBeenCalledOnce()
+    gate.resolve(false)
+    await vi.advanceTimersByTimeAsync(5)
+    expect(check).toHaveBeenCalledTimes(2)
+    poller.dispose()
+  })
+
   it('keeps a 1.5-second cadence when checking and applying an update takes half a second', async () => {
     const { check, poller } = setup()
     check.mockImplementation(
