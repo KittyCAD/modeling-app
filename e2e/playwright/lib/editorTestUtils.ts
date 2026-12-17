@@ -1,5 +1,13 @@
 import { expect, type Page } from '@playwright/test'
 
+export async function expectActiveFile(page: Page, relativePath: string) {
+  const file = page.getByTestId('app-header-file-name')
+  await expect(file).toBeVisible()
+  await expect
+    .poll(async () => (await file.getAttribute('title'))?.replaceAll('\\', '/'))
+    .toBe(relativePath)
+}
+
 export function projectHistoryButtons(page: Page) {
   const controls = page.getByTestId('app-header-undo-redo')
   return {

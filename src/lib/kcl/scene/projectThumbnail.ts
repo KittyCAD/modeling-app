@@ -10,7 +10,10 @@ import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { createProjectThumbnail } from '@src/lib/screenshot'
 
-/** A source snapshot can feed several scenes. Only a rendered entrypoint can supply a preview. */
+/**
+ * Update the project card after the entrypoint runs successfully. Running
+ * another file or hitting a KCL error leaves the last preview in place.
+ */
 export function trackProjectThumbnail(
   scene: KclSceneResource,
   project: () => Project,
@@ -36,8 +39,12 @@ export function trackProjectThumbnail(
     )
       return
     const target = storage(root)
+    // If the project's storage provider is unavailable, a local write
+    // could put the thumbnail in the wrong place.
     if (address && !target) return
     const revision = runtime.executionRevision.peek()
+    // Encoding the PNG takes time. Check again before writing in case
+    // another run started, the Editor switched files, or write access changed.
     const current = () =>
       runtime.executionRevision.peek() === revision &&
       !runtime.executing.peek() &&
@@ -58,6 +65,8 @@ export function trackProjectThumbnail(
           : undefined,
       })
     }
+    // The local renderer draws the new model after execution finishes.
+    // Wait for that frame so the preview shows the new geometry.
     if (localHost) {
       localHost.captureThumbnail = (canvas) => {
         if (canvas && current()) capture(canvas)
