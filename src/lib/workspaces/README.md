@@ -66,6 +66,10 @@ Area and pick a plane or face to open the sketch toolbar. Select an existing
 sketch to use **Edit Sketch** instead. **Cancel Sketch** and **Exit Sketch**
 return you to the preview. The Modeling Workspace has the full modeling toolbar.
 
+On Home, choose **More** to expand the regular modeling toolbar in place. Choose
+**Less** to collapse it. In the compact toolbar, selecting geometry brings
+matching tools into the row between **Start Sketch** and **More**.
+
 Ask Zookeeper, “Let me draw rectangles alongside the circles in sketch001.”
 Zookeeper opens the sketch on Home with **Corner Rectangle** selected.
 Click two opposite corners. You can ask to switch tools, apply a constraint
