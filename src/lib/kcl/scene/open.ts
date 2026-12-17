@@ -1,3 +1,4 @@
+import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
 import { CommandLogType } from '@src/lang/std/commandLog'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { base64ToBytes } from '@src/lib/base64'
@@ -235,7 +236,11 @@ export async function openKclScene({
     // `SceneInfra.baseUnit` controls client-side coordinate conversion even
     // without a local model renderer. Unit changes do not replay camera preferences.
     stopUnits = effect(() => {
-      sceneInfra.baseUnit = preferences.defaultUnit.value
+      // The project preference seeds new files. An existing KCL document
+      // without a unit annotation uses the language default.
+      sceneInfra.baseUnit =
+        model.fileSettings.value.defaultLengthUnit ??
+        DEFAULT_DEFAULT_LENGTH_UNIT
     })
     const selectionBinding = createKclSceneSelection(manager, sceneInfra, model)
     picking = selectionBinding

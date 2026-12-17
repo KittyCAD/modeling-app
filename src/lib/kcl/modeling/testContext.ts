@@ -103,6 +103,7 @@ export function modelingTestContext(
     attachScene: session.attach,
     viewExecution: {
       state: viewState,
+      cancelPending: vi.fn(() => false),
       run: vi.fn(),
       refresh: vi.fn(),
       dispose: vi.fn(),

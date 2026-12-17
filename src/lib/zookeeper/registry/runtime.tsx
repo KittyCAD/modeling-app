@@ -1,3 +1,6 @@
+import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { editorSaveService } from '@src/lib/save/registry/contract'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { observations as shellObservations } from '@src/lib/projectSession/next/contract'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
@@ -148,6 +151,7 @@ function ProjectSwitchThumbnail({
 }
 type ZookeeperRuntime = ReturnType<typeof createZookeeperRuntime>
 type ZookeeperRuntimeServices = {
+  shellPath?: ReadonlySignal<string | undefined>
   auth: ReadonlySignal<AuthRegistryService | undefined>
   billing: ReadonlySignal<BillingRegistryService | undefined>
   fileOperations: ReadonlySignal<FileOperationsRegistryService | undefined>
@@ -170,6 +174,7 @@ type ZookeeperActivation = {
   projectPath: string
   projectSettingsPath?: string
   ready?: Promise<void>
+  sending?: number
   rebindTarget?: ZookeeperSessionEditor
   writeLease: ProjectWriteLease
 }
@@ -628,13 +633,19 @@ export function createZookeeperRuntime(
     const isPreparing = () =>
       preparingQuickPrompts.peek().get(key)?.token === token
     const send = async (target: ZookeeperActivation) => {
-      await target.ready
-      if (!isPreparing()) return new Error('Quick prompt canceled.')
-      if (isReadOnly(target.projectPath))
-        return new Error('This project is not available for editing.')
-      if (!target.controller)
-        return new Error('Could not connect to this conversation.')
-      return target.controller.runConversationAction(conversationId, action)
+      target.sending = (target.sending ?? 0) + 1
+      try {
+        await target.ready
+        if (!isPreparing()) return new Error('Quick prompt canceled.')
+        if (isReadOnly(target.projectPath))
+          return new Error('This project is not available for editing.')
+        if (!target.controller)
+          return new Error('Could not connect to this conversation.')
+        return target.controller.runConversationAction(conversationId, action)
+      } finally {
+        target.sending--
+        if (!target.sending) publishSessions()
+      }
     }
     try {
       const existing = activations.get(path)
@@ -706,7 +717,29 @@ export function createZookeeperRuntime(
     if (disposed || stopObserver) {
       return
     }
-    stopObserver = effect(reconcile)
+    const stopLegacy = effect(reconcile)
+    const stopHandoff = effect(() => {
+      const path = services.shellPath?.value
+      if (!path) return
+      const session = sessions.value.find((item) => item.projectPath === path)
+      if (!session || session.controller.hasPendingWork.value) return
+      // Sending can enqueue another turn before the controller becomes idle.
+      queueMicrotask(() => {
+        const entry = activations.get(path)
+        if (
+          entry &&
+          entry.controller === session.controller &&
+          services.shellPath?.peek() === path &&
+          !entry.sending &&
+          !session.controller.hasPendingWork.peek()
+        )
+          deactivate(entry)
+      })
+    })
+    stopObserver = () => {
+      stopHandoff()
+      stopLegacy()
+    }
     stopModificationObserver = effect(() => {
       const project = currentZdsProject.value
       const projectPath = project?.projectIORefSignal?.value.path
@@ -819,6 +852,8 @@ const conversationDirectory = defineFactory({
     auth: authObservations,
     layout: layoutObservations,
     shell: shellObservations,
+    editors: observeService(editorsService),
+    saving: observeService(editorSaveService),
     panes: observeService(projectPaneService),
     billing: billingObservations,
     homeProjects: homeProjectObservations,
@@ -831,6 +866,8 @@ const conversationDirectory = defineFactory({
     auth: authInputs,
     layout: layoutInputs,
     shell,
+    editors,
+    saving,
     panes,
     billing: billingInputs,
     homeProjects: homeProjectInputs,
@@ -855,6 +892,11 @@ const conversationDirectory = defineFactory({
       )
     })
     const runtime = createZookeeperRuntime({
+      shellPath: computed(
+        () =>
+          shell.projectSessionService.current.value?.currentProject.value
+            ?.contents.path
+      ),
       auth: computed(() => authInputs.authService.current.value),
       billing: computed(() => billingInputs.billingService.current.value),
       fileOperations: computed(
@@ -865,9 +907,23 @@ const conversationDirectory = defineFactory({
         () => projectSessionInputs.projectSession.current.value
       ),
       settings: computed(() => settingsInputs.settingsService.current.value),
-      projectOperations: computed(
-        () => fileOperationsInputs.projectOperationsService.current.value
-      ),
+      projectOperations: computed(() => {
+        const operations =
+          fileOperationsInputs.projectOperationsService.current.value
+        const buffers = editors.current.value
+        const save = saving.current.value
+        return operations && buffers && save
+          ? syncProjectEdits(
+              operations,
+              () =>
+                shell.projectSessionService.current
+                  .peek()
+                  ?.currentSession.peek(),
+              buffers,
+              save
+            )
+          : operations
+      }),
     })
     const connections = createProjectConnections(projectWriteLocks)
     const shellProject = computed(() => {

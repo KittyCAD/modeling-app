@@ -1,3 +1,4 @@
+import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
 import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { NIL as uuidNIL } from 'uuid'
 import { computed, type Signal } from '@preact/signals-core'
@@ -35,6 +36,8 @@ export function ProjectZookeeperConnection({
     | 'files'
     | 'projectOperations'
     | 'projects'
+    | 'editors'
+    | 'saving'
     | 'settings'
     | 'storage'
   >
@@ -47,6 +50,8 @@ export function ProjectZookeeperConnection({
   const editor = chat?.editor
   const connections = inputs.connections.value
   const projects = inputs.projects.value
+  const editors = inputs.editors.value
+  const saving = inputs.saving.value
   const auth = inputs.auth.value
   const billing = inputs.billing.value
   const files = inputs.files.value
@@ -118,7 +123,15 @@ export function ProjectZookeeperConnection({
           fileOperations: files,
           projectId: project.peek()?.projectId,
           projectReference,
-          projectOperations,
+          projectOperations: saving
+            ? syncProjectEdits(
+                projectOperations,
+                () => projects.currentSession.peek(),
+                editors,
+                saving,
+                opening
+              )
+            : projectOperations,
           session: { refreshProject },
           projectHost: {
             identity: () => (project.value ? opening : undefined),
@@ -166,6 +179,8 @@ export function ProjectZookeeperConnection({
     auth,
     billing,
     editor,
+    editors,
+    saving,
     files,
     connections,
     accountId,

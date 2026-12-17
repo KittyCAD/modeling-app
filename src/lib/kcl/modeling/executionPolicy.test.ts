@@ -208,6 +208,51 @@ it('catches up once when automatic rendering is enabled and stops scheduling whe
   expect(model.firstView.state.peek().stale).toBe(true)
 })
 
+it('cancels a queued sketch preview before it can replace a newer native edit', async () => {
+  const model = createModelingViews(true)
+  const { session, state } = model.firstView
+  await vi.waitFor(() => expect(state.peek().result).toBeDefined())
+  const pending =
+    Promise.withResolvers<Awaited<ReturnType<KclSession['execute']>>>()
+  session.execute.mockReturnValueOnce(pending.promise)
+  model.edit('draft points')
+  await vi.waitFor(() => expect(session.execute).toHaveBeenCalledTimes(2))
+  const draft = session.latestRequest()
+
+  model.edit('draft arc')
+  expect(draft.signal.aborted).toBe(true)
+  await vi.waitFor(() => {
+    expect(readFile(session.latestRequest().sources, '/main.kcl')).toBe(
+      'draft arc'
+    )
+    expect(state.peek()).toMatchObject({ running: false, stale: false })
+  })
+  const latest = state.peek().result
+  pending.resolve(new Error('cancelled preview'))
+  await pending.promise
+  expect(state.peek().result).toBe(latest)
+  expect(state.peek().error).toBeUndefined()
+})
+
+it('can render a cancelled capture again if the edit is immediately reverted', async () => {
+  const model = createModelingViews(true)
+  const { session, state } = model.firstView
+  await vi.waitFor(() => expect(state.peek().result).toBeDefined())
+  const pending =
+    Promise.withResolvers<Awaited<ReturnType<KclSession['execute']>>>()
+  session.execute.mockReturnValueOnce(pending.promise)
+  model.edit('arc')
+  await vi.waitFor(() => expect(session.execute).toHaveBeenCalledTimes(2))
+  model.edit('temporary change')
+  model.edit('arc')
+  pending.resolve(new Error('cancelled preview'))
+  await vi.waitFor(() => {
+    expect(state.peek()).toMatchObject({ running: false, stale: false })
+    expect(readFile(session.latestRequest().sources, '/main.kcl')).toBe('arc')
+    expect(session.latestRequest().signal.aborted).toBe(false)
+  })
+})
+
 it('lets native work finish against captured input when the source changes with automation off', async () => {
   const model = createModelingViews()
   await vi.waitFor(() =>
