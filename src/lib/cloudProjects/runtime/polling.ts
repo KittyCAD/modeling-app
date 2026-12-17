@@ -18,7 +18,7 @@ export function createProjectPoller({
   let streamReady = false
   let disposed = false
   let inFlight = false
-  let checkRequested = false
+  let checkAgain = false
   let step = -1
   let failureInterval = 0
   let retryNotBefore = 0
@@ -56,7 +56,7 @@ export function createProjectPoller({
   const run = async () => {
     if (!enabled || disposed || inFlight) return
     inFlight = true
-    checkRequested = false
+    checkAgain = false
     const started = generation
     const startedAt = Date.now()
     let retryAfter = 0
@@ -90,9 +90,7 @@ export function createProjectPoller({
         // Failed probes still wait their complete retry delay after failure.
         const elapsed = failed ? 0 : Date.now() - startedAt
         schedule(
-          !failed && checkRequested
-            ? 0
-            : Math.max(0, retryAfter, delay() - elapsed)
+          !failed && checkAgain ? 0 : Math.max(0, retryAfter, delay() - elapsed)
         )
       }
     }
@@ -115,10 +113,11 @@ export function createProjectPoller({
       generation += 1
       if (!inFlight) schedule(delay())
     },
-    setStreamReady(value: boolean) {
-      if (streamReady === value || disposed) return
-      streamReady = value
-      checkNow()
+    checkNow() {
+      step = -1
+      generation += 1
+      if (inFlight) checkAgain = true
+      else schedule(0)
     },
     checkNow,
     dispose() {

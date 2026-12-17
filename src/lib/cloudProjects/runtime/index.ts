@@ -1181,6 +1181,18 @@ export function createCloudProjectRuntime(
     },
     isReadOnlyProject: (id: string) =>
       opened.get(id)?.remote.access?.can_edit === false,
+    peekSavedText: (path: string) => {
+      const id = idFor(path)
+      const project = opened.get(id)
+      if (
+        !project ||
+        project.owner !== config().accountId ||
+        project.needsReconciliation ||
+        saves.peek().get(id)?.state !== 'saved'
+      )
+        return
+      return memory.peekText(path)
+    },
     stageThumbnail: async (path: string, bytes: Uint8Array) => {
       if (isOffline()) return
       const id = idFor(path)
