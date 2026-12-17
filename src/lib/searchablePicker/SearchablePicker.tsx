@@ -67,7 +67,7 @@ export function SearchablePicker({
       {({ open }) => (
         <>
           <div
-            className={`group/picker relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 dark:hover:bg-white/10 motion-safe:transition-colors motion-safe:duration-150 focus-within:ring-1 focus-within:ring-primary ${placement === 'header' ? 'dark:bg-white/10' : open ? 'w-44 max-w-full' : ''}`}
+            className={`group/picker relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 motion-safe:transition-colors motion-safe:duration-150 focus-within:ring-1 focus-within:ring-primary ${isArea ? 'dark:hover:bg-2' : 'dark:bg-white/10 dark:hover:bg-white/10'} ${isArea && open ? 'w-44 max-w-full' : ''}`}
           >
             <Combobox.Button
               ref={trigger}

@@ -23,7 +23,7 @@ const areas: AreaContribution[] = [
     id: 'manufacturing',
     scope: 'global',
     label: 'Manufacturing',
-    icon: 'printer3d',
+    icon: 'factory',
     Component: Manufacturing,
   },
   {
