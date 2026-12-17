@@ -151,7 +151,9 @@ async function makeFromDesign(activePath = 'flange.kcl') {
 it('opens the exact active part and its imports for review, without submitting', async () => {
   const { account, submit, select, editor, show } = await makeFromDesign()
   show()
-  fireEvent.click(screen.getByRole('button', { name: 'Open in Manufacture' }))
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Manufacture your design' })
+  )
   editor.dispatch({
     changes: { from: 0, to: editor.state.doc.length, insert: 'later edit' },
   })
@@ -182,7 +184,9 @@ it('preserves a different job until replacement is confirmed and restores it if 
   }
   account.draft.value = previous
   show()
-  fireEvent.click(screen.getByRole('button', { name: 'Open in Manufacture' }))
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Manufacture your design' })
+  )
   expect(select).not.toHaveBeenCalled()
   expect(account.draft.peek()).toBe(previous)
   select.mockRejectedValueOnce(new Error('Navigation failed'))
@@ -196,7 +200,9 @@ it('preserves a different job until replacement is confirmed and restores it if 
 it('does not replace the draft or navigate if the active file changes during capture', async () => {
   const { account, select, visit, show } = await makeFromDesign()
   show()
-  fireEvent.click(screen.getByRole('button', { name: 'Open in Manufacture' }))
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Manufacture your design' })
+  )
   visit('main.kcl')
   await screen.findByText('The model or quote changed. Try again.')
   expect(select).not.toHaveBeenCalled()

@@ -141,7 +141,7 @@ export function MakePart({ binding }: { binding: Binding }) {
                   else chooseProjectPart()
                 }}
               >
-                {busy ? 'Preparing…' : 'Open in Manufacture'}
+                {busy ? 'Preparing…' : 'Manufacture your design'}
                 <CustomIcon
                   name="arrowRight"
                   className="h-4 w-4 shrink-0"
