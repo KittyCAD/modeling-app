@@ -5,7 +5,7 @@ import { batch, effect, untracked } from '@preact/signals-core'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { createProjectPoller } from '@src/lib/cloudProjects/runtime/polling'
 import { projectFromCloudSnapshot } from '@src/lib/cloudProjects/next/snapshot'
-import type { EditorsService } from '@src/lib/editors/registry/contract'
+import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
 import type {
   OpenProjectSession,
   ProjectSessionService,
@@ -13,6 +13,21 @@ import type {
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import { reportRejection } from '@src/lib/trap'
 import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
+
+const adoptedSources = new WeakMap<
+  Editor,
+  { path: string; doc: Editor['state']['doc'] }
+>()
+
+export function markAdoptedCloudSource(editor: Editor) {
+  const path = editor.src.peek()
+  if (path) adoptedSources.set(editor, { path, doc: editor.state.doc })
+}
+
+export function isAdoptedCloudSource(editor: Editor) {
+  const source = adoptedSources.get(editor)
+  return source?.path === editor.src.peek() && source?.doc === editor.state.doc
+}
 
 /** One cloud opening owns its poller, snapshot veto, and editor subscriptions. */
 export function watchCloudEditorSession({
@@ -87,6 +102,7 @@ export function watchCloudEditorSession({
                 annotations: Transaction.addToHistory.of(false),
               })
             saving.adopt(editor, text)
+            markAdoptedCloudSource(editor)
           }
         }
         projects.updateProject(
@@ -115,6 +131,7 @@ export function watchCloudEditorSession({
           editor.id,
           editor.subscribe((update) => {
             if (!update.docChanged || !current()) return
+            adoptedSources.delete(editor)
             const src = editor.src.peek()
             if (src && belongs(src)) cloud.editorChanged(src)
             poller.activity()
