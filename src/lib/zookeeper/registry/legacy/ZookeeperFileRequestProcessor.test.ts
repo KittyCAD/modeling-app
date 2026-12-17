@@ -39,7 +39,10 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
   const editor = {
     code: 'initial',
     path: '/workspace/demo/main.kcl',
-    updateCodeEditor: vi.fn(),
+    updateCodeEditor: vi.fn((code: string) => {
+      editor.code = code
+    }),
+    hasUnsavedLocalChanges: vi.fn(() => false),
     scheduleCurrentCodeExecution: vi.fn(),
     engineCommandManager: { modelingSend: vi.fn() },
     modelingState: undefined as
@@ -167,6 +170,10 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
 
   it('applies streamed content once even when actor snapshots repeat', async () => {
     const s = setup()
+    let codeAtHistoryCommit
+    s.history.complete.mockImplementationOnce(async () => {
+      codeAtHistoryCommit = s.editor.code
+    })
     const snapshot = s.receive(1)
     s.processor.handleActorSnapshot(snapshot)
     await s.idle()
@@ -175,6 +182,7 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     expect(s.applyEdits.mock.calls[0][1]).toEqual([
       { path: '/workspace/demo/main.kcl', contents: 'edit-1' },
     ])
+    expect(codeAtHistoryCommit).toBe('edit-1')
     expect(s.editor.updateCodeEditor).toHaveBeenCalledWith(
       'edit-1',
       expect.objectContaining({
@@ -496,6 +504,35 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     await s.idle()
     expect(s.editor.updateCodeEditor).not.toHaveBeenCalled()
     expect(s.session.openFile).not.toHaveBeenCalled()
+  })
+
+  it('renders the edited file selected during a write, even when the prompt was sent from another file', async () => {
+    const s = setup()
+    const writing = gate()
+    s.applyEdits.mockImplementationOnce(() => writing.promise)
+    s.enqueue(1, { files: { 'main.kcl': 'main = 1', 'part.kcl': 'part = 2' } })
+    await vi.waitFor(() => expect(s.applyEdits).toHaveBeenCalledOnce())
+    s.editor.path = '/workspace/demo/part.kcl'
+    writing.resolve(undefined)
+    await s.idle()
+    expect(s.editor.updateCodeEditor).toHaveBeenCalledWith(
+      'part = 2',
+      expect.objectContaining({ shouldWriteToDisk: false })
+    )
+    expect(s.editor.scheduleCurrentCodeExecution).toHaveBeenCalled()
+    expect(s.session.openFile).not.toHaveBeenCalled()
+  })
+
+  it('preserves changes typed in the current file while a write was pending', async () => {
+    const s = setup()
+    const writing = gate()
+    s.applyEdits.mockImplementationOnce(() => writing.promise)
+    s.enqueue(1)
+    await vi.waitFor(() => expect(s.applyEdits).toHaveBeenCalledOnce())
+    s.editor.code = 'newer = 3'
+    writing.resolve(undefined)
+    await s.idle()
+    expect(s.editor.updateCodeEditor).not.toHaveBeenCalled()
   })
 
   it('requires an explicit patch and permits the next authorized edit', async () => {
