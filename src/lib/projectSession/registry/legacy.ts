@@ -7,6 +7,7 @@ import fsZds from '@src/lib/fs-zds'
 import { reportRejection } from '@src/lib/trap'
 import { getProjectInfo, writeProjectThumbnailFile } from '@src/lib/desktop'
 import {
+  FILE_EXT,
   PROJECT_SETTINGS_FILE_NAME,
   ASK_TO_OPEN_QUERY_PARAM,
   PROJECT_ID_QUERY_PARAM,
@@ -255,7 +256,7 @@ export const projectSessionExtension = defineFactory({
         const location = router.getLocation()
         const root =
           options.projectPath ??
-          (path.endsWith('.kcl') ? fsZds.dirname(path) : path)
+          (path.endsWith(FILE_EXT) ? fsZds.dirname(path) : path)
         const target =
           projectRoute(addressForProjectDirectory(root)) +
           (options.subRoute ?? '')
