@@ -155,6 +155,8 @@ export async function openMachineTestView(
       engineSessionId: undefined,
       geometryOnly: presentation === 'local',
       startNewSession: async () => {},
+      executionIsStale: false,
+      rejectAllModelingCommands: vi.fn(),
       trackExecution: () => () => {},
       waitForAllModelingCommands: async () => [],
       fireModelingCommandFromWasm: () => undefined,

@@ -3,7 +3,10 @@ import {
   keymapService,
   keymapScopesFacet,
 } from '@src/registry/contracts/keymap'
-import { createCameraViewMenuItems } from '@src/components/CameraViewMenu'
+import {
+  sketchGridMenuItems,
+  createCameraViewMenuItems,
+} from '@src/components/CameraViewMenu'
 import { memo, useMemo } from 'react'
 
 import { useSignals } from '@preact/signals-react/runtime'
@@ -17,7 +20,7 @@ import { selectSketchPlane } from '@src/hooks/useEngineConnectionSubscriptions'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { getSelectedSketchTarget } from '@src/lang/queryAst'
 import { useApp, useSingletons } from '@src/lib/boot'
-import { SNAP_TO_GRID_HOTKEY } from '@src/lib/hotkeys'
+
 import { DefaultLayoutPaneID } from '@src/lib/layout'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import { shouldLockViewControls } from '@src/components/viewControlMenuUtils'
@@ -139,42 +142,7 @@ export function useViewControlMenuItems() {
       >
         Start sketch on selection
       </ContextMenuItem>,
-      ...(sketching
-        ? [
-            <ContextMenuDivider key="sketch-grid-divider" />,
-            <ContextMenuItem
-              key="show-sketch-grid"
-              icon={showSketchGrid ? 'checkmark' : undefined}
-              onClick={() => {
-                settings.send({
-                  type: 'set.modeling.showSketchGrid',
-                  data: {
-                    level: 'project',
-                    value: !showSketchGrid,
-                  },
-                })
-              }}
-            >
-              Show Sketch Grid
-            </ContextMenuItem>,
-            <ContextMenuItem
-              key="snap-to-grid"
-              icon={snapToGrid ? 'checkmark' : undefined}
-              hotkey={SNAP_TO_GRID_HOTKEY}
-              onClick={() => {
-                settings.send({
-                  type: 'set.modeling.snapToGrid',
-                  data: {
-                    level: 'project',
-                    value: !snapToGrid,
-                  },
-                })
-              }}
-            >
-              Snap to Grid
-            </ContextMenuItem>,
-          ]
-        : []),
+      ...sketchGridMenuItems(settings, sketching, showSketchGrid, snapToGrid),
     ],
     [
       shouldLockView,

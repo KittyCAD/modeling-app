@@ -165,3 +165,53 @@ it('never matches offsets in another module and relation policies only remove ex
     })
   )
 })
+
+it('picks the region declared in Code instead of its generated boundary edge', () => {
+  const artifacts: ArtifactGraph = new Map()
+  const source = codeRef(10, 40)
+  artifacts.set('profile', {
+    type: 'path',
+    subType: 'region',
+    id: 'profile',
+    codeRef: source,
+    planeId: 'plane',
+    segIds: ['boundary'],
+    trajectorySweepId: null,
+    consumed: false,
+  })
+  artifacts.set('boundary', {
+    type: 'segment',
+    id: 'boundary',
+    pathId: 'profile',
+    codeRef: source,
+    edgeIds: [],
+    commonSurfaceIds: [],
+  })
+  const matches = createArtifactCorrespondence(artifacts).forCode([0, 40, 0])
+  expect(resolvePickingCandidates([matches], () => true, false)).toEqual([
+    { type: 'region', region_id: 'profile' },
+  ])
+  expect(
+    resolvePickingCandidates(
+      [matches],
+      (entity) => entity.type === 'segment',
+      false
+    )
+  ).toEqual([{ type: 'segment', path_id: 'profile', segment_id: 'boundary' }])
+})
+
+it('selects a cloned sweep over its copied profile while keeping unrelated segments ambiguous', () => {
+  const artifacts = graph()
+  const edge = artifacts.get('segment')
+  if (edge?.type !== 'segment') throw new Error('Expected the profile segment')
+  artifacts.set(edge.id, { ...edge, codeRef: codeRef(30, 50) })
+  const pick = () =>
+    resolvePickingCandidates(
+      [createArtifactCorrespondence(artifacts).forCode([28, 50, 0])],
+      () => true,
+      true
+    )
+  expect(pick()).toEqual([{ type: 'solid3d', solid3d_id: 'extrude' }])
+  artifacts.set(edge.id, { ...edge, pathId: 'other', codeRef: codeRef(30, 50) })
+  expect(pick()).toBeInstanceOf(Error)
+})

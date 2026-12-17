@@ -26,7 +26,14 @@ export function acquireKclExecutionPolicy(
     const enabled = automatic()
     const revision = readRevision()
     const state = view.state.value
-    if (state.running || (enabled && source.stale)) return
+    if (enabled && source.stale) {
+      // One sketch gesture can publish several edits before the scene queue
+      // drains. An older draft would invalidate the sketch that produced it.
+      // A quick undo can make the same capture current again.
+      if (untracked(view.cancelPending)) previous = undefined
+      return
+    }
+    if (state.running) return
     if (!source.completed || !source.data || source.error) return
     if (
       previous?.completed === source.completed &&

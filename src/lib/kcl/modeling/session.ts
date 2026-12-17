@@ -429,7 +429,10 @@ export function createKclSession<
         'wheel',
         'touchstart',
       ]
-      for (const event of inputEvents) container.addEventListener(event, input)
+      // The paused overlay is a sibling of the canvas container.
+      const viewport =
+        container.closest('[data-modeling-viewport]') ?? container
+      for (const event of inputEvents) viewport.addEventListener(event, input)
       window.addEventListener('online', online)
       window.addEventListener('offline', offline)
       window.addEventListener('focus', focus)
@@ -446,7 +449,7 @@ export function createKclSession<
         detachments.delete(detach)
         cancelRetry()
         for (const event of inputEvents)
-          container.removeEventListener(event, input)
+          viewport.removeEventListener(event, input)
         window.removeEventListener('online', online)
         window.removeEventListener('offline', offline)
         window.removeEventListener('focus', focus)
