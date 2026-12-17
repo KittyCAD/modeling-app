@@ -99,34 +99,56 @@ describe('CommandBarPathInput', () => {
     expect(onSubmit).toHaveBeenLastCalledWith('/tmp/typed.kcl')
   })
 
-  it('uses the browser folder picker and accepts dropped ZIPs on desktop', async () => {
+  it('picks folders and ZIP files directly and accepts dropped ZIPs on desktop', async () => {
     vi.stubGlobal('electron', {
       process: { env: { NODE_ENV: 'test' } },
       open: mocks.open,
     })
     const click = vi.spyOn(HTMLInputElement.prototype, 'click')
     const onSubmit = await renderInput('project')
-    const browse = screen.getByRole('button', { name: 'Browse' })
-    const picker = screen.getByLabelText<HTMLInputElement>(
+    const folderPicker = screen.getByLabelText<HTMLInputElement>(
       'Choose project folder'
     )
+    const zipPicker =
+      screen.getByLabelText<HTMLInputElement>('Choose project ZIP')
     const form = screen.getByRole('form', { name: 'Project source' })
-    expect(picker.webkitdirectory).toBe(true)
+    const path = screen.getByRole('textbox')
+    expect(folderPicker.webkitdirectory).toBe(true)
+    expect(zipPicker.webkitdirectory).toBeFalsy()
+    expect(zipPicker).toHaveAttribute('accept', '.zip')
 
-    fireEvent.click(browse)
-    const toml = new File([''], 'project.toml')
-    Object.defineProperty(toml, 'webkitRelativePath', {
-      value: 'Bracket/project.toml',
+    const main = new File([''], 'main.kcl')
+    Object.defineProperty(main, 'webkitRelativePath', {
+      value: 'Bracket/main.kcl',
     })
-    fireEvent.change(picker, { target: { files: [toml] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }))
+    expect(click.mock.contexts[0]).toBe(folderPicker)
+    fireEvent.change(folderPicker, { target: { files: [main] } })
+    expect(path).toHaveValue('Bracket')
+    expect(onSubmit).not.toHaveBeenCalled()
     fireEvent.submit(form)
     expect(onSubmit).toHaveBeenLastCalledWith({
       kind: 'folder',
       name: 'Bracket',
-      files: [toml],
+      files: [main],
     })
 
-    expect(click).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Choose ZIP' }))
+    expect(click.mock.contexts[1]).toBe(zipPicker)
+    fireEvent.change(zipPicker, { target: { files: [] } })
+    expect(path).toHaveValue('Bracket')
+
+    const archive = new File([''], 'Exported.ZIP')
+    fireEvent.change(zipPicker, { target: { files: [archive] } })
+    expect(path).toHaveValue(archive.name)
+    expect(onSubmit).toHaveBeenCalledOnce()
+    fireEvent.submit(form)
+    expect(onSubmit).toHaveBeenLastCalledWith({
+      kind: 'zip',
+      name: archive.name,
+      file: archive,
+    })
+
     expect(mocks.open).not.toHaveBeenCalled()
 
     const dropped = new File([''], 'Dropped.zip')
@@ -134,7 +156,7 @@ describe('CommandBarPathInput', () => {
     dataTransfer.items.add(dropped)
     Object.defineProperty(dataTransfer, 'types', { value: ['Files'] })
     fireEvent.drop(form, { dataTransfer })
-    expect(screen.getByRole('textbox')).toHaveValue('Dropped.zip')
+    expect(path).toHaveValue('Dropped.zip')
     fireEvent.submit(form)
     expect(onSubmit).toHaveBeenLastCalledWith({
       kind: 'zip',

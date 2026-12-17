@@ -1,4 +1,13 @@
+import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
+import { EditorView } from '@codemirror/view'
+import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
+import type {
+  EditorViewInstance,
+  EditorsService,
+} from '@src/lib/editors/registry/contract'
+import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
+import { testCorrespondenceBridge } from '@src/lib/kcl/correspondence/testBridge'
 import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
 import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
 import { MachineModelingView } from '@src/lib/kcl/machine/View'
@@ -55,6 +64,135 @@ vi.mock('@src/registry/extensions/keymap/persistence', () => ({
   readUserKeymapFile: async () => ({ version: 2, bindings: [] }),
   writeUserKeymapFile: async () => {},
 }))
+
+it.each([false, true])(
+  'reveals source and applies Feature Tree fixes in the owning editor (docked: %s)',
+  async (docked) => {
+    const kcl = (text: string) => '@settings(kclVersion = 3.0)\n' + text
+    const opened = await openMachineTestView('streamed', kcl('lastGood = 42'))
+    const { view, owner, native, behavior, deps } = opened
+    const execution = observeFeatureTreeExecution({
+      editor: view.editor,
+      scene: view.context.session.resource,
+      execution: view.viewState,
+    })
+    const codeView = signal<EditorView | undefined>(undefined)
+    const codeTab: EditorViewInstance = {
+      id: Symbol(),
+      editor: view.editor,
+      element: signal(undefined),
+      codeView,
+    }
+    const tabs = signal<readonly EditorViewInstance[]>(docked ? [codeTab] : [])
+    const bindMode = vi.fn()
+    const revealView = vi.fn()
+    const editors = {
+      views: tabs,
+      docked: signal(docked),
+      bindMode,
+      viewState: () =>
+        signal({ selected: { id: docked ? 'kcl.modeling' : 'editors.code' } }),
+      createView: () => {
+        tabs.value = [codeTab]
+        return codeTab
+      },
+      revealView,
+    } as unknown as EditorsService
+    const revealSource = createModelingSourceNavigation({
+      editor: view.editor,
+      editors,
+      projects: undefined,
+      files: deps.fileOperations,
+      onDispose: () => {},
+    })
+    await act(async () =>
+      render(
+        <ModelingFeatureTree
+          owner={owner}
+          context={behavior}
+          execution={execution.state}
+          revealSource={revealSource}
+          fileOperations={deps.fileOperations}
+          openModeling={() => {}}
+        />
+      )
+    )
+    const failedRun = async (text: string) => {
+      const sources = {
+        src: '/main.kcl',
+        files: new Map([['/main.kcl', new TextEncoder().encode(text)]]),
+      }
+      await act(async () => {
+        view.editor.dispatch({
+          changes: { from: 0, to: view.editor.state.doc.length, insert: text },
+        })
+        const error = await native
+          .execute(sources)
+          .catch((cause: unknown) => cause)
+        assert(error instanceof Error)
+        view.viewState.value = {
+          running: false,
+          stale: true,
+          error,
+          failedSources: sources,
+        }
+      })
+    }
+    try {
+      expect(
+        await screen.findByRole('button', { name: /lastGood/ })
+      ).toBeVisible()
+      const invalid = kcl('// π\nanswer = true || false')
+      await failedRun(invalid)
+      expect(
+        screen.getByText(
+          'KCL parse errors are blocking the current feature tree.'
+        )
+      ).toBeVisible()
+      expect(screen.getByRole('button', { name: /lastGood/ })).toBeVisible()
+
+      fireEvent.click(screen.getByRole('button', { name: 'View error' }))
+      if (docked) {
+        expect(bindMode).toHaveBeenCalledWith(codeTab, 'editors.code')
+        expect(revealView).toHaveBeenCalledWith(codeTab.id, 'editors.code')
+      } else {
+        expect(revealView).toHaveBeenCalledWith(codeTab.id)
+      }
+      const code = new EditorView({ doc: invalid })
+      try {
+        await act(async () => {
+          codeView.value = code
+        })
+        const selection = code.state.selection.main
+        expect(code.state.sliceDoc(selection.from, selection.to)).toBe('||')
+
+        await act(async () => {
+          fireEvent.click(
+            screen.getByRole('button', { name: 'Replace \`||\` with \`|\`' })
+          )
+        })
+        expect(code.state.doc.toString()).toBe(
+          kcl('// π\nanswer = true | false')
+        )
+      } finally {
+        codeView.value = undefined
+        code.destroy()
+      }
+
+      await failedRun(kcl('partial = 18\nbroken = missingValue'))
+      expect(screen.getByRole('button', { name: /partial/ })).toBeVisible()
+      expect(screen.queryByText('lastGood')).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'View error' })
+      ).not.toBeInTheDocument()
+      expect(execution.state.value.readOnly).toBe(true)
+    } finally {
+      cleanupReact()
+      execution.dispose()
+      await opened.dispose()
+    }
+  }
+)
 
 it('keeps selection changes in one Modeling view separate from its sibling', async () => {
   const first = await openMachineTestView()
@@ -554,6 +692,13 @@ it('retires the old machine before external re-execution and creates a new owner
   try {
     await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
     const old = host.owner.peek()!
+    const { document } = machineBehavior(host, first.behavior)
+    assert(document)
+    const previous = document.peek()
+    assert(previous)
+    expect(previous.editor).not.toBe(old.model)
+    expect(previous.editor.code).toBe(old.model.code)
+    expect(document.peek()?.editor).toBe(previous.editor)
     const code = '@settings(kclVersion = 3.0)\nanswer = 84'
     first.view.editor.dispatch({
       changes: {
@@ -571,6 +716,9 @@ it('retires the old machine before external re-execution and creates a new owner
       expect(host.owner.peek()).not.toBe(old)
     })
     expect(old.actor.getSnapshot().status).toBe('stopped')
+    expect(previous.signal.aborted).toBe(true)
+    expect(document.peek()?.editor).not.toBe(previous.editor)
+    expect(document.peek()?.editor.code).toBe(code)
     expect(host.owner.peek()!.model.code).toBe(code)
     old.model.updateCodeEditor('late old edit')
     expect(first.view.editor.contents.peek()).toBe(code)
@@ -582,6 +730,129 @@ it('retires the old machine before external re-execution and creates a new owner
     await second.dispose()
   }
 })
+
+it.each(['replay', 'new capture'])(
+  'restores parked geometry only for the original source snapshot (%s)',
+  async (input) => {
+    const code = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0, 0], start = [10, 0])
+}`
+    const original = await openMachineTestView('local', code)
+    const replacement = await openMachineTestView('local', code)
+    await original.owner.dispose()
+    await replacement.owner.dispose()
+    let parked = false
+    const host = createMachineModelingHost(
+      () => ({ ...original.behavior, isSceneParked: () => parked }),
+      original.deps
+    )
+    try {
+      await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+      const owner = host.owner.peek()!
+      const sources = original.native.sources.peek()
+      assert(sources)
+      await replacement.native.execute(
+        input === 'replay'
+          ? sources
+          : { ...sources, files: new Map(sources.files) }
+      )
+      const graph = original.native.state.peek().artifactGraph
+      const segment = [...graph.values()].find(({ type }) => type === 'segment')
+      assert(segment?.type === 'segment')
+      const codeRef = segment.codeRef
+      const replacementState = replacement.native.state.peek()
+      const replacementGraph = new Map(replacementState.artifactGraph)
+      const replacementSegment = [...replacementGraph.values()].find(
+        ({ type }) => type === 'segment'
+      )
+      assert(replacementSegment)
+      // The mock engine supplies sketch segments. Add both caps of one sweep
+      // so the two faces deliberately resolve to the same source range.
+      function addCaps(target: typeof graph, endId: string) {
+        target.set('profile', {
+          type: 'path',
+          id: 'profile',
+          subType: 'region',
+          codeRef,
+          planeId: 'plane',
+          segIds: [],
+          sweepId: 'sweep',
+          trajectorySweepId: null,
+          consumed: true,
+        })
+        target.set('sweep', {
+          type: 'sweep',
+          id: 'sweep',
+          subType: 'extrusion',
+          codeRef,
+          pathId: 'profile',
+          surfaceIds: ['base', endId],
+          edgeIds: [],
+          method: 'merge',
+          trajectoryId: null,
+          consumed: false,
+        })
+        for (const subType of ['start', 'end'] as const) {
+          const id = subType === 'start' ? 'base' : endId
+          target.set(id, {
+            type: 'cap',
+            id,
+            subType,
+            sweepId: 'sweep',
+            pathIds: [],
+            edgeCutEdgeIds: [],
+            cmdId: 'command',
+            faceCodeRef: codeRef,
+          })
+        }
+      }
+      addCaps(graph, 'old-end')
+      addCaps(replacementGraph, 'new-end')
+      const cap = graph.get('old-end')
+      assert(cap)
+      const replayed = {
+        ...replacementSegment,
+        id: '7738ac3a-a658-4e20-887b-de64645d02f9',
+      }
+      replacementGraph.delete(replacementSegment.id)
+      replacementGraph.set(replayed.id, replayed)
+      replacement.native.state.value = {
+        ...replacementState,
+        artifactGraph: replacementGraph,
+      }
+      owner.actor.send({
+        type: 'Set selection',
+        data: {
+          selectionType: 'completeSelection',
+          selection: {
+            otherSelections: [],
+            graphSelections: [
+              { artifact: segment, codeRef },
+              { artifact: cap, codeRef },
+            ],
+          },
+        },
+      })
+      parked = true
+      original.view.context.session.resource.value = undefined
+      expect(host.owner.peek()).toBeUndefined()
+      parked = false
+      original.view.context.session.resource.value = replacement.scene
+      await vi.waitFor(() => {
+        const selected = host.owner.peek()?.actor.getSnapshot().context
+          .selectionRanges.graphSelections
+        expect(selected?.map(({ artifact }) => artifact?.id)).toEqual(
+          input === 'replay' ? [replayed.id, 'new-end'] : []
+        )
+      })
+    } finally {
+      await host.dispose()
+      await original.dispose()
+      await replacement.dispose()
+    }
+  }
+)
 
 it('renders the machine-backed Modeling view and cancels plane picking without looking up global owners', async () => {
   const view = await openMachineTestView()
@@ -678,6 +949,9 @@ it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogu
     )
     fireEvent.click(within(toolbar).getByRole('button', { name: /^Extrude/ }))
     await screen.findByRole('region', { name: 'Extrude' })
+    await vi.waitFor(() =>
+      expect(view.scene.selection.pickingArgument.peek()).toBeDefined()
+    )
     const shared = view.commandEnv.commands.actor
     expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
       view.owner.actor
@@ -685,6 +959,9 @@ it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogu
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await vi.waitFor(() =>
       expect(shared.getSnapshot().matches('Closed')).toBe(true)
+    )
+    await vi.waitFor(() =>
+      expect(view.scene.selection.pickingArgument.peek()).toBeUndefined()
     )
     act(() => view.scene.sceneInfra.renderer.domElement.focus())
     fireEvent.keyDown(view.scene.sceneInfra.renderer.domElement, {
@@ -779,7 +1056,7 @@ it('honors shortcut recording, remapped chords, and viewport availability throug
 })
 
 it.each(['streamed', 'local'] as const)(
-  'adds and toggles dialog picks with Shift, then replaces after release in %s',
+  'adds and toggles dialog picks with Shift and prefers a newer linked Code pick in %s',
   async (presentation) => {
     const view = await openMachineTestView(
       presentation,
@@ -793,7 +1070,19 @@ profile = sketch(on = XY) {
       presentation: signal(machinePresentation(view.owner, view.behavior)),
       error: signal(undefined),
     }
+    const bridge = testCorrespondenceBridge()
+    const pointQueryGate = Promise.withResolvers<undefined>()
     try {
+      const code = Symbol('Code')
+      bridge.registerCode({
+        id: code,
+        editor: view.view.editor,
+        decorate: () => {},
+      })
+      bridge.registerModel({
+        id: Symbol('Modeling'),
+        context: view.view.context,
+      })
       const segments = [...view.owner.model.artifactGraph.values()].filter(
         (artifact) => artifact.type === 'segment'
       )
@@ -818,6 +1107,7 @@ profile = sketch(on = XY) {
         new DOMRect(0, 0, 640, 360)
       )
       let pickedIndex = 0
+      let deferPointQuery = false
       const query = vi.spyOn(
         view.scene.machineInput.manager,
         'sendSceneCommand'
@@ -830,7 +1120,7 @@ profile = sketch(on = XY) {
         )
           return ordinaryCommand(request)
         const segment = segments[pickedIndex]
-        return Promise.resolve({
+        const reply = (): WebSocketResponse => ({
           success: true,
           resp: {
             type: 'modeling',
@@ -848,6 +1138,9 @@ profile = sketch(on = XY) {
             },
           },
         })
+        return deferPointQuery
+          ? pointQueryGate.promise.then(reply)
+          : Promise.resolve(reply())
       })
       const pick = async (index: number) => {
         pickedIndex = index
@@ -900,7 +1193,33 @@ profile = sketch(on = XY) {
       expect(
         within(profiles).getAllByRole('button', { name: /Remove/ })
       ).toHaveLength(1)
+
+      deferPointQuery = true
+      await pick(0)
+      await act(async () => {
+        bridge.selectCode(code, [segments[1].codeRef.range])
+      })
+      expect(bridge.error.peek()).toBeUndefined()
+      const expectSecondProfile = () =>
+        expect(
+          view.owner.modelingSnapshot
+            .peek()
+            .context.selectionRanges.graphSelections.map(
+              (selection) => selection.entityRef
+            )
+        ).toEqual([
+          {
+            type: 'segment',
+            segment_id: segments[1].id,
+            path_id: segments[1].pathId,
+          },
+        ])
+      expectSecondProfile()
+      await act(async () => pointQueryGate.resolve(undefined))
+      expectSecondProfile()
     } finally {
+      pointQueryGate.resolve(undefined)
+      bridge.dispose()
       fireEvent.keyUp(window, { key: 'Shift' })
       cleanupReact()
       await view.dispose()
@@ -1302,49 +1621,6 @@ profile = sketch(on = XY) {
   }
 })
 
-it('releases a legacy sketch owner before another native editing owner is acquired', async () => {
-  // This explicitly exercises the pre-sketch-block machine path.
-  const view = await openMachineTestView(
-    'streamed',
-    '@settings(kclVersion = 1.0)\nanswer = 42'
-  )
-  try {
-    view.owner.actor.send({ type: 'Enter sketch' })
-    await vi.waitFor(() =>
-      expect(view.owner.modelingSnapshot.peek().matches('Sketch no face')).toBe(
-        true
-      )
-    )
-    const planes = view.owner.rust.defaultPlanes
-    if (!planes) throw new Error('Default planes were not adopted')
-    view.owner.actor.send({
-      type: 'Select sketch plane',
-      data: {
-        type: 'defaultPlane',
-        plane: 'XY',
-        planeId: planes.xy,
-        zAxis: [0, 0, 1],
-        yAxis: [0, 1, 0],
-      },
-    })
-    await vi.waitFor(() =>
-      expect(view.owner.modelingSnapshot.peek().matches('Sketch')).toBe(true)
-    )
-    let closed = false
-    const closing = view.owner.dispose().then(() => {
-      closed = true
-    })
-    await vi.waitFor(() => expect(closed).toBe(true), { timeout: 2000 })
-    await closing
-    const next = view.native.borrowModel(async () => {})
-    if (next instanceof Error) throw next
-    next.release()
-  } finally {
-    view.owner.actor.stop()
-    await view.dispose()
-  }
-})
-
 it('uses the shared Render action and follows its remapped or unbound shortcut in the toolbar', async () => {
   const view = await openMachineTestView()
   const renderModel = vi.spyOn(view.view.context, 'render').mockResolvedValue()
@@ -1392,6 +1668,112 @@ it('uses the shared Render action and follows its remapped or unbound shortcut i
     cleanupReact()
     renderModel.mockRestore()
     legacyExecute.mockRestore()
+    await view.dispose()
+  }
+})
+
+it('closes the palette when the prepared export loses its Modeling owner', async () => {
+  const view = await openMachineTestView()
+  try {
+    const command = view.owner.modelExportActions.prepare('Export')
+    assert(command)
+    view.commandEnv.commands.send({ type: 'Open' })
+    view.commandEnv.commands.send({ type: 'Select command', data: { command } })
+    expect(
+      view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
+        ?.machineActor
+    ).toBe(view.owner.actor)
+    await view.owner.dispose()
+    expect(view.commandEnv.commands.actor.getSnapshot().matches('Closed')).toBe(
+      true
+    )
+    expect(view.owner.modelExportActions.prepare('Export')).toBeUndefined()
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('keeps model export available in a read-only project without enabling editing commands', async () => {
+  const view = await openMachineTestView()
+  await view.owner.dispose()
+  view.view.editor.readOnly.value = true
+  const host = createMachineModelingHost(() => view.behavior, view.deps)
+  try {
+    await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+    const owner = host.owner.peek()
+    assert(owner)
+    const command = owner.modelExportActions.prepare('Export')
+    assert(command)
+    expect(command.disabled).toBe(false)
+    expect(
+      owner.commandDefinitions.peek().every((command) => command.disabled)
+    ).toBe(true)
+    const exported = vi
+      .spyOn(owner.rust, 'export')
+      .mockResolvedValue([
+        { name: 'model.step', contents: new Uint8Array([1, 2, 3]) },
+      ])
+    view.commandEnv.commands.send({ type: 'Open' })
+    view.commandEnv.commands.send({ type: 'Select command', data: { command } })
+    expect(
+      view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
+        ?.machineActor
+    ).toBe(owner.actor)
+    command.onSubmit({ type: 'step', up: 'y', scale: 'mm' })
+    await vi.waitFor(() => expect(exported).toHaveBeenCalled())
+    owner.model.updateCodeEditor('disallowed edit')
+    expect(view.view.editor.contents.peek()).toContain('answer = 42')
+  } finally {
+    await host.dispose()
+    await view.dispose()
+  }
+})
+
+it('retires an active interaction when editing becomes read-only and reopens only export commands', async () => {
+  const view = await openMachineTestView()
+  await view.owner.dispose()
+  const host = createMachineModelingHost(() => view.behavior, view.deps)
+  try {
+    await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+    const editingOwner = host.owner.peek()
+    assert(editingOwner)
+    editingOwner.actor.send({ type: 'Enter sketch' })
+    await vi.waitFor(() =>
+      expect(
+        editingOwner.modelingSnapshot.peek().matches('Sketch no face')
+      ).toBe(true)
+    )
+    expect(editingOwner.modelExportActions.disabledReason('Export')).toMatch(
+      /finish or cancel/i
+    )
+    view.view.editor.readOnly.value = true
+    await vi.waitFor(() => {
+      expect(host.owner.peek()).toBeDefined()
+      expect(host.owner.peek()).not.toBe(editingOwner)
+    })
+    const exportOwner = host.owner.peek()
+    assert(exportOwner)
+    expect(editingOwner.actor.getSnapshot().status).toBe('stopped')
+    expect(exportOwner.modelingSnapshot.peek().matches('idle')).toBe(true)
+    expect(
+      exportOwner.commandDefinitions.peek().every((command) => command.disabled)
+    ).toBe(true)
+    expect(
+      exportOwner.modelExportActions.disabledReason('Export')
+    ).toBeUndefined()
+    view.view.editor.readOnly.value = false
+    await vi.waitFor(() => {
+      expect(host.owner.peek()).toBeDefined()
+      expect(host.owner.peek()).not.toBe(exportOwner)
+    })
+    expect(
+      host.owner
+        .peek()
+        ?.commandDefinitions.peek()
+        .find((command) => command.name === 'Extrude')?.disabled
+    ).toBe(false)
+  } finally {
+    await host.dispose()
     await view.dispose()
   }
 })

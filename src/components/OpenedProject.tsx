@@ -1,15 +1,15 @@
 import { useSignalEffect } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
-import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { useNetworkHealthStatus } from '@src/components/NetworkHealthIndicator'
 import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
 import {
   defaultGlobalStatusBarItems,
   defaultLocalStatusBarItems,
 } from '@src/components/StatusBar/defaultStatusBarItems'
-import { StatusBar } from '@src/components/StatusBar/StatusBar'
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
+import { StatusBar } from '@src/lib/statusBar/StatusBar'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import { WasmErrToast } from '@src/components/WasmErrToast'
 import { useEngineConnectionSubscriptions } from '@src/hooks/useEngineConnectionSubscriptions'
 import { useHotKeyListener } from '@src/hooks/useHotKeyListener'
@@ -35,7 +35,7 @@ import {
   filterStatusBarItemsForScopes,
   statusBarGlobalItemsFacet,
   statusBarLocalItemsFacet,
-} from '@src/registry/contracts/statusBar'
+} from '@src/lib/statusBar/registry/contract'
 import { useApplyRememberedOnboardingWorkflow } from '@src/routes/Onboarding/utils'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
@@ -162,13 +162,14 @@ export function OpenedProject() {
     }
   )
   return (
-    <div className="h-screen flex flex-col overflow-hidden select-none">
+    <div
+      className="h-screen flex flex-col overflow-hidden select-none"
+      data-testid="native-file-menu"
+      data-native-file-menu={nativeFileMenuCreated}
+    >
       <div className="relative flex flex-1 flex-col">
         <div className="relative flex items-center flex-col">
-          <AppHeader
-            enableMenu={true}
-            nativeFileMenuCreated={nativeFileMenuCreated}
-          />
+          <LegacyAppHeader />
         </div>
         <ModalContainer enterTimeout={0} exitTimeout={0} />
         <section className="pointer-events-auto flex-1">

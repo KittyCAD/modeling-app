@@ -82,7 +82,7 @@ ezpz = { workspace = true }
 kittycad = { workspace = true }
 kittycad-modeling-cmds = { workspace = true, features = ["exec-kcl"] }
 lazy_static = { workspace = true }
-libm = "0.2.16"
+libm = { workspace = true }
 miette = { workspace = true }
 mime_guess = "2.0.5"
 nalgebra-glm = "0.21.0"
@@ -136,14 +136,14 @@ tower-lsp = { workspace = true, features = ["runtime-agnostic"] }
 wasm-bindgen = "0.2.130"
 wasm-bindgen-futures = "0.4.80"
 wasm-timer = { package = "zduny-wasm-timer", version = "0.2.5" }
-web-sys = { version = "0.3.107", features = ["console"] }
+web-sys = { version = "0.3.107", features = ["console", "DomException"] }
 
 [dev-dependencies]
 approx = "0.5"
 base64 = "0.23.0"
 criterion = { version = "0.8.2", features = ["async_tokio"] }
+cpu-renderer = { path = "../cpu-renderer" }
 expectorate = "1.2.0"
-glb-render = { path = "../glb-render" }
 handlebars = "6.4.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 insta = { version = "1.47.0", features = ["json", "filters", "redactions"] }

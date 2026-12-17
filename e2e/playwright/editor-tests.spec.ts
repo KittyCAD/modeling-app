@@ -1,3 +1,4 @@
+import { projectHistoryButtons } from '@e2e/playwright/lib/editorTestUtils'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { expectRenderedDiagnosticText } from '@e2e/playwright/lib/textAssertions'
 import { TEST_COLORS } from '@e2e/playwright/lib/imageAssertions'
@@ -8,7 +9,6 @@ import {
   waitForExecutedModel,
 } from '@e2e/playwright/lib/cache-model'
 import type { Page } from '@playwright/test'
-import { EXECUTE_AST_INTERRUPT_ERROR_MESSAGE } from '@src/lib/constants'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { uuidv4 } from '@src/lib/utils'
 import fsp from 'fs/promises'
@@ -145,23 +145,13 @@ cloud = patternCircular3d(body, instances = 10, axis = X, center = [20, 2, 20])
           },
         })
         return (await settled).map((result) =>
-          result.status === 'rejected' ? result.reason : null
+          result.status === 'rejected' && result.reason instanceof DOMException
+            ? result.reason.name
+            : null
         )
       }, cacheModelCode)
       expect(interrupted.length).toBeGreaterThan(0)
-      for (const result of interrupted) {
-        expect(result).toEqual([
-          {
-            success: false,
-            errors: [
-              {
-                error_code: 'internal_api',
-                message: EXECUTE_AST_INTERRUPT_ERROR_MESSAGE,
-              },
-            ],
-          },
-        ])
-      }
+      for (const reason of interrupted) expect(reason).toBe('AbortError')
       await waitForExecutedModel(page, cacheModelCode)
       await expect(editor.codeContent).toContainText('radiusValue = 10mm')
       await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
@@ -1284,8 +1274,7 @@ test(
     const fileToDelete = fileTreeFixture.file('fileToDelete.kcl')
     const deleteMenuItem = page.getByRole('button', { name: 'Delete' })
     const deleteConfirmation = page.getByTestId('delete-confirmation')
-    const undoButton = page.getByRole('button', { name: 'arrow turn left' })
-    const redoButton = page.getByRole('button', { name: 'arrow turn right' })
+    const { undo: undoButton, redo: redoButton } = projectHistoryButtons(page)
 
     await test.step('Open project and edit main.kcl', async () => {
       await homePage.openProject('History Project')

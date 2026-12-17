@@ -6,6 +6,8 @@ import {
 import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
+import { Registry } from 'plankton'
+import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 // eslint-disable-next-line zds/no-react-router-hooks -- Exercise the dialog route's real relative close navigation.
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -17,14 +19,15 @@ vi.mock('@src/components/CommandBar/CommandBar', () => ({
 vi.mock('@src/components/ErrorPage', () => ({
   ErrorPage: () => <p role="alert">Route failed</p>,
 }))
-vi.mock('@src/lib/projectSession/next/ProjectRoute', () => ({
-  ProjectRoute: DraftEditor,
-}))
 vi.mock('@src/lib/settings/ProjectSettings', () => ({
   ProjectSettings: () => <Dialog name="Settings" />,
 }))
 vi.mock('@src/routes/Telemetry', () => ({
   Telemetry: () => <Dialog name="Telemetry" />,
+}))
+
+vi.mock('@src/lib/projectSession/next/ProjectRoute', () => ({
+  ProjectRoute: DraftEditor,
 }))
 
 function DraftEditor() {
@@ -76,7 +79,11 @@ it.each([
     const initial = new URL(projectUrl, 'https://app.zoo.dev')
     const loader = vi.fn(() => null)
     router = createMemoryRouter(
-      createProjectShellRoutes({ project: loader, local: loader }),
+      createProjectShellRoutes({
+        inputs: projectShellInputs(new Registry()),
+        project: loader,
+        local: loader,
+      }),
       { initialEntries: [projectUrl] }
     )
     render(<RouterProvider router={router} />)
@@ -124,7 +131,11 @@ it.each([
 ])('opens %s directly and returns to the same project', async (url, dialog) => {
   const loader = vi.fn(() => null)
   router = createMemoryRouter(
-    createProjectShellRoutes({ project: loader, local: loader }),
+    createProjectShellRoutes({
+      inputs: projectShellInputs(new Registry()),
+      project: loader,
+      local: loader,
+    }),
     { initialEntries: [url] }
   )
   render(<RouterProvider router={router} />)

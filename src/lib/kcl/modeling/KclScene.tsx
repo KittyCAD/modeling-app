@@ -10,26 +10,28 @@ const hiddenPlanes = { xy: false, xz: false, yz: false }
 
 /**
  * Renders one Modeling view using the session supplied by its mode context.
- * The effect's cleanup detaches presentation through `session.attach`; the mode
- * context owns the connection and native runtime independently of sibling views.
  */
-export function KclScene({ context }: { context: ModelingViewContext }) {
+export function KclScene({
+  context,
+  presentationLifetime,
+}: {
+  context: ModelingViewContext
+  presentationLifetime?: AbortSignal
+}) {
   useSignals()
   const viewport = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
-  const { session, viewExecution, attachCameraViewport } = context
-  const state = session.state.value
+  const { session, attachScene, attachCameraViewport } = context
   const resource = session.resource.value
   const behavior = context.behavior.presentation.value
+  const docked = context.docked?.value
   const BehaviorView = behavior?.Component
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
-  const output = viewExecution.state.value
-  const error =
-    context.behavior.error.value ?? selection?.error.value ?? output.error
   useEffect(() => {
-    if (container.current) return session.attach(container.current)
-  }, [session])
+    if (container.current)
+      return attachScene(container.current, presentationLifetime)
+  }, [attachScene, presentationLifetime])
   useEffect(() => {
     if (viewport.current)
       return attachCameraViewport(
@@ -41,6 +43,9 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
     if (viewport.current && behavior)
       return behavior.attachCommands(viewport.current)
   }, [behavior])
+  useEffect(() => {
+    if (docked) return behavior?.offerCommandsInPalette?.()
+  }, [behavior, docked])
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       <div ref={viewport} className="relative min-h-0 flex-1 overflow-hidden">
@@ -50,6 +55,7 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
             host={resource.localHost}
             theme={preferences.theme}
             enableSSAO={preferences.enableSSAO}
+            viewportRendering={preferences.viewportRendering}
             shouldHighlightEdges={preferences.highlightEdges}
             fixedSizeGrid={preferences.fixedSizeGrid}
             backfaceColor={preferences.backfaceColor}
@@ -81,16 +87,10 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
           />
         )}
         <KclConnectionStatus session={session} />
-        {state.type === 'ready' && error && (
-          <p
-            role="alert"
-            className="absolute bottom-4 left-4 z-50 bg-2 p-3 text-destroy-80"
-          >
-            {error.message}
-          </p>
-        )}
       </div>
-      <ModelingStatusBar context={context} />
+      {/* TODO: Restore <ModelingStatusBar context={context} /> in the project
+          shell as users transition to independent Modeling views. */}
+      {!docked && <ModelingStatusBar context={context} />}
     </div>
   )
 }

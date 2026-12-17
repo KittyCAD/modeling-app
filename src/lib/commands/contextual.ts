@@ -1,8 +1,10 @@
 import { signal, type ReadonlySignal } from '@preact/signals-core'
+import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import type { Command } from '@src/lib/commandTypes'
 
 /** A view's command definitions and the scopes to apply while it is active. */
 export interface ContextualCommandSource {
+  view?: EditorViewInstance
   commands: ReadonlySignal<readonly Command[]>
   scopes: ReadonlySignal<readonly string[]>
 }
@@ -28,9 +30,11 @@ export interface ContextualCommandSource {
  */
 export function createContextualCommands() {
   const active = signal<ContextualCommandSource | undefined>(undefined)
+  const paletteFallback = signal<ContextualCommandSource | undefined>(undefined)
   let disposed = false
   return {
     active,
+    paletteFallback,
     clear: () => {
       active.value = undefined
     },
@@ -39,24 +43,33 @@ export function createContextualCommands() {
       const deactivate = () => {
         if (active.peek() === source) active.value = undefined
       }
+      const withdrawPaletteFallback = () => {
+        if (paletteFallback.peek() === source) paletteFallback.value = undefined
+      }
       return {
         activate: () => {
           if (!closed && !disposed) active.value = source
         },
         deactivate,
+        offerInPalette: () => {
+          if (!closed && !disposed) paletteFallback.value = source
+          return withdrawPaletteFallback
+        },
         dispose: () => {
           closed = true
           deactivate()
+          withdrawPaletteFallback()
         },
       }
     },
     dispose: () => {
       disposed = true
       active.value = undefined
+      paletteFallback.value = undefined
     },
   }
 }
 export type ContextualCommandsService = Pick<
   ReturnType<typeof createContextualCommands>,
-  'register' | 'clear'
+  'register' | 'clear' | 'active'
 >

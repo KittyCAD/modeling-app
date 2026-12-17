@@ -32,6 +32,7 @@ import { SignInPageFixture } from '@e2e/playwright/fixtures/signInPageFixture'
 import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 
 import { installEngineCassette } from '@e2e/playwright/lib/engine-cassette'
+import { matchNativeWebSocketCloseBehavior } from '@e2e/playwright/lib/webSocketClose'
 import {
   TEST_SETTINGS,
   geometryOnlyForTestTags,
@@ -406,6 +407,7 @@ export class ElectronZoo {
       await tryToGetWindowPage()
 
       this.context = this.electron.context()
+      await this.context.addInitScript(matchNativeWebSocketCloseBehavior)
       const trace = testInfo.project.use.trace
       this.tracingEnabled =
         trace !== 'off' && !(typeof trace === 'object' && trace.mode === 'off')
@@ -685,7 +687,7 @@ const fixturesForWeb = {
     page.addInitScript = async function (...args) {
       // @ts-expect-error
       const disposable = await oldPageAddInitScript.apply(this, args)
-      await page.reload()
+      if (page.url() !== 'about:blank') await page.reload()
       return disposable
     }
 

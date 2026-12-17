@@ -1,3 +1,4 @@
+import type { createEditorHistory } from '@src/lib/editors/history'
 import { editorAppearance } from '@src/editor/plugins/theme/appearance'
 import {
   closeBrackets,
@@ -29,13 +30,12 @@ import {
 } from '@codemirror/view'
 
 /** Standard editing behavior shared by every file, independent of modeling and storage. */
-export function defaultEditorExtensions({ editor, view }: CodeEditorHost) {
-  const runHistory = (redo: boolean) => {
-    const changed = redo ? editor.redo() : editor.undo()
-    if (changed)
-      view.dispatch({ selection: editor.state.selection, scrollIntoView: true })
-    return changed
-  }
+export function defaultEditorExtensions(
+  { editor, view }: CodeEditorHost,
+  run: ReturnType<typeof createEditorHistory>['run']
+) {
+  const runHistory = (redo: boolean) =>
+    run(editor, redo ? 'redo' : 'undo', view)
   return [
     editorAppearance(),
     EditorView.domEventHandlers({

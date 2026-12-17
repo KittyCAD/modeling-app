@@ -64,12 +64,23 @@ export function applyProjectFileMutation(
   }
   const tree =
     mutation.type === 'renamed' ? remove(root, mutation.source) : root
-  const file: FileEntry = {
-    ...(previous?.children === null ? previous : {}),
-    name: fsZds.basename(path),
-    path,
-    children: null,
+  function rebase(entry: FileEntry, path: string): FileEntry {
+    return {
+      ...entry,
+      name: fsZds.basename(path),
+      path,
+      children:
+        entry.children?.map((child) =>
+          rebase(
+            child,
+            fsZds.join(path, fsZds.relative(entry.path, child.path))
+          )
+        ) ?? null,
+    }
   }
+  const movedEntry: FileEntry = previous
+    ? rebase(previous, path)
+    : { name: fsZds.basename(path), path, children: null }
   function insert(
     directory: ProjectDirectory,
     depth: number
@@ -80,8 +91,8 @@ export function applyProjectFileMutation(
         samePath(entry.path, destination)
       )
       const children = [...directory.children]
-      if (index === -1) children.push(file)
-      else children[index] = file
+      if (index === -1) children.push(movedEntry)
+      else children[index] = movedEntry
       return { ...directory, children }
     }
     const index = directory.children.findIndex((entry) =>

@@ -112,6 +112,12 @@ export class HomePageFixture {
   waitForAuthentication = () => waitForAuthentication(this.page)
 
   projectsLoaded = async () => {
+    if (
+      await this.page.evaluate(
+        () => window.electron && !window.app?.auth.isLoggedIn.value
+      )
+    )
+      await this.waitForAuthentication()
     // Library defaults are applied during settings initialization after a reload.
     await this.page.waitForFunction(() =>
       window.app?.settings.actor.getSnapshot().matches('idle')
@@ -180,7 +186,7 @@ export class HomePageFixture {
   }
 
   isNativeFileMenuCreated = async () => {
-    await expect(this.appHeader).toHaveAttribute(
+    await expect(this.page.getByTestId('native-file-menu')).toHaveAttribute(
       'data-native-file-menu',
       'true'
     )

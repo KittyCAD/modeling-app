@@ -2,6 +2,7 @@ import type { UserResponse } from '@kittycad/lib'
 import { oauth2, users } from '@kittycad/lib'
 import env, {
   updateEnvironment,
+  getApiSubdomainOverride,
   updateEnvironmentKittycadWebSocketUrl,
   updateEnvironmentZookeeperWebSocketUrl,
   generateDomainsFromBaseDomain,
@@ -22,6 +23,7 @@ import {
   reportClientError,
 } from '@src/lib/clientErrors'
 import {
+  readEnvironmentConfigurationApiSubdomain,
   readEnvironmentConfigurationKittycadWebSocketUrl,
   readEnvironmentConfigurationZookeeperWebSocketUrl,
 } from '@src/lib/desktop'
@@ -314,7 +316,11 @@ async function getUser(input: {
     (await readEnvironmentFile(fileOperations)) ||
     env().VITE_ZOO_BASE_DOMAIN ||
     ''
-  updateEnvironment(environment)
+  const apiSubdomain = await readEnvironmentConfigurationApiSubdomain(
+    fileOperations,
+    environment
+  )
+  updateEnvironment(environment, apiSubdomain)
   mark('config/env', {
     name: 'config/env',
     startTime: performance.now(),
@@ -372,7 +378,13 @@ async function getUser(input: {
       },
     })
   }
-  const client = createKCClient(token)
+  const client = createKCClient(
+    token,
+    undefined,
+    getApiSubdomainOverride()
+      ? { signal: AbortSignal.timeout(10_000) }
+      : undefined
+  )
 
   /**
    * We do not want to store a token or a user since the developer is running

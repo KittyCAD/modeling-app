@@ -1565,6 +1565,7 @@ export fn polygon(
   numSides: number(Count),
   /// The center point of the polygon.
   /// If not given, defaults to `[0, 0]`.
+  /// The first vertex lies at 0 degrees in the sketch's positive X direction from the center. To rotate in place, use [`rotate`](/docs/kcl-std/functions/std-transform-rotate) about an axis through the center and perpendicular to the sketch plane.
   @(includeInSnippet = true, snippetArray = ["0", "0"])
   center?: Point2d,
   /// Whether the polygon is inscribed (true, the default) or circumscribed (false) about a circle with the specified radius.
@@ -2435,6 +2436,7 @@ export fn segLen(
 
 /// Compute the angle (in degrees) of the provided line segment.
 ///
+/// For a triangle drawn in three consecutive straight segments, tag the first segment `$first` and the segment returning to the start `$last`. The interior angle at the start is `180deg - acos(cos(segAng(first) - segAng(last)))`.
 /// ```kcl,legacySketch
 /// exampleSketch = startSketchOn(XZ)
 ///   |> startProfile(at = [0, 0])
