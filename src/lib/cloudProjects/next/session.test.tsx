@@ -1,3 +1,4 @@
+import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
 import { act, cleanup, render, screen } from '@testing-library/react'
@@ -167,6 +168,28 @@ async function setup(bridge = false) {
     saving,
   }
 }
+it('checks metadata during a prompt and downloads the new revision when it finishes', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { editor } = await setup()
+  const files = archive('finished turn')
+  vi.mocked(api.getRemoteProject)
+    .mockClear()
+    .mockResolvedValue(remoteSnapshot('2', files))
+  vi.mocked(api.downloadRemoteProjectArchive).mockClear()
+  vi.mocked(parseProjectArchive).mockResolvedValue(files)
+  try {
+    zookeeperPromptRunningSignal.value = true
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.getRemoteProject).toHaveBeenCalled()
+    expect(api.downloadRemoteProjectArchive).not.toHaveBeenCalled()
+    expect(editor.contents.peek()).toBe('original')
+  } finally {
+    zookeeperPromptRunningSignal.value = false
+  }
+  await vi.advanceTimersByTimeAsync(0)
+  expect(editor.contents.peek()).toBe('finished turn')
+})
 it('updates clean buffers, baselines, and the file list together after a remote change', async () => {
   const { cloud, projects, editor, saving } = await setup()
   const files = [...archive('remote edit'), file('nested/added.md', 'new file')]

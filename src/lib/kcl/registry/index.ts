@@ -58,6 +58,13 @@ import {
   batch,
   computed,
 } from '@preact/signals-core'
+import {
+  KCLError,
+  KclParseFailure,
+  kclErrorsToDiagnostics,
+} from '@src/lang/errors'
+import { markdownMessageElement } from '@src/lib/markdown'
+import { publishDiagnostics } from '@src/lib/editors/diagnostics'
 import { editorKclHighlight } from '@src/editor/plugins/theme'
 import {
   type EditorAreaGroup,
@@ -341,6 +348,26 @@ export const kclEditorsExtension = factory({
           () => settingsRevision.value
         )
       )
+      // A new Promise can represent the same module during startup. Only a
+      // replacement module invalidates the scene's native context.
+      let sceneWasm = wasmInput.wasmPromiseFacet.peek()
+      onDispose(
+        effect(() => {
+          const wasm = wasmInput.wasmPromiseFacet.value
+          if (!wasm || sceneWasm === wasm) return
+          let active = true
+          void Promise.all([sceneWasm, wasm])
+            .then(([previous, next]) => {
+              if (!active) return
+              sceneWasm = wasm
+              if (previous !== next) session.replaceScene()
+            })
+            .catch(reportRejection)
+          return () => {
+            active = false
+          }
+        })
+      )
       onDispose(
         effect(() => {
           const renderer = choosePresentation()
@@ -536,7 +563,46 @@ export const kclEditorsExtension = factory({
         contribute(codeEditorsExtensionFacet, () => ({
           id: 'editors.kcl',
           matches: ({ languageId }) => languageId === 'kcl',
-          extensions: [kcl(), editorKclHighlight],
+          extensions: ({ instance, editor, view, onDispose }) => {
+            onDispose(
+              effect(() => {
+                const output =
+                  contexts.value.get(instance)?.viewExecution.state.value
+                const sources = output?.failedSources
+                const bytes = sources?.files.get(sources.src)
+                const code = editor.contents.value
+                const error =
+                  bytes &&
+                  !output?.running &&
+                  new TextDecoder().decode(bytes) === code
+                    ? output?.error
+                    : undefined
+                const diagnostics =
+                  error instanceof KCLError
+                    ? kclErrorsToDiagnostics([error], code)
+                    : error instanceof KclParseFailure
+                      ? error.diagnostics
+                      : []
+                let active = true
+                queueMicrotask(() => {
+                  if (active && view.state.doc.toString() === code)
+                    publishDiagnostics(
+                      view,
+                      'execution',
+                      diagnostics.map((item) => ({
+                        ...item,
+                        renderMessage: () =>
+                          markdownMessageElement(item.message),
+                      }))
+                    )
+                })
+                return () => {
+                  active = false
+                }
+              })
+            )
+            return [kcl(), editorKclHighlight]
+          },
         })),
       ],
     }
