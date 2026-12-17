@@ -3,11 +3,24 @@
   overflow-wrap: anywhere;
 }
 
-@container projectChat (width > 48rem) {
-  .scroll {
-    scrollbar-gutter: stable both-edges;
-  }
+.scroll,
+.queue {
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
 
+.exchange > *,
+.queue > * {
+  width: 100%;
+  max-width: calc(min(100cqi, 48rem) - 1.5rem);
+  margin-inline: auto;
+}
+
+.exchange {
+  overflow: clip;
+}
+
+@container projectChat (width > 48rem) {
   .scroll > * {
     max-width: 48rem;
     margin-inline: auto;
