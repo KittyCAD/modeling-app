@@ -67,7 +67,7 @@ export function SearchablePicker({
       {({ open }) => (
         <>
           <div
-            className={`group/picker relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 motion-safe:transition-colors motion-safe:duration-150 focus-within:ring-1 focus-within:ring-primary ${isArea ? 'dark:hover:bg-2' : 'dark:bg-white/10 dark:hover:bg-white/10'} ${isArea && open ? 'w-44 max-w-full' : ''}`}
+            className={`group/picker relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 motion-safe:transition-colors motion-safe:duration-150 focus-within:ring-1 focus-within:ring-primary ${isArea ? 'dark:hover:bg-2' : 'dark:bg-white/5 dark:hover:bg-white/10'} ${isArea && open ? 'w-44 max-w-full' : ''}`}
           >
             <Combobox.Button
               ref={trigger}
@@ -215,7 +215,7 @@ function Options({
   return createPortal(
     <div
       style={position}
-      className="fixed z-50 flex flex-col rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg dark:!bg-chalkboard-80"
+      className="workspaceDropdown fixed z-50 flex flex-col rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
     >
       <Combobox.Options className="min-h-0 overflow-y-auto">
         {children}

@@ -75,7 +75,7 @@ export function WorkspacePicker({
           >
             <CustomIcon name="three-dots" className="h-4 w-4" aria-hidden />
           </Menu.Button>
-          <Menu.Items className="absolute right-0 top-full z-50 mt-1 flex w-48 flex-col rounded-lg border b-4 bg-default p-1 text-default shadow-lg dark:!bg-chalkboard-80">
+          <Menu.Items className="workspaceDropdown absolute right-0 top-full z-50 mt-1 flex w-48 flex-col rounded-lg border b-4 bg-default p-1 text-default shadow-lg">
             <Menu.Item>
               <button
                 type="button"

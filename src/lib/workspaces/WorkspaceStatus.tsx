@@ -361,7 +361,7 @@ export function WorkspaceStatus({
                   <Popover.Panel
                     focus
                     className={
-                      'absolute bottom-full z-10 mb-2 w-48 rounded-xl border b-4 bg-default p-1 text-default shadow-lg ' +
+                      'workspaceDropdown absolute bottom-full z-10 mb-2 w-48 rounded-xl border b-4 bg-default p-1 text-default shadow-lg ' +
                       (side === 'start' ? 'left-1' : 'right-1')
                     }
                   >
@@ -422,7 +422,7 @@ export function WorkspaceStatus({
             <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
             <span className="hidden sm:inline">Add status item</span>
           </Popover.Button>
-          <Popover.Panel className="absolute bottom-full left-1/2 mb-2 flex max-h-[55vh] w-[min(21rem,94vw)] -translate-x-1/2 flex-col rounded-xl border b-4 bg-default p-2 text-default shadow-lg">
+          <Popover.Panel className="workspaceDropdown absolute bottom-full left-1/2 mb-2 flex max-h-[55vh] w-[min(21rem,94vw)] -translate-x-1/2 flex-col rounded-xl border b-4 bg-default p-2 text-default shadow-lg">
             <input
               autoFocus
               aria-label="Search status items"

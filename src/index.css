@@ -56,6 +56,7 @@ select {
 }
 
 .dark select {
+  color-scheme: dark;
   @apply bg-chalkboard-90;
 }
 
@@ -444,6 +445,14 @@ code,
     & small {
       @apply text-chalkboard-60 dark:text-chalkboard-40;
     }
+  }
+
+  .dark .workspaceDropdown .menuButton {
+    @apply bg-transparent ui-active:bg-3;
+  }
+
+  .dark .workspaceDropdown .action-button:not(:disabled) {
+    @apply bg-transparent hover:bg-3 focus-visible:bg-3;
   }
 
   .headerItem {
