@@ -36,6 +36,7 @@ import { pendingFileRemovals } from '@src/lib/projectSession/next/pendingFileRem
 import type { ProjectPaneContext } from '@src/lib/projectSession/next/ProjectLayout'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { PROJECT_ARCHIVE_COMMAND } from '@src/lib/projectSession/registry/menuCommands'
+import { renameDefaultFile } from '@src/lib/save/renameDefaultFile'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import { isErr, reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -148,10 +149,31 @@ export function createProjectPaneFiles(
     for (const editor of related()) if (!(await flush(editor))) return false
     if (!isCurrent()) return false
 
+    const configured = session.project.peek().metadata.defaultFile
+    const entrypoint = configured && fsZds.resolve(root, configured)
+    const settings = fsZds.join(root, PROJECT_SETTINGS_FILE_NAME)
+    const movedEntrypoint =
+      entrypoint &&
+      entrypoint !== settings &&
+      isPathWithinFileExplorerEntry(entrypoint, from)
+        ? entrypoint
+        : undefined
     const mutate = async () => {
       if (!isCurrent()) return false
       if (readOnly.peek()) return new Error('The project is read-only.')
       await files.rename(from, to)
+      if (movedEntrypoint && save) {
+        const error = await renameDefaultFile({
+          session,
+          projects,
+          files,
+          editors,
+          saving: save,
+          source: movedEntrypoint,
+          destination: fsZds.join(to, fsZds.relative(from, movedEntrypoint)),
+        }).catch(reportRejection)
+        if (isErr(error)) reportRejection(error)
+      }
       if (!isCurrent()) return false
       return batch(() => {
         const treeError = projects.applyFileMutation(session, {
@@ -174,6 +196,7 @@ export function createProjectPaneFiles(
     // Include unopened files in case an in-flight open finishes during the move.
     const sources = [
       from,
+      ...(movedEntrypoint ? [settings] : []),
       ...projects
         .listFiles()
         .map(({ path }) => path)
