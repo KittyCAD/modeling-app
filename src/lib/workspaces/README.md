@@ -6,7 +6,7 @@ For the current contribution contract and responsive design guidance, see [Autho
 
 Select **Docs** in any Area picker to browse Zoo guides, KCL references, CLI commands, API operations and FAQs. Enter opens the first search result. Back returns to the previous article or search. Each copy has its own history.
 
-Zookeeper can call `docs.search` with a `query` and optional integer `offset` even when no Docs Area is open. The command returns up to five excerpts with source URLs and a `next_offset` when more results exist. It leaves the current Workspace unchanged.
+Zookeeper calls `docs.search` with a `query` and optional integer `offset` to search the bundled documentation. The command opens or reuses Docs in the current Workspace, shows the query and returns up to five excerpts with source URLs and a `next_offset` when more results exist. If an active interaction, layout constraint or user preference prevents showing the search, the results still arrive with `displayed: false`.
 
 To show a result alongside chat, use `application.area` with `area_id` set to `docs`, `action` set to `open` and the result URL in `value`. Omit `value` to browse topics. The action reuses a visible reader, preferring the focused copy, and opens one if needed. Back restores the previous article or search. Chat Undo can reverse a layout change.
 
