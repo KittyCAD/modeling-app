@@ -35,7 +35,10 @@ export const PROJECT_ENTRYPOINT = `main${FILE_EXT}` as const
 /** Save editor buffers after this much uninterrupted inactivity. */
 export const EDITOR_SAVE_DEBOUNCE_MS = 1_500
 /** Thumbnail file name */
-export const PROJECT_IMAGE_NAME = `thumbnail.png`
+// Local, generated project artifacts live outside the user-authored file tree.
+// Cloud archives retain their existing thumbnail entry.
+export const PROJECT_ARTIFACTS_DIRECTORY = '.zoo'
+export const PROJECT_IMAGE_NAME = 'thumbnail.png'
 /** The default name given to new kcl files in a project */
 export const DEFAULT_FILE_NAME = 'Untitled'
 /** The default name for a tutorial project */

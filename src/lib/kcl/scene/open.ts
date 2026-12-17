@@ -68,6 +68,7 @@ export interface KclSceneResource {
     ConnectionManager,
     'sendSceneCommand' | 'pendingCommands'
   >
+  snapshotForThumbnail?: () => Promise<string | null>
   captureScreenshot: () => string
   readonly preferences: ScenePresentationPreferences
   snapshotCamera: () => CameraViewState
@@ -260,6 +261,7 @@ export async function openKclScene({
           return disposed || signal.aborted ? {} : manager.pendingCommands
         },
       },
+      snapshotForThumbnail: () => manager.takeSceneSnapshot(connected.send),
       captureScreenshot: () =>
         disposed
           ? ''

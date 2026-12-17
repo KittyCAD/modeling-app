@@ -1,3 +1,5 @@
+import { trackProjectThumbnail } from '@src/lib/kcl/scene/projectThumbnail'
+import { observations as storageInput } from '@src/lib/projectSession/storage'
 import { kclLanguageServer } from '@src/lib/kcl/registry/languageServer'
 import correspondenceExtension from '@src/lib/kcl/correspondence/registry'
 import { modelingCorrespondenceEndpoint } from '@src/lib/kcl/correspondence/modelEndpoint'
@@ -111,6 +113,7 @@ export const kclEditorsExtension = factory({
     nativeSettings: kclExecutionSettingsFactory,
     sources: projectSourcesExtension,
     projectsInput,
+    storageInput,
     settingsInput: settingsInputs,
     auth: authInputs,
     wasmInput: wasmInputs,
@@ -128,6 +131,7 @@ export const kclEditorsExtension = factory({
     nativeSettings,
     sources,
     projectsInput,
+    storageInput,
     settingsInput,
     auth,
     wasmInput,
@@ -274,6 +278,29 @@ export const kclEditorsExtension = factory({
           viewExecution?.state.peek().running ?? executor.output.peek().running
       )
       onDispose(session.dispose)
+      const opening = projectsInput.projectSessionService.current
+        .peek()
+        ?.currentSession.peek()
+      if (opening)
+        onDispose(
+          effect(() => {
+            const scene = session.resource.value
+            if (!scene) return
+            return trackProjectThumbnail(
+              scene,
+              () => opening.project.peek(),
+              () => editor.src.peek(),
+              filesInput.fileOperationsService.required(),
+              (root) => {
+                for (const resolve of storageInput.projectStorageProvidersFacet
+                  .value) {
+                  const storage = resolve(root)
+                  if (storage) return storage
+                }
+              }
+            )
+          })
+        )
       viewExecution = createKclViewExecution(
         executor,
         execution.capability,
