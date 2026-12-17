@@ -182,6 +182,7 @@ describe('ExchangeCard replay attachments', () => {
     expect(screen.getByTestId('zookeeper-activity-card')).toHaveClass(
       'border-chalkboard-30'
     )
+    expect(activityToggle.querySelector('.zk-activity-pulse')).toBeNull()
     expect(screen.getByText('The project is ready.')).toBeVisible()
     expect(screen.queryByText('Checking the project.')).not.toBeInTheDocument()
     expect(screen.queryByText('Read main.kcl')).not.toBeInTheDocument()
@@ -254,8 +255,12 @@ describe('ExchangeCard replay attachments', () => {
       screen.getByRole('button', { name: /View activity/ })
     ).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByText('Checking the project.')).toBeVisible()
-    expect(screen.getByTestId('zookeeper-activity-card')).toHaveClass(
-      'zk-activity-card-running'
+    const activityCard = screen.getByTestId('zookeeper-activity-card')
+    expect(activityCard).toHaveClass('zk-activity-card-running')
+    expect(activityCard.querySelector('.zk-activity-pulse')).toHaveClass(
+      'h-1',
+      'bg-chalkboard-40',
+      'dark:bg-chalkboard-30'
     )
     expect(screen.getByText('Read main.kcl')).toBeVisible()
     expect(

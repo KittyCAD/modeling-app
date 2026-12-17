@@ -5,6 +5,7 @@ import { useApp } from '@src/lib/boot'
 import { visibleHomeProjects } from '@src/lib/homeProjects/visibility'
 import { ActionButton } from '@src/components/ActionButton'
 import { Logo } from '@src/components/Logo'
+import { ZookeeperPromptField } from '@src/lib/zookeeper/components/ZookeeperPromptField'
 import styles from './Composer.module.css'
 
 const icons = {
@@ -73,7 +74,6 @@ const modes = ['Standard', 'Thoughtful', 'Pro', 'Ultra', 'Auto'].map(
 
 export function Composer() {
   const [mode, setMode] = useState('Thoughtful')
-  const [animateFocus, setAnimateFocus] = useState(true)
   return (
     <section
       aria-label="Zookeeper"
@@ -86,21 +86,11 @@ export function Composer() {
             role="img"
             aria-label="Zoo"
           />
-          <div
-            className={`${styles.field} rounded-md bg-2 focus-within:bg-3/50`}
-          >
-            <span
-              className={`${styles.focusOutline} ${animateFocus ? styles.sweep : ''}`}
-            >
-              <svg width="100%" height="100%" aria-hidden="true">
-                <rect width="100%" height="100%" rx="6" pathLength="100" />
-              </svg>
-            </span>
+          <ZookeeperPromptField className={styles.field}>
             <textarea
               aria-label="Message Zookeeper"
               placeholder="What would you like to do?"
               rows={2}
-              onBlur={() => setAnimateFocus(false)}
               className="w-full resize-none border-0 bg-transparent text-sm text-default placeholder:text-2 focus-visible:outline-none"
             />
             <div className={styles.actions}>
@@ -121,7 +111,7 @@ export function Composer() {
               <Tool label="Voice input" />
               <Tool label="Send message" />
             </div>
-          </div>
+          </ZookeeperPromptField>
         </div>
       </div>
     </section>

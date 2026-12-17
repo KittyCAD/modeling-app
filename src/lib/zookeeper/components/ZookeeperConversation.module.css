@@ -1,0 +1,34 @@
+.pane {
+  container: projectChat / size;
+  overflow-wrap: anywhere;
+}
+
+.composer {
+  --zookeeper-prompt-max-lines: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.modeMenu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 20;
+  width: min(100%, 18rem);
+  max-height: min(24rem, max(6rem, 100cqh - 9rem));
+  overflow-y: auto;
+}
+
+@container projectChat (width < 21rem) {
+  .modeIcon {
+    display: none;
+  }
+}
+
+@container projectChat (width < 17rem) {
+  .composer {
+    padding-inline: 6px;
+  }
+}
