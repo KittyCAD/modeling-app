@@ -1,3 +1,4 @@
+import { codeCursor, sketchAtCursor } from '@src/lib/kcl/machine/codeSketch'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { findKeymapItemForCommand } from '@src/registry/contracts/keymap'
 import {
@@ -50,6 +51,13 @@ export function MachineModelingView({
     current &&
     isModelingDialogCommand(current)
   const settings = context.settings.current.value
+  const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
+  const cursorSketch =
+    !context.sourceRunning.value &&
+    !owner.model.isExecutingSignal.value &&
+    modelingSnapshot.matches('idle')
+      ? sketchAtCursor(owner.model.artifactGraph, cursor)
+      : undefined
   const bindSelectionField = useCallback(
     (field: { name: string; arg: SelectionArgument }) => {
       const argument = machineDialogPicking(owner, field)
@@ -110,7 +118,8 @@ export function MachineModelingView({
             wasmInstance: modelingSnapshot.context.wasmInstance,
             ast: owner.model.ast,
             artifactGraph: owner.model.artifactGraph,
-            editorHasFocus: false,
+            editorHasFocus: cursor !== undefined,
+            cursorSketch,
             execute: {
               run: context.render,
               keystrokes: findKeymapItemForCommand(
