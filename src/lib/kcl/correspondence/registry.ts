@@ -1,3 +1,4 @@
+import { lineHighlightField } from '@src/editor/highlightextension'
 import { codeCursor } from '@src/lib/kcl/machine/codeSketch'
 import { factory, contribute, provide } from 'plankton'
 
@@ -27,6 +28,7 @@ export default factory({
           matches: ({ languageId }) => languageId === 'kcl',
           extensions: (host) => [
             codeCursor,
+            lineHighlightField,
             correspondenceCodeExtension(host, owner.registrations),
           ],
         })),

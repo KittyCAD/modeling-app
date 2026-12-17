@@ -342,7 +342,7 @@ export interface PendingFeatureTreeSourceSelection {
 /** A Modeling view lends its document and scene; the legacy file route continues to allocate them. */
 export interface KclManagerViewHost {
   document: ModelingDocumentAdapter
-  selectCode: (selection: EditorSelection) => void
+  codeView: () => EditorView | undefined
   sceneInfra: SceneInfra
   publishState: (state: ExecState) => void
 }
@@ -3202,8 +3202,9 @@ export class KclManager extends File {
       }
     )
     this._highlightRange = selectionsWithSafeEnds
-    if (this._editorView) {
-      this._editorView.dispatch({
+    const view = this.viewHost?.codeView() ?? this._editorView
+    if (view) {
+      view.dispatch({
         effects: addLineHighlight.of(selectionsWithSafeEnds),
         annotations: [
           updateOutsideEditorEvent,
@@ -3830,7 +3831,10 @@ export class KclManager extends File {
     const codeBaseSelections = this.createEditorSelection(selections)
     // The machine's private editor is detached in the project shell. A codemod
     // explicitly requests focus in the Code surface paired with this scene.
-    this.viewHost?.selectCode(codeBaseSelections)
+    this.viewHost?.codeView()?.dispatch({
+      selection: codeBaseSelections,
+      scrollIntoView: true,
+    })
     this._editorView.dispatch({
       selection: codeBaseSelections,
       annotations: [

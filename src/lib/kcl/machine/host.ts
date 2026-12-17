@@ -190,10 +190,9 @@ export async function openMachineModelingOwner(
         document,
         sceneInfra: scene.sceneInfra,
         publishState: lease.publish,
-        selectCode(selection) {
+        codeView() {
           const code = context.view.codeView.peek()
-          if (!code || !code.state.doc.eq(context.editor.state.doc)) return
-          code.dispatch({ selection, scrollIntoView: true })
+          if (code?.state.doc.eq(context.editor.state.doc)) return code
         },
       }
     )

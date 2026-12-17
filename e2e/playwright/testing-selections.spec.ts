@@ -69,13 +69,20 @@ part001 = startSketchOn(XZ)
       })
       // hover over segment, check it's content
       await hover()
-      await expect(page.getByTestId('hover-highlight').first()).toBeVisible()
-      await expect(page.getByTestId('hover-highlight').first()).toHaveText(
-        expectedCode
-      )
-      // hover over segment, click it and check the cursor has move to the right place
+      const highlight = page.getByTestId('hover-highlight')
+      await expect(highlight.first()).toBeVisible()
+      await expect
+        .poll(async () => (await highlight.allTextContents()).join(''))
+        .toBe(expectedCode)
+      // A scene pick marks the related code without moving the text cursor.
       await click()
-      await expect(page.locator('.cm-activeLine')).toContainText(expectedCode)
+      const selected = page.locator('.cm-geometry-correspondence')
+      await expect
+        .poll(async () => (await selected.allTextContents()).join(''))
+        .toBe(expectedCode)
+      await expect(page.locator('.cm-activeLine')).toContainText(
+        '@settings(defaultLengthUnit = in)'
+      )
     }
   })
 
