@@ -1,7 +1,10 @@
 import { autoUpdate } from '@floating-ui/dom'
 import { useLayoutEffect, type RefObject } from 'react'
 
-/** Keep the menu outside scrolling Areas. A docked dialog needs room for its fields. */
+// Reserve room for the dialog while showing completions so both open on the same side.
+const minimumPanelSpace = 200
+
+/** Keep the menu outside scrolling Areas. */
 export function useCommandPanel(
   anchor: RefObject<HTMLElement | null> | undefined,
   panel: HTMLElement | null,
@@ -13,10 +16,13 @@ export function useCommandPanel(
     const gap = 4
     const update = () => {
       const { top, bottom, left, right, width } = box.getBoundingClientRect()
-      const below = window.innerHeight - bottom
-      const minimum = kind === 'completions' ? 40 : 200
-      const above = below < minimum && top > below
-      const space = Math.max(0, (above ? top : below) - gap * 2)
+      const viewport = window.visualViewport
+      const viewportTop = viewport?.offsetTop ?? 0
+      const spaceAbove = top - viewportTop
+      const spaceBelow =
+        viewportTop + (viewport?.height ?? window.innerHeight) - bottom
+      const above = spaceBelow < minimumPanelSpace && spaceAbove > spaceBelow
+      const space = Math.max(0, (above ? spaceAbove : spaceBelow) - gap * 2)
       Object.assign(panel.style, {
         position: 'fixed',
         left: kind === 'effort' ? 'auto' : `${left}px`,
