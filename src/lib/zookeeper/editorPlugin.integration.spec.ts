@@ -164,64 +164,76 @@ describe('Zookeeper project history integration', () => {
     })
   })
 
-  it('renders the restored import even when the active file renders first during undo and redo', async () => {
-    const header = '@settings(kclVersion = 3.0)\nimport "part.kcl"\n'
-    const before = header + 'height = 10\n'
-    const after = header + 'height = 20\n'
-    const harness = await createProjectHarness({
-      'main.kcl': before,
-      'part.kcl': 'width = 1\n',
-    })
-    const { kclManager } = harness
-    const project = harness.app.project
-    if (!project) throw new Error('Expected an open project')
-    await applyRecordedZookeeperAction(harness, {
-      currentBefore: before,
-      currentAfter: after,
-      patch: {
-        run_id: 'change-import',
-        changed_files: [
-          modifiedFile('main.kcl', before, after),
-          modifiedFile('part.kcl', 'width = 1\n', 'width = 2\n'),
-        ],
-      },
-    })
+  it.each(['Undo and Redo', 'typing during Undo'])(
+    'uses the latest buffer and restored import after %s',
+    async (action) => {
+      const header = '@settings(kclVersion = 3.0)\nimport "part.kcl"\n'
+      const before = header + 'height = 10\n'
+      const after = header + 'height = 20\n'
+      const harness = await createProjectHarness({
+        'main.kcl': before,
+        'part.kcl': 'width = 1\n',
+      })
+      const { kclManager } = harness
+      const project = harness.app.project
+      if (!project) throw new Error('Expected an open project')
+      await applyRecordedZookeeperAction(harness, {
+        currentBefore: before,
+        currentAfter: after,
+        patch: {
+          run_id: 'change-import',
+          changed_files: [
+            modifiedFile('main.kcl', before, after),
+            modifiedFile('part.kcl', 'width = 1\n', 'width = 2\n'),
+          ],
+        },
+      })
 
-    const engine = kclManager.engineCommandManager
-    engine.connection = {
-      disconnectAll: () => {},
-      connected: true,
-    } as typeof engine.connection
-    let part = 'width = 2\n'
-    let rendered: { main: string; part: string } | undefined
-    vi.spyOn(kclManager, 'executeCode').mockImplementation(
-      async (main = kclManager.code) => {
-        rendered = { main, part }
+      const engine = kclManager.engineCommandManager
+      engine.connection = {
+        disconnectAll: () => {},
+        connected: true,
+      } as typeof engine.connection
+      let part = 'width = 2\n'
+      let rendered: { main: string; part: string } | undefined
+      vi.spyOn(kclManager, 'executeCode').mockImplementation(
+        async (main = kclManager.code) => {
+          rendered = { main, part }
+        }
+      )
+      const sync = project.syncReplayedFilesToRust.bind(project)
+      vi.spyOn(project, 'syncReplayedFilesToRust').mockImplementation(
+        async (files) => {
+          // Let the local Undo or Redo render before the import reaches the runtime.
+          if (action === 'typing during Undo')
+            dispatchEditorEdit(kclManager, header + 'height = 30\n')
+          await kclManager.flushPendingEditorExecution()
+          await sync(files)
+          part = await fsZds.readFile(
+            fsZds.join(harness.projectPath, 'part.kcl'),
+            'utf8'
+          )
+        }
+      )
+
+      kclManager.undo()
+      await waitForHistoryIdle(kclManager)
+      await kclManager.flushPendingEditorExecution()
+      if (action === 'typing during Undo') {
+        expect(rendered).toEqual({
+          main: header + 'height = 30\n',
+          part: 'width = 1\n',
+        })
+        return
       }
-    )
-    const sync = project.syncReplayedFilesToRust.bind(project)
-    vi.spyOn(project, 'syncReplayedFilesToRust').mockImplementation(
-      async (files) => {
-        // Let the local Undo or Redo render before the import reaches the runtime.
-        await kclManager.flushPendingEditorExecution()
-        await sync(files)
-        part = await fsZds.readFile(
-          fsZds.join(harness.projectPath, 'part.kcl'),
-          'utf8'
-        )
-      }
-    )
+      expect(rendered).toEqual({ main: before, part: 'width = 1\n' })
 
-    kclManager.undo()
-    await waitForHistoryIdle(kclManager)
-    await kclManager.flushPendingEditorExecution()
-    expect(rendered).toEqual({ main: before, part: 'width = 1\n' })
-
-    kclManager.redo()
-    await waitForHistoryIdle(kclManager)
-    await kclManager.flushPendingEditorExecution()
-    expect(rendered).toEqual({ main: after, part: 'width = 2\n' })
-  })
+      kclManager.redo()
+      await waitForHistoryIdle(kclManager)
+      await kclManager.flushPendingEditorExecution()
+      expect(rendered).toEqual({ main: after, part: 'width = 2\n' })
+    }
+  )
 
   it.each(['another file opens', 'the user types'])(
     'keeps the current buffer when %s during an Undo',

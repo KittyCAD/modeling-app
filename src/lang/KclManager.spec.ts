@@ -4937,6 +4937,30 @@ describe('reconnect execution queue', () => {
     kclManager.isExecuting = false
   })
 
+  it('discards a queued AST if a file update replaces its source before the engine is idle', async () => {
+    const prefix = '@settings(kclVersion = 3.0)\n'
+    const { app, kclManager } = createKclManagerTestHarness(
+      prefix + 'height = 10'
+    )
+    try {
+      const manager = kclManager.engineCommandManager
+      manager.started = true
+      const ast = await kclManager.safeParse(kclManager.code)
+      if (!ast) expect.fail('Expected the original source to parse')
+      kclManager.isExecuting = true
+      await kclManager.executeAst({ ast })
+      const replay = vi
+        .spyOn(kclManager, 'executeAst')
+        .mockResolvedValue(undefined)
+      setEditorBuffer(kclManager, prefix + 'height = 20')
+      kclManager.isExecuting = false
+      expect(replay).not.toHaveBeenCalled()
+      expect(kclManager.executeIsStale).toBeNull()
+    } finally {
+      await app.dispose()
+    }
+  })
+
   it('does not start the queued execution while reconnect is pending', () => {
     const { kclManager } = createKclManagerTestHarness()
     vi.spyOn(
