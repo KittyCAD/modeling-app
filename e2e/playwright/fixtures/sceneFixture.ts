@@ -717,18 +717,22 @@ export class SceneFixture {
 
     await this.connectionEstablished()
 
-    // Failed executions have no modeling toolbar in the project shell.
     if (expectError) {
+      // A failed first execution can leave the scene without a sketch toolbar.
       await expect
-        .poll(() =>
-          this.streamWrapper.evaluate(
-            (element) => element.playwrightScene?.runtime.failed.value
-          )
+        .poll(
+          () =>
+            this.streamWrapper.evaluate((element) =>
+              element.playwrightScene?.runtime.failed.peek()
+            ),
+          { timeout: 15_000 }
         )
         .toBe(true)
     } else {
-      await expect(this.startEditSketchBtn).toBeEnabled({ timeout: 15_000 })
-      await expect(this.startEditSketchBtn).toBeVisible()
+      await expect(this.startEditSketchBtn).toBeVisible({ timeout: 15_000 })
+      await expect(this.startEditSketchBtn).not.toBeDisabled({
+        timeout: 15_000,
+      })
     }
     // Renderer-tagged suites must exercise different renderers, even if the
     // rollout default changes or a setting fails to apply. Once the scene is

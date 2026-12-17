@@ -149,12 +149,33 @@ export function createProjectPaneFiles(
     for (const editor of related()) if (!(await flush(editor))) return false
     if (!isCurrent()) return false
 
+    const configured = session.project.peek().metadata.defaultFile
+    const entrypoint = configured && fsZds.resolve(root, configured)
+    const settings = fsZds.join(root, PROJECT_SETTINGS_FILE_NAME)
+    const movedEntrypoint =
+      entrypoint &&
+      entrypoint !== settings &&
+      isPathWithinFileExplorerEntry(entrypoint, from)
+        ? entrypoint
+        : undefined
     const mutate = async () => {
       if (!isCurrent()) return false
       if (readOnly.peek()) return new Error('The project is read-only.')
       await files.rename(from, to)
-      const result = batch(() => {
-        if (!isCurrent()) return false
+      if (movedEntrypoint && save) {
+        const error = await renameDefaultFile({
+          session,
+          projects,
+          files,
+          editors,
+          saving: save,
+          source: movedEntrypoint,
+          destination: fsZds.join(to, fsZds.relative(from, movedEntrypoint)),
+        }).catch(reportRejection)
+        if (isErr(error)) reportRejection(error)
+      }
+      if (!isCurrent()) return false
+      return batch(() => {
         const treeError = projects.applyFileMutation(session, {
           type: 'renamed',
           source: from,
@@ -171,21 +192,11 @@ export function createProjectPaneFiles(
         }
         return treeError ?? true
       })
-      if (save)
-        await renameDefaultFile({
-          session,
-          projects,
-          source: from,
-          destination: to,
-          files,
-          editors,
-          saving: save,
-        })
-      return result
     }
     // Include unopened files in case an in-flight open finishes during the move.
     const sources = [
       from,
+      ...(movedEntrypoint ? [settings] : []),
       ...projects
         .listFiles()
         .map(({ path }) => path)

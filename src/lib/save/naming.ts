@@ -9,6 +9,7 @@ import fsZds from '@src/lib/fs-zds'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
+import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import { renameDefaultFile } from '@src/lib/save/renameDefaultFile'
 import type {
   OpenProjectSession,
@@ -248,15 +249,39 @@ export function createEditorNaming(
         }
       }
     })
-    await renameDefaultFile({
-      session: current.session,
-      projects: current.projects,
-      source,
-      destination,
-      files,
-      editors,
-      saving,
-    })
+    const project = current.session.project.peek()
+    const configured = project.metadata.defaultFile
+    if (
+      configured &&
+      fsZds.relative(
+        fsZds.resolve(project.contents.path, configured),
+        source
+      ) === ''
+    ) {
+      const settingsPath = fsZds.join(
+        project.contents.path,
+        PROJECT_SETTINGS_FILE_NAME
+      )
+      if (settingsPath !== source) {
+        const updated = await saving.withSourceLock([settingsPath], () =>
+          renameDefaultFile({
+            session: current.session,
+            projects: current.projects,
+            source,
+            destination,
+            files,
+            editors,
+            saving,
+          })
+        )
+        if (isErr(updated))
+          trap(
+            new Error('File renamed, but project.toml could not be updated', {
+              cause: updated,
+            })
+          )
+      }
+    }
     return renamed
   }
   async function createFile(

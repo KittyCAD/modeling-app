@@ -68,22 +68,26 @@ async function prepareTooltipModel({
     )
   })
   await homePage.openProject('tooltip-interactions')
-  await scene.waitForModelReady()
+  await scene.connectionEstablished()
+  await scene.settled()
   await expect
     .poll(() =>
-      scene.streamWrapper.evaluate((element) => {
-        const resource = element.playwrightScene!
-        const view = element.playwrightModeling!
-        const sources = view.viewExecution.state.value.successfulSources
+      page.getByTestId('stream').evaluate((element) => {
+        const scene = element.playwrightScene
+        const view = element.playwrightModeling
+        const manager = scene?.machineInput?.manager
+        if (!scene || !view || !manager) return undefined
+        const execution = view.viewExecution.state.value
+        const successful = execution.successfulSources
         return {
           code: view.executor.editor.contents.value,
           lastSuccessfulCode:
-            sources && new TextDecoder().decode(sources.files.get(sources.src)),
-          isExecuting: resource.runtime.executing.value,
-          hasErrors: resource.runtime.failed.value,
-          boxType: resource.runtime.state.value.variables.boxVisible?.type,
-          pendingCommands: Object.keys(resource.commands.pendingCommands)
-            .length,
+            successful &&
+            new TextDecoder().decode(successful.files.get(successful.src)),
+          isExecuting: execution.running,
+          hasErrors: scene.runtime.failed.value,
+          boxType: scene.runtime.state.value.variables.boxVisible?.type,
+          pendingCommands: Object.keys(manager.pendingCommands).length,
         }
       })
     )
