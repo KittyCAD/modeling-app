@@ -17,7 +17,39 @@ test.beforeEach(async ({ context, page }, info) => {
   })
   await setup(context, page, info, [PROJECT_SHELL_FEATURE])
   await page.goto('/home')
+  await page.getByRole('textbox', { name: 'Ask Zookeeper' }).waitFor()
 })
+
+test(
+  'New project asks for a title before sending and preserves the draft on cancel',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const project = page.getByRole('combobox', { name: 'Project', exact: true })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const send = page.getByRole('button', { name: 'Send', exact: true })
+    const title = page.getByTestId('cmd-bar-arg-value')
+    await prompt.fill('Design a bracket with two holes')
+    await send.click()
+    await expect(page.getByTestId('cmd-bar-arg-name')).toContainText('Title')
+    await expect(title).toHaveValue('')
+    await expect(project).toHaveValue('New project')
+    await title.fill('Discard this title')
+    await title.press('Escape')
+    await expect(title).toBeHidden()
+    await expect(project).toHaveValue('New project')
+    await expect(prompt).toHaveValue('Design a bracket with two holes')
+    await send.click()
+    await expect(title).toHaveValue('')
+    await title.fill('Shelf bracket')
+    await page.getByTestId('arg-name-units').click()
+    await page.getByRole('option', { name: /^Inches/ }).click()
+    await expect(title).toHaveValue('Shelf bracket')
+    await title.press('Enter')
+    await expect(project).toHaveValue('Shelf bracket')
+    await expect(page).toHaveURL(/workspace=home\.preview/)
+    await expect(prompt).toHaveValue('')
+  }
+)
 
 test(
   'New chat in Recent Chats returns to New project and leaves the project draft behind',
