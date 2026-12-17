@@ -858,6 +858,7 @@ export const ZookeeperConversationInput = (
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const refScroll = useRef<HTMLDivElement>(null)
   const shouldFollowActivityRef = useRef(true)
+  const previousSpace = useRef(0)
   const { active, follow, stop } = useConversationMotion()
   const exchangesLength = props.conversation?.exchanges.length ?? 0
   const hasMessages = exchangesLength > 0
@@ -897,7 +898,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
 
     const viewport = scroll.parentElement
     let previousHeight = scroll.clientHeight
-    let previousSpace =
+    previousSpace.current =
       (viewport?.clientHeight ?? previousHeight) - previousHeight
     const observer = new ResizeObserver(() => {
       const height = scroll.clientHeight
@@ -909,10 +910,10 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
           stop()
           scroll.scrollTop = scroll.scrollHeight
         }
-        animateShortThread(scroll, previousSpace - space)
+        animateShortThread(scroll, previousSpace.current - space)
       }
       previousHeight = height
-      previousSpace = space
+      previousSpace.current = space
     })
     observer.observe(scroll)
     if (viewport) observer.observe(viewport)
@@ -1006,6 +1007,24 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     props.onLoadOlderMessages?.()
   }
 
+  const onBeforeActivityToggle = () => {
+    const scroll = refScroll.current
+    if (
+      !scroll ||
+      historyAnchor.current ||
+      scroll.scrollHeight - scroll.scrollTop > scroll.clientHeight + 1
+    )
+      return
+
+    stop()
+    return () => {
+      scroll.scrollTop = scroll.scrollHeight
+      previousSpace.current =
+        (scroll.parentElement?.clientHeight ?? scroll.clientHeight) -
+        scroll.clientHeight
+    }
+  }
+
   const exchangeCards = props.conversation?.exchanges.flatMap(
     (exchange: Exchange, exchangeIndex: number, list) => {
       const isLastResponse = exchangeIndex === list.length - 1
@@ -1016,10 +1035,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
         exchangeKeys.current.set(identity, key)
       }
       return (
-        <div key={key} data-zookeeper-exchange>
+        <div key={key} data-zookeeper-exchange className={styles.exchange}>
           <ExchangeCard
             {...exchange}
             userAvatar={props.userAvatarSrc}
+            onBeforeActivityToggle={onBeforeActivityToggle}
             isLastResponse={isLastResponse}
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
@@ -1180,7 +1200,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             </div>
           </div>
           {props.queue.length > 0 && (
-            <div className="mx-auto flex w-full max-w-3xl max-h-[25%] shrink-0 flex-col gap-1 overflow-y-auto px-3 pt-2">
+            <div
+              className={`${styles.queue} flex max-h-[25%] shrink-0 flex-col gap-1 overflow-y-auto pt-2`}
+            >
               <span className="text-xs text-3">Queued</span>
               {props.queue.map((msg, index) => (
                 <div

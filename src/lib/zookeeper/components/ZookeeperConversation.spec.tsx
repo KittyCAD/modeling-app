@@ -1436,6 +1436,65 @@ describe('ZookeeperConversation', () => {
     }
   })
 
+  test('keeps activity toggles pinned only when already at the bottom', () => {
+    render(
+      <ZookeeperConversation
+        isLoading={false}
+        conversation={{
+          exchanges: [
+            {
+              request: { type: 'user', content: 'Inspect the project' },
+              responses: [
+                {
+                  activity: { kind: 'commentary', text: 'Checking the model.' },
+                },
+                { end_of_stream: { whole_response: 'Done.' } },
+              ],
+              deltasAggregated: 'Done.',
+            },
+          ],
+        }}
+        contexts={[]}
+        onProcess={vi.fn()}
+        onCancel={vi.fn()}
+        onReconnect={vi.fn()}
+        needsReconnect={false}
+        hasPromptCompleted
+        isProcessing={false}
+        queue={[]}
+        onRemoveFromQueue={vi.fn()}
+        onSteer={vi.fn()}
+      />
+    )
+    const scroll = screen.getByTestId('zookeeper-conversation-scroll')
+    let top = 699.5
+    Object.defineProperties(scroll, {
+      clientHeight: { value: 300 },
+      scrollHeight: {
+        get: () =>
+          scroll.textContent?.includes('Hide activity') ? 1250 : 1000,
+      },
+      scrollTop: {
+        get: () => top,
+        set: (value: number) => {
+          top = Math.min(value, scroll.scrollHeight - scroll.clientHeight)
+        },
+      },
+    })
+
+    fireEvent.click(screen.getByText('View activity'))
+    expect(scroll.scrollTop).toBe(950)
+    fireEvent.click(screen.getByText('Hide activity'))
+    expect(scroll.scrollTop).toBe(700)
+
+    scroll.scrollTop = 690
+    fireEvent.scroll(scroll)
+    fireEvent.click(screen.getByText('View activity'))
+    expect(scroll.scrollTop).toBe(690)
+    fireEvent.click(screen.getByText('Hide activity'))
+    expect(scroll.scrollTop).toBe(690)
+  })
+
   test('keeps the bottom visible as the prompt grows unless the reader scrolled up', ({
     onTestFinished,
   }) => {

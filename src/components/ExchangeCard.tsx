@@ -29,7 +29,9 @@ import {
   type ReactNode,
   useEffect,
   isValidElement,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import toast from 'react-hot-toast'
@@ -37,6 +39,7 @@ import toast from 'react-hot-toast'
 export type ExchangeCardProps = Exchange & {
   userAvatar?: string
   isLastResponse: boolean
+  onBeforeActivityToggle?: () => (() => void) | undefined
   attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
   onFetchAttachment?: (attachmentRef: AttachmentRef) => void
 }
@@ -142,7 +145,7 @@ const ResponseCardToolBar = (props: {
   }
 
   return (
-    <div className="-ml-1 flex">
+    <div className="flex">
       {isEndOfStream ? (
         <ButtonCopy content={contentForClipboard ?? ''} />
       ) : (
@@ -494,12 +497,18 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
   const userRequest = isMlCopilotUserRequest(props.request)
     ? props.request
     : undefined
-  const cssCard =
-    'flex min-w-0 flex-col gap-2 overflow-hidden px-3 py-2 text-sm'
+  const cssCard = 'flex min-w-0 flex-col gap-2 py-2 text-sm'
 
+  const restoreScroll = useRef<(() => void) | undefined>(undefined)
   const onToggleActivity = () => {
+    restoreScroll.current = props.onBeforeActivityToggle?.()
     setShowActivity((expanded) => !expanded)
   }
+
+  useLayoutEffect(() => {
+    restoreScroll.current?.()
+    restoreScroll.current = undefined
+  }, [showActivity])
 
   useEffect(() => {
     setUpdatedAt(new Date())
