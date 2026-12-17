@@ -19,7 +19,12 @@ import {
 import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
 
 export type DistanceMode = 'euclidean' | 'x' | 'y' | 'z'
-export type MeasurementSelectionKind = 'face' | 'edge' | 'body' | 'other'
+export type MeasurementSelectionKind =
+  | 'face'
+  | 'edge'
+  | 'curve'
+  | 'body'
+  | 'other'
 
 export type MeasurementEntity = {
   id: string
@@ -41,7 +46,6 @@ const faceArtifactTypes: ReadonlySet<Artifact['type']> = new Set([
 ])
 
 const edgeArtifactTypes: ReadonlySet<Artifact['type']> = new Set([
-  'segment',
   'sweepEdge',
   'edgeCutEdge',
   'primitiveEdge',
@@ -96,6 +100,10 @@ function getMeasurementKindForArtifact(
     return 'edge'
   }
 
+  if (artifact.type === 'segment') {
+    return 'curve'
+  }
+
   if (bodyArtifactTypes.has(artifact.type)) {
     return 'body'
   }
@@ -110,12 +118,12 @@ function getMeasurementKindForEntityType(
     return 'face'
   }
 
-  if (
-    entityType === 'edge' ||
-    entityType === 'curve' ||
-    entityType === 'segment'
-  ) {
+  if (entityType === 'edge') {
     return 'edge'
+  }
+
+  if (entityType === 'curve' || entityType === 'segment') {
+    return 'curve'
   }
 
   if (entityType === 'solid3d' || entityType === 'object') {
@@ -191,9 +199,9 @@ function getEntitiesForGraphSelection(
       case 'face':
         return [{ id: reference.face_id, kind: 'face' }]
       case 'solid2d_edge':
-        return [{ id: reference.edge_id, kind: 'edge' }]
+        return [{ id: reference.edge_id, kind: 'curve' }]
       case 'segment':
-        return [{ id: reference.segment_id, kind: 'edge' }]
+        return [{ id: reference.segment_id, kind: 'curve' }]
       case 'solid3d': {
         const id = getBodyEntityIdForSelection(
           {
