@@ -34,11 +34,11 @@ export async function holdFileRead(page: Page, name: string) {
     .evaluateHandle((element, name) => {
       const { session, pendingReads } = element.playwrightProject!
       const path = window.fsZds.join(session.project.peek().contents.path, name)
-      const gate = Promise.withResolvers<void>()
+      const gate = Promise.withResolvers<undefined>()
       pendingReads.set(path, gate.promise)
       return () => {
         pendingReads.delete(path)
-        gate.resolve()
+        gate.resolve(undefined)
       }
     }, name)
 }

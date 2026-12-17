@@ -39,7 +39,7 @@ const configured = new WeakSet<Editor>()
 export function createModelingDocumentAdapter(
   editor: Editor,
   recordRuntimeSource: (text: string) => void,
-  onDocumentChangedElsewhere: (text: string) => 'defer' | void
+  onDocumentChangedElsewhere: (text: string) => 'defer' | undefined
 ) {
   const owner = Symbol('modeling history')
   let view: EditorView | undefined

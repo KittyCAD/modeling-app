@@ -132,7 +132,9 @@ export async function openMachineModelingOwner(
         const before = context.editor.state.doc
         await deps.refreshSketchSource()
         if (document.deferred)
-          throw new Error('Finish editing KCL before adding sketch geometry.')
+          return Promise.reject(
+            new Error('Finish editing KCL before adding sketch geometry.')
+          )
         if (before !== context.editor.state.doc)
           await model.flushPendingEditorExecution()
       },

@@ -789,13 +789,13 @@ it('reports incomplete KCL to Code without replacing the borrowed sketch model',
 
 it('interrupts an active run once and clears its executing state after native cleanup', async () => {
   const pending = Promise.withResolvers<Uint8Array>()
-  const sent = Promise.withResolvers<void>()
+  const sent = Promise.withResolvers<undefined>()
   const reject = vi.fn(() =>
     pending.reject(new DOMException('Superseded', 'AbortError'))
   )
   const model = await runtime(wasm, createSettings(), [], {
     sendModelingCommandFromWasm: async () => {
-      sent.resolve()
+      sent.resolve(undefined)
       return pending.promise
     },
     rejectAllModelingCommands: reject,

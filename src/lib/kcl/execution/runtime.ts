@@ -352,8 +352,9 @@ export async function createKclRuntime(
       }
       sketch = owner
       const current = () => sketch === owner && !disposed
-      const source = (text: string, parsed = parse(text, wasm)) => {
+      const source = (text: string, result?: ReturnType<typeof parse>) => {
         if (!current() || !entrypoint) return
+        const parsed = result ?? parse(text, wasm)
         owner.incomplete = undefined
         files = new Map(files).set(entrypoint, new TextEncoder().encode(text))
         if (!isErr(parsed) && resultIsOk(parsed)) {
@@ -367,10 +368,13 @@ export async function createKclRuntime(
         source,
         // A partial edit in Code cannot identify which sketch was removed.
         // Keep the last native model until a complete program replaces it.
-        editSketchSource: (text: string): 'defer' | void => {
+        editSketchSource: (text: string): 'defer' | undefined => {
           if (!current()) return 'defer'
           const ast = parse(text, wasm)
-          if (!isErr(ast) && resultIsOk(ast)) return source(text, ast)
+          if (!isErr(ast) && resultIsOk(ast)) {
+            source(text, ast)
+            return undefined
+          }
           const error =
             ast instanceof KCLError
               ? new KclParseFailure(kclErrorsToDiagnostics([ast], text))
@@ -427,7 +431,7 @@ export async function createKclRuntime(
           new TextDecoder().decode(snapshot.files.get(entrypoint)) ===
             incomplete.text
         )
-          throw incomplete.error
+          return Promise.reject(incomplete.error)
         await sketch.invalidate()
       }
       return execute(snapshot, configuration)
