@@ -46,8 +46,9 @@ function props(workflow: PublicationWorkflow): PublishControlProps {
   return {
     workflow,
     disabled: false,
+    token: 'test-token',
+    username: 'zoonaut',
     isCheckingUser: false,
-    publishRequiresUsername: false,
     willCloneProjectToCloud: false,
     accountUrl: '/account',
     projectStatus: null,

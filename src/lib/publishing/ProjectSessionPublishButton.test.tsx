@@ -7,8 +7,6 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { ComponentProps } from 'react'
-import type { PublishDialog } from '@src/lib/publishing/PublishDialog'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { Project } from '@src/lib/projectSession/next/types'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
@@ -28,28 +26,40 @@ import {
   slot,
   type CapabilityOf,
 } from 'plankton'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const bindings = vi.hoisted(() => ({ workflow: vi.fn() }))
 vi.mock('@src/lib/publishing/projectSessionWorkflow', () => ({
   createProjectSessionPublicationWorkflow: bindings.workflow,
 }))
-vi.mock('@src/lib/publishing/PublishDialog', () => ({
-  PublishDialog: ({ onSubmit }: ComponentProps<typeof PublishDialog>) => (
-    <button
-      onClick={() => {
-        void onSubmit({
-          title: 'Bracket',
-          description: '',
-          categoryIds: ['hardware'],
-        })
-      }}
-    >
-      Submit
-    </button>
-  ),
-}))
+const categories = {
+  items: [
+    {
+      id: 'hardware',
+      slug: 'hardware',
+      display_name: 'Hardware',
+      description: 'Hardware projects',
+      sort_order: 1,
+    },
+  ],
+  next_page: null,
+}
+const publicationDetails = {
+  projectId: 'bracket',
+  publicationStatus: 'draft' as const,
+  title: 'Bracket',
+  description: 'A mounting bracket.',
+  categoryIds: ['hardware'],
+  updatedAt: '2026-11-21T00:00:00Z',
+}
 let registry: Registry
 beforeEach(() => {
   vi.clearAllMocks()
@@ -58,9 +68,14 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup()
   await registry.dispose()
+  vi.unstubAllGlobals()
 })
 
-async function setup({ available = true, cloudProject = false } = {}) {
+async function setup({
+  available = true,
+  cloudProject = false,
+  username = 'zoonaut',
+} = {}) {
   const projects = createProjectSessionService(testFileOperations)
   const session = projects.openProject({
     contents: { name: 'bracket', path: '/project/bracket', children: [] },
@@ -72,7 +87,10 @@ async function setup({ available = true, cloudProject = false } = {}) {
       : {}),
   })
   const submit = vi.fn(async () => false)
-  bindings.workflow.mockReturnValue({ loadDetails: async () => null, submit })
+  bindings.workflow.mockReturnValue({
+    loadDetails: async () => publicationDetails,
+    submit,
+  })
   const wasm = signal(available ? Promise.resolve({} as ModuleType) : undefined)
   const publishedProjects = signal<readonly RemoteProjectSummary[]>([])
   const cloud = {
@@ -82,7 +100,7 @@ async function setup({ available = true, cloudProject = false } = {}) {
   const account = (token: string) =>
     provide(authService, {
       token: signal(token),
-      user: signal({ username: 'zoonaut' }),
+      user: signal({ username }),
       state: signal({ matches: () => false }),
     } as unknown as AuthRegistryService)
   const accountSlot = slot([account('token')])
@@ -130,15 +148,45 @@ async function setup({ available = true, cloudProject = false } = {}) {
   }
 }
 
-it('renders and submits the captured session without legacy application state', async () => {
-  const { session, submit, Header } = await setup()
+it('submits the captured session after a username is saved while the form is open', async () => {
+  const { session, submit, Header } = await setup({ username: '' })
+  let username: string | undefined
+  const getProfile = vi.fn(() => Response.json({ username }))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>(async (input) =>
+      String(input).endsWith('/user') ? getProfile() : Response.json(categories)
+    )
+  )
+
   render(<Header opening={session} />)
   fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Submit' }))
+  await screen.findByRole('checkbox', { name: /Hardware/ })
+  expect(getProfile).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('link', { name: 'account settings' })).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Submit for review' })
+  ).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('Title*'), {
+    target: { value: 'My bracket' },
+  })
+
+  username = 'zoonaut'
+  fireEvent.focus(window)
+
+  await waitFor(() => {
+    expect(
+      screen.getByRole('button', { name: 'Submit for review' })
+    ).toBeEnabled()
+  })
+  expect(
+    screen.queryByRole('link', { name: 'account settings' })
+  ).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Submit for review' }))
   expect(submit).toHaveBeenCalledWith({
-    title: 'Bracket',
-    description: '',
-    categoryIds: ['hardware'],
+    title: 'My bracket',
+    description: publicationDetails.description,
+    categoryIds: publicationDetails.categoryIds,
   })
   expect(bindings.workflow).toHaveBeenCalledWith(
     expect.objectContaining({ session, token: 'token' })

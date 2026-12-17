@@ -1,4 +1,5 @@
 import { Popover } from '@headlessui/react'
+import { users } from '@kittycad/lib'
 import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
 import { getAquariumStatusBadge } from '@src/components/AquariumStatusBadge'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
@@ -7,12 +8,13 @@ import {
   type PublishDialogMarkdownEditorKeymap,
 } from '@src/lib/publishing/PublishDialog'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
+import { createKCClient, kcCall } from '@src/lib/kcClient'
 import type {
   CurrentProjectPublicationDetails,
   ProjectPublishSubmission,
 } from '@src/lib/publishing/publication'
 import type { PublicationWorkflow } from '@src/lib/publishing/workflow'
-import { err } from '@src/lib/trap'
+import { err, reportRejection } from '@src/lib/trap'
 import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 
@@ -20,8 +22,9 @@ import toast from 'react-hot-toast'
 export interface PublishControlProps {
   workflow: PublicationWorkflow
   disabled: boolean
+  token: string
+  username?: string
   isCheckingUser: boolean
-  publishRequiresUsername: boolean
   willCloneProjectToCloud: boolean
   accountUrl: string
   projectStatus: ProjectStatus | null
@@ -39,8 +42,9 @@ export function PublishControl(props: PublishControlProps) {
 function PublishPopoverContent({
   workflow,
   disabled,
+  token,
+  username,
   isCheckingUser,
-  publishRequiresUsername,
   willCloneProjectToCloud,
   accountUrl,
   projectStatus: fetchedProjectStatus,
@@ -55,6 +59,7 @@ function PublishPopoverContent({
     workflow: PublicationWorkflow
     status: ProjectStatus
   } | null>(null)
+  const [tokenWithUsername, setTokenWithUsername] = useState<string>()
   const activeWorkflow = useRef<PublicationWorkflow | undefined>(workflow)
   const requestVersion = useRef(0)
   const submissionVersion = useRef(0)
@@ -90,6 +95,41 @@ function PublishPopoverContent({
       active = false
     }
   }, [workflow, open])
+
+  const cachedUsernameMissing = !isCheckingUser && !!token && !username?.trim()
+  const publishRequiresUsername =
+    cachedUsernameMissing && tokenWithUsername !== token
+  useEffect(() => {
+    if (!open || !cachedUsernameMissing || token === 'localhost') return
+
+    let request: AbortController | undefined
+    const refreshUsername = () => {
+      request?.abort()
+      request = new AbortController()
+      const { signal } = request
+      kcCall(() =>
+        users.get_user_self({
+          client: createKCClient(token, undefined, {
+            signal,
+            cache: 'no-store',
+          }),
+        })
+      )
+        .then((user) => {
+          if (signal.aborted || err(user)) return
+          setTokenWithUsername(user.username?.trim() ? token : undefined)
+        })
+        .catch(reportRejection)
+    }
+
+    refreshUsername()
+    window.addEventListener('focus', refreshUsername)
+    return () => {
+      window.removeEventListener('focus', refreshUsername)
+      request?.abort()
+    }
+  }, [open, token, cachedUsernameMissing])
+
   const handlePublish = async (submission: ProjectPublishSubmission) => {
     const submissionRequest = ++submissionVersion.current
     ++requestVersion.current
