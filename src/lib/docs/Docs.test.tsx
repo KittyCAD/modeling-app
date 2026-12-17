@@ -8,10 +8,10 @@ import {
 } from '@testing-library/react'
 import { Registry, slot } from 'plankton'
 import { afterEach, expect, it } from 'vitest'
-import docs from './registry'
-import Docs from './Docs'
-import { pages, searchDocs } from './catalog'
-import { searchDocumentation } from './command'
+import docs from '@src/lib/docs/registry'
+import Docs from '@src/lib/docs/Docs'
+import { pages, searchDocs } from '@src/lib/docs/catalog'
+import { searchDocumentation } from '@src/lib/docs/command'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { ClientCommandError } from '@src/lib/zookeeper/clientCommands'
 
@@ -41,9 +41,15 @@ it('finds article text as well as titles and ranks exact matches above mentions'
   expect(
     searchDocs('with-token').some((page) => page.title === 'zoo auth login')
   ).toBe(true)
+  expect(searchDocs('How do I extrude a solid?')[0].title).toBe('Extrude Solid')
+  expect(searchDocs('std::sketch::extrude')[0].title).toBe('extrude')
   expect(searchDocs('extrude')[0].path).toBe(
     '/docs/kcl-std/functions/std-sketch-extrude'
   )
+  expect(searchDocs('What can I make with Zoo Manufacturing?')[0].path).toMatch(
+    /^\/docs\/faq#faq-/
+  )
+  expect(pages.some((page) => page.body.includes('{{pricing.'))).toBe(false)
   expect(new Set(pages.map((p) => p.path)).size).toBe(pages.length)
 })
 
