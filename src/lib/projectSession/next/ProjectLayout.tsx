@@ -169,7 +169,10 @@ export function ProjectLayout({
     const dock = (
       mode: string,
       icon: NonNullable<AreaLibrary[string]['icon']>,
-      closeWith?: DefaultLayoutPaneID
+      options: {
+        closeWith?: DefaultLayoutPaneID
+        header?: 'primary' | 'nested'
+      } = {}
     ) => ({
       hide: () => false,
       Component: function DockedPane({
@@ -189,7 +192,14 @@ export function ProjectLayout({
               icon={icon}
               Menu={<span className="contents" ref={setActions} />}
               title={layout.label}
-              onClose={onClose && (() => onClose(closeWith))}
+              className={
+                options.header === 'primary' ? 'min-h-[37px]' : undefined
+              }
+              onClose={
+                options.header !== 'nested' && onClose
+                  ? () => onClose(options.closeWith)
+                  : undefined
+              }
             />
             <Suspense fallback={null}>
               {active && (
@@ -228,17 +238,12 @@ export function ProjectLayout({
           )
         },
       },
-      [AreaType.Code]: dock('editors.code', 'code'),
-      [AreaType.FeatureTree]: dock(
-        'kcl.feature-tree',
-        'model',
-        DefaultLayoutPaneID.FeatureTree
-      ),
-      [AreaType.Bodies]: dock(
-        'kcl.bodies',
-        'model',
-        DefaultLayoutPaneID.FeatureTree
-      ),
+      [AreaType.Code]: dock('editors.code', 'code', { header: 'primary' }),
+      [AreaType.FeatureTree]: dock('kcl.feature-tree', 'model', {
+        header: 'primary',
+        closeWith: DefaultLayoutPaneID.FeatureTree,
+      }),
+      [AreaType.Bodies]: dock('kcl.bodies', 'model', { header: 'nested' }),
       [AreaType.NamedViews]: dock('kcl.named-views', 'namedView'),
       [AreaType.Variables]: dock('kcl.variables', 'make-variable'),
       [AreaType.Logs]: dock('kcl.logs', 'logs'),
