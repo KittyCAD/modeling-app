@@ -254,10 +254,12 @@ export function Interface() {
       aria-label="Interface"
       className={`${styles.body} bg-default text-default`}
     >
-      <div className={`${styles.content} ${styles.shortcuts}`}>
-        {shortcuts.map(([label, icon]) => (
-          <PreviewButton size="lg" key={label} label={label} icon={icon} />
-        ))}
+      <div className={styles.shortcutScroll}>
+        <div className={`${styles.content} ${styles.shortcuts}`}>
+          {shortcuts.map(([label, icon]) => (
+            <PreviewButton size="lg" key={label} label={label} icon={icon} />
+          ))}
+        </div>
       </div>
     </section>
   )
