@@ -1036,8 +1036,8 @@ describe('local GLB loading', () => {
         await showPreview()
         expect(camControls.zoomToFit).toHaveBeenCalledOnce()
         f.done(false)
-        expect(f.state.nativePreviewNotice?.textContent).toContain(
-          'partial preview'
+        expect(f.state.nativePreviewNotice?.textContent).toBe(
+          'Preview unavailable'
         )
         if (manualZoom) camControls.zoomInteractionRevision += 1
         camControls.zoomToFit.mockClear()
