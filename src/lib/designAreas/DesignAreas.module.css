@@ -17,13 +17,26 @@
 }
 
 .content.compact {
-  padding: 0.375rem 0.625rem;
+  --list-inset: 0.625rem;
+  padding: 0.375rem var(--list-inset);
   gap: 0.25rem;
 }
 
-.content.cad {
+.content.listArea {
+  container-type: inline-size;
   height: 100%;
   grid-template-rows: auto minmax(0, 1fr);
+}
+
+.listArea > ul {
+  margin-inline: calc(-1 * var(--list-inset));
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+
+.listArea > ul > li {
+  max-inline-size: 100cqi;
+  margin-inline: auto;
 }
 
 .heading {
@@ -33,24 +46,88 @@
   min-height: 1.75rem;
 }
 
-.heading h2 {
-  flex: none;
-  max-width: calc(100% - 2.25rem);
+.toolbar {
+  flex-wrap: wrap;
+  gap: 0.25rem;
 }
 
-.heading:has(input) h2 {
-  max-width: 45%;
+.toolbar select {
+  field-sizing: content;
 }
 
-.searchToggle {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 1.75rem;
-  height: 1.75rem;
-  margin: 0 0 0 auto;
+.jobActions,
+.projectActions {
+  display: flex;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+}
+
+@container designArea (25rem <= width < 29rem) {
+  .jobActions button {
+    padding-inline: 0.25rem;
+  }
+  .jobActions svg {
+    display: none;
+  }
+}
+
+@container designArea (width < 25rem) {
+  .jobActions button {
+    width: var(--button-height);
+    padding: 0;
+  }
+
+  .jobActions span {
+    display: none;
+  }
+}
+
+.toolbar:has(input) .projectActions button {
+  width: var(--button-height);
   padding: 0;
-  border: 0;
+}
+
+.toolbar:has(input) .projectActions span {
+  display: none;
+}
+
+@container designArea (32rem <= width < 37rem) {
+  .toolbar:not(:has(input)) .projectActions button {
+    padding-inline: 0.25rem;
+  }
+
+  .toolbar:not(:has(input)) .projectActions svg {
+    display: none;
+  }
+}
+
+@container designArea (width < 32rem) {
+  .projectActions button {
+    width: var(--button-height);
+    padding: 0;
+  }
+
+  .projectActions span {
+    display: none;
+  }
+}
+
+@container designArea (width < 24rem) {
+  .toolbar:has(input) .projectActions {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@container designArea (width < 18rem) {
+  .toolbar input {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .toolbar:has(input) .projectActions {
+    order: 2;
+  }
 }
 
 .row {
@@ -109,13 +186,13 @@
 }
 
 .shortcuts button {
-  min-height: 3rem;
+  justify-content: flex-start;
+  text-align: left;
 }
 
+.toolbar select:focus-visible,
 .body input:focus-visible,
-.row:focus-visible,
-.body button:focus-visible,
-.toggle:focus-visible {
+.row:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -2px;
 }
@@ -192,12 +269,7 @@
     text-align: left;
   }
 
-  .heading:has(input) h2 {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-
-  .body button:not(.searchToggle) svg {
+  .body:not(:has(.toolbar)) button svg {
     display: none;
   }
 }

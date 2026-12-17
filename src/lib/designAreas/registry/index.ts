@@ -8,10 +8,16 @@ import {
   workspaceAreasFacet,
 } from '@src/lib/workspaces/registry/contract'
 
-const Cad = lazy(() => import('@src/lib/designAreas/Cad'))
+const Design = lazy(() => import('@src/lib/designAreas/Design'))
 
 const areas: AreaContribution[] = [
-  { id: 'cad', scope: 'global', label: 'CAD', icon: 'model', Component: Cad },
+  {
+    id: 'cad',
+    scope: 'global',
+    label: 'Design',
+    icon: 'model',
+    Component: Design,
+  },
   {
     id: 'manufacturing',
     scope: 'global',

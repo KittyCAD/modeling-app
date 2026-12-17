@@ -8,9 +8,11 @@ import {
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Composer } from '@src/lib/designAreas/Composer'
-import Cad from '@src/lib/designAreas/Cad'
+import Design from '@src/lib/designAreas/Design'
 import { Manufacturing, Interface } from '@src/lib/designAreas/DesignAreas'
 import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+
+const send = vi.fn()
 
 const entries = [
   {
@@ -35,6 +37,7 @@ const entries = [
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
+    commands: { send },
     registry: {
       observe: (facet: unknown) => ({
         value: facet === homeProjectEntriesFacet ? entries : [],
@@ -52,7 +55,7 @@ afterEach(cleanup)
 it('lists the latest library projects first with their workspace links', () => {
   render(
     <MemoryRouter>
-      <Cad />
+      <Design />
     </MemoryRouter>
   )
   const [hub, bearing] = screen.getAllByRole('link')
@@ -119,7 +122,7 @@ it('shows all projects and all matches without pagination and resets on Escape',
   try {
     render(
       <MemoryRouter>
-        <Cad />
+        <Design />
       </MemoryRouter>
     )
     expect(screen.getAllByRole('link')).toHaveLength(13)
@@ -141,4 +144,55 @@ it('shows all projects and all matches without pagination and resets on Escape',
   } finally {
     entries.splice(-extra.length)
   }
+})
+
+it('sorts Design projects by name', () => {
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  const sort = screen.getByRole('combobox', { name: 'Sort by' })
+  expect(screen.getByDisplayValue('Recent')).toBe(sort)
+  expect(screen.getAllByRole('link')[0].textContent).toContain('Hub')
+  fireEvent.change(sort, { target: { value: 'name' } })
+  expect(screen.getByDisplayValue('Alphabetical')).toBe(sort)
+  expect(screen.getAllByRole('link')[0].textContent).toContain('Bearing')
+  fireEvent.click(screen.getByRole('button', { name: 'Sort descending' }))
+  expect(screen.getAllByRole('link')[0].textContent).toContain('Hub')
+})
+
+it.each([
+  ['Create Project', 'Create project'],
+  ['Import Project', 'Import project'],
+  ['Duplicate Project', 'Duplicate project'],
+])('opens the Libraries command for %s during search', (label, name) => {
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Search projects' }))
+  fireEvent.click(screen.getByRole('button', { name: label }))
+  expect(send).toHaveBeenLastCalledWith({
+    type: 'Find and select command',
+    data: { groupId: 'projects', name },
+  })
+})
+
+it('sorts jobs by update date, name and numeric job number in either direction', () => {
+  render(<Manufacturing />)
+  const first = () => screen.getAllByRole('listitem')[0].textContent
+  const sort = screen.getByRole('combobox', { name: 'Sort by' })
+  expect(first()).toContain('Fan housing')
+  fireEvent.click(screen.getByRole('button', { name: 'Sort ascending' }))
+  expect(first()).toContain('Bearing mount')
+  fireEvent.change(sort, { target: { value: 'name' } })
+  expect(first()).toContain('Bearing mount')
+  fireEvent.click(screen.getByRole('button', { name: 'Sort descending' }))
+  expect(first()).toContain('Slotted bracket')
+  fireEvent.change(sort, { target: { value: 'job' } })
+  expect(first()).toContain('#1048')
+  fireEvent.click(screen.getByRole('button', { name: 'Sort ascending' }))
+  expect(first()).toContain('#1039')
 })
