@@ -5,7 +5,9 @@ import type { Project } from '@src/lib/project'
  * which is a metadata field in their project.toml,
  * falling back to their directory in storage.
  */
-export function getProjectDisplayName(project: Project) {
+export function getProjectDisplayName(
+  project: Pick<Project, 'name' | 'title'>
+) {
   return project.title?.trim() || project.name || 'project'
 }
 

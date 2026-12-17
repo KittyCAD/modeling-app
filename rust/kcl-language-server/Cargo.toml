@@ -31,6 +31,7 @@ kittycad-modeling-cmds = { workspace = true }
 kittycad = { workspace = true }
 lazy_static = { workspace = true }
 log = { version = "0.4.30", features = ["serde"] }
+percent-encoding = "2.3.2"
 ropey = "1.6.1"
 serde = { workspace = true }
 serde_json = { workspace = true }

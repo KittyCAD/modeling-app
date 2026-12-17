@@ -66,10 +66,15 @@ async function expectStoredThumbnail(
 ) {
   await expect
     .poll(() =>
-      storage.read(root, 'thumbnail.png').then(
-        (contents) => Boolean(contents),
-        () => false
-      )
+      storage
+        .read(
+          root,
+          storage.kind === 'local' ? '.zoo/thumbnail.png' : 'thumbnail.png'
+        )
+        .then(
+          (contents) => Boolean(contents),
+          () => false
+        )
     )
     .toBe(true)
 }

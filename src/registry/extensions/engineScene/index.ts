@@ -22,7 +22,7 @@ import {
   nullableStatusBarItem,
   statusBarGlobalItemsFacet,
   statusBarLocalItemsFacet,
-} from '@src/registry/contracts/statusBar'
+} from '@src/lib/statusBar/registry/contract'
 import { observations as viewportScreenshotObservations } from '@src/registry/contracts/viewportScreenshot'
 import { factory as defineFactory, contribute, type Factory } from 'plankton'
 import { createElement, lazy, Suspense } from 'react'

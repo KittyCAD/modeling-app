@@ -33,6 +33,8 @@ import {
 import { observations as settings } from '@src/registry/contracts/settings'
 import { contribute, factory } from 'plankton'
 
+type ExportView = Pick<ModelingBehaviorHost, 'presentation'>
+
 /** Export and Make resolve the chosen or focused view when the command is selected. */
 export const modelingViewActions = factory({
   key: 'kcl-modeling-view-actions',
@@ -44,7 +46,7 @@ export const modelingViewActions = factory({
     commands: observeService(commandSystemService),
   },
   create: ({ settings, paneTarget, contextual, editors, commands }) => {
-    const mounted = signal(new Map<EditorViewInstance, ModelingBehaviorHost>())
+    const mounted = signal(new Map<EditorViewInstance, ExportView>())
     function modelTarget(view: EditorViewInstance) {
       return mounted.value.get(view)?.presentation.value?.modelExportActions
     }
@@ -205,7 +207,7 @@ export const modelingViewActions = factory({
     }
     return {
       exports: {
-        attach(view: EditorViewInstance, behavior: ModelingBehaviorHost) {
+        attach(view: EditorViewInstance, behavior: ExportView) {
           mounted.value = new Map(mounted.peek()).set(view, behavior)
           return () => {
             if (mounted.peek().get(view) !== behavior) return

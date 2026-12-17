@@ -11,8 +11,8 @@ import { isErr } from '@src/lib/trap'
 /** In-flight writes share a source's adoption revision, including across buffers. */
 interface SourceSaveQueue {
   adoption: number
-  pending?: Promise<undefined | Error>
-  mutation?: Promise<undefined | Error>
+  pending?: Promise<unknown>
+  mutation?: Promise<unknown>
 }
 
 /** A document baseline survives capability reconfiguration; attached entries own subscriptions. */
@@ -158,19 +158,15 @@ export function createEditorSave(
       queue.pending = result
       return result
     },
-  }
-  return {
-    service,
-    /** Serialize a source mutation with writes already requested for that source. */
-    withSourceLock: (
-      src: string,
-      operation: () => Promise<undefined | Error>
-    ) => {
-      const queue = saves.get(src) ?? { adoption: 0 }
-      saves.set(src, queue)
-      const previous = queue.pending
+    withSourceLock: (sources, operation) => {
+      const locked = Array.from(new Set(sources), (src) => {
+        const queue = saves.get(src) ?? { adoption: 0 }
+        saves.set(src, queue)
+        return { src, queue }
+      })
+      const previous = locked.flatMap(({ queue }) => queue.pending ?? [])
       const result = (async () => {
-        await previous
+        await Promise.all(previous)
         try {
           return await operation()
         } catch (cause) {
@@ -179,13 +175,20 @@ export function createEditorSave(
             : new Error('Unable to rename the editor', { cause })
         }
       })().finally(() => {
-        if (queue.mutation === result) queue.mutation = undefined
-        if (queue.pending === result) saves.delete(src)
+        for (const { src, queue } of locked) {
+          if (queue.mutation === result) queue.mutation = undefined
+          if (queue.pending === result) saves.delete(src)
+        }
       })
-      queue.pending = result
-      queue.mutation = result
+      for (const { queue } of locked) {
+        queue.pending = result
+        queue.mutation = result
+      }
       return result
     },
+  }
+  return {
+    service,
     focus,
     setup: ({ editor, onDispose }: EditorResourceHost) => {
       const entry = entryFor(editor)

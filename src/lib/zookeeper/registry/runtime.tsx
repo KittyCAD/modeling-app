@@ -1,3 +1,4 @@
+import { zookeeperPaneButton } from '@src/lib/zookeeper/paneStyle'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { Spinner } from '@src/components/Spinner'
@@ -56,7 +57,7 @@ import {
 } from '@src/lib/projectLibraries'
 import type {
   ZookeeperSessionController,
-  ZookeeperSessionControllerDependencies,
+  LegacyZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import {
@@ -150,7 +151,7 @@ type ZookeeperRuntimeServices = {
 }
 type ZookeeperSessionControllerModule = {
   createZookeeperSessionController: (
-    deps: ZookeeperSessionControllerDependencies
+    deps: LegacyZookeeperSessionControllerDependencies
   ) => ZookeeperSessionController
 }
 type ZookeeperActivation = {
@@ -501,7 +502,7 @@ export function createZookeeperRuntime(
       projectSession,
     }: NonNullable<typeof controllerServices.value>,
     projectReference: Project,
-    background?: ZookeeperSessionControllerDependencies['background']
+    background?: LegacyZookeeperSessionControllerDependencies['background']
   ) => {
     const { projectPath } = next
     activations.set(projectPath, next)
@@ -1094,8 +1095,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           hide: () => false,
           shortcut: 'Ctrl + T',
           cssClassOverrides: {
-            button:
-              'bg-ml-green pressed:bg-transparent dark:!text-chalkboard-100 hover:dark:!text-inherit dark:pressed:!text-inherit',
+            button: zookeeperPaneButton,
           },
           icon:
             !isPaneOpen.value && zookeeperPromptRunningSignal.value

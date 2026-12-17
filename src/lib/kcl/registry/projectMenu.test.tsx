@@ -138,9 +138,6 @@ async function setup() {
           prepare,
         },
       } satisfies ModelingBehaviorPresentation),
-      error: signal(undefined),
-      closeDialog: () => {},
-      dispose: async () => {},
     })
     const sourceHandle = contextual.register({
       view: instance,

@@ -1,4 +1,5 @@
 import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
+import { markAdoptedCloudSource } from '@src/lib/cloudProjects/next/session'
 import { isErr } from '@src/lib/trap'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
@@ -35,9 +36,12 @@ export async function loadProjectEditor(
     if (!projects.listFiles().some((file) => file.path === src)) {
       return new Error('The selected file is no longer available')
     }
-    return (
-      existing() ?? editors.openEditor(src, new TextDecoder().decode(bytes))
-    )
+    const reusable = existing()
+    if (reusable) return reusable
+    const editor = editors.openEditor(src, new TextDecoder().decode(bytes))
+    if (!isErr(editor) && session.project.peek().storage?.type === 'cloud')
+      markAdoptedCloudSource(editor)
+    return editor
   } catch (error) {
     return isErr(error)
       ? error
