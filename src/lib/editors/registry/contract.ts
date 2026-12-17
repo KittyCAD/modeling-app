@@ -40,6 +40,7 @@ export interface EditorUpdate {
 
 /** One live working document, independent of the views displaying it. */
 export interface Editor {
+  readonly opening?: OpenProjectSession
   readonly readOnly: ReadonlySignal<boolean>
   readonly id: symbol
   /** Undefined for a new buffer; otherwise a local path or cloud ID plus relative path. */
@@ -161,7 +162,9 @@ export interface CodeEditorExtension {
   lifetime?: 'surface' | 'attached'
   id: string
   matches: EditorMatcher
-  extensions: Extension | ((host: CodeEditorHost) => Extension | Error)
+  extensions:
+    | Extension
+    | ((host: CodeEditorHost) => Extension | ReadonlySignal<Extension> | Error)
 }
 
 /** A backing or extension can prohibit document edits across every presentation. */
