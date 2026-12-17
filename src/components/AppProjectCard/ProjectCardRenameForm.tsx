@@ -21,7 +21,7 @@ export const ProjectCardRenameForm = forwardRef(
           className="min-w-0 dark:bg-chalkboard-80 dark:border-chalkboard-40 focus:outline-none"
           type="text"
           data-testid="project-rename-input"
-          id="newProjectName"
+          aria-label="Project name"
           onClickCapture={(e) => e.preventDefault()}
           name="newProjectName"
           required

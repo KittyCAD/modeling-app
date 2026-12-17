@@ -1,13 +1,16 @@
+import type { Ref } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import styles from './DesignAreas.module.css'
 
 export function ListSearch({
   label,
   query,
+  projectSearchRef,
   onChange,
 }: {
   label: string
   query: string
+  projectSearchRef?: Ref<HTMLInputElement>
   onChange: (value: string) => void
 }) {
   return (
@@ -19,6 +22,8 @@ export function ListSearch({
       />
       <input
         type="search"
+        ref={projectSearchRef}
+        data-project-search={projectSearchRef ? '' : undefined}
         aria-label={label}
         placeholder="Search…"
         className="h-7 w-full text-ellipsis rounded-md bg-2 pl-7 pr-2 text-sm text-default placeholder:text-2"

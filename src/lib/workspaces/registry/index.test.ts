@@ -124,10 +124,9 @@ it('lets a connected conversation inspect current Area providers only while its 
   expect((await inspect()).status).toBe('rejected')
 })
 
-it('opens the dashboard for Home and links to the retired Home preset', () => {
+it('opens the dashboard by default', () => {
   const context = { tab: { scope: 'global' as const } }
   const current = resolveWorkspace(presets, context)
-  expect(resolveWorkspace(presets, context, 'home')).toBe(current)
   expect(current?.label).toBe('Home')
   expect(current?.id).toBe('home.dashboard')
   if (!current) throw new Error('Missing Home preset')
@@ -147,6 +146,49 @@ it('opens the dashboard for Home and links to the retired Home preset', () => {
     'manufacturing',
     'interface',
   ])
+})
+
+it('restores saved Home arrangements and status bars only in Legacy Home', () => {
+  const context = { tab: { scope: 'global' as const } }
+  const legacy = resolveWorkspace(presets, context, 'home')
+  const dashboard = resolveWorkspace(presets, context)
+  if (!legacy || !dashboard) throw new Error('Missing Home presets')
+  expect(legacy).toMatchObject({
+    label: 'Legacy Home',
+    id: 'home',
+    defaultVersion: 2,
+    layout: {
+      id: 'home',
+      direction: 'horizontal',
+      sizes: [26, 74],
+      children: [
+        area('home.welcome', 'global'),
+        area('home.libraries', 'global'),
+      ],
+    },
+  })
+  const root = { ...legacy.layout, sizes: [40, 60] }
+  const statusBar = { start: [], end: [], hidden: ['settings'] }
+  const storage = {
+    getItem: (key: string) =>
+      key === 'zds.workspace.home'
+        ? JSON.stringify({
+            version: 4,
+            defaultVersion: 2,
+            workspace: 'home',
+            root,
+            statusBar,
+          })
+        : null,
+    setItem: vi.fn(),
+  }
+  const saved = createArrangement(legacy, undefined, storage)
+  expect(saved.get()).toEqual(root)
+  expect(saved.statusBar.value).toEqual(statusBar)
+  expect(createArrangement(dashboard, undefined, storage).get()).toEqual(
+    dashboard.layout
+  )
+  expect(storage.setItem).not.toHaveBeenCalled()
 })
 
 it('keeps the dedicated library view out of the Home picker', () => {

@@ -1,4 +1,4 @@
-import { libraryView } from '@src/lib/workspaces/presets'
+import { legacyHome, libraryView } from '@src/lib/workspaces/presets'
 import { settingsService } from '@src/registry/contracts/settings'
 import { linked, placeStatus, statusKey } from '@src/lib/workspaces/status'
 import { companionsFor } from '@src/lib/workspaces/registry/companions'
@@ -70,6 +70,7 @@ import {
   createArrangement,
   leaves,
   updateLayout,
+  type Workspace,
   type LayoutLeaf,
   type Layout,
 } from '@src/lib/workspaces/layout'
@@ -870,6 +871,42 @@ export function WorkspaceHost({
     </>
   )
 }
+function createHomeArrangement(
+  workspace: Workspace,
+  areas: () => readonly AreaContribution[]
+) {
+  const saved = createArrangement(workspace, undefined, undefined, areas)
+  if (workspace.id !== legacyHome.id) return saved
+
+  // Inherit the original Home split and status bar without replacing a custom Home layout.
+  const root = saved.get()
+  const layout =
+    root.kind === 'split' &&
+    root.direction === 'horizontal' &&
+    root.children.length === 2 &&
+    root.children.every(
+      (child, index) =>
+        child.kind === 'area' &&
+        child.areaId === (index === 0 ? 'home.welcome' : 'home.libraries')
+    ) &&
+    root.sizes.every((size) => size > 0)
+      ? {
+          ...root,
+          children: root.children.map((child) => ({
+            ...child,
+            collapsed: false,
+          })),
+        }
+      : workspace.layout
+  return createArrangement(
+    { ...workspace, layout, statusBar: saved.statusBar.value },
+    undefined,
+    undefined,
+    areas,
+    'legacy'
+  )
+}
+
 export function HomeWorkspace({
   registry,
   location,
@@ -897,7 +934,8 @@ export function HomeWorkspace({
   if (retained && matchesWorkspace({ workspace: retained }, context))
     candidates.push({ workspace: retained })
   const isLibrary = location.pathname.startsWith(PATHS.LIBRARY + '/')
-  if (isLibrary) candidates.unshift({ workspace: libraryView })
+  if (isLibrary || params.get('workspace') === libraryView.id)
+    candidates.unshift({ workspace: libraryView })
   const defaultWorkspace = isLibrary ? libraryView.id : 'home.dashboard'
   const workspace = resolveWorkspace(
     candidates,
@@ -950,12 +988,7 @@ export function HomeWorkspace({
   const areas = tabs.library.areas.value
   const arrangement = tabId
     ? tabs.arrangement(tabId, workspace.id, () =>
-        createArrangement(
-          workspace,
-          undefined,
-          undefined,
-          () => tabs.library.areas.value
-        )
+        createHomeArrangement(workspace, () => tabs.library.areas.value)
       )
     : undefined
   const layout = arrangement?.get() ?? workspace.layout

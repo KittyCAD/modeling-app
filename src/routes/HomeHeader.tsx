@@ -2,7 +2,7 @@ import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
-import Tooltip from '@src/components/Tooltip'
+import { RefreshProjectsButton } from '@src/lib/homeProjects/RefreshProjectsButton'
 import { isDesktop } from '@src/lib/isDesktop'
 import { PATHS } from '@src/lib/paths'
 import {
@@ -12,7 +12,7 @@ import {
 } from '@src/lib/projectLibraries'
 import { getNextSearchParams, getSortIcon } from '@src/lib/sorting'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
-import { type HTMLProps, type ReactNode, useEffect, useState } from 'react'
+import { type HTMLProps, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
 type ReadWriteProjectState = {
@@ -22,11 +22,12 @@ type ReadWriteProjectState = {
 
 interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
   title: string
-  onRefresh?: () => void
+  onRefresh?: () => void | Promise<void>
   isRefreshing?: boolean
   library?: ProjectLibrary
   isOverview?: boolean
   showLibraryBackLink?: boolean
+  allLibrariesHref?: string
   query?: string
   setQuery: (query: string) => void
   sort: string
@@ -44,6 +45,7 @@ export function HomeHeader({
   library,
   isOverview = false,
   showLibraryBackLink = false,
+  allLibrariesHref = PATHS.HOME,
   query,
   setQuery,
   sort,
@@ -54,12 +56,6 @@ export function HomeHeader({
   libraryMenu,
   ...rest
 }: HomeHeaderProps) {
-  const [refreshCoolingDown, setRefreshCoolingDown] = useState(false)
-  useEffect(() => {
-    if (!refreshCoolingDown) return
-    const timeout = setTimeout(() => setRefreshCoolingDown(false), 5_000)
-    return () => clearTimeout(timeout)
-  }, [refreshCoolingDown])
   const isSortByModified = sort?.includes('modified') || !sort || sort === null
   const canManageLocalLibraries = isDesktop()
   const libraryDetailsDescription = library
@@ -74,7 +70,7 @@ export function HomeHeader({
           <div className="flex flex-col gap-1">
             {library && showLibraryBackLink && (
               <Link
-                to={PATHS.HOME}
+                to={allLibrariesHref}
                 className="inline-flex items-center gap-1 text-sm text-chalkboard-70 underline underline-offset-2 dark:text-chalkboard-30"
               >
                 <CustomIcon
@@ -144,28 +140,11 @@ export function HomeHeader({
               Last Modified
             </ActionButton>
             {onRefresh && (
-              <ActionButton
-                variant="secondary"
-                size="sm"
-                iconOnly
-                Element="button"
-                type="button"
-                onClick={() => {
-                  setRefreshCoolingDown(true)
-                  onRefresh()
-                }}
-                disabled={isRefreshing || refreshCoolingDown}
-                aria-label="Refresh projects"
-                aria-busy={isRefreshing}
+              <RefreshProjectsButton
+                onRefresh={onRefresh}
+                refreshing={isRefreshing}
                 className="!ml-auto"
-                iconStart={{
-                  icon: 'arrowRotateRight',
-                  className: 'overflow-hidden',
-                  iconClassName: isRefreshing ? 'animate-spin' : '',
-                }}
-              >
-                <Tooltip position="bottom-right">Refresh projects</Tooltip>
-              </ActionButton>
+              />
             )}
           </div>
         </div>

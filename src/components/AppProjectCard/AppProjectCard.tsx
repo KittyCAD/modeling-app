@@ -23,12 +23,10 @@ import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
+import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { useApp } from '@src/lib/boot'
-import {
-  getHomeProjectDeleteWarningMessage,
-  getHomeProjectDisplayName,
-  shouldPreserveRemoteOnHomeProjectDelete,
-} from '@src/lib/homeProjects'
+import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
 import { HomeProjectConversations } from '@src/lib/zookeeper/components/HomeProjectConversations'
@@ -116,10 +114,26 @@ function AppProjectCard({
   useHotkeys('esc', () => setIsEditing(false))
   const [isEditing, setIsEditing] = useState(false)
   const [isOpening, setIsOpening] = useState(false)
-  const pendingAction =
-    projectActions.pendingActions.value.get(project.id) ??
-    (isOpening ? 'Opening' : undefined)
-  const isBusy = pendingAction !== undefined
+  const workspaceHref = projectShellEnabled
+    ? recentProjectHref(project)
+    : undefined
+  const {
+    canOpen,
+    isBusy,
+    pendingAction,
+    busyReason,
+    openDisabledReason,
+    readOnlyProjectDescription,
+    hasCloudConflict,
+    hasCloudSyncFailure,
+    hasDuplicateProjectId,
+    hasDuplicateRealizations,
+  } = getHomeProjectOpenState(
+    project,
+    projectActions,
+    !!workspaceHref,
+    isOpening
+  )
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false)
   const [isReviewingDuplicates, setIsReviewingDuplicates] = useState(false)
   const [isSeparatingProjectCopies, setIsSeparatingProjectCopies] =
@@ -128,8 +142,6 @@ function AppProjectCard({
     Set<string>
   >(new Set())
   const aquariumStatusBadge = getAquariumStatusBadge(projectStatus)
-  const hasCloudConflict = Boolean(project.conflict && project.localProjectPath)
-  const hasCloudSyncFailure = Boolean(project.syncFailure)
   const projectPath = project.localProjectPath ?? project.projectPath
   const imageUrl = useProjectThumbnailUrl(
     hasLocalThumbnail || isInView ? project.thumbnail : undefined,
@@ -226,44 +238,23 @@ function AppProjectCard({
   const projectName = getHomeProjectDisplayName(displayedProject)
   const canRename = projectActions.canRename(project)
   const canDelete = projectActions.canDelete(project)
-  const workspaceHref = projectShellEnabled
-    ? recentProjectHref(project)
-    : undefined
-  const canOpen = projectActions.canOpen(project, !!workspaceHref)
   const canReviewDuplicateRealizations =
     projectActions.canReviewDuplicateRealizations(project)
   const canSeparateProjectCopies =
     projectActions.canSeparateProjectCopies(project)
   const duplicateRealizations = project.duplicateRealizations ?? []
-  const hasDuplicateRealizations = duplicateRealizations.length > 0
-  const hasDuplicateProjectId = Boolean(project.duplicateProjectIdPaths?.length)
   const projectCopyPaths = project.localProjectPath
     ? [project.localProjectPath, ...(project.duplicateProjectIdPaths ?? [])]
     : []
   const canDuplicateToLibrary = Boolean(
     onDuplicateToLibrary && projectActions.canDuplicateToLibrary(project)
   )
-  const deleteProjectDisplayName = projectName || 'this file'
-  const deleteWarningMessage = getHomeProjectDeleteWarningMessage(
-    project,
-    deleteProjectDisplayName
-  )
-  const deleteConfirmationMessage = shouldPreserveRemoteOnHomeProjectDelete(
-    project
-  )
-    ? `Are you sure you want to delete the local copy of "${deleteProjectDisplayName}"? This action cannot be undone.`
-    : `Are you sure you want to delete "${deleteProjectDisplayName}"? This action cannot be undone.`
   const openHref =
     canOpen && workspaceHref
       ? workspaceHref
       : project.readWriteAccess && project.defaultFile
         ? getFileRoute(project.defaultFile)
         : ''
-  const readOnlyProjectDescription =
-    project.source === 'remote' && !project.readWriteAccess
-      ? 'You have view-only access to this project since you are not the author. Duplicate as your own to get edit access.'
-      : undefined
-
   const badges = (readOnlyProjectDescription ||
     hasCloudConflict ||
     hasCloudSyncFailure ||
@@ -382,25 +373,13 @@ function AppProjectCard({
   const dialogs = (
     <>
       {isConfirmingDelete && (
-        <DeleteConfirmationDialog
-          title="Delete Project"
-          onConfirm={toSync(
-            async () => {
-              if (isBusy) return
-              setIsConfirmingDelete(false)
-              await projectActions.delete(project)
-            },
-            (error) => {
-              trap(error)
-            }
-          )}
+        <ProjectDeleteDialog
+          project={project}
+          projectName={projectName}
+          actions={projectActions}
+          busy={isBusy}
           onDismiss={() => setIsConfirmingDelete(false)}
-        >
-          <p className="my-4 text-wrap break-words">{deleteWarningMessage}</p>
-          <p className="my-4 text-wrap break-words">
-            {deleteConfirmationMessage}
-          </p>
-        </DeleteConfirmationDialog>
+        />
       )}
       {isReviewingDuplicates && (
         <DeleteConfirmationDialog
@@ -533,20 +512,6 @@ function AppProjectCard({
       else reportRejection(error)
     })
   }
-
-  const busyReason = isBusy
-    ? 'Wait for the current project action to finish.'
-    : undefined
-
-  const openDisabledReason =
-    busyReason ??
-    (!canOpen
-      ? !project.readWriteAccess
-        ? 'You need access to open this project.'
-        : !project.defaultFile && !project.remoteProjectId
-          ? 'This project has no file to open.'
-          : 'This project cannot be opened from this library.'
-      : undefined)
 
   return (
     <UiProjectCard

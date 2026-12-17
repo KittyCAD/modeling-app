@@ -1,10 +1,9 @@
 import type { Signal } from '@preact/signals-core'
-import { useSignalEffect } from '@preact/signals-react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { noAutofillInputProps } from '@src/lib/autofill'
-import { projectSearchFocusRequest } from '@src/lib/searchFocusRequests'
+import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
 import Fuse from 'fuse.js'
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 
 type SearchableProject = {
   name?: string
@@ -69,16 +68,7 @@ export function ProjectSearchBar({
   setQuery: (query: string) => void
   keybinding?: string
 }) {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const lastHandledFocusRequest = useRef(projectSearchFocusRequest.value)
-  useSignalEffect(() => {
-    const request = projectSearchFocusRequest.value
-    if (request === lastHandledFocusRequest.current) {
-      return
-    }
-    lastHandledFocusRequest.current = request
-    inputRef.current?.focus()
-  })
+  const inputRef = useProjectSearchFocus()
 
   return (
     <div className="relative group">
@@ -90,6 +80,7 @@ export function ProjectSearchBar({
         <input
           {...noAutofillInputProps}
           ref={inputRef}
+          data-project-search=""
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           className="w-full text-sm bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
