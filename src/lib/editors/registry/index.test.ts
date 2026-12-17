@@ -146,6 +146,16 @@ describe('editors extension', () => {
     expect(service.editors.value).toEqual([editor])
     expect(readFile).not.toHaveBeenCalled()
   })
+  it('uses CodeMirror offsets for CRLF files before the first edit', () => {
+    const service = registry.required(editorsService)
+    const editor = requireSuccess(
+      service.openEditor('/main.kcl', 'a = 1\r\nb = 2\r\n')
+    )
+    const start = editor.contents.peek().indexOf('b')
+    expect(start).toBe(editor.state.doc.line(2).from)
+    editor.dispatch({ changes: { from: start, to: start + 1, insert: 'c' } })
+    expect(editor.contents.peek()).toBe('a = 1\nc = 2\n')
+  })
   it('tracks independent editor instances for the same source', () => {
     const service = registry.required(editorsService)
     const src = '/projects/bracket/main.kcl'

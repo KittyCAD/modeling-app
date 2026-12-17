@@ -67,8 +67,8 @@ test(
     await clickSlope()
     await expect
       .poll(async () => {
-        const result = await page.evaluate(() =>
-          window.engineCommandManager.sendSceneCommand({
+        const result = await scene.streamWrapper.evaluate((element) =>
+          element.playwrightScene!.commands.sendSceneCommand({
             type: 'modeling_cmd_req',
             cmd_id: crypto.randomUUID(),
             cmd: { type: 'select_get' },

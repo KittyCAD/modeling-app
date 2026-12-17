@@ -1,3 +1,4 @@
+import { holdEditorWrites } from '@e2e/playwright/lib/editorTestUtils'
 import type { ConsoleMessage, Page } from '@playwright/test'
 import {
   presentedEngineFrame,
@@ -172,28 +173,21 @@ test.describe('fault-build-only recovery', { tag: '@streamRenderer' }, () => {
           if (Reflect.has(module, capability))
             throw new Error(`Public Wasm module exposes ${capability}`)
         }
-        // Hold only the OPFS write. The real Editor, autosave and executor still
-        // see the edit, but recovery cannot get those bytes from disk.
-        const acquired = Promise.withResolvers<undefined>()
-        const release = Promise.withResolvers<undefined>()
-        const saving = navigator.locks.request(`zds-opfs-write:${path}`, () => {
-          acquired.resolve(undefined)
-          return release.promise
-        })
-        await acquired.promise
         return {
           editor,
           runtime,
           module,
           path,
           parsed: module.parse_wasm(code),
-          release: () => {
-            release.resolve(undefined)
-            return saving
-          },
         }
       },
       modelCode
+    )
+    // OPFS reads take the same lock as writes. Pause the write before it
+    // acquires that lock so the disk assertions can still read the file.
+    const writes = await holdEditorWrites(
+      page,
+      await original.evaluate(({ path }) => path)
     )
     try {
       const unsavedCode = `${modelCode}\n// unsaved source survives a real Wasm panic\n`
@@ -260,7 +254,7 @@ test.describe('fault-build-only recovery', { tag: '@streamRenderer' }, () => {
       expect(restored.file).toMatchObject({ text: unsavedCode })
       expect(restored.imported).toBe(dimensionsCode)
       expect(restored.disk).toBe(modelCode)
-      await original.evaluate(({ release }) => release())
+      await writes.evaluate(({ release }) => release())
 
       const editedCode = unsavedCode.replace(
         'radiusValue = 10mm',
@@ -297,7 +291,11 @@ test.describe('fault-build-only recovery', { tag: '@streamRenderer' }, () => {
         contentType: 'application/json',
       })
     } finally {
-      await original.evaluate(({ release }) => release())
+      await writes.evaluate(({ release, restore }) => {
+        restore()
+        release()
+      })
+      await writes.dispose()
       await original.dispose()
     }
   })

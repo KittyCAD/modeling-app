@@ -1,3 +1,4 @@
+import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
@@ -114,7 +115,13 @@ export function ProjectView({
               if (!element) return
               Object.defineProperty(element, 'playwrightProject', {
                 configurable: true,
-                value: { session, editor: active?.editor },
+                value: {
+                  session,
+                  editor: active?.editor,
+                  saveState: () =>
+                    active && inputs.save.peek()?.state(active.editor).peek(),
+                  pendingReads: playwrightFileReads(session.signal),
+                },
               })
               return () => {
                 Reflect.deleteProperty(element, 'playwrightProject')

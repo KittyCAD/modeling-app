@@ -499,9 +499,9 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
           format: 'ratio',
         })
         const getPlanePointerKey = () =>
-          page.evaluate(() => {
+          page.getByTestId('stream').evaluate((element) => {
             const point =
-              window.app.singletons.kclManager.sceneInfra.getPlaneIntersectPoint()
+              element.playwrightScene!.sceneInfra!.getPlaneIntersectPoint()
             return point?.twoD ? `${point.twoD.x}:${point.twoD.y}` : null
           })
         const moveAndWaitForScenePointer = async (
@@ -991,7 +991,9 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
           addToHistory: unknown
         }> = []
         const updateCodeEditorCalls: string[] = []
-        const { kclManager } = window.app.singletons
+        const kclManager = document.querySelector('[data-testid="stream"]')
+          ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
+        if (!kclManager) throw new Error('No active sketch model')
 
         const originalSendModelingEvent =
           kclManager.sendModelingEvent.bind(kclManager)
@@ -1100,27 +1102,26 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Delay the next sketch execution and observe editor saves', async () => {
       await page.evaluate(() => {
         const writeToFileCalls: string[] = []
-        const { kclManager } = window.app.singletons
-        const originalWriteToFile = kclManager.writeToFile.bind(kclManager)
-        /*
-         * This is only a spy on the save path. The test still edits through
-         * CodeMirror with editor.replaceCodeByTyping, so CodeMirror decides when
-         * to write. Recording writeToFile calls here proves raw typing still
-         * reaches the normal save listener, and that the delayed execution does
-         * not add a stale out-of-band save afterward.
-         */
-        kclManager.writeToFile = (async (
-          ...args: Parameters<typeof kclManager.writeToFile>
-        ) => {
-          const [newCode = kclManager.code] = args
-          writeToFileCalls.push(newCode)
-          return originalWriteToFile(...args)
-        }) satisfies typeof kclManager.writeToFile
+        const kclManager = document.querySelector('[data-testid="stream"]')
+          ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
+        if (!kclManager) throw new Error('No active sketch model')
+        // The project shell saves through the Editor's storage service. Record
+        // the actual writes so an old execution cannot silently undo a new edit.
+        const files = window.app.fileOperations
+        const write = files.writeFile.bind(files)
+        Object.assign(files, {
+          writeFile: async (...args: Parameters<typeof write>) => {
+            const [path, contents] = args
+            if (path === kclManager.path && typeof contents === 'string')
+              writeToFileCalls.push(contents)
+            return write(...args)
+          },
+        })
         Reflect.set(window, 'kclWriteToFileCallsForTest', writeToFileCalls)
 
-        const originalHackSetProgram = window.rustContext.hackSetProgram.bind(
-          window.rustContext
-        )
+        const { rustContext } = kclManager
+        const originalHackSetProgram =
+          rustContext.hackSetProgram.bind(rustContext)
         let shouldDelayNextHackSetProgram = true
         let releaseDelayedHackSetProgram: (() => void) | undefined
 
@@ -1128,22 +1129,21 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
           releaseDelayedHackSetProgram?.()
         })
 
-        const delayedHackSetProgram: typeof window.rustContext.hackSetProgram =
-          async (...args) => {
-            if (shouldDelayNextHackSetProgram) {
-              shouldDelayNextHackSetProgram = false
-              window.dispatchEvent(
-                new Event('delayed-sketch-execution-started')
-              )
-              await new Promise<void>((resolve) => {
-                releaseDelayedHackSetProgram = resolve
-              })
-            }
-
-            return originalHackSetProgram(...args)
+        const delayedHackSetProgram: typeof rustContext.hackSetProgram = async (
+          ...args
+        ) => {
+          if (shouldDelayNextHackSetProgram) {
+            shouldDelayNextHackSetProgram = false
+            window.dispatchEvent(new Event('delayed-sketch-execution-started'))
+            await new Promise<void>((resolve) => {
+              releaseDelayedHackSetProgram = resolve
+            })
           }
 
-        window.rustContext.hackSetProgram = delayedHackSetProgram
+          return originalHackSetProgram(...args)
+        }
+
+        rustContext.hackSetProgram = delayedHackSetProgram
       })
     })
 
@@ -2198,7 +2198,13 @@ extrude001 = extrude(region001, length = 5)`
       await homePage.goToModelingScene()
       await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
-      if (await page.evaluate(() => window.engineCommandManager.geometryOnly)) {
+      if (
+        await page
+          .getByTestId('stream')
+          .evaluate(
+            (element) => element.playwrightScene!.presentation === 'local'
+          )
+      ) {
         // Frame the small body from its end-cap/top side before showing planes.
         await scene.moveCameraTo(
           { x: 7, y: -12, z: 7 },
@@ -2256,7 +2262,13 @@ extrude001 = extrude(profile001, length = 5)`
       await homePage.goToModelingScene()
       await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
-      if (await page.evaluate(() => window.engineCommandManager.geometryOnly)) {
+      if (
+        await page
+          .getByTestId('stream')
+          .evaluate(
+            (element) => element.playwrightScene!.presentation === 'local'
+          )
+      ) {
         // Frame the small body from its end-cap/top side before showing planes.
         await scene.moveCameraTo(
           { x: 7, y: -12, z: 7 },

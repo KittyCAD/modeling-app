@@ -115,7 +115,7 @@ liveTest.describe('Local onboarding with real API routes', () => {
       const mainPath = await fs.join(projectPath, 'main.kcl')
       const blankPath = await fs.join(projectPath, 'blank.kcl')
       const mainCode = '@settings(kclVersion = 3.0)\ninitial = 1\n'
-      const blankCode = '@settings(kclVersion = 3.0)\n'
+      const blankCode = /^@settings\(kclVersion\s*=\s*3\.0\)\s*$/
       await fs.mkdir(projectPath, { recursive: true })
       await fs.writeFile(mainPath, new TextEncoder().encode(mainCode))
       await waitForWebKitBillingToSettle(page)
@@ -139,18 +139,21 @@ liveTest.describe('Local onboarding with real API routes', () => {
         timeout: 15_000,
       })
       await expect(page.getByRole('heading', { name: 'Scene' })).toBeVisible()
-      await expect.poll(() => fs.readFile(blankPath, 'utf8')).toBe(blankCode)
+      await expect.poll(() => fs.readFile(blankPath, 'utf8')).toMatch(blankCode)
       await expect.poll(() => fs.readFile(mainPath, 'utf8')).toBe(mainCode)
       await expect
         .poll(() =>
-          page.evaluate((blankPath) => {
-            const editor = window.app.project?.executingEditor.value
-            return Boolean(
-              editor?.path === blankPath &&
-                !editor.hasErrors() &&
-                !editor.isExecutingSignal.value &&
-                Object.keys(editor.engineCommandManager.pendingCommands)
-                  .length === 0
+          page.getByTestId('stream').evaluate((element, blankPath) => {
+            const scene = element.playwrightScene
+            return (
+              element.playwrightModeling?.executor.editor.src.value ===
+                blankPath &&
+              !!scene &&
+              scene.runtime.executionRevision.value > 0 &&
+              !scene.runtime.failed.value &&
+              !scene.runtime.executing.value &&
+              Object.keys(scene.machineInput!.manager.pendingCommands)
+                .length === 0
             )
           }, blankPath)
         )

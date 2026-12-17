@@ -82,6 +82,7 @@ import type { Project } from '@src/lib/projectSession/next/types'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { projectHistoryService } from '@src/lib/projectSession/next/history'
+import { createEditorSave } from '@src/lib/save/save'
 import { saveExtension } from '@src/lib/save/registry'
 import {
   editorOnSaveFacet,
@@ -1304,6 +1305,47 @@ describe('project screen', () => {
     expect(newFile).toBeEnabled()
     expect(newFolder).toBeEnabled()
     expect(file).toHaveAttribute('draggable', 'true')
+  })
+
+  it('moves the configured entrypoint with its containing directory', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'sidebar-entrypoint-'))
+    try {
+      const settings = join(root, 'project.toml')
+      await mkdir(join(root, 'parts'))
+      await writeFile(join(root, 'parts', 'part.kcl'), 'x = 1')
+      await writeFile(
+        settings,
+        'title = "Bracket"\ndefault_file = "parts/part.kcl"\n'
+      )
+      const projects = services.required(projectSessionService)
+      const session = projects.openProject({
+        contents: await getProjectContents(testFileOperations, root),
+        metadata: {
+          title: 'Bracket',
+          defaultFile: 'parts/part.kcl',
+          readWriteAccess: true,
+        },
+      })
+      const pane = createProjectPaneFiles(
+        session,
+        projects,
+        services.required(editorsService),
+        testFileOperations,
+        createEditorSave(() => []).service
+      )
+      await pane.rename(join(root, 'parts'), join(root, 'components'))
+      expect(session.project.peek().metadata.defaultFile).toBe(
+        'components/part.kcl'
+      )
+      expect(await readDisk(settings, 'utf8')).toContain(
+        'default_file = "components/part.kcl"'
+      )
+      expect(await readDisk(join(root, 'components', 'part.kcl'), 'utf8')).toBe(
+        'x = 1'
+      )
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 
   it('keeps a newly created folder when an earlier sidebar refresh finishes last', async () => {

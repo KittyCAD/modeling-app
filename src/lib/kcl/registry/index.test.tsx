@@ -257,35 +257,18 @@ it.each([false, true])(
             'main.kcl'
         )
       ).toBe(true)
-      const changes = [
-        () => {
-          settings.modeling.highlightEdges.user = true
-        },
-        () => {
-          settings.modeling.showScaleGrid.user = true
-        },
-        () => {
-          settings.modeling.fixedSizeGrid.user = false
-        },
-        () => {
-          settings.modeling.defaultUnit.user = 'in'
-        },
-      ]
-      let executions = 1
-      for (const change of changes) {
-        await act(async () => {
-          change()
-        })
-        executions++
-        await vi.waitFor(() => {
-          for (const resource of resources)
-            expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
-        })
-      }
       await act(async () => {
+        settings.modeling.highlightEdges.user = true
+        settings.modeling.showScaleGrid.user = true
+        settings.modeling.fixedSizeGrid.user = false
         settings.modeling.backfaceColor.user = '#123456'
       })
-      if (!local) executions++
+      for (const resource of resources)
+        expect(resource.runtime.execute).toHaveBeenCalledOnce()
+      await act(async () => {
+        settings.modeling.defaultUnit.user = 'in'
+      })
+      const executions = 2
       await vi.waitFor(() => {
         for (const resource of resources)
           expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
@@ -310,7 +293,6 @@ it.each([false, true])(
       await act(async () => {
         settings.modeling.backfaceColor.user = '#abcdef'
       })
-      if (!local) executions++
       await vi.waitFor(() => {
         for (const resource of resources)
           expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
@@ -343,11 +325,10 @@ it.each([false, true])(
       await act(async () => {
         settings.modeling.backfaceColor.user = '#fedcba'
       })
-      if (!local) executions++
       await vi.waitFor(() => {
         for (const resource of existing)
           expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
-        expect(fresh.runtime.execute).toHaveBeenCalledTimes(local ? 1 : 2)
+        expect(fresh.runtime.execute).toHaveBeenCalledOnce()
       })
       thirdMounted.unmount()
       await vi.waitFor(() =>

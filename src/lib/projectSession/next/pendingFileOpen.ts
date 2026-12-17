@@ -11,3 +11,32 @@ export function pendingFileOpen(lifetime: AbortSignal) {
   }
   return request
 }
+
+/** A browser test can delay one file selection without mutating the shared filesystem service. */
+const pendingReads = new WeakMap<AbortSignal, Map<string, Promise<void>>>()
+export function playwrightFileReads(lifetime: AbortSignal) {
+  let reads = pendingReads.get(lifetime)
+  if (!reads) {
+    reads = new Map()
+    pendingReads.set(lifetime, reads)
+  }
+  return reads
+}
+
+/** A preview belongs to the opening, even when opening Code collapses Files. */
+export interface FilePreview {
+  owner: symbol
+  message?: string
+  openAnyway?: () => void
+  importFile?: () => void
+}
+
+const previews = new WeakMap<AbortSignal, Signal<FilePreview | undefined>>()
+export function filePreview(lifetime: AbortSignal) {
+  let preview = previews.get(lifetime)
+  if (!preview) {
+    preview = signal<FilePreview | undefined>(undefined)
+    previews.set(lifetime, preview)
+  }
+  return preview
+}

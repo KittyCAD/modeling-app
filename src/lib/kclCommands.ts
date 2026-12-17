@@ -1,3 +1,4 @@
+import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
 import type { CommandExpressionContext } from '@src/lib/commandTypes'
 import type { UnitLength } from '@kittycad/lib'
 import toast from 'react-hot-toast'
@@ -29,7 +30,6 @@ import {
 import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
-  DEFAULT_EXPERIMENTAL_FEATURES,
   EXECUTION_TYPE_REAL,
 } from '@src/lib/constants'
 import { getPathFilenameInVariableCase } from '@src/lib/desktop'
@@ -37,7 +37,7 @@ import { isStepFile } from '@src/lib/fileExtensions'
 import fsZds from '@src/lib/fs-zds'
 import { toWebSafePath } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
-import { baseUnitsUnion, warningLevels } from '@src/lib/settings/settingsTypes'
+import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import { err, reportRejection } from '@src/lib/trap'
 import type { IndexLoaderData } from '@src/lib/types'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -368,66 +368,13 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
         }
       },
     },
-    {
+    createExperimentalFeaturesCommand({
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-      name: 'set-file-experimental-features',
-      displayName: 'Set experimental features flag',
-      description: 'Set the experimental features flag in the current file.',
-      needsReview: false,
-      groupId: 'code',
-      icon: 'code',
-      args: {
-        level: {
-          required: true,
-          inputType: 'options',
-          defaultValue:
-            commandProps.kclManager.fileSettings.experimentalFeatures?.type ||
-            DEFAULT_EXPERIMENTAL_FEATURES.type,
-          options: () =>
-            warningLevels.map((l) => {
-              return {
-                name: l.type,
-                value: l.type,
-                isCurrent: commandProps.kclManager.fileSettings
-                  .experimentalFeatures
-                  ? l.type ===
-                    commandProps.kclManager.fileSettings.experimentalFeatures
-                      .type
-                  : l.type === DEFAULT_EXPERIMENTAL_FEATURES.type,
-              }
-            }),
-        },
-      },
-      onSubmit: (data) => {
-        awaitWasmAndSubmit().catch(reportRejection)
-
-        async function awaitWasmAndSubmit() {
-          const level =
-            typeof data === 'object' && data !== null && 'level' in data
-              ? warningLevels.find((level) => level.type === data.level)
-              : undefined
-          if (!level) {
-            toast.error(
-              'Failed to set experimental features level: no valid value provided to submit function. This is a bug.'
-            )
-            return
-          }
-          const result = await setLegacyExperimentalFeatures(
-            commandProps.kclManager,
-            level
-          )
-          if (err(result)) {
-            toast.error(
-              `Failed to set file experimental features level: ${result.message}`
-            )
-            return
-          }
-          toast.success(
-            `Updated file experimental features level to ${level.type}.`
-          )
-        }
-      },
-    },
+      readLevel: () =>
+        commandProps.kclManager.fileSettings.experimentalFeatures,
+      setLevel: (level) =>
+        setLegacyExperimentalFeatures(commandProps.kclManager, level),
+    }),
     createKclImportCommand(commandProps),
     {
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
@@ -445,103 +392,117 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
       commandProps.kclManager,
       commandProps.isCurrentEditor
     ),
-    {
-      scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-      name: 'parameter.edit',
-      displayName: 'Edit parameter',
-      description: 'Edit the value of a named constant',
-      groupId: 'code',
-      icon: 'make-variable',
-      needsReview: false,
-      args: {
-        nodeToEdit: {
-          displayName: 'Name',
-          inputType: 'options',
-          valueSummary: (nodeToEdit: PathToNode) => {
-            const node = getNodeFromPath<VariableDeclarator>(
-              commandProps.kclManager.ast,
-              nodeToEdit,
-              commandProps.wasmInstance,
-              'VariableDeclarator',
-              true
-            )
-            if (err(node) || node.node.type !== 'VariableDeclarator')
-              return 'Error'
-            return node.node.id.name || ''
-          },
-          required: true,
-          options() {
-            return getAllOperations(
-              commandProps.kclManager.execState.operations
-            ).flatMap((op) => {
-              if (op.type !== 'VariableDeclaration') return []
-              if (op.value.type !== 'Number') return []
-              const value = pathToNodeFromRustNodePath(op.nodePath).slice(0, -1)
-              return { name: op.name, value }
-            })
-          },
+    editParameterCommand(commandProps),
+  ]
+}
+
+export function editParameterCommand(
+  commandProps: Pick<
+    KclCommandConfig,
+    'kclManager' | 'wasmInstance' | 'isCurrentEditor'
+  >,
+  expressionContext?: () => CommandExpressionContext
+): Command {
+  return {
+    scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
+    name: 'parameter.edit',
+    displayName: 'Edit parameter',
+    description: 'Edit the value of a named constant',
+    groupId: 'code',
+    icon: 'make-variable',
+    needsReview: false,
+    args: {
+      nodeToEdit: {
+        displayName: 'Name',
+        inputType: 'options',
+        valueSummary: (nodeToEdit: PathToNode) => {
+          const node = getNodeFromPath<VariableDeclarator>(
+            commandProps.kclManager.ast,
+            nodeToEdit,
+            commandProps.wasmInstance,
+            'VariableDeclarator',
+            true
+          )
+          if (err(node) || node.node.type !== 'VariableDeclarator')
+            return 'Error'
+          return node.node.id.name || ''
         },
-        value: {
-          inputType: 'kcl',
-          required: true,
-          defaultValue(commandBarContext) {
-            const nodeToEdit = commandBarContext.argumentsToSubmit.nodeToEdit
-            if (!nodeToEdit || !isPathToNode(nodeToEdit)) return '5'
-            const node = getNodeFromPath<VariableDeclarator>(
-              commandProps.kclManager.ast,
-              nodeToEdit,
-              commandProps.wasmInstance,
-              'VariableDeclarator'
-            )
-            if (err(node) || node.node.type !== 'VariableDeclarator')
-              return 'Error'
-            const variableName = node.node.id.name || ''
-            if (typeof variableName !== 'string') return '5'
-            const variableNode = getVariableDeclaration(
-              commandProps.kclManager.ast,
-              variableName
-            )
-            if (!variableNode) return '5'
-            const code = commandProps.kclManager.code.slice(
-              variableNode.declaration.init.start,
-              variableNode.declaration.init.end
-            )
-            return code
-          },
-          createVariable: 'disallow',
+        required: true,
+        options() {
+          return getAllOperations(
+            commandProps.kclManager.execState.operations
+          ).flatMap((op) => {
+            if (op.type !== 'VariableDeclaration') return []
+            if (op.value.type !== 'Number') return []
+            const value = pathToNodeFromRustNodePath(op.nodePath).slice(0, -1)
+            return { name: op.name, value }
+          })
         },
       },
-      onSubmit: (data) => {
-        if (!data) {
-          return new Error(NO_INPUT_PROVIDED_MESSAGE)
-        }
-
-        // Get the variable AST node to edit
-        const { nodeToEdit, value } = data
-        const newAst = structuredClone(commandProps.kclManager.ast)
-        const variableNode = getNodeFromPath<Node<VariableDeclarator>>(
-          newAst,
-          nodeToEdit,
-          commandProps.wasmInstance
-        )
-
-        if (
-          err(variableNode) ||
-          variableNode.node.type !== 'VariableDeclarator' ||
-          !variableNode.node
-        ) {
-          return new Error('No variable found, this is a bug')
-        }
-
-        // Mutate the variable's value
-        variableNode.node.init = value.valueAst
-
-        updateModelingState(
-          newAst,
-          EXECUTION_TYPE_REAL,
-          commandProps.kclManager
-        ).catch(reportRejection)
+      value: {
+        inputType: 'kcl',
+        expressionContext,
+        required: true,
+        defaultValue(commandBarContext) {
+          const nodeToEdit = commandBarContext.argumentsToSubmit.nodeToEdit
+          if (!nodeToEdit || !isPathToNode(nodeToEdit)) return '5'
+          const node = getNodeFromPath<VariableDeclarator>(
+            commandProps.kclManager.ast,
+            nodeToEdit,
+            commandProps.wasmInstance,
+            'VariableDeclarator'
+          )
+          if (err(node) || node.node.type !== 'VariableDeclarator')
+            return 'Error'
+          const variableName = node.node.id.name || ''
+          if (typeof variableName !== 'string') return '5'
+          const variableNode = getVariableDeclaration(
+            commandProps.kclManager.ast,
+            variableName
+          )
+          if (!variableNode) return '5'
+          const code = commandProps.kclManager.code.slice(
+            variableNode.declaration.init.start,
+            variableNode.declaration.init.end
+          )
+          return code
+        },
+        createVariable: 'disallow',
       },
     },
-  ]
+    onSubmit: (data) => {
+      if (!data) {
+        return new Error(NO_INPUT_PROVIDED_MESSAGE)
+      }
+
+      if (!commandProps.isCurrentEditor()) {
+        return new Error('The selected editor is no longer available.')
+      }
+      // Get the variable AST node to edit
+      const { nodeToEdit, value } = data
+      const newAst = structuredClone(commandProps.kclManager.ast)
+      const variableNode = getNodeFromPath<Node<VariableDeclarator>>(
+        newAst,
+        nodeToEdit,
+        commandProps.wasmInstance
+      )
+
+      if (
+        err(variableNode) ||
+        variableNode.node.type !== 'VariableDeclarator' ||
+        !variableNode.node
+      ) {
+        return new Error('No variable found, this is a bug')
+      }
+
+      // Mutate the variable's value
+      variableNode.node.init = value.valueAst
+
+      updateModelingState(
+        newAst,
+        EXECUTION_TYPE_REAL,
+        commandProps.kclManager
+      ).catch(reportRejection)
+    },
+  }
 }

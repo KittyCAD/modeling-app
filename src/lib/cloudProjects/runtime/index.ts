@@ -130,14 +130,16 @@ export function createCloudProjectRuntime(
   const reconciliationListeners = new Set<
     (root: string, files: readonly ProjectArchiveFile[]) => void
   >()
-  const snapshotObservers = new Set<{
+  type SnapshotObserver = {
+    onRetrySaved?: (files: readonly ProjectArchiveFile[]) => void
     projectId: string
     canApply: () => boolean
     onApply: (
       files: readonly ProjectArchiveFile[],
       adoptedRemote: boolean
     ) => void
-  }>()
+  }
+  const snapshotObservers = new Set<SnapshotObserver>()
   const canAdopt = (id: string) =>
     [...snapshotObservers].every(
       (observer) => observer.projectId !== id || observer.canApply()
@@ -346,7 +348,7 @@ export function createCloudProjectRuntime(
       // Keep staged thumbnail bytes in memory too, without replacing editor source.
       await hydrate(id, archive)
       acknowledge(id, remote, archive)
-      return
+      return archive
     }
     if (submitted && !alreadyInvalidated) project.generation += 1
     await hydrate(id, archive)
@@ -355,6 +357,7 @@ export function createCloudProjectRuntime(
     for (const listener of reconciliationListeners)
       listener(pathFor(id), archive)
     notify([{ path: pathFor(id), eventType: 'change' }])
+    return archive
   }
   const commit = async (
     id: string,
@@ -414,6 +417,7 @@ export function createCloudProjectRuntime(
       if (pendingThumbnails.get(id) === thumbnail) clearThumbnail(id)
     }
     acknowledge(id, remote, archive)
+    return archive
   }
   const enqueue = <T>(
     id: string,
@@ -1201,14 +1205,7 @@ export function createCloudProjectRuntime(
       subscribeToSet(projectChangeSubscribers, listener),
     pending: () => pendingRequests,
     /** Sessions veto background adoption while dirty and apply downloaded bytes synchronously. */
-    watchSnapshots: (observer: {
-      projectId: string
-      canApply: () => boolean
-      onApply: (
-        files: readonly ProjectArchiveFile[],
-        adoptedRemote: boolean
-      ) => void
-    }) => {
+    watchSnapshots: (observer: SnapshotObserver) => {
       snapshotObservers.add(observer)
       return () => {
         snapshotObservers.delete(observer)
@@ -1399,8 +1396,15 @@ export function createCloudProjectRuntime(
           if (
             previous?.state === 'failed' ||
             opened.get(id)?.needsReconciliation
-          )
-            await commit(id)
+          ) {
+            const observers = [...snapshotObservers].filter(
+              (observer) => observer.projectId === id && observer.onRetrySaved
+            )
+            const files = await commit(id)
+            for (const observer of observers)
+              if (snapshotObservers.has(observer))
+                observer.onRetrySaved?.(files)
+          }
         },
         { persist: false, allowReconciliation: true }
       ),

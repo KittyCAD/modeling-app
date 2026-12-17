@@ -193,17 +193,17 @@ hide(profile)
     await page.waitForFunction(() =>
       window.app.settings.actor.getSnapshot().matches('idle')
     )
-    expect(modes).toHaveLength(connectionCount)
-    expect(
-      await page.evaluate(() => window.engineCommandManager.geometryOnly)
-    ).toBe(false)
+    const geometryOnly = () =>
+      scene.streamWrapper.evaluate(
+        (element) => element.playwrightScene?.machineInput?.manager.geometryOnly
+      )
+    await expect.poll(geometryOnly).toBe(true)
+    expect(modes.slice(connectionCount)).toEqual([null])
     await page.getByTestId('settings-close-button').click()
 
     await page.reload()
     await scene.settled()
-    expect(
-      await page.evaluate(() => window.engineCommandManager.geometryOnly)
-    ).toBe(true)
+    await expect.poll(geometryOnly).toBe(true)
     // The local renderer draws Retro CAD on black too.
     await scene.expectPixelColor([0, 0, 0], backgroundPoint, 10, {
       format: 'ratio',
@@ -234,9 +234,8 @@ hide(profile)
     await page.waitForFunction(() =>
       window.app.settings.actor.getSnapshot().matches('idle')
     )
-    expect(
-      await page.evaluate(() => window.engineCommandManager.geometryOnly)
-    ).toBe(true)
+    await expect.poll(geometryOnly).toBe(false)
+    await scene.settled()
     await page.getByTestId('settings-close-button').click()
 
     modes.length = 0

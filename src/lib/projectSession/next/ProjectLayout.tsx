@@ -1,6 +1,9 @@
 import { CodeHeaderMenu } from '@src/lib/projectSession/next/CodeHeaderMenu'
 import { FeatureTreeMenu } from '@src/lib/kcl/featureTree/FeatureTreeMenu'
-import { pendingFileOpen } from '@src/lib/projectSession/next/pendingFileOpen'
+import {
+  pendingFileOpen,
+  filePreview,
+} from '@src/lib/projectSession/next/pendingFileOpen'
 import { codeErrors } from '@src/lib/editors/diagnostics'
 import { EditorView as CodeMirror } from '@codemirror/view'
 import { isPlaywright } from '@src/lib/isPlaywright'
@@ -196,6 +199,12 @@ export function ProjectLayout({
         useSignals()
         const loading =
           mode === 'editors.code' && !!pendingFileOpen(projectLifetime).value
+        const candidate =
+          mode === 'editors.code'
+            ? filePreview(projectLifetime).value
+            : undefined
+        const preview =
+          candidate && candidate.owner === active?.id ? candidate : undefined
         const [actions, setActions] = useState<HTMLSpanElement | null>(null)
         return (
           <LayoutPanel
@@ -208,7 +217,7 @@ export function ProjectLayout({
               icon={icon}
               Menu={
                 <>
-                  {options.Menu && active && !loading && (
+                  {options.Menu && active && !loading && !preview?.message && (
                     <options.Menu
                       editor={active.editor}
                       view={active.codeView.value}
@@ -232,9 +241,32 @@ export function ProjectLayout({
                 Loading file…
               </div>
             )}
+            {preview && (
+              <div className="flex flex-col items-start gap-2 p-3 text-sm">
+                {preview.message && <p>{preview.message}</p>}
+                {preview.openAnyway && (
+                  <button
+                    type="button"
+                    className="action-button"
+                    onClick={preview.openAnyway}
+                  >
+                    Open anyway
+                  </button>
+                )}
+                {preview.importFile && (
+                  <button
+                    type="button"
+                    className="action-button"
+                    onClick={preview.importFile}
+                  >
+                    Import in current file
+                  </button>
+                )}
+              </div>
+            )}
             <div className="contents" inert={loading}>
               <Suspense fallback={null}>
-                {active && (
+                {active && !preview?.message && (
                   <DockedHeaderActions.Provider value={actions}>
                     <DockedMode
                       editors={editors}

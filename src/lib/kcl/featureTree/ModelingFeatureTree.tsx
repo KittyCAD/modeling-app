@@ -1,6 +1,8 @@
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { sourceRangeToUtf16 } from '@src/lang/errors'
+import { codeCursor } from '@src/lib/kcl/machine/codeSketch'
 import { resolveToCodeRef } from '@src/lang/queryAst'
 import { ROOT_MODULE_ID, type SourceRange } from '@src/lang/wasm'
 import {
@@ -33,6 +35,7 @@ export function ModelingFeatureTree({
   const snapshot = state.displayed?.sources
   const model = owner.model
   const modelingState = owner.modelingSnapshot.value
+  const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
   const operations = state.operations
   const parse = featureTreeParseNotice(execution, navigate)
   const selectOperation = useCallback(
@@ -43,9 +46,26 @@ export function ModelingFeatureTree({
         sourceRange,
         kclManager: model,
         modelingSend: owner.scene.sceneInfra.modelingSend,
+        currentSelection: owner.actor.getSnapshot().context.selectionRanges,
+      })
+      const code = context.view.codeView.peek()
+      const source = execution.peek().code
+      if (
+        !code ||
+        model.isShiftDown ||
+        sourceRange[2] !== ROOT_MODULE_ID ||
+        !code.state.doc.eq(code.state.toText(source))
+      )
+        return
+
+      // Rust counts bytes. CodeMirror counts UTF-16 units and treats CRLF as one line break.
+      const [from] = sourceRangeToUtf16(sourceRange, source)
+      code.dispatch({
+        selection: { anchor: code.state.toText(source.slice(0, from)).length },
+        scrollIntoView: true,
       })
     },
-    [context.scene, execution, model, owner.scene]
+    [context.scene, context.view, execution, model, owner.actor, owner.scene]
   )
 
   const revealSource = useCallback<FeatureTreeRowHost['revealSource']>(
@@ -80,16 +100,23 @@ export function ModelingFeatureTree({
     isOperationSelected: (item) =>
       !state.readOnly &&
       'sourceRange' in item &&
-      modelingState.context.selectionRanges.graphSelections.some(
-        (selection) => {
-          const ref = resolveToCodeRef(selection, model.artifactGraph)?.codeRef
-          return (
-            ref &&
-            ref.range[2] === item.sourceRange[2] &&
-            isOverlap(ref.range, item.sourceRange)
-          )
-        }
-      ),
+      (cursor !== undefined
+        ? item.sourceRange[2] === ROOT_MODULE_ID &&
+          item.sourceRange[0] <= cursor &&
+          cursor < item.sourceRange[1]
+        : modelingState.context.selectionRanges.graphSelections.some(
+            (selection) => {
+              const ref = resolveToCodeRef(
+                selection,
+                model.artifactGraph
+              )?.codeRef
+              return (
+                ref &&
+                ref.range[2] === item.sourceRange[2] &&
+                isOverlap(ref.range, item.sourceRange)
+              )
+            }
+          )),
   }
   const systemDeps = useMemo(
     () => ({

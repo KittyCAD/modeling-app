@@ -329,6 +329,13 @@ export const kclEditorsExtension = factory({
         () => nativeSettings.configuration.peek()
       )
       onDispose(viewExecution.dispose)
+      // Source capture can be debounced or wait for imports. Interrupt stale
+      // engine work as soon as the shared editor changes.
+      onDispose(
+        editor.subscribe((update) => {
+          if (update.docChanged) session.resource.peek()?.runtime.interrupt()
+        })
+      )
       onDispose(
         logs.track(
           editor,

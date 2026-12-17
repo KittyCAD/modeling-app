@@ -959,6 +959,32 @@ it('refreshes existing sketch origin colors when the scene theme changes without
   }
 })
 
+it('offers hidden base planes while creating an offset and restores them on cancel', async () => {
+  const view = await openMachineTestView('local')
+  try {
+    const planes = view.view.context.interactions.active.peek()!.defaultPlanes
+    view.owner.actor.send({
+      type: 'Toggle default plane visibility',
+      planeId: view.owner.rust.defaultPlanes!.xy,
+      planeKey: 'xy',
+    })
+    const before = planes.peek()
+    expect(before.xy).toBe(false)
+    view.owner.commandSource.activate()
+    view.commandEnv.commands.send({
+      type: 'Find and select command',
+      data: { name: 'Offset plane', groupId: 'modeling' },
+    })
+    await vi.waitFor(() =>
+      expect(planes.peek()).toEqual({ xy: true, xz: true, yz: true })
+    )
+    view.commandEnv.commands.send({ type: 'Close' })
+    await vi.waitFor(() => expect(planes.peek()).toEqual(before))
+  } finally {
+    await view.dispose()
+  }
+})
+
 it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogue', async () => {
   const view = await openMachineTestView('local')
   view.view.context.behavior = {

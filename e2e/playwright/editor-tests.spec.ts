@@ -563,6 +563,7 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
 
       // select the line that's causing the error and delete it
       await page.keyboard.press('Escape')
+      await page.mouse.move(0, 0)
       await editorFixture.codeContent.getByText('my_snake_case_var = 5').click()
       await page.keyboard.press('End')
       await page.keyboard.down('Shift')

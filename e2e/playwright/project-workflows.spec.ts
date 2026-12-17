@@ -49,8 +49,14 @@ async function openExistingSketch(toolbar: ToolbarFixture, name: string) {
   await expect(toolbar.exitSketchBtn).toBeEnabled()
 }
 
+function editorHasPendingChanges(page: Page) {
+  return page.getByTestId('native-file-menu').evaluate((element) => {
+    const state = element.playwrightProject?.saveState()
+    return state && (state.dirty || state.saving)
+  })
+}
+
 async function flushEditorAndThumbnailSaves(page: Page) {
-  await page.evaluate(() => window.app.singletons.kclManager.flushWriteToFile())
   await installPausedClock(page)
   await page.clock.runFor(7_000)
   await page.clock.resume()
@@ -152,7 +158,12 @@ for (const localRenderer of [false, true]) {
         IS_PLAYWRIGHT_KEY
       )
       await storage.home.openProject(title)
-      await scene.waitForModelReady()
+      // A normal reopen omits the Playwright scene hooks. Wait for the
+      // connected viewport and the persisted render from this opening.
+      await scene.connectionEstablished()
+      await expect(scene.streamWrapper.locator('video')).toHaveCount(
+        localRenderer ? 0 : 1
+      )
       await expect
         .poll(() => project.revision, { timeout: 15_000 })
         .not.toBe(revisionBeforeReopening)
@@ -257,12 +268,14 @@ test('keeps the modeling viewport stable when the save status changes @web', asy
   })
   const root = await storage.seedAndOpen('Stable save status', solidCode)
   await new SceneFixture(page).settled()
-  await page.evaluate(() => window.app.singletons.kclManager.flushWriteToFile())
   const stream = page.getByTestId('stream')
   const header = page.getByTestId('app-header')
   const originalHeader = await header.boundingBox()
   const originalStream = await stream.boundingBox()
-  const video = await stream.locator('video').elementHandle()
+  // Both streamed and local scenes own a canvas. Only streamed scenes have video.
+  const canvas = await stream.evaluateHandle(
+    (element) => element.playwrightScene!.sceneInfra!.renderer.domElement
+  )
   const editedCode = `${solidCode}// save status layout\n`
   const failedSaveResponse = Promise.withResolvers<undefined>()
   let editedUploadStarted = false
@@ -306,8 +319,11 @@ test('keeps the modeling viewport stable when the save status changes @web', asy
       expect(await header.boundingBox(), state).toEqual(originalHeader)
       expect(await stream.boundingBox(), state).toEqual(originalStream)
       expect(
-        await video?.evaluate(
-          (node) => node === document.getElementById('video-stream')
+        await stream.evaluate(
+          (element, node) =>
+            node.isConnected &&
+            element.playwrightScene?.sceneInfra?.renderer.domElement === node,
+          canvas
         ),
         state
       ).toBe(true)
@@ -655,7 +671,7 @@ for (const kind of storageKinds) {
             const rust =
               await element.playwrightScene!.runtime.nativeContextHost.create()
             const exitSketch = rust.exit_sketch.bind(rust)
-            const executeCode = rust.execute.bind(rust)
+            const clone = rust.cloneWithExecuteCallbacks.bind(rust)
             const exit = Promise.withResolvers<undefined>()
             const execution = Promise.withResolvers<undefined>()
             let exitCalls = 0
@@ -665,10 +681,17 @@ for (const kind of storageKinds) {
               await exit.promise
               return exitSketch.apply(rust, args)
             }
-            rust.execute = async (...args) => {
-              executing = true
-              await execution.promise
-              return executeCode.apply(rust, args)
+            // Sketch cleanup uses the scene context, but the parent executes
+            // with a clone that streams live operation updates.
+            rust.cloneWithExecuteCallbacks = (...callbacks) => {
+              const context = clone(...callbacks)
+              const execute = context.execute.bind(context)
+              context.execute = async (...args) => {
+                executing = true
+                await execution.promise
+                return execute(...args)
+              }
+              return context
             }
             return {
               exitCalls: () => exitCalls,
@@ -677,7 +700,7 @@ for (const kind of storageKinds) {
               releaseExecution: () => execution.resolve(undefined),
               restore: () => {
                 rust.exit_sketch = exitSketch
-                rust.execute = executeCode
+                rust.cloneWithExecuteCallbacks = clone
               },
             }
           }
@@ -732,9 +755,6 @@ for (const kind of storageKinds) {
         const root = await storage.seedAndOpen('Circle live code', initialCode)
         await scene.settled()
         await openExistingSketch(toolbar, 'profile')
-        await page.evaluate(() =>
-          window.app.singletons.kclManager.flushWriteToFile()
-        )
         const before = await storage.read(root)
         const code = () => readEditorCode(page)
         const [center] = scene.makeMouseHelpers(0.35, 0.35, { format: 'ratio' })
@@ -792,12 +812,17 @@ for (const kind of storageKinds) {
         const initialCode = `${blankCode}profile = sketch(on = XY) {\n  line(start = [var 0mm, var 0mm], end = [var 2mm, var 2mm])\n}\n`
         const root = await storage.seedAndOpen(
           'Background sketch saves',
-          initialCode
+          initialCode.replace('2mm', '3mm')
         )
         await scene.settled()
-        await openExistingSketch(toolbar, 'profile')
+        // Opening an adopted cloud snapshot intentionally skips thumbnail uploads.
+        await scene.waitForExecutionDoneAfter(() =>
+          editThroughUI(page, initialCode)
+        )
+        await expect.poll(() => storage.read(root)).toBe(initialCode)
         await flushEditorAndThumbnailSaves(page)
         await expectStoredThumbnail(storage, root)
+        await openExistingSketch(toolbar, 'profile')
         const savedBefore = await storage.read(root)
         const uploadsBefore = storage.remote.uploads.length
         const revisionBefore = storage.remote.projects.find((project) =>
@@ -976,9 +1001,14 @@ for (const kind of storageKinds) {
         const initialCode = `${blankCode}profile = sketch(on = XY) {\n  line(start = [var 0mm, var 0mm], end = [var 2mm, var 2mm])\n}\n`
         const root = await storage.seedAndOpen(
           'Updated open sketch',
-          initialCode
+          initialCode.replace('2mm', '3mm')
         )
         await scene.settled()
+        // Opening an adopted cloud snapshot intentionally skips thumbnail uploads.
+        await scene.waitForExecutionDoneAfter(() =>
+          editThroughUI(page, initialCode)
+        )
+        await expect.poll(() => storage.read(root)).toBe(initialCode)
         await flushEditorAndThumbnailSaves(page)
         // Prove thumbnail generation is working before asserting that a refresh skips it.
         await expectStoredThumbnail(storage, root)
@@ -1056,9 +1086,6 @@ for (const kind of storageKinds) {
           )
           await scene.settled()
           await openExistingSketch(toolbar, 'profile')
-          await page.evaluate(() =>
-            window.app.singletons.kclManager.flushWriteToFile()
-          )
           await page.getByTestId('point').click()
           if (removal === 'editor') {
             await editThroughUI(page, `${initialCode}unfinished = (`)
@@ -1169,9 +1196,6 @@ for (const kind of storageKinds) {
         await storage.refresh()
         await storage.home.openProject('Fresh sketch contents')
         await scene.settled()
-        await page.evaluate(() =>
-          window.app.project?.executingEditor.peek()?.unwatch()
-        )
         await storage.replace(
           root,
           `${blankCode}// before creating the sketch\nwidth = 2\n`
@@ -1188,15 +1212,10 @@ for (const kind of storageKinds) {
         ].entries()) {
           // This case changes an acknowledged file. Concurrent external edits
           // during an active save are covered by conflict/reconciliation tests.
-          await page.evaluate(() =>
-            window.app.singletons.kclManager.waitForFileSaves()
-          )
+          await expect.poll(() => editorHasPendingChanges(page)).toBe(false)
           const previous = await storage.read(root)
           if (!previous) throw new Error('Missing saved sketch')
           const marker = `// external edit ${index}\n`
-          await page.evaluate(() =>
-            window.app.project?.executingEditor.peek()?.unwatch()
-          )
           await storage.replace(root, marker + previous)
           const [click] = scene.makeMouseHelpers(position[0], position[1], {
             format: 'ratio',
@@ -1242,21 +1261,22 @@ for (const kind of storageKinds) {
         const diagnostics = () =>
           page.getByTestId('stream').evaluate((element) => {
             const runtime = element.playwrightScene?.runtime
-            if (!runtime) throw new Error('Missing model')
-            return runtime.logs.value
+            return runtime?.logs.value
           })
         for (let visit = 0; visit < 2; visit++) {
           await expandFileTreeFolder(page, 'broken')
           await item('one.kcl').click()
+          await expectActiveFile(page, 'broken/one.kcl')
           await expectEditor(page, code)
           await expect
-            .poll(async () => (await diagnostics()).join('\n'))
+            .poll(async () => (await diagnostics())?.join('\n'))
             .toMatch(
-              /(?:could not find file|Unable to read-file).*dependency\.kcl/i
+              /(?:could not find file|Unable to read-file|KCL import not found:).*dependency\.kcl/i
             )
           await expect(page.locator('.cm-lint-marker-error')).not.toHaveCount(0)
           await expandFileTreeFolder(page, 'healthy')
           await item('two.kcl').click()
+          await expectActiveFile(page, 'healthy/two.kcl')
           await expectEditor(page, code)
           await expect.poll(diagnostics).toEqual([])
           await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
@@ -1594,12 +1614,10 @@ for (const kind of storageKinds) {
               page.getByTestId('create-folder-button')
             ).toBeDisabled()
             // A command must not bypass the disabled editor surface.
-            await page.evaluate(() => {
-              const editor = window.app.singletons.kclManager
-              editor.editorView.dispatch({
+            await page.getByTestId('native-file-menu').evaluate((element) => {
+              element.playwrightProject!.editor!.dispatch({
                 changes: { from: 0, insert: '// blocked\n' },
               })
-              editor.updateCodeEditor('// blocked command\n')
             })
             await expectEditor(page, blankCode)
           } else {
@@ -1761,13 +1779,7 @@ for (const kind of storageKinds) {
           await retry.click()
           await expect.poll(() => storage.read(root)).toBe(code)
           await expect(retry).toBeHidden()
-          await expect
-            .poll(() =>
-              page.evaluate(() =>
-                window.app.singletons.kclManager.hasUnsavedLocalChanges()
-              )
-            )
-            .toBe(false)
+          await expect.poll(() => editorHasPendingChanges(page)).toBe(false)
         } finally {
           gate.resolve(undefined)
           await localFailure.evaluate((f) => {
@@ -1855,6 +1867,13 @@ for (const kind of storageKinds) {
           .poll(() => storage.read(root, 'parts/renamed.kcl'))
           .toBe(nestedCode)
         await storage.refresh()
+        // Reloading the project URL opens its entrypoint. Reopen the renamed
+        // file from storage before deleting it as the active file.
+        await expectActiveFile(page, 'main.kcl')
+        await openLayoutPanes(page, DefaultLayoutPaneID.Files)
+        await expandFileTreeFolder(page, 'parts')
+        await item('renamed.kcl').click()
+        await expectActiveFile(page, 'parts/renamed.kcl')
         await expectEditor(page, nestedCode)
         await item('renamed.kcl').click({ button: 'right' })
         await page.getByRole('button', { name: 'Delete', exact: true }).click()
@@ -2237,13 +2256,7 @@ for (const kind of storageKinds) {
             await expect(retry).toBeHidden()
             await expectEditor(page, authoritative)
 
-            await expect
-              .poll(() =>
-                page.evaluate(() =>
-                  window.app.singletons.kclManager.hasUnsavedLocalChanges()
-                )
-              )
-              .toBe(false)
+            await expect.poll(() => editorHasPendingChanges(page)).toBe(false)
             expect(storage.remote.uploads).toEqual([
               ...beforeLoss,
               submittedRevision,
@@ -2357,11 +2370,10 @@ for (const kind of storageKinds) {
             requested[index]
           )
           roots.push(root)
-          await expect(
-            page.getByRole('button', {
-              name: `${expected[index]} / main.kcl caret down`,
-            })
-          ).toBeVisible()
+          await expect(page.getByTestId('app-header-project-name')).toHaveText(
+            expected[index]
+          )
+          await expectActiveFile(page, 'main.kcl')
           const code = `${blankCode}// Project ${index}\n`
           await editThroughUI(page, code)
           await expect.poll(() => storage.read(root)).toBe(code)
@@ -2546,7 +2558,9 @@ for (const kind of storageKinds) {
         page,
         context,
       }, testInfo) => {
-        const storage = await prepareStorage(kind, page, context, testInfo)
+        const storage = await prepareStorage(kind, page, context, testInfo, {
+          modeling: true,
+        })
         const root = await storage.seed(
           'Switching project',
           `${blankCode}// Original buffer\n`,

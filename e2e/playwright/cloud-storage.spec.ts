@@ -1122,7 +1122,7 @@ test(
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
-    const remote = await mockCloudStorage(context)
+    const remote = await mockCloudStorage(context, { mockModeling: false })
     remote.project.files['other.kcl'] =
       '@settings(kclVersion = 3.0)\n// target buffer\n'
     await setup(context, page, testInfo)

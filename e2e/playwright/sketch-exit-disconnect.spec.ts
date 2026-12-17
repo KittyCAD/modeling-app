@@ -20,11 +20,14 @@ test.describe('Sketch exit after disconnect', { tag: '@web' }, () => {
 
         try {
           await scene.emulateNetworkConditions({ ...network, offline: true })
-          await expect(page.getByTestId(/network-toggle/)).toContainText(
-            'Network health (Offline)'
+          await expect(page.getByTestId('connection-recovery')).toContainText(
+            'The network is offline.'
           )
           await expect(toolbar.exitSketchBtn).toBeHidden()
-          await expect(toolbar.startSketchBtn).toBeVisible()
+          await expect(scene.streamWrapper).toHaveAttribute(
+            'data-connection-state',
+            'error'
+          )
         } finally {
           await scene.emulateNetworkConditions({ ...network, offline: false })
         }

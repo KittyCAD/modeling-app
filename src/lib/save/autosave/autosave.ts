@@ -1,3 +1,4 @@
+import { commitsDocument } from '@src/lib/save/committed'
 import { effect, untracked } from '@preact/signals-core'
 import { EDITOR_SAVE_DEBOUNCE_MS } from '@src/lib/constants'
 import type {
@@ -41,7 +42,7 @@ export function attachAutosave(
   }
   onDispose(
     editor.subscribe((update) => {
-      if (update.docChanged) schedule()
+      if (commitsDocument(update)) schedule()
     })
   )
   onDispose(

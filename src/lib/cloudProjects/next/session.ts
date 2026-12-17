@@ -68,6 +68,23 @@ export function watchCloudEditorSession({
   const stopSnapshots = cloud.watchSnapshots({
     projectId: id,
     canApply: clean,
+    onRetrySaved: (files) => {
+      if (!current()) return
+      for (const editor of editors.editors.peek()) {
+        const src = editor.src.peek()
+        if (!src) continue
+        const state = saving.state(editor).peek()
+        if (!state.error || state.saving) continue
+        const relative = getContainedRelativePath(paths, root, src)?.replaceAll(
+          '\\',
+          '/'
+        )
+        const file = files.find((file) => file.relativePath === relative)
+        if (!file) continue
+        const text = new TextDecoder().decode(file.data)
+        if (editor.contents.peek() === text) saving.adopt(editor, text)
+      }
+    },
     onApply: (files, adoptedRemote) => {
       if (!current()) return
       if (!adoptedRemote && !clean()) return
