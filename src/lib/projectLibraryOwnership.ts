@@ -1,6 +1,6 @@
 import fsZds from '@src/lib/fs-zds'
 import {
-  cloudMountRoot,
+  CLOUD_MOUNT_ROOT,
   normalizeProjectPath,
 } from '@src/lib/cloudProjects/runtime/paths'
 import {
@@ -18,7 +18,7 @@ export type ProjectLibraryOwnership = {
 /** Return the local filesystem root that represents a project library. */
 async function getProjectLibraryLocalPath(library: ProjectLibrarySetting) {
   if (library.type === CLOUD_PROJECT_LIBRARY_TYPE) {
-    return cloudMountRoot(fsZds)
+    return fsZds.resolve(CLOUD_MOUNT_ROOT)
   }
 
   return library.path.trim()
