@@ -91,10 +91,6 @@ export default defineConfig(({ command, mode }) => {
         },
         { find: 'plankton', replacement: '/packages/plankton/src' },
         {
-          find: '@kittycad/codemirror-lsp-client',
-          replacement: '/packages/codemirror-lsp-client/src',
-        },
-        {
           find: '@kittycad/codemirror-lang-kcl',
           replacement: '/packages/codemirror-lang-kcl/src',
         },

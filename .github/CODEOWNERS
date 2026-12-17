@@ -12,7 +12,6 @@
 
 # CodeMirror
 /packages/codemirror-lang-kcl     @KittyCAD/frontend @KittyCAD/kcl
-/packages/codemirror-lsp-client   @KittyCAD/frontend @KittyCAD/kcl
 
 # Dependencies
 Cargo.toml                        @KittyCAD/frontend @KittyCAD/kcl

@@ -1,5 +1,4 @@
 import type { Diagnostic } from '@codemirror/lint'
-import { lspCodeActionEvent } from '@kittycad/codemirror-lsp-client'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { LegacyAngleRefactorMeta } from '@rust/kcl-lib/bindings/LegacyAngleRefactorMeta'
 
@@ -125,7 +124,6 @@ export async function lintAst({
                   to: toUtf16(suggestion.source_range[1], sourceCode),
                   insert: suggestion.insert,
                 },
-                annotations: [lspCodeActionEvent],
               })
             },
           },

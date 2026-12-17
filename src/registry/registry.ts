@@ -11,7 +11,6 @@ const bundledRegistryItemModules: Record<string, RegistryItemModule> =
       './extensions/*/index.ts',
       './plugins/*/index.ts',
       '../lib/*/registry/index.ts',
-      '../lang/*/registry/index.ts',
     ],
     {
       eager: true,

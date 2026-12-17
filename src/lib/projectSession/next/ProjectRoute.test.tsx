@@ -35,7 +35,6 @@ import type {
 import { layoutPaneToolbarsFacet } from '@src/registry/contracts/layout'
 import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
 import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
-import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
@@ -432,19 +431,6 @@ describe('project screen', () => {
     expect(menu.getAllByRole('separator')).toHaveLength(3)
     fireEvent.click(menu.getByRole('button', { name: 'Restricted action' }))
     expect(screen.queryByTestId('project-sidebar-menu')).not.toBeInTheDocument()
-  })
-  it('keeps the project menu out of a header outside the project view', () => {
-    openProject('Bracket')
-    render(
-      <MemoryRouter>
-        <LegacyAppHeader />
-      </MemoryRouter>
-    )
-
-    expect(screen.getByRole('link', { name: 'Projects' })).toBeVisible()
-    expect(
-      screen.queryByRole('button', { name: 'Bracket' })
-    ).not.toBeInTheDocument()
   })
   it('keeps a retired shell from showing another project’s menu', () => {
     const session = openProject('First')

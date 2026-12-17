@@ -77,10 +77,6 @@ export default defineConfig((env) => {
     },
     resolve: {
       preserveSymlinks: true,
-      alias: {
-        '@kittycad/codemirror-lsp-client':
-          '/packages/codemirror-lsp-client/src',
-      },
     },
     clearScreen: false,
   } as UserConfig

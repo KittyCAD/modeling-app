@@ -6,8 +6,6 @@ import {
 } from '@src/registry/contracts/fileOperations'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import projectSessionRegistryItem from '@src/lib/projectSession/registry/legacy'
-import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
-import { statusBarLocalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import {
   factory as defineFactory,
   provide,
@@ -42,16 +40,6 @@ describe('project session extension', () => {
   afterEach(async () => {
     await registry?.dispose()
     registry = undefined
-  })
-  it('contributes save status beside the project title instead of the status bar', async () => {
-    registry = new Registry()
-    await registry.configure([projectSessionRegistryItem])
-    expect(
-      registry.get(appHeaderStartItemsFacet).map((item) => item.id)
-    ).toContain('file-save-status')
-    expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
-    ).not.toContain('file-save-status')
   })
   it('provides the opened project session through registry signals', async () => {
     registry = new Registry()

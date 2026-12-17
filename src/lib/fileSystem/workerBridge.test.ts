@@ -16,8 +16,7 @@ describe('worker filesystem bridge', () => {
       readFile: async (path) =>
         path === '/missing' ? Promise.reject(new Error('Missing file')) : bytes,
       exists: async (path) => path !== '/missing',
-      readDirectory: async () => ['main.kcl', 'parts'],
-      listFiles: async () => ['/main.kcl', '/parts/part.kcl'],
+      listFiles: async () => ['/main.kcl', '/parts/side.kcl'],
     })
     const client = createFileReadClient(worker)
     try {
@@ -28,10 +27,9 @@ describe('worker filesystem bridge', () => {
       bytes = new Uint8Array([2])
       expect(await client.readFile('/main.kcl')).toEqual(new Uint8Array([2]))
       expect(await client.exists('/missing')).toBe(false)
-      expect(await client.readDirectory('/')).toEqual(['main.kcl', 'parts'])
-      expect(await client.listFiles?.('/')).toEqual([
+      expect(await client.listFiles('/')).toEqual([
         '/main.kcl',
-        '/parts/part.kcl',
+        '/parts/side.kcl',
       ])
       await expect(client.readFile('/missing')).rejects.toThrow('Missing file')
     } finally {
@@ -47,7 +45,7 @@ describe('worker filesystem bridge', () => {
       readFile: (path) =>
         path === '/first.kcl' ? first.promise : second.promise,
       exists: async () => true,
-      readDirectory: async () => [],
+      listFiles: async () => [],
     })
     const worker = channel.port2 as unknown as MessagePort
     const client = createFileReadClient(worker)

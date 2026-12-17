@@ -8,7 +8,6 @@ import {
 } from '@preact/signals-core'
 import type { ApiFile } from '@rust/kcl-lib/bindings/FrontendApi'
 import { KclManager } from '@src/lang/KclManager'
-import { lspService } from '@src/lang/lsp/registry/contract'
 import type { App } from '@src/lib/app'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import { getProjectInfo, isPathNotFoundError } from '@src/lib/desktop'
@@ -112,13 +111,6 @@ export class ZDSProject {
   /** Clean up resources and watchers for Project */
   public close() {
     const editor = this.executingEditor.peek()
-    this.app.registry
-      .optional(lspService)
-      ?.onProjectClose(
-        editor ? this.executingFileEntry.peek() : null,
-        this.path,
-        false
-      )
     editor?.resetForFileSwitch()
     this.closeAllEditors()
     this.textFileIO.unwatch(

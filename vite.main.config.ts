@@ -71,10 +71,6 @@ export default defineConfig((env) => {
     resolve: {
       // Load the Node.js entry.
       mainFields: ['module', 'jsnext:main', 'jsnext'],
-      alias: {
-        '@kittycad/codemirror-lsp-client':
-          '/packages/codemirror-lsp-client/src',
-      },
     },
     plugins: [
       wasmFactory(),

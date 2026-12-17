@@ -14,6 +14,12 @@ KCL execution and interaction really requires the whole app system to work toget
 
 The basic user story for the KCL extension is the same as all other file formats in KCL. A KCL file can be opened in the app, and our editor and executor capability systems match on it to wire up a CodeMirror editor and a KCL executor that triggers when the editor's contents change (unless the user has toggled the Automatically Render setting off). The user can interact with the the KCL visually by opening the file in the default "Modeling" editor view, which is editing the KCL code just via point-and-click interactions. Or they can open the code editor view, or any of a number of KCL editor views that we are making.
 
+## Language services
+
+The [project language client](../lsp/workspace.ts) shares a document across Code views. The [KCL worker](lsp/server.worker.ts) runs the Rust server with the open project's file reader and runtime flags. Only the worker handles byte framing.
+
+With Code focused, **Shift+F2** renames a symbol and **Alt+Shift+F** formats the document. **F2** still renames the file. The [command contributions](../lsp/registry/commands.ts) follow the focused view and the server's advertised capabilities. **F12** is available for servers that support go-to-definition. KCL currently doesn't advertise it.
+
 ## Ownership and lifetime
 
 Most of the architecture of this system is fixated on correcting problems with lifetime, ownership, and decoupling that were present in our initial architecture. Many KCL editors can be created for the same underlying file, and by default ZDS shares the same underlying editor for multiple editor views of the same editor. So what is shared and not between them is critical to ensure that KCL execution or user interaction never operate on blindly stale state.

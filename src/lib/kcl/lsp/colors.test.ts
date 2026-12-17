@@ -2,7 +2,7 @@ import { history, undo } from '@codemirror/commands'
 import { forceParsing, syntaxTreeAvailable } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import { KclLanguage } from '@kittycad/codemirror-lang-kcl'
-import { colorPicker } from '@src/lang/lsp/kcl/colors'
+import { colorPicker } from '@src/lib/kcl/lsp/colors'
 import { afterEach, describe, expect, it } from 'vitest'
 
 // Put the color beyond CodeMirror's initial synchronous parse window while

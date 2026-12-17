@@ -1,6 +1,5 @@
 import {
   LSPPlugin,
-  showSignatureHelp,
   type LSPClient,
   type LSPClientExtension,
   type WorkspaceFile,
@@ -19,7 +18,7 @@ import type {
   SemanticTokens,
   VersionedTextDocumentIdentifier,
 } from 'vscode-languageserver-protocol'
-import { colorPicker } from '@src/lang/lsp/kcl/colors'
+import { colorPicker } from '@src/lib/kcl/lsp/colors'
 import { reportRejection } from '@src/lib/trap'
 
 const tokenTags: Record<string, Tag> = {
@@ -188,26 +187,6 @@ export function kclExtensions(): LSPClientExtension[] {
       editorExtension: [
         colorPicker,
         analysis,
-        // The KCL server supports signature help but advertises no trigger characters.
-        EditorView.updateListener.of(({ view, state, transactions }) => {
-          const plugin = LSPPlugin.get(view)
-          if (
-            !plugin ||
-            plugin.client.serverCapabilities?.signatureHelpProvider?.triggerCharacters?.includes(
-              ','
-            )
-          )
-            return
-          if (
-            !transactions.some(
-              (tr) => tr.docChanged && tr.isUserEvent('input.type')
-            )
-          )
-            return
-          const pos = state.selection.main.head
-          if (pos && state.sliceDoc(pos - 1, pos) === ',')
-            showSignatureHelp(view)
-        }),
         ViewPlugin.define((view) => {
           views.add(view)
           queueMicrotask(() => {

@@ -18,7 +18,7 @@ const projectShellUpdates = service<{ settled: () => Promise<void> }>(
   'project-shell.updates'
 )
 
-/** Gates share one queue; routes wait for its completed publications and cleanup. */
+/** Serialize feature changes so cleanup finishes before the next replacement. */
 const replacements = defineFactory({
   create: () => {
     let pending = Promise.resolve()

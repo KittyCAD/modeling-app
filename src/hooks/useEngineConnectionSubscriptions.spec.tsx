@@ -1,7 +1,34 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-import { useEngineConnectionSubscriptions } from '@src/hooks/useEngineConnectionSubscriptions'
+import { useEffect, useRef } from 'react'
+import { useModelingContext as useTestContext } from '@src/hooks/useModelingContext'
+import { bindEngineConnectionSubscriptions } from '@src/lib/kcl/scene/modelingMachineSubscriptions'
+
+function useEngineConnectionSubscriptions() {
+  const { send, context, state } = useTestContext()
+  const stateRef = useRef(state)
+  stateRef.current = state
+  useEffect(
+    () =>
+      bindEngineConnectionSubscriptions({
+        context,
+        send,
+        getState: () => stateRef.current,
+      }),
+    // Rebind only when an input owner changes; selection changes are read through getState.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      context.sketchEnginePathId,
+      context.kclManager,
+      context.rustContext,
+      context.engineCommandManager,
+      context.wasmInstance,
+      send,
+    ]
+  )
+}
+
 import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
 import type { WebSocketResponse } from '@kittycad/lib'
 import type * as Selections from '@src/lib/selections'

@@ -34,7 +34,7 @@ const wasmCapabilities = [
       'src/lib/wasm_lib_wrapper.ts',
       'src/lang/wasmUtils.ts',
       'src/lang/wasmUtilsNode.ts',
-      'src/lang/lsp/worker.ts',
+      'src/lib/kcl/lsp/server.worker.ts',
       'src/lib/rustContext/index.ts',
       'src/lib/kcl/execution/runtime.ts',
       'src/lib/exceptions.ts',
@@ -127,7 +127,6 @@ export default defineConfig([
     'rust/**/*.ts',
     '!rust/kcl-language-server/client/src/**/*.ts',
     '**/*.typegen.ts',
-    'packages/codemirror-lsp-client/dist/*',
     '**/.vscode-test',
   ]),
   {

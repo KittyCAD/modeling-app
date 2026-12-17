@@ -2,7 +2,6 @@ import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSetting
 import { computed, effect, type Signal, signal } from '@preact/signals-core'
 import { buildFSHistoryExtension } from '@src/editor/plugins/fs'
 import { KclManager } from '@src/lang/KclManager'
-import { lspService } from '@src/lang/lsp/registry/contract'
 import { type BillingRegistryService, billingService } from '@src/lib/billing'
 import { createAuthCommands } from '@src/lib/commandBarConfigs/authCommandConfig'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -174,7 +173,10 @@ export class App implements AppSubsystems {
   set project(newProject: ZDSProject | undefined) {
     this.projectSession.setProject(newProject)
   }
-  singletons: ReturnType<typeof this.buildSingletons>
+  private legacySingletons?: ReturnType<typeof this.buildSingletons>
+  get singletons() {
+    return (this.legacySingletons ??= this.buildSingletons())
+  }
   /**
    * THE bundle of WASM, a cornerstone of our app. We use this for:
    * - settings parse/unparse
@@ -249,7 +251,6 @@ export class App implements AppSubsystems {
       })
       .catch(reportRejection)
     this.syncUserFeaturesFromAuth(this.auth.actor.getSnapshot())
-    this.singletons = this.buildSingletons()
     this.settings.actor.subscribe(this.syncPluginSettings)
     this.syncPluginSettingsFromCurrent()
   }
@@ -333,17 +334,6 @@ export class App implements AppSubsystems {
     const combined = Object.assign(defaults, subsystems)
     return new App(combined)
   }
-  private fileRouteLoadGeneration = 0
-  beginFileRouteLoad(signal: AbortSignal) {
-    const generation = ++this.fileRouteLoadGeneration
-    return () => {
-      if (signal.aborted || generation !== this.fileRouteLoadGeneration) {
-        // React Router models cancelled loaders as rejected AbortErrors.
-        // eslint-disable-next-line suggest-no-throw/suggest-no-throw
-        throw new DOMException('Superseded file route load', 'AbortError')
-      }
-    }
-  }
   async openProject(
     projectIORef: Project,
     assertCurrent: () => void = () => {}
@@ -361,10 +351,7 @@ export class App implements AppSubsystems {
     const projectIORefSignal = signal(ownedProject)
     const nextProject = await ZDSProject.open(projectIORefSignal, this)
     assertCurrent()
-    this.disposeProjectHistoryExtensions?.()
-    // We only ever allow one project to be open at a time in the app,
-    // so we gotta clean up after ourselves and close any open project.
-    this.project?.close()
+    this.releaseProject()
     this.project = nextProject
 
     // These extensions make global project operations un/redoable.
@@ -426,19 +413,21 @@ export class App implements AppSubsystems {
     if (this.hasStoppedSubsystems) return
     this.hasStoppedSubsystems = true
     this.closeProject()
-    this.singletons.kclManager.close()
+    this.legacySingletons?.kclManager.close()
     this.unsubscribeFromActiveWasmInstance?.()
     this.unsubscribeFromActiveWasmInstance = undefined
   }
   closeProject() {
     this.registry.optional(projectSessionService)?.closeProject()
-    this.closeLegacyProject()
+    this.releaseProject()
+    this.project = undefined
   }
-  closeLegacyProject() {
+  private releaseProject() {
     this.disposeProjectHistoryExtensions?.()
     this.disposeProjectHistoryExtensions = undefined
-    this.project?.close()
-    this.project = undefined
+    if (!this.project) return
+    this.legacySingletons?.kclManager.clearGlobalHistory()
+    this.project.close()
   }
   syncUserFeaturesFromAuth = (
     snapshot: SnapshotFrom<typeof this.auth.actor>
@@ -693,7 +682,6 @@ export class App implements AppSubsystems {
         ],
       ])
     )
-    this.registry.required(lspService).attachKclManager(kclManager)
     return {
       kclManager,
     }
@@ -721,7 +709,7 @@ export class App implements AppSubsystems {
     this.stopSubsystems()
     this.shutdown = Promise.all([
       this.registryReady,
-      this.singletons.kclManager.waitForFileSaves(),
+      this.legacySingletons?.kclManager.waitForFileSaves(),
     ])
       .then(() => this.registry.dispose())
       .finally(() => {

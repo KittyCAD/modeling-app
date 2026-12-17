@@ -5,7 +5,6 @@ import { signal } from '@preact/signals-core'
 import { createEmptyAst } from '@src/editor/plugins/ast'
 import type { KclManager } from '@src/lang/KclManager'
 import { App } from '@src/lib/app'
-import * as cloudPolling from '@src/lib/cloudProjects/polling'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
@@ -301,12 +300,16 @@ describe('project system', () => {
       })
     }
   })
-  it('always closes a the last project before opening a new one', async () => {
+  it('clears shared undo history on project replacement and close', async () => {
     const app = createAppForTest()
     vi.fn(window.electron?.watchFileOn).mockImplementation(() => {})
     vi.fn(window.electron?.watchFileOff).mockImplementation(() => {})
     const project1 = await app.openProject(mockProject)
     const closeFn = vi.spyOn(project1, 'close')
+    const clearHistory = vi.spyOn(
+      app.singletons.kclManager,
+      'clearGlobalHistory'
+    )
     const projectPath = 'some-other-one'
     await app.openProject({
       ...mockProject,
@@ -315,7 +318,9 @@ describe('project system', () => {
       default_file: fsZds.join(projectPath, 'main.kcl'),
     })
     expect(closeFn).toHaveBeenCalled()
+    expect(clearHistory).toHaveBeenCalledOnce()
     app.closeProject()
+    expect(clearHistory).toHaveBeenCalledTimes(2)
     await app.dispose()
   })
   it('uses registry runtime dependencies by default', async () => {
@@ -781,46 +786,6 @@ describe('project system', () => {
     } finally {
       read.mockRestore()
       await app.dispose()
-    }
-  })
-  it('keeps cloud polling through tree refreshes and disposes it when the opening changes', async () => {
-    const stops: ReturnType<typeof vi.fn>[] = []
-    const polling = vi
-      .spyOn(cloudPolling, 'watchCloudProject')
-      .mockImplementation(() => {
-        const stop = vi.fn()
-        stops.push(stop)
-        return stop
-      })
-    const app = createAppForTest()
-    try {
-      const root = app.registry.required(cloudStorageService).pathFor('one')
-      const metadata = {
-        ...mockProject,
-        path: root,
-        cloudProjectId: 'one',
-      }
-      const opening = await app.openProject(metadata)
-      await vi.waitFor(() => expect(polling).toHaveBeenCalledOnce())
-      opening.projectIORefSignal.value = {
-        ...opening.projectIORefSignal.peek(),
-        title: 'Refreshed',
-      }
-      expect(polling).toHaveBeenCalledOnce()
-      expect(stops[0]).not.toHaveBeenCalled()
-      await app.openProject(metadata)
-      expect(stops[0]).toHaveBeenCalledOnce()
-      expect(polling).toHaveBeenCalledTimes(2)
-      app.closeProject()
-      expect(stops[1]).toHaveBeenCalledOnce()
-      opening.projectIORefSignal.value = {
-        ...opening.projectIORefSignal.peek(),
-        title: 'Old opening',
-      }
-      expect(polling).toHaveBeenCalledTimes(2)
-    } finally {
-      await app.dispose()
-      polling.mockRestore()
     }
   })
   it('annotates opened projects with their owning library path', async () => {
@@ -1513,18 +1478,15 @@ describe('project system', () => {
         path === alternatePath ? alternateRead : originalRead(path)
       )
       const firstController = new AbortController()
-      const assertFirstLoadCurrent = app.beginFileRouteLoad(
-        firstController.signal
-      )
       const staleOpen = openedProject.openEditor(
         alternatePath,
         kclManager,
         undefined,
         true,
-        assertFirstLoadCurrent
+        () => firstController.signal.throwIfAborted()
       )
       await Promise.resolve()
-      app.beginFileRouteLoad(new AbortController().signal)
+      firstController.abort()
       resolveAlternateRead('alternate = true\n')
       await expect(staleOpen).rejects.toMatchObject({
         name: 'AbortError',

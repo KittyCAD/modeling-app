@@ -25,7 +25,7 @@ cloud API access, and recovery lifecycle. It uses `fs-zds/memory` for file bytes
   the project tree, and Rust, including guards against superseded work. It also
   owns save retry and editor readback; the save badge only displays status and
   invokes the session action.
-- `polling.ts` and `registry/polling.ts` own remote revision checks for the current
+- `next/session.ts` owns remote revision checks for the current
   project opening. Descriptive tree refreshes do not restart the poller; closing
   or replacing the opening disposes it. Dirty buffers postpone adoption.
 - `cloneOpenedProjectToCloudLibrary.ts` owns the explicit workflow of cloning an

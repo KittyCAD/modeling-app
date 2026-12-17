@@ -253,17 +253,6 @@ code,
   outline: none;
 }
 
-.cm-rename-popup {
-  /* we want to overpower anything else */
-  z-index: 99999999999 !important;
-}
-
-.cm-rename-popup input {
-  /* use black text on white background in both light and dark mode */
-  color: black !important;
-  background: white !important;
-}
-
 @keyframes loading-shimmer {
   100% {
     mask-position: left;
@@ -289,8 +278,7 @@ code,
 
 :is(#code-mirror-override, .code-mirror-override) .cm-tooltip-hover,
 .cm-tooltip-hover,
-:is(#code-mirror-override, .code-mirror-override) .cm-signature-tooltip,
-.cm-signature-tooltip,
+:is(#code-mirror-override, .code-mirror-override) .cm-lsp-signature-tooltip,
 .cm-lsp-signature-tooltip {
   @apply py-1 px-2;
   /* Preserve Tailwind max-w-md while preventing viewport overflow. */
@@ -301,8 +289,7 @@ code,
 
 :is(#code-mirror-override, .code-mirror-override) .cm-tooltip-hover pre,
 .cm-tooltip-hover pre,
-:is(#code-mirror-override, .code-mirror-override) .cm-signature-tooltip pre,
-.cm-signature-tooltip pre,
+:is(#code-mirror-override, .code-mirror-override) .cm-lsp-signature-tooltip pre,
 .cm-lsp-signature-tooltip pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
