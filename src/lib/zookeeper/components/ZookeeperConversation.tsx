@@ -799,7 +799,7 @@ export const ZookeeperConversationInput = (
     />
   )
 
-  const reasoning = props.composer && !value && !!modeOptions?.length && (
+  const reasoning = props.composer && !!modeOptions?.length && (
     <div className={styles.reasoning}>
       <MlCopilotModes
         anchor={composerBox}
@@ -954,7 +954,7 @@ export const ZookeeperConversationInput = (
           {props.composer && (
             <ComposerDictation
               idleContent={
-                <div className="flex min-w-0 flex-1 items-center gap-1">
+                <div className={styles.projectControls}>
                   {props.composer.projectPicker}
                   {newChat && (
                     <NewChatButton

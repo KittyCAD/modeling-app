@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
-import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
@@ -99,12 +98,6 @@ export function RecentChats() {
   const unread = inbox.unread.value
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 p-2">
-      <AreaMenu>
-        <NewChatButton
-          label="New chat in a new project"
-          onClick={() => void open()}
-        />
-      </AreaMenu>
       <input
         type="search"
         aria-label="Search recent chats"
@@ -114,6 +107,7 @@ export function RecentChats() {
         className="m-0 w-full min-w-0 rounded border b-4 bg-2 px-2 py-1 text-sm focus-visible:outline focus-visible:outline-primary"
       />
       <div className="min-h-0 overflow-auto">
+        <NewChatButton inList onClick={() => void open()} />
         {rows.map((row) => (
           <ChatRow
             key={row.key}

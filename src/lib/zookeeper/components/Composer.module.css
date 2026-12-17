@@ -4,7 +4,7 @@
 }
 
 .prompt {
-  --effort-width: min(40%, 9rem);
+  --effort-width: min(40%, 6.5rem);
   position: relative;
   display: grid;
   min-inline-size: 0;
@@ -21,7 +21,7 @@
   max-inline-size: var(--effort-width);
 }
 
-.prompt:has(.reasoning) .homeField {
+.prompt:has(.reasoning) .field {
   padding-inline-end: calc(var(--effort-width) + 1rem);
 }
 
@@ -105,6 +105,28 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 2px;
+}
+
+.projectControls {
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+@container workspaceArea (inline-size < 21rem) {
+  .homeActions {
+    align-items: end;
+  }
+
+  .homeActions > div:first-child {
+    flex-wrap: wrap;
+  }
+
+  .homeActions .projectControls {
+    flex-basis: 100%;
+  }
 }
 
 .homeActions > div > button,

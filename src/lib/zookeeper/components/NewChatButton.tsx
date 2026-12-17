@@ -1,16 +1,17 @@
 export function NewChatButton({
-  label = 'New chat',
+  inList = false,
   onClick,
 }: {
-  label?: string
+  inList?: boolean
   onClick: () => void
 }) {
+  const label = inList ? 'New chat in a new project' : 'New chat'
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
-      className="m-0 flex h-6 shrink-0 items-center gap-1 rounded border-0 bg-transparent px-1.5 py-0 text-xs font-medium text-2 hover:bg-3 hover:text-default"
+      className={`m-0 flex shrink-0 items-center border-0 bg-transparent font-medium hover:bg-3 focus-visible:outline focus-visible:outline-primary ${inList ? 'w-full gap-2 rounded-md p-2 text-sm text-default' : 'h-6 gap-1 rounded px-1.5 py-0 text-xs text-2 hover:text-default'}`}
       onClick={onClick}
     >
       <svg
@@ -25,7 +26,7 @@ export function NewChatButton({
       >
         <path d="M10 3H3v10h10V8m-6 1 1-.2L14 3.2 12.8 2 7.2 7.7z" />
       </svg>
-      New
+      {inList ? 'New chat' : 'New'}
     </button>
   )
 }
