@@ -5,7 +5,7 @@ import { batch, effect, untracked } from '@preact/signals-core'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { createProjectPoller } from '@src/lib/cloudProjects/runtime/polling'
 import { projectFromCloudSnapshot } from '@src/lib/cloudProjects/next/snapshot'
-import type { EditorsService } from '@src/lib/editors/registry/contract'
+import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
 import type {
   OpenProjectSession,
   ProjectSessionService,
@@ -49,6 +49,15 @@ export function watchCloudEditorSession({
         const state = saving.state(editor).peek()
         return !state.dirty && !state.saving
       })
+  const adoptText = (editor: Editor, text: string) => {
+    const changes = buildMinimalDocumentChange(editor.contents.peek(), text)
+    if (changes)
+      editor.dispatch({
+        changes,
+        annotations: Transaction.addToHistory.of(false),
+      })
+    saving.adopt(editor, text)
+  }
   const stopSnapshots = cloud.watchSnapshots({
     projectId: id,
     canApply: clean,
@@ -77,16 +86,7 @@ export function watchCloudEditorSession({
           if (text === undefined) {
             if (src) editors.closeEditor(editor.id)
           } else {
-            const changes = buildMinimalDocumentChange(
-              editor.contents.peek(),
-              text
-            )
-            if (changes)
-              editor.dispatch({
-                changes,
-                annotations: Transaction.addToHistory.of(false),
-              })
-            saving.adopt(editor, text)
+            adoptText(editor, text)
           }
         }
         projects.updateProject(
@@ -96,9 +96,27 @@ export function watchCloudEditorSession({
       })
     },
   })
+  // A background chat can advance the mount without updating a retained
+  // document. Matching server and mount revisions won't replay that snapshot.
+  const readSavedText = (editor: Editor) => {
+    const src = editor.src.peek()
+    if (!src || !belongs(src) || !current() || editor.signal.aborted) return
+    const state = saving.state(editor).peek()
+    if (state.dirty || state.saving) return
+    const text = cloud.peekSavedText(src)
+    if (text !== undefined && text !== editor.contents.peek())
+      batch(() => adoptText(editor, text))
+  }
+  let needsReadback = false
   const poller = createProjectPoller({
-    check: async () =>
-      (await cloud.checkForUpdates(id, () => clean() && visible())).changed,
+    check: async () => {
+      const update = await cloud.checkForUpdates(id, () => clean() && visible())
+      if (needsReadback && visible() && current()) {
+        needsReadback = false
+        if (!update.refreshed) editors.editors.peek().forEach(readSavedText)
+      }
+      return update.changed
+    },
     onError: reportRejection,
   })
   const subscriptions = new Map<symbol, () => void>()
@@ -109,17 +127,19 @@ export function watchCloudEditorSession({
         stop()
         subscriptions.delete(id)
       }
-    for (const editor of open)
-      if (!subscriptions.has(editor.id))
-        subscriptions.set(
-          editor.id,
-          editor.subscribe((update) => {
-            if (!update.docChanged || !current()) return
-            const src = editor.src.peek()
-            if (src && belongs(src)) cloud.editorChanged(src)
-            poller.activity()
-          })
-        )
+    for (const editor of open) {
+      if (subscriptions.has(editor.id)) continue
+      readSavedText(editor)
+      subscriptions.set(
+        editor.id,
+        editor.subscribe((update) => {
+          if (!update.docChanged || !current()) return
+          const src = editor.src.peek()
+          if (src && belongs(src)) cloud.editorChanged(src)
+          poller.activity()
+        })
+      )
+    }
   }
   // The registry bridge observes membership; document updates use editor subscriptions.
   const updateVisibility = () => poller.setEnabled(visible() && current())
@@ -127,7 +147,12 @@ export function watchCloudEditorSession({
     if (visible() && current()) poller.checkNow()
   }
   const stopActivity = cloud.subscribeProjectChanges((projectId) => {
-    if (projectId === id) poller.activity()
+    if (projectId !== id) return
+    needsReadback = true
+    poller.activity()
+  })
+  const stopEvents = cloud.subscribeRemoteChanges((projectId) => {
+    if (projectId === undefined || projectId === id) poller.checkNow()
   })
   document.addEventListener('visibilitychange', updateVisibility)
   const online = () => {
@@ -152,6 +177,7 @@ export function watchCloudEditorSession({
     poller.dispose()
     stopSnapshots()
     stopActivity()
+    stopEvents()
     for (const stop of subscriptions.values()) stop()
     document.removeEventListener('visibilitychange', updateVisibility)
     window.removeEventListener('online', online)
