@@ -31,6 +31,7 @@ import {
 } from '@src/lib/kcl/machine/behavior'
 import {
   createMachineModelingHost,
+  type MachineModelingOwner,
   openMachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
@@ -447,6 +448,35 @@ profile = sketch(on = XY) {
   }
 )
 
+function circlePlacement(owner: MachineModelingOwner) {
+  const attached = vi.spyOn(owner.scene.sceneInfra, 'setCallbacks')
+  return async function placeCircle() {
+    for (const x of [10, 20]) {
+      const click = attached.mock.lastCall?.[0].onClick
+      expect(click).toBeDefined()
+      const mouseEvent = new MouseEvent('click', {
+        button: 0,
+        shiftKey: true,
+      })
+      Object.defineProperty(mouseEvent, 'which', { value: 1 })
+      await click!({
+        wasmInstance: owner.modelingSnapshot.peek().context.wasmInstance,
+        mouseEvent,
+        intersectionPoint: {
+          twoD: new Vector2(x, 10),
+          threeD: new Vector3(x, 10, 0),
+        },
+        intersects: [],
+      })
+      await vi.waitFor(() => {
+        expect(
+          owner.sketchSnapshot.peek()?.context.childTool?.getSnapshot().value
+        ).toBe(x === 10 ? 'Showing radius preview' : 'ready for center click')
+      })
+    }
+  }
+}
+
 it.each(['streamed', 'local'] as const)(
   'uses the legacy Circle child with undoable native edits in %s presentation',
   async (presentation) => {
@@ -469,31 +499,9 @@ it.each(['streamed', 'local'] as const)(
         { timeout: 10000 }
       )
       const before = view.view.context.executor.editor.contents.peek()
-      const attached = vi.spyOn(owner.scene.sceneInfra, 'setCallbacks')
+      const placeCircle = circlePlacement(owner)
       owner.actor.send({ type: 'equip tool', data: { tool: 'circleTool' } })
-      for (const x of [10, 20]) {
-        const click = attached.mock.lastCall?.[0].onClick
-        expect(click).toBeDefined()
-        const mouseEvent = new MouseEvent('click', {
-          button: 0,
-          shiftKey: true,
-        })
-        Object.defineProperty(mouseEvent, 'which', { value: 1 })
-        await click!({
-          wasmInstance: owner.modelingSnapshot.peek().context.wasmInstance,
-          mouseEvent,
-          intersectionPoint: {
-            twoD: new Vector2(x, 10),
-            threeD: new Vector3(x, 10, 0),
-          },
-          intersects: [],
-        })
-        await vi.waitFor(() => {
-          expect(
-            owner.sketchSnapshot.peek()?.context.childTool?.getSnapshot().value
-          ).toBe(x === 10 ? 'Showing radius preview' : 'ready for center click')
-        })
-      }
+      await placeCircle()
       await vi.waitFor(() =>
         expect(view.view.context.executor.editor.contents.peek()).toContain(
           'circle('
@@ -820,6 +828,54 @@ it('renders the machine-backed Modeling view and cancels plane picking without l
     cleanupReact()
     await host.dispose()
     await view.dispose()
+  }
+})
+
+it('opens the sketch tools from Home and returns to the compact button on cancel or exit', async () => {
+  const { view, scene, behavior, owner, dispose } = await openMachineTestView()
+  view.preview.value = true
+  const start = () => screen.getByRole('button', { name: 'Start Sketch' })
+  try {
+    await act(async () => {
+      render(
+        <Suspense>
+          <MachineModelingView owner={owner} context={behavior} />
+        </Suspense>
+      )
+    })
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    fireEvent.click(start())
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Cancel Sketch' })
+    )
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+
+    fireEvent.click(start())
+    await screen.findByText('Select a plane or face to start sketching.')
+    const planes = owner.rust.defaultPlanes
+    assert(planes)
+    await act(async () => {
+      scene.sceneInfra.modelingSend({
+        type: 'Select sketch solve plane',
+        data: planes.xy,
+      })
+    })
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Center Circle' })
+      ).toBeEnabled()
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Exit Sketch' }))
+    await vi.waitFor(() => expect(start()).toBeEnabled())
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    expect(owner.commandDefinitions.peek()).toHaveLength(0)
+    act(() => {
+      view.editor.readOnly.value = true
+    })
+    expect(screen.queryByRole('button', { name: 'Start Sketch' })).toBeNull()
+  } finally {
+    cleanupReact()
+    await dispose()
   }
 })
 
@@ -1651,6 +1707,154 @@ it('closes the palette when the prepared export loses its Modeling owner', async
     await view.dispose()
   }
 })
+
+it.each(['streamed', 'local'] as const)(
+  'lets Zookeeper hand off Center Circle in a named Home sketch and returns to preview on exit (%s)',
+  async (presentation) => {
+    const code = `@settings(kclVersion = 3.0)
+other = sketch(on = XZ) {
+  circle(center = [0, 0], start = [5, 0])
+}
+sketch001 = sketch(on = XY) {
+  circle(center = [0, 0], start = [10, 0])
+  circle(center = [0, 0], start = [20, 0])
+}`
+    const { view, behavior, owner, dispose } = await openMachineTestView(
+      presentation,
+      code
+    )
+    view.preview.value = true
+    const { zookeeperModel } = machinePresentation(owner, behavior)
+    try {
+      expect(
+        await zookeeperModel.sketchToolbar('circleCenter', '')
+      ).toBeInstanceOf(Error)
+      expect(
+        await zookeeperModel.sketchToolbar('circleCenter', 'missing')
+      ).toBeInstanceOf(Error)
+      view.editor.readOnly.value = true
+      expect(
+        await zookeeperModel.sketchToolbar('circleCenter', 'sketch001')
+      ).toBeInstanceOf(Error)
+      view.editor.readOnly.value = false
+      expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
+      await act(async () => {
+        render(
+          <Suspense>
+            <MachineModelingView owner={owner} context={behavior} />
+          </Suspense>
+        )
+      })
+      expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+      const placeCircle = circlePlacement(owner)
+      await act(async () => {
+        expect(
+          await zookeeperModel.sketchToolbar('circleCenter', 'sketch001')
+        ).toBeUndefined()
+      })
+      expect(view.preview.peek()).toBe(true)
+      expect(owner.actor.getSnapshot().context.sketchSolveToolName).toBe(
+        'circleTool'
+      )
+      const sketch = owner.sketchSnapshot.peek()?.context
+      expect(sketch?.childTool?.getSnapshot().value).toBe(
+        'ready for center click'
+      )
+      const target = [...owner.model.artifactGraph.values()].find(
+        (item) => item.type === 'sketchBlock' && item.standardPlane === 'xy'
+      )
+      assert(target?.type === 'sketchBlock')
+      expect(owner.actor.getSnapshot().context.sketchSolveId).toBe(
+        target.sketchId
+      )
+      expect(view.editor.contents.peek()).toBe(code)
+      expect(
+        await zookeeperModel.sketchToolbar('circleCenter', 'other')
+      ).toBeInstanceOf(Error)
+      expect(
+        await screen.findByRole('button', { name: /Center Circle/i })
+      ).toBeEnabled()
+      await act(placeCircle)
+      const [other, edited] = view.editor.contents.peek().split('sketch001 =')
+      expect(other.match(/circle\(/g)).toHaveLength(1)
+      expect(edited.match(/circle\(/g)).toHaveLength(3)
+      await act(async () => {
+        await view.context.interactions.exit()
+      })
+      expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+      expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
+      expect(owner.commandDefinitions.peek()).toHaveLength(0)
+    } finally {
+      cleanupReact()
+      await dispose()
+    }
+  }
+)
+
+it('lets Zookeeper start plane picking and cancel without creating geometry', async () => {
+  const { owner, view, dispose } = await openMachineTestView()
+  view.preview.value = true
+  try {
+    const before = view.editor.contents.peek()
+    expect(await owner.sketchToolbar('start')).toBeUndefined()
+    expect(owner.actor.getSnapshot().matches('Sketch no face')).toBe(true)
+    expect(await owner.sketchToolbar('line')).toBeInstanceOf(Error)
+    expect(await owner.sketchToolbar('cancel')).toBeUndefined()
+    expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
+    expect(view.editor.contents.peek()).toBe(before)
+  } finally {
+    await dispose()
+  }
+})
+
+it.each(['streamed', 'local'] as const)(
+  'hands off rectangles and switches through the available sketch toolbar on Home (%s)',
+  async (presentation) => {
+    const code =
+      '@settings(kclVersion = 3.0)\nsketch001 = sketch(on = XY) {\n  circle(center = [0, 0], start = [10, 0])\n}'
+    const { owner, view, dispose } = await openMachineTestView(
+      presentation,
+      code
+    )
+    view.preview.value = true
+    const run = owner.sketchToolbar
+    try {
+      for (const tool of ['bogus', 'spline', 'exit', 'construction']) {
+        expect(await run(tool)).toBeInstanceOf(Error)
+        expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
+      }
+      expect(await run('cornerRectangle', 'sketch001')).toBeUndefined()
+      expect(owner.actor.getSnapshot().context.sketchSolveToolName).toBe(
+        'cornerRectTool'
+      )
+      expect(await run('cornerRectangle')).toBeUndefined()
+      expect(await run('line', 'other')).toBeInstanceOf(Error)
+      expect(owner.actor.getSnapshot().context.sketchSolveToolName).toBe(
+        'cornerRectTool'
+      )
+      expect(await run('start')).toBeInstanceOf(Error)
+      const buttons = owner.toolbarConfig.sketchSolve.items.flatMap((item) =>
+        item === 'break' ? [] : 'array' in item ? item.array : [item]
+      )
+      for (const button of buttons) {
+        if (button.id === 'sketch-exit' || button.id === 'construction')
+          continue
+        const key = button.command?.split('.').at(-1)
+        assert(key)
+        expect(await run(key), key).toBeUndefined()
+        expect(button.isActive?.(owner.actor.getSnapshot()), key).toBe(true)
+      }
+      expect(view.editor.contents.peek()).toBe(code)
+      expect(await run('exit')).toBeUndefined()
+      await vi.waitFor(() =>
+        expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
+      )
+      expect(owner.preview.peek()).toBe(true)
+    } finally {
+      await dispose()
+    }
+  }
+)
 
 it('keeps Home geometry selectable for Zookeeper while blocking direct modeling edits', async () => {
   const { view, scene, behavior, owner, dispose } = await openMachineTestView()

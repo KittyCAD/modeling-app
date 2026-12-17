@@ -109,6 +109,26 @@ test(
     expect(initial.areas).toContainEqual(
       expect.objectContaining({ areaId: 'kcl.modeling' })
     )
+    expect(initial.areaContext).toContainEqual(
+      expect.objectContaining({
+        areaId: 'kcl.modeling',
+        actions: expect.arrayContaining([
+          expect.objectContaining({
+            id: 'sketchToolbar',
+            description: expect.stringContaining('cornerRectangle'),
+          }),
+        ]),
+      })
+    )
+    expect(
+      await command('application.area', {
+        area_id: 'kcl.modeling',
+        action: 'sketchToolbar',
+        value: 'cornerRectangle',
+        intent: 'proactive',
+      })
+    ).toMatchObject({ status: 'rejected' })
+    await expect(viewer).toHaveCount(0)
     expect(
       await command('workspaces.select', {
         workspace_id: 'modeling',
@@ -243,6 +263,108 @@ async function mockChat(
     })
   })
 }
+
+test(
+  'Zookeeper selects Corner Rectangle and switches tools in the same Home sketch',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const { project } = await mockCloudStorage(context, { mockModeling: false })
+    project.files['main.kcl'] = `@settings(kclVersion = 3.0)
+sketch001 = sketch(on = XY) {
+  circle(center = [0, 0], start = [10, 0])
+  circle(center = [0, 0], start = [20, 0])
+}`
+    let peer: WebSocketRoute | undefined
+    function equip(value: string) {
+      if (!peer) throw new Error('No active chat')
+      peer.send(
+        JSON.stringify({
+          client_command_request: {
+            request_id: randomUUID(),
+            catalog_revision: 1,
+            command_id: 'application.area',
+            arguments: {
+              area_id: 'kcl.modeling',
+              action: 'sketchToolbar',
+              value,
+              intent: 'explicit',
+            },
+          },
+        })
+      )
+    }
+    await mockChat(page, (socket) => {
+      peer = socket
+      equip('cornerRectangle sketch001')
+    })
+    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await page.goto('/home')
+    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await page.getByRole('option', { name: project.title }).click()
+    const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
+    await expect(
+      viewer.getByRole('button', { name: 'Start Sketch' })
+    ).toBeVisible({ timeout: 30000 })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await prompt.fill(
+      'Let me draw rectangles alongside the circles in sketch001.'
+    )
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(
+      viewer.getByRole('button', { name: 'Corner Rectangle', pressed: true })
+    ).toBeVisible({ timeout: 20000 })
+    equip('circleCenter')
+    await expect(
+      viewer.getByRole('button', { name: 'Center Circle', pressed: true })
+    ).toBeVisible({ timeout: 20000 })
+    await expect(page).toHaveURL(/workspace=home\.preview/)
+    await expect(prompt).toBeVisible()
+  }
+)
+
+test(
+  'Home keeps resized and collapsed Areas when switching projects',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const other = {
+      id: randomUUID(),
+      title: 'Second project',
+      revision: '1',
+      files: { 'main.kcl': '@settings(kclVersion = 3.0)\n' },
+    }
+    const { project } = await mockCloudStorage(context, {
+      additionalProjects: [other],
+    })
+    await mockChat(page)
+    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/home')
+    const picker = page.getByRole('combobox', { name: 'Project', exact: true })
+    async function select(title: string) {
+      await picker.click()
+      await page.getByRole('option', { name: title }).click()
+      await expect(picker).toHaveValue(title)
+    }
+    const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
+    const width = () =>
+      viewer.evaluate((node) => Math.round(node.getBoundingClientRect().width))
+    await select(project.title)
+    const initial = await width()
+    await page
+      .getByRole('slider', { name: 'Resize Areas' })
+      .last()
+      .press('Shift+ArrowLeft')
+    await expect.poll(width).toBeGreaterThan(initial)
+    const resized = await width()
+    await select(other.title)
+    await expect.poll(width).toBe(resized)
+    await viewer.getByRole('button', { name: 'Collapse Modeling' }).click()
+    await select(project.title)
+    await expect(
+      page.getByRole('button', { name: 'Expand Modeling' })
+    ).toBeVisible()
+  }
+)
 
 test(
   'a new project starts in chat even after previewing another project on Home',
