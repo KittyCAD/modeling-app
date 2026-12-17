@@ -1,3 +1,4 @@
+import { isPlaywright } from '@src/lib/isPlaywright'
 import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import { computed } from '@preact/signals-core'
 import type {
@@ -52,6 +53,7 @@ export function machinePresentation(
 ) {
   const { revealSource } = context
   return {
+    ...(isPlaywright() ? { playwrightModel: owner.model } : {}),
     FeatureTree: revealSource
       ? (props: ModelingFeatureTreeProps) => (
           <Suspense fallback={null}>

@@ -1,6 +1,12 @@
+import { FilePreviewRequired } from '@src/lib/editors/textSource'
+import {
+  isExtensionARelevantExtension,
+  toProjectRelativePath,
+} from '@src/lib/paths'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import {
   pendingFileOpen,
+  filePreview,
   playwrightFileReads,
 } from '@src/lib/projectSession/next/pendingFileOpen'
 import type { FileEntry } from '@src/lib/project'
@@ -83,7 +89,11 @@ export function createProjectPaneFiles(
     })
     if (isErr(error)) return Promise.reject(error)
   }
-  const open = async (path: string, modeId?: string) => {
+  const open = async (
+    path: string,
+    modeId?: string,
+    approvedBytes?: number
+  ) => {
     if (!isCurrent()) return
     openRequest.peek()?.abort()
     const controller = new AbortController()
@@ -98,16 +108,25 @@ export function createProjectPaneFiles(
         () => files,
         {
           reuseExisting: true,
+          approvedBytes,
           signal,
         }
       )
       if (signal.aborted || !isCurrent()) return
+      if (editor instanceof FilePreviewRequired) return editor
       if (isErr(editor)) return Promise.reject(editor)
       const view =
         editors.views.peek().find((view) => view.editor === editor) ??
         editors.createView(editor)
       if (isErr(view)) return Promise.reject(view)
-      editors.revealView(view.id, modeId)
+      editors.revealView(
+        view.id,
+        modeId ??
+          (editor.classification.peek()?.languageId === 'kcl'
+            ? undefined
+            : 'editors.code')
+      )
+      return view
     } finally {
       if (openRequest.peek() === controller) openRequest.value = undefined
     }
@@ -407,9 +426,66 @@ export function ProjectFilesPane({
     revealCode = false
   ) => {
     if (entry.children !== null) return
-    actions
-      .open(entry.path, revealCode ? 'editors.code' : undefined)
-      .catch(reportRejection)
+    const preview = filePreview(session.signal)
+    preview.value = undefined
+    const path = entry.path
+    const target =
+      active?.editor.classification.peek()?.languageId === 'kcl'
+        ? active
+        : editors
+            .viewsForProject(session)
+            .findLast(
+              (view) => view.editor.classification.peek()?.languageId === 'kcl'
+            )
+    const importFile =
+      target &&
+      !readOnly &&
+      isExtensionARelevantExtension(path, wasmInstance.import_file_extensions())
+        ? () => {
+            if (
+              !actions.isCurrent() ||
+              target.editor.signal.aborted ||
+              actions.readOnly.peek()
+            )
+              return
+            preview.value = undefined
+            editors.revealView(target.id)
+            selectCommand(commands.actor, {
+              name: 'Import',
+              groupId: 'code',
+              argDefaultValues: {
+                path: toProjectRelativePath(snapshot.contents.path, path),
+              },
+            })
+          }
+        : undefined
+    const load = async (approvedBytes?: number) => {
+      const result = await actions.open(
+        path,
+        revealCode ? 'editors.code' : undefined,
+        approvedBytes
+      )
+      if (!result || !actions.isCurrent()) return
+      if (result instanceof FilePreviewRequired) {
+        if (!active) return Promise.reject(result)
+        preview.value = {
+          owner: active.id,
+          message: result.message,
+          openAnyway:
+            result.size === undefined
+              ? undefined
+              : () => {
+                  preview.value = undefined
+                  load(result.size).catch(reportRejection)
+                },
+          importFile,
+        }
+        editors.revealView(active.id, 'editors.code')
+      } else if (importFile) {
+        preview.value = { owner: result.id, importFile }
+      }
+    }
+    load().catch(reportRejection)
   }
   return (
     <FilesPane

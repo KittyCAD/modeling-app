@@ -1,3 +1,4 @@
+import { settingsService } from '@src/registry/contracts/settings'
 import { projectPaneCommands } from '@src/lib/projectSession/registry/paneCommands'
 import {
   createProjectHistory,
@@ -5,12 +6,11 @@ import {
   type ProjectHistory,
 } from '@src/lib/projectSession/next/history'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { watchLocalEditor } from '@src/lib/projectSession/next/watchLocalEditor'
 import { editorSaveService } from '@src/lib/save/registry/contract'
-import { computed } from '@preact/signals-core'
+import { computed, effect, untracked } from '@preact/signals-core'
+import { watchLocalFiles } from '@src/lib/projectSession/next/watchLocalFiles'
 import { isPathWithinFileExplorerEntry } from '@src/components/Explorer/utils'
 import {
-  editorCapabilityFacet,
   editorReadOnlyPoliciesFacet,
   editorsService,
 } from '@src/lib/editors/registry/contract'
@@ -64,6 +64,7 @@ export const createProjectSessionExtension = (
 ) =>
   defineFactory({
     dependencies: {
+      settings: observeService(settingsService),
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
       keymap: observeService(keymapService),
@@ -72,7 +73,10 @@ export const createProjectSessionExtension = (
       menuItems: observe(projectMenuItemsFacet),
     },
     key: id,
-    create: ({ editors, save, keymap, scopes, files, menuItems }) => {
+    create: ({ editors, save, keymap, scopes, files, menuItems, settings }) => {
+      const reloadSettings = () => {
+        settings.current.value?.send({ type: 'reload.settings' })
+      }
       const service = createProjectSessionService(files.operations)
       const removals = computed(() => {
         const session = service.currentSession.value
@@ -132,23 +136,37 @@ export const createProjectSessionExtension = (
         })
       }
       return {
+        start: () =>
+          effect(() => {
+            const session = service.currentSession.value
+            const editorService = editors.current.value
+            const saving = save.current.value
+            const electron = window.electron
+            if (
+              !session ||
+              session.project.peek().storage ||
+              !editorService ||
+              !saving ||
+              !electron?.watchFileOn
+            )
+              return
+            return untracked(() =>
+              watchLocalFiles(
+                electron,
+                session,
+                service,
+                editorService,
+                saving,
+                reloadSettings
+              )
+            )
+          }),
         items: [
           provide(projectSessionService, service),
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'project-session.local-save',
             order: 20,
             Component: LocalSaveStatus,
-          })),
-          contribute(editorCapabilityFacet, () => ({
-            id: 'project-session.local-file-changes',
-            matches: '*' as const,
-            setup: ({ editor, onDispose }) => {
-              const session = service.currentSession.peek()
-              const saving = save.current.peek()
-              if (!session || !saving) return
-              const stop = watchLocalEditor(session, editor, saving)
-              if (stop) onDispose(stop)
-            },
           })),
           contribute(editorReadOnlyPoliciesFacet, () => ({
             id: 'project-session.pending-file-removal',

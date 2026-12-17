@@ -124,11 +124,12 @@ export function ExecutionItem({ context }: { context: ModelingViewContext }) {
   if (error)
     return (
       <span
-        className={defaultStatusBarItemClassNames}
+        className={`${defaultStatusBarItemClassNames} min-w-0 max-w-[30vw]`}
         role="status"
         aria-label={error.message}
+        title={error.message}
       >
-        {error.message}
+        <span className="truncate">{error.message}</span>
       </span>
     )
   const item = engineExecutionStatusItem(

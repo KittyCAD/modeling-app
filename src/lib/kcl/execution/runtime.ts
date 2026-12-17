@@ -104,7 +104,40 @@ export async function createKclRuntime(
       return JSON.stringify([...files.keys()])
     },
   }
-  const native = createNativeContext(wasm, engine, fileSystem)
+  // Most commands return their own response. Async commands such as STEP
+  // imports return immediately and Rust waits separately for the reply.
+  const native = createNativeContext(
+    wasm,
+    {
+      get engineSessionId() {
+        return engine.engineSessionId
+      },
+      get geometryOnly() {
+        return engine.geometryOnly
+      },
+      startNewSession: engine.startNewSession.bind(engine),
+      sendModelingCommandFromWasm:
+        engine.sendModelingCommandFromWasm.bind(engine),
+      fireModelingCommandFromWasm(
+        id: string,
+        range: string,
+        command: string,
+        ranges: string
+      ) {
+        return engine.fireModelingCommandFromWasm(
+          id,
+          range,
+          command,
+          ranges,
+          (bytes) =>
+            nativeContextHost.deliverResponse(async () => {
+              await native.sendResponse(bytes)
+            })
+        )
+      },
+    },
+    fileSystem
+  )
   const settings = () => JSON.stringify(getSettings())
   // A rejected operation must not poison later runs. Only the caller receives
   // its rejection; `queue` settles so disposal and subsequent operations can proceed.

@@ -190,15 +190,8 @@ export class SceneFixture {
     })
   }
 
-  clearCommandLogs = async () =>
-    this.streamWrapper.evaluate((element) =>
-      element.playwrightScene!.machineInput!.manager.clearCommandLogs()
-    )
-
   private usesLocalRenderer = async () =>
-    this.expectedLocalRenderer ?? this.geometryOnly()
-
-  geometryOnly = async () =>
+    this.expectedLocalRenderer ??
     this.streamWrapper.evaluate(
       (element) => element.playwrightScene!.machineInput!.manager.geometryOnly
     )
@@ -747,7 +740,14 @@ export class SceneFixture {
           )
         )
         .toBe(this.expectedLocalRenderer)
-      await expect.poll(this.geometryOnly).toBe(this.expectedLocalRenderer)
+      await expect
+        .poll(() =>
+          this.streamWrapper.evaluate(
+            (element) =>
+              element.playwrightScene!.machineInput!.manager.geometryOnly
+          )
+        )
+        .toBe(this.expectedLocalRenderer)
     }
     await this.waitForLocalModelSettled()
   }
@@ -763,8 +763,10 @@ export class SceneFixture {
         () =>
           this.streamWrapper.evaluate(
             (element) =>
-              element.playwrightScene!.sceneInfra!.localRenderer
-                ?.isModelSettled ?? true
+              !!element.playwrightScene?.sceneInfra &&
+              (element.playwrightScene.sceneInfra.localRenderer
+                ?.isModelSettled ??
+                true)
           ),
         { timeout: 30_000 }
       )

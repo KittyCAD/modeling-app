@@ -714,8 +714,6 @@ export const modelingMachine = setup({
               },
             })
           if (codeMirrorSelection) {
-            if (setSelections.scrollIntoView)
-              kclManager.revealCodeSelection(codeMirrorSelection)
             kclManager.editorView.dispatch({
               selection: codeMirrorSelection,
               scrollIntoView:
@@ -901,8 +899,6 @@ export const modelingMachine = setup({
             setSelections.selection
           )
 
-          if (setSelections.scrollIntoView)
-            kclManager.revealCodeSelection(codeMirrorSelection)
           kclManager.editorView.dispatch({
             selection: codeMirrorSelection,
             effects: setSelections.scrollIntoView

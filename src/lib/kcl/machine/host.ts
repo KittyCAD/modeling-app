@@ -1,8 +1,12 @@
+import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
+import { setViewExperimentalFeatures } from '@src/lib/kcl/modeling/viewCommands'
+import { isModelingDialogCommand } from '@src/lib/commandUtils'
+import { createNamedViewsCommand } from '@src/lib/commandBarConfigs/namedViewsConfig'
 import type { FileEntry } from '@src/lib/project'
 import {
   createKclImportCommand,
-  createEditParameterCommand,
   createParameterCommand,
+  editParameterCommand,
 } from '@src/lib/kclCommands'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
@@ -14,6 +18,7 @@ import { createAppCommands } from '@src/registry/extensions/commands/appCommands
 import {
   computed,
   effect,
+  untracked,
   signal,
   type ReadonlySignal,
 } from '@preact/signals-core'
@@ -297,6 +302,16 @@ export async function openMachineModelingOwner(
       if (current) refreshSketchSolveScale(current)
     })
     rollback.push(stopTheme)
+    const stopGrid = effect(() => {
+      if (!modelingSnapshot.value.matches('sketchSolveMode')) return
+      const { modeling } = context.settings.current.value
+      void modeling.showSketchGrid.currentSignal.value
+      void modeling.fixedSizeGrid.currentSignal.value
+      void modeling.majorGridSpacing.currentSignal.value
+      void modeling.minorGridsPerMajor.currentSignal.value
+      untracked(() => model.sceneEntitiesManager.updateSketchGrid())
+    })
+    rollback.push(stopGrid)
     const done = (event: Event) =>
       lease.completed((event as CustomEvent).detail)
     model.addEventListener(KclManagerEvents.ExecutionDone, done)
@@ -351,8 +366,7 @@ export async function openMachineModelingOwner(
           return 'Open this project in the desktop app to use Make.'
         if (!machineApiEnabled.value)
           return 'Enable the machine API in Settings to use Make.'
-        if (!deps.machineManager.machines.length)
-          return 'Connect a 3D printer to use Make.'
+        return deps.machineManager.noMachinesReason()
       }
     }
     const modelExportActions: ModelExportTarget = {
@@ -391,16 +405,32 @@ export async function openMachineModelingOwner(
       model,
       selectionRanges: modelingSnapshot.peek().context.selectionRanges,
     })
+    const projectNamedViews = createNamedViewsCommand(
+      scene.sceneInfra.camControls,
+      context.settings.actor,
+      isCurrentEditor
+    )
     const commandDefinitions = computed(() => {
       void model.kclProgramVersionSignal.value
       const actorCommands = [
         ...commonCommands,
+        ...Object.values(projectNamedViews),
+        createExperimentalFeaturesCommand({
+          scopes: [MODE_MODELING_COMMAND_SCOPE],
+          readLevel: () =>
+            scene.runtime.fileSettings.peek().experimentalFeatures,
+          setLevel: async (level) => {
+            if (!isCurrentEditor())
+              return new Error('The selected editor is no longer available.')
+            return setViewExperimentalFeatures(context.editor, context, level)
+          },
+        }),
         {
           ...createParameterCommand(model, isCurrentEditor, expressionContext),
           scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
         },
         {
-          ...createEditParameterCommand(
+          ...editParameterCommand(
             { kclManager: model, wasmInstance: wasm, isCurrentEditor },
             expressionContext
           ),
@@ -455,9 +485,22 @@ export async function openMachineModelingOwner(
     }
     rollback.push(stopCommands)
     picking.attach()
-    const defaultPlanes = computed(
-      () => modelingSnapshot.value.context.defaultPlaneVisibility
-    )
+    const defaultPlanes = computed(() => {
+      const command = commandState.value
+      const selected = command.context.selectedCommand
+      // Offset creation can pick a hidden base plane. Editing an existing
+      // offset keeps the user's visibility choices, as do other scenes.
+      if (
+        !command.matches('Closed') &&
+        selected?.machineActor === actor &&
+        selected.name === 'Offset plane' &&
+        isModelingDialogCommand(selected) &&
+        !command.context.argumentsToSubmit.nodeToEdit
+      ) {
+        return { xy: true, xz: true, yz: true }
+      }
+      return modelingSnapshot.value.context.defaultPlaneVisibility
+    })
     const modelingInteraction: ModelingInteractionSession = {
       id: 'kcl.modeling',
       selection: picking.modeling,
@@ -525,6 +568,7 @@ export async function openMachineModelingOwner(
       stopCommands()
       stopEngine?.()
       stopSketchSubscription?.()
+      stopGrid()
       stopTheme()
       stopModifiers()
       // Stop document publication first. The legacy exit flow may finish native

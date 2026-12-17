@@ -22,3 +22,21 @@ export function playwrightFileReads(lifetime: AbortSignal) {
   }
   return reads
 }
+
+/** A preview belongs to the opening, even when opening Code collapses Files. */
+export interface FilePreview {
+  owner: symbol
+  message?: string
+  openAnyway?: () => void
+  importFile?: () => void
+}
+
+const previews = new WeakMap<AbortSignal, Signal<FilePreview | undefined>>()
+export function filePreview(lifetime: AbortSignal) {
+  let preview = previews.get(lifetime)
+  if (!preview) {
+    preview = signal<FilePreview | undefined>(undefined)
+    previews.set(lifetime, preview)
+  }
+  return preview
+}

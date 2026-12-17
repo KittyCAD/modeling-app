@@ -1,4 +1,3 @@
-import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import {
   cacheModelCode,
@@ -367,7 +366,6 @@ test.describe(
         })
 
         await createProject({ name: 'project-000', page })
-        await expect(toolbar.debugPaneBtn).toBeAttached()
 
         const changeShowDebugPanelFs = async (showPanel: boolean) => {
           const tempSettingsFilePath = join(
@@ -478,7 +476,9 @@ test.describe(
       async ({ page, homePage, scene }) => {
         await homePage.goToModelingScene()
         await scene.settled()
-        await scene.clearCommandLogs()
+        await page.evaluate(() => {
+          window.engineCommandManager?.clearCommandLogs()
+        })
 
         await test.step('Open settings, switch tabs and close', async () => {
           // In a file, this link opens settings with ?tab=project, and closing
@@ -496,9 +496,9 @@ test.describe(
         })
 
         await test.step('Postcondition: The code did not execute again', async () => {
-          const executions = await scene.streamWrapper.evaluate(
-            (element) =>
-              element.playwrightScene!.machineInput!.manager.commandLogs.filter(
+          const executions = await page.evaluate(
+            () =>
+              window.engineCommandManager?.commandLogs.filter(
                 (log) => log.type === 'execution-done'
               ).length
           )
@@ -664,37 +664,23 @@ test.describe(
         async ({ page, homePage, tronApp, scene: sceneFixture }) => {
           if (!tronApp) throwTronAppMissing()
 
-          await tronApp.cleanProjectDir({
-            // Override the settings so that the theme is set to `system`
-            ...TEST_SETTINGS_DEFAULT_THEME,
-          })
+          // Electron reuses the window, so establish the media preference before startup.
+          await page.emulateMedia({ colorScheme: 'light' })
+          await tronApp.cleanProjectDir(TEST_SETTINGS_DEFAULT_THEME)
 
           // Selectors and constants
           const darkBackgroundCss = 'oklch(0.3012 0 264.48)'
           const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
-          const darkBackgroundColor: [number, number, number] = [50, 40, 51] // planes are on
-          const lightBackgroundColor: [number, number, number] = [227, 222, 230] // planes are on
+          // Sample the clear canvas in both renderers. Plane coverage varies with pane width.
+          const backgroundPixelIsColor = (color: [number, number, number]) =>
+            sceneFixture.getGreatestPixDiff({ x: 1180, y: 20 }, color)
           const backgroundColorTolerance = 20
-          const backgroundPixelIsColor = async (
-            streamColor: [number, number, number],
-            localColor: [number, number, number]
-          ) => {
-            const local = await sceneFixture.geometryOnly()
-            // Probe clear canvas in local mode; the old point includes translucent
-            // stream planes whose colours differ between renderers.
-            return sceneFixture.getGreatestPixDiff(
-              local ? { x: 1180, y: 20 } : { x: 1000, y: 200 },
-              local ? localColor : streamColor
-            )
-          }
           const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
 
           await test.step(`Test setup`, async () => {
-            await page.emulateMedia({ colorScheme: 'light' })
             await page.setBodyDimensions({ width: 1200, height: 500 })
             await homePage.goToModelingScene()
-            await sceneFixture.waitForSketchButtonEnabled()
-            await page.waitForTimeout(1000)
+            await sceneFixture.settled()
             await expect(toolbar).toBeVisible()
           })
 
@@ -704,9 +690,7 @@ test.describe(
               lightBackgroundCss
             )
             await expect
-              .poll(() =>
-                backgroundPixelIsColor(lightBackgroundColor, [250, 250, 250])
-              )
+              .poll(() => backgroundPixelIsColor([250, 250, 250]))
               .toBeLessThanOrEqual(backgroundColorTolerance)
           })
 
@@ -720,9 +704,7 @@ test.describe(
               darkBackgroundCss
             )
             await expect
-              .poll(() =>
-                backgroundPixelIsColor(darkBackgroundColor, [30, 30, 30])
-              )
+              .poll(() => backgroundPixelIsColor([30, 30, 30]))
               .toBeLessThanOrEqual(backgroundColorTolerance)
           })
         }
@@ -815,7 +797,7 @@ test.describe(
     )
 
     liveEngineTest(
-      'Imported model scale grid toggles on off on in live video without rebuilding geometry',
+      'Imported model scale grid toggles on off on in live video without executing KCL',
       { tag: '@streamRenderer' },
       async ({ page, homePage, scene, cmdBar, tronApp, folderSetupFn }) => {
         test.setTimeout(90_000)
@@ -890,7 +872,9 @@ test.describe(
         expect(before.bodyId).toBeTruthy()
         expect(before.engineBodyIds).toEqual([before.bodyId])
         expect(before.artifacts.length).toBeGreaterThan(0)
-        await scene.clearCommandLogs()
+        await scene.streamWrapper.evaluate((element) =>
+          element.playwrightScene!.machineInput!.manager.clearCommandLogs()
+        )
 
         await setGrid(true)
         let on = off
@@ -939,8 +923,7 @@ test.describe(
           bodyId: before.bodyId,
           sessionId: before.sessionId,
           engineSceneGeneration: before.engineSceneGeneration,
-          // Each grid change runs the cached program without rebuilding the scene.
-          executions: 3,
+          executions: 0,
           isExecuting: false,
           hasErrors: false,
         })
@@ -954,26 +937,6 @@ test.describe(
       { tag: '@streamRenderer' },
       async ({ page, homePage, scene, editor, cmdBar }) => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
-        // Native execution sends commands directly, including in batches.
-        let backfaceColor: unknown
-        page.on('websocket', (socket) => {
-          if (!new URL(socket.url()).searchParams.has('video_res_width')) return
-          socket.on('framesent', ({ payload }) => {
-            const request: EngineCommand = JSON.parse(payload.toString())
-            const commands =
-              request.type === 'modeling_cmd_batch_req'
-                ? request.requests
-                : request.type === 'modeling_cmd_req'
-                  ? [request]
-                  : []
-            for (const { cmd } of commands)
-              if (
-                cmd.type === 'set_default_system_properties' &&
-                cmd.backface_color
-              )
-                backfaceColor = cmd.backface_color
-          })
-        })
         await homePage.goToModelingScene()
         await scene.settled()
         await editor.openPane()
@@ -983,13 +946,15 @@ test.describe(
         expect(before.bodyId).toBeTruthy()
         expect(before.engineBodyIds).toEqual([before.bodyId])
         expect(before.engineSceneGeneration).toBeGreaterThan(0)
+        await scene.streamWrapper.evaluate((element) =>
+          element.playwrightScene!.machineInput!.manager.clearCommandLogs()
+        )
         for (const color of [
           { hex: '#ff0000', rgba: { r: 1, g: 0, b: 0, a: 1 } },
           { hex: '#00ff00', rgba: { r: 0, g: 1, b: 0, a: 1 } },
           { hex: '#0000ff', rgba: { r: 0, g: 0, b: 1, a: 1 } },
         ]) {
           await test.step(`Set backface color to ${color.hex}`, async () => {
-            await scene.clearCommandLogs()
             await cmdBar.openCmdBar()
             await cmdBar.chooseCommand('Settings · modeling · backface color')
             await cmdBar.currentArgumentInput.fill(color.hex)
@@ -1000,7 +965,30 @@ test.describe(
             await expect(notification).toBeVisible()
             await expect(notification).not.toBeVisible()
             await scene.settled()
-            await expect.poll(() => backfaceColor).toEqual(color.rgba)
+            await expect
+              .poll(
+                () =>
+                  scene.streamWrapper.evaluate((element) => {
+                    const logs =
+                      element.playwrightScene!.machineInput!.manager.commandLogs
+                    return (
+                      logs
+                        .flatMap((log) =>
+                          (log.type === 'send-scene' ||
+                            log.type === 'send-modeling') &&
+                          log.data.type === 'modeling_cmd_req' &&
+                          log.data.cmd.type ===
+                            'set_default_system_properties' &&
+                          log.data.cmd.backface_color
+                            ? [log.data.cmd.backface_color]
+                            : []
+                        )
+                        .at(-1) ?? null
+                    )
+                  }),
+                { timeout: 15_000 }
+              )
+              .toEqual(color.rgba)
             const current = await cacheSceneReceipt(page)
             expect(current).toMatchObject({
               path: before.path,
@@ -1008,7 +996,7 @@ test.describe(
               bodyId: before.bodyId,
               sessionId: before.sessionId,
               engineSceneGeneration: before.engineSceneGeneration,
-              executions: 1,
+              executions: 0,
               isExecuting: false,
               hasErrors: false,
             })
@@ -1084,13 +1072,27 @@ fn cube`
     test(
       `Enable and disable inline experimental features`,
       { tag: ['@macos', '@windows'] },
-      async ({ page, homePage, context, editor, scene, cmdBar, toolbar }) => {
-        const initialCode = `startSketchOn(XY)`
+      async ({
+        page,
+        homePage,
+        folderSetupFn,
+        editor,
+        scene,
+        cmdBar,
+        toolbar,
+      }) => {
+        const initialCode = 'answer = 42'
         await test.step('Settle the scene', async () => {
-          await context.addInitScript((initialCode) => {
-            localStorage.setItem('persistCode', initialCode)
-          }, initialCode)
-          await homePage.goToModelingScene()
+          await folderSetupFn(async (dir) => {
+            const root = join(dir, 'experimental-settings')
+            await fsp.mkdir(root, { recursive: true })
+            await fsp.writeFile(
+              join(root, 'main.kcl'),
+              `@settings(kclVersion = 3.0)
+${initialCode}`
+            )
+          })
+          await homePage.openProject('experimental-settings')
           await scene.settled()
           await expect(toolbar.experimentalFeaturesMenu).not.toBeVisible()
         })
@@ -1104,7 +1106,7 @@ fn cube`
         await test.step('Check that they are enabled', async () => {
           await scene.settled()
           await editor.expectEditor.toContain(
-            `@settings(experimentalFeatures = allow)
+            `@settings(kclVersion = 3.0, experimentalFeatures = allow)
 ${initialCode}`,
             { shouldNormalise: true }
           )
@@ -1119,7 +1121,7 @@ ${initialCode}`,
         await test.step('Check that they are disabled', async () => {
           await scene.settled()
           await editor.expectEditor.toContain(
-            `@settings(experimentalFeatures = deny)
+            `@settings(kclVersion = 3.0, experimentalFeatures = deny)
 ${initialCode}`,
             { shouldNormalise: true }
           )

@@ -1,24 +1,19 @@
-import { computed } from '@preact/signals-core'
-import { useSignals } from '@preact/signals-react/runtime'
+import type { MachineManager } from '@src/lib/MachineManager'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
-import { useApp } from '@src/lib/boot'
 import type { components } from '@src/lib/machine-api'
 
-export const useNetworkMachineStatus = (): StatusBarItemType => {
-  const app = useApp()
-  useSignals()
-  const machines = app.machineManager.machinesSignal.value
-  const machineCount = computed(
-    () => app.machineManager.machinesSignal.value.length
-  )
-  const reason = app.machineManager.noMachinesReason()
+export function networkMachineStatus(
+  manager: MachineManager
+): StatusBarItemType {
+  const machines = manager.machinesSignal.value
+  const reason = manager.noMachinesReason()
   return {
     id: 'network-machines',
     'data-testid': `network-machine-toggle`,
-    label: `${machineCount.value}`,
-    hideLabel: machineCount.value === 0,
+    label: `${machines.length}`,
+    hideLabel: machines.length === 0,
     toolTip: {
-      children: `Network machines (${machineCount.value}) ${reason ? `: ${reason}` : ''}`,
+      children: `Network machines (${machines.length}) ${reason ? `: ${reason}` : ''}`,
     },
     element: 'popover',
     icon: 'printer3d',

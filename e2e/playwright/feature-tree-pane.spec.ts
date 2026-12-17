@@ -418,13 +418,13 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
           Value: '46', // Shows calculated result
         },
       })
-      await scene.waitForExecutionDoneAfter(() => cmdBar.progressCmdBar())
+      await cmdBar.progressCmdBar()
       await editor.expectEditor.toContain(editedParameterValue)
     })
 
     await test.step('Edit the parameter value in the editor', async () => {
       await scene.waitForExecutionDoneAfter(() =>
-        editor.replaceCodeByTyping(editedParameterValue, '42')
+        editor.replaceCode('23 * 2', '42')
       )
       await editor.expectEditor.toContain('= 42')
       // The parameter value should be updated in the feature tree.
@@ -534,7 +534,9 @@ profile003 = startProfile(sketch001, at = [0, -4.93])
 
     await homePage.openProject('test-sample')
     await scene.settled()
-    const local = await scene.geometryOnly()
+    const local = await scene.streamWrapper.evaluate(
+      (element) => element.playwrightScene!.machineInput!.manager.geometryOnly
+    )
 
     await test.step(`Verify we see the sketch`, async () => {
       if (local) {
