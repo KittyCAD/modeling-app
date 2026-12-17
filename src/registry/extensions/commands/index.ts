@@ -1,3 +1,6 @@
+import { inputs, observeService } from '@src/registry/inputs'
+import { projectSessionService as nextProjectSessionService } from '@src/lib/projectSession/next/contract'
+import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import { effect, untracked } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
@@ -222,11 +225,16 @@ export const toolbarCommandsItem = defineFactory({
   dependencies: {
     projectSession: projectSessionObservations,
     userFeatures: userFeaturesObservations,
+    next: inputs({
+      projectHistoryObservation,
+      project: observeService(nextProjectSessionService),
+    }),
   },
   key: 'toolbar-commands',
   create: ({
     projectSession: projectSessionInputs,
     userFeatures: userFeaturesInputs,
+    next,
   }) => {
     const getExecutingEditor = () =>
       untracked(
@@ -241,7 +249,13 @@ export const toolbarCommandsItem = defineFactory({
             getExecutingEditor,
             () => userFeaturesInputs.userFeaturesService.current.value
           ),
-          ...createAppCommands(getExecutingEditor),
+          ...createAppCommands(getExecutingEditor, () => {
+            const opening = next.project.current.peek()?.currentSession.peek()
+            return (
+              opening &&
+              next.projectHistoryObservation.current.peek()?.forSession(opening)
+            )
+          }),
         ].map((command) =>
           contribute(commandsFacet, () => command, {
             key: commandKey(command),
