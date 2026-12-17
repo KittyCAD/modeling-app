@@ -347,6 +347,7 @@ const Home = () => {
   }, [app, directory])
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const apiToken = auth.useToken()
+  const userId = auth.useUser()?.id
   const networkMachineStatus = useNetworkMachineStatus()
   const homeProjectEntries = registry.observe(homeProjectEntriesFacet).value
   const projectStatuses = useProjectStatuses(
@@ -784,7 +785,18 @@ const Home = () => {
           </ul>
           <ul className="flex flex-col">
             <li className="contents">
-              <Announcements token={apiToken} />
+              <Announcements
+                token={apiToken}
+                suspendShortcuts={keymap?.suspendListening}
+                popupUserId={
+                  location.pathname === PATHS.HOME &&
+                  !query &&
+                  commands.actor.getSnapshot().matches('Closed') &&
+                  !needsToOnboard(onboardingStatus)
+                    ? userId
+                    : undefined
+                }
+              />
             </li>
             {homeSidebarItems
               .filter((item) => item.isVisible?.() ?? true)
