@@ -1,3 +1,4 @@
+import type { ModelingViewRuntime } from '@src/lib/kcl/registry/contract'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
@@ -8,6 +9,7 @@ import type { EngineCommand } from '@src/lang/std/artifactGraph'
 declare global {
   interface Element {
     readonly playwrightScene?: KclSceneResource
+    readonly playwrightModeling?: ModelingViewRuntime
   }
 }
 
