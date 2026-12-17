@@ -1208,7 +1208,52 @@ describe('ProjectCard', () => {
     }
   )
 
-  test('Shift-click preserves disabled project cards', () => {
+  test.each([
+    { kind: 'local', modifier: 'metaKey' },
+    { kind: 'cloud', modifier: 'ctrlKey' },
+  ] as const)(
+    'requests a separate app tab for a $kind card clicked with $modifier',
+    async ({ kind, modifier }) => {
+      vi.stubGlobal(
+        'URL',
+        class extends NativeURL {
+          static createObjectURL = createObjectURLMock
+          static revokeObjectURL = revokeObjectURLMock
+        }
+      )
+      const router = createMemoryRouter(
+        [
+          {
+            path: '/home',
+            element: (
+              <AppProjectCard
+                project={cardProject(kind)}
+                projectActions={createProjectActions()}
+                fileOperations={fileOperations}
+              />
+            ),
+          },
+          { path: '*', element: <p>Project destination</p> },
+        ],
+        { initialEntries: ['/home'] }
+      )
+      render(<RouterProvider router={router} />)
+      try {
+        fireEvent.click(screen.getByTestId('project-link'), {
+          [modifier]: true,
+        })
+        await screen.findByText('Project destination')
+        expect(router.state.location.state).toMatchObject({
+          newWorkspaceTab: true,
+        })
+        expect(router.state.location.search).toBe('')
+      } finally {
+        router.dispose()
+      }
+    }
+  )
+
+  test('the workspace shell preserves disabled project cards', () => {
     window.history.replaceState({}, '', PATHS.HOME)
     const projectActions = createProjectActions({ canOpen: () => false })
     renderProjectCard({ projectActions })

@@ -14,6 +14,7 @@ import type {
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 export type ProjectAreaProps = {
+  sceneLifetime?: AbortSignal
   opening: OpenProjectSession
   active?: EditorAreaGroup
   Files: ComponentType<{ active: EditorAreaGroup | undefined }>

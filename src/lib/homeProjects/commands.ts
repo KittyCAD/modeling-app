@@ -1,5 +1,6 @@
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { projectRoute } from '@src/lib/routePaths'
+import { recentProjectHref } from '@src/lib/workspaces/tabs'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import fsZds from '@src/lib/fs-zds'
@@ -109,6 +110,7 @@ export function createProjectCommands({
   getDefaultProjectUnits,
   getProjectLibraries,
   getCreateProjectLibraryTargets,
+  workspaceNavigation,
   getHomeProjectActions,
   getHomeProjectEntries,
 }: {
@@ -128,6 +130,9 @@ export function createProjectCommands({
   getDefaultProjectUnits: () => BaseUnit
   getProjectLibraries?: () => readonly ProjectLibrary[]
   getCreateProjectLibraryTargets?: () => readonly CreateProjectLibraryTarget[]
+  workspaceNavigation?: () =>
+    | ((href: string) => void | Promise<void>)
+    | undefined
   getHomeProjectActions?: () => HomeProjectActionsService | undefined
   getHomeProjectEntries?: () => readonly HomeProjectEntry[] | undefined
 }) {
@@ -162,7 +167,10 @@ export function createProjectCommands({
   ) => {
     switch (action) {
       case 'open':
-        return actions.canOpen(project)
+        return actions.canOpen(
+          project,
+          !!workspaceNavigation?.() && !!recentProjectHref(project)
+        )
       case 'rename':
         return actions.canRename(project)
       case 'delete':
@@ -359,6 +367,9 @@ export function createProjectCommands({
       if (record) {
         const target = selectedHomeProjectTarget(record.name, 'open')
         if (target) {
+          const navigate = workspaceNavigation?.()
+          const href = recentProjectHref(target.project)
+          if (navigate && href) return navigate(href)
           return target.actions.open(target.project).then((result) => {
             if (result?.defaultFile) {
               navigateToProject(result.address)

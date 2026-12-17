@@ -82,7 +82,7 @@ function AreaContent({
       editors={context.editors}
       instance={context.active}
       areaId={area.id}
-      presentationLifetime={context.opening.signal}
+      presentationLifetime={context.sceneLifetime ?? context.opening.signal}
       primary={host.primary === layout.id}
     />
   )

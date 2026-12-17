@@ -127,7 +127,10 @@ export interface HomeProjectActionsService {
   >
   /** Keep a remote thumbnail current only while its card is in view. */
   watchRemoteThumbnail: (remoteProjectId: string) => (() => void) | undefined
-  canOpen: (project: HomeProjectEntry) => boolean
+  canOpen: (
+    project: HomeProjectEntry,
+    allowProjectWithoutFile?: boolean
+  ) => boolean
   canDuplicate: (project: HomeProjectEntry) => boolean
   canRename: (project: HomeProjectEntry) => boolean
   canDelete: (project: HomeProjectEntry) => boolean

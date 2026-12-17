@@ -1,3 +1,8 @@
+import { routerService } from '@src/registry/contracts/router'
+import {
+  workspaceTabsService,
+  navigationFacet,
+} from '@src/lib/workspaces/registry/contract'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
@@ -29,6 +34,9 @@ import {
 } from '@src/lib/workspaces/registry/contract'
 export function projectShellInputs(registry: Registry) {
   return {
+    router: computed(() => registry.required(routerService)),
+    tabs: computed(() => registry.optional(workspaceTabsService)),
+    navigation: registry.observe(navigationFacet),
     areas: registry.observe(workspaceAreasFacet),
     definitions: registry.observe(workspaceDefinitionsFacet),
     session: computed(
