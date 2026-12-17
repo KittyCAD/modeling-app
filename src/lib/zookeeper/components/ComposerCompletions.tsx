@@ -1,10 +1,14 @@
 import {
   useCallback,
   useId,
+  useLayoutEffect,
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
+  type RefObject,
 } from 'react'
+import { createPortal } from 'react-dom'
+import { useCommandPanel } from '@src/lib/commandBar/useCommandPanel'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { Registry } from 'plankton'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -35,6 +39,7 @@ export function useComposerCompletions(
   commandSystem: CommandSystemService,
   enabled: boolean,
   prompt: string,
+  anchor: RefObject<HTMLElement | null>,
   onCommand?: () => void,
   onSubmit?: () => void
 ) {
@@ -72,7 +77,7 @@ export function useComposerCompletions(
     ).values(),
   ]
   const options =
-    enabled && commandState?.matches('Closed') && !dismissed
+    enabled && scope && commandState?.matches('Closed') && !dismissed
       ? matchComposerCommands(
           commands.filter(
             (command) =>
@@ -86,6 +91,7 @@ export function useComposerCompletions(
   const active = options[selected]
 
   return {
+    anchor,
     listId,
     options,
     active,
@@ -99,6 +105,10 @@ export function useComposerCompletions(
         source: registry.optional(contextualCommandsService)?.active.peek(),
       })
     },
+    blur(this: void) {
+      setScope(undefined)
+      select(-1)
+    },
     changed() {
       select(-1)
       dismiss(false)
@@ -110,6 +120,7 @@ export function useComposerCompletions(
       const invocation: Command = {
         ...selected,
         prepare: undefined,
+        commandBarAnchor: anchor,
         onSubmit(...args) {
           const result = selected.onSubmit(...args)
           onSubmit?.()
@@ -165,13 +176,27 @@ export function ComposerCompletions({
 }: {
   completions: ReturnType<typeof useComposerCompletions>
 }) {
-  if (!completions.options.length) return null
-  return (
+  const [list, setList] = useState<HTMLUListElement | null>(null)
+  useCommandPanel(completions.anchor, list, 'completions')
+
+  const firstOption = completions.options[0]
+  useLayoutEffect(() => {
+    if (completions.activeId) {
+      document
+        .getElementById(completions.activeId)
+        ?.scrollIntoView({ block: 'nearest' })
+    } else if (list) {
+      list.scrollTop = 0
+    }
+  }, [completions.activeId, firstOption, list])
+
+  return createPortal(
     <ul
+      ref={setList}
       id={completions.listId}
       aria-label="Command completions"
       role="listbox"
-      className="max-h-32 overflow-y-auto rounded border b-4 bg-2 p-1"
+      className="fixed z-50 m-0 overflow-y-auto overscroll-contain rounded border b-4 bg-2 p-1 shadow-lg"
     >
       {completions.options.map((command, index) => (
         <li key={commandKey(command)} role="presentation">
@@ -202,6 +227,7 @@ export function ComposerCompletions({
           </button>
         </li>
       ))}
-    </ul>
+    </ul>,
+    document.body
   )
 }

@@ -50,7 +50,9 @@ import {
   activateZoodleRuntimeExtension,
   deactivateZoodleRuntimeExtension,
 } from '@src/registry/extensions/engineScene/zoodleRuntimeExtension'
-import type { ChangeEvent, ReactNode } from 'react'
+import type { ChangeEvent, ReactNode, RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { useCommandPanel } from '@src/lib/commandBar/useCommandPanel'
 import {
   useCallback,
   useEffect,
@@ -143,7 +145,7 @@ const getFirstSelectableMode = (
   modeOptions?.find((option) => !option.disabled)
 
 export interface MlCopilotModesProps {
-  composer?: boolean
+  anchor?: RefObject<HTMLElement | null>
   onClick: (mode: MlCopilotModeId) => void
   children: ReactNode
   current?: MlCopilotModeId
@@ -151,67 +153,71 @@ export interface MlCopilotModesProps {
 }
 
 const MlCopilotModes = (props: MlCopilotModesProps) => {
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null)
+  useCommandPanel(props.anchor, panel, 'dialog')
+  const options = (
+    <Popover.Panel
+      ref={props.anchor ? setPanel : undefined}
+      className={`flex flex-col gap-2 rounded-md border b-4 bg-default p-2 text-xs ${props.anchor ? 'fixed z-50 shadow-lg' : 'absolute bottom-full left-0 z-20 mb-1 min-w-[240px]'}`}
+    >
+      {({ close }) => (
+        <>
+          {props.modeOptions.map((mode) => (
+            <button
+              type="button"
+              key={mode.id}
+              disabled={mode.disabled}
+              onClick={() => {
+                if (mode.disabled) return
+                close()
+                props.onClick(mode.id)
+              }}
+              className={`flex w-full flex-row items-start gap-2 p-2 pr-4 rounded-md border text-left ${
+                props.current === mode.id ? 'border-primary' : ''
+              } ${
+                mode.disabled
+                  ? 'cursor-not-allowed opacity-60'
+                  : 'cursor-pointer hover:bg-2'
+              }`}
+              data-testid={`ml-copilot-effort-button-${mode.id}`}
+            >
+              <CustomIcon
+                name={mode.icon}
+                className="w-5 h-5 shrink-0 mt-0.5"
+              />
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="font-medium">{mode.label}</span>
+                <span className="text-chalkboard-70 text-[11px] leading-tight">
+                  {mode.description}
+                </span>
+                {mode.disabled && (
+                  <span className="text-primary text-[11px] leading-tight">
+                    Upgrade your plan to use this mode.
+                  </span>
+                )}
+              </div>
+            </button>
+          ))}
+        </>
+      )}
+    </Popover.Panel>
+  )
   return (
-    <>
-      <Popover className="relative min-w-0 max-w-full">
-        <Popover.Button
-          data-testid="ml-copilot-efforts-button"
-          aria-label={props.composer ? 'Reasoning effort' : undefined}
-          className="h-7 max-w-full min-w-0 bg-default flex flex-row items-center gap-1 m-0 pl-1 pr-1.5 rounded-sm"
-        >
-          {props.children}
-          <CustomIcon
-            name="caretUp"
-            className="w-5 h-5 flex-none ui-open:rotate-180"
-          />
-        </Popover.Button>
+    <Popover className="relative min-w-0 max-w-full">
+      <Popover.Button
+        data-testid="ml-copilot-efforts-button"
+        aria-label={props.anchor ? 'Reasoning effort' : undefined}
+        className="h-7 max-w-full min-w-0 bg-default flex flex-row items-center gap-1 m-0 pl-1 pr-1.5 rounded-sm"
+      >
+        {props.children}
+        <CustomIcon
+          name={props.anchor ? 'caretDown' : 'caretUp'}
+          className="w-5 h-5 flex-none ui-open:rotate-180"
+        />
+      </Popover.Button>
 
-        <Popover.Panel
-          className={`absolute bottom-full z-20 mb-1 flex flex-col gap-2 rounded-md border b-4 bg-default p-2 text-xs ${props.composer ? styles.reasoningMenu : 'left-0 min-w-[240px]'}`}
-        >
-          {({ close }) => (
-            <>
-              {props.modeOptions.map((mode) => (
-                <button
-                  type="button"
-                  key={mode.id}
-                  disabled={mode.disabled}
-                  onClick={() => {
-                    if (mode.disabled) return
-                    close()
-                    props.onClick(mode.id)
-                  }}
-                  className={`flex w-full flex-row items-start gap-2 p-2 pr-4 rounded-md border text-left ${
-                    props.current === mode.id ? 'border-primary' : ''
-                  } ${
-                    mode.disabled
-                      ? 'cursor-not-allowed opacity-60'
-                      : 'cursor-pointer hover:bg-2'
-                  }`}
-                  data-testid={`ml-copilot-effort-button-${mode.id}`}
-                >
-                  <CustomIcon
-                    name={mode.icon}
-                    className="w-5 h-5 shrink-0 mt-0.5"
-                  />
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <span className="font-medium">{mode.label}</span>
-                    <span className="text-chalkboard-70 text-[11px] leading-tight">
-                      {mode.description}
-                    </span>
-                    {mode.disabled && (
-                      <span className="text-primary text-[11px] leading-tight">
-                        Upgrade your plan to use this mode.
-                      </span>
-                    )}
-                  </div>
-                </button>
-              ))}
-            </>
-          )}
-        </Popover.Panel>
-      </Popover>
-    </>
+      {props.anchor ? createPortal(options, document.body) : options}
+    </Popover>
   )
 }
 
@@ -235,7 +241,9 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
 
   return (
     <div
-      className={props.home ? 'flex shrink-0' : 'flex min-w-0 flex-1 items-end'}
+      className={
+        props.home ? 'ml-auto flex shrink-0' : 'flex min-w-0 flex-1 items-end'
+      }
       data-testid="ml-ephant-extra-inputs"
     >
       <div className="flex w-full min-w-0 flex-wrap items-end gap-1">
@@ -411,6 +419,7 @@ export const ZookeeperConversationInput = (
   props: ZookeeperConversationInputProps
 ) => {
   const { registry, commands } = useApp()
+  const composerBox = useRef<HTMLDivElement>(null)
   const refDiv = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { draft, text: value, attachments } = useComposerDraft(props.draftKey)
@@ -431,6 +440,7 @@ export const ZookeeperConversationInput = (
     commands,
     !!props.composer && !dictating && !attachments.length,
     value,
+    composerBox,
     props.composer?.onCommand,
     () => setValue((current) => (current === value ? '' : current))
   )
@@ -765,10 +775,10 @@ export const ZookeeperConversationInput = (
     />
   )
 
-  const reasoning = props.composer && modeOptions && modeOptions.length > 0 && (
+  const reasoning = props.composer && !value && !!modeOptions?.length && (
     <div className={styles.reasoning}>
       <MlCopilotModes
-        composer
+        anchor={composerBox}
         onClick={(selected) => {
           userHasPickedMode.current = true
           setMode(selected)
@@ -790,6 +800,7 @@ export const ZookeeperConversationInput = (
       className={`flex min-h-0 flex-col gap-2 ${home ? '' : props.composer ? styles.composer : 'p-4'}`}
     >
       <div
+        ref={composerBox}
         className={`relative flex min-h-0 flex-col ${home ? 'gap-1' : 'gap-2 border b-4 p-2 focus-within:b-default'} ${isDraggingOver && !home ? 'border-ml-green border-dashed' : ''}`}
         onDragOver={handleDragOver}
         onDragEnter={handleDragEnter}
@@ -810,7 +821,7 @@ export const ZookeeperConversationInput = (
           onChange={onFileInputChange}
           className="hidden"
         />
-        <div className={props.composer && !home ? styles.prompt : undefined}>
+        <div className={props.composer ? styles.prompt : undefined}>
           <textarea
             {...noAutofillInputProps}
             data-testid="ml-ephant-conversation-input"
@@ -825,6 +836,7 @@ export const ZookeeperConversationInput = (
             }
             aria-activedescendant={completions.activeId}
             onFocus={props.composer ? () => completions.focus() : undefined}
+            onBlur={props.composer ? completions.blur : undefined}
             onChange={(event) => {
               setValue(event.target.value)
               if (dictating)
@@ -858,7 +870,7 @@ export const ZookeeperConversationInput = (
             className={`w-full overflow-auto outline-none ${fieldClassName}`}
             style={props.composer ? undefined : { height: '3lh' }}
           ></textarea>
-          {!home && reasoning}
+          {reasoning}
         </div>
         {attachments.length > 0 && (
           <div className="flex flex-wrap gap-1">
@@ -906,7 +918,6 @@ export const ZookeeperConversationInput = (
           }
           data-testid="ml-ephant-composer-actions"
         >
-          {home && <div className={styles.homeReasoning}>{reasoning}</div>}
           {props.composer && (
             <ComposerDictation
               idleContent={props.composer.projectPicker}
@@ -979,7 +990,9 @@ export const ZookeeperConversationInput = (
           </div>
         </div>
       </div>
-      {props.composer && <ComposerCompletions completions={completions} />}
+      {completions.options.length > 0 && (
+        <ComposerCompletions completions={completions} />
+      )}
       {!home && (
         <div className="text-3 text-xs">
           Zookeeper can make mistakes. We send selection context to help. Always

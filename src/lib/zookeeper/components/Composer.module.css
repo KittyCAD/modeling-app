@@ -4,14 +4,31 @@
 }
 
 .prompt {
+  --effort-width: min(40%, 9rem);
+  position: relative;
   display: grid;
   min-inline-size: 0;
+}
+
+.composer .prompt {
   padding-block-end: 0.25rem;
 }
 
 .reasoning {
-  justify-self: end;
-  max-inline-size: 100%;
+  position: absolute;
+  inset-inline-end: 0.5rem;
+  inset-block-end: 0.5rem;
+  max-inline-size: var(--effort-width);
+}
+
+.prompt:has(.reasoning) .homeField {
+  padding-inline-end: calc(var(--effort-width) + 1rem);
+}
+
+.homeField::placeholder {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
 
 .actions {
@@ -34,7 +51,7 @@
     grid-column: auto;
   }
 
-  .prompt {
+  .composer .prompt {
     padding-inline: 0.25rem;
   }
 }
@@ -54,14 +71,9 @@
 
 .homeActions {
   display: grid;
-  grid-template-columns: fit-content(40%) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 2px;
-}
-
-.reasoningMenu {
-  inset-inline-end: 0;
-  inline-size: min(16rem, calc(100cqi - 1.5rem));
 }
 
 .homeActions > div > button,
@@ -75,12 +87,4 @@
 .homeActions [data-testid="ml-ephant-attachments-button"] svg {
   width: 1rem;
   height: 1rem;
-}
-
-.homeReasoning {
-  min-inline-size: 0;
-}
-
-.homeReasoning .reasoningMenu {
-  inset-inline: 0 auto;
 }
