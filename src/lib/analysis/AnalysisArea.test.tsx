@@ -620,6 +620,26 @@ it('does not send requests for a read-only project or during an active turn', ()
   expect(sendOrQueue).not.toHaveBeenCalled()
 })
 
+it('shows how to load a missing plot instead of exporting an incomplete report', async () => {
+  const { projects, opening, exchanges } = setup()
+  exchanges.length = 0
+  const generate = vi.spyOn(pdf, 'analysisPdf')
+  act(() => {
+    projects.applyFileMutation(opening, {
+      type: 'created',
+      path: folder + 'report.md',
+    })
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Full report' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Export full PDF' }))
+  expect(generate).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Solver plots' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  expect(screen.getByText(/Waiting for stress.png/)).toBeVisible()
+})
+
 it('leaves old plots in chat until requested and recovers from missing report files', async () => {
   const { projects, opening, createFile, readFile } = setup()
   readFile.mockRejectedValueOnce(new Error('File not ready'))
@@ -719,6 +739,10 @@ it('shows only the headline results, warnings and plots ahead of the full legacy
   })
   expect(download.mock.calls[0][0].type).toBe('application/pdf')
   expect(download.mock.calls[0][1]).toBe('Clevis link.pdf')
+  expect(download.mock.calls[0][3]).toMatchObject({
+    message: expect.stringContaining('downloads for “Clevis link.pdf”'),
+    duration: 6000,
+  })
   const details = screen.getByRole('button', { name: 'Full report' })
   expect(screen.queryByRole('button', { name: '3D' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Solver plots' })).toHaveAttribute(
