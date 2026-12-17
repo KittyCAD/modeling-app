@@ -77,8 +77,6 @@ export default defineConfig((env) => {
     },
     resolve: {
       preserveSymlinks: true,
-      alias: {
-      },
     },
     clearScreen: false,
   } as UserConfig

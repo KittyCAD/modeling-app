@@ -7,7 +7,7 @@ import {
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import { act, cleanup, render, screen, within } from '@testing-library/react'
-import { Registry, contribute, provide, slot } from 'plankton'
+import { Registry, contribute, slot } from 'plankton'
 import { afterEach, expect, it, vi } from 'vitest'
 
 let registry: Registry | undefined
@@ -41,9 +41,7 @@ it('lays out the supplied header content without registry providers', () => {
 it('updates both header zones when extensions are installed and removed', async () => {
   registry = new Registry()
   const contributions = slot([])
-  await registry.configure([
-    contributions,
-  ])
+  await registry.configure([contributions])
   render(
     <MemoryRouter>
       <HomeAppHeader registry={registry} />
