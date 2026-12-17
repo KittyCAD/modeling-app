@@ -4,7 +4,9 @@ import { useContext, useId, useMemo, useState } from 'react'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Report } from '@src/lib/analysis/Report'
-import { findReports } from '@src/lib/analysis/reports'
+import { projectReports } from '@src/lib/analysis/reports'
+import { RunPicker, type RunRequest } from '@src/lib/analysis/RunPicker'
+import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { analysisRequest } from '@src/lib/analysis/request'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import { getRelativePathIfContained, toWebSafePath } from '@src/lib/paths'
@@ -15,6 +17,7 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 import styles from './Analysis.module.css'
 
 export type Services = {
+  cloud?: Pick<CloudStorageService, 'checkForUpdates'>
   projects?: ProjectSessionService
   operations?: FileOperationsRegistryService
   editors?: EditorsService
@@ -32,21 +35,35 @@ export default function AnalysisArea({
   const project = opening.project.value
   const root = project.contents.path
   const reports = useMemo(
-    () => findReports(project.contents.children),
-    [project.contents.children]
+    () =>
+      services.operations
+        ? projectReports(
+            opening,
+            services.operations,
+            project.contents.children
+          )
+        : [],
+    [opening, services.operations, project.contents.children]
   )
   const [selected, select] = useState<string>()
-  const [previous, setPrevious] = useState<{ ids: string[]; brief: string }>()
+  const [history, setHistory] = useState<{ requests: RunRequest[] }>()
   const hintId = useId()
   const [question, setQuestion] = useState('')
   const [error, setError] = useState('')
-  const result =
-    previous && reports.find((item) => !previous.ids.includes(item.id))
+  const requests = history?.requests ?? []
+  const pending = requests.filter(
+    (request) => !reports.some((item) => item.run === request.run)
+  )
+  const waiting = pending.find((request) => request.run === selected)
   const report =
-    result ||
-    (selected === '' || previous
+    waiting || selected === ''
       ? undefined
-      : (reports.find((item) => item.id === selected) ?? reports[0]))
+      : (reports.find(
+          (item) => item.id === selected || (selected && item.run === selected)
+        ) ?? reports[0])
+  const current = requests.find(
+    (request) => request.run === selected && request.run === report?.run
+  )
 
   const editor = active?.editor
   const entry = editor?.src.value
@@ -99,10 +116,17 @@ export default function AnalysisArea({
         mode.project ?? mode.user,
         request.attachments
       )
-      setPrevious({
-        ids: reports.map((item) => item.id),
-        brief: request.attachments[0].name,
+      setHistory({
+        requests: [
+          {
+            run: request.run,
+            brief: request.attachments[0].name,
+            question: question.trim() || model,
+          },
+          ...requests,
+        ],
       })
+      select(request.run)
       setQuestion('')
       setError('')
     } catch (cause) {
@@ -121,52 +145,38 @@ export default function AnalysisArea({
             aria-label="New analysis"
             title="New analysis"
             className="m-0 rounded border-0 bg-transparent p-1 text-default hover:bg-3"
-            onClick={() => {
-              select('')
-              setPrevious(undefined)
-            }}
+            onClick={() => select('')}
           >
             <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
           </button>
         )}
       </AreaMenu>
-      {reports.length > 0 && (!report || reports.length > 1) && (
-        <div className="flex shrink-0 items-center gap-2 border-b b-4 p-2">
-          <select
-            aria-label="Analysis report"
-            className="min-w-0 flex-1 rounded border b-4 bg-2 p-1 text-default"
-            value={report?.id ?? ''}
-            onChange={(event) => {
-              select(event.target.value)
-              setPrevious(undefined)
-            }}
-          >
-            <option value="">
-              {previous && !result ? 'Requested analysis' : 'New analysis'}
-            </option>
-            {reports.map((item) => (
-              <option key={item.id} value={item.id}>
-                Run {item.id.slice(0, 8)}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+      <RunPicker
+        opening={opening}
+        reports={reports}
+        pending={pending}
+        selected={report?.id ?? waiting?.run ?? ''}
+        select={select}
+        actor={controller?.actor}
+        working={!!working}
+        {...services}
+      />
       {report ? (
         <Report
           key={report.report.path}
           opening={opening}
           report={report}
           actor={controller?.actor}
-          brief={result ? previous?.brief : undefined}
+          brief={current?.brief}
           {...services}
         />
       ) : (
         <div className={styles.prompt}>
           <Beam />
-          {previous ? (
+          {waiting ? (
             <>
               <h2 className="text-base font-semibold">Continue in Zookeeper</h2>
+              <p className="break-words">{waiting.question}</p>
               <p role="status" className="text-2">
                 Answer any follow-up questions in chat. The report and plots
                 will appear here when Zookeeper saves the results.
@@ -174,7 +184,7 @@ export default function AnalysisArea({
               <button
                 type="button"
                 className="self-start rounded border b-4 bg-2 px-3 py-1 text-default"
-                onClick={() => setPrevious(undefined)}
+                onClick={() => select('')}
               >
                 New analysis
               </button>
