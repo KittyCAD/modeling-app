@@ -2622,11 +2622,19 @@ export class LocalRenderer {
       }
       return
     }
+    const manual = this.hasManualCameraAdjustment
+    if (preview && phase === 'initial-load' && manual) return
+
     const initial =
       phase === 'initial-load' &&
       (this.host.claimInitialCameraFrame?.() ?? true)
-    const autoFit =
-      (initial || phase === 'preview') && !this.hasManualCameraAdjustment
+    const firstModelOffScreen =
+      !preview &&
+      initial &&
+      manual &&
+      !this.modelBounds.isEmpty() &&
+      !controls.isBoxInView(gltfToEngineBounds(this.modelBounds))
+    const autoFit = (initial || phase === 'preview') && !manual
     const hasResetRequest = reset === 'requested' || reset === 'automatic'
 
     this.cameraFraming = {
@@ -2635,8 +2643,7 @@ export class LocalRenderer {
     }
     if (
       !preview &&
-      (reset === 'requested' ||
-        (!this.hasManualCameraAdjustment && (reset === 'automatic' || initial)))
+      (reset === 'requested' || (!manual && (reset === 'automatic' || initial)))
     ) {
       const framingCamera = initial ? this.host.framingCamera : undefined
       if (framingCamera) framingCamera.value = true
@@ -2648,11 +2655,22 @@ export class LocalRenderer {
       return
     }
     if (!preview) controls.cancelZoomToFit()
-    if (!autoFit) return
+    if (!autoFit && !firstModelOffScreen) return
+    const framingCamera = this.host.framingCamera
     return controls.zoomToFit({
       padding: 0.1,
       duration: phase === 'preview' ? 100 : 0,
       minScaleChange: phase === 'preview' ? 0.5 : 0,
+      onFitFrame: framingCamera
+        ? (notify) => {
+            framingCamera.value = true
+            try {
+              notify()
+            } finally {
+              framingCamera.value = false
+            }
+          }
+        : undefined,
     })
   }
 
