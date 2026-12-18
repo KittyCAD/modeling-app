@@ -2,6 +2,8 @@ import type { ProjectDestination } from '@src/lib/workspaces/registry/contract'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import * as Schema from 'effect/Schema'
 import fsZds from '@src/lib/fs-zds'
+import { toProjectRelativePath } from '@src/lib/paths'
+import { resolveProjectEntrypoint } from '@src/lib/projectSession/next/fileTree'
 import type { App } from '@src/lib/app'
 import type { FileEntry } from '@src/lib/project'
 import {
@@ -22,26 +24,17 @@ function hasFile(entries: readonly FileEntry[], path: string): boolean {
   )
 }
 
-/** Resolve an explicit file before changing the selected project. */
+/** Bare links discover an entrypoint. An explicit file must exist in this project. */
 export function projectRouteFile(
   target: ProjectDestination,
   project: Project
 ): { path: string; relative: string } | Error | undefined {
   let relative = target.file
   if (relative === null) {
-    const workspace = target.workspace
-    if (workspace === 'project') return
-    const configured = project.metadata.defaultFile
-    relative =
-      [configured, 'main.kcl'].find(
-        (path) =>
-          Schema.is(ProjectFilePath)(path) &&
-          hasFile(
-            project.contents.children,
-            fsZds.join(project.contents.path, path)
-          )
-      ) ?? null
-    if (!relative) return
+    if (target.workspace === 'project') return
+    const entrypoint = resolveProjectEntrypoint(project)
+    if (!entrypoint) return
+    relative = toProjectRelativePath(project.contents.path, entrypoint.path)
   }
   if (!Schema.is(ProjectFilePath)(relative))
     return new Error('Expected a project-relative file path')

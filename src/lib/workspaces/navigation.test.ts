@@ -4,6 +4,24 @@ import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 const project = { kind: 'cloud' as const, id: 'cloud-id' }
 const tab = { scope: 'file' as const, file: { project, path: 'part.kcl' } }
+it('opens the only KCL file for a bare project link without a configured entrypoint', () => {
+  const { target } = resolveNavigation(
+    new URL('https://app.zoo.dev/project/cloud-id')
+  )
+  expect(
+    projectRouteFile(target, {
+      contents: {
+        path: '/root',
+        name: 'root',
+        children: [
+          { name: 'part.kcl', path: '/root/part.kcl', children: null },
+        ],
+      },
+      metadata: { title: 'Part', readWriteAccess: true },
+    })
+  ).toEqual({ path: '/root/part.kcl', relative: 'part.kcl' })
+})
+
 it('shares only the active file and Workspace and distinguishes explicit Project from entrypoint discovery', () => {
   const path = 'parts/gear #2.kcl'
   const snapshot = {
