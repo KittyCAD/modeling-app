@@ -34,7 +34,7 @@ it('constructs cloud storage without resolving auth while building the registry 
   }
 })
 
-it('shares one authenticated project stream, catches up after reconnect, and stops on logout', async () => {
+it('shares one authenticated stream, forwards only project changes and stops on logout', async () => {
   const registry = new Registry()
   const isLoggedIn = signal(false)
   const token = signal('first-token')
@@ -83,7 +83,7 @@ it('shares one authenticated project stream, catches up after reconnect, and sto
     )
     send('"type":"project_changed"}\r\n\r\n')
     await vi.advanceTimersByTimeAsync(1)
-    expect(notify.mock.calls).toEqual([[undefined], ['one']])
+    expect(notify.mock.calls).toEqual([['one']])
     streams[0].close()
     await vi.advanceTimersByTimeAsync(10)
     expect(fetchMock).toHaveBeenCalledOnce()
@@ -91,7 +91,7 @@ it('shares one authenticated project stream, catches up after reconnect, and sto
     expect(fetchMock).toHaveBeenCalledTimes(2)
     send('event: ready\ndata: {}\n\n')
     await vi.advanceTimersByTimeAsync(1)
-    expect(notify.mock.calls).toEqual([[undefined], ['one'], [undefined]])
+    expect(notify.mock.calls).toEqual([['one']])
     token.value = 'second-token'
     expect(fetchMock.mock.calls[1][1]?.signal?.aborted).toBe(true)
     await vi.advanceTimersByTimeAsync(1)

@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals-core'
+import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
   authService,
   type AuthRegistryService,
@@ -37,7 +38,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('refreshes the matching open project on preview events and catches up after reconnect', async () => {
+it('checks on open and matching preview events, and stays idle across reconnects', async () => {
   vi.useFakeTimers()
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   const streams: ReadableStreamDefaultController<Uint8Array>[] = []
@@ -112,12 +113,13 @@ it('refreshes the matching open project on preview events and catches up after r
       })
     )
     await vi.advanceTimersByTimeAsync(0)
+    expect(checkForUpdates).toHaveBeenCalledOnce()
     checkForUpdates.mockClear()
 
     const encoder = new TextEncoder()
     streams[0].enqueue(encoder.encode(READY))
-    await vi.waitFor(() => expect(checkForUpdates).toHaveBeenCalledOnce())
-    checkForUpdates.mockClear()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(checkForUpdates).not.toHaveBeenCalled()
 
     const sendChange = (projectId: string) => {
       const data = JSON.stringify({
@@ -136,18 +138,25 @@ it('refreshes the matching open project on preview events and catches up after r
     await vi.waitFor(() => {
       expect(checkForUpdates).toHaveBeenCalledExactlyOnceWith(
         'opened-project',
-        expect.any(Function)
+        expect.any(Function),
+        expect.any(AbortSignal)
       )
     })
 
     checkForUpdates.mockClear()
     streams[0].close()
-    await vi.waitFor(() => expect(checkForUpdates).toHaveBeenCalledOnce())
-    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(1_010)
+    expect(checkForUpdates).not.toHaveBeenCalled()
     expect(fetch).toHaveBeenCalledTimes(2)
-    checkForUpdates.mockClear()
     streams[1].enqueue(encoder.encode(READY))
-    await vi.waitFor(() => expect(checkForUpdates).toHaveBeenCalledOnce())
+    zookeeperPromptRunningSignal.value = true
+    zookeeperPromptRunningSignal.value = false
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(checkForUpdates).not.toHaveBeenCalled()
+
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(checkForUpdates).toHaveBeenCalledOnce()
   } finally {
     await registry.dispose()
   }
