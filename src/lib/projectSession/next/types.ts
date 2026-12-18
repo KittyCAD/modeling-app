@@ -1,3 +1,4 @@
+import type { CloudProjectAddress } from '@src/lib/projectSession/address'
 import type { FileEntry } from '@src/lib/project'
 import type { ProjectLibraryOwnership } from '@src/lib/projectLibraryOwnership'
 
@@ -9,7 +10,7 @@ export interface ProjectDirectory extends FileEntry {
 /** Observable project data; storage operations and editors live in the session. */
 export interface Project {
   /** Cloud API identity stays separate from the filesystem mount path. Absent for local projects. */
-  storage?: { type: 'cloud'; projectId: string }
+  storage?: CloudProjectAddress
   contents: ProjectDirectory
   metadata: {
     title: string

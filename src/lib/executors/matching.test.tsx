@@ -1,6 +1,5 @@
 import { acquireAutomaticExecution } from '@src/lib/executors/automatic'
 import { requireSuccess } from '@src/lib/editors/testViews'
-import '@src/lib/projectSession/next/testFeature'
 import { contribute, Registry } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import {

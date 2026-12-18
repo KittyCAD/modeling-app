@@ -153,7 +153,9 @@ export class ConnectionManager extends EventTarget {
    * The pendingCommands object is a map of the commands that have been sent to the engine that are still waiting on a reply
    */
   pendingCommands: {
-    [commandId: string]: PendingMessage
+    [commandId: string]: PendingMessage & {
+      onResponse?: (bytes: Uint8Array) => Promise<void>
+    }
   } = {}
 
   /**
@@ -337,15 +339,21 @@ export class ConnectionManager extends EventTarget {
     this.activeRecoveries.clear()
   }
 
+  get hasPendingWork(): boolean {
+    return (
+      this.activeExecutions.size > 0 ||
+      this.activeRecoveries.size > 0 ||
+      Object.keys(this.pendingCommands).length > 0
+    )
+  }
+
   private tryReconnectWhenIdle() {
     const connection = this.reconnectingConnection
     if (
       !connection ||
       connection !== this.connection ||
       this.reconnectPreparation ||
-      this.activeExecutions.size > 0 ||
-      this.activeRecoveries.size > 0 ||
-      Object.keys(this.pendingCommands).length > 0
+      this.hasPendingWork
     ) {
       return
     }
@@ -1186,6 +1194,7 @@ export class ConnectionManager extends EventTarget {
       command: PendingMessage['command']
       range: PendingMessage['range']
       idToRangeMap: PendingMessage['idToRangeMap']
+      onResponse?: (bytes: Uint8Array) => Promise<void>
     },
     isSceneCommand = false
   ): Promise<[WebSocketResponse]> {
@@ -1242,6 +1251,7 @@ export class ConnectionManager extends EventTarget {
       range: message.range,
       idToRangeMap: message.idToRangeMap,
       isSceneCommand,
+      onResponse: message.onResponse,
     }
 
     // Final exports can be slow; only optional snapshots use the command timeout.
@@ -1349,20 +1359,23 @@ export class ConnectionManager extends EventTarget {
         return
       }
 
-      // If the connection is started from WASM it doesn't need
-      // `sendResponse` at all, because the call is coming from
-      // inside the house, as it were, from WASM itself.
-      if (!isNativePreview)
-        rustContext?.sendResponse(message).catch((error) => {
-          console.warn('Error sending response to rust', error)
-          EngineDebugger.addLog({
-            label: 'rustContext.sendResponse',
-            message: 'error sending response to rust',
-            metadata: {
-              error,
-            },
-          })
+      // A connection can outlive the scene that sent a command. Route each
+      // async reply to its original runtime, even during a scene handoff.
+      const delivery = isNativePreview
+        ? undefined
+        : pending?.onResponse
+          ? pending.onResponse(msgpackEncode(message))
+          : rustContext?.sendResponse(message)
+      delivery?.catch((error) => {
+        console.warn('Error sending response to rust', error)
+        EngineDebugger.addLog({
+          label: 'rustContext.sendResponse',
+          message: 'error sending response to rust',
+          metadata: {
+            error,
+          },
         })
+      })
 
       if (pending && !message.success) {
         pending.reject([message])
@@ -1935,7 +1948,8 @@ export class ConnectionManager extends EventTarget {
     id: string,
     rangeStr: string,
     commandStr: string,
-    idToRangeStr: string
+    idToRangeStr: string,
+    onResponse?: (bytes: Uint8Array) => Promise<void>
   ): undefined | Error {
     if (this.connection === undefined) {
       // wasm-bindgen's synchronous catch binding observes thrown exceptions.
@@ -1971,7 +1985,7 @@ export class ConnectionManager extends EventTarget {
         : []
     // WASM continues immediately. Imports become eligible for a preview only
     // after the engine has added the geometry.
-    this.sendCommand(id, { command, range, idToRangeMap })
+    this.sendCommand(id, { command, range, idToRangeMap, onResponse })
       .then(([response]) => {
         if (
           response?.success &&

@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import editorsExtension from '@src/lib/editors/registry'

@@ -436,8 +436,10 @@ describe('modelingMachine.test.ts', () => {
     })
     describe('selection synchronization', () => {
       it('synchronizes default plane selection with the engine and editor', () => {
-        const code = 'body001 = extrude(region001, length = 10)'
+        const body = 'body001 = extrude(region001, length = 10)'
+        const code = body + '\n// More code follows'
         const dispatch = vi.fn()
+        const revealCodeSelection = vi.fn()
         const sendSceneCommand = vi.fn().mockResolvedValue(undefined)
         const context = {
           ...modelingMachineInitialInternalContext,
@@ -445,7 +447,7 @@ describe('modelingMachine.test.ts', () => {
             graphSelections: [
               {
                 entityRef: { type: 'solid3d', solid3d_id: 'body-id' },
-                codeRef: { range: [0, code.length, 0], pathToNode: [] },
+                codeRef: { range: [0, body.length, 0], pathToNode: [] },
               },
             ],
             otherSelections: [],
@@ -455,6 +457,7 @@ describe('modelingMachine.test.ts', () => {
             ast: { body: [] },
             code,
             editorView: { dispatch },
+            revealCodeSelection,
             hidePlanes: vi.fn().mockResolvedValue(undefined),
             isShiftDown: false,
             sceneEntitiesManager: { activeSegments: {} },
@@ -504,6 +507,7 @@ describe('modelingMachine.test.ts', () => {
           ]
         )
 
+        expect(revealCodeSelection).not.toHaveBeenCalled()
         sendSceneCommand.mockClear()
 
         actor.send({
@@ -513,7 +517,7 @@ describe('modelingMachine.test.ts', () => {
             selection: {
               entityRef: { type: 'solid3d', solid3d_id: 'body-id' },
               codeRef: {
-                range: [0, code.length, 0],
+                range: [0, body.length, 0],
                 pathToNode: [],
               },
             },
@@ -525,7 +529,7 @@ describe('modelingMachine.test.ts', () => {
             {
               entityRef: { type: 'solid3d', solid3d_id: 'body-id' },
               codeRef: {
-                range: [0, code.length, 0],
+                range: [0, body.length, 0],
                 pathToNode: [],
               },
             },
@@ -539,6 +543,14 @@ describe('modelingMachine.test.ts', () => {
               entities: [{ type: 'solid3d', solid3d_id: 'body-id' }],
             },
           ]
+        )
+        expect(revealCodeSelection).toHaveBeenCalledWith(
+          expect.objectContaining({
+            main: expect.objectContaining({
+              anchor: body.length,
+              head: body.length,
+            }),
+          })
         )
         expect(dispatch).toHaveBeenLastCalledWith(
           expect.objectContaining({ scrollIntoView: true })

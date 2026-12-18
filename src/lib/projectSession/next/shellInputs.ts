@@ -1,3 +1,7 @@
+import { authService } from '@src/lib/auth/registry/contract'
+import { routerService } from '@src/registry/contracts/router'
+import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
 import { projectPaneService } from '@src/lib/projectSession/registry/paneCommands'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
@@ -26,6 +30,9 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 
 export function projectShellInputs(registry: Registry) {
   return {
+    auth: computed(() => registry.optional(authService)),
+    homeProjects: registry.observe(homeProjectEntriesFacet),
+    router: computed(() => registry.optional(routerService)),
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),
@@ -39,6 +46,7 @@ export function projectShellInputs(registry: Registry) {
     projects: computed(() => registry.required(projectSessionService)),
     settings: computed(() => registry.required(settingsService)),
     files: computed(() => registry.required(fileOperationsService)),
+    paneToolbars: registry.observe(layoutPaneToolbarsFacet),
     panes: computed(() => registry.optional(projectPaneService)),
     keymap: computed(() => registry.optional(keymapService)),
     history: computed(() => registry.optional(projectHistoryService)),

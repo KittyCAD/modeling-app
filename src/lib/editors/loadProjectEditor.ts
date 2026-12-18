@@ -1,3 +1,7 @@
+import {
+  readEditorText,
+  rememberLineEndings,
+} from '@src/lib/editors/textSource'
 import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
 import { markAdoptedCloudSource } from '@src/lib/cloudProjects/next/session'
 import { isErr } from '@src/lib/trap'
@@ -13,7 +17,12 @@ export async function loadProjectEditor(
   {
     signal,
     reuseExisting = false,
-  }: { signal?: AbortSignal; reuseExisting?: boolean } = {}
+    approvedBytes,
+  }: {
+    signal?: AbortSignal
+    reuseExisting?: boolean
+    approvedBytes?: number
+  } = {}
 ): Promise<Editor | Error> {
   if (signal?.aborted) return new Error('Opening the editor was cancelled')
   const projects = getProjectSession()
@@ -38,7 +47,10 @@ export async function loadProjectEditor(
     }
     const reusable = existing()
     if (reusable) return reusable
-    const editor = editors.openEditor(src, new TextDecoder().decode(bytes))
+    const text = readEditorText(bytes, approvedBytes)
+    if (isErr(text)) return text
+    const editor = editors.openEditor(src, text)
+    if (!isErr(editor)) rememberLineEndings(editor, text)
     if (!isErr(editor) && session.project.peek().storage?.type === 'cloud')
       markAdoptedCloudSource(editor)
     return editor

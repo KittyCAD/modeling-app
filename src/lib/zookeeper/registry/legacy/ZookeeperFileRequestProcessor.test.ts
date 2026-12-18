@@ -44,7 +44,12 @@ function setupProcessor(
     default_file: `${projectPath}/main.kcl`,
     cloudProjectId: storage === 'cloud' ? 'remote' : undefined,
   } as Project
-  const state = { project, editorCurrent: true, sessionCurrent: true }
+  const state = {
+    project,
+    editorCurrent: true,
+    sessionCurrent: true,
+    background: false,
+  }
   const editor = {
     code: 'initial',
     path: project.default_file,
@@ -81,7 +86,7 @@ function setupProcessor(
     previewTurn,
     getProject: () => state.project,
     isEditorCurrent: () => state.editorCurrent,
-    isBackground: () => false,
+    isBackground: () => state.background,
     isSessionCurrent: () => state.sessionCurrent,
     kclManager: withModel ? (editor as unknown as KclManager) : undefined,
     history: withModel
@@ -296,6 +301,28 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
       expect.any(Function)
     )
     expect(s.onApplied).toHaveBeenCalledOnce()
+  })
+
+  it('acknowledges the edit without touching an editor detached during project refresh', async () => {
+    const s = setup()
+    const refreshed = gate()
+    s.session.refreshProject.mockImplementationOnce(async () => {
+      await refreshed.promise
+      return undefined
+    })
+    s.enqueue(1)
+    await vi.waitFor(() =>
+      expect(s.session.refreshProject).toHaveBeenCalledOnce()
+    )
+    s.state.background = true
+    s.state.editorCurrent = false
+    refreshed.resolve(undefined)
+    await s.idle()
+    expect(s.applyEdits).toHaveBeenCalledOnce()
+    expect(s.onApplied).toHaveBeenCalledOnce()
+    expect(s.editor.applyProjectCode).not.toHaveBeenCalled()
+    expect(s.editor.refreshAfterEdit).not.toHaveBeenCalled()
+    expect(s.editor.holds).toBe(0)
   })
 
   it('serializes writes, history completion and tree refresh before starting another edit', async () => {

@@ -1,5 +1,4 @@
 import { defaultKeymapItem } from '@src/registry/extensions/keymap/defaultKeymap'
-import '@src/lib/projectSession/next/testFeature'
 import { beforeAll, expect, it } from 'vitest'
 import { Registry, provide } from 'plankton'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'

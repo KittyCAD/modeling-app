@@ -7,7 +7,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { useNetworkHealthStatus } from '@src/components/NetworkHealthIndicator'
-import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
 import {
   defaultGlobalStatusBarItems,
   defaultLocalStatusBarItems,
@@ -31,7 +30,6 @@ import { isDesktop } from '@src/lib/isDesktop'
 import { defaultLayout, LayoutRootNode } from '@src/lib/layout'
 import { useDefaultActionLibrary } from '@src/lib/layout/defaultActionLibrary'
 import { useDefaultAreaLibrary } from '@src/lib/layout/defaultAreaLibrary'
-import { PATHS } from '@src/lib/paths'
 import { maybeWriteToDisk } from '@src/lib/telemetry'
 import { reportRejection } from '@src/lib/trap'
 import { xStateValueToString } from '@src/lib/xStateValueToString'
@@ -85,7 +83,6 @@ export function OpenedProject() {
   const autoUpdateReady = autoUpdateReadySignal.value
   const lsp = registry.required(lspService)
   const networkHealthStatus = useNetworkHealthStatus()
-  const networkMachineStatus = useNetworkMachineStatus()
   const projectName = project?.name || null
   const projectPath = project?.path || null
 
@@ -101,7 +98,6 @@ export function OpenedProject() {
   }, [lsp, projectName, projectPath, project])
   useHotKeyListener(kclManager)
   const settingsValues = settings.useSettings()
-  const machineApiEnabled = settingsValues.app.machineApi.current
   const registryGlobalStatusBarItems = filterStatusBarItemsForScopes(
     registry.observe(statusBarGlobalItemsFacet).value,
     ['file']
@@ -110,10 +106,6 @@ export function OpenedProject() {
     registry.observe(statusBarLocalItemsFacet).value,
     ['file']
   )
-  const executingPath = project?.executingPathSignal.value?.value
-  const activeFileRoutePath = executingPath
-    ? PATHS.FILE + '/' + encodeURIComponent(executingPath)
-    : undefined
   const authToken = auth.useToken()
   const onboardingStatus =
     settingsValues.app.onboardingStatus.current ||
@@ -209,10 +201,8 @@ export function OpenedProject() {
           <FollowOutline />
         </section>
         <StatusBar
-          activeFileRoutePath={activeFileRoutePath}
           globalItems={[
             networkHealthStatus,
-            ...(isDesktop() && machineApiEnabled ? [networkMachineStatus] : []),
             ...defaultGlobalStatusBarItems({
               autoUpdateDownloadProgress,
               autoUpdateReady,

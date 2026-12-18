@@ -12,27 +12,26 @@ test.describe('Code pane and errors', { tag: '@desktop' }, () => {
     page,
     homePage,
     scene,
-    cmdBar,
+    folderSetupFn,
     editor,
   }) => {
     // Load the app with the working starter code
-    await page.addInitScript(() => {
-      localStorage.setItem(
-        'persistCode',
-        `@settings(defaultLengthUnit = in)
-// Extruded Triangle
-sketch001 = startSketchOn(XZ)
-  |> startProfile(at = [0, 0])
-  |> line(end = [10, 0])
-  |> line(end = [-5, 10])
-  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
-  |> close()
-extrude001 = extrude(sketch001, length = 5)`
+    await folderSetupFn(async (dir) => {
+      const root = join(dir, 'valid-code')
+      await fsp.mkdir(root, { recursive: true })
+      await fsp.writeFile(
+        join(root, 'main.kcl'),
+        `@settings(kclVersion = 3.0)
+sketch001 = sketch(on = XY) {
+  circle001 = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
+}
+region001 = region(segments = [sketch001.circle001])
+extrude001 = extrude(region001, length = 10mm)`
       )
     })
 
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await homePage.goToModelingScene()
+    await homePage.openProject('valid-code')
     await scene.settled()
 
     // Ensure no badge is present
@@ -51,16 +50,21 @@ extrude001 = extrude(sketch001, length = 5)`
   test('When error is not in view you can click the badge to scroll to it', async ({
     page,
     homePage,
-    context,
+    folderSetupFn,
     editor,
   }) => {
     // Load the app with the working starter code
-    await context.addInitScript((code) => {
-      localStorage.setItem('persistCode', code)
-    }, TEST_CODE_LONG_WITH_ERROR_OUT_OF_VIEW)
+    await folderSetupFn(async (dir) => {
+      const root = join(dir, 'long-file')
+      await fsp.mkdir(root, { recursive: true })
+      await fsp.writeFile(
+        join(root, 'main.kcl'),
+        TEST_CODE_LONG_WITH_ERROR_OUT_OF_VIEW
+      )
+    })
 
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await homePage.goToModelingScene()
+    await homePage.openProject('long-file')
 
     // Ensure badge is present
     const codePaneButtonHolder = page.locator('#code-button-holder')

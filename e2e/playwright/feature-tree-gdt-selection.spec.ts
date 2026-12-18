@@ -46,15 +46,11 @@ ${treatment}001 = ${treatment}(
       await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
       await scene.settled()
       await editor.expectEditor.toContain('gdt::annotation(')
-      const source = await page.evaluate(
-        () => window.app.singletons.kclManager.code
-      )
+      const source = await editor.getCurrentCode()
       expect(source.slice(source.indexOf('gdt::annotation('))).toContain(
         'faces = ['
       )
-      expect(
-        await page.evaluate(() => window.app.singletons.kclManager.errors)
-      ).toEqual([])
+      await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
     }
   )
 }
@@ -87,8 +83,16 @@ gdt::datum(face = box.tags.bottom, name = "A", framePosition = [-20, 20], frameP
     )
     const codeLine = (text: string) =>
       page.locator('.cm-line').filter({ hasText: text }).first()
+    // Code projects related geometry without changing the scene selection.
+    const linkedAnnotations = () =>
+      scene.streamWrapper.evaluate(
+        (element) =>
+          element
+            .playwrightScene!.selection.correspondence.peek()
+            .filter(({ reference }) => reference.type === 'annotation').length
+      )
     await codeLine('gdt::flatness').click({ position: { x: 60, y: 6 } })
-    await expect(toolbar.selectionStatus).toContainText('2 annotations')
+    await expect.poll(linkedAnnotations).toBe(2)
     // A click in the scene still selects only the frame clicked.
     const [clickTopFrame] = scene.makeMouseHelpers(0.698, 0.445, {
       format: 'ratio',
@@ -96,7 +100,7 @@ gdt::datum(face = box.tags.bottom, name = "A", framePosition = [-20, 20], frameP
     await clickTopFrame()
     await expect(toolbar.selectionStatus).toContainText('1 annotation')
     await codeLine('gdt::datum').click({ position: { x: 60, y: 6 } })
-    await expect(toolbar.selectionStatus).toContainText('1 annotation')
+    await expect.poll(linkedAnnotations).toBe(1)
 
     await toolbar.openFeatureTreePane()
     await toolbar.featureTreePane

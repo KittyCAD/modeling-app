@@ -27,7 +27,7 @@ it('submits a Home project prompt once when Enter is held down', () => {
         readWriteAccess: true,
       }}
       service={service}
-      editor={{} as KclManager}
+      getEditor={() => ({}) as KclManager}
       onOpen={vi.fn()}
       onStart={start}
       disabled={false}

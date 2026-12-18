@@ -16,7 +16,6 @@ import { userFeaturesExtension } from '@src/registry/extensions/userFeatures'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { signal } from '@preact/signals-core'
-import '@src/lib/projectSession/next/testFeature'
 import { factory, contribute, provide, Registry, slot } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import {
@@ -258,35 +257,18 @@ it.each([false, true])(
             'main.kcl'
         )
       ).toBe(true)
-      const changes = [
-        () => {
-          settings.modeling.highlightEdges.user = true
-        },
-        () => {
-          settings.modeling.showScaleGrid.user = true
-        },
-        () => {
-          settings.modeling.fixedSizeGrid.user = false
-        },
-        () => {
-          settings.modeling.defaultUnit.user = 'in'
-        },
-      ]
-      let executions = 1
-      for (const change of changes) {
-        await act(async () => {
-          change()
-        })
-        executions++
-        await vi.waitFor(() => {
-          for (const resource of resources)
-            expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
-        })
-      }
       await act(async () => {
+        settings.modeling.highlightEdges.user = true
+        settings.modeling.showScaleGrid.user = true
+        settings.modeling.fixedSizeGrid.user = false
         settings.modeling.backfaceColor.user = '#123456'
       })
-      if (!local) executions++
+      for (const resource of resources)
+        expect(resource.runtime.execute).toHaveBeenCalledOnce()
+      await act(async () => {
+        settings.modeling.defaultUnit.user = 'in'
+      })
+      const executions = 2
       await vi.waitFor(() => {
         for (const resource of resources)
           expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
@@ -311,7 +293,6 @@ it.each([false, true])(
       await act(async () => {
         settings.modeling.backfaceColor.user = '#abcdef'
       })
-      if (!local) executions++
       await vi.waitFor(() => {
         for (const resource of resources)
           expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
@@ -344,11 +325,10 @@ it.each([false, true])(
       await act(async () => {
         settings.modeling.backfaceColor.user = '#fedcba'
       })
-      if (!local) executions++
       await vi.waitFor(() => {
         for (const resource of existing)
           expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
-        expect(fresh.runtime.execute).toHaveBeenCalledTimes(local ? 1 : 2)
+        expect(fresh.runtime.execute).toHaveBeenCalledOnce()
       })
       thirdMounted.unmount()
       await vi.waitFor(() =>
@@ -567,7 +547,7 @@ it('keeps a pending shared capture alive when one Modeling view closes', async (
 })
 
 it.each([false, true])(
-  'switches existing views when the renderer setting changes, retaining cameras and the shared executor (initial local: %s)',
+  'replays both views after renderer changes and Wasm recovery (initial local: %s)',
   async (local) => {
     vi.mocked(openKclScene).mockClear()
     vi.mocked(readKclFileExtensions).mockClear()
@@ -581,6 +561,9 @@ it.each([false, true])(
     })
     const settings = createTestSettings()
     settings.current.peek().modeling.useLocalRenderer.user = local
+    // The mocked scenes only compare module identity. CI runs unit tests before building Wasm.
+    const wasm = {} as ModuleType
+    const activeWasm = signal<Promise<ModuleType>>(Promise.resolve(wasm))
     const registry = new Registry()
     await registry.configure([
       testCommands,
@@ -592,7 +575,7 @@ it.each([false, true])(
       provide(fileOperationsService, testFileOperations),
       [
         [provide(settingsService, settings)],
-        [contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {}))],
+        [contribute(wasmPromiseFacet, () => activeWasm.value)],
       ],
     ])
     try {
@@ -662,8 +645,23 @@ it.each([false, true])(
       }
       await act(async () => {
         settings.current.peek().modeling.useLocalRenderer.user = local
+        activeWasm.value = Promise.resolve(wasm)
       })
       expect(resources).toHaveLength(6)
+      // Each view has its own native context. Both must replay the shared
+      // document when crash recovery publishes a fresh Wasm module.
+      await act(async () => {
+        activeWasm.value = Promise.resolve({ ...wasm })
+      })
+      await vi.waitFor(() => {
+        expect(resources).toHaveLength(8)
+        for (const resource of resources.slice(-2)) {
+          expect(resource.runtime.execute).toHaveBeenCalledOnce()
+        }
+        for (const [options] of vi.mocked(openKclScene).mock.calls.slice(-2)) {
+          expect(options.wasm).toBe(activeWasm.peek())
+        }
+      })
       requireSuccess(editors.closeEditor(editor.id))
     } finally {
       await registry.dispose()

@@ -1975,7 +1975,7 @@ export class LocalRenderer {
     if (this.retainingFollowMesh) this.setFollowMesh(null)
     this.syncPreviewVisibility()
     this.updateAmbientOcclusionScale(new Box3().setFromObject(model))
-    this.frameCamera(true)?.catch(reportRejection)
+    this.frameCamera(true).catch(reportRejection)
     this.invalidateBaseRender()
     if (this.failedPreviewVersion === version) {
       this.settleFailedPreview()
@@ -2612,9 +2612,16 @@ export class LocalRenderer {
     )
   }
 
-  private frameCamera(preview: boolean) {
+  private async frameCamera(preview: boolean) {
     const { phase, reset } = this.cameraFraming
     const controls = this.host.sceneInfra.camControls
+    if (!preview && phase === 'initial-load' && !this.currentModel) {
+      if (reset === 'requested') {
+        this.cameraFraming = { phase, reset: 'host-policy' }
+        await this.resetCamera()
+      }
+      return
+    }
     const initial =
       phase === 'initial-load' &&
       (this.host.claimInitialCameraFrame?.() ?? true)
@@ -2631,7 +2638,14 @@ export class LocalRenderer {
       (reset === 'requested' ||
         (!this.hasManualCameraAdjustment && (reset === 'automatic' || initial)))
     ) {
-      return this.resetCamera()
+      const framingCamera = initial ? this.host.framingCamera : undefined
+      if (framingCamera) framingCamera.value = true
+      try {
+        await this.resetCamera()
+      } finally {
+        if (framingCamera) framingCamera.value = false
+      }
+      return
     }
     if (!preview) controls.cancelZoomToFit()
     if (!autoFit) return

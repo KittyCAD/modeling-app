@@ -1,3 +1,5 @@
+import { languageCommands } from '@src/lib/lsp/registry/commands'
+import { commandScopeService } from '@src/registry/contracts/commands'
 import { factory, contribute } from 'plankton'
 import {
   codeEditorsExtensionFacet,
@@ -8,12 +10,16 @@ import { observations } from '@src/lib/lsp/registry/contract'
 import { createSessions } from '@src/lib/lsp/sessions'
 import { inputs, observeService } from '@src/registry/inputs'
 
-const ownership = inputs({ editors: observeService(editorsService) })
+const ownership = inputs({
+  scopes: observeService(commandScopeService),
+  editors: observeService(editorsService),
+})
 
 export default factory({
   key: 'lsp',
   dependencies: { languages: observations, ownership },
   create: ({ languages, ownership }) => {
+    const commands = languageCommands(() => ownership.scopes.current.peek())
     const sessions = createSessions(languages.servers, (editor) => {
       const opening = ownership.editors.current.value?.openingFor(editor)
       if (!opening) return
@@ -26,6 +32,12 @@ export default factory({
     })
     return {
       items: [
+        ...commands.items,
+        contribute(codeEditorsExtensionFacet, () => ({
+          id: 'lsp.commands',
+          matches: '*' as const,
+          extensions: commands.focus,
+        })),
         contribute(editorCapabilityFacet, () => ({
           id: 'lsp.documents',
           matches: '*' as const,

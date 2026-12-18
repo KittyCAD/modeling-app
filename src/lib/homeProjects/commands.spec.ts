@@ -121,6 +121,7 @@ function createHomeProjectActions(
     canReviewDuplicateRealizations: vi.fn(() => false),
     canSeparateProjectCopies: vi.fn(() => false),
     open: vi.fn(async (project) => ({
+      address: { type: 'local' as const, path: project.localProjectPath },
       defaultFile: project.defaultFile ?? '',
     })),
     duplicate: vi.fn(async () => undefined),
@@ -259,7 +260,10 @@ describe('project command config', () => {
     const dependencies = createCommandDependencies()
     const library = createLibrary('client-projects', 'Client Projects')
     const createProjectOperation = {
-      run: vi.fn(async () => createProject({ name: 'client-gear' })),
+      run: vi.fn(async () => ({
+        ...createProject({ name: 'client-gear' }),
+        address: { type: 'local' as const, path: '/projects/client-gear' },
+      })),
     }
     const commands = createProjectCommands({
       ...dependencies,
@@ -636,9 +640,7 @@ describe('project command config', () => {
       })
 
       expect(homeProjectActions.open).toHaveBeenCalledWith(homeProject)
-      expect(window.location.hash).toBe(
-        '#/file/%2Fclient-projects%2Fbracket%2Fmain.kcl'
-      )
+      expect(window.location.hash).toBe('#/local/%2Fclient-projects%2Fbracket')
       expect(homeProjectActions.rename).toHaveBeenCalledWith(
         homeProject,
         'Updated Client Bracket'
@@ -715,6 +717,7 @@ describe('project command config', () => {
         }))
       ),
       duplicateToLibrary: vi.fn(async () => ({
+        address: { type: 'cloud' as const, projectId: 'bracket' },
         defaultFile: '/cloud/bracket/main.kcl',
       })),
     })
@@ -869,7 +872,8 @@ describe('project command config', () => {
         { sourceLibrary, library: targetLibrary },
       ],
       duplicateToLibrary: async () => ({
-        defaultFile: '/__zoo_cloud__/copy/main.kcl',
+        address: { type: 'cloud', projectId: 'copy' },
+        defaultFile: '/memory/second/main.kcl',
       }),
     })
     const commands = createProjectCommands({
@@ -884,16 +888,13 @@ describe('project command config', () => {
     )
     if (!duplicate) throw new Error('Duplicate project command is missing')
     const previousHash = window.location.hash
-    window.location.hash =
-      '#/file/' + encodeURIComponent(`${project.projectPath}/main.kcl`)
+    window.location.hash = '#/project/model'
     try {
       await duplicate.onSubmit({
         project: project.id,
         library: targetLibrary.id,
       })
-      expect(window.location.hash).toBe(
-        '#/file/%2F__zoo_cloud__%2Fcopy%2Fmain.kcl'
-      )
+      expect(window.location.hash).toBe('#/project/copy')
     } finally {
       window.location.hash = previousHash
     }

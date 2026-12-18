@@ -70,9 +70,12 @@ part001 = startSketchOn(XZ)
       // hover over segment, check it's content
       await hover()
       await expect(page.getByTestId('hover-highlight').first()).toBeVisible()
-      await expect(page.getByTestId('hover-highlight').first()).toHaveText(
-        expectedCode
-      )
+      // Syntax decorations can split one hover range across several spans.
+      await expect
+        .poll(async () =>
+          (await page.getByTestId('hover-highlight').allTextContents()).join('')
+        )
+        .toBe(expectedCode)
       // hover over segment, click it and check the cursor has move to the right place
       await click()
       await expect(page.locator('.cm-activeLine')).toContainText(expectedCode)
@@ -116,9 +119,7 @@ part001 = startSketchOn(XZ)
 
     await test.step('Right click on bracket navigates to its source', async () => {
       await expect(laterCode).not.toBeInViewport()
-      const [clickBracket] = (await page.evaluate(
-        () => window.engineCommandManager.geometryOnly
-      ))
+      const [clickBracket] = (await scene.usesLocalRenderer())
         ? await scene.findEntity('bodyFace', 0)
         : scene.makeMouseHelpers(0.45, 0.45, { format: 'ratio' })
       await clickBracket()
@@ -174,8 +175,9 @@ shell001 = shell(extrude001, faces = endCap001, thickness = 0.2)`
         let innerFaceId: string | undefined
         if (!streamRenderer) {
           const faces = await scene.getProjectedEntities()
-          innerFaceId = await page.evaluate((faces) => {
-            const { artifactGraph } = window.app.singletons.kclManager
+          innerFaceId = await scene.streamWrapper.evaluate((element, faces) => {
+            const { artifactGraph } =
+              element.playwrightScene!.runtime.state.value
             return faces.find(
               (face) =>
                 face.visible &&
@@ -234,20 +236,25 @@ shell001 = shell(extrude001, faces = capEnd001, thickness = .1)`
     await resetView(scene)
 
     await expect
-      .poll(() => page.evaluate(() => window.app.singletons.kclManager.read()))
+      .poll(() =>
+        scene.streamWrapper.evaluate((element) =>
+          element.playwrightModeling!.executor.editor.contents.peek()
+        )
+      )
       .toBe(code)
 
     let innerFaceId: string | undefined
-    if (await page.evaluate(() => window.engineCommandManager.geometryOnly)) {
+    if (await scene.usesLocalRenderer()) {
       await scene.moveCameraTo(
         { x: 7, y: -5, z: 8 },
         { x: 1.76, y: 2.635, z: 0.5 }
       )
-      const response = await page.evaluate(async () => {
-        const shell = window.app.singletons.kclManager.variables.shell001
+      const response = await scene.streamWrapper.evaluate(async (element) => {
+        const shell =
+          element.playwrightScene!.runtime.state.value.variables.shell001
         if (shell?.type !== 'Solid')
           throw new Error('Expected shell001 to be a solid')
-        return window.engineCommandManager.sendSceneCommand({
+        return element.playwrightScene!.machineInput!.manager.sendSceneCommand({
           type: 'modeling_cmd_req',
           cmd_id: crypto.randomUUID(),
           cmd: {
