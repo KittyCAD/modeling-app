@@ -404,6 +404,7 @@ const extension: Factory = defineFactory({
       independentSurface: true,
       focusPriority: 50,
       label: 'Code',
+      icon: 'code',
       matches: '*',
       priority: -100,
       Component: ({ context, active, editor, instance, workspaceRole }) =>
