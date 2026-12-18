@@ -68,19 +68,17 @@ export function ProjectLayout({
   contributions.current = areas
   const fallback = useMemo(
     () =>
-      workspace &&
-      createArrangement(
-        workspace,
-        workspace.id === 'modeling' ? saved : undefined,
-        undefined,
-        () => contributions.current
-      ),
-    [workspace, saved]
+      !selected?.arrangement && workspace
+        ? createArrangement(
+            workspace,
+            workspace.id === 'modeling' ? saved : undefined,
+            undefined,
+            () => contributions.current
+          )
+        : undefined,
+    [workspace, saved, selected?.arrangement]
   )
-  const arrangement =
-    selected?.tabId && workspace && fallback
-      ? selected.tabs?.arrangement(selected.tabId, workspace.id, () => fallback)
-      : fallback
+  const arrangement = selected?.arrangement ?? fallback
   useLayoutEffect(
     () => arrangement && visibility?.attach(arrangement),
     [arrangement, visibility]

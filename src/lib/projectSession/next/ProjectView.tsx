@@ -8,7 +8,6 @@ import { isPlaywright } from '@src/lib/isPlaywright'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
 import { computed } from '@preact/signals-core'
-import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
 import { useSignal } from '@preact/signals-react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
@@ -132,9 +131,7 @@ export function ProjectView({
       <ProjectHeaderSessionContext.Provider
         value={{ session, activeEditor: active?.editor, hasValidModel }}
       >
-        <WorkspaceSelectionContext.Provider value={selected}>
-          <AppHeader items={inputs.header} appearance="project-shell" />
-        </WorkspaceSelectionContext.Provider>
+        <AppHeader items={inputs.header} appearance="project-shell" />
       </ProjectHeaderSessionContext.Provider>
       <ProjectConversationProvider
         opening={session}

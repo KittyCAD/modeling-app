@@ -1,3 +1,4 @@
+import { settingsFacet } from '@src/registry/contracts/settings'
 import { signal } from '@preact/signals-core'
 import { Registry, contribute } from 'plankton'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -29,6 +30,9 @@ it('keeps the pane shell until rollout and restores it on revocation even with o
   for (const enabled of [false, true, false]) {
     granted.value = enabled
     await waitForProjectShellSettled(registry, signalForTest)
+    expect(
+      registry.get(settingsFacet).layout.workspaces.createSetting().title
+    ).toBe('Manage Workspaces')
     expect(registry.get(workspaceShellFacet)).toBe(enabled)
     expect(registry.get(workspaceDefinitionsFacet)).toHaveLength(
       enabled ? presets.length + 1 : 1
