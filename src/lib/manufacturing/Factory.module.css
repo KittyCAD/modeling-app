@@ -1,0 +1,264 @@
+.area {
+  container: factory / inline-size;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  flex: 1;
+  overflow: auto;
+  @apply text-sm text-default;
+  overflow-wrap: anywhere;
+}
+.main,
+.sections,
+.stack {
+  @apply flex min-w-0 flex-col gap-3;
+}
+.main,
+.sections {
+  @apply gap-6;
+}
+.main {
+  @apply mx-auto w-full max-w-2xl;
+  padding: clamp(1rem, 4cqw, 3rem);
+}
+.title {
+  @apply m-0 text-xl font-semibold tracking-tight;
+}
+.caption {
+  @apply m-0 text-sm font-semibold;
+}
+.steps {
+  @apply m-0 mt-1 flex list-none items-center gap-3 p-0 text-2;
+}
+.steps li {
+  @apply flex flex-1 items-center gap-2 text-sm font-medium whitespace-nowrap;
+}
+.steps li:last-child {
+  flex: none;
+}
+.steps li:not(:last-child)::after {
+  content: "";
+  @apply flex-1 border-t b-4;
+}
+.steps span {
+  @apply grid h-6 w-6 place-items-center rounded-full bg-2 text-xs;
+}
+.steps li[aria-current],
+.steps li[data-complete="true"] {
+  @apply text-primary;
+}
+.steps li[aria-current] span,
+.steps li[data-complete="true"] span {
+  @apply bg-primary/15;
+}
+.drop {
+  @apply flex flex-col items-center gap-2 rounded-xl border border-dashed b-4 bg-2/30 px-4 py-9 text-center;
+}
+.drop[data-dragging="true"] {
+  @apply border-primary bg-primary/10;
+}
+.area .drop button:is(.primary, .secondary) {
+  @apply mt-2 self-center;
+}
+.area .secondary,
+.area .primary,
+.area .row {
+  @apply m-0 inline-flex max-w-full items-center justify-center gap-2 self-start rounded-md border b-4 bg-2 px-3 py-1.5 text-sm font-medium text-default no-underline hover:bg-3/60 disabled:opacity-50;
+}
+.area .primary {
+  @apply border-primary bg-primary text-white dark:text-chalkboard-100 hover:bg-primary/90;
+}
+.area .row {
+  @apply w-full justify-start gap-3 border-0 px-3 py-2.5;
+}
+.empty {
+  @apply flex h-full w-full flex-col items-center justify-center gap-3 overflow-auto p-4 text-center text-sm text-2;
+}
+.area :is(button, a, select, input, textarea):focus-visible {
+  @apply outline outline-2 outline-primary;
+  outline-offset: -2px;
+}
+.history {
+  @apply mx-auto flex min-h-full w-full max-w-2xl flex-col gap-2 p-3;
+}
+.history .empty {
+  @apply flex-1 gap-2 py-2;
+}
+.history .secondary:is(a) {
+  @apply shrink-0 border-0 bg-transparent p-0 text-xs text-primary hover:underline;
+}
+.job {
+  @apply m-0 flex w-full flex-col gap-1 rounded-md border-0 bg-2 px-3 py-2 text-left text-sm text-default hover:bg-3/60;
+}
+.status {
+  @apply text-xs text-2;
+}
+.status[data-tone="pending"] {
+  @apply text-warn-80 dark:text-warn-30;
+}
+.status[data-tone="active"] {
+  @apply text-primary;
+}
+.status[data-tone="complete"] {
+  @apply text-succeed-80 dark:text-succeed-30;
+}
+.fields {
+  @apply grid grid-cols-2 gap-3;
+}
+.area label {
+  @apply flex min-w-0 flex-col gap-1.5;
+}
+.area .check {
+  @apply flex-row items-center;
+}
+.area :is(input:not([type="checkbox"], [type="file"]), textarea, select) {
+  @apply m-0 min-w-0 w-full rounded-md border b-4 bg-2 px-2.5 py-2 text-sm text-default;
+}
+.area [role="alert"] {
+  @apply rounded-md border b-4 bg-2 p-3;
+}
+.actions {
+  @apply flex flex-wrap items-center justify-end gap-2;
+}
+.summary {
+  @apply m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-3;
+}
+.summary dt {
+  @apply text-2;
+}
+.summary dd {
+  @apply m-0 min-w-0 whitespace-pre-wrap;
+}
+@container factory (width < 27rem) {
+  .fields,
+  .summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .steps,
+  .steps li {
+    gap: 0.25rem;
+  }
+  .steps span {
+    @apply h-5 w-5;
+  }
+  .title {
+    @apply text-base;
+  }
+  .drop {
+    @apply py-4;
+  }
+}
+@container factory (width < 18rem) {
+  .steps span {
+    display: none;
+  }
+}
+@container factory (width < 14rem) {
+  .main {
+    padding: 0.5rem;
+  }
+  .steps {
+    display: none;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+}
+
+.handoff {
+  container: manufacture / size;
+}
+.make {
+  @apply mx-auto h-full w-full max-w-xl;
+}
+.setup {
+  @apply flex shrink-0 flex-col gap-2;
+}
+.setup:empty {
+  display: none;
+}
+.quickDrop {
+  @apply flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed b-3/60 bg-2/30 px-3 py-2 text-sm;
+}
+.quickDrop[data-dragging="true"] {
+  @apply border-primary bg-primary/10;
+}
+.quickDrop strong {
+  @apply font-medium;
+}
+.model {
+  @apply flex min-w-0 items-center gap-2 rounded-md bg-2 px-2.5 py-2 text-sm font-medium;
+}
+.specs {
+  @apply m-0 grid min-w-0 grid-cols-[minmax(0,1fr)_5rem] gap-2 border-0 p-0;
+}
+.specs label {
+  @apply gap-1 text-xs text-2;
+}
+.specs label:first-child {
+  @apply col-span-full;
+}
+.area .specs :is(select, input) {
+  @apply h-8 px-2 py-1 text-sm;
+}
+@container manufacture (height < 15rem) or (width >= 29rem) {
+  .specs {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) clamp(
+        2.75rem,
+        19cqw,
+        5rem
+      );
+  }
+  .specs label:first-child {
+    grid-column: auto;
+  }
+}
+@container manufacture (height < 16rem) or (width < 18rem) {
+  .quickDrop {
+    @apply gap-1 p-1.5 text-xs;
+  }
+  .area .quickDrop .secondary,
+  .area .make .primary {
+    @apply gap-1 px-2 py-1 text-xs;
+  }
+  .area .specs :is(select, input) {
+    @apply h-7 px-1.5 text-xs;
+  }
+}
+@container manufacture (width < 19rem) {
+  .fullLabel {
+    @apply sr-only;
+  }
+}
+@container manufacture (height < 9rem) or (width < 15rem) {
+  .quickDrop span span {
+    display: none;
+  }
+}
+@container manufacture (height < 9rem) {
+  .setup {
+    @apply gap-1;
+  }
+  .quickDrop,
+  .model {
+    @apply min-h-7 px-1.5 py-0 text-xs;
+  }
+  .specs {
+    @apply gap-1;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 3.25rem;
+  }
+  .specs label {
+    @apply gap-0;
+  }
+  .area .specs :is(select, input) {
+    @apply h-6 px-1 py-0;
+  }
+}
+@container manufacture (width < 12rem) {
+  .quickDrop > span {
+    display: none;
+  }
+  .quickDrop {
+    @apply justify-center;
+  }
+}

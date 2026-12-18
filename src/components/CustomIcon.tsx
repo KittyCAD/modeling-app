@@ -1352,6 +1352,15 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
+  library: (
+    <svg viewBox="0 0 20 20" fill="none" aria-label="library">
+      <path
+        d="M15.5 4H5a2 2 0 0 0 0 4h10.5M14.5 4v4M5 8h10a2 2 0 0 1 0 4H5m1-4v4M16 12H5a2 2 0 0 0 0 4h11m-1-4v4"
+        stroke="currentColor"
+        strokeLinecap="round"
+      />
+    </svg>
+  ),
   line: (
     <svg
       viewBox="0 0 20 20"

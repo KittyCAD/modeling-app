@@ -1,3 +1,4 @@
+import { LibraryNavigation } from '@src/lib/home/LibraryNavigation'
 import { signal } from '@preact/signals-core'
 import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
@@ -266,4 +267,38 @@ describe('ProjectLibraryPreviewRow', () => {
     expect(screen.getByText('Diagram <preview>')).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: 'Diagram <preview>' })).toBeNull()
   })
+})
+
+it('browses libraries and returns to the overview in place when docked', () => {
+  const selectLibrary = vi.fn()
+  render(
+    <MemoryRouter initialEntries={['/project/test?file=main.kcl']}>
+      <LibraryNavigation.Provider value={{ selectLibrary }}>
+        <ProjectLibraryPreviewRow
+          library={cloudLibrary}
+          projects={[]}
+          query=""
+          projectStatuses={new Map()}
+          projectActions={projectActions}
+          fileOperations={{ stat: vi.fn(), readFile: vi.fn() }}
+          onDuplicateToLibrary={vi.fn()}
+        />
+        <HomeHeader
+          title={cloudLibrary.title}
+          library={cloudLibrary}
+          showLibraryBackLink
+          setQuery={vi.fn()}
+          sort="modified:desc"
+          setSearchParams={vi.fn()}
+          readWriteProjectDir={{ value: true, error: undefined }}
+        />
+      </LibraryNavigation.Provider>
+    </MemoryRouter>
+  )
+  fireEvent.click(
+    screen.getByRole('link', { name: 'Open Personal Cloud library' })
+  )
+  expect(selectLibrary).toHaveBeenLastCalledWith(cloudLibrary.id)
+  fireEvent.click(screen.getByRole('link', { name: 'All libraries' }))
+  expect(selectLibrary).toHaveBeenLastCalledWith(undefined)
 })

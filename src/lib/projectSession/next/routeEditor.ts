@@ -32,6 +32,7 @@ export function projectRouteFile(
     const workspace = target.workspace
     if (
       workspace === 'project' ||
+      workspace === 'interface-project' ||
       workspace?.startsWith('user.project.') ||
       workspace?.startsWith('shared.project.')
     )

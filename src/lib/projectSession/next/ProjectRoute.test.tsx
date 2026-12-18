@@ -21,6 +21,8 @@ import homeAreas from '@src/lib/home/registry'
 import designAreas from '@src/lib/designAreas/registry'
 import { Setting } from '@src/lib/settings/Setting'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
+import analysis from '@src/lib/analysis/registry'
+import manufacture from '@src/lib/manufacturing/registry'
 import apiAreas from '@src/lib/apiAccount/registry'
 import projectExplorer from '@src/lib/projectExplorer/registry'
 import workspaces from '@src/lib/workspaces/registry'
@@ -121,6 +123,9 @@ vi.mock('@src/lib/boot', () => ({
     registry,
     commands,
   }),
+}))
+vi.mock('@src/routes/Home', () => ({
+  DockedLibraries: () => <div>Docked project browser</div>,
 }))
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
@@ -844,7 +849,57 @@ describe('project screen', () => {
     )
     router.dispose()
   })
-  it('switches a single global tab between Home and API and restores Home on Back', async () => {
+  it('restores Design tools from Reset layout before opening a project', async ({
+    onTestFinished,
+  }) => {
+    const key = 'zds.workspace.design'
+    const previous = window.localStorage.getItem(key)
+    onTestFinished(() => {
+      if (previous === null) window.localStorage.removeItem(key)
+      else window.localStorage.setItem(key, previous)
+    })
+    await services.replace(menuEntries, [workspaces, analysis, manufacture])
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home?workspace=design'],
+    })
+    render(<RouterProvider router={router} />)
+    const options = await screen.findByRole('button', {
+      name: 'Workspace options',
+    })
+    const active = services.required(workspaceTabsService).library.active.peek()
+    if (!active) throw new Error('Missing Design layout')
+    act(() => active.set(area('welcome', 'global', 'home.welcome')))
+    expect(screen.queryByRole('region', { name: 'Feature Tree' })).toBeNull()
+    fireEvent.click(options)
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Reset layout' })
+    )
+    for (const name of [
+      'Libraries',
+      'Project Files',
+      'Feature Tree',
+      '3D Viewer',
+      'Zookeeper',
+      'Welcome',
+    ]) {
+      expect(screen.getByRole('region', { name })).toBeVisible()
+    }
+    for (const name of ['Analysis', 'Manufacture']) {
+      expect(
+        screen.getByRole('button', { name: 'Expand ' + name })
+      ).toHaveAttribute('aria-expanded', 'false')
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Analysis' }))
+    expect(await screen.findByText('What do you want to test?')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Manufacture' }))
+    expect(screen.queryByText(/is unavailable/)).toBeNull()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Manufacture your design' })
+    )
+    expect(router.state.location.search).toBe('?workspace=manufacture')
+    router.dispose()
+  })
+  it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
     await installHomeWorkspaces()
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?sort_by=name'],
@@ -856,17 +911,17 @@ describe('project screen', () => {
     expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
     expect(screen.queryByText('Project browser')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'API' }))
-    expect(await screen.findByRole('link', { name: 'API' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    )
+    fireEvent.click(await screen.findByRole('option', { name: 'Interface' }))
+    expect(
+      await screen.findByRole('link', { name: 'Interface' })
+    ).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
     expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
     expect(screen.queryByText('Project browser')).toBeNull()
     expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
     await act(() => router.navigate(-1))
-    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
+    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveAttribute(
+      'placeholder',
       'Home'
     )
     expect(
@@ -1141,7 +1196,7 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
-  it('keeps import and export shortcuts out of the Modeling header', async () => {
+  it('switches between Design and Interface in the same KCL tab and keeps the project browser in Design', async () => {
     await services.replace(menuEntries, [workspaces])
     const session = openProject('Bracket', [
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
@@ -1162,7 +1217,13 @@ describe('project screen', () => {
     )
     render(<RouterProvider router={router} />)
     const header = within(screen.getByTestId('app-header-end'))
-    expect(await header.findByDisplayValue('Modeling')).toBeVisible()
+    expect(await header.findByDisplayValue('Design')).toBeVisible()
+    expect(
+      await within(
+        screen.getByRole('region', { name: 'Libraries' })
+      ).findByText('Docked project browser')
+    ).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
     for (const name of [
       'Add file to project',
       'Export 3D model',
@@ -1170,6 +1231,23 @@ describe('project screen', () => {
     ]) {
       expect(header.queryByRole('button', { name })).not.toBeInTheDocument()
     }
+    const tabs = services.required(workspaceTabsService)
+    const tabId = tabs.activeId.peek()
+    fireEvent.click(header.getByRole('button', { name: 'Show workspaces' }))
+    const option = await screen.findByRole('option', { name: 'Interface' })
+    expect(screen.queryByRole('option', { name: 'Code' })).toBeNull()
+    fireEvent.click(option)
+    expect(await header.findByPlaceholderText('Interface')).toBeVisible()
+    expect(
+      await screen.findByRole('region', { name: 'API reference' })
+    ).toBeVisible()
+    expect(router.state.location.search).toContain('file=main.kcl')
+    expect(tabs.activeId.peek()).toBe(tabId)
+    fireEvent.click(header.getByRole('button', { name: 'Show workspaces' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Design' }))
+    expect(await header.findByPlaceholderText('Design')).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
+    expect(tabs.activeId.peek()).toBe(tabId)
     router.dispose()
   })
   it('hides editing controls and drops geometry picks when returning from a Home preview to New project', async ({

@@ -1,0 +1,161 @@
+.welcomeArea {
+  container: welcomeArea / size;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+
+.widgetGrid {
+  @apply grid h-full gap-1.5 p-1.5;
+  grid-auto-rows: minmax(7rem, 1fr);
+}
+
+@container welcomeArea (width >= 41rem) {
+  .widgetGrid {
+    @apply grid-flow-col auto-cols-fr;
+  }
+}
+
+@container welcomeArea (width < 41rem) {
+  .widgetGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(11rem, 1fr);
+  }
+}
+
+@container welcomeArea (width < 21rem) {
+  .widgetGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.card {
+  @apply flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg bg-2/30 text-sm leading-tight text-default;
+}
+
+.heading {
+  @apply m-0 flex h-9 shrink-0 items-center gap-1.5 rounded-none border-0 border-b b-4/50 bg-transparent px-2 text-sm font-semibold text-default hover:bg-2 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary;
+}
+
+.widget {
+  container: homeWidget / size;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  height: 100%;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.action {
+  @apply m-0 text-sm leading-tight rounded-md border-0 bg-2 px-2 py-1.5 text-left text-default no-underline hover:bg-3/60 focus-visible:outline focus-visible:outline-primary;
+  outline-offset: -2px;
+  overflow-wrap: anywhere;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+@container manufacture (width > 0) {
+  .body {
+    justify-content: safe center;
+    gap: 0.5rem;
+  }
+  .list {
+    min-height: 2rem;
+  }
+  .footer > * {
+    @apply flex-auto self-stretch text-center;
+  }
+}
+
+@container manufacture (height < 16rem) or (width < 20rem) {
+  .footer > * {
+    @apply px-2 py-1 text-xs;
+  }
+}
+
+@container manufacture (height < 9rem) or (width < 16rem) {
+  .body {
+    @apply gap-1 px-1.5 py-1;
+  }
+  .footer > * {
+    @apply px-1;
+  }
+}
+
+.tiles {
+  display: grid;
+  padding: 0.5rem;
+  min-height: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(min-content, 1fr);
+  gap: 0.25rem;
+}
+
+.tiles .action {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+}
+
+@container homeWidget (width < 19rem) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container homeWidget (width < 15rem) or (height < 8rem) {
+  .body {
+    height: auto;
+    min-height: 100%;
+  }
+  .list {
+    overflow: visible;
+  }
+  .footer {
+    order: -1;
+  }
+}
+
+@container homeWidget (width < 12rem) {
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .footer > * {
+    flex-grow: 1;
+  }
+}
+
+@container homeWidget (width < 14rem) {
+  .job {
+    flex-direction: column;
+    align-items: start;
+    gap: 0.125rem;
+  }
+}
+
+@container homeWidget (width >= 40rem) {
+  .list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    align-content: start;
+  }
+}

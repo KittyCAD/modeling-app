@@ -9,7 +9,8 @@ import {
   type Layout as WorkspaceLayout,
   type Workspace,
 } from '@src/lib/workspaces/layout'
-import { resolveWorkspace } from '@src/lib/workspaces/matching'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import { areaChoices, resolveWorkspace } from '@src/lib/workspaces/matching'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import {
   area,
@@ -190,6 +191,29 @@ describe('Workspace arrangements', () => {
 })
 const project = { kind: 'cloud' as const, id: 'cloud-id' }
 const tab = { scope: 'file' as const, file: { project, path: 'part.kcl' } }
+it('offers a global fallback only when its bound Area is unavailable', () => {
+  const fallback: AreaContribution = {
+    scope: 'global',
+    id: 'empty',
+    fallbackFor: 'browser',
+    label: 'Browse',
+    icon: 'folder',
+    Component: () => null,
+  }
+  const browser: AreaContribution = {
+    scope: 'project',
+    id: 'browser',
+    label: 'Browse',
+    icon: 'folder',
+    Component: () => null,
+  }
+  const areas = [fallback, browser]
+  expect(areaChoices(areas, 'global', []).choices).toEqual([fallback])
+  expect(areaChoices(areas, 'project', []).choices).toEqual([browser])
+  expect(areaChoices(areas, 'file', []).choices).toEqual([browser])
+  expect(areaChoices([fallback], 'file', []).choices).toEqual([fallback])
+})
+
 it('prefers compatible choices and breaks equal priorities in registration order', () => {
   const candidates = [
     { workspace },
@@ -237,10 +261,12 @@ it('shares only the active file and Workspace and distinguishes explicit Project
     path: '/root/' + path,
     relative: path,
   })
-  url.search = '?workspace=project'
-  expect(
-    projectRouteFile(resolveNavigation(url).target, snapshot)
-  ).toBeUndefined()
+  for (const workspace of ['project', 'interface-project']) {
+    url.search = '?workspace=' + workspace
+    expect(
+      projectRouteFile(resolveNavigation(url).target, snapshot)
+    ).toBeUndefined()
+  }
   url.search = ''
   expect(
     projectRouteFile(resolveNavigation(url).target, snapshot)

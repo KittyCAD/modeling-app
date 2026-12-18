@@ -1,4 +1,5 @@
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
+import { LibraryNavigation } from '@src/lib/home/LibraryNavigation'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
@@ -40,10 +41,10 @@ import type {
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
 import type { FormEvent, HTMLAttributes } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project-card opening and creation (useNavigate).
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 
 type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   project: HomeProjectEntry
@@ -114,8 +115,10 @@ function AppProjectCard({
   useHotkeys('esc', () => setIsEditing(false))
   const [isEditing, setIsEditing] = useState(false)
   const [isOpening, setIsOpening] = useState(false)
+  const navigation = useContext(LibraryNavigation)
+  const ProjectLink = navigation ? NavLink : Link
   const workspaceHref = projectShellEnabled
-    ? recentProjectHref(project)
+    ? recentProjectHref(project, navigation?.projectWorkspace)
     : undefined
   const {
     canOpen,
@@ -481,11 +484,17 @@ function AppProjectCard({
     void (async () => {
       if (workspaceHref && !message && !conversationId) {
         const tabs = app.registry.optional(workspaceTabsService)
-        if (newTab) return openNewTab(tabs, navigate, workspaceHref)
+        if (newTab || (navigation && !navigation.projectWorkspace)) {
+          await openNewTab(tabs, navigate, workspaceHref)
+          setIsOpening(false)
+          return
+        }
         const id = tabs?.activeId.peek()
         await navigate(workspaceHref, {
           state: id ? workspaceTabHistory(id) : undefined,
         })
+        // A docked Libraries Area can stay mounted after navigation.
+        if (navigation) setIsOpening(false)
         return
       }
       const result = await projectActions.open(project)
@@ -540,6 +549,7 @@ function AppProjectCard({
       badges={badges}
       details={details}
       footer={
+        !navigation?.projectWorkspace &&
         app.auth.isLoggedIn.value &&
         homeConversations && (
           <HomeProjectConversations
@@ -679,7 +689,7 @@ function AppProjectCard({
         openProject({ newTab: event.metaKey || event.ctrlKey })
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
-        <Link
+        <ProjectLink
           {...linkProps}
           to={openHref}
           aria-description={openDisabledReason ?? readOnlyProjectDescription}
@@ -691,7 +701,7 @@ function AppProjectCard({
               {openDisabledReason}
             </Tooltip>
           )}
-        </Link>
+        </ProjectLink>
       )}
     />
   )

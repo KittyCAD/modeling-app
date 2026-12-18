@@ -1,3 +1,15 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import { useApp } from '@src/lib/boot'
+import { useOpenWorkspace, destinationFor } from '@src/lib/home/openWorkspace'
+import {
+  factoryJobsFacet,
+  factoryJobsNoticeFacet,
+  type FactoryJob,
+} from '@src/lib/home/registry/contract'
+import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
+import openWindow from '@src/lib/openWindow'
+import { reportRejection } from '@src/lib/trap'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import { ActionButton } from '@src/components/ActionButton'
@@ -12,16 +24,30 @@ const jobDate = new Intl.DateTimeFormat(undefined, {
   timeZone: 'UTC',
 })
 
-const jobs = [
+const tones = {
+  pending: {
+    icon: 'stopwatch',
+    statusColor: 'bg-warn-30/15 text-amber-800 dark:text-warn-20',
+  },
+  active: {
+    icon: 'gear',
+    statusColor: 'bg-blue-500/10 text-blue-800 dark:text-blue-300',
+  },
+  complete: {
+    icon: 'exportModel',
+    statusColor: 'bg-succeed-40/10 text-green-800 dark:text-succeed-20',
+  },
+} as const
+
+const samples = [
   {
     id: 1048,
     submitted: Date.parse('2026-12-15'),
     modified: Date.parse('2026-12-16'),
     name: 'Slotted bracket',
     status: 'In review',
-    icon: 'stopwatch',
+    ...tones.pending,
     thumbnail: 'bracket-with-slot',
-    statusColor: 'bg-warn-30/15 text-amber-800 dark:text-warn-20',
   },
   {
     id: 1045,
@@ -29,9 +55,8 @@ const jobs = [
     modified: Date.parse('2026-12-17'),
     name: 'Fan housing',
     status: 'In production',
-    icon: 'gear',
+    ...tones.active,
     thumbnail: 'axial-fan',
-    statusColor: 'bg-blue-500/10 text-blue-800 dark:text-blue-300',
   },
   {
     id: 1039,
@@ -39,27 +64,23 @@ const jobs = [
     modified: Date.parse('2026-12-11'),
     name: 'Bearing mount',
     status: 'Shipped',
-    icon: 'exportModel',
+    ...tones.complete,
     thumbnail: 'pillow-block-bearing',
-    statusColor: 'bg-succeed-40/10 text-green-800 dark:text-succeed-20',
   },
 ] as const
 
-const shortcuts = [
-  ['Create an API Token', 'plus'],
-  ['Manage API Tokens', 'lockClosed'],
-  ['API Activity', 'logs'],
-  ['MCP Integrations', 'network'],
-  ['Account Settings', 'person'],
-  ['Billing', 'note'],
-] as const
+function external(url: string) {
+  return () => void openWindow(url).catch(reportRejection)
+}
 
-function PreviewButton({
+function DashboardButton({
+  onClick,
   label,
   icon,
   primary = false,
   size = 'md',
 }: {
+  onClick?: () => void
   label: string
   primary?: boolean
   size?: 'sm' | 'md' | 'lg'
@@ -69,7 +90,8 @@ function PreviewButton({
     <ActionButton
       Element="button"
       type="button"
-      aria-disabled="true"
+      aria-disabled={onClick ? undefined : true}
+      onClick={onClick}
       title={label}
       aria-label={label}
       variant={primary ? 'primary' : 'secondary'}
@@ -82,6 +104,7 @@ function PreviewButton({
 }
 
 function JobDate({ label, value }: { label: string; value: number }) {
+  if (!Number.isFinite(value)) return null
   return (
     <div>
       <dt className="text-2">{label}</dt>
@@ -94,7 +117,39 @@ function JobDate({ label, value }: { label: string; value: number }) {
   )
 }
 
+function liveJob(job: FactoryJob) {
+  return {
+    id: job.id,
+    name: job.title,
+    submitted: Date.parse(job.createdAt ?? ''),
+    modified: Date.parse(job.updatedAt ?? ''),
+    status: job.status,
+    ...tones[job.tone ?? 'active'],
+  }
+}
+
 export function Manufacturing() {
+  useSignals()
+  const { registry } = useApp()
+  const open = useOpenWorkspace('Manufacture')
+  const available = destinationFor(
+    'Manufacture',
+    registry.observe(workspaceDefinitionsFacet).value
+  )
+  const notice = registry.observe(factoryJobsNoticeFacet).value
+  const live = registry.observe(factoryJobsFacet).value
+  const [preview, setPreview] = useState<'sample' | 'empty'>()
+  const jobs: readonly (
+    | (typeof samples)[number]
+    | ReturnType<typeof liveJob>
+  )[] =
+    preview === 'sample'
+      ? samples
+      : preview === 'empty'
+        ? []
+        : live.map(liveJob)
+  const portal = external(withSiteBaseURL('/account/manufacturing'))
+  const start = available ? () => open({ action: 'new-job' }) : undefined
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase()
   const matches = search
@@ -102,19 +157,23 @@ export function Manufacturing() {
         [
           `Job #${job.id}`,
           job.name,
-          `Submitted ${jobDate.format(job.submitted)}`,
-          `Last Updated ${jobDate.format(job.modified)}`,
+          Number.isFinite(job.submitted)
+            ? `Submitted ${jobDate.format(job.submitted)}`
+            : '',
+          Number.isFinite(job.modified)
+            ? `Last Updated ${jobDate.format(job.modified)}`
+            : '',
           job.status,
         ].some((field) => field.toLocaleLowerCase().includes(search))
       )
     : jobs
   const { sorted, list, controls, resetScroll } = useListSort(
     matches,
-    (job) => job.id
+    preview ? (job) => Number(job.id) : undefined
   )
   const screenshots = `${isDesktop() ? '.' : ''}/kcl-samples/screenshots`
-  const [empty, setEmpty] = useState(false)
-  const [expandedId, setExpandedId] = useState<number>()
+  const empty = !jobs.length
+  const [expandedId, setExpandedId] = useState<number | string>()
   const actionBar = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (expandedId !== undefined)
@@ -131,10 +190,16 @@ export function Manufacturing() {
           onClick={() => {
             setQuery('')
             setExpandedId(undefined)
-            setEmpty(!empty)
+            setPreview(
+              !preview ? 'sample' : preview === 'sample' ? 'empty' : undefined
+            )
           }}
         >
-          {empty ? 'Show sample jobs' : 'Show empty state'}
+          {!preview
+            ? 'Show sample jobs'
+            : preview === 'sample'
+              ? 'Show empty state'
+              : 'Show my jobs'}
         </ActionButton>
       </AreaMenu>
       <section
@@ -148,10 +213,21 @@ export function Manufacturing() {
               aria-hidden="true"
               className="w-10 text-2"
             />
-            <h2 className="text-sm font-medium">Want to manufacture a part?</h2>
+            <h2 className="text-sm font-medium">
+              {!preview && notice ? notice : 'Want to manufacture a part?'}
+            </h2>
             <div className="flex flex-wrap justify-center gap-3">
-              <PreviewButton primary label="Submit a New Job" icon="plus" />
-              <PreviewButton label="Manufacturing Portal" icon="arrowRight" />
+              <DashboardButton
+                primary
+                onClick={start}
+                label="Submit a New Job"
+                icon="plus"
+              />
+              <DashboardButton
+                onClick={portal}
+                label="Manufacturing Portal"
+                icon="arrowRight"
+              />
             </div>
           </div>
         ) : (
@@ -170,14 +246,16 @@ export function Manufacturing() {
                 }}
               />
               <div className={styles.jobActions}>
-                <PreviewButton
+                <DashboardButton
                   size="sm"
+                  onClick={portal}
                   label="Manufacturing Portal"
                   icon="arrowRight"
                 />
-                <PreviewButton
+                <DashboardButton
                   size="sm"
                   primary
+                  onClick={start}
                   label="Submit a New Job"
                   icon="plus"
                 />
@@ -197,7 +275,18 @@ export function Manufacturing() {
                 >
                   <div className={`${styles.row} ${styles.jobRow}`}>
                     <span className={`${styles.thumbnail} bg-2`}>
-                      <img src={`${screenshots}/${job.thumbnail}.png`} alt="" />
+                      {'thumbnail' in job ? (
+                        <img
+                          src={`${screenshots}/${job.thumbnail}.png`}
+                          alt=""
+                        />
+                      ) : (
+                        <CustomIcon
+                          name="factory"
+                          className="m-auto w-7 text-2"
+                          aria-hidden
+                        />
+                      )}
                     </span>
                     <button
                       type="button"
@@ -210,7 +299,9 @@ export function Manufacturing() {
                       }
                     >
                       <span className="block text-2 tabular-nums">
-                        Job #{job.id}
+                        {typeof job.id === 'number'
+                          ? 'Job #' + job.id
+                          : 'Factory job'}
                       </span>
                       <span className="block">{job.name}</span>
                     </button>
@@ -231,9 +322,14 @@ export function Manufacturing() {
                   </div>
                   {expandedId === job.id && (
                     <div ref={actionBar} className="flex justify-end p-2 pt-1">
-                      <PreviewButton
+                      <DashboardButton
                         primary
                         size="sm"
+                        onClick={
+                          typeof job.id === 'string'
+                            ? () => open({ job: String(job.id) })
+                            : undefined
+                        }
                         label="View Job Details"
                       />
                     </div>
@@ -249,6 +345,20 @@ export function Manufacturing() {
 }
 
 export function Interface() {
+  const open = useOpenWorkspace('Interface')
+  const shortcuts = [
+    ['Explore APIs', 'layout', () => open()],
+    ['Create an API Token', 'plus', () => open({ action: 'new-token' })],
+    ['Manage API Tokens', 'lockClosed', () => open()],
+    ['API Activity', 'logs', () => open()],
+    [
+      'MCP Integrations',
+      'network',
+      external('https://zoo.dev/docs/developer-tools/mcp'),
+    ],
+    ['Account Settings', 'person', external(withSiteBaseURL('/account'))],
+    ['Billing', 'note', external(withSiteBaseURL('/account/billing'))],
+  ] as const
   return (
     <section
       aria-label="Interface"
@@ -256,8 +366,14 @@ export function Interface() {
     >
       <div className={styles.shortcutScroll}>
         <div className={`${styles.content} ${styles.shortcuts}`}>
-          {shortcuts.map(([label, icon]) => (
-            <PreviewButton size="lg" key={label} label={label} icon={icon} />
+          {shortcuts.map(([label, icon, onClick]) => (
+            <DashboardButton
+              size="lg"
+              key={label}
+              label={label}
+              icon={icon}
+              onClick={onClick}
+            />
           ))}
         </div>
       </div>

@@ -32,6 +32,8 @@ export type EngineSceneViewExtension = {
   zone: EngineSceneViewExtensionZone
   order?: number
   Component: ComponentType<EngineSceneViewExtensionProps>
+  /** Display this contribution in place of the model while keeping its session mounted. */
+  replacesScene?: boolean
   wrapperClassName?: string
   shouldRegister?: (context: EngineSceneExtensionContext) => boolean
 }

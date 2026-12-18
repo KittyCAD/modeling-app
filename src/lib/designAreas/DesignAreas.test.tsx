@@ -1,4 +1,10 @@
 import {
+  factoryJobsFacet,
+  factoryJobsNoticeFacet,
+  type FactoryJob,
+} from '@src/lib/home/registry/contract'
+import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
+import {
   act,
   cleanup,
   fireEvent,
@@ -32,6 +38,10 @@ import { LibraryLinks } from '@src/lib/home/GlobalContent'
 
 const send = vi.fn()
 const navigate = vi.fn()
+const liveJobs: FactoryJob[] = []
+const destinations = ['manufacture', 'api'].map((id) => ({
+  workspace: { id, defaultScope: 'global' },
+}))
 const invalidate = vi.fn()
 const refresh = vi.fn()
 const pending = signal(0)
@@ -99,15 +109,23 @@ vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     commands: { send },
     registry: {
+      get: (facet: unknown) =>
+        facet === workspaceDefinitionsFacet ? destinations : [],
       observe: (facet: unknown) => ({
         value:
-          facet === homeProjectEntriesFacet
-            ? entries
-            : facet === projectLibraryTypesFacet
-              ? types
-              : facet === homeProjectSettledLibraryIdsFacet
-                ? ['default-project-directory', 'personal']
-                : [],
+          facet === factoryJobsFacet
+            ? liveJobs
+            : facet === factoryJobsNoticeFacet
+              ? undefined
+              : facet === workspaceDefinitionsFacet
+                ? destinations
+                : facet === homeProjectEntriesFacet
+                  ? entries
+                  : facet === projectLibraryTypesFacet
+                    ? types
+                    : facet === homeProjectSettledLibraryIdsFacet
+                      ? ['default-project-directory', 'personal']
+                      : [],
       }),
       optional: (service: unknown) =>
         service === projectLibraryRealizationsService
@@ -129,6 +147,7 @@ vi.mock('@src/hooks/useProjectThumbnailUrl', () => ({
 
 afterEach(() => {
   cleanup()
+  liveJobs.length = 0
   actions.pendingActions.value = new Map()
   pending.value = 0
   invalidate.mockClear()
@@ -669,7 +688,7 @@ it('switches the job preview for one copy at a time', () => {
       <Manufacturing />
     </>
   )
-  fireEvent.click(screen.getAllByText('Show empty state')[0])
+  fireEvent.click(screen.getAllByText('Show sample jobs')[1])
   const [empty, populated] = screen.getAllByRole('region')
   expect(within(empty).getByText('Want to manufacture a part?')).toBeTruthy()
   expect(
@@ -680,14 +699,56 @@ it('switches the job preview for one copy at a time', () => {
   expect(within(populated).getByText('In production')).toBeTruthy()
   fireEvent.click(screen.getByText('Show sample jobs'))
   expect(screen.getAllByText('In production')).toHaveLength(2)
+  fireEvent.click(screen.getAllByText('Show empty state')[0])
+  expect(within(empty).queryByRole('listitem')).toBeNull()
+  expect(within(populated).getByText('In production')).toBeTruthy()
 })
 
-it('keeps all six Interface destinations in preview mode', () => {
+it('opens real jobs and new quotes from the dashboard, keeping previews separate', () => {
+  const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  liveJobs.push({
+    id,
+    title: 'Clamp plate',
+    status: 'Quoting',
+    tone: 'pending',
+  })
+  render(<Manufacturing />)
+  expect(screen.queryByText('Fan housing')).toBeNull()
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'Clamp' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: /Clamp plate/ }))
+  fireEvent.click(screen.getByText('View Job Details'))
+  expect(navigate).toHaveBeenLastCalledWith(
+    '/home?workspace=manufacture&job=' + id,
+    { state: { workspaceTabId: expect.stringMatching(/^home:/) } }
+  )
+  fireEvent.click(screen.getByText('Submit a New Job'))
+  expect(navigate).toHaveBeenLastCalledWith(
+    '/home?workspace=manufacture&action=new-job',
+    { state: { workspaceTabId: expect.stringMatching(/^home:/) } }
+  )
+})
+
+it('opens the API map and token form in new tabs from Interface', () => {
   render(<Interface />)
-  const buttons = screen.getAllByRole('button')
-  expect(buttons).toHaveLength(6)
-  for (const button of buttons)
-    expect(button.getAttribute('aria-disabled')).toBe('true')
+  fireEvent.click(screen.getByText('Explore APIs'))
+  expect(navigate).toHaveBeenLastCalledWith('/home?workspace=api', {
+    state: { workspaceTabId: expect.stringMatching(/^home:/) },
+  })
+  fireEvent.click(screen.getByText('Create an API Token'))
+  expect(navigate).toHaveBeenLastCalledWith(
+    '/home?workspace=api&action=new-token',
+    { state: { workspaceTabId: expect.stringMatching(/^home:/) } }
+  )
+  for (const name of [
+    'Manage API Tokens',
+    'API Activity',
+    'Billing',
+    'Account Settings',
+    'MCP Integrations',
+  ])
+    expect(screen.getByRole('button', { name })).toBeEnabled()
 })
 
 it('shows all projects and all matches without pagination and resets on Escape', () => {
@@ -824,6 +885,7 @@ it.each([false, true])(
 it('expands one sample job at a time and clears the selection on search', async () => {
   const user = userEvent.setup()
   render(<Manufacturing />)
+  fireEvent.click(screen.getByText('Show sample jobs'))
   const fan = screen.getByRole('button', { name: /Job #1045 Fan housing/ })
   const bracket = screen.getByRole('button', { name: /Slotted bracket/ })
   const details = () =>
@@ -847,6 +909,7 @@ it('expands one sample job at a time and clears the selection on search', async 
 
 it('shows submission and update dates in order for each job', () => {
   render(<Manufacturing />)
+  fireEvent.click(screen.getByText('Show sample jobs'))
   const rows = screen.getAllByRole('listitem')
   for (const row of rows) {
     expect(
@@ -865,6 +928,7 @@ it('shows submission and update dates in order for each job', () => {
 
 it('filters jobs by every visible field and keeps the current sort when cleared', () => {
   render(<Manufacturing />)
+  fireEvent.click(screen.getByText('Show sample jobs'))
   const search = screen.getByRole('searchbox', {
     name: 'Search manufacturing jobs',
   })
@@ -896,6 +960,7 @@ it('filters jobs by every visible field and keeps the current sort when cleared'
 
 it('sorts jobs by update date, name and numeric job number in either direction', () => {
   render(<Manufacturing />)
+  fireEvent.click(screen.getByText('Show sample jobs'))
   const first = () => screen.getAllByRole('listitem')[0].textContent
   const sort = screen.getByRole('combobox', { name: 'Sort by' })
   expect(first()).toContain('Fan housing')

@@ -23,6 +23,7 @@ vi.mock('react-hot-toast', () => ({
 import {
   browserSaveFile,
   getShowSaveFilePickerOptions,
+  saveWithDownloadLink,
 } from '@src/lib/browserSaveFile'
 import { EXPORT_TOAST_MESSAGES } from '@src/lib/constants'
 
@@ -69,6 +70,21 @@ describe('browserSaveFile', () => {
     vi.unstubAllGlobals()
     document.body.innerHTML = ''
     removeShowSaveFilePicker()
+  })
+
+  it('can identify a PDF download and keep its confirmation visible longer', () => {
+    saveWithDownloadLink(new Blob(['pdf']), 'part.pdf', 'export', {
+      message: 'Check downloads for part.pdf',
+      duration: 6000,
+    })
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+    expect(mockToast.success).toHaveBeenCalledWith(
+      'Check downloads for part.pdf',
+      {
+        id: 'export',
+        duration: 6000,
+      }
+    )
   })
 
   it('uses the download fallback when showSaveFilePicker is unavailable', async () => {

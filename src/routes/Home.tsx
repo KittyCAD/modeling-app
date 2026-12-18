@@ -1,3 +1,4 @@
+import { LibraryNavigation } from '@src/lib/home/LibraryNavigation'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { legacyHome, libraryView } from '@src/lib/workspaces/presets'
 import { HomeWorkspace } from '@src/lib/workspaces/WorkspaceHost'
@@ -307,31 +308,105 @@ function useProjectLibraryDrag({
   )
 }
 
-// This route only opens in the desktop context for now,
-// as defined in Router.tsx, so we can use the desktop APIs and types.
-const Home = () => {
+function useLibrarySelection(libraryId?: string) {
+  const { registry, settings } = useApp()
+  const settingsValues = settings.useSettings()
+  const librarySettings = settingsValues.app.libraries.current
+  const projectLibraryTypes = registry.observe(projectLibraryTypesFacet).value
+  // Saved libraries keep their order and win when providers contribute the same ID.
+  const projectLibraries = projectLibrariesFromSettings(
+    librarySettings,
+    projectLibraryTypes
+  ).map((library) => {
+    const libraryType = projectLibraryTypes.get(library.type)
+    return {
+      ...library,
+      icon: library.icon ?? libraryType?.icon,
+      presentation:
+        libraryType?.describeLibrary?.(library) ?? library.presentation,
+    }
+  })
+  const selectedProjectLibrary = libraryId
+    ? projectLibraries.find((library) => library.id === libraryId)
+    : undefined
+  const canCreateInLibrary = useCallback(
+    (library: ProjectLibrary) =>
+      getProjectLibraryCreateProjectOperation(
+        projectLibraryTypes.get(library.type),
+        library
+      ) !== undefined,
+    [projectLibraryTypes]
+  )
+
+  return {
+    libraryId,
+    projectLibraries,
+    projectLibraryTypes,
+    selectedProjectLibrary,
+    librarySettings,
+    canCreateInLibrary,
+  }
+}
+
+export function DockedLibraries({
+  projectWorkspace,
+}: {
+  projectWorkspace?: string
+}) {
+  useSignals()
+  const { registry, auth } = useApp()
+  const [libraryId, selectLibrary] = useState<string>()
+  const selection = useLibrarySelection(libraryId)
+  const [sort, setSort] = useState('modified:desc')
+  const cloud = registry.required(cloudStorageService)
+  const listing = auth.isLoggedIn.value && cloud.projectListStatus.value
+  // Direct project links bypass Home, where cloud libraries normally load.
+  useEffect(() => {
+    if (listing === 'unloaded' && !cloud.projectsLoading.peek())
+      void cloud.listProjects().catch(reportRejection)
+  }, [cloud, listing])
+
+  return (
+    <LibraryNavigation.Provider value={{ selectLibrary, projectWorkspace }}>
+      <Libraries
+        selection={selection}
+        sort={sort}
+        setSearchParams={({ sort_by }) => setSort(sort_by)}
+        docked
+      />
+    </LibraryNavigation.Provider>
+  )
+}
+
+function Libraries({
+  selection,
+  sort,
+  setSearchParams,
+  docked = false,
+  legacyHomeSelected = false,
+}: {
+  selection: ReturnType<typeof useLibrarySelection>
+  sort: string
+  setSearchParams: (params: Record<string, string>) => void
+  docked?: boolean
+  legacyHomeSelected?: boolean
+}) {
   useSignals()
   const app = useApp()
+  const { auth, commands, registry } = app
+  const {
+    libraryId,
+    projectLibraries,
+    projectLibraryTypes,
+    selectedProjectLibrary,
+    librarySettings,
+    canCreateInLibrary,
+  } = selection
+  const keymap = registry.optional(keymapService)
   const projectShellEnabled = app.userFeatures.useHas(
     PROJECT_SHELL_FEATURE,
     false
   )
-  const { auth, billing, commands, settings, registry } = app
-  const keymap = registry.optional(keymapService)
-  const { kclManager } = useSingletons()
-  const settingsActor = settings.actor
-  useQueryParamEffects()
-  useEffect(() => {
-    if (!keymap) {
-      return
-    }
-    keymap.applyScope(HOME_COMMAND_SCOPE)
-    return () => {
-      keymap.removeScope(HOME_COMMAND_SCOPE)
-    }
-  }, [keymap])
-  const navigate = useNavigate()
-  const location = useLocation()
   const [readWriteProjectDir, setReadWriteProjectDir] = useState<{
     value: boolean
     error: unknown
@@ -352,33 +427,13 @@ const Home = () => {
       active = false
     }
   }, [app, directory])
-  const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const apiToken = auth.useToken()
-  const networkMachineStatus = useNetworkMachineStatus()
   const homeProjectEntries = registry.observe(homeProjectEntriesFacet).value
   const projectStatuses = useProjectStatuses(
     registry.required(cloudStorageService),
     homeProjectEntries,
     apiToken
   )
-  const homeSidebarItems = registry.observe(homeSidebarItemsFacet).value
-  const settingsValues = settings.useSettings()
-  const librarySettings = settingsValues.app.libraries.current
-  const [searchParams, setSearchParams] = useSearchParams()
-  const projectLibraryTypes = registry.observe(projectLibraryTypesFacet).value
-  // Saved libraries keep their order and win when providers contribute the same ID.
-  const projectLibraries = projectLibrariesFromSettings(
-    librarySettings,
-    projectLibraryTypes
-  ).map((library) => {
-    const libraryType = projectLibraryTypes.get(library.type)
-    return {
-      ...library,
-      icon: library.icon ?? libraryType?.icon,
-      presentation:
-        libraryType?.describeLibrary?.(library) ?? library.presentation,
-    }
-  })
   const projectLibraryRealizations = registry.optional(
     projectLibraryRealizationsService
   )
@@ -402,15 +457,9 @@ const Home = () => {
         },
       ]
     })
-  const session = registry.required(projectSession)
-  const { libraryId } = useParams()
-  const selectedProjectLibrary = libraryId
-    ? projectLibraries.find((library) => library.id === libraryId)
-    : undefined
   const LibraryDetails =
     selectedProjectLibrary &&
     projectLibraryTypes.get(selectedProjectLibrary.type)?.homeDetails
-  const selectedProjectLibraryId = selectedProjectLibrary?.id
   const loadingLibraryIds = registry.observe(
     homeProjectLoadingLibraryIdsFacet
   ).value
@@ -444,7 +493,7 @@ const Home = () => {
   )
   const { searchResults, query, setQuery } = useProjectSearch(
     scopedHomeProjectEntries,
-    currentTab?.scope === 'global' ? currentTab.query : undefined
+    !docked && currentTab?.scope === 'global' ? currentTab.query : undefined
   )
   const projectSearchKeybinding = keymapKeystrokesDisplay(
     keymap
@@ -457,10 +506,6 @@ const Home = () => {
       : undefined,
     platform()
   )
-  const legacyHomeSelected =
-    !!tabs && searchParams.get('workspace') === legacyHome.id
-  const sort = searchParams.get('sort_by') ?? 'modified:desc'
-  const sidebarButtonClasses = '!justify-start text-left'
   const duplicateProjectToLibrary = useCallback(
     (project: HomeProjectEntry, libraryId?: string) => {
       if (!homeProjectActions.canDuplicateToLibrary(project)) {
@@ -480,14 +525,6 @@ const Home = () => {
       })
     },
     [commands, homeProjectActions]
-  )
-  const canCreateInLibrary = useCallback(
-    (library: ProjectLibrary) =>
-      getProjectLibraryCreateProjectOperation(
-        projectLibraryTypes.get(library.type),
-        library
-      ) !== undefined,
-    [projectLibraryTypes]
   )
   const importDroppedProject = useCallback(
     (transfer: DataTransfer, libraryId: string) => {
@@ -522,6 +559,141 @@ const Home = () => {
       }
     }
   }, [directoryLibraryIds, libraryId, projectLibraryRealizations])
+
+  return (
+    <>
+      <HomeHeader
+        data-testid="home-header"
+        onRefresh={refreshProjectList}
+        isRefreshing={!projectsLoaded}
+        title={
+          selectedProjectLibrary
+            ? selectedProjectLibrary.title
+            : libraryId
+              ? 'Library not found'
+              : 'Project Libraries'
+        }
+        library={selectedProjectLibrary}
+        isOverview={!libraryId}
+        showLibraryBackLink={Boolean(selectedProjectLibrary)}
+        allLibrariesHref={
+          tabs
+            ? `${PATHS.HOME}?workspace=${legacyHomeSelected ? legacyHome.id : libraryView.id}`
+            : PATHS.HOME
+        }
+        libraryMenu={
+          selectedProjectLibrary && (
+            <ProjectLibraryMenuSlot
+              library={selectedProjectLibrary}
+              projectLibraryTypes={projectLibraryTypes}
+            />
+          )
+        }
+        query={query}
+        setQuery={setQuery}
+        sort={sort}
+        setSearchParams={setSearchParams}
+        readWriteProjectDir={readWriteProjectDir}
+        projectSearchKeybinding={docked ? undefined : projectSearchKeybinding}
+        libraryDetails={
+          selectedProjectLibrary && LibraryDetails ? (
+            <LibraryDetails
+              library={selectedProjectLibrary}
+              registry={registry}
+            />
+          ) : undefined
+        }
+        className={tabs ? '' : 'lg:col-start-2 lg:-col-end-1'}
+      />
+      <div
+        className={`home-project-list min-h-0 ${tabs ? '' : 'lg:col-start-2 lg:-col-end-1'} ${
+          selectedProjectLibrary &&
+          projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
+            ? 'rounded-sm ring-2 ring-inset ring-primary/30'
+            : ''
+        }`}
+        {...(selectedProjectLibrary &&
+          projectLibraryDrag.getLibraryDropTargetProps(selectedProjectLibrary))}
+      >
+        {libraryId ? (
+          <ProjectGrid
+            projectShellEnabled={projectShellEnabled}
+            searchResults={searchResults ?? []}
+            projects={scopedHomeProjectEntries}
+            projectsLoaded={projectsInitiallyLoaded}
+            query={query}
+            sort={sort}
+            projectStatuses={projectStatuses}
+            projectActions={homeProjectActions}
+            fileOperations={app.fileOperations}
+            onDuplicateToLibrary={duplicateProjectToLibrary}
+            projectLibraryEmptyTestId="project-library-empty"
+          />
+        ) : (
+          <ProjectLibraryOverview
+            legacyHomeSelected={legacyHomeSelected}
+            projectShellEnabled={projectShellEnabled}
+            libraries={visibleLibraries}
+            searchResults={searchResults ?? []}
+            projects={scopedHomeProjectEntries}
+            projectsLoaded={projectsInitiallyLoaded}
+            settledLibraryIds={settledLibraryIds}
+            query={query}
+            sort={sort}
+            projectStatuses={projectStatuses}
+            projectActions={homeProjectActions}
+            fileOperations={app.fileOperations}
+            onDuplicateToLibrary={duplicateProjectToLibrary}
+            projectLibraryDrag={projectLibraryDrag}
+            projectLibraryTypes={projectLibraryTypes}
+            librarySections={librarySections}
+          />
+        )}
+      </div>
+    </>
+  )
+}
+
+// This route only opens in the desktop context for now,
+// as defined in Router.tsx, so we can use the desktop APIs and types.
+const Home = () => {
+  useSignals()
+  const app = useApp()
+  const projectShellEnabled = app.userFeatures.useHas(
+    PROJECT_SHELL_FEATURE,
+    false
+  )
+  const { auth, billing, commands, settings, registry } = app
+  const keymap = registry.optional(keymapService)
+  const { kclManager } = useSingletons()
+  const settingsActor = settings.actor
+  useQueryParamEffects()
+  useEffect(() => {
+    if (!keymap) {
+      return
+    }
+    keymap.applyScope(HOME_COMMAND_SCOPE)
+    return () => {
+      keymap.removeScope(HOME_COMMAND_SCOPE)
+    }
+  }, [keymap])
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
+  const apiToken = auth.useToken()
+  const networkMachineStatus = useNetworkMachineStatus()
+  const homeSidebarItems = registry.observe(homeSidebarItemsFacet).value
+  const settingsValues = settings.useSettings()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const session = registry.required(projectSession)
+  const { libraryId } = useParams()
+  const selection = useLibrarySelection(libraryId)
+  const { projectLibraries, selectedProjectLibrary, canCreateInLibrary } =
+    selection
+  const selectedProjectLibraryId = selectedProjectLibrary?.id
+  const tabs = registry.optional(workspaceTabsService)
+  const sort = searchParams.get('sort_by') ?? 'modified:desc'
+  const sidebarButtonClasses = '!justify-start text-left'
 
   useEffect(() => {
     session.setCurrentProjectLibraryId(selectedProjectLibraryId)
@@ -825,35 +997,11 @@ const Home = () => {
           </aside>
         }
       >
-        <HomeHeader
-          data-testid="home-header"
-          onRefresh={refreshProjectList}
-          isRefreshing={!projectsLoaded}
-          title={
-            selectedProjectLibrary
-              ? selectedProjectLibrary.title
-              : libraryId
-                ? 'Library not found'
-                : 'Project Libraries'
+        <Libraries
+          selection={selection}
+          legacyHomeSelected={
+            !!tabs && searchParams.get('workspace') === legacyHome.id
           }
-          library={selectedProjectLibrary}
-          isOverview={!libraryId}
-          showLibraryBackLink={Boolean(selectedProjectLibrary)}
-          allLibrariesHref={
-            tabs
-              ? `${PATHS.HOME}?workspace=${legacyHomeSelected ? legacyHome.id : libraryView.id}`
-              : PATHS.HOME
-          }
-          libraryMenu={
-            selectedProjectLibrary && (
-              <ProjectLibraryMenuSlot
-                library={selectedProjectLibrary}
-                projectLibraryTypes={projectLibraryTypes}
-              />
-            )
-          }
-          query={query}
-          setQuery={setQuery}
           sort={sort}
           setSearchParams={({ sort_by }) =>
             setSearchParams((current) => {
@@ -862,65 +1010,7 @@ const Home = () => {
               return next
             })
           }
-          readWriteProjectDir={readWriteProjectDir}
-          projectSearchKeybinding={projectSearchKeybinding}
-          libraryDetails={
-            selectedProjectLibrary && LibraryDetails ? (
-              <LibraryDetails
-                library={selectedProjectLibrary}
-                registry={registry}
-              />
-            ) : undefined
-          }
-          className={tabs ? '' : 'lg:col-start-2 lg:-col-end-1'}
         />
-        <div
-          className={`home-project-list min-h-0 ${tabs ? '' : 'lg:col-start-2 lg:-col-end-1'} ${
-            selectedProjectLibrary &&
-            projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
-              ? 'rounded-sm ring-2 ring-inset ring-primary/30'
-              : ''
-          }`}
-          {...(selectedProjectLibrary &&
-            projectLibraryDrag.getLibraryDropTargetProps(
-              selectedProjectLibrary
-            ))}
-        >
-          {libraryId ? (
-            <ProjectGrid
-              projectShellEnabled={projectShellEnabled}
-              searchResults={searchResults ?? []}
-              projects={scopedHomeProjectEntries}
-              projectsLoaded={projectsInitiallyLoaded}
-              query={query}
-              sort={sort}
-              projectStatuses={projectStatuses}
-              projectActions={homeProjectActions}
-              fileOperations={app.fileOperations}
-              onDuplicateToLibrary={duplicateProjectToLibrary}
-              projectLibraryEmptyTestId="project-library-empty"
-            />
-          ) : (
-            <ProjectLibraryOverview
-              legacyHomeSelected={legacyHomeSelected}
-              projectShellEnabled={projectShellEnabled}
-              libraries={visibleLibraries}
-              searchResults={searchResults ?? []}
-              projects={scopedHomeProjectEntries}
-              projectsLoaded={projectsInitiallyLoaded}
-              settledLibraryIds={settledLibraryIds}
-              query={query}
-              sort={sort}
-              projectStatuses={projectStatuses}
-              projectActions={homeProjectActions}
-              fileOperations={app.fileOperations}
-              onDuplicateToLibrary={duplicateProjectToLibrary}
-              projectLibraryDrag={projectLibraryDrag}
-              projectLibraryTypes={projectLibraryTypes}
-              librarySections={librarySections}
-            />
-          )}
-        </div>
       </HomeWorkspace>
       <StatusBar
         workspace={tabs ? { library: tabs.library } : undefined}

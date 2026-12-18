@@ -8,6 +8,14 @@ import {
 } from '@src/lib/workspaces/status'
 import { batch, computed, signal } from '@preact/signals-core'
 import * as Schema from 'effect/Schema'
+import {
+  area as presetArea,
+  designToolbar,
+  designTools,
+  modeling,
+  stackDesignFiles,
+  withFiles,
+} from '@src/lib/workspaces/presets'
 import { LayoutType, type Layout as LegacyLayout } from '@src/lib/layout/types'
 import type { WorkspaceFileRule } from '@src/lib/workspaces/matching'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
@@ -27,6 +35,8 @@ export interface Workspace {
   defaultScope: Scope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
   layout: Layout
+  /** Keep these placements and their sizes while their plugin is disabled. */
+  optionalAreas?: readonly Pick<LayoutLeaf, 'areaId' | 'scope'>[]
   statusBar?: StatusLayout
   defaultVersion: number
 }
@@ -40,7 +50,7 @@ const area = Schema.Struct({
   id,
   areaId: Schema.transform(id, id, {
     decode: (value) =>
-      value === 'composer'
+      value === 'composer' || value === 'home.ttc'
         ? 'home.composer'
         : value === 'recent-chats'
           ? 'zookeeper.recent'
@@ -244,6 +254,240 @@ export function validLayout(root: Layout, scope: Scope): boolean {
 export function arrangementKey(workspace: Workspace, namespace?: string) {
   return namespace ? JSON.stringify([namespace, workspace.id]) : workspace.id
 }
+
+// Pre-Design tabs stored the editor by itself. Wrap that tree once so its
+// placements, split weights and status links survive the new browser column.
+function previousDesignLayout(workspace: Workspace): Layout | undefined {
+  if (workspace.id === 'modeling' && workspace.defaultVersion === 9)
+    return modeling
+  if (workspace.id === 'project' && workspace.defaultVersion === 7)
+    return withFiles(presetArea('ttc', 'project'))
+}
+
+function addLibraries(root: Layout): Layout {
+  if (leaves(root).some((item) => item.areaId === 'home.libraries')) return root
+  return {
+    kind: 'split',
+    id: 'design',
+    direction: 'horizontal',
+    sizes: [21, 79],
+    children: [presetArea('home.libraries', 'global'), root],
+  }
+}
+
+// Recognize the original sidebar even when the Analysis shortcut assigned
+// placement IDs or the legacy editor nested it under a single right toolbar.
+function upgradeDesignTools(root: Layout, version: number): Layout {
+  const items = leaves(root)
+  const addAnalysis =
+    version < 3 && !items.some((item) => item.areaId === 'analysis')
+  const addMake =
+    version < 4 && !items.some((item) => item.areaId === 'factory.make')
+
+  function columns(node: Layout): Layout[] | undefined {
+    if (node.kind === 'area') {
+      if (addAnalysis && addMake && node.id === 'ttc' && node.areaId === 'ttc')
+        return [designTools(), node]
+      return
+    }
+    if (node.direction !== 'vertical') return
+    if (
+      addAnalysis &&
+      addMake &&
+      node.id === 'right-toolbar' &&
+      node.children.length === 2 &&
+      node.children[0].kind === 'area' &&
+      node.children[0].areaId === 'zookeeper.recent' &&
+      node.children[1].kind === 'area' &&
+      node.children[1].areaId === 'ttc'
+    )
+      return [designTools(), node]
+    if (node.id === 'right-toolbar' && node.children.length === 1)
+      return columns(node.children[0])
+
+    const [analysis, make, chat] = node.children
+    if (
+      analysis?.kind !== 'area' ||
+      analysis.areaId !== 'analysis' ||
+      make?.kind !== 'area'
+    )
+      return
+    if (node.children.length === 2 && addMake && make.areaId === 'ttc') {
+      return [
+        {
+          ...node,
+          sizes: [44, 14],
+          children: [analysis, presetArea('factory.make', 'project')],
+        },
+        make,
+      ]
+    }
+    if (
+      node.children.length !== 3 ||
+      make.areaId !== 'factory.make' ||
+      chat?.kind !== 'area' ||
+      chat.areaId !== 'ttc'
+    )
+      return
+    const sizes = node.sizes.slice(0, 2)
+    return [
+      {
+        ...node,
+        children: [analysis, make],
+        sizes: sizes.some(Boolean) ? sizes : [44, 14],
+      },
+      chat,
+    ]
+  }
+
+  function visit(node: Layout): Layout {
+    if (node.kind === 'area') return node
+    const last = node.children.at(-1)
+    const sidebar = node.direction === 'horizontal' && last && columns(last)
+    if (!sidebar) return { ...node, children: node.children.map(visit) }
+    const sizes = [...node.sizes]
+    // Give the new column room while keeping the other widths proportional.
+    sizes.splice(-1, 0, sizes.reduce((sum, size) => sum + size, 0) * 0.23)
+    return {
+      ...node,
+      sizes,
+      children: [...node.children.slice(0, -1), ...sidebar],
+    }
+  }
+
+  const sidebar = columns(root)
+  if (sidebar)
+    return {
+      kind: 'split',
+      id: 'design-sidebar',
+      direction: 'horizontal',
+      sizes: [23, 24],
+      children: sidebar,
+    }
+  return visit(root)
+}
+
+// The previous Manufacture preset used separate columns for Libraries and
+// Project Files. Keep their placements and the user's Factory stack intact.
+function upgradeManufacture(root: Layout, preset: Layout): Layout {
+  if (
+    root.kind !== 'split' ||
+    root.id !== 'manufacture' ||
+    root.direction !== 'horizontal' ||
+    root.children.length !== 4 ||
+    preset.kind !== 'split'
+  )
+    return root
+  const [libraries, files, viewer, factory] = root.children
+  const [browser, , guide] = preset.children
+  if (
+    libraries.kind !== 'area' ||
+    libraries.areaId !== 'home.libraries' ||
+    files.kind !== 'area' ||
+    files.id !== 'files' ||
+    (files.areaId !== 'files' && files.areaId !== 'factory.files') ||
+    viewer.id !== 'viewer' ||
+    factory.id !== 'factory' ||
+    browser?.kind !== 'split' ||
+    guide?.kind !== 'area' ||
+    leaves(root).some((item) => item.areaId === guide.areaId)
+  )
+    return root
+  return {
+    ...root,
+    sizes: preset.sizes,
+    children: [
+      { ...browser, children: [libraries, files] },
+      viewer,
+      guide,
+      factory,
+    ],
+  }
+}
+
+// Upgrade the two old Interface presets. Custom layouts can still include
+// Integrations. Preserve their order and the user's chosen placements.
+function upgradeInterfaceLayout(root: Layout, preset: Layout): Layout {
+  if (
+    root.kind !== 'split' ||
+    root.id !== 'api' ||
+    root.direction !== 'horizontal' ||
+    root.children.length !== 2 ||
+    preset.kind !== 'split'
+  )
+    return root
+  const [setup, activity] = root.children
+  function stack(node: Layout, id: string, ids: string[]) {
+    return (
+      node.kind === 'split' &&
+      node.id === id &&
+      node.direction === 'vertical' &&
+      node.children.length === ids.length &&
+      node.children.every(
+        (child, i) =>
+          child.kind === 'area' &&
+          child.id === ids[i] &&
+          child.areaId === ids[i] &&
+          child.collapsed ===
+            (ids[i] === 'api.integrations' && ids.length === 3)
+      )
+    )
+  }
+  if (
+    !stack(activity, 'api-activity', ['api.playground', 'api.usage']) ||
+    !(
+      stack(setup, 'api-setup', ['api.integrations', 'api.tokens']) ||
+      stack(setup, 'api-setup', ['api.tokens', 'api.integrations']) ||
+      stack(setup, 'api-setup', [
+        'api.recipes',
+        'api.tokens',
+        'api.integrations',
+      ])
+    )
+  )
+    return root
+  const [sidebar, main] = root.sizes
+  return sidebar === 34 && main === 66
+    ? preset
+    : { ...preset, sizes: [main, sidebar] }
+}
+
+// The reference map reuses the Playground placement. Keep just one copy
+// when a saved layout also includes the old Recipes pane.
+function mergeApiPanes(root: Layout): Layout {
+  const items = leaves(root)
+  const legacy = items.filter((item) => item.areaId === 'api.recipes')
+  if (!legacy.length) return root
+  const reuse = items.some((item) => item.areaId === 'api.playground')
+    ? undefined
+    : legacy[0]
+  function visit(node: Layout): Layout | undefined {
+    if (node.kind === 'area') {
+      if (node.areaId !== 'api.recipes') return node
+      return node === reuse
+        ? { ...node, areaId: 'api.playground', scope: 'global' }
+        : undefined
+    }
+    const children: Layout[] = []
+    const sizes: number[] = []
+    node.children.forEach((child, i) => {
+      const next = visit(child)
+      if (next) {
+        children.push(next)
+        sizes.push(node.sizes[i])
+      }
+    })
+    if (!children.length) return
+    if (children.length === 1 && node.children.length > 1) return children[0]
+    return {
+      ...node,
+      children,
+      sizes: sizes.some(Boolean) ? sizes : sizes.map(() => 1),
+    }
+  }
+  return visit(root) ?? root
+}
+
 export type Arrangement = ReturnType<typeof createArrangement>
 export function createArrangement(
   workspace: Workspace,
@@ -257,6 +501,11 @@ export function createArrangement(
   const manualCollapses = new Set<string>()
   let layout = structuredClone(workspace.layout)
   let statusBar = workspace.statusBar ?? emptyStatus
+  const optional =
+    workspace.optionalAreas?.map(({ areaId, scope }) => ({
+      id: areaId,
+      scope,
+    })) ?? []
   const bindings = () => (typeof areas === 'function' ? areas() : areas)
   let writable = true
   try {
@@ -264,37 +513,92 @@ export function createArrangement(
     const raw = storage.getItem(key)
     if (raw !== null) {
       const parsed = Schema.decodeUnknownSync(document)(JSON.parse(raw))
-      const candidate =
-        parsed.version === 1 ? migrateV1(layout, parsed.root) : parsed.root
+      const previous = previousDesignLayout(workspace)
+      const beforeLibraries = previous && parsed.defaultVersion === 1
+      const upgradeDesign =
+        previous &&
+        parsed.defaultVersion >= 1 &&
+        parsed.defaultVersion < workspace.defaultVersion
+      const upgradeFactory =
+        workspace.defaultVersion === 5 &&
+        parsed.defaultVersion === 4 &&
+        workspace.layout.id === 'manufacture'
+      const upgradeInterface =
+        workspace.layout.id === 'api' &&
+        workspace.defaultVersion === 3 &&
+        [1, 2].includes(parsed.defaultVersion)
+      const upgradeBrowser =
+        upgradeDesign ||
+        (workspace.id === 'design' &&
+          workspace.defaultVersion === 2 &&
+          parsed.defaultVersion === 1)
       // Home used version 1 both before and after Recent Chats was added.
       // Only the original single Area needs the new split.
       const previousHome =
         workspace.id === 'home.composer' &&
         workspace.defaultVersion === 2 &&
         parsed.defaultVersion === 1
+      const candidate =
+        parsed.version === 1
+          ? migrateV1(beforeLibraries ? previous : layout, parsed.root)
+          : parsed.root
+      const restored =
+        beforeLibraries && candidate ? addLibraries(candidate) : candidate
       if (
         parsed.workspace === workspace.id &&
-        (parsed.defaultVersion === workspace.defaultVersion || previousHome) &&
-        candidate &&
-        validLayout(candidate, workspace.defaultScope)
+        (previousHome ||
+          upgradeBrowser ||
+          upgradeInterface ||
+          upgradeFactory ||
+          parsed.defaultVersion === workspace.defaultVersion) &&
+        restored &&
+        validLayout(restored, workspace.defaultScope)
       ) {
-        layout =
+        let updated = upgradeFactory
+          ? upgradeManufacture(restored, workspace.layout)
+          : restored
+        if (
           previousHome &&
-          candidate.kind === 'area' &&
-          candidate.id === 'home.composer' &&
-          candidate.areaId === 'home.composer'
-            ? updateLayout(layout, candidate.id, () => candidate)
-            : candidate
+          restored.kind === 'area' &&
+          restored.id === 'home.composer' &&
+          restored.areaId === 'home.composer'
+        )
+          updated = updateLayout(layout, restored.id, () => restored)
+        if (upgradeInterface)
+          updated = upgradeInterfaceLayout(updated, workspace.layout)
+        if (upgradeBrowser && parsed.defaultVersion < 6)
+          updated = stackDesignFiles(updated)
+        if (
+          upgradeDesign &&
+          workspace.id === 'modeling' &&
+          [6, 7].includes(parsed.defaultVersion)
+        )
+          updated = updateLayout(updated, 'left-toolbar', (node) =>
+            designToolbar(node, parsed.defaultVersion)
+          )
+        if (upgradeDesign)
+          updated = upgradeDesignTools(updated, parsed.defaultVersion)
+        layout = validLayout(updated, workspace.defaultScope)
+          ? updated
+          : restored
         if (parsed.version === 4) {
           statusBar = parsed.statusBar
           removedComposer = !!parsed.removedComposer
           for (const id of parsed.manualCollapses ?? []) manualCollapses.add(id)
         }
       } else writable = false
-    } else if (legacy) layout = migrateV1(layout, migrateV6(legacy)) ?? layout
+    } else if (legacy) {
+      const previous = previousDesignLayout(workspace)
+      const migrated = migrateV1(previous ?? layout, migrateV6(legacy))
+      if (migrated)
+        layout = previous
+          ? upgradeDesignTools(stackDesignFiles(addLibraries(migrated)), 1)
+          : migrated
+    }
   } catch {
     writable = false
   }
+  layout = mergeApiPanes(layout)
   let saved = layout
 
   const current = signal<Snapshot>({
@@ -343,8 +647,9 @@ export function createArrangement(
     }
     current.value = next
     if (draft.peek() || !writable || !storage) return
-    const available = bindings()
-    if (!knownAreas(next.root, available) || !knownAreas(saved, available)) {
+    const installed = bindings()
+    const known = installed && [...installed, ...optional]
+    if (!knownAreas(next.root, known) || !knownAreas(saved, known)) {
       problem.value =
         'An Area is unavailable. The saved arrangement has been preserved.'
       return
@@ -545,7 +850,7 @@ export function createArrangement(
     },
     reset: (definition: Workspace) =>
       record({
-        root: structuredClone(definition.layout),
+        root: mergeApiPanes(structuredClone(definition.layout)),
         statusBar: definition.statusBar ?? emptyStatus,
       }),
   }

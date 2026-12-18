@@ -41,6 +41,8 @@ export type AreaContribution =
   | {
       scope: 'global'
       zookeeper?: AreaAutomation
+      /** Offer this Area only when its project or file counterpart is unavailable. */
+      fallbackFor?: string
       id: string
       label: string
       icon: CustomIconName

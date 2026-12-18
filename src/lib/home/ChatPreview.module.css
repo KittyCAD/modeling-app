@@ -1,0 +1,99 @@
+.preview {
+  container: chatPreview / size;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+
+.layout {
+  @apply flex h-full text-sm text-default;
+  min-height: 16rem;
+}
+
+.history {
+  @apply flex flex-col bg-2/50 p-2;
+  width: clamp(10rem, 18%, 20rem);
+}
+
+.chats {
+  @apply flex flex-col gap-1 overflow-auto;
+}
+
+.chat {
+  @apply m-0 rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-sm text-default hover:bg-2 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary;
+}
+
+.chat[aria-current="true"] {
+  @apply bg-primary/20;
+  box-shadow: inset 2px 0 var(--primary);
+}
+
+.main {
+  @apply flex min-w-0 min-h-0 flex-1;
+}
+
+.conversation {
+  @apply flex min-w-0 flex-1 flex-col;
+}
+
+.toggle {
+  @apply m-0 rounded border-0 bg-transparent p-1 text-2 hover:bg-2 focus-visible:outline focus-visible:outline-primary;
+}
+
+.thread,
+.prompt {
+  @apply mx-auto w-full px-4 pb-3;
+  max-width: 41rem;
+}
+
+.thread {
+  @apply flex flex-col gap-4;
+}
+
+.viewer {
+  width: 32cqw;
+}
+
+@container chatPreview (width < 44rem) {
+  .layout {
+    flex-direction: column;
+  }
+
+  .history {
+    width: 100%;
+    flex-shrink: 0;
+  }
+
+  .chats {
+    flex-direction: row;
+  }
+
+  .chat {
+    flex: none;
+  }
+
+  .chat > span + span {
+    display: none;
+  }
+
+  .main {
+    min-height: 14rem;
+  }
+}
+
+@container chatPreview (width < 27rem) {
+  .main {
+    flex-direction: column;
+  }
+
+  .conversation {
+    min-height: 14rem;
+  }
+
+  .viewer {
+    width: 100%;
+    height: clamp(12rem, 40%, 20rem);
+    flex-shrink: 0;
+    @apply border-t b-4;
+  }
+}
