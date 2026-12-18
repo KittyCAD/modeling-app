@@ -25,9 +25,11 @@ cloud API access, and recovery lifecycle. It uses `fs-zds/memory` for file bytes
   the project tree, and Rust, including guards against superseded work. It also
   owns save retry and editor readback; the save badge only displays status and
   invokes the session action.
-- `polling.ts` and `registry/polling.ts` own remote revision checks for the current
-  project opening. Descriptive tree refreshes do not restart the poller; closing
-  or replacing the opening disposes it. Dirty buffers postpone adoption.
+- `projectEvents.ts` subscribes to the app-wide `userEventsService` and asks the
+  project watcher to check for changes when a matching event arrives.
+- `next/session.ts` and the legacy watcher in `polling.ts` own revision checks for
+  the current opening. Events and reconnects trigger a check. With a ready
+  stream, polling runs less often. Dirty buffers postpone adoption.
 - `cloneOpenedProjectToCloudLibrary.ts` owns the explicit workflow of cloning an
   existing project into Cloud for publication. Publication itself lives in
   `lib/publishing`.

@@ -107,9 +107,7 @@ export function watchCloudProject({
   window.addEventListener('focus', focus)
   updateVisibility()
   return {
-    invalidate(projectId: string) {
-      if (projectId === id) poller.checkNow()
-    },
+    checkNow: poller.checkNow,
     setStreamReady: (ready: boolean) => poller.setStreamReady(ready),
     dispose() {
       active = false

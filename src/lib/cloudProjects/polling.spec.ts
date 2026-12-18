@@ -7,6 +7,7 @@ import {
   cloudStorageService,
   type CloudStorageService,
 } from '@src/lib/cloudProjects/registry/contract'
+import userEventsExtension from '@src/lib/userEvents/registry'
 import { cloudProjectPollingExtension } from '@src/lib/cloudProjects/registry/polling'
 import type { ZDSProject } from '@src/lib/projectSession'
 import {
@@ -39,6 +40,7 @@ afterEach(() => {
 
 it('refreshes the matching open project on preview events and catches up after reconnect', async () => {
   vi.useFakeTimers()
+  vi.spyOn(Math, 'random').mockReturnValue(0)
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   const streams: ReadableStreamDefaultController<Uint8Array>[] = []
   const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
@@ -79,6 +81,7 @@ it('refreshes the matching open project on preview events and catches up after r
   const registry = new Registry()
   try {
     await registry.configure([
+      userEventsExtension,
       cloudProjectPollingExtension,
       provide(authService, {
         isLoggedIn: signal(true),
@@ -101,7 +104,7 @@ it('refreshes the matching open project on preview events and catches up after r
     ])
 
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
-      new URL(API_URL + '/user/events'),
+      API_URL + '/user/events',
       expect.objectContaining({
         credentials: 'omit',
         headers: {
@@ -121,7 +124,10 @@ it('refreshes the matching open project on preview events and catches up after r
     const sendChange = (projectId: string) => {
       const data = JSON.stringify({
         type: 'project_changed',
+        id: 'event-id',
+        created_at: '2026-12-18T00:00:00Z',
         project_id: projectId,
+        revision: '2',
       })
       streams[0].enqueue(
         encoder.encode('event: project_changed\ndata: ' + data + '\n\n')

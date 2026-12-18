@@ -13,6 +13,7 @@ import { inputs, observe, observeService } from '@src/registry/inputs'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { watchCloudEditorSession } from '@src/lib/cloudProjects/next/session'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { userEventsService } from '@src/lib/userEvents/registry/contract'
 import {
   editorsService,
   editorReadOnlyPoliciesFacet,
@@ -43,6 +44,7 @@ const extension = factory({
       commands: observeService(commandSystemService),
       projects: observeService(projectSessionService),
       cloud: observeService(cloudStorageService),
+      events: observeService(userEventsService),
       editors: observeService(editorsService),
       saving: observeService(editorSaveService),
       router: observeService(routerService),
@@ -101,6 +103,7 @@ const extension = factory({
           if (!cloudProject.value) return
           const projects = observed.projects.current.value
           const cloud = observed.cloud.current.value
+          const events = observed.events.current.value
           const editors = observed.editors.current.value
           const saving = observed.saving.current.value
           const session = projects?.currentSession.value
@@ -109,6 +112,7 @@ const extension = factory({
           return untracked(() =>
             watchCloudEditorSession({
               cloud,
+              events,
               session,
               projects,
               editors,

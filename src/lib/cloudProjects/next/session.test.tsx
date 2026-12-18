@@ -1,3 +1,14 @@
+import { signal } from '@preact/signals-core'
+import {
+  authService,
+  type AuthRegistryService,
+} from '@src/lib/auth/registry/contract'
+import userEventsExtension from '@src/lib/userEvents/registry'
+import { userEventsService } from '@src/lib/userEvents/registry/contract'
+import {
+  runtimeService,
+  type RuntimeInfo,
+} from '@src/registry/contracts/runtime'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
@@ -14,7 +25,7 @@ import { routerService } from '@src/registry/contracts/router'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorAutosavePoliciesFacet } from '@src/lib/save/registry/contract'
 import { posix } from '@chainner/node-path'
-import { Registry, provide, factory } from 'plankton'
+import { Registry, provide, factory, type Extension } from 'plankton'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
 import * as api from '@src/lib/cloudProjects/runtime/api'
@@ -98,11 +109,12 @@ afterEach(async () => {
   await registry?.dispose()
   await fileServices?.dispose()
   await cloudServices?.dispose()
+  vi.unstubAllGlobals()
   vi.resetAllMocks()
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
-async function setup(bridge = false) {
+async function setup(bridge = false, extra: Extension[] = []) {
   const paths = {
     ...noopfs.impl,
     ...posix,
@@ -124,6 +136,7 @@ async function setup(bridge = false) {
       })
     ),
     ...(bridge ? [routerExtension, nextSessionExtension] : []),
+    ...extra,
     [
       provide(fileOperationsService, fileServices.operations),
       provide(projectOperationsService, fileServices.projects),
@@ -782,4 +795,136 @@ it('persists a renamed cloud entrypoint and its configured default file', async 
   expect(
     upload.find((entry) => entry.relativePath === 'project.toml')?.data
   ).toEqual(new TextEncoder().encode(stored))
+})
+
+it('uses one SDK stream to refresh the active cloud project on events and reconnect', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+  const streams: ReadableStreamDefaultController<Uint8Array>[] = []
+  const fetch = vi.fn<typeof globalThis.fetch>(
+    async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            streams.push(controller)
+          },
+        }),
+        { headers: { 'Content-Type': 'text/event-stream' } }
+      )
+  )
+  vi.stubGlobal('fetch', fetch)
+
+  const apiBaseUrl = 'https://api.dev.zoo.dev'
+  const info: RuntimeInfo = {
+    apiBaseUrl,
+    baseDomain: 'dev.zoo.dev',
+    target: 'web',
+    hasWindow: true,
+    isDesktop: false,
+    isWeb: true,
+    isServer: false,
+    isPlaywright: false,
+  }
+  const isLoggedIn = signal(true)
+  const { editor, projects } = await setup(true, [
+    userEventsExtension,
+    provide(authService, {
+      isLoggedIn,
+      token: signal('test-token'),
+    } as AuthRegistryService),
+    provide(runtimeService, {
+      current: signal(info),
+      get: () => info,
+      refresh: () => info,
+    }),
+  ])
+  registry.required(routerService).setLocation({
+    pathname: '/project/one',
+    search: '',
+    hash: '',
+    state: null,
+    key: 'test',
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    apiBaseUrl + '/user/events',
+    expect.objectContaining({
+      credentials: 'omit',
+      headers: {
+        Accept: 'text/event-stream',
+        Authorization: 'Bearer test-token',
+      },
+    })
+  )
+  const encoder = new TextEncoder()
+  const onUserEvent = vi.fn()
+  const stopUserEvents = registry
+    .required(userEventsService)
+    .subscribe(onUserEvent)
+  vi.mocked(api.getRemoteProject).mockClear()
+
+  streams[0].enqueue(encoder.encode('event: ready\ndata: {}\n\n'))
+  await vi.waitFor(() => expect(api.getRemoteProject).toHaveBeenCalledOnce())
+  vi.mocked(api.getRemoteProject).mockClear()
+
+  const change = (projectId: string) =>
+    encoder.encode(
+      'event: project_changed\ndata: ' +
+        JSON.stringify({
+          type: 'project_changed',
+          id: 'event-id',
+          created_at: '2026-12-18T00:00:00Z',
+          project_id: projectId,
+          revision: '2',
+        }) +
+        '\n\n'
+    )
+  const updated = archive('remote edit')
+  vi.mocked(api.getRemoteProject).mockResolvedValue(
+    remoteSnapshot('2', updated)
+  )
+  vi.mocked(parseProjectArchive).mockResolvedValue(updated)
+  streams[0].enqueue(change('other-project'))
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(onUserEvent).toHaveBeenCalledExactlyOnceWith({
+    type: 'project_changed',
+    id: 'event-id',
+    created_at: '2026-12-18T00:00:00Z',
+    project_id: 'other-project',
+    revision: '2',
+  })
+  stopUserEvents()
+  expect(api.getRemoteProject).not.toHaveBeenCalled()
+  expect(editor.contents.peek()).toBe('original')
+
+  streams[0].enqueue(change('one'))
+  await vi.waitFor(() => expect(editor.contents.peek()).toBe('remote edit'))
+  expect(onUserEvent).toHaveBeenCalledOnce()
+  expect(api.getRemoteProject).toHaveBeenCalledOnce()
+
+  streams[0].close()
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(fetch).toHaveBeenCalledTimes(2)
+  vi.mocked(api.getRemoteProject).mockClear()
+  const missed = archive('missed during disconnect')
+  vi.mocked(api.getRemoteProject).mockResolvedValue(remoteSnapshot('3', missed))
+  vi.mocked(parseProjectArchive).mockResolvedValue(missed)
+  streams[1].enqueue(encoder.encode('event: ready\ndata: {}\n\n'))
+  await vi.waitFor(() =>
+    expect(editor.contents.peek()).toBe('missed during disconnect')
+  )
+  expect(api.getRemoteProject).toHaveBeenCalledOnce()
+
+  projects.closeProject()
+  vi.mocked(api.getRemoteProject).mockClear()
+  const connection = fetch.mock.calls[1][1]?.signal
+  expect(connection?.aborted).toBe(false)
+  streams[1].enqueue(change('one'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(api.getRemoteProject).not.toHaveBeenCalled()
+
+  isLoggedIn.value = false
+  expect(connection?.aborted).toBe(true)
 })
