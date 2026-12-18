@@ -36,13 +36,12 @@ import type {
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
+
 import type {
   OpenProjectSession,
   ProjectSessionService,
 } from '@src/lib/projectSession/next/contract'
 import { pendingFileRemovals } from '@src/lib/projectSession/next/pendingFileRemovals'
-import type { ProjectPaneContext } from '@src/lib/projectSession/next/ProjectLayout'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { PROJECT_ARCHIVE_COMMAND } from '@src/lib/projectSession/registry/menuCommands'
 import { renameDefaultFile } from '@src/lib/save/renameDefaultFile'
@@ -381,25 +380,24 @@ export function ProjectFilesPane({
   rowItems,
   getImportAction,
   active,
-  ...pane
-}: AreaTypeComponentProps &
-  ProjectPaneContext & {
-    session: OpenProjectSession
-    editors: EditorsService
-    projects: ProjectSessionService
-    files: FileOperationsRegistryService
-    commands: CommandSystemService
-    settings: SettingsRegistryService
-    wasm: Promise<ModuleType>
-    save?: EditorSave
-    history?: ProjectHistory
-    storage?: ProjectStorage
-    keymap?: KeymapService
-    getImportAction: (
-      target: EditorAreaGroup
-    ) => ((path: string) => void) | undefined
-    rowItems: readonly ProjectExplorerRowContextMenuItem[]
-  }) {
+}: {
+  active?: EditorAreaGroup
+  session: OpenProjectSession
+  editors: EditorsService
+  projects: ProjectSessionService
+  files: FileOperationsRegistryService
+  commands: CommandSystemService
+  settings: SettingsRegistryService
+  wasm: Promise<ModuleType>
+  save?: EditorSave
+  history?: ProjectHistory
+  storage?: ProjectStorage
+  keymap?: KeymapService
+  getImportAction: (
+    target: EditorAreaGroup
+  ) => ((path: string) => void) | undefined
+  rowItems: readonly ProjectExplorerRowContextMenuItem[]
+}) {
   useSignals()
   const wasmInstance = use(wasm)
   const snapshot = session.project.value
@@ -504,7 +502,6 @@ export function ProjectFilesPane({
   }
   return (
     <FilesPane
-      {...pane}
       readOnly={readOnly}
       downloadProject={() =>
         selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)

@@ -10,7 +10,6 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 export type ProjectAreaProps = {
   opening: OpenProjectSession
   active?: EditorAreaGroup
-  Files: ComponentType<{ active: EditorAreaGroup | undefined }>
 }
 export interface GlobalAreaProps {
   welcome: React.ReactNode

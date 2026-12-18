@@ -22,13 +22,11 @@ import {
   autoUpdateReadySignal,
 } from '@src/lib/autoUpdate'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
-import { ProjectFilesPane } from '@src/lib/projectSession/next/ProjectFilesPane'
 import {
   ProjectLayout,
   type ProjectPaneContext,
 } from '@src/lib/projectSession/next/ProjectLayout'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
 import { reportRejection } from '@src/lib/trap'
 
 import { useEffect, useMemo, useState, Suspense } from 'react'
@@ -67,7 +65,6 @@ export function ProjectView({
     [model]
   )
   const modelingStatus = modelingStatusBarItems(model)
-  const projects = inputs.projects.value
   const settings = inputs.settings.value
   const actionLibrary = useProjectLayoutActions(
     commands,
@@ -78,36 +75,17 @@ export function ProjectView({
   useProjectRemoval(session, inputs.router.value)
   const Files = useMemo(
     () =>
-      function Files(props: AreaTypeComponentProps & ProjectPaneContext) {
+      function Files({ active }: ProjectPaneContext) {
         useSignals()
-        const wasm = inputs.wasm.value
-        if (!wasm) return null
+        const area = inputs.areas.value.find((item) => item.id === 'files')
+        if (area?.scope !== 'project') return null
         return (
           <Suspense fallback={null}>
-            <ProjectFilesPane
-              {...props}
-              getImportAction={(target) =>
-                inputs.modelingContexts.peek()?.peek().get(target)?.importFile
-              }
-              session={session}
-              editors={editors}
-              projects={projects}
-              settings={settings}
-              commands={commands}
-              wasm={wasm}
-              files={inputs.files.value}
-              keymap={inputs.keymap.value}
-              save={inputs.save.value}
-              history={inputs.history.value?.forSession(session)}
-              storage={inputs.storage.value
-                .map((resolve) => resolve(session.project.peek().contents.path))
-                .find(Boolean)}
-              rowItems={inputs.rowItems.value}
-            />
+            <area.Component opening={session} active={active} />
           </Suspense>
         )
       },
-    [commands, editors, projects, inputs, session, settings]
+    [inputs, session]
   )
   return (
     <div

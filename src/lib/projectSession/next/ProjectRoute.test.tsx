@@ -1,3 +1,7 @@
+import { MAX_EDITOR_TEXT_FILE_BYTES } from '@src/lib/constants'
+import { provideWasmPromise } from '@src/registry/contracts/wasm'
+import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
+import projectExplorer from '@src/lib/projectExplorer/registry'
 import {
   defaultLayoutConfig,
   DefaultLayoutPaneID,
@@ -192,6 +196,8 @@ describe('project screen', () => {
     services
       .required(projectSessionService)
       .openProject(createSession(title, files).project.value)
+  let operations: typeof testFileOperations
+  let fileInputs: ReturnType<typeof slot>
   let menuEntries: ReturnType<typeof slot>
   const readFile = vi.fn(async (_src: string) =>
     new TextEncoder().encode('loaded contents')
@@ -205,6 +211,7 @@ describe('project screen', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     services = new Registry()
+    fileInputs = slot([])
     menuEntries = slot([])
     await services.configure([
       contribute(layoutPaneToolbarsFacet, () => ({
@@ -216,6 +223,8 @@ describe('project screen', () => {
         ),
       })),
       menuEntries,
+      fileInputs,
+      projectExplorer,
       editorsExtension,
       accountMenu,
       appLogoExtension,
@@ -249,7 +258,7 @@ describe('project screen', () => {
       createProjectSessionExtension(
         factory({
           create: () => {
-            const operations = { ...testFileOperations, readFile }
+            operations = { ...testFileOperations, readFile }
             return {
               exports: { operations },
               items: [provide(fileOperationsService, operations)],
@@ -882,18 +891,58 @@ describe('project screen', () => {
   })
   const starterKcl = '@settings(kclVersion = 3.0)\n'
 
+  it('offers the large-file preview without replacing the current document', async () => {
+    const session = openProject('Bracket', [
+      {
+        name: 'large.txt',
+        path: '/projects/Bracket/large.txt',
+        children: null,
+      },
+    ])
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor('/projects/Bracket/notes.txt', 'draft')
+    )
+    const group = requireSuccess(
+      editors.createAreaGroup(editor, 'editors.code')
+    )
+    editors.revealArea(group.id, 'editors.code')
+    await renderFilesPane(session)
+    readFile.mockResolvedValueOnce(
+      new Uint8Array(MAX_EDITOR_TEXT_FILE_BYTES + 1)
+    )
+    fireEvent.click(await screen.findByRole('treeitem', { name: 'large.txt' }))
+    const approve = await screen.findByRole('button', { name: 'Open anyway' })
+    expect(
+      screen.getByText('This file is too large to open automatically.')
+    ).toBeVisible()
+    expect(editor.contents.peek()).toBe('draft')
+    fireEvent.click(approve)
+    await vi.waitFor(() =>
+      expect(
+        editors.editors
+          .peek()
+          .some((e) => e.src.peek() === '/projects/Bracket/large.txt')
+      ).toBe(true)
+    )
+    expect(screen.queryByRole('button', { name: 'Open anyway' })).toBeNull()
+  })
+
   async function renderFilesPane(
     session: OpenProjectSession,
-    shellInputs = inputs()
+    storage?: ProjectStorage
   ) {
-    const shell = {
-      ...shellInputs,
-      wasm: signal(
+    await services.replace(fileInputs, [
+      provideWasmPromise(() =>
         Promise.resolve({
           change_kcl_version: () => starterKcl,
         } as unknown as ModuleType)
       ),
-    }
+      ...(storage
+        ? [contribute(projectStorageProvidersFacet, () => () => storage)]
+        : []),
+    ])
+    const shell = inputs()
     persistLayouts()
     await act(async () => {
       render(
@@ -917,11 +966,15 @@ describe('project screen', () => {
         contents: { name: basename(root), path: root, children: [] },
         metadata: { title: 'Bracket', readWriteAccess: true },
       })
+
       await renderFilesPane(session)
       const pane = within(
         await screen.findByRole('region', { name: 'Project Files' })
       )
-      fireEvent.click(pane.getByRole('button', { name: button }))
+      fireEvent.click(
+        await pane.findByRole('button', { name: 'Project Files menu' })
+      )
+      fireEvent.click(await screen.findByRole('menuitem', { name: button }))
       const field = await pane.findByRole('textbox')
       expect(field).toHaveFocus()
       expect(session.project.value.contents.children).toEqual([])
@@ -969,7 +1022,13 @@ describe('project screen', () => {
         const pane = within(
           await screen.findByRole('region', { name: 'Project Files' })
         )
-        fireEvent.click(pane.getByRole('button', { name: 'New file' }))
+
+        fireEvent.click(
+          await pane.findByRole('button', { name: 'Project Files menu' })
+        )
+        fireEvent.click(
+          await screen.findByRole('menuitem', { name: 'New file' })
+        )
         const field = await pane.findByRole('textbox')
         fireEvent.change(field, { target: { value: 'widget' } })
         fireEvent.keyUp(field, { key: 'Enter' })
@@ -978,9 +1037,11 @@ describe('project screen', () => {
         await vi.waitFor(async () => {
           expect(await readDisk(createdPath, 'utf8')).toBe(starterKcl)
         })
-        expect(
-          await pane.findByRole('treeitem', { name: createdName })
-        ).toBeVisible()
+        await vi.waitFor(() =>
+          expect(
+            screen.getByRole('treeitem', { name: createdName })
+          ).toBeVisible()
+        )
         expect(projects.listFiles()).toContainEqual(
           expect.objectContaining({ path: createdPath })
         )
@@ -1163,14 +1224,13 @@ describe('project screen', () => {
             await testFileOperations.replayDeletion(snapshot, restore)
           }
         )
-        await renderFilesPane(session, {
-          ...inputs(),
-          files: signal({
-            ...testFileOperations,
-            removeWithSnapshot,
-            replayDeletion,
-          }),
-        })
+        vi.spyOn(operations, 'removeWithSnapshot').mockImplementation(
+          removeWithSnapshot
+        )
+        vi.spyOn(operations, 'replayDeletion').mockImplementation(
+          replayDeletion
+        )
+        await renderFilesPane(session)
         fireEvent.contextMenu(
           await screen.findByRole('treeitem', { name: 'parts' })
         )
@@ -1295,16 +1355,17 @@ describe('project screen', () => {
       removeWithHistory: vi.fn(),
       writeThumbnail: vi.fn(),
     }
-    await renderFilesPane(session, {
-      ...inputs(),
-      storage: signal([() => storage]),
-    })
+    await renderFilesPane(session, storage)
     const pane = within(
       await screen.findByRole('region', { name: 'Project Files' })
     )
     const file = await pane.findByRole('treeitem', { name: 'main.kcl' })
-    const newFile = pane.getByRole('button', { name: 'New file' })
-    const newFolder = pane.getByRole('button', { name: 'New folder' })
+
+    fireEvent.click(
+      await pane.findByRole('button', { name: 'Project Files menu' })
+    )
+    const newFile = await screen.findByRole('menuitem', { name: 'New file' })
+    const newFolder = screen.getByRole('menuitem', { name: 'New folder' })
     expect(newFile).toBeEnabled()
     expect(newFolder).toBeEnabled()
     await act(async () => {
@@ -1410,8 +1471,15 @@ describe('project screen', () => {
     const pane = within(
       await screen.findByRole('region', { name: 'Project Files' })
     )
-    expect(pane.getByRole('button', { name: 'New file' })).toBeDisabled()
-    expect(pane.getByRole('button', { name: 'New folder' })).toBeDisabled()
+
+    fireEvent.click(
+      await pane.findByRole('button', { name: 'Project Files menu' })
+    )
+    expect(
+      await screen.findByRole('menuitem', { name: 'New file' })
+    ).toBeDisabled()
+    expect(screen.getByRole('menuitem', { name: 'New folder' })).toBeDisabled()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
 
     const file = await pane.findByRole('treeitem', { name: 'main.kcl' })
     expect(file).toHaveAttribute('draggable', 'false')
@@ -1421,10 +1489,15 @@ describe('project screen', () => {
         'main.kcl'
       )
     })
-    fireEvent.contextMenu(file)
+    const files = within(
+      await screen.findByRole('region', { name: 'Project Files' })
+    )
+    fireEvent.contextMenu(
+      await files.findByRole('treeitem', { name: 'main.kcl' })
+    )
     fireEvent.click(await screen.findByTestId('context-menu-copy'))
 
-    const folder = pane.getByRole('treeitem', { name: 'parts' })
+    const folder = files.getByRole('treeitem', { name: 'parts' })
     fireEvent.contextMenu(folder)
     const nestedCreate = await screen.findByTestId('context-menu-create-file')
     expect(nestedCreate).toBeDisabled()

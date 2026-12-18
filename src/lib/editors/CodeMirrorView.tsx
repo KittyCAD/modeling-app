@@ -1,5 +1,13 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import {
+  pendingFileOpen,
+  filePreview,
+} from '@src/lib/projectSession/next/pendingFileOpen'
+import { AreaMenu, AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import type { Editor } from '@src/lib/editors/registry/contract'
+import type { ComponentProps } from 'react'
 import type { Signal } from '@preact/signals-core'
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useContext, useEffect, useRef } from 'react'
 import type { EditorView as NativeEditorView } from '@codemirror/view'
 import styles from './CodeMirrorView.module.css'
 
@@ -31,5 +39,70 @@ export function CodeMirrorView({
   }, [view, active])
   return (
     <div ref={parent} className={`code-mirror-override ${styles.surface}`} />
+  )
+}
+
+const CodeHeaderMenu = lazy(() =>
+  import('@src/lib/editors/CodeHeaderMenu').then(({ CodeHeaderMenu }) => ({
+    default: CodeHeaderMenu,
+  }))
+)
+
+export function CodeArea({
+  editor,
+  opening,
+  owner,
+  ...surface
+}: ComponentProps<typeof CodeMirrorView> & {
+  editor: Editor
+  opening?: AbortSignal
+  owner: symbol
+}) {
+  useSignals()
+  const header = useContext(AreaMenuTarget)
+  const loading = !!(opening && pendingFileOpen(opening).value)
+  const candidate = opening && filePreview(opening).value
+  const preview = candidate?.owner === owner ? candidate : undefined
+  return (
+    <>
+      {header && (
+        <AreaMenu>
+          <Suspense fallback={null}>
+            <CodeHeaderMenu editor={editor} view={surface.view} />
+          </Suspense>
+        </AreaMenu>
+      )}
+      {loading && (
+        <div role="status" aria-label="Loading file">
+          Loading file…
+        </div>
+      )}
+      {preview && (
+        <div className="flex flex-col items-start gap-2 p-3 text-sm">
+          {preview.message && <p>{preview.message}</p>}
+          {preview.openAnyway && (
+            <button
+              type="button"
+              className="action-button"
+              onClick={preview.openAnyway}
+            >
+              Open anyway
+            </button>
+          )}
+          {preview.importFile && (
+            <button
+              type="button"
+              className="action-button"
+              onClick={preview.importFile}
+            >
+              Import in current file
+            </button>
+          )}
+        </div>
+      )}
+      <div className="contents" inert={loading}>
+        {!preview?.message && <CodeMirrorView {...surface} />}
+      </div>
+    </>
   )
 }

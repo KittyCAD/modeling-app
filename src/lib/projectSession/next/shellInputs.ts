@@ -1,3 +1,4 @@
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
@@ -6,14 +7,8 @@ import { projectPaneService } from '@src/lib/projectSession/registry/paneCommand
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
-import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
-import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import { keymapService } from '@src/registry/contracts/keymap'
-import { projectHistoryService } from '@src/lib/projectSession/next/history'
-import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
-import { projectExplorerRowContextMenuItemsFacet } from '@src/registry/contracts/projectExplorer'
 import { commandSystemService } from '@src/registry/contracts/commands'
 import { computed } from '@preact/signals-core'
 import type { Registry } from 'plankton'
@@ -41,17 +36,12 @@ export function projectShellInputs(registry: Registry) {
     modelingContexts: computed(() =>
       registry.optional(modelingViewContextsService)
     ),
-    wasm: registry.observe(wasmPromiseFacet),
     save: computed(() => registry.optional(editorSaveService)),
     projects: computed(() => registry.required(projectSessionService)),
     settings: computed(() => registry.required(settingsService)),
-    files: computed(() => registry.required(fileOperationsService)),
     paneToolbars: registry.observe(layoutPaneToolbarsFacet),
+    areas: registry.observe(workspaceAreasFacet),
     panes: computed(() => registry.optional(projectPaneService)),
-    keymap: computed(() => registry.optional(keymapService)),
-    history: computed(() => registry.optional(projectHistoryService)),
-    storage: registry.observe(projectStorageProvidersFacet),
-    rowItems: registry.observe(projectExplorerRowContextMenuItemsFacet),
     header: {
       start: registry.observe(appHeaderStartItemsFacet),
       end: registry.observe(appHeaderEndItemsFacet),
