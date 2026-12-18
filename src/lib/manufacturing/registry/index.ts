@@ -145,7 +145,9 @@ function manufactureWorkspace(
   const guide = hasProject
     ? area('guide', 'project', 'assembly-guide')
     : area('guide', 'global', 'assembly-guide.start')
-  const chat = area('ttc', 'project', 'ttc', true)
+  const chat = hasProject
+    ? area('ttc', 'project', 'ttc', true)
+    : area('ttc', 'global', 'home.composer', true)
   const viewer = modeling
     ? area('viewer', 'file', 'kcl.modeling')
     : area('viewer', 'global', 'factory.viewer')
@@ -153,28 +155,25 @@ function manufactureWorkspace(
     kind: 'split',
     id: 'manufacture-browser',
     direction: 'vertical',
-    sizes: hasProject ? [77.356, 22.644] : [50, 50],
-    children: hasProject
-      ? [area('cad', 'global'), area('files', 'project')]
-      : [
-          area('home.libraries', 'global'),
-          area('files', 'global', 'factory.files'),
-        ],
+    sizes: [77.356, 22.644],
+    children: [
+      area('cad', 'global'),
+      hasProject
+        ? area('files', 'project')
+        : area('files', 'global', 'factory.files'),
+    ],
   }
   const factoryStack: Layout = {
     kind: 'split',
     id: 'factory',
     direction: 'vertical',
-    sizes: hasProject ? [50, 50] : [68, 32],
-    children: hasProject
-      ? [
-          area('manufacturing', 'global'),
-          area('job', 'project', 'factory.part'),
-        ]
-      : [
-          area('job', 'global', 'factory.jobs'),
-          area('history', 'global', 'factory.history'),
-        ],
+    sizes: [50, 50],
+    children: [
+      area('manufacturing', 'global'),
+      hasProject
+        ? area('job', 'project', 'factory.part')
+        : area('job', 'global', 'factory.jobs'),
+    ],
   }
   return {
     priority: -1,
@@ -183,7 +182,7 @@ function manufactureWorkspace(
       label: 'Manufacture',
       defaultScope: scope,
       defaultVersion: 5,
-      optionalAreas: hasProject ? [guide, chat] : [guide],
+      optionalAreas: [guide, chat],
       fileRules: modeling
         ? [{ kind: 'extension', extension: '.kcl' }]
         : undefined,
@@ -191,19 +190,17 @@ function manufactureWorkspace(
         kind: 'split',
         id: 'manufacture',
         direction: 'horizontal',
-        sizes: hasProject ? [70, 30] : [20, 32, 23, 25],
-        children: hasProject
-          ? [
-              {
-                kind: 'split',
-                id: 'manufacture-content',
-                direction: 'horizontal',
-                sizes: [20, 26.412, 30.588],
-                children: [browser, viewer, factoryStack],
-              },
-              chat,
-            ]
-          : [browser, viewer, guide, factoryStack],
+        sizes: [70, 30],
+        children: [
+          {
+            kind: 'split',
+            id: 'manufacture-content',
+            direction: 'horizontal',
+            sizes: [20, 26.412, 30.588],
+            children: [browser, viewer, factoryStack],
+          },
+          chat,
+        ],
       },
     },
   }

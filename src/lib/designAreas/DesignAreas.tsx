@@ -7,7 +7,12 @@ import {
   factoryJobsNoticeFacet,
   type FactoryJob,
 } from '@src/lib/home/registry/contract'
-import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
+import {
+  type GlobalAreaProps,
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+} from '@src/lib/workspaces/registry/contract'
+import { routerService } from '@src/registry/contracts/router'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import { ActionButton } from '@src/components/ActionButton'
@@ -94,6 +99,33 @@ function JobDate({ label, value }: { label: string; value: number }) {
       </dd>
     </div>
   )
+}
+
+function liveJob(job: FactoryJob) {
+  return {
+    id: job.id,
+    name: job.title,
+    submitted: Date.parse(job.createdAt ?? ''),
+    modified: Date.parse(job.updatedAt ?? ''),
+    status: job.status,
+    ...tones[job.tone ?? 'active'],
+  }
+}
+
+export function ManufacturingArea(props: GlobalAreaProps) {
+  useSignals()
+  const { registry } = useApp()
+  const params = new URLSearchParams(
+    registry.optional(routerService)?.location.value.search
+  )
+  // Job links still need the detail reader when Recent Jobs is outside the preset.
+  if (params.get('workspace') === 'manufacture' && params.get('job')) {
+    const history = registry
+      .observe(workspaceAreasFacet)
+      .value.find((area) => area.id === 'factory.history')
+    if (history?.scope === 'global') return <history.Component {...props} />
+  }
+  return <Manufacturing />
 }
 
 export function Manufacturing() {

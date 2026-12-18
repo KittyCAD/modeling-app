@@ -11,13 +11,14 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import { provide, Registry, slot } from 'plankton'
+import { contribute, provide, Registry, slot } from 'plankton'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { createFactoryAccount } from '@src/lib/manufacturing/account'
 import { libraryProjectWorkspaceFacet } from '@src/lib/home/registry/contract'
 import { recentProjectHref } from '@src/lib/workspaces/tabs'
 import { RecentJobs } from '@src/lib/manufacturing/RecentJobs'
+import { ManufacturingArea } from '@src/lib/designAreas/DesignAreas'
 import { GlobalFactoryArea } from '@src/lib/manufacturing/FactoryArea'
 import manufacture from '@src/lib/manufacturing/registry'
 import { workspaceGuide } from '@src/lib/assemblyInstructions/registry/workspaceGuide'
@@ -77,19 +78,11 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
       tab: { scope: 'global' },
     })
     expect(home?.id).toBe('manufacture')
-    expect(leaves(home!.layout).map((item) => item.areaId)).toEqual([
-      'home.libraries',
-      'factory.files',
-      'factory.viewer',
-      'assembly-guide.start',
-      'factory.jobs',
-      'factory.history',
-    ])
     const projectWorkspace = resolveWorkspace(definitions.value, {
       tab: { scope: 'project', project },
     })
     expect(projectWorkspace?.id).toBe('manufacture-project')
-    const projectLayout = (viewer: string) => ({
+    const expectedLayout = (viewer: string, scope: 'global' | 'project') => ({
       direction: 'horizontal',
       sizes: [70, 30],
       children: [
@@ -100,7 +93,13 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
             {
               direction: 'vertical',
               sizes: [77.356, 22.644],
-              children: [{ areaId: 'cad' }, { areaId: 'files' }],
+              children: [
+                { areaId: 'cad' },
+                {
+                  areaId: scope === 'global' ? 'factory.files' : 'files',
+                  scope,
+                },
+              ],
             },
             { areaId: viewer },
             {
@@ -108,16 +107,26 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
               sizes: [50, 50],
               children: [
                 { areaId: 'manufacturing' },
-                { areaId: 'factory.part' },
+                {
+                  areaId: scope === 'global' ? 'factory.jobs' : 'factory.part',
+                  scope,
+                },
               ],
             },
           ],
         },
-        { areaId: 'ttc', scope: 'project', collapsed: true },
+        {
+          areaId: scope === 'global' ? 'home.composer' : 'ttc',
+          scope,
+          collapsed: true,
+        },
       ],
     })
+    expect(home?.layout).toMatchObject(
+      expectedLayout('factory.viewer', 'global')
+    )
     expect(projectWorkspace?.layout).toMatchObject(
-      projectLayout('factory.viewer')
+      expectedLayout('factory.viewer', 'project')
     )
     for (const { workspace } of definitions.value) {
       expect(validLayout(workspace.layout, workspace.defaultScope)).toBe(true)
@@ -128,7 +137,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
       })
     expect(match('main.kcl')?.id).toBe('manufacture-kcl')
     expect(match('main.kcl')?.layout).toMatchObject(
-      projectLayout('kcl.modeling')
+      expectedLayout('kcl.modeling', 'project')
     )
     expect(match('README.md')).toBeUndefined()
     const [navigation] = registry.get(navigationFacet)
@@ -145,7 +154,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
     )
     expect(target('workspace=other&file=main.kcl')).toBeUndefined()
     expect(match('bracket.STEP')?.layout).toMatchObject(
-      projectLayout('factory.viewer')
+      expectedLayout('factory.viewer', 'project')
     )
     await registry.replace(extensions, [])
     expect(areas.value).toEqual([])
@@ -162,9 +171,10 @@ it('saves Manufacture changes with Assembly Instructions off and restores the gu
   const workspaces = registry.get(workspaceDefinitionsFacet)
   expect(workspaces).toHaveLength(4)
   for (const { workspace } of workspaces) {
-    const otherAreas = leaves(workspace.layout)
-      .filter((item) => item.id !== 'guide')
-      .map(({ areaId, scope }) => ({ id: areaId, scope }))
+    const otherAreas = leaves(workspace.layout).map(({ areaId, scope }) => ({
+      id: areaId,
+      scope,
+    }))
     let stored: string | null = null
     const open = () =>
       createArrangement(
@@ -179,12 +189,11 @@ it('saves Manufacture changes with Assembly Instructions off and restores the gu
         () => [...otherAreas, ...areas.value]
       )
     const tab = open()
-    const withGuide =
+    const withGuide = updateLayout(tab.get(), 'manufacturing', () =>
       workspace.defaultScope === 'global'
-        ? tab.get()
-        : updateLayout(tab.get(), 'manufacturing', () =>
-            area('guide', 'project', 'assembly-guide')
-          )
+        ? area('guide', 'global', 'assembly-guide.start')
+        : area('guide', 'project', 'assembly-guide')
+    )
     tab.set(
       updateLayout(withGuide, 'guide', (node) => ({ ...node, collapsed: true }))
     )
@@ -473,7 +482,7 @@ it('keeps project opens in Manufacture only while active', async () => {
   expect(presets).toHaveLength(4)
   for (const { workspace } of presets) {
     expect(leaves(workspace.layout)[0]).toMatchObject({
-      areaId: workspace.defaultScope === 'global' ? 'home.libraries' : 'cad',
+      areaId: 'cad',
       scope: 'global',
     })
     router.setLocation({
@@ -588,13 +597,20 @@ it('opens a personal job from Homebase even if it is not on the first page, and 
   await registry.configure([
     provide(factoryService, signal({ account, generation: 1 })),
     provide(routerService, router),
+    contribute(workspaceAreasFacet, () => ({
+      id: 'factory.history',
+      scope: 'global' as const,
+      label: 'Recent Jobs',
+      icon: 'clipboardCheckmark' as const,
+      Component: RecentJobs,
+    })),
   ])
   const request = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(Response.json({ job }))
   vi.stubGlobal('fetch', request)
-  render(<RecentJobs />)
+  render(<ManufacturingArea welcome={null} libraries={null} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
   expect(await screen.findByText('In production')).toBeVisible()
   expect(String(request.mock.calls[0][0])).toContain(
