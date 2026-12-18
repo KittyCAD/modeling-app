@@ -1,13 +1,16 @@
+import type { Workspace } from '@src/lib/workspaces/layout'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
-import { transitionTab } from '@src/lib/workspaces/tabTransition'
+import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
 import { PATHS } from '@src/lib/routePaths'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import { reportRejection } from '@src/lib/trap'
 import {
   type createWorkspaceTabs,
   historyForTab,
+  recentProjectHref,
+  workspaceTabHistory,
   type WorkspaceTab,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
@@ -23,6 +26,20 @@ export function showsWorkspaceTabs(path: string | undefined) {
   )
 }
 
+function projectWorkspace(active?: Workspace) {
+  if (!active) return
+  if (active.defaultScope === 'project') return active.id
+  switch (active.id) {
+    case 'design':
+    case 'modeling':
+    case 'code':
+      return 'design'
+    case 'api':
+    case 'interface-file':
+      return 'interface-project'
+  }
+}
+
 /** The strip and keymap share one close operation, including saves for the last claim. */
 export function createTabActions(
   store: ReturnType<typeof createWorkspaceTabs>,
@@ -31,7 +48,10 @@ export function createTabActions(
   getSave: () => EditorSave | undefined
 ) {
   let closing = false
-  async function close(targets: readonly WorkspaceTab[]) {
+  async function leaveTabs(
+    targets: readonly WorkspaceTab[],
+    replacement?: string
+  ) {
     const router = getRouter()
     if (!router || !targets.length || closing) return
     closing = true
@@ -81,8 +101,16 @@ export function createTabActions(
           return
         }
       }
-      // An edit or another save can start while a different document is saving.
-      if (unsaved().length) return
+      // An edit can arrive while a different document is saving.
+      if (dirty().length) return
+      if (replacement) {
+        const target = targets[0]
+        if (store.activeId.peek() !== target.id) return
+        await router.navigate(replacement, {
+          state: { ...workspaceTabHistory(target.id), replaceProject: true },
+        })
+        return
+      }
       const current = store.items.peek()
       const index = current.findIndex((tab) => tab.id === store.activeId.peek())
       if (index >= 0 && ids.has(current[index].id)) {
@@ -107,6 +135,22 @@ export function createTabActions(
   }
 
   return {
+    openProject: async (
+      entry: Parameters<typeof recentProjectHref>[0],
+      contributedWorkspace?: string
+    ) => {
+      const router = getRouter()
+      if (!router) return
+      const tab = store.items
+        .peek()
+        .find((item) => item.id === store.activeId.peek())
+      const active = store.library.active.peek()?.definition
+      const workspace = contributedWorkspace ?? projectWorkspace(active)
+      const href = recentProjectHref(entry, workspace ?? 'design')
+      if (!href) return
+      if (tab && workspace) return leaveTabs([tab], href)
+      return openNewTab(store, router.navigate, href)
+    },
     newTab: async () => {
       const router = getRouter()
       if (!router) return
@@ -118,7 +162,7 @@ export function createTabActions(
       )
     },
     closeTab: (id = store.activeId.peek()) =>
-      close(store.items.peek().filter((tab) => tab.id === id)),
-    closeAll: () => close(store.items.peek()),
+      leaveTabs(store.items.peek().filter((tab) => tab.id === id)),
+    closeAll: () => leaveTabs(store.items.peek()),
   }
 }

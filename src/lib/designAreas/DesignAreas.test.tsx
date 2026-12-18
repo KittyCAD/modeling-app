@@ -1,4 +1,14 @@
 import {
+  factoryJobsFacet,
+  libraryProjectWorkspaceFacet,
+  factoryJobsNoticeFacet,
+  type FactoryJob,
+} from '@src/lib/home/registry/contract'
+import {
+  workspaceDefinitionsFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import {
   act,
   cleanup,
   fireEvent,
@@ -31,6 +41,7 @@ import { signal } from '@preact/signals-core'
 import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
 import { LibraryLinks } from '@src/lib/home/GlobalContent'
 
+const workspaceTabs = vi.fn()
 const send = vi.fn()
 const navigate = vi.fn()
 const liveJobs: FactoryJob[] = []
@@ -104,6 +115,10 @@ vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     commands: { send },
     registry: {
+      get: (facet: unknown) => {
+        if (facet === libraryProjectWorkspaceFacet) return 'manufacture-project'
+        return facet === workspaceDefinitionsFacet ? destinations : []
+      },
       observe: (facet: unknown) => ({
         value:
           facet === homeProjectEntriesFacet
@@ -114,10 +129,11 @@ vi.mock('@src/lib/boot', () => ({
                 ? ['default-project-directory', 'personal']
                 : [],
       }),
-      optional: (service: unknown) =>
-        service === projectLibraryRealizationsService
-          ? { invalidate }
-          : undefined,
+      optional: (service: unknown) => {
+        if (service === workspaceTabsService) return workspaceTabs()
+        if (service === projectLibraryRealizationsService) return { invalidate }
+        return undefined
+      },
       required: (service: unknown) => {
         if (service === projectOperationsService) return { pending }
         if (service === homeProjectActionsService) return actions
@@ -146,7 +162,42 @@ afterEach(() => {
   actions.canDuplicateToLibrary.mockReset()
   send.mockClear()
   navigate.mockReset()
+  workspaceTabs.mockReset()
   projectSearchFocusRequest.value = 0
+})
+
+it('marks only the active project across project, file and global tabs', async () => {
+  const activeId = signal('local')
+  const local = { project: signal({ contents: { path: '/bearing' } }) }
+  const cloud = {
+    project: signal({
+      contents: { path: '/mounted/hub' },
+      storage: { projectId: 'hub' },
+    }),
+  }
+  workspaceTabs.mockReturnValue({
+    activeId,
+    items: signal([
+      { id: 'local', scope: 'project', opening: local },
+      { id: 'file', scope: 'file', file: 'parts/bolt.kcl', opening: cloud },
+      { id: 'home', scope: 'global' },
+    ]),
+  })
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  const current = () => screen.queryByRole('button', { current: true })
+  expect(current()).toHaveTextContent('Bearing')
+  await act(async () => {
+    activeId.value = 'file'
+  })
+  expect(current()).toHaveTextContent('Hub')
+  await act(async () => {
+    activeId.value = 'home'
+  })
+  expect(current()).toBeNull()
 })
 
 it('filters hidden libraries in Projects and Libraries while keeping shared entries', () => {
@@ -320,6 +371,27 @@ it.each([
     expect(row).toHaveAttribute('aria-expanded', 'true')
   }
 )
+
+it('uses the workspace project destination for the button and double-click', async () => {
+  const openProject = vi.fn()
+  workspaceTabs.mockReturnValue({
+    activeId: signal('home'),
+    items: signal([]),
+    openProject,
+  })
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: /Bearing/ }))
+  await user.click(screen.getByRole('button', { name: 'Open Project' }))
+  expect(openProject).toHaveBeenCalledWith(entries[0], 'manufacture-project')
+  await user.dblClick(screen.getByRole('button', { name: /Hub/ }))
+  expect(openProject).toHaveBeenCalledWith(entries[1], 'manufacture-project')
+  expect(openProject).toHaveBeenCalledTimes(2)
+})
 
 it('opens the original project when expansion moves an action under the pointer', () => {
   render(

@@ -12,7 +12,7 @@ import {
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { area } from '@src/lib/workspaces/presets'
-import type { Layout } from '@src/lib/workspaces/layout'
+import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
 import { HomeWorkspace, WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
@@ -25,8 +25,12 @@ import analysis from '@src/lib/analysis/registry'
 import manufacture from '@src/lib/manufacturing/registry'
 import apiAreas from '@src/lib/apiAccount/registry'
 import projectExplorer from '@src/lib/projectExplorer/registry'
-import workspaces from '@src/lib/workspaces/registry'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import workspaces, { presets } from '@src/lib/workspaces/registry'
+import {
+  workspaceAreasFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
   commandSystemService,
@@ -2110,8 +2114,13 @@ describe('project screen', () => {
     expect(services.required(editorsService).editors.peek()).toHaveLength(0)
     router.dispose()
   })
-  it.each(['rebind', 'replace save provider', 'finish normally'])(
-    'checks the close target after an asynchronous save (%s)',
+  it.each([
+    'rebind',
+    'replace save provider',
+    'finish normally',
+    'switch project',
+  ])(
+    'checks the tab target after an asynchronous save (%s)',
     async (change) => {
       const pending = Promise.withResolvers<undefined>()
       const state = signal({ dirty: true, saving: false })
@@ -2151,8 +2160,16 @@ describe('project screen', () => {
       }
       visit('main.kcl')
       const id = tabs.activeId.peek()
-      const closing = tabs.closeTab()
+      const closing =
+        change === 'switch project'
+          ? tabs.openProject(
+              { remoteProjectId: 'plate' },
+              'manufacture-project'
+            )
+          : tabs.closeTab()
       expect(save).toHaveBeenCalledWith(editor)
+      expect(navigate).not.toHaveBeenCalled()
+      if (change === 'switch project') tabs.visitHome('/home')
       if (change === 'rebind') visit('other.kcl', id)
       if (change === 'replace save provider')
         await services.replace(saving, [
@@ -2169,26 +2186,54 @@ describe('project screen', () => {
       )
     }
   )
-  it('restores the first project’s unsaved file and undo history after switching between identical filenames', async () => {
-    const projects = services.required(projectSessionService)
-    const editors = services.required(editorsService)
-    const local = ({
-      params,
-    }: {
-      params: Record<string, string | undefined>
-    }) => {
-      const path = params.path ?? ''
-      const name = fsZds.basename(path)
-      const file = path + '/notes.md'
-      const project = createSession(name, [
-        { name: 'notes.md', path: file, children: null },
-      ]).project.peek()
-      const opening = projects.openProject(project, { reuse: true })
-      if (!editors.areaGroupsForProject(opening).length) {
-        const editor = requireSuccess(editors.openEditor(file, name))
-        requireSuccess(editors.createAreaGroup(editor))
+  it.each([
+    ['api', 'interface-project'],
+    ['interface-file', 'interface-project'],
+    ['design', 'design'],
+    ['user.project.review', 'user.project.review'],
+    ['account', undefined],
+    ['home.preview', undefined],
+  ])('opens projects in the right tab from %s', async (source, destination) => {
+    await services.replace(menuEntries, [workspaces])
+    const navigate = vi.fn()
+    services.required(routerService).setNavigate(navigate)
+    const tabs = services.required(workspaceTabsService)
+    tabs.visitHome('/home')
+    const definition = presets.find(
+      ({ workspace }) => workspace.id === source
+    )?.workspace
+    tabs.library.active.value = createArrangement(
+      definition ?? {
+        id: source,
+        label: 'Review',
+        defaultScope: 'project',
+        defaultVersion: 1,
+        layout: area('tree', 'project', 'files'),
       }
-      return opening
+    )
+    await tabs.openProject({ remoteProjectId: 'plate' })
+    expect(navigate).toHaveBeenCalledWith(
+      '/project/plate?workspace=' + (destination ?? 'design'),
+      {
+        state: destination
+          ? { workspaceTabId: 'home', replaceProject: true }
+          : newWorkspaceTabHistory,
+      }
+    )
+  })
+  it('opens Design from Home and reuses the same tab across different projects', async () => {
+    await services.replace(menuEntries, [workspaces])
+    const tabs = services.required(workspaceTabsService)
+    const projects = services.required(projectSessionService)
+    const bracket = createSession('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+    ])
+    const plate = createSession('Plate')
+    const loader = ({ request }: { request: Request }) => {
+      const project = new URL(request.url).pathname.endsWith('Bracket')
+        ? bracket
+        : plate
+      return projects.openProject(project.project.peek(), { reuse: true })
     }
     const router = createMemoryRouter(
       [
@@ -2199,37 +2244,42 @@ describe('project screen', () => {
               <Outlet />
             </>
           ),
-          children: createProjectShellRoutes({
-            inputs: inputs(),
-            local,
-            project: local,
-          }),
+          children: [
+            ...createProjectShellRoutes({
+              inputs: inputs(),
+              local: loader,
+              project: loader,
+            }),
+            { path: '/home', element: <p>Home</p> },
+          ],
         },
       ],
-      { initialEntries: ['/local/%2Fprojects%2FFirst?file=notes.md'] }
+      { initialEntries: ['/home'] }
     )
     render(<RouterProvider router={router} />)
-    await screen.findByRole('link', { name: 'notes.md' })
-    const original = editors.editors.peek()[0]
-    const first = projects.currentSession.peek()
-    act(() => original.dispatch({ changes: { from: 0, insert: 'edited ' } }))
-    await act(() =>
-      router.navigate('/local/%2Fprojects%2FSecond?file=notes.md', {
-        state: newWorkspaceTabHistory,
+    tabs.visitHome('/home')
+    const open = (name: string) =>
+      act(async () => {
+        await tabs.openProject({ localProjectPath: '/projects/' + name })
       })
+    await open('Bracket')
+    await waitFor(() =>
+      expect(tabs.library.active.peek()?.definition.id).toBe('modeling')
     )
-    expect(editors.editors.peek().map((e) => e.contents.peek())).toEqual([
-      'edited First',
-      'Second',
+    const id = tabs.activeId.peek()
+    expect(tabs.items.peek()).toHaveLength(2)
+    await open('Plate')
+    await waitFor(() =>
+      expect(tabs.library.active.peek()?.definition.id).toBe('project')
+    )
+    expect(tabs.activeId.peek()).toBe(id)
+    expect(tabs.items.peek()).toMatchObject([
+      { scope: 'global' },
+      {
+        scope: 'project',
+        href: '/local/%2Fprojects%2FPlate?workspace=project',
+      },
     ])
-    const link = await screen.findByRole('link', { name: 'First/notes.md' })
-    await userEvent.click(link)
-    await vi.waitFor(() => expect(projects.currentSession.peek()).toBe(first))
-    expect(original.contents.peek()).toBe('edited First')
-    act(() => {
-      original.undo()
-    })
-    expect(original.contents.peek()).toBe('First')
     router.dispose()
   })
   it('retains the project and its working buffer through Home and Back', async () => {

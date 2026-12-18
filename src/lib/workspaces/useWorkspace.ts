@@ -84,6 +84,14 @@ export function useWorkspace(
         ? { ...candidate, workspace: newProjectHome }
         : candidate
     )
+  const destination =
+    target.workspace === 'design'
+      ? binding.scope === 'project'
+        ? 'project'
+        : options.some(({ workspace }) => workspace.id === 'modeling')
+          ? 'modeling'
+          : 'code'
+      : target.workspace
   const requested =
     location.state?.automaticWorkspace === target.workspace
       ? undefined
