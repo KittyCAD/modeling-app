@@ -5,8 +5,8 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { signal } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import type {
-  EditorViewInstance,
-  EditorViewState,
+  EditorAreaGroup,
+  EditorAreaState,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -55,17 +55,18 @@ async function setup() {
   })
   const settings = createTestSettings()
   const close = vi.fn()
-  const views = signal<readonly EditorViewInstance[]>([])
-  const owners = new Map<EditorViewInstance, AbortSignal>()
+  const views = signal<readonly EditorAreaGroup[]>([])
+  const owners = new Map<EditorAreaGroup, AbortSignal>()
   const editors: Pick<
     EditorsService,
-    'views' | 'viewsForProject' | 'viewState'
+    'areaGroups' | 'areaGroupsForProject' | 'areaState'
   > = {
-    views,
-    viewState: () =>
-      signal<EditorViewState>({
+    areaGroups: views,
+    areaState: () =>
+      signal<EditorAreaState>({
         available: [],
         selected: {
+          scope: 'file',
           id: 'kcl.modeling',
           label: 'Modeling',
           matches: () => true,
@@ -73,7 +74,7 @@ async function setup() {
         },
         binding: { type: 'unbound' as const },
       }),
-    viewsForProject: (opening = session): readonly EditorViewInstance[] =>
+    areaGroupsForProject: (opening = session): readonly EditorAreaGroup[] =>
       views.value.filter((view) => owners.get(view) === opening.signal),
   }
   const captureActions = vi.fn()
@@ -109,10 +110,10 @@ async function setup() {
     disposers.push(async () => element.remove())
     const instance = {
       id: Symbol(),
-      editor: { src: path } as EditorViewInstance['editor'],
+      editor: { src: path } as EditorAreaGroup['editor'],
       element: signal(element),
       codeView: signal(undefined),
-    } satisfies EditorViewInstance
+    } satisfies EditorAreaGroup
     const ready = signal(true)
     const exportModel = vi.fn()
     const makePart = vi.fn()

@@ -6,7 +6,7 @@ import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTre
 import { EditorView } from '@codemirror/view'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import type {
-  EditorViewInstance,
+  EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
@@ -95,43 +95,56 @@ it.each(['local', 'streamed'] as const)(
   }
 )
 
-it.each([false, true])(
-  'reveals source and applies Feature Tree fixes in the owning editor (docked: %s)',
-  async (docked) => {
+it.each(['standalone', 'project'])(
+  'reveals source and applies Feature Tree fixes in the owning %s editor',
+  async (host) => {
+    const projects = createProjectSessionService({
+      readFile: vi.fn(async () => new Uint8Array()),
+      writeFile: vi.fn(async () => {}),
+    })
+    const opening =
+      host === 'project'
+        ? projects.openProject({
+            contents: { name: 'example', path: '/', children: [] },
+            metadata: { title: 'Example', readWriteAccess: true },
+          })
+        : undefined
     const kcl = (text: string) => '@settings(kclVersion = 3.0)\n' + text
     const opened = await openMachineTestView('streamed', kcl('lastGood = 42'))
     const { view, owner, native, behavior, deps } = opened
     const execution = observeFeatureTreeExecution({
       editor: view.editor,
       scene: view.context.session.resource,
-      execution: view.viewState,
+      execution: view.areaState,
     })
     const codeView = signal<EditorView | undefined>(undefined)
-    const codeTab: EditorViewInstance = {
+    const codeTab: EditorAreaGroup = {
       id: Symbol(),
       editor: view.editor,
       element: signal(undefined),
       codeView,
     }
-    const tabs = signal<readonly EditorViewInstance[]>(docked ? [codeTab] : [])
-    const bindMode = vi.fn()
-    const revealView = vi.fn()
+    const tabs = signal<readonly EditorAreaGroup[]>(opening ? [codeTab] : [])
+    const bindArea = vi.fn()
+    const revealArea = vi.fn()
     const editors = {
-      views: tabs,
-      docked: signal(docked),
-      bindMode,
-      viewState: () =>
-        signal({ selected: { id: docked ? 'kcl.modeling' : 'editors.code' } }),
-      createView: () => {
+      openingFor: (editor: typeof view.editor) =>
+        editor === view.editor ? opening : undefined,
+      areaGroups: tabs,
+      areaGroupsForProject: () => tabs.value,
+      bindArea,
+      areaState: () =>
+        signal({ selected: { id: opening ? 'kcl.modeling' : 'editors.code' } }),
+      createAreaGroup: () => {
         tabs.value = [codeTab]
         return codeTab
       },
-      revealView,
+      revealArea,
     } as unknown as EditorsService
     const revealSource = createModelingSourceNavigation({
       editor: view.editor,
       editors,
-      projects: undefined,
+      projects,
       files: deps.fileOperations,
       onDispose: () => {},
     })
@@ -160,7 +173,7 @@ it.each([false, true])(
           .execute(sources)
           .catch((cause: unknown) => cause)
         assert(error instanceof Error)
-        view.viewState.value = {
+        view.areaState.value = {
           running: false,
           stale: true,
           error,
@@ -182,11 +195,11 @@ it.each([false, true])(
       expect(screen.getByRole('button', { name: /lastGood/ })).toBeVisible()
 
       fireEvent.click(screen.getByRole('button', { name: 'View error' }))
-      if (docked) {
-        expect(bindMode).toHaveBeenCalledWith(codeTab, 'editors.code')
-        expect(revealView).toHaveBeenCalledWith(codeTab.id, 'editors.code')
+      if (opening) {
+        expect(bindArea).toHaveBeenCalledWith(codeTab, 'editors.code')
+        expect(revealArea).toHaveBeenCalledWith(codeTab.id, 'editors.code')
       } else {
-        expect(revealView).toHaveBeenCalledWith(codeTab.id)
+        expect(revealArea).toHaveBeenCalledWith(codeTab.id)
       }
       const code = new EditorView({ doc: invalid })
       try {
@@ -217,6 +230,7 @@ it.each([false, true])(
       ).not.toBeInTheDocument()
       expect(execution.state.value.readOnly).toBe(true)
     } finally {
+      projects.closeProject()
       cleanupReact()
       execution.dispose()
       await opened.dispose()
@@ -2002,7 +2016,7 @@ it('opens an edit in the originating Modeling view when the row loses focus duri
   const execution = observeFeatureTreeExecution({
     editor: view.editor,
     scene: view.context.session.resource,
-    execution: view.viewState,
+    execution: view.areaState,
   })
   try {
     await act(async () =>

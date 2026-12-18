@@ -32,7 +32,7 @@ import {
 } from '@src/lib/constants'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type {
-  EditorViewInstance,
+  EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
@@ -94,7 +94,7 @@ export function createProjectPaneFiles(
   }
   const open = async (
     path: string,
-    modeId?: string,
+    areaId?: string,
     approvedBytes?: number
   ) => {
     if (!isCurrent()) return
@@ -119,12 +119,12 @@ export function createProjectPaneFiles(
       if (editor instanceof FilePreviewRequired) return editor
       if (isErr(editor)) return Promise.reject(editor)
       const view =
-        editors.views.peek().find((view) => view.editor === editor) ??
-        editors.createView(editor)
+        editors.areaGroups.peek().find((view) => view.editor === editor) ??
+        editors.createAreaGroup(editor)
       if (isErr(view)) return Promise.reject(view)
-      editors.revealView(
+      editors.revealArea(
         view.id,
-        modeId ??
+        areaId ??
           (editor.classification.peek()?.languageId === 'kcl'
             ? undefined
             : 'editors.code')
@@ -396,7 +396,7 @@ export function ProjectFilesPane({
     storage?: ProjectStorage
     keymap?: KeymapService
     getImportAction: (
-      target: EditorViewInstance
+      target: EditorAreaGroup
     ) => ((path: string) => void) | undefined
     rowItems: readonly ProjectExplorerRowContextMenuItem[]
   }) {
@@ -444,7 +444,7 @@ export function ProjectFilesPane({
       active?.editor.classification.peek()?.languageId === 'kcl'
         ? active
         : editors
-            .viewsForProject(session)
+            .areaGroupsForProject(session)
             .findLast(
               (view) => view.editor.classification.peek()?.languageId === 'kcl'
             )
@@ -459,7 +459,7 @@ export function ProjectFilesPane({
               actions.readOnly.peek()
             )
               return
-            editors.revealView(target.id)
+            editors.revealArea(target.id)
             const startImport = getImportAction(target)
             if (!startImport) {
               reportRejection(
@@ -495,7 +495,7 @@ export function ProjectFilesPane({
                 },
           importFile,
         }
-        editors.revealView(active.id, 'editors.code')
+        editors.revealArea(active.id, 'editors.code')
       } else if (importFile) {
         preview.value = { owner: result.id, importFile }
       }

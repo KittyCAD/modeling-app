@@ -74,8 +74,8 @@ it('keeps geometry queries valid when only working text or source capture change
   try {
     const pending = send({ type: 'volume', entity_ids: [], output_unit: 'mm3' })
     view.editor.dispatch({ changes: { from: 0, insert: '// not rendered\n' } })
-    view.viewState.value = {
-      ...view.viewState.peek(),
+    view.areaState.value = {
+      ...view.areaState.peek(),
       stale: true,
       running: true,
     }
