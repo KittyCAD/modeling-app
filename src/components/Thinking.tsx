@@ -15,6 +15,7 @@ import { ZookeeperAttachmentImage } from '@src/lib/zookeeper/components/Zookeepe
 import {
   type ReactNode,
   type ReactElement,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -628,29 +629,41 @@ const AttachmentFetchItem = (props: {
   )
 }
 
-/**
- * Component for displaying an image file with error handling
- */
-const ImageFileItem = (props: {
-  file: MlCopilotFile
-  url: string | undefined
-  onDownload: (url: string, filename: string) => void
-}) => {
-  const [imageError, setImageError] = useState(false)
+function FilePreview({ file }: { file: MlCopilotFile }) {
+  const [preview, setPreview] = useState<{ file: MlCopilotFile; url: string }>()
+  const [failedUrl, setFailedUrl] = useState<string>()
 
-  if (!props.url || imageError) {
-    // Fallback to file icon if image fails to load
+  useEffect(() => {
+    if (!file.data.length) {
+      setPreview(undefined)
+      return
+    }
+    const url = bytesToDataUrl(file.data, file.mimetype)
+    setPreview({ file, url })
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+
+  const url = preview?.file === file ? preview.url : undefined
+  const handleDownload = () => {
+    if (!url) return
+    const link = document.createElement('a')
+    link.href = url
+    link.download = file.name
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
+
+  if (!url || !isImageMimetype(file.mimetype) || url === failedUrl) {
     return (
       <button
-        onClick={() =>
-          props.url && props.onDownload(props.url, props.file.name)
-        }
+        onClick={handleDownload}
         type="button"
         className="flex w-full cursor-pointer flex-row items-center gap-2 rounded p-2 text-left hover:bg-2"
-        title={`Click to download ${props.file.name}`}
+        title={`Click to download ${file.name}`}
       >
         <CustomIcon name="file" className="w-5 h-5 flex-shrink-0" />
-        <span className="text-sm truncate">{props.file.name}</span>
+        <span className="text-sm truncate">{file.name}</span>
         <CustomIcon name="download" className="w-4 h-4 ml-auto flex-shrink-0" />
       </button>
     )
@@ -659,37 +672,43 @@ const ImageFileItem = (props: {
   return (
     <div className="flex max-w-full min-w-0 flex-col gap-1">
       <div className="flex min-w-0 items-center justify-between gap-2">
-        <span className="truncate text-xs text-2">{props.file.name}</span>
+        <span className="truncate text-xs text-2">{file.name}</span>
         <button
           type="button"
-          onClick={() =>
-            props.url && props.onDownload(props.url, props.file.name)
-          }
+          onClick={handleDownload}
           className="flex shrink-0 items-center gap-1 rounded px-2 py-1 text-xs hover:bg-2"
-          aria-label={`Download ${props.file.name}`}
+          aria-label={`Download ${file.name}`}
         >
           <CustomIcon name="download" className="h-4 w-4" />
           Download
         </button>
       </div>
       <ZookeeperAttachment
-        file={props.file}
+        file={file}
         className="m-0 w-fit max-w-full cursor-zoom-in overflow-hidden rounded border b-4 bg-transparent p-0 text-left hover:opacity-80"
       >
         <ZookeeperAttachmentImage
-          src={props.url}
-          alt={props.file.name}
+          src={url}
+          alt={file.name}
           className="block h-auto max-w-full"
-          onError={() => setImageError(true)}
+          onError={() => setFailedUrl(url)}
         />
       </ZookeeperAttachment>
     </div>
   )
 }
 
-const FileList = (props: { files: MlCopilotFile[] } & AttachmentFetchProps) => {
-  const [objectUrls, setObjectUrls] = useState<Array<string | undefined>>([])
+const FileItem = memo(FilePreview, ({ file: a }, { file: b }) => {
+  if (a.name !== b.name || a.mimetype !== b.mimetype) return false
+  if (a.data.length !== b.data.length) return false
+  const hashA = a.attachment_ref?.content_hash
+  const hashB = b.attachment_ref?.content_hash
+  if (hashA || hashB) return hashA === hashB
+  // Replayed inline files can contain a fresh copy of the same bytes.
+  return a.data === b.data || a.data.every((byte, i) => byte === b.data[i])
+})
 
+const FileList = (props: { files: MlCopilotFile[] } & AttachmentFetchProps) => {
   const resolvedFiles = useMemo(
     () =>
       props.files.map((file) => {
@@ -702,46 +721,6 @@ const FileList = (props: { files: MlCopilotFile[] } & AttachmentFetchProps) => {
       }),
     [props.attachmentFetches, props.files]
   )
-
-  // Hashes identify loaded bytes; inline files fall back to their contents.
-  const contentKey = JSON.stringify(
-    resolvedFiles.map((file) => [
-      file.attachment_ref?.content_hash ?? file.data,
-      file.mimetype,
-      file.data.length > 0,
-      isReplayAttachmentUnavailable(file),
-    ])
-  )
-
-  useEffect(() => {
-    // Create object URLs for all files
-    const urls = resolvedFiles.map((file) =>
-      isReplayAttachmentUnavailable(file) || file.data.length === 0
-        ? undefined
-        : bytesToDataUrl(file.data, file.mimetype)
-    )
-    setObjectUrls(urls)
-
-    // Cleanup object URLs when component unmounts
-    return () => {
-      urls.forEach((url) => {
-        if (url) {
-          URL.revokeObjectURL(url)
-        }
-      })
-    }
-    // The key covers every file value used to create or skip an object URL.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contentKey])
-
-  const handleDownload = (url: string, filename: string) => {
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-  }
 
   const fileItems = resolvedFiles.map((file, index) => ({ file, index }))
   const imageFiles = fileItems.filter(({ file }) =>
@@ -773,7 +752,7 @@ const FileList = (props: { files: MlCopilotFile[] } & AttachmentFetchProps) => {
 
   return (
     <div className="flex max-w-full min-w-0 flex-col gap-3">
-      {imageFiles.map(({ file, index }) => {
+      {[...imageFiles, ...otherFiles].map(({ file, index }) => {
         if (isReplayAttachmentUnavailable(file)) {
           return (
             <UnavailableFileItem key={`${file.name}-${index}`} file={file} />
@@ -782,41 +761,7 @@ const FileList = (props: { files: MlCopilotFile[] } & AttachmentFetchProps) => {
         const fetchItem = attachmentFetchItem(index)
         if (fetchItem) return fetchItem
 
-        const url = objectUrls[index]
-        return (
-          <ImageFileItem
-            key={`${file.name}-${index}`}
-            file={file}
-            url={url}
-            onDownload={handleDownload}
-          />
-        )
-      })}
-      {otherFiles.map(({ file, index }) => {
-        if (isReplayAttachmentUnavailable(file)) {
-          return (
-            <UnavailableFileItem key={`${file.name}-${index}`} file={file} />
-          )
-        }
-        const fetchItem = attachmentFetchItem(index)
-        if (fetchItem) return fetchItem
-
-        const url = objectUrls[index]
-        return (
-          <button
-            key={`${file.name}-${index}`}
-            onClick={() => url && handleDownload(url, file.name)}
-            className="flex flex-row gap-2 items-center cursor-pointer hover:bg-chalkboard-20 dark:hover:bg-chalkboard-90 p-2 rounded text-left w-full"
-            title={`Click to download ${file.name}`}
-          >
-            <CustomIcon name="file" className="w-5 h-5 flex-shrink-0" />
-            <span className="text-sm truncate">{file.name}</span>
-            <CustomIcon
-              name="download"
-              className="w-4 h-4 ml-auto flex-shrink-0"
-            />
-          </button>
-        )
+        return <FileItem key={`${file.name}-${index}`} file={file} />
       })}
     </div>
   )
