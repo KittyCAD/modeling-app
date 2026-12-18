@@ -10,7 +10,7 @@ export const sketchGuidanceCommand: ClientCommandDefinition = {
   id: 'application.waitForSketch',
   title: 'Guide the next manual sketch step',
   description:
-    'Only for a requested walkthrough. Display a short instruction and automatically continue once the user enters a sketch, finishes drawing one shape, or exits. Pass the sketch revision observed before the instruction as after. On armed, end your reply immediately. The app will send the next step.',
+    'For hands-on modeling lessons, call this before telling the user to click Start Sketch. With event entered and after 0 it opens Modeling if closed and waits for Start Sketch. Otherwise pass the observed sketch revision as after. Displays your instruction and continues after sketch entry, one drawing, or exit. On armed, end your reply immediately.',
   input_schema: {
     type: 'object',
     properties: {
@@ -21,6 +21,10 @@ export const sketchGuidanceCommand: ClientCommandDefinition = {
     required: ['event', 'after', 'instruction'],
     additionalProperties: false,
   },
+}
+
+export function validSketchInstruction(text: unknown): text is string {
+  return typeof text === 'string' && !!text.trim() && text.length <= 500
 }
 
 function describe(step: SketchActivity['recent'][number]) {
@@ -48,9 +52,7 @@ export function armSketchStep(
     return new ClientCommandError('A step is already pending. End this reply.')
   if (
     (event !== 'entered' && event !== 'drew' && event !== 'exited') ||
-    typeof instruction !== 'string' ||
-    !instruction.trim() ||
-    instruction.length > 500 ||
+    !validSketchInstruction(instruction) ||
     typeof after !== 'number' ||
     !Number.isSafeInteger(after) ||
     after < minimumRevision ||

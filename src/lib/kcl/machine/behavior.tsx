@@ -68,6 +68,8 @@ export function machinePresentation(
       model: owner.model,
       sketchToolbar: owner.sketchToolbar,
       sketchActivity: owner.sketchActivity,
+      startSketchAvailable: () =>
+        owner.scene.element.isConnected && !owner.sketchDisabledReason(),
       signal: owner.signal,
       selection: computed(
         () => owner.modelingSnapshot.value.context.selectionRanges
