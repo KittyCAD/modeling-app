@@ -77,7 +77,13 @@ export function MachineModelingView({
         enableTouchControls={settings.modeling.enableTouchControls.current}
       />
       {(!preview || !owner.sketchDisabledReason()) && (
-        <div className="toolbar-container pointer-events-none absolute inset-x-0 top-0 z-[19]">
+        <div
+          ref={fitToolbar}
+          className={`toolbar-container ${styles.toolbarHost} pointer-events-none absolute inset-x-0 top-0 z-[19]`}
+        >
+          <svg aria-hidden="true" className={styles.toolbarOutline}>
+            <path />
+          </svg>
           <ModelingMachineToolbar
             state={modelingSnapshot}
             context={modelingSnapshot.context}

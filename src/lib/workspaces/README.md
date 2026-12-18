@@ -2,6 +2,26 @@
 
 For the current contribution contract and responsive design guidance, see [Author an Area type](../../../docs/app/authoring-areas.md).
 
+## Docs
+
+Select **Docs** in any Area picker to browse Zoo guides, KCL references, CLI commands, API operations and FAQs. Enter opens the first search result. Back returns to the previous article or search. Each copy has its own history.
+
+Zookeeper calls `docs.search` with a `query` and optional integer `offset` to search the bundled documentation. The command opens or reuses Docs in the current Workspace, shows the query and returns up to five excerpts with source URLs and a `next_offset` when more results exist. If an active interaction, layout constraint or user preference prevents showing the search, the results still arrive with `displayed: false`.
+
+To show a result alongside chat, use `application.area` with `area_id` set to `docs`, `action` set to `open` and the result URL in `value`. Omit `value` to browse topics. The action reuses a visible reader, preferring the focused copy, and opens one if needed. Back restores the previous article or search. Chat Undo can reverse a layout change.
+
+The reader and command load the same [bundled index](../docs/catalog.ts) on first use. Text search runs locally. Images, videos, interactive examples and live pricing rely on the website. API entries summarize operations and link to the full reference.
+
+To refresh the snapshot, run `python3 scripts/sync-zoo-docs.py /path/to/website <website-revision>` from the modeling-app root with PyYAML installed. The website checkout needs the documentation submodule commit pinned by that revision. The script records both revisions in [sources.txt](../docs/sources.txt).
+
+## Account
+
+Choose **Account** in the Workspace picker or **Manage Zoo account** in the user menu. The menu opens a separate Tab and focuses it on subsequent visits. The [Account and Billing Areas](../account/registry/index.ts) are global, so either can be added independently without opening a project.
+
+**Account** edits profile details and email preferences. **Billing** shows the plan, credits, payment methods and invoices. Organization admins see organization billing and can switch the invoice list to personal invoices. Other users see their own billing. Pay-as-you-go is a user preference.
+
+Adding a card, changing or canceling a plan, and reviewing account deletion open Zoo's website. Use **Refresh** in Billing after returning from the website.
+
 ## What an edit preserves
 
 A Tab supplies the resource binding and owns its live Workspace. The Workspace definition supplies the starting Layout. A user's saved arrangement applies to future Tabs, including for built-in Workspaces. Editing one Tab leaves other open Tabs alone.
@@ -77,7 +97,12 @@ You can change **Reasoning effort** inside the prompt as you type. In a
 full-size Area, the focused prompt starts at two lines, grows to three,
 then scrolls.
 
-When the conversation starts on Home, the composer slides to the bottom.
+When the conversation starts on Home, Design, Manufacturing and Interface
+collapse into a horizontal strip to give the chat and preview more room.
+Select a tab to expand that Area. Starting a new chat brings back the
+dashboard with its saved layout.
+
+The composer slides to the bottom when the conversation starts.
 Messages and reasoning stay within the same column above it. With **Reduce
 motion** enabled, the composer moves into place immediately.
 

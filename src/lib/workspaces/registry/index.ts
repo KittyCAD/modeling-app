@@ -100,14 +100,29 @@ function interfaceWorkspace(
     priority: -1,
     workspace: {
       statusBar,
-      id: {
-        global: 'api',
-        project: 'interface-project',
-        file: 'interface-file',
-      }[scope],
-      label: 'Interface',
-      defaultScope: scope,
-      defaultVersion: 3,
+      id: 'account',
+      label: 'Account',
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout: {
+        kind: 'split',
+        id: 'account',
+        direction: 'horizontal',
+        sizes: [42, 58],
+        children: [
+          area('account.profile', 'global'),
+          area('account.billing', 'global'),
+        ],
+      },
+    },
+  },
+  {
+    workspace: {
+      statusBar,
+      id: 'api',
+      label: 'API',
+      defaultScope: 'global',
+      defaultVersion: 1,
       layout: {
         kind: 'split',
         id: 'api',

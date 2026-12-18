@@ -53,42 +53,10 @@ export function machinePresentation(
   owner: MachineModelingOwner,
   context: ModelingBehaviorContext
 ) {
-  const { revealSource } = context
-  return {
-    importFile: (path: string) => {
-      // Files owns focus when a user accepts a preview. Resolve Import against
-      // the Modeling view that will receive the new source statement.
-      owner.commandSource.activate()
-      selectCommand(owner.commands.actor, {
-        name: 'Import',
-        groupId: 'code',
-        argDefaultValues: { path },
-      })
-    },
-    selectSource: (ranges: readonly SourceRange[]) => {
-      const { model, actor } = owner
-      const { graphSelections } = selectionFromCodeRanges(
-        ranges.map(([from, to]) => ({ from, to })),
-        model.ast,
-        model.artifactGraph,
-        model.artifactIndex
-      )
-      actor.send({
-        type: 'Set selection',
-        data: {
-          selectionType: 'mirrorCodeMirrorSelections',
-          selection: {
-            graphSelections,
-            otherSelections: model.isShiftDown
-              ? actor.getSnapshot().context.selectionRanges.otherSelections
-              : [],
-          },
-        },
-      })
-    },
-    ...(isPlaywright() ? { playwrightModel: owner.model } : {}),
-    FeatureTree: revealSource
-      ? (props: ModelingFeatureTreeProps) => (
+  const { revealSource, featureTreeFiles, openModeling } = context
+  const FeatureTree =
+    revealSource && featureTreeFiles && openModeling
+      ? ({ execution }: { execution: ModelingFeatureTreeExecution }) => (
           <Suspense fallback={null}>
             <ModelingFeatureTree
               {...props}
@@ -110,17 +78,12 @@ export function machinePresentation(
       ),
     },
     Component: () => <MachineModelingView owner={owner} context={context} />,
-    Bodies: function ModelingBodies() {
-      useSignals()
-      return (
-        <BodiesContents
-          host={{
-            kclManager: owner.model,
-            actor: owner.actor,
-            context: owner.modelingSnapshot.value.context,
-            send: owner.scene.sceneInfra.modelingSend,
-            readOnly: context.editor.readOnly.value,
-          }}
+    NamedViews: ({ views }: { views: ModelingNamedViews }) => (
+      <Suspense fallback={null}>
+        <ModelingNamedViewsPanel
+          owner={owner}
+          context={context}
+          views={views}
         />
       )
     },
