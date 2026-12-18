@@ -35,7 +35,10 @@ import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPick
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import { loadProjectChat } from '@src/lib/zookeeper/components/ProjectChat'
 import styles from './Composer.module.css'
-import { firstPromptKey } from '@src/lib/zookeeper/components/composerDraft'
+import {
+  firstPromptKey,
+  useComposerPrompt,
+} from '@src/lib/zookeeper/components/composerDraft'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
 import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
@@ -112,6 +115,7 @@ function HomeComposerContent() {
   const creating = useRef<number>(undefined)
   const column = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
+  const prompt = useComposerPrompt(firstPromptKey())
   const homeChat = sessions?.homeChat.value
   const activity =
     projectActivity?.revision === homeChat?.revision
@@ -122,17 +126,14 @@ function HomeComposerContent() {
     if (!sessions || !homeChat?.focus || collapsed || !signedIn || busy) return
     // The tab switch can remount Home before the browser paints it.
     const frame = requestAnimationFrame(() => {
-      container.current?.querySelector('textarea')?.focus()
+      prompt.field.current?.focus()
       sessions.clearHomeFocus()
     })
     return () => cancelAnimationFrame(frame)
-  }, [sessions, homeChat, collapsed, signedIn, busy])
+  }, [sessions, homeChat, collapsed, signedIn, busy, prompt.field])
   useLayoutEffect(
-    () =>
-      launcher?.attach(() =>
-        container.current?.querySelector('textarea')?.focus()
-      ),
-    [launcher]
+    () => launcher?.attach(() => prompt.field.current?.focus()),
+    [launcher, prompt.field]
   )
 
   const [modes, setModes] =
@@ -364,7 +365,7 @@ function HomeComposerContent() {
       >
         <div className={styles.welcomeScroll}>
           <div className={styles.welcome} data-busy={!!activity || undefined}>
-            <ZookeeperConversationWelcome variant="global" />
+            <ZookeeperConversationWelcome variant="global" prompt={prompt} />
           </div>
           {activity && (
             <section
@@ -389,7 +390,7 @@ function HomeComposerContent() {
         <ZookeeperConversationInput
           className={styles.input}
           composerBoxRef={container}
-          draftKey={firstPromptKey()}
+          prompt={prompt}
           composer={{
             autoFocus: false,
             onNewChat: navigation.newChat,

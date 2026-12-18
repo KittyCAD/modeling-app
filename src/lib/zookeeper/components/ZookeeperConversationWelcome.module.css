@@ -1,32 +1,43 @@
-.globalWelcome {
-  container: welcome / inline-size;
+.welcome {
+  --announcement-height: 9.5rem;
+  --announcement-gap: 1rem;
   overflow-wrap: anywhere;
 }
 
-.globalWelcome > ul {
-  margin-top: 24px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.globalWelcome li {
-  text-wrap: balance;
-  flex-direction: column;
-  gap: 6px;
-}
-
-@container welcome (width < 37rem) {
-  .globalWelcome > ul {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@container composer (height < 25rem) {
+  .welcome {
+    --announcement-height: clamp(8rem, 100cqb - 14rem, 9.5rem);
+    --announcement-gap: 0.875rem;
   }
 }
 
-@container welcome (width < 18rem) {
-  .globalWelcome > ul {
-    grid-template-columns: minmax(0, 1fr);
+.announcements {
+  height: var(--announcement-height);
+  margin-top: var(--announcement-gap);
+}
+
+.welcome[data-dismissed] :is(.announcements, .intro) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.welcome[data-dismissed] .greeting {
+  translate: 0 calc((var(--announcement-height) + var(--announcement-gap)) / 2);
+}
+
+.welcome[data-dismissed] .copy {
+  /* Center the remaining text after the last line fades out. */
+  translate: 0 0.625rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(:root:not([data-reduce-motion])) :is(.announcements, .intro) {
+    transition:
+      opacity 140ms ease-out,
+      visibility 0s linear 140ms;
   }
 
-  .globalWelcome li {
-    flex-direction: row;
-    gap: 10px;
+  :global(:root:not([data-reduce-motion])) :is(.greeting, .copy) {
+    transition: translate 260ms ease-in-out 80ms;
   }
 }

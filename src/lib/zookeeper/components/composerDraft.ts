@@ -7,7 +7,12 @@ import {
 } from '@preact/signals-core'
 import { isArray, isRecord } from '@src/lib/utils'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
-import { useSyncExternalStore, useMemo, type SetStateAction } from 'react'
+import {
+  useSyncExternalStore,
+  useMemo,
+  useRef,
+  type SetStateAction,
+} from 'react'
 
 type Attachment = { file: File; isPastedText: boolean }
 
@@ -191,13 +196,28 @@ export function moveFirstPrompt(
   })
 }
 
-export function useComposerDraft(conversation?: string) {
+function useDraftHandle(conversation?: string) {
   const store = useSyncExternalStore(subscribeStore, readStore)
-  const draft = useMemo(
+  return useMemo(
     () =>
       conversation ? sharedDraft(conversation, store) : createDraft(store),
     [conversation, store]
   )
+}
+
+export function useComposerPrompt(conversation?: string) {
+  const draft = useDraftHandle(conversation)
+  const field = useRef<HTMLTextAreaElement>(null)
+  return { draft, field, persistent: !!conversation }
+}
+
+export type ComposerPrompt = ReturnType<typeof useComposerPrompt>
+
+export function useComposerDraft(conversation?: string) {
+  return useDraftSnapshot(useDraftHandle(conversation))
+}
+
+export function useDraftSnapshot(draft: ComposerPrompt['draft']) {
   const text = useSyncExternalStore(draft.subscribe, draft.text)
   const attachments = useSyncExternalStore(draft.subscribe, draft.attachments)
   return { draft, text, attachments }

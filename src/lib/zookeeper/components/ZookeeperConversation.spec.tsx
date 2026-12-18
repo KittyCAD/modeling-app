@@ -51,10 +51,15 @@ vi.mock('@src/lib/desktop', () => ({
   DESKTOP_OS_INFO: null,
 }))
 
+vi.mock('@src/lib/announcements/useAnnouncements', () => ({
+  useAnnouncements: () => ({ banners: [], loading: false, failed: false }),
+}))
+
 // Mock useSingletons which requires heavy initialization
 vi.mock('@src/lib/boot', () => ({
   useApp: () => {
     return {
+      auth: { useToken: () => '' },
       registry: bootMockState.registry,
       commands: bootMockState.commands,
     }
@@ -66,6 +71,7 @@ vi.mock('@src/lib/boot', () => ({
   }),
 }))
 
+import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ExchangeCard } from '@src/components/ExchangeCard'
 import { MAKEATHON_ANNOUNCEMENT_DISMISSED_STORAGE_KEY } from '@src/components/MakeathonAnnouncement'
@@ -198,6 +204,41 @@ describe('ZookeeperConversation', () => {
       prompt: screen.getByRole('textbox', { name: 'Ask Zookeeper' }),
     }
   }
+
+  test('the project welcome uses the Analysis starters without submitting', () => {
+    const { prompt, onProcess } = renderComposer([], {
+      composer: { autoFocus: false },
+      welcomeMessage: (draft) => (
+        <ZookeeperConversationWelcome prompt={draft} />
+      ),
+    })
+    const pressure = screen.getByRole('button', {
+      name: 'What’s the pressure drop?',
+    })
+    fireEvent.click(pressure)
+    expect(prompt).toHaveFocus()
+    expect(screen.getByDisplayValue(/inlet and outlet/)).toBe(prompt)
+    fireEvent.click(pressure)
+    expect(prompt).toHaveValue('')
+    expect(onProcess).not.toHaveBeenCalled()
+  })
+
+  test('the live feed remains available as an alternative to the simulation announcement', () => {
+    renderComposer([], {
+      composer: { autoFocus: false },
+      welcomeMessage: (draft) => (
+        <ZookeeperConversationWelcome prompt={draft} announcement="feed" />
+      ),
+    })
+    expect(
+      screen.getByRole('heading', {
+        level: 3,
+        name: "Here's what's new in Zoo:",
+      })
+    ).toBeVisible()
+    expect(screen.getByText('No announcements right now.')).toBeVisible()
+    expect(screen.queryByText('Simulations on Pro')).toBeNull()
+  })
 
   test('Home skips a brief queue flash but lets you remove a stalled first message', async () => {
     const onRemoveFromQueue = vi.fn()

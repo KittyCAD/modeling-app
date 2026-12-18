@@ -46,9 +46,11 @@ const starters = [
 
 export function AnalysisStarters({
   question,
+  compact = false,
   onChoose,
 }: {
   question: string
+  compact?: boolean
   onChoose: (draft: string) => void
 }) {
   // Replace only an intact starter. Keep any details the user has written.
@@ -57,7 +59,7 @@ export function AnalysisStarters({
     ? question.slice(selected.prompt.length).replace(/^\n/, '')
     : question
   return (
-    <div className={styles.starters}>
+    <div className={styles.starters} data-compact={compact || undefined}>
       {starters.map((starter) => (
         <button
           key={starter.label}

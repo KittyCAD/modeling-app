@@ -39,7 +39,11 @@ import {
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import homeStyles from './Composer.module.css'
-import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
+import {
+  type ComposerPrompt,
+  useComposerPrompt,
+  useDraftSnapshot,
+} from '@src/lib/zookeeper/components/composerDraft'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import {
   homeSlideDuration,
@@ -98,7 +102,7 @@ export interface ZookeeperConversationProps {
   contexts: ZookeeperManagerPromptContext[]
   // Callers can provide a local component today, then swap to a remotely
   // authored source later without changing the conversation layout below.
-  welcomeMessage?: ReactNode
+  welcomeMessage?: ReactNode | ((prompt: ComposerPrompt) => ReactNode)
   onProcess: (
     request: string,
     mode: MlCopilotModeId | undefined,
@@ -430,7 +434,7 @@ interface ZookeeperConversationInputProps {
   className: string
   composerBoxRef?: RefObject<HTMLDivElement | null>
   commandPending?: boolean
-  draftKey?: string
+  prompt: ComposerPrompt
   composer?: ZookeeperConversationProps['composer']
   contexts: ZookeeperManagerPromptContext[]
   onProcess:
@@ -463,16 +467,20 @@ export const ZookeeperConversationInput = (
   const { registry, commands } = useApp()
   const localComposerBox = useRef<HTMLDivElement>(null)
   const composerBox = props.composerBoxRef ?? localComposerBox
-  const refDiv = useRef<HTMLTextAreaElement>(null)
+  const refDiv = props.prompt.field
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const { draft, text: value, attachments } = useComposerDraft(props.draftKey)
+  const {
+    draft,
+    text: value,
+    attachments,
+  } = useDraftSnapshot(props.prompt.draft)
   const setValue = draft.setText
   const setAttachments = draft.setAttachments
   const [dictating, setDictating] = useState(false)
   const autoFocus = props.composer?.autoFocus
   useEffect(() => {
     if (autoFocus) refDiv.current?.focus()
-  }, [autoFocus])
+  }, [autoFocus, refDiv])
   const [mode, setMode] = useState<MlCopilotModeId | undefined>(
     props.initialMlCopilotMode
   )
@@ -561,7 +569,7 @@ export const ZookeeperConversationInput = (
   useLayoutEffect(() => {
     const cursor = draft.cursor()
     if (cursor !== undefined) refDiv.current?.setSelectionRange(cursor, cursor)
-  }, [draft, value])
+  }, [draft, value, refDiv])
   const sending = useRef(false)
   const onClick = () => {
     if (props.disabled || commandLocked || sending.current) return
@@ -994,7 +1002,7 @@ export const ZookeeperConversationInput = (
                 disabled={!!props.disabled}
                 onActiveChange={setDictating}
                 owner={draft}
-                persistent={!!props.draftKey}
+                persistent={props.prompt.persistent}
                 onStart={() => {
                   const field = refDiv.current
                   if (field)
@@ -1059,6 +1067,7 @@ export const ZookeeperConversationInput = (
 }
 
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
+  const prompt = useComposerPrompt(props.draftKey)
   const refScroll = useRef<HTMLDivElement>(null)
   const shouldFollowActivityRef = useRef(true)
   const previousSpace = useRef(0)
@@ -1424,7 +1433,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                 <>
                   {shouldShowWelcomeMessage && (
                     <div data-testid="ml-ephant-conversation-welcome-section">
-                      {props.welcomeMessage}
+                      {typeof props.welcomeMessage === 'function'
+                        ? props.welcomeMessage(prompt)
+                        : props.welcomeMessage}
                     </div>
                   )}
                   {(props.canLoadOlderMessages || props.olderMessagesError) && (
@@ -1594,13 +1605,16 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
           >
             {emptyHome && (
               <div className={homeStyles.welcomeScroll}>
-                <ZookeeperConversationWelcome variant="global" />
+                <ZookeeperConversationWelcome
+                  variant="global"
+                  prompt={prompt}
+                />
               </div>
             )}
             <ZookeeperConversationInput
               className={emptyHome ? homeStyles.input : styles.composer}
               key={props.draftKey}
-              draftKey={props.draftKey}
+              prompt={prompt}
               composer={props.composer}
               contexts={props.contexts}
               disabled={props.disabled || props.isLoading}

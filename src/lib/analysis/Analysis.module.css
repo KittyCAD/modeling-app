@@ -125,6 +125,37 @@
   }
 }
 
+.starters[data-compact] {
+  @apply h-full grid-cols-3 grid-rows-1 gap-2;
+  container: starters / inline-size;
+}
+
+.starters[data-compact] .starter {
+  @apply min-h-0 flex-col justify-center gap-1 rounded-lg b-4 bg-default px-1.5 py-1 text-center text-[13px] hover:bg-3;
+}
+
+.starters[data-compact] .starter[aria-pressed="true"] {
+  @apply border-primary/60 bg-primary/10;
+}
+
+.starters[data-compact] .starter > svg {
+  @apply h-auto min-h-0 w-full max-w-36 shrink;
+}
+
+.starters[data-compact] .question {
+  display: none;
+}
+
+.starters[data-compact] .shortLabel {
+  display: block;
+}
+
+@container starters (width < 23rem) {
+  .starters[data-compact] .starter {
+    @apply px-1 text-xs;
+  }
+}
+
 .hint {
   @apply text-xs leading-snug text-2;
 }
