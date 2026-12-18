@@ -555,13 +555,13 @@ const Home = () => {
   useEffect(() => {
     if (window.electron) {
       window.electron
-        .createHomePageMenu(true)
+        .createHomePageMenu()
         .then(() => {
           setNativeFileMenuCreated(true)
         })
         .catch(reportRejection)
     }
-  }, [tabs])
+  }, [])
   useEffect(() => {
     billing.send({
       type: BillingTransition.Update,
