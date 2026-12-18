@@ -567,7 +567,7 @@ fn generate_changed_program(old_ast: Node<Program>, mut new_ast: Node<Program>, 
     if !old_ast.body.iter().zip(new_ast.body.iter()).all(|(old, new)| {
         let old_node: WalkNode = old.into();
         let new_node: WalkNode = new.into();
-        old_node.digest() == new_node.digest()
+        old_node.digest() == new_node.digest() && (new_ast.body.len() <= old_ast.body.len() || old == new)
     }) {
         // If any of the nodes are different in the stretch of body that
         // overlaps, we have to bust cache and rebuild the scene. This
@@ -639,6 +639,33 @@ mod tests {
     use crate::execution::ExecTestResults;
     use crate::execution::parse_execute;
     use crate::execution::parse_execute_with_project_dir;
+
+    #[test]
+    fn appending_requires_unchanged_nested_source_ranges() {
+        let ast = |code: &str| {
+            let mut program = crate::Program::parse_no_errs(code).unwrap();
+            program.compute_digest();
+            program.ast
+        };
+        let old = ast("x = f(n =  4, d = 2cm)");
+        // The call and statement keep their bounds, but the 4 moves one byte.
+        let shifted = ast("x = f(n = 4,  d = 2cm)\ny = x");
+        assert_eq!(
+            generate_changed_program(old.clone(), shifted.clone(), false),
+            CacheResult::ReExecute {
+                clear_scene: true,
+                reapply_settings: false,
+                program: shifted,
+            }
+        );
+
+        let appended = ast("x = f(n =  4, d = 2cm)\ny = x");
+        let result = generate_changed_program(old, appended.clone(), false);
+        assert!(matches!(
+            result,
+            CacheResult::ReExecute { clear_scene: false, program, .. } if program.body == appended.body[1..]
+        ));
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn test_get_changed_program_same_code() {
