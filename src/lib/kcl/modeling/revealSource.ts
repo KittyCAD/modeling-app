@@ -34,7 +34,8 @@ async function waitForCodeView(
   if (signal.aborted) return
   signal.addEventListener('abort', cancel, { once: true })
   const stop = effect(() => {
-    const view = instance.codeView.value
+    const target = editors.areaTarget(instance.id, 'editors.code')
+    const view = target?.codeView.value
     if (view) ready.resolve(view)
     else if (!editors.areaGroups.value.includes(instance) || !isTarget())
       cancel()

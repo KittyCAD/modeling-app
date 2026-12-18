@@ -1,9 +1,13 @@
+import {
+  PaneLayout,
+  type ProjectPaneContext,
+} from '@src/lib/projectSession/next/PaneLayout'
+import { useProjectLayoutActions } from '@src/lib/projectSession/next/useProjectLayoutActions'
 import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
 import { computed } from '@preact/signals-core'
-import { useProjectLayoutActions } from '@src/lib/projectSession/next/useProjectLayoutActions'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
 import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
@@ -22,11 +26,9 @@ import {
   autoUpdateReadySignal,
 } from '@src/lib/autoUpdate'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
-import {
-  ProjectLayout,
-  type ProjectPaneContext,
-} from '@src/lib/projectSession/next/ProjectLayout'
+import { ProjectLayout } from '@src/lib/projectSession/next/ProjectLayout'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
+
 import { reportRejection } from '@src/lib/trap'
 
 import { useEffect, useMemo, useState, Suspense } from 'react'
@@ -71,7 +73,7 @@ export function ProjectView({
     settings,
     model?.modelExportTarget?.value
   )
-  useProjectNativeMenu(inputs, session, actionLibrary)
+  useProjectNativeMenu(inputs, session, active, actionLibrary)
   useProjectRemoval(session, inputs.router.value)
   const Files = useMemo(
     () =>
@@ -127,16 +129,28 @@ export function ProjectView({
           aria-label="Editor views"
           className="isolate flex min-h-0 flex-1 flex-col"
         >
-          <ProjectLayout
-            paneToolbars={inputs.paneToolbars.value}
-            panes={inputs.panes.value}
-            projectLifetime={session.signal}
-            active={active}
-            editors={editors}
-            settings={settings}
-            actionLibrary={actionLibrary}
-            files={Files}
-          />
+          {inputs.workspaceShell.value ? (
+            <ProjectLayout
+              active={active}
+              editors={editors}
+              settings={settings}
+              opening={session}
+              visibility={inputs.visibility.value}
+              areas={inputs.areas.value}
+              definitions={inputs.definitions.value}
+            />
+          ) : (
+            <PaneLayout
+              files={Files}
+              active={active}
+              editors={editors}
+              settings={settings}
+              paneToolbars={inputs.paneToolbars.value}
+              panes={inputs.panes.value}
+              projectLifetime={session.signal}
+              actionLibrary={actionLibrary}
+            />
+          )}
         </main>
       </ProjectConversationProvider>
       <ProjectStatusBar

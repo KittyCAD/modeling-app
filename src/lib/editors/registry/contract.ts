@@ -221,6 +221,13 @@ export interface EditorsService {
     opening?: OpenProjectSession
   ) => readonly EditorAreaGroup[]
   /** A request to select a particular presentation in the pane showing it. */
+  /** A visible duplicate can receive commands while document selection stays on the original group. */
+  attachAreaTarget: (
+    owner: EditorAreaGroup,
+    areaId: string,
+    target: EditorAreaGroup
+  ) => () => void
+  areaTarget: (ownerId: symbol, areaId: string) => EditorAreaGroup | undefined
   areaToReveal: ReadonlySignal<{ id: symbol; areaId?: string } | undefined>
   revealArea: (id: symbol, areaId?: string) => void
   consumeAreaReveal?: (request: { id: symbol; areaId?: string }) => boolean

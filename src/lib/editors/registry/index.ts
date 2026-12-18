@@ -79,6 +79,7 @@ const extension: Factory = defineFactory({
       symbol,
       {
         instance: EditorAreaGroup
+        targets: Signal<ReadonlyMap<string, EditorAreaGroup>>
         bindings: ReturnType<typeof createAreaBindings>
         dispose: () => void
       }
@@ -133,6 +134,21 @@ const extension: Factory = defineFactory({
               (view) => service.openingFor(view.editor) === opening
             )
           : [],
+      areaTarget: (ownerId, areaId) => {
+        const owner = presentationRecords.get(ownerId)
+        return owner?.targets.value.get(areaId) ?? owner?.instance
+      },
+      attachAreaTarget: (owner, areaId, target) => {
+        const targets = presentationRecords.get(owner.id)?.targets
+        if (!targets || target.editor !== owner.editor) return () => {}
+        targets.value = new Map(targets.peek()).set(areaId, target)
+        return () => {
+          if (targets.peek().get(areaId) !== target) return
+          const next = new Map(targets.peek())
+          next.delete(areaId)
+          targets.value = next
+        }
+      },
       areaToReveal,
       revealArea: (id, areaId) => {
         if (presentationRecords.has(id)) areaToReveal.value = { id, areaId }
@@ -160,6 +176,7 @@ const extension: Factory = defineFactory({
         )
         resources.onDispose(bindings.dispose)
         presentationRecords.set(instance.id, {
+          targets: signal(new Map<string, EditorAreaGroup>()),
           instance,
           bindings,
           dispose: resources.dispose,
@@ -352,10 +369,12 @@ const extension: Factory = defineFactory({
       label: 'Code',
       matches: '*',
       priority: -100,
-      Component: ({ context, active, editor, instance }) =>
+      Component: ({ context, active, editor, instance, workspaceRole }) =>
         createElement(CodeArea, {
           opening: service.openingFor(editor)?.signal,
-          owner: instance.id,
+          isPreviewTarget: (ownerId: symbol) =>
+            workspaceRole !== 'additional' &&
+            service.areaTarget(ownerId, 'editors.code') === instance,
           editor,
           ...context,
           active,
