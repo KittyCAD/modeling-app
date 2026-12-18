@@ -230,8 +230,12 @@ pub(crate) async fn inner_intersect(
         .flush_batch_for_solids(ModelingCmdMeta::from_args(exec_state, &args), &solids)
         .await?;
 
+    let report_changes = exec_state.experimental_features_allowed()
+        && !csg_algorithm.is_legacy()
+        && solids.len() == 2
+        && solids[0].id != solids[1].id;
     let result = exec_state
-        .send_modeling_cmd(
+        .send_modeling_cmd_with_report(
             ModelingCmdMeta::from_args_id(exec_state, &args, solid_out_id),
             ModelingCmd::from(
                 mcmd::BooleanIntersection::builder()
@@ -242,12 +246,13 @@ pub(crate) async fn inner_intersect(
                     ))
                     .build(),
             ),
+            report_changes,
         )
         .await?;
 
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::BooleanIntersection(boolean_resp),
-        ..
+        change_report,
     } = result
     else {
         return Err(KclError::new_internal(KclErrorDetails::new(
@@ -277,7 +282,8 @@ pub(crate) async fn inner_intersect(
         new_solids.push(new_solid);
     }
 
-    record_unreported_replacement(exec_state, &solids, ConsumedSolidOperation::Intersect, &new_solids);
+    exec_state.apply_boolean_face_report(&solids, &new_solids, change_report.as_ref());
+    record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Intersect, &new_solids);
 
     Ok(new_solids)
 }
@@ -331,7 +337,7 @@ pub(crate) async fn inner_subtract(
                 new_solid
             })
             .collect::<Vec<_>>();
-        exec_state.apply_subtraction_report(&combined_solids, &new_solids, None);
+        exec_state.apply_boolean_face_report(&combined_solids, &new_solids, None);
         record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Subtract, &new_solids);
         record_consumed_solids(exec_state, &tools, ConsumedSolidOperation::Subtract, &[]);
         return Ok(new_solids);
@@ -398,7 +404,7 @@ pub(crate) async fn inner_subtract(
         })
         .collect::<Vec<_>>();
 
-    exec_state.apply_subtraction_report(&combined_solids, &new_solids, change_report.as_ref());
+    exec_state.apply_boolean_face_report(&combined_solids, &new_solids, change_report.as_ref());
     record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Subtract, &new_solids);
     record_consumed_solids(exec_state, &tools, ConsumedSolidOperation::Subtract, &[]);
 
