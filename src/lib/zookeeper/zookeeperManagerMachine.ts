@@ -3,10 +3,7 @@ import {
   isInstructionFile,
   visiblePrompt,
 } from '@src/lib/zookeeper/applicationContext'
-import {
-  parseCloudProjectToolChange,
-  type CloudProjectToolChange,
-} from '@src/lib/zookeeper/cloudProjectTools'
+import { isSuccessfulKclEdit } from '@src/lib/zookeeper/zookeeperEditPatch'
 import {
   type MigrationOriginal,
   forgetUnadmittedMigration,
@@ -269,7 +266,6 @@ export enum ZookeeperManagerTransitions {
   ResponseReceive = 'response-receive',
   EditApplied = 'edit-applied',
   MigrationRestored = 'migration-restored',
-  CloudProjectChanged = 'cloud-project-changed',
   ModesReceive = 'modes-receive',
   ConversationClose = 'conversation-close',
   Cancel = 'cancel',
@@ -442,10 +438,6 @@ export type ZookeeperManagerEvents =
       response: MlCopilotServerMessage
     }
   | {
-      type: ZookeeperManagerTransitions.CloudProjectChanged
-      change: CloudProjectToolChange
-    }
-  | {
       type: ZookeeperManagerTransitions.EditApplied
       response: MlCopilotServerMessage
     }
@@ -534,16 +526,6 @@ export interface Exchange {
 
 export type Conversation = {
   exchanges: Exchange[]
-}
-
-function isSuccessfulEdit(response: MlCopilotServerMessage) {
-  return (
-    'tool_output' in response &&
-    response.tool_output.result.type === 'edit_kcl_code' &&
-    response.tool_output.result.error == null &&
-    response.tool_output.result.status_code >= 200 &&
-    response.tool_output.result.status_code < 300
-  )
 }
 
 function compactAppliedEdits(exchange: Exchange): Exchange {
@@ -638,7 +620,6 @@ export interface ZookeeperManagerContext {
   replayPageError?: string
   lastMessageId?: number
   cloudProjectSave?: boolean
-  cloudProjectChange?: CloudProjectToolChange
   lastMessageType?: TypeVariant<MlCopilotServerMessage>
   fileFocusedOnInEditor?: FileEntry
   projectNameCurrentlyOpened?: string
@@ -1951,13 +1932,6 @@ export const zookeeperManagerMachine = setup({
               return
             }
 
-            const cloudChange = parseCloudProjectToolChange(response)
-            if (cloudChange) {
-              theRefParentSend({
-                type: ZookeeperManagerTransitions.CloudProjectChanged,
-                change: cloudChange,
-              })
-            }
             if (
               isRecord(response) &&
               'zookeeper_recovery_tool_output' in response
@@ -2658,7 +2632,11 @@ export const zookeeperManagerMachine = setup({
       actions: assign(({ context, event }) => {
         // Identity fences late acknowledgements after clear/reconnect. An
         // exchange index or message counter can be reused by a new transcript.
-        if (!isSuccessfulEdit(event.response) || !context.conversation) {
+        if (
+          !('tool_output' in event.response) ||
+          !isSuccessfulKclEdit(event.response.tool_output.result) ||
+          !context.conversation
+        ) {
           return {}
         }
         const exchangeIndex = context.conversation.exchanges.findIndex(
@@ -2682,9 +2660,6 @@ export const zookeeperManagerMachine = setup({
         // This is bookkeeping, not a new server message or a completed turn.
         return { conversation: { ...context.conversation, exchanges } }
       }),
-    },
-    [ZookeeperManagerTransitions.CloudProjectChanged]: {
-      actions: assign(({ event }) => ({ cloudProjectChange: event.change })),
     },
     [ZookeeperManagerTransitions.AuthTokenChanged]: {
       actions: ['assignApiToken'],

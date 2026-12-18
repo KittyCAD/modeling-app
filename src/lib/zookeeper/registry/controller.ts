@@ -70,7 +70,6 @@ import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
-import type { CloudProjectToolChange } from '@src/lib/zookeeper/cloudProjectTools'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
 import { waitFor, type SnapshotFrom, type Subscription } from 'xstate'
@@ -139,10 +138,7 @@ export type ZookeeperSessionControllerDependencies =
       activity?: ReturnType<typeof createApplicationActivity>
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
-      refreshCloudStorage: (
-        isCurrent: () => boolean,
-        revision?: string
-      ) => Promise<unknown>
+      savedRevision: () => string | undefined
     })
 
 export interface QueuedMessage {
@@ -371,7 +367,6 @@ class SessionController implements ZookeeperSessionController {
 
   private thumbnailEditPending = false
   private thumbnailRender?: AbortController
-  private readonly cloudRefreshQueue = signal<Promise<void>>()
   private readonly writingFiles = signal(false)
   readonly hasPendingWork = computed(
     () =>
@@ -381,11 +376,8 @@ class SessionController implements ZookeeperSessionController {
         ({ preparationFailed }) => !preparationFailed
       ) ||
       this.isResumingInterruptedTurn.value ||
-      this.writingFiles.value ||
-      this.cloudRefreshQueue.value !== undefined
+      this.writingFiles.value
   )
-  private lastCloudChange?: CloudProjectToolChange
-  private readonly cloudToolCalls = new Set<string>()
 
   private editor?: ModelingEditor
   private legacyHistory?: ZookeeperEditPatchHistory
@@ -1201,7 +1193,6 @@ class SessionController implements ZookeeperSessionController {
       .finally(() => this.legacyHistory?.dispose())
     this.disposal = Promise.allSettled([
       workerDisposal,
-      this.cloudRefreshQueue.peek(),
       ...this.persistenceOperations,
     ]).then((results) => {
       const failure = results.find((result) => result.status === 'rejected')
@@ -1342,15 +1333,17 @@ class SessionController implements ZookeeperSessionController {
         (!this.getZdsProject() && message.context !== undefined)
       )
     }
-    const savedRevision = () =>
-      !('projectHost' in this.deps) &&
-      !migration &&
-      project.cloudProjectId &&
-      zdsProject &&
-      this.actor.getSnapshot().context.cloudProjectSave &&
-      projectBuffersAreSaved(zdsProject)
-        ? this.deps.session.storageFor(project.path).savedRevision?.()
-        : undefined
+    const savedRevision = () => {
+      if (
+        migration ||
+        !project.cloudProjectId ||
+        !this.actor.getSnapshot().context.cloudProjectSave
+      )
+        return
+      if ('projectHost' in this.deps) return this.deps.savedRevision()
+      if (zdsProject && projectBuffersAreSaved(zdsProject))
+        return this.deps.session.storageFor(project.path).savedRevision?.()
+    }
     let revision = savedRevision()
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
     let resolveReferences: ResolveSelectionReferences | undefined
@@ -1538,8 +1531,6 @@ class SessionController implements ZookeeperSessionController {
       this.autoResumeAfterDisconnect = true
     }
 
-    this.refreshCloudProjectFromSnapshot(snapshot)
-
     this.handleLegacyContentUpdates(snapshot)
     this.writingFiles.value = this.legacyFileRequestProcessor.hasPendingRequests
     this.refreshDetachedThumbnail(snapshot)
@@ -1613,92 +1604,6 @@ class SessionController implements ZookeeperSessionController {
     } catch (error: unknown) {
       console.error('Failed to process Zookeeper file updates.', error)
     }
-  }
-
-  private refreshCloudProjectFromSnapshot(snapshot: ZookeeperSnapshot) {
-    const project = this.getProject()
-    const change = snapshot.context.cloudProjectChange
-    if (!project.cloudProjectId || !change || change === this.lastCloudChange)
-      return
-    this.lastCloudChange = change
-    if (
-      change.projectId !== project.cloudProjectId ||
-      this.cloudToolCalls.has(change.callId)
-    )
-      return
-
-    this.cloudToolCalls.add(change.callId)
-    const generation = this.clearOperationGeneration
-    const opening = this.getZdsProject()
-    const isCurrent = () =>
-      this.active &&
-      this.cloudRefreshQueue.peek() === refresh &&
-      this.clearOperationGeneration === generation &&
-      this.getProject().cloudProjectId === change.projectId &&
-      (!change.refreshLatest ||
-        (opening !== undefined &&
-          this.getZdsProject() === opening &&
-          projectBuffersAreSaved(opening)))
-    const deps = this.deps
-    let filesRefreshed = false
-    const refresh: Promise<void> = (
-      this.cloudRefreshQueue.peek() ?? Promise.resolve()
-    )
-      .catch(reportRejection)
-      .then(async () => {
-        if (!isCurrent()) return
-        if ('projectHost' in deps) {
-          await deps.refreshCloudStorage(isCurrent, change.revision)
-          if (isCurrent()) await deps.projectHost.reloadFiles(isCurrent)
-          return
-        }
-        // A later editor save may already have superseded the worker receipt.
-        const updated = await deps.session
-          .storageFor(this.projectPath)
-          .refresh(
-            isCurrent,
-            change.refreshLatest ? undefined : change.revision
-          )
-        if (updated && !updated.refreshed) return
-        filesRefreshed = true
-        if (!isCurrent()) return
-        const project = this.getReadyZdsProject()
-        if (!project || !this.editor) return
-        await project.reloadFilesFromStorage(isCurrent)
-        if (!isCurrent()) return
-        if (!(await this.deps.fileOperations.exists(this.editor.path))) {
-          const currentProject = this.getProject()
-          if (!isCurrent()) return
-          if (
-            !(await this.deps.fileOperations.exists(
-              currentProject.default_file
-            ))
-          )
-            return
-          if (!isCurrent()) return
-          await deps.session.openFile(currentProject.default_file, {
-            projectPath: currentProject.path,
-          })
-        }
-      })
-      .catch((error: unknown) => {
-        if (!isCurrent()) return
-        reportRejection(error)
-        toast.error(
-          filesRefreshed
-            ? 'Cloud files refreshed, but modeling could not be updated.'
-            : 'Could not refresh the cloud project. Your current files were kept. Resolve any failed saves before reloading.'
-        )
-      })
-      .finally(() => {
-        if (this.cloudRefreshQueue.peek() !== refresh) return
-        this.cloudRefreshQueue.value = undefined
-        if (!this.active) return
-        const current = this.actor.getSnapshot()
-        this.continueCheck(current, this.resumeInterruptedTurnPending)
-        this.flushQueue(current)
-      })
-    this.cloudRefreshQueue.value = refresh
   }
 
   private updateBilling(isPromptRunning: boolean) {
@@ -1883,8 +1788,7 @@ class SessionController implements ZookeeperSessionController {
     }
     if (
       this.continueCheckInFlight ||
-      this.legacyFileRequestProcessor.hasPendingRequests ||
-      this.cloudRefreshQueue.peek()
+      this.legacyFileRequestProcessor.hasPendingRequests
     ) {
       return
     }
@@ -1984,7 +1888,6 @@ class SessionController implements ZookeeperSessionController {
     return (
       !this.rebindInFlight &&
       !this.legacyFileRequestProcessor.hasPendingRequests &&
-      !this.cloudRefreshQueue.peek() &&
       snapshot.matches({
         [ZookeeperManagerStates.Ready]: {
           [ZookeeperManagerStates.Request]: S.Await,

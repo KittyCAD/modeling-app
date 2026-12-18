@@ -50,12 +50,7 @@ type QueuedZookeeperFileRequest = {
   completed: Promise<void>
 }
 
-/**
- * Temporary client-side handling for legacy edit_kcl_code/text_to_cad replies.
- * Works for local and cloud projects until Zookeeper writes through project_*
- * tools everywhere. Those tools are handled separately by cloud refresh; this
- * queue must never apply their results as file contents.
- */
+/** Applies live edit_kcl_code patches to local projects in the order they arrive. */
 export class ZookeeperFileRequestProcessor {
   private disposed = false
   private generation = 0
@@ -113,7 +108,7 @@ export class ZookeeperFileRequestProcessor {
     }
     this.lastMessageId = snapshot.context.lastMessageId
 
-    if (snapshot.context.lastMessageType === 'delta') {
+    if (snapshot.context.lastMessageType !== 'tool_output') {
       return
     }
 
@@ -127,10 +122,6 @@ export class ZookeeperFileRequestProcessor {
       return
     }
 
-    const result = lastResponse.tool_output.result
-    if (result.type !== 'edit_kcl_code' && result.type !== 'text_to_cad') {
-      return
-    }
     const projectName = snapshot.context.projectNameCurrentlyOpened
     if (!projectName) {
       return
@@ -147,10 +138,6 @@ export class ZookeeperFileRequestProcessor {
       },
       () => this.deps.onEditApplied(lastResponse)
     )
-
-    if (this.deps.isEditorCurrent()) {
-      this.deps.kclManager?.clearModelSelection()
-    }
   }
 
   async waitForQueuedRequests() {
@@ -204,18 +191,24 @@ export class ZookeeperFileRequestProcessor {
     }
   }
 
+  private localProject() {
+    const project = this.deps.getProject()
+    return project?.cloudProjectId ? undefined : project
+  }
+
   /** Queues an edit whose orderedId was assigned when it was received. */
   enqueue(request: ZookeeperNewFileRequest, onApplied: () => void) {
     // Re-ordering of the queue happens at the end of this function
     if (this.disposed) {
       return
     }
-    const project = this.deps.getProject()
+    const project = this.localProject()
+    if (!project) return
     const { kclManager, projectOperations, session } = this.deps
     const requestGeneration = this.generation
-    const requestProjectPath = project?.path
+    const requestProjectPath = project.path
     const requestProjectIsCurrent = () =>
-      this.deps.getProject()?.path === requestProjectPath
+      this.localProject()?.path === requestProjectPath
     const requestIsCurrent = () =>
       !this.disposed &&
       this.generation === requestGeneration &&
@@ -224,7 +217,7 @@ export class ZookeeperFileRequestProcessor {
     const activeFilePath =
       request.fileFocusedOnInEditor?.path ??
       kclManager?.path ??
-      project?.default_file ??
+      project.default_file ??
       ''
     const payload = prepareZookeeperNewFileRequest({
       ...request,
@@ -238,6 +231,8 @@ export class ZookeeperFileRequestProcessor {
       onApplied()
       return
     }
+
+    if (this.deps.isEditorCurrent()) kclManager?.clearModelSelection()
 
     const activeRelativePath =
       requestProjectPath && activeFilePath
@@ -368,7 +363,7 @@ export class ZookeeperFileRequestProcessor {
             } else if (
               kclManager &&
               isLiveEditor() &&
-              project?.name === payload.requestedProjectName &&
+              project.name === payload.requestedProjectName &&
               currentFile &&
               currentFile.contents !== null &&
               (modelPath === editorPath
@@ -431,7 +426,7 @@ export class ZookeeperFileRequestProcessor {
               )
             ) {
               await session?.openFile?.(
-                project?.default_file ??
+                project.default_file ??
                   fsZds.join(requestProjectPath, 'main.kcl'),
                 { projectPath: requestProjectPath }
               )

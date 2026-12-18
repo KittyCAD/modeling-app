@@ -222,16 +222,12 @@ export function ProjectZookeeperConnection({
               if (isCurrent()) await refreshProject()
             },
           },
-          refreshCloudStorage: async (isCurrent, revision) => {
-            const storage = storageProviders.value
+          savedRevision: () =>
+            storageProviders
+              .peek()
               .map((resolve) => resolve(path))
               .find(Boolean)
-            if (!storage)
-              return Promise.reject(
-                new Error('The project storage is unavailable')
-              )
-            await storage.refresh(isCurrent, revision)
-          },
+              ?.savedRevision?.(),
         },
         createZookeeperSessionController,
         lifetime.signal,

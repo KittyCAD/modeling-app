@@ -154,7 +154,6 @@ export function watchCloudEditorSession({
     onError: reportRejection,
   })
   // Poll metadata during a turn, then fetch the completed revision promptly.
-  // Explicit tool results still reach the snapshot observer during the turn.
   let prompting = zookeeperPromptRunningSignal.peek()
   const stopPrompt = effect(() => {
     const running = zookeeperPromptRunningSignal.value
