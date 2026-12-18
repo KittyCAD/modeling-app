@@ -34,23 +34,35 @@ The element found in the middle of the Home interface. It shows projects availab
 
 ## Workspace
 
-The interface within Design Studio where the user does the real CAD work. It consists of a Top Bar, a Layout, and a Status Bar.
+The working interface in a Tab. Each Tab starts with a copy of the saved arrangement for its [Workspace definition](#workspace-definition), or the default if there is no usable saved copy. Resizing Modeling in one Tab leaves other open Tabs alone.
 
 ![Workspace interface in ZDS](../public/glossary/workspace.png)
 
+**Search anchors:** `Arrangement` and `createArrangement` in [layout.ts](lib/workspaces/layout.ts).
+
+## Workspace definition
+
+A named preset that supplies a default [Layout](#layout) and rules for when the Workspace is available. A KCL file can match both Modeling and Code. A compatible explicit choice wins, then priority, then registration order.
+
+**Search anchors:** `workspaceDefinitionsFacet` in the [Workspace contract](lib/workspaces/registry/contract.ts), `WorkspaceCandidate` and `resolveWorkspace` in [matching.ts](lib/workspaces/matching.ts).
+
 ## Workbench
 
-A configuration of the Workspace arranged for one aspect of the CAD ecosystem. Currently the Workspace only has a "modeling" Workbench, but the foundational technologies for drawing and manufacturing Workbenches are under active development by other teams, and will be integrated into ZDS.
-
-**Related:** an [Editor-bound Area](#editor-bound-area) chooses how one buffer is displayed within the Workbench. Changing Areas does not select a different Workbench configuration.
+An older name for a configuration of the CAD interface. The Workspace model calls the preset a [Workspace definition](#workspace-definition).
 
 ## Layout
 
-The arrangement of Areas, Splits, and Panes in the Workbench which house the Design Studio working interfaces.
+A tree of [Splits](#splits) and [Area placements](#area-placement) that describes how a Workspace divides its space. Older layouts also use [Panes](#panes).
 
 ## Areas
 
-The simplest Layout component. These are the contents of the actual Workbench interface.
+An Area displays one part of the interface, such as Project Files or the Code Editor. Its scope determines which context it uses. When the user switches files in the same project, Project Files keeps its project and the [Editor-bound Area](#editor-bound-area) follows the new file.
+
+## Area placement
+
+One position in a Layout for an Area. Two Code Editors can share the Area type `editors.code` and still collapse independently because each placement has its own ID.
+
+**Search anchors:** `LayoutLeaf.id` and `LayoutLeaf.areaId` in [layout.ts](lib/workspaces/layout.ts).
 
 ## Splits
 
