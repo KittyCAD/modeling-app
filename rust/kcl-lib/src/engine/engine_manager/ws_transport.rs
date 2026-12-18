@@ -69,6 +69,8 @@ impl TcpRead {
 type WebSocketTcpWrite = futures::stream::SplitSink<tokio_tungstenite::WebSocketStream<reqwest::Upgraded>, WsMsg>;
 const CLOSE_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(1);
 const PREVIEW_RESPONSE_TIMEOUT: Duration = Duration::from_secs(2);
+// An inline request may wait for the engine cooldown and the next eligible batch.
+const INLINE_PREVIEW_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Default)]
 struct PreviewReplies(tokio::sync::Mutex<HashMap<Uuid, oneshot::Sender<WebSocketResponse>>>);
@@ -751,7 +753,7 @@ impl EngineTransport for WebSocketTransport {
                 continue;
             }
 
-            let preview_deadline = deadline.min(Instant::now() + PREVIEW_RESPONSE_TIMEOUT);
+            let preview_deadline = deadline.min(Instant::now() + INLINE_PREVIEW_TIMEOUT);
             let queued = tokio::select! {
                 biased;
                 response = &mut execution => {
@@ -768,13 +770,13 @@ impl EngineTransport for WebSocketTransport {
                 }
             };
             let result = {
-                let snapshot = tokio::time::timeout_at(preview_deadline, snapshot);
                 tokio::pin!(snapshot);
                 tokio::select! {
-                    result = &mut snapshot => result,
+                    result = &mut snapshot => Some(result),
+                    _ = tokio::time::sleep_until(preview_deadline) => None,
                     response = &mut execution => {
-                        // A preview already on the wire gets the rest of its original budget.
-                        let result = snapshot
+                        let final_deadline = preview_deadline.min(Instant::now() + PREVIEW_RESPONSE_TIMEOUT);
+                        let result = tokio::time::timeout_at(final_deadline, snapshot)
                             .await
                             .unwrap_or_else(|_| Err("Progressive 3DM preview timed out".to_owned()));
                         (preview.publish)(result);
@@ -783,8 +785,8 @@ impl EngineTransport for WebSocketTransport {
                 }
             };
             match result {
-                Ok(result) => (preview.publish)(result),
-                Err(_) => {
+                Some(result) => (preview.publish)(result),
+                None => {
                     (preview.publish)(Err("Progressive 3DM preview timed out".to_owned()));
                     // The engine may still own its preview slot for this execution.
                     return execution.await;
@@ -958,7 +960,66 @@ mod tests {
         assert_eq!(transport.responses.responses.read().await.len(), 1);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
+    async fn progressive_preview_allows_engine_cooldown_without_delaying_execution_result() {
+        let (transport, mut requests) = test_transport(vec![]);
+        *transport.socket_health.write().await = SocketHealth::Active;
+        let execution_id = Uuid::new_v4();
+        let project = serde_json::from_value(serde_json::json!({"entrypoint": "main.kcl", "files": []})).unwrap();
+        let request =
+            WebSocketRequest::exec_kcl_project(execution_id, project, kcmc::exec_kcl::ExecKclParams::default());
+        let (publish, mut published) = mpsc::unbounded_channel();
+        let preview = crate::ExecutionPreview {
+            max_bytes: 1024,
+            claim: Box::new(|| true),
+            publish: Box::new(move |result| publish.send(result).unwrap()),
+        };
+        let execution = transport.execute_kcl_with_previews(execution_id, SourceRange::default(), request, &preview);
+        let respond = async {
+            requests.recv().await.unwrap().request_sent.send(Ok(())).unwrap();
+            let snapshot = requests.recv().await.unwrap();
+            let WebSocketRequest::PreviewExport { request_id, .. } = snapshot.req else {
+                panic!("expected a preview request");
+            };
+            snapshot.request_sent.send(Ok(())).unwrap();
+
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            assert!(
+                transport
+                    .preview_replies
+                    .route(preview_reply(request_id))
+                    .await
+                    .is_none()
+            );
+            assert_eq!(published.recv().await.unwrap().unwrap(), vec![1, 2, 3]);
+
+            let unanswered = requests.recv().await.unwrap();
+            assert!(matches!(unanswered.req, WebSocketRequest::PreviewExport { .. }));
+            unanswered.request_sent.send(Ok(())).unwrap();
+            transport
+                .responses
+                .add(
+                    execution_id,
+                    WebSocketResponse::success(Some(execution_id), OkWebSocketResponseData::Pong {}),
+                )
+                .await;
+            transport.response_ready.notify_waiters();
+            Instant::now()
+        };
+
+        let (result, finished_at) =
+            tokio::time::timeout(Duration::from_secs(10), async { tokio::join!(execution, respond) })
+                .await
+                .expect("a missing preview should not make the final result wait for the inline deadline");
+        assert_eq!(result.unwrap().request_id(), Some(execution_id));
+        assert!(finished_at.elapsed() < PREVIEW_RESPONSE_TIMEOUT + Duration::from_secs(1));
+        assert_eq!(
+            published.try_recv().unwrap().unwrap_err(),
+            "Progressive 3DM preview timed out"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn progressive_preview_expires_while_kcl_execution_is_still_running() {
         let (transport, mut requests) = test_transport(vec![]);
         *transport.socket_health.write().await = SocketHealth::Active;
@@ -1003,10 +1064,9 @@ mod tests {
             transport.response_ready.notify_waiters();
         };
 
-        let (result, ()) =
-            tokio::time::timeout(PREVIEW_RESPONSE_TIMEOUT * 2, async { tokio::join!(execution, respond) })
-                .await
-                .expect("the preview must time out before execution completes");
+        let (result, ()) = tokio::time::timeout(INLINE_PREVIEW_TIMEOUT * 2, async { tokio::join!(execution, respond) })
+            .await
+            .expect("the preview must time out before execution completes");
         assert_eq!(result.unwrap().request_id(), Some(execution_id));
         assert!(matches!(published.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
         assert!(matches!(requests.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
