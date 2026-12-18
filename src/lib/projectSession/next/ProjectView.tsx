@@ -152,6 +152,7 @@ export function ProjectView({
               opening={session}
               visibility={inputs.visibility.value}
               areas={inputs.areas.value}
+              companions={inputs.companions.value}
               definitions={inputs.definitions.value}
             />
           ) : (

@@ -59,6 +59,8 @@ export function HomeWorkspace({
             content: homeAreaContent(welcome, children),
           }}
           areas={controller.areas.value}
+          companions={controller.companions.value}
+          arrangement={arrangement}
           layout={layout}
           update={(next) => {
             arrangement?.set(next)

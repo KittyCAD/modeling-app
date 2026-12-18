@@ -1,3 +1,4 @@
+import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 import { authService } from '@src/lib/auth/registry/contract'
 import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
 import { projectPaneService } from '@src/lib/projectSession/registry/paneCommands'
@@ -41,6 +42,7 @@ export function projectShellInputs(registry: Registry) {
     tabs: computed(() => registry.optional(workspaceTabsService)),
     navigation: registry.observe(navigationFacet),
     areas: registry.observe(workspaceAreasFacet),
+    companions: registry.observe(companionsFacet),
     definitions: registry.observe(workspaceDefinitionsFacet),
     visibility: computed(() => registry.optional(workspaceVisibilityService)),
     auth: computed(() => registry.optional(authService)),
