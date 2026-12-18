@@ -120,7 +120,7 @@ for (const backing of storageKinds) {
       const read = (name: string) => storage.read(root, name)
 
       await test.step('a filename collision allocates a sibling without replacing bytes', async () => {
-        await page.getByTestId('create-file-button').click()
+        await fileTreeFixture.startCreate('file')
         await finishNamingEntry('main')
         await expectActiveFile(page, 'main-1.kcl')
         expect(await read('main.kcl')).toBe(code)
@@ -177,7 +177,7 @@ for (const backing of storageKinds) {
         await expect(editor).toContainText('saved after moving')
       })
       await test.step('an empty folder survives reloading either backing', async () => {
-        await page.getByTestId('create-folder-button').click()
+        await fileTreeFixture.startCreate('folder')
         await finishNamingEntry('empty-folder')
         await expect(row('empty-folder')).toBeVisible()
         if (backing === 'cloud')

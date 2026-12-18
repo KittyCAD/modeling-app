@@ -298,7 +298,7 @@ test.describe(
 
       // Reusing a name allocates a sibling and leaves the original bytes intact.
       const existingContents = await fs.readFile(startingFilePath, 'utf8')
-      await page.getByTestId('create-file-button').click()
+      await fileTreeFixture.startCreate('file')
       await page.getByTestId('file-rename-field').fill('existing')
       await page.keyboard.press('Enter')
       await expect(
@@ -316,7 +316,7 @@ test.describe(
         })
       ).toBeVisible()
 
-      await page.getByTestId('create-file-button').click()
+      await fileTreeFixture.startCreate('file')
       await page.getByTestId('file-rename-field').fill('nested-file')
       await page.keyboard.press('Enter')
       await expect(page.getByText('Successfully created file.')).toBeVisible({

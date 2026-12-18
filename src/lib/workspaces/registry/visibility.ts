@@ -44,17 +44,21 @@ export const workspaceVisibility = factory({
         if (!arrangement) return
         const { id: areaId, scope } = area
         const root = arrangement.get()
-        const target = leaves(root).find(
+        const visible = leaves(root).filter(
           (area) => area.areaId === areaId && !area.collapsed
         )
-        if (target && !open) {
+        if (!open && visible.length) {
           arrangement.set(
-            updateLayout(root, target.id, () => ({
-              ...target,
-              collapsed: true,
-            }))
+            visible.reduce(
+              (layout, placement) =>
+                updateLayout(layout, placement.id, () => ({
+                  ...placement,
+                  collapsed: true,
+                })),
+              root
+            )
           )
-        } else if (open && !target) {
+        } else if (open && !visible.length) {
           const next = revealArea(root, areaId)
           if (next !== root) {
             arrangement.set(next)
