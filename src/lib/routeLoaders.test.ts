@@ -33,6 +33,7 @@ import {
   it,
   vi,
 } from 'vitest'
+import { workspaceItems } from '@src/lib/workspaces/registry'
 
 vi.mock('@src/lib/fs-zds', async (importOriginal) => ({
   ...(await importOriginal<typeof FsZdsModule>()),
@@ -154,10 +155,11 @@ describe('local directory loader', () => {
   })
   beforeEach(() => vi.clearAllMocks())
   afterEach(() => registry?.dispose())
-  async function setup() {
+  async function setup(workspaces = false) {
     const app = new App(App.getDefaultSystems())
     registry = new Registry()
     await registry.configure([
+      ...(workspaces ? workspaceItems : []),
       editorsExtension,
       projectSessionExtension,
       provide(projectSettingsService, { prepare: prepareSettings }),
@@ -409,38 +411,47 @@ describe('local directory loader', () => {
       )
     }
   )
-  it('leaves a project without a clear entrypoint in the Project workspace', async () => {
-    const { app, data, editors } = await setup()
-    await registry.configure([
-      editorsExtension,
-      projectSessionExtension,
-      provide(projectSettingsService, { prepare: prepareSettings }),
-    ])
-    data.contents.children = [
-      {
-        name: 'wheel.kcl',
-        path: `${data.contents.path}/wheel.kcl`,
-        children: null,
-      },
-      {
-        name: 'part.kcl',
-        path: `${data.contents.path}/part.kcl`,
-        children: null,
-      },
-    ]
-    vi.mocked(readProject).mockResolvedValueOnce(data)
-    await localLoader({
-      app,
-    })({
-      request: new Request('https://app.zoo.dev/local/test'),
-      params: {
-        path: data.contents.path,
-      },
-      context: undefined,
-      unstable_pattern: '/local/:path',
-    })
-    expect(editors.editors.peek()).toHaveLength(0)
-  })
+  it.each([
+    { shell: 'pane', expected: ['nested/part.kcl'] },
+    { shell: 'workspace', expected: [] },
+  ])(
+    'opens a project without a configured file or main.kcl in the $shell shell',
+    async ({ shell, expected }) => {
+      const { app, data, editors } = await setup(shell === 'workspace')
+      data.contents.children = [
+        {
+          name: 'wheel.kcl',
+          path: `${data.contents.path}/wheel.kcl`,
+          children: null,
+        },
+        {
+          name: 'nested',
+          path: `${data.contents.path}/nested`,
+          children: [
+            {
+              name: 'part.kcl',
+              path: `${data.contents.path}/nested/part.kcl`,
+              children: null,
+            },
+          ],
+        },
+      ]
+      vi.mocked(readProject).mockResolvedValueOnce(data)
+      await localLoader({
+        app,
+      })({
+        request: new Request('https://app.zoo.dev/local/test'),
+        params: {
+          path: data.contents.path,
+        },
+        context: undefined,
+        unstable_pattern: '/local/:path',
+      })
+      expect(editors.editors.peek().map((editor) => editor.src.peek())).toEqual(
+        expected.map((file) => `${data.contents.path}/${file}`)
+      )
+    }
+  )
   it.each(['cancel', 'replace'] as const)(
     'does not open stale editors when a default-file read is superseded: %s',
     async (action) => {

@@ -42,6 +42,7 @@ import {
 import { isErr } from '@src/lib/trap'
 import { isDesktop } from '@src/lib/isDesktop'
 import { generateSignInUrl } from '@src/routes/utils'
+import { resolveProjectEntrypoint } from '@src/lib/projectSession/next/fileTree'
 
 function prepareProjectSessionSettings(
   app: App,
@@ -145,16 +146,14 @@ async function loadProjectSession(
     new URL(request.url),
     app.registry.get(navigationFacet)
   )
-  const retained = app.registry
-    .optional(workspaceTabsService)
-    ?.items.peek()
-    .find((tab) => {
-      if (tab.scope === 'global' || tab.opening.signal.aborted) return false
-      const current = tab.opening.project.peek()
-      return source.type === 'cloud'
-        ? current.storage?.projectId === source.projectId
-        : !current.storage && current.contents.path === source.path
-    })
+  const tabs = app.registry.optional(workspaceTabsService)
+  const retained = tabs?.items.peek().find((tab) => {
+    if (tab.scope === 'global' || tab.opening.signal.aborted) return false
+    const current = tab.opening.project.peek()
+    return source.type === 'cloud'
+      ? current.storage?.projectId === source.projectId
+      : !current.storage && current.contents.path === source.path
+  })
   if (retained && retained.scope !== 'global') {
     const opening = retained.opening
     const project = opening.project.peek()
@@ -222,6 +221,12 @@ async function loadProjectSession(
       : loadedProject
   const file = projectRouteFile(target, project)
   if (isErr(file)) return Promise.reject(file)
+  // The pane shell has no Project workspace. Open the first KCL file so it can show a scene.
+  const initial =
+    file ??
+    (!tabs && target.workspace !== 'project'
+      ? resolveProjectEntrypoint(project)
+      : undefined)
   const prepared = await prepareProjectSessionSettings(
     app,
     project,
@@ -239,11 +244,11 @@ async function loadProjectSession(
     return Promise.reject(session)
   }
   const error =
-    file &&
+    initial &&
     (await openProjectRouteEditor(
       app,
       session,
-      file,
+      initial,
       request.signal,
       fileOperations
     ))

@@ -54,7 +54,7 @@ export function projectRouteFile(
 export async function openProjectRouteEditor(
   app: Pick<App, 'registry'>,
   session: OpenProjectSession,
-  file: { path: string; relative: string },
+  file: { path: string },
   signal: AbortSignal,
   operations: Pick<FileOperationsRegistryService, 'readFile'>
 ) {
