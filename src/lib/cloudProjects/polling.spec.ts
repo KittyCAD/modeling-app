@@ -4,10 +4,8 @@ import {
   authService,
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
-import {
-  cloudStorageService,
-  type CloudStorageService,
-} from '@src/lib/cloudProjects/registry/contract'
+import * as cloudProjects from '@src/lib/cloudProjects/service'
+import { cloudProjectsExtension } from '@src/lib/cloudProjects/registry/extension'
 import { cloudProjectPollingExtension } from '@src/lib/cloudProjects/registry/polling'
 import type { ZDSProject } from '@src/lib/projectSession'
 import {
@@ -38,7 +36,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('checks on open and matching preview events, and stays idle across reconnects', async () => {
+it('shares one stream with the open project and stays idle across reconnects', async () => {
   vi.useFakeTimers()
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   const streams: ReadableStreamDefaultController<Uint8Array>[] = []
@@ -57,7 +55,7 @@ it('checks on open and matching preview events, and stays idle across reconnects
   })
   vi.stubGlobal('fetch', fetch)
 
-  const info: RuntimeInfo = {
+  const runtime = signal<RuntimeInfo>({
     apiBaseUrl: API_URL,
     baseDomain: 'dev.zoo.dev',
     target: 'desktop',
@@ -66,7 +64,7 @@ it('checks on open and matching preview events, and stays idle across reconnects
     isWeb: false,
     isServer: false,
     isPlaywright: false,
-  }
+  })
   const project = {
     path: '/project',
     editors: new Map(),
@@ -77,24 +75,29 @@ it('checks on open and matching preview events, and stays idle across reconnects
     changed: false,
     refreshed: false,
   }))
+  const { createCloudProjectsServices } = cloudProjects
+  vi.spyOn(cloudProjects, 'createCloudProjectsServices').mockImplementation(
+    (...args) => {
+      const services = createCloudProjectsServices(...args)
+      services.cloud.checkForUpdates = checkForUpdates
+      return services
+    }
+  )
   const registry = new Registry()
   try {
     await registry.configure([
+      cloudProjectsExtension,
       cloudProjectPollingExtension,
       provide(authService, {
         isLoggedIn: signal(true),
         token: signal('desktop-token'),
+        user: signal(undefined),
       } as AuthRegistryService),
       provide(runtimeService, {
-        current: signal(info),
-        get: () => info,
-        refresh: () => info,
+        current: runtime,
+        get: () => runtime.value,
+        refresh: () => runtime.value,
       }),
-      provide(cloudStorageService, {
-        checkForUpdates,
-        subscribeProjectChanges: () => () => {},
-        subscribeRemoteChanges: () => () => {},
-      } as unknown as CloudStorageService),
       provide(projectSession, {
         project: signal(project),
       } as unknown as ProjectSessionService),
@@ -152,6 +155,15 @@ it('checks on open and matching preview events, and stays idle across reconnects
     zookeeperPromptRunningSignal.value = true
     zookeeperPromptRunningSignal.value = false
     await vi.advanceTimersByTimeAsync(30_000)
+    expect(checkForUpdates).not.toHaveBeenCalled()
+
+    runtime.value = { ...runtime.value, apiBaseUrl: 'https://api.dev.zoo.dev' }
+    expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true)
+    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(fetch.mock.calls[2][0]).toEqual(
+      new URL('https://api.dev.zoo.dev/user/events')
+    )
+    await vi.advanceTimersByTimeAsync(1)
     expect(checkForUpdates).not.toHaveBeenCalled()
 
     window.dispatchEvent(new Event('focus'))

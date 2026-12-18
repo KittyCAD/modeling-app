@@ -2,6 +2,7 @@ import { provide, Registry } from 'plankton'
 import { signal } from '@preact/signals-core'
 import { cloudProjectsExtension } from '@src/lib/cloudProjects/registry/extension'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { runtimeExtension } from '@src/registry/extensions/runtime'
 import {
   authService,
   type AuthRegistryService,
@@ -55,6 +56,7 @@ it('shares one authenticated stream, forwards only project changes and stops on 
   try {
     await registry.configure([
       cloudProjectsExtension,
+      runtimeExtension,
       provide(authService, {
         token,
         isLoggedIn,
@@ -64,7 +66,8 @@ it('shares one authenticated stream, forwards only project changes and stops on 
     const storage = registry.required(cloudStorageService)
     const notify = vi.fn()
     const stop = storage.subscribeRemoteChanges(notify)
-    const other = storage.subscribeRemoteChanges(vi.fn())
+    const notifyOther = vi.fn()
+    const stopOther = storage.subscribeRemoteChanges(notifyOther)
     expect(fetchMock).not.toHaveBeenCalled()
     isLoggedIn.value = true
     await vi.advanceTimersByTimeAsync(1)
@@ -84,11 +87,15 @@ it('shares one authenticated stream, forwards only project changes and stops on 
     send('"type":"project_changed"}\r\n\r\n')
     await vi.advanceTimersByTimeAsync(1)
     expect(notify.mock.calls).toEqual([['one']])
+    expect(notifyOther.mock.calls).toEqual([['one']])
     streams[0].close()
     await vi.advanceTimersByTimeAsync(10)
     expect(fetchMock).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(2_000)
     expect(fetchMock).toHaveBeenCalledTimes(2)
+    send(
+      'event: project_changed\ndata: {"type":"project_changed","project_id":"early"}\n\n'
+    )
     send('event: ready\ndata: {}\n\n')
     await vi.advanceTimersByTimeAsync(1)
     expect(notify.mock.calls).toEqual([['one']])
@@ -103,7 +110,7 @@ it('shares one authenticated stream, forwards only project changes and stops on 
     await vi.advanceTimersByTimeAsync(60_000)
     expect(fetchMock).toHaveBeenCalledTimes(3)
     stop()
-    other()
+    stopOther()
   } finally {
     await registry.dispose()
     vi.unstubAllGlobals()
