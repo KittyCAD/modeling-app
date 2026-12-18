@@ -27,8 +27,10 @@ export fn makePost(height, doubled, caption) {
     const code = `@settings(kclVersion = 3.0)
 import makePost from "post.kcl"
 fn helper(size) { return size }
+height = 10mm
+caption = "original"
 // Keep the caller's parameters.
-pillar = makePost(height = 10mm, doubled = false, caption = "original")
+pillar = makePost(height, doubled = false, caption)
 later = 50mm
 `
     let projectDir = ''
@@ -61,7 +63,7 @@ later = 50mm
       'aria-label',
       'Edit makePost'
     )
-    await expect(modelingDialog.input('height')).toHaveText('10mm')
+    await expect(modelingDialog.input('height')).toHaveText('height')
     await expect(modelingDialog.submitButton).toBeEnabled()
     await expect(
       modelingDialog.locator.getByText("Can't calculate")
@@ -88,6 +90,7 @@ later = 50mm
       window.app.singletons.kclManager.setEditorAutomaticallyRender(true)
     )
     await editor.expectEditor.toContain('height = 6mm + 6mm')
+    await editor.expectEditor.toContain('height = 10mm')
     await editor.expectEditor.toContain('doubled = true')
     await editor.expectEditor.toContain('caption = "edited"')
     await editor.expectEditor.toContain("// Keep the caller's parameters.")
@@ -131,9 +134,9 @@ later = 50mm
       definition
     )
     await operation.dblclick()
-    await expect(modelingDialog.input('height')).toHaveText('10mm')
+    await expect(modelingDialog.input('height')).toHaveText('height')
     await expect(modelingDialog.input('doubled')).toHaveText('false')
-    await expect(modelingDialog.input('caption')).toHaveText('"original"')
+    await expect(modelingDialog.input('caption')).toHaveText('caption')
     await modelingDialog.cancelButton.click()
   }
 )

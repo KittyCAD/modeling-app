@@ -62,7 +62,6 @@ import {
   type CallExpressionKw,
   type OperationsByModule,
   type Program,
-  type Expr,
   getOperationsForModule,
   parse,
   recast,
@@ -194,27 +193,33 @@ export async function prepareToEditFunctionCall({
   const args: {
     key: string
     name: string | null
+    start: number
     source: string
   }[] = []
   const commandArgs: NonNullable<Command['args']> = {}
   const argDefaultValues: Record<string, unknown> = {}
-  function addArgument(
-    name: string | null,
-    expression: Expr,
-    runtime?: OpArg | null
-  ) {
+  const { labeledArgs, unlabeledArg } = operation.group
+  const labels = new Map(
+    Object.entries(labeledArgs).map(([name, arg]) => [arg.sourceRange[0], name])
+  )
+  const expressions = call.arguments.map(({ arg }) => arg)
+  if (call.unlabeled) expressions.unshift(call.unlabeled)
+  for (const expression of expressions) {
+    const name = labels.get(expression.start) ?? null
+    const runtime = name === null ? unlabeledArg : labeledArgs[name]
     if (
       !runtime ||
+      runtime.sourceRange[0] !== expression.start ||
       !['Number', 'Bool', 'String'].includes(runtime.value.type) ||
       expression.type === 'PipeSubstitution'
     )
-      return
+      continue
     const key = `argument${args.length}`
     const source = code.slice(
       toUtf16(expression.start, code),
       toUtf16(expression.end, code)
     )
-    args.push({ key, name, source })
+    args.push({ key, name, start: expression.start, source })
     commandArgs[key] = {
       inputType: 'kcl',
       displayName: name ?? 'Input',
@@ -223,18 +228,6 @@ export async function prepareToEditFunctionCall({
       createVariable: 'disallow',
     }
     argDefaultValues[key] = source
-  }
-  if (call.unlabeled) {
-    addArgument(null, call.unlabeled, operation.group.unlabeledArg)
-  }
-  for (const arg of call.arguments) {
-    if (arg.label) {
-      addArgument(
-        arg.label.name,
-        arg.arg,
-        operation.group.labeledArgs[arg.label.name]
-      )
-    }
   }
   if (!args.length) {
     return new Error(
@@ -251,7 +244,11 @@ export async function prepareToEditFunctionCall({
         return new Error(`Enter ${arg.name ?? 'Input'}.`)
       }
       if (value.valueText !== arg.source) {
-        edits.push({ name: arg.name, value: valueOrVariable(value) })
+        edits.push({
+          name: arg.name,
+          start: arg.start,
+          value: valueOrVariable(value),
+        })
       }
     }
     if (!edits.length) return
