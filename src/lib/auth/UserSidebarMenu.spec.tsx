@@ -132,10 +132,10 @@ function TestWrap({ children }: { children: React.ReactNode }) {
   // and we have to use the createMemoryRouter function instead of <MemoryRouter /> as of react-router v6.4
   const router = createMemoryRouter(
     createRoutesFromElements(
-      <Route path="/file/:id" element={<>{children}</>} />
+      <Route path="/local/:id" element={<>{children}</>} />
     ),
     {
-      initialEntries: ['/file/new'],
+      initialEntries: ['/local/new'],
       initialIndex: 0,
     }
   )

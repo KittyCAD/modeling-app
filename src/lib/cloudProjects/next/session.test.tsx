@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'

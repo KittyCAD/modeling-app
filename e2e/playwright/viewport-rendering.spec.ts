@@ -113,6 +113,14 @@ hide(profile)
       await page.getByRole('radio', { name: 'User' }).click()
     }
 
+    const reloadScene = async () => {
+      await page.reload()
+      // A reload opens a new engine connection before the viewport mounts.
+      // Let that handshake finish before checking the onboarding controls.
+      await scene.connectionEstablished()
+      await scene.settled()
+    }
+
     await homePage.openProject('viewport-rendering')
     await scene.settled()
     expect(modes).toEqual(['ssao'])
@@ -193,17 +201,16 @@ hide(profile)
     await page.waitForFunction(() =>
       window.app.settings.actor.getSnapshot().matches('idle')
     )
-    expect(modes).toHaveLength(connectionCount)
-    expect(
-      await page.evaluate(() => window.engineCommandManager.geometryOnly)
-    ).toBe(false)
+    const geometryOnly = () =>
+      scene.streamWrapper.evaluate(
+        (element) => element.playwrightScene?.machineInput?.manager.geometryOnly
+      )
+    await expect.poll(geometryOnly).toBe(true)
+    expect(modes.slice(connectionCount)).toEqual([null])
     await page.getByTestId('settings-close-button').click()
 
-    await page.reload()
-    await scene.settled()
-    expect(
-      await page.evaluate(() => window.engineCommandManager.geometryOnly)
-    ).toBe(true)
+    await reloadScene()
+    await expect.poll(geometryOnly).toBe(true)
     // The local renderer draws Retro CAD on black too.
     await scene.expectPixelColor([0, 0, 0], backgroundPoint, 10, {
       format: 'ratio',
@@ -221,8 +228,7 @@ hide(profile)
     // Changing the style in local rendering needs no new engine session.
     expect(modes).toHaveLength(localConnectionCount)
     await page.getByTestId('settings-close-button').click()
-    await page.reload()
-    await scene.settled()
+    await reloadScene()
     await openSettings()
     await expect(ssao).not.toBeChecked()
     await rendering.selectOption('retrocad')
@@ -234,14 +240,13 @@ hide(profile)
     await page.waitForFunction(() =>
       window.app.settings.actor.getSnapshot().matches('idle')
     )
-    expect(
-      await page.evaluate(() => window.engineCommandManager.geometryOnly)
-    ).toBe(true)
+    await expect.poll(geometryOnly).toBe(false)
+    // The open Settings dialog hides the sketch toolbar from accessibility queries.
     await page.getByTestId('settings-close-button').click()
+    await scene.settled()
 
     modes.length = 0
-    await page.reload()
-    await scene.settled()
+    await reloadScene()
     expect(modes).toEqual(['retrocad'])
     await scene.expectPixelColor([0, 0, 0], backgroundPoint, 10, {
       format: 'ratio',

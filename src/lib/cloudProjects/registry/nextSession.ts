@@ -1,4 +1,3 @@
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
   EditableCopyButton,
   getEditableCopyAction,
@@ -144,4 +143,4 @@ const extension = factory({
   },
 })
 
-export default withProjectShellFeature(extension, 'cloud-projects.next-session')
+export default extension

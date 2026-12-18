@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { cleanup, render } from '@testing-library/react'

@@ -1,4 +1,3 @@
-import { getFileRoute } from '@src/lib/paths'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import {
   projectSessionService as shellSession,
@@ -573,7 +572,7 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
   const router = createRouterRegistryService()
   const navigate = vi.fn(async (to: To | number, options?: NavigateOptions) => {
     if (typeof to !== 'string') throw new Error('Expected a file route')
-    const isBracket = to === getFileRoute(bracket.defaultFile)
+    const isBracket = to === '/local/%2Fbracket'
     if (isBracket) await finishBracketNavigation.promise
     const path = isBracket ? bracket.localProjectPath : housing.localProjectPath
     const opened = createProject(path)
@@ -639,9 +638,7 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
     expect(preview()).toBeVisible()
 
     await act(async () => openHousing.resolve(housing))
-    expect(router.getLocation().pathname).toBe(
-      getFileRoute(housing.defaultFile)
-    )
+    expect(router.getLocation().pathname).toBe('/local/%2Fhousing')
     expect(preview()).toBeVisible()
     await act(async () => loadHousingModel.resolve(undefined))
     expect(

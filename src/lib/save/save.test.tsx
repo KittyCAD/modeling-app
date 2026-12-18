@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
 import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

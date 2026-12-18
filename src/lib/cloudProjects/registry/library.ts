@@ -169,7 +169,7 @@ export default defineFactory({
     const libraryIds = computed(() => libraries.value.map(({ id }) => id))
     const projectListingRoute = computed(() => {
       const path = pathname.value
-      if (path?.startsWith(`${PATHS.FILE}/`)) return PATHS.FILE
+      if (path?.startsWith(`${PATHS.PROJECT}/`)) return PATHS.PROJECT
       if (path === PATHS.HOME || path?.startsWith(`${PATHS.LIBRARY}/`))
         return path
     })
@@ -299,6 +299,7 @@ export default defineFactory({
       })
       return {
         ...project,
+        address: { type: 'cloud' as const, projectId: id },
         cloudProjectId: id,
         libraryPath: cloud().root,
         libraryType: CLOUD_PROJECT_LIBRARY_TYPE,
@@ -400,6 +401,7 @@ export default defineFactory({
             if (!project.remoteProjectId) return undefined
             const info = await projectInfo(project.remoteProjectId)
             return {
+              address: info.address,
               localProjectPath: info.path,
               defaultFile: info.default_file,
             }
@@ -468,6 +470,7 @@ export default defineFactory({
             const info = await projectInfo(created.id)
             invalidateProjectLibraryRealizations()
             return {
+              address: info.address,
               localProjectPath: info.path,
               defaultFile: info.default_file,
             }

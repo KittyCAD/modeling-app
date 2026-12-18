@@ -18,7 +18,6 @@ import { sendSceneCommand } from '@e2e/playwright/lib/sceneSupport'
 import { expect } from '@playwright/test'
 import { convertPagePositionToStream } from '@e2e/playwright/lib/imageAssertions'
 import { waitForPageLoad } from '@e2e/playwright/lib/sceneSupport'
-import type { Protocol } from 'playwright-core/types/protocol'
 import { PNG } from 'pngjs'
 
 type EntityQueryKind = ProjectedEntity['kind'] | 'face'
@@ -150,8 +149,8 @@ export class SceneFixture {
   }
   /** Read current CSS viewport coordinates; refresh after camera or model changes. */
   getProjectedEntities = async (options?: ProjectionOptions) =>
-    this.page.evaluate(async (options) => {
-      const view = window.app.singletons.kclManager.sceneInfra.localRenderer
+    this.streamWrapper.evaluate(async (element, options) => {
+      const view = element.playwrightScene!.sceneInfra!.localRenderer
       if (!view)
         throw new Error('Projected entities require the local renderer')
       return view.getProjectedEntities(options)
@@ -190,9 +189,11 @@ export class SceneFixture {
     })
   }
 
-  private usesLocalRenderer = async () =>
+  usesLocalRenderer = async () =>
     this.expectedLocalRenderer ??
-    this.page.evaluate(() => window.engineCommandManager.geometryOnly)
+    this.streamWrapper.evaluate(
+      (element) => element.playwrightScene!.machineInput!.manager.geometryOnly
+    )
 
   /** Index is zero-based within entities filtered by kind and visibility. */
   findEntity = async (
@@ -461,14 +462,14 @@ export class SceneFixture {
           return doAndWaitForImageDiff(
             this.page,
             () =>
-              this.page.dragAndDrop('#stream', '#stream', {
+              this.streamWrapper.dragTo(this.streamWrapper, {
                 sourcePosition: resolvedFromPoint,
                 targetPosition: resolvedToPoint,
               }),
             dragToParams.pixelDiff
           )
         }
-        await this.page.dragAndDrop('#stream', '#stream', {
+        await this.streamWrapper.dragTo(this.streamWrapper, {
           sourcePosition: resolvedFromPoint,
           targetPosition: resolvedToPoint,
         })
@@ -499,14 +500,14 @@ export class SceneFixture {
           return doAndWaitForImageDiff(
             this.page,
             () =>
-              this.page.dragAndDrop('#stream', '#stream', {
+              this.streamWrapper.dragTo(this.streamWrapper, {
                 sourcePosition: resolvedFromPoint,
                 targetPosition: resolvedToPoint,
               }),
             dragFromParams.pixelDiff
           )
         }
-        await this.page.dragAndDrop('#stream', '#stream', {
+        await this.streamWrapper.dragTo(this.streamWrapper, {
           sourcePosition: resolvedFromPoint,
           targetPosition: resolvedToPoint,
         })
@@ -596,9 +597,9 @@ export class SceneFixture {
     ).not.toBeVisible({
       timeout: 30_000,
     })
-    await this.page.evaluate(
-      ({ pos, target }) => {
-        const controls = window.app.singletons.kclManager.sceneInfra.camControls
+    await this.streamWrapper.evaluate(
+      (element, { pos, target }) => {
+        const controls = element.playwrightScene!.sceneInfra!.camControls
         const camera = controls.camera
         camera.position.set(pos.x, pos.y, pos.z)
         controls.target.set(target.x, target.y, target.z)
@@ -625,14 +626,13 @@ export class SceneFixture {
    */
   async getCameraInfo() {
     if (await this.usesLocalRenderer()) {
-      return this.page.evaluate(async () => {
+      return this.streamWrapper.evaluate(async (element) => {
         // Drag/scroll deltas are applied by the camera's next animation frame.
         await new Promise<void>((resolve) =>
           requestAnimationFrame(() => resolve())
         )
         const { position, target } =
-          window.app.singletons.kclManager.sceneInfra.camControls
-            .reactCameraProperties
+          element.playwrightScene!.sceneInfra!.camControls.reactCameraProperties
         return { position, target }
       })
     }
@@ -669,27 +669,35 @@ export class SceneFixture {
     if (await this.usesLocalRenderer()) {
       await expect
         .poll(() =>
-          this.page.evaluate(
-            () =>
-              window.app.singletons.kclManager.sceneInfra.camControls.isDragging
+          this.streamWrapper.evaluate(
+            (element) =>
+              element.playwrightScene!.sceneInfra!.camControls.isDragging
           )
         )
         .toBe(phase === 'start')
       return
     }
-    await this.page.waitForFunction(
-      (type) =>
-        window.engineCommandManager.commandLogs.some(
-          (log) => log.type === 'receive-reliable' && log.cmd_type === type
-        ),
-      `camera_drag_${phase}`
-    )
+    await expect
+      .poll(() =>
+        this.streamWrapper.evaluate(
+          (element, type) =>
+            element.playwrightScene?.machineInput?.manager.commandLogs.some(
+              (log) => log.type === 'receive-reliable' && log.cmd_type === type
+            ),
+          'camera_drag_' + phase
+        )
+      )
+      .toBe(true)
   }
 
   connectionEstablished = async () => {
     const timeout = 30_000
     await Promise.all([
-      expect(this.networkToggleConnected).toBeVisible({ timeout }),
+      expect(this.streamWrapper).toHaveAttribute(
+        'data-connection-state',
+        'ready',
+        { timeout }
+      ),
       expect(this.engineConnectionsSpinner).not.toBeVisible({ timeout }),
     ])
   }
@@ -701,13 +709,23 @@ export class SceneFixture {
 
     await this.connectionEstablished()
 
-    // If the caller expects a KCL error, don't wait for the sketch button to enable.
-    if (!expectError) {
+    if (expectError) {
+      // A failed first execution can leave the scene without a sketch toolbar.
+      await expect
+        .poll(
+          () =>
+            this.streamWrapper.evaluate((element) =>
+              element.playwrightScene?.runtime.failed.peek()
+            ),
+          { timeout: 15_000 }
+        )
+        .toBe(true)
+    } else {
+      await expect(this.startEditSketchBtn).toBeVisible({ timeout: 15_000 })
       await expect(this.startEditSketchBtn).not.toBeDisabled({
         timeout: 15_000,
       })
     }
-    await expect(this.startEditSketchBtn).toBeVisible()
     // Renderer-tagged suites must exercise different renderers, even if the
     // rollout default changes or a setting fails to apply. Once the scene is
     // loaded, verify both the mounted frontend renderer and the engine's
@@ -715,15 +733,18 @@ export class SceneFixture {
     if (this.expectedLocalRenderer !== undefined) {
       await expect
         .poll(() =>
-          this.page.evaluate(
-            () =>
-              window.app.singletons.kclManager.sceneInfra.localRenderer !== null
+          this.streamWrapper.evaluate(
+            (element) =>
+              element.playwrightScene!.sceneInfra!.localRenderer !== null
           )
         )
         .toBe(this.expectedLocalRenderer)
       await expect
         .poll(() =>
-          this.page.evaluate(() => window.engineCommandManager.geometryOnly)
+          this.streamWrapper.evaluate(
+            (element) =>
+              element.playwrightScene!.machineInput!.manager.geometryOnly
+          )
         )
         .toBe(this.expectedLocalRenderer)
     }
@@ -739,10 +760,12 @@ export class SceneFixture {
     await expect
       .poll(
         () =>
-          this.page.evaluate(
-            () =>
-              window.app.singletons.kclManager.sceneInfra.localRenderer
-                ?.isModelSettled ?? true
+          this.streamWrapper.evaluate(
+            (element) =>
+              !!element.playwrightScene?.sceneInfra &&
+              (element.playwrightScene.sceneInfra.localRenderer
+                ?.isModelSettled ??
+                true)
           ),
         { timeout: 30_000 }
       )
@@ -752,18 +775,20 @@ export class SceneFixture {
   /** Wait for a non-empty model to finish execution and initial camera fitting. */
   waitForModelReady = async () => {
     await this.settled()
-    await this.page.waitForFunction(
-      () => {
-        const editor = window.app.project?.executingEditor.value
-        return (
-          editor &&
-          !editor.isExecutingSignal.value &&
-          editor.artifactGraph.size > 0
-        )
-      },
-      undefined,
-      { timeout: 30_000 }
-    )
+    await expect
+      .poll(
+        () =>
+          this.streamWrapper.evaluate((element) => {
+            const runtime = element.playwrightScene?.runtime
+            return (
+              !!runtime &&
+              !runtime.executing.value &&
+              runtime.state.value.artifactGraph.size > 0
+            )
+          }),
+        { timeout: 30_000 }
+      )
+      .toBe(true)
     if (await this.usesLocalRenderer()) {
       await expect(this.page.getByTestId('local-renderer-loading')).toBeHidden({
         timeout: 30_000,
@@ -776,21 +801,30 @@ export class SceneFixture {
     action: () => Promise<unknown>,
     { timeout = 30_000 }: { timeout?: number } = {}
   ) => {
-    await this.page.evaluate(() => {
-      window.engineCommandManager?.clearCommandLogs()
+    const before = await this.streamWrapper.evaluateHandle((element) => {
+      const runtime = element.playwrightScene!.runtime
+      return { runtime, revision: runtime.executionRevision.value }
     })
-    await action()
-    await expect
-      .poll(
-        () =>
-          this.page.evaluate(() =>
-            window.engineCommandManager?.commandLogs.some(
-              (log) => log.type === 'execution-done'
-            )
-          ),
-        { timeout }
-      )
-      .toBe(true)
+    try {
+      await action()
+      await expect
+        .poll(
+          () =>
+            this.streamWrapper.evaluate((element, previous) => {
+              const runtime = element.playwrightScene?.runtime
+              return (
+                !!runtime &&
+                !runtime.executing.value &&
+                runtime.executionRevision.value >
+                  (runtime === previous.runtime ? previous.revision : 0)
+              )
+            }, before),
+          { timeout }
+        )
+        .toBe(true)
+    } finally {
+      await before.dispose()
+    }
     await this.waitForLocalModelSettled()
   }
 
@@ -935,14 +969,6 @@ export class SceneFixture {
     diffCount = 200,
     locator?: Locator
   ) => doAndWaitForImageDiff(locator || this.page, fn, diffCount)
-
-  emulateNetworkConditions = async (
-    networkOptions: Protocol.Network.emulateNetworkConditionsParameters
-  ) => {
-    return networkOptions.offline
-      ? this.page.evaluate('window.engineCommandManager.offline()')
-      : this.page.evaluate('window.engineCommandManager.online()')
-  }
 }
 
 function isColourArray(

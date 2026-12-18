@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { editorSelectionLinksService } from '@src/lib/editors/selectionBridges/contract'
 import { createActor } from 'xstate'
 import { commandBarMachine } from '@src/machines/commandBarMachine'

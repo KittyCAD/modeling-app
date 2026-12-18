@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { executorsService } from '@src/lib/executors/registry/contract'
 import type { Feature } from '@kittycad/lib'

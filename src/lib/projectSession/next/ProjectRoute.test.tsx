@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import {
   defaultLayoutConfig,
   DefaultLayoutPaneID,
