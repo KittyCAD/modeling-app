@@ -101,7 +101,7 @@ function Hub() {
       </h2>
       <svg
         className={styles.circuit}
-        viewBox="0 0 1000 580"
+        viewBox="0 0 1000 502"
         preserveAspectRatio="none"
         aria-hidden="true"
       >
@@ -110,11 +110,11 @@ function Hub() {
           fill="none"
           strokeWidth="1.35"
           vectorEffect="non-scaling-stroke"
-          d="M383 158V184L402 201M617 158V184L598 201M383 277V251L402 234M617 277V251L598 234M500 244V383"
+          d="M383 134V160L402 177M617 134V160L598 177M383 256V230L402 213M617 256V230L598 213M500 222V343"
         />
         <path
           fill="currentColor"
-          d="M380 155h6v6h-6zM614 155h6v6h-6zM380 274h6v6h-6zM614 274h6v6h-6zM497 380h6v6h-6z"
+          d="M380 131h6v6h-6zM614 131h6v6h-6zM380 253h6v6h-6zM614 253h6v6h-6zM497 340h6v6h-6z"
         />
       </svg>
     </>
@@ -308,13 +308,10 @@ function Node({
                 <small>{task.hint}</small>
               </span>
             ) : (
-              <>
-                <Icon group={group} />
-                <span>
-                  <span className={styles.name}>{group.title}</span>
-                  <small>{group.api}</small>
-                </span>
-              </>
+              <span>
+                <span className={styles.name}>{group.title}</span>
+                <small>{group.api}</small>
+              </span>
             )}
           </Popover.Button>
           {popover.open && (
@@ -336,20 +333,7 @@ function Node({
 export function ApiMap({ find, topic }: { find: Find; topic?: APIWorkflow }) {
   return (
     <div className={styles.map}>
-      <div className={styles.hint}>
-        <svg
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          strokeWidth="1.5"
-          aria-hidden="true"
-        >
-          <path d="m7 7 11 4-5 1.5L11 18ZM3 3l1.6 1.6M1 8h2M8 1v2M2.5 13 4 11.5M11.5 4 13 2.5" />
-        </svg>
-        Select a topic or task to learn more.
-      </div>
+      <div className={styles.hint}>Select a topic or task to learn more.</div>
       <div className={topic ? styles.localGraph : styles.graph}>
         {!topic && <Hub />}
         {(topic ? [topic] : apiWorkflows).map((group) => {
