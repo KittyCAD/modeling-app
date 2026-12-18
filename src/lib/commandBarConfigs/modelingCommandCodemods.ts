@@ -807,6 +807,25 @@ async function resolveExperimentalPickedFace(
   return { owner, solid, faceQuery }
 }
 
+export async function resolveExperimentalSelectionReference(
+  kclManager: Parameters<
+    ModelingCodemod<CommandArgsByName['Fillet']>['run']
+  >[0]['kclManager'],
+  picked: Selection,
+  wasmInstance: ModuleType
+): Promise<Expr | Error | undefined> {
+  const selection = { graphSelections: [picked], otherSelections: [] }
+  const context = { kclManager, wasmInstance }
+  if (picked.entityRef?.type === 'edge') {
+    const edge = await resolveExperimentalPickedEdge(context, selection)
+    return isErr(edge) ? edge : edge?.query
+  }
+  if (picked.entityRef?.type === 'face') {
+    const face = await resolveExperimentalPickedFace(context, selection)
+    return isErr(face) ? face : face?.faceQuery
+  }
+}
+
 const flatnessWithArtifactGraph = withGdtDefaults(
   'GDT Flatness',
   addFlatnessGdt
