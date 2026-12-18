@@ -1,9 +1,3 @@
-import {
-  useLayoutEffect,
-  useRef,
-  type PointerEvent as ReactPointerEvent,
-} from 'react'
-
 export type Point = { x: number; y: number; alt: boolean }
 export type Rect = { x: number; y: number; width: number; height: number }
 export type Candidate<T> = { value: T; distance: number; key: string }
@@ -43,93 +37,70 @@ export function snap(
   return nearest && nearest.distance <= radius ? nearest.value : value
 }
 
-type Drag<T> = {
+export type Drag<T> = {
   candidates: (point: Point) => readonly Candidate<T>[]
   preview: (next: T | undefined, point: Point) => void
   commit: (result: T) => void
   clear: () => void
 }
 
-/** Pointer capture belongs to one gesture. Only a release over a valid candidate commits. */
-export function useGesture<T>(model: unknown) {
-  const cancel = useRef<() => void>(undefined)
-  useLayoutEffect(() => () => cancel.current?.(), [model])
-  return (e: ReactPointerEvent<HTMLElement>, drag: Drag<T>) => {
-    if (e.button !== 0 || !e.isPrimary || e.ctrlKey || e.metaKey) return
-    cancel.current?.()
-    const target = e.currentTarget
-    const id = e.pointerId
-    const start = { x: e.clientX, y: e.clientY }
-    const controller = new AbortController()
-    const options = { signal: controller.signal }
-    let moved = false
-    let choice: Candidate<T> | undefined
-    function finish() {
-      controller.abort()
-      cancel.current = undefined
-      if (target.hasPointerCapture(id)) target.releasePointerCapture(id)
-      if (moved) {
-        drag.clear()
-        const suppress = (event: MouseEvent) => {
-          event.preventDefault()
-          event.stopImmediatePropagation()
-        }
-        target.addEventListener('click', suppress, {
-          once: true,
-          capture: true,
-        })
-        const release = () =>
-          target.removeEventListener('click', suppress, true)
-        target.addEventListener('pointerdown', release, {
-          once: true,
-          capture: true,
-        })
-        setTimeout(() => {
-          release()
-          target.removeEventListener('pointerdown', release, true)
-        }, 1000)
-      }
-    }
-    function move(event: PointerEvent) {
-      if (event.pointerId !== id) return
-      const point = { x: event.clientX, y: event.clientY, alt: event.altKey }
-      if (!moved && Math.hypot(point.x - start.x, point.y - start.y) < 5) return
-      moved = true
-      choice = closest(drag.candidates(point), choice?.key)
-      drag.preview(choice?.value, point)
-    }
-    target.setPointerCapture(id)
-    cancel.current = finish
-    target.addEventListener('pointermove', move, options)
-    target.addEventListener(
-      'pointerup',
-      (event: PointerEvent) => {
-        if (event.pointerId !== id) return
-        move(event)
-        finish()
-        if (moved && choice) drag.commit(choice.value)
-      },
-      options
+export type Outcome<T> = { key: string; value: T; landing: Rect }
+
+/** Measure each legal future once. Two actions can put the item in the same
+ * rectangle, so the domain scores the action as well as its landing position. */
+export function prepareDrag<Action, Result>({
+  actions,
+  project,
+  distance,
+}: {
+  actions: readonly Action[]
+  project: (action: Action) => Outcome<Result> | undefined
+  distance: (point: Point, outcome: Outcome<Result>) => number
+}) {
+  const outcomes = actions.flatMap((action) => {
+    const outcome = project(action)
+    return outcome ? [outcome] : []
+  })
+  return (point: Point): Candidate<Result>[] =>
+    outcomes.map((outcome) => ({
+      key: outcome.key,
+      value: outcome.value,
+      distance: distance(point, outcome),
+    }))
+}
+
+/** A gesture owns its preview. Only the final position can authorize a drop. */
+export function createGesture<T>(start: Pick<Point, 'x' | 'y'>, drag: Drag<T>) {
+  let moved = false
+  let finished = false
+  let choice: Candidate<T> | undefined
+
+  function move(point: Point) {
+    if (
+      finished ||
+      (!moved && Math.hypot(point.x - start.x, point.y - start.y) < 5)
     )
-    for (const type of ['lostpointercapture', 'pointercancel'] as const)
-      target.addEventListener(
-        type,
-        (event: PointerEvent) => {
-          if (event.pointerId === id) finish()
-        },
-        options
-      )
-    window.addEventListener(
-      'keydown',
-      (event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault()
-          finish()
-        }
-      },
-      options
-    )
-    window.addEventListener('blur', finish, options)
-    window.addEventListener('resize', finish, options)
+      return
+    moved = true
+    choice = closest(drag.candidates(point), choice?.key)
+    drag.preview(choice?.value, point)
+  }
+  function cancel() {
+    if (finished) return
+    finished = true
+    if (moved) drag.clear()
+  }
+  return {
+    move,
+    cancel,
+    get moved() {
+      return moved
+    },
+    release(point: Point) {
+      move(point)
+      if (finished) return
+      cancel()
+      if (choice) drag.commit(choice.value)
+    },
   }
 }

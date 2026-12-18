@@ -1,5 +1,6 @@
 import styles from './AreaHeader.module.css'
-import { useGesture, snap, type Point } from '@src/lib/dragging/gesture'
+import { useGesture } from '@src/lib/dragging/useGesture'
+import { snap, type Point } from '@src/lib/dragging/gesture'
 import { detents, resizePanels } from '@src/lib/workspaces/geometry'
 import type { ImperativePanelGroupHandle } from 'react-resizable-panels'
 import type { RefObject } from 'react'

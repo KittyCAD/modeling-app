@@ -1,14 +1,13 @@
-import { useGesture } from '@src/lib/dragging/gesture'
+import { useGesture } from '@src/lib/dragging/useGesture'
+import { tabCandidates, type TabDrop } from '@src/lib/workspaces/tabDrag'
 import { useState } from 'react'
 import { posix } from '@chainner/node-path'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { showsWorkspaceTabs } from '@src/lib/workspaces/tabActions'
+import type { CapabilityOf } from 'plankton'
 import { reportRejection } from '@src/lib/trap'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import type { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { historyForTab, type WorkspaceTab } from '@src/lib/workspaces/tabs'
-import { useApp } from '@src/lib/boot'
-import { routerService } from '@src/registry/contracts/router'
 import { Link } from 'react-router-dom'
 
 const tabIcons = {
@@ -27,17 +26,16 @@ function tabLabel(tab: WorkspaceTab, showProject: boolean) {
   return `${project}/${nested}${name}`
 }
 
-export function WorkspaceTabs() {
-  const app = useApp()
-  useSignals()
-  const store = app.registry.optional(workspaceTabsService)
-  const router = app.registry.optional(routerService)
-  const drag = useGesture<number>(store?.items.value)
-  const [preview, show] = useState<Map<string, number>>()
-  const path = router?.location.value.pathname
-  if (!store || !showsWorkspaceTabs(path)) return null
+type TabStrip = Pick<
+  CapabilityOf<typeof workspaceTabsService>,
+  'items' | 'activeId' | 'reorder' | 'newTab' | 'closeTab'
+>
 
+export function WorkspaceTabs({ store }: { store: TabStrip }) {
+  useSignals()
   const items = store.items.value
+  const drag = useGesture<TabDrop>(items)
+  const [preview, show] = useState<TabDrop['offsets']>()
   const active = store.activeId.value
   const showProject =
     new Set(
@@ -68,43 +66,21 @@ export function WorkspaceTabs() {
                 onPointerDown={(event) => {
                   const strip = event.currentTarget.parentElement?.parentElement
                   if (!strip || items.length < 2) return
-                  const boxes = Array.from(strip.children).map((c) =>
-                    c.getBoundingClientRect()
-                  )
-                  const from = items.indexOf(tab)
-                  const orders = items.map((_, i) => {
-                    const next = items.slice()
-                    next.splice(i, 0, ...next.splice(from, 1))
-                    let left = boxes[0].left
-                    const offsets = new Map<string, number>()
-                    const gap = boxes[1].left - boxes[0].right
-                    for (const t of next) {
-                      const box = boxes[items.indexOf(t)]
-                      offsets.set(t.id, left - box.left)
-                      left += box.width + gap
-                    }
-                    return offsets
-                  })
-                  const grab = event.clientX - boxes[from].left
-                  const bounds = strip.getBoundingClientRect()
+                  if (strip.children.length !== items.length) return
+                  const tabs = items.map(({ id }, index) => ({
+                    id,
+                    box: strip.children[index].getBoundingClientRect(),
+                  }))
                   drag(event, {
-                    candidates: (point) =>
-                      point.y < bounds.top - 24 || point.y > bounds.bottom + 24
-                        ? []
-                        : orders.map((order, index) => ({
-                            key: items[index].id,
-                            value: index,
-                            distance: Math.abs(
-                              boxes[from].left +
-                                (order.get(tab.id) ?? 0) +
-                                grab -
-                                point.x
-                            ),
-                          })),
-                    preview: (index) =>
-                      show(index === undefined ? undefined : orders[index]),
+                    candidates: tabCandidates(
+                      tabs,
+                      items.indexOf(tab),
+                      strip.getBoundingClientRect(),
+                      event.clientX
+                    ),
+                    preview: (drop) => show(drop?.offsets),
                     clear: () => show(undefined),
-                    commit: (index) => store.reorder(tab.id, index),
+                    commit: ({ index }) => store.reorder(tab.id, index),
                   })
                 }}
                 onKeyDown={(event) => {

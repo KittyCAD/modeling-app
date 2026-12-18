@@ -1,7 +1,8 @@
+import { tabCandidates } from '@src/lib/workspaces/tabDrag'
 import { expect, it } from 'vitest'
 import fc from 'fast-check'
 import { closest, snap } from '@src/lib/dragging/gesture'
-import { cornerResize, layoutCandidates } from '@src/lib/workspaces/dragLayout'
+import { cornerResize, layoutCandidates } from '@src/lib/workspaces/areaDrag'
 import {
   resizePanels,
   detents,
@@ -220,4 +221,41 @@ it('places a new Area into a gap or splits an occupied Area without swapping it 
   ).toMatchObject({ children: [source, item] })
   expect(into(root, 798)).toMatchObject({ children: [source, right, item] })
   expect(into(root, -20)).toBeUndefined()
+})
+
+it('distinguishes a center swap from a right split even when both land in the same rectangle', () => {
+  const candidates = layoutCandidates(root, source, bounds, new Set())
+  const at = (x: number) =>
+    closest(candidates({ x, y: 300, alt: false }))?.value
+  const center = at(604)
+  const edge = at(798)
+  expect(center?.action).toBe('swap')
+  expect(edge?.action).toBe('right')
+  expect(edge?.boxes.get(source.id)).toEqual(center?.boxes.get(source.id))
+})
+
+it('previews the full Tab order at the grab offset, including unequal widths and gaps', () => {
+  const tabs = [80, 130, 60].map((width, i) => ({
+    id: String(i),
+    box: { x: [0, 84, 218][i], y: 0, width, height: 32 },
+  }))
+  const candidates = tabCandidates(
+    tabs,
+    0,
+    { x: 0, y: 0, width: 278, height: 32 },
+    17
+  )
+  const at = (x: number, y = 16) =>
+    closest(candidates({ x, y, alt: false }))?.value
+  expect([17, 151, 215, 151, 17].map((x) => at(x)?.index)).toEqual([
+    0, 1, 2, 1, 0,
+  ])
+  expect(at(215)?.offsets).toEqual(
+    new Map([
+      ['0', 198],
+      ['1', -84],
+      ['2', -84],
+    ])
+  )
+  expect(at(215, 60)).toBeUndefined()
 })
