@@ -1,3 +1,4 @@
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import { projectRoute } from '@src/lib/routePaths'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
@@ -1411,7 +1412,7 @@ for (const kind of storageKinds) {
         await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         const cmdBar = new CmdBarFixture(page)
         for (const folder of ['ball-bearing', 'ball-bearing-1']) {
-          await page.getByTestId('add-file-to-project-pane-button').click()
+          await selectProjectAction(page, 'Add file to project')
           await cmdBar.expectCommandName('Add file to project')
           await expect(page.getByTestId('cmd-bar-arg-name')).toHaveText(
             'source'

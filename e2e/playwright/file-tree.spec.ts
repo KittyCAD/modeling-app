@@ -1,3 +1,4 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { PLAYWRIGHT_TEST_SCOPE_KEY } from '@e2e/playwright/lib/appSetup'
@@ -67,7 +68,7 @@ test(
     await toolbar.openPane(DefaultLayoutPaneID.Files)
     await toolbar.closePane(DefaultLayoutPaneID.Code)
 
-    const textEditor = page.locator('#code-pane').getByRole('textbox')
+    const textEditor = paneRegion(page, 'code').getByRole('textbox')
     await fileTree.openFile('config.toml')
     await expect(textEditor).toContainText('title = "Example"')
     await textEditor.press('ControlOrMeta+End')
@@ -93,9 +94,10 @@ test(
       })
     ).toBeVisible()
     await expect(
-      page
-        .locator('#code-pane')
-        .getByRole('button', { name: 'Import in current file', exact: true })
+      paneRegion(page, 'code').getByRole('button', {
+        name: 'Import in current file',
+        exact: true,
+      })
     ).not.toBeVisible()
 
     await fileTree.openFile('large.csv')
@@ -115,8 +117,7 @@ test(
 
     await fileTree.openFile('sample.step')
     await expect(textEditor).toContainText('ISO-10303-21;')
-    await page
-      .locator('#code-pane')
+    await paneRegion(page, 'code')
       .getByRole('button', { name: 'Import in current file', exact: true })
       .click({ trial: true })
 
@@ -192,7 +193,7 @@ test(
 
       await expect(importedFile).toBeEnabled()
       await importedFile.click()
-      await expect(page.locator('#code-pane').getByRole('textbox')).toHaveText(
+      await expect(paneRegion(page, 'code').getByRole('textbox')).toHaveText(
         contents
       )
     } finally {

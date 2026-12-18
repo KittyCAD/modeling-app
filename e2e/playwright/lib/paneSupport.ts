@@ -1,52 +1,63 @@
 import type { Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 
-export async function checkIfPaneIsOpen(page: Page, testId: string) {
-  const paneButtonLocator = page.getByTestId(testId)
-  await expect(paneButtonLocator).toBeVisible()
-  return (await paneButtonLocator?.getAttribute('aria-pressed')) === 'true'
+const paneLabels = {
+  code: 'Code',
+  bodies: 'Bodies',
+  files: 'Project Files',
+  'feature-tree': 'Feature Tree',
+  variables: 'Variables',
+  logs: 'Logs',
+  debug: 'Debug',
+  ttc: 'Zookeeper',
+  'named-views': 'Named Views',
+}
+export type PaneId = keyof typeof paneLabels
+
+export function paneButton(page: Page, id: PaneId) {
+  return page.getByRole('button', {
+    name: new RegExp(`^(Expand|Collapse) ${paneLabels[id]}$`),
+  })
 }
 
-export async function openPane(page: Page, testId: string) {
-  const paneButtonLocator = page.getByTestId(testId)
-  await expect(paneButtonLocator).toBeVisible()
-  const isOpen = await checkIfPaneIsOpen(page, testId)
-
-  if (!isOpen) {
-    await paneButtonLocator.click()
-  }
-  await expect(paneButtonLocator).toHaveAttribute('aria-pressed', 'true')
+export function paneRegion(page: Page, id: PaneId) {
+  return page.getByRole('region', { name: paneLabels[id], exact: true })
 }
 
-export async function closePane(page: Page, testId: string) {
-  const paneButtonLocator = page.getByTestId(testId)
-  await expect(paneButtonLocator).toBeVisible()
-  const isOpen = await checkIfPaneIsOpen(page, testId)
+export async function checkIfPaneIsOpen(page: Page, id: PaneId) {
+  const button = paneButton(page, id)
+  await expect(button).toBeVisible()
+  return (await button.getAttribute('aria-expanded')) === 'true'
+}
 
-  if (isOpen) {
-    await paneButtonLocator.click()
+async function setPaneOpen(page: Page, id: PaneId, open: boolean) {
+  const button = paneButton(page, id)
+  if ((await checkIfPaneIsOpen(page, id)) !== open) {
+    await button.click()
   }
-  await expect(paneButtonLocator).toHaveAttribute('aria-pressed', 'false')
+  await expect(button).toHaveAttribute('aria-expanded', String(open))
+}
+
+export function openPane(page: Page, id: PaneId) {
+  return setPaneOpen(page, id, true)
+}
+
+export function closePane(page: Page, id: PaneId) {
+  return setPaneOpen(page, id, false)
 }
 
 export async function openFilePanel(page: Page) {
-  await openPane(page, 'files-pane-button')
+  await openPane(page, 'files')
 }
 
 export async function closeFilePanel(page: Page) {
-  const fileLocator = page.getByTestId('files-pane-button')
-  await expect(fileLocator).toBeVisible()
-  const isOpen = (await fileLocator?.getAttribute('aria-pressed')) === 'true'
-  if (isOpen) {
-    await fileLocator.click()
-    await expect(fileLocator).not.toHaveAttribute('aria-pressed', 'true')
-  }
+  await closePane(page, 'files')
 }
 
 export async function openVariablesPane(page: Page) {
-  await openPane(page, 'variables-pane-button')
+  await openPane(page, 'variables')
 }
 
 export async function openLogsPane(page: Page) {
-  await openPane(page, 'logs-pane-button')
+  await openPane(page, 'logs')
 }

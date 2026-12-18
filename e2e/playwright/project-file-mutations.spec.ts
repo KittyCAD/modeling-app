@@ -1,3 +1,4 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { readFile } from 'node:fs/promises'
 import { expectActiveFile } from '@e2e/playwright/lib/editorTestUtils'
 import { expect, test as browserTest } from '@e2e/playwright/base-test'
@@ -85,7 +86,7 @@ storageBrowserTest(
     await storage.refresh()
     await fileTree.openPane()
     await fileTree.openFile('assembly.kcl')
-    await expect(page.locator('#code-pane .cm-content')).toContainText(
+    await expect(paneRegion(page, 'code').locator('.cm-content')).toContainText(
       importStatement
     )
   }

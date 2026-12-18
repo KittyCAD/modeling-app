@@ -1,3 +1,4 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { join } from 'path'
 import fsp from 'fs/promises'
 
@@ -190,8 +191,7 @@ middle()`
     await homePage.openProject('broken-import')
 
     await test.step('Wait for execution to report the error', async () => {
-      const codePaneButtonHolder = page.locator('#code-button-holder')
-      await expect(codePaneButtonHolder).toContainText('notification', {
+      await expect(page.locator('.cm-lint-marker-error').first()).toBeVisible({
         timeout: 20_000,
       })
     })
@@ -268,8 +268,8 @@ test(
 
     // If they're open by default, we're not actually testing anything.
     await test.step('Pre-condition: panes are not already visible', async () => {
-      await expect(page.locator('#variables-pane')).not.toBeVisible()
-      await expect(page.locator('#logs-pane')).not.toBeVisible()
+      await expect(paneRegion(page, 'variables')).not.toBeVisible()
+      await expect(paneRegion(page, 'logs')).not.toBeVisible()
     })
 
     await test.step('Open multiple panes', async () => {
@@ -295,9 +295,9 @@ test(
     })
 
     await test.step('All panes opened before should be visible', async () => {
-      await expect(page.locator('#code-pane')).toBeVisible()
-      await expect(page.locator('#variables-pane')).toBeVisible()
-      await expect(page.locator('#logs-pane')).toBeVisible()
+      await expect(paneRegion(page, 'code')).toBeVisible()
+      await expect(paneRegion(page, 'variables')).toBeVisible()
+      await expect(paneRegion(page, 'logs')).toBeVisible()
     })
   }
 )

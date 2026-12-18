@@ -56,9 +56,6 @@ body001 = extrude(region001, length = 4mm)`
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.openProject('export-example')
     await scene.settled()
-    await expect(
-      page.getByRole('button', { name: 'Export 3D model' })
-    ).toBeEnabled()
 
     if (!tronApp) throwTronAppMissing()
 

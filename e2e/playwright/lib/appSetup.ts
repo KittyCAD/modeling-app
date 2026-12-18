@@ -20,6 +20,9 @@ import {
 import { createLayoutWithMetadata } from '@src/lib/layout'
 import { playwrightLayoutConfig } from '@src/lib/layout/configs/playwright'
 import { isArray } from '@src/lib/utils'
+import type { Layout } from '@src/lib/workspaces/layout'
+import { area } from '@src/lib/workspaces/presets'
+import { emptyStatus } from '@src/lib/workspaces/status'
 import dotenv from 'dotenv'
 import fsp from 'fs/promises'
 
@@ -45,6 +48,43 @@ export const PLAYWRIGHT_LAYOUT_SETTINGS = {
     },
   },
 } as const
+
+// Keep the test viewport and initially open Code editor consistent across shells.
+function modelingWorkspace(zookeeperEnabled: boolean) {
+  const sidebar = [
+    area('feature-tree', 'file', 'kcl.feature-tree', true),
+    area('bodies', 'file', 'kcl.bodies', true),
+    area('code', 'file', 'editors.code'),
+    area('files', 'project', 'files', true),
+    area('variables', 'file', 'kcl.variables', true),
+    area('logs', 'file', 'kcl.logs', true),
+    area('debug', 'file', 'kcl.debug', true),
+    ...(zookeeperEnabled ? [area('ttc', 'project', 'ttc', true)] : []),
+    area('named-views', 'file', 'kcl.named-views', true),
+  ]
+  return JSON.stringify({
+    version: 4,
+    workspace: 'modeling',
+    defaultVersion: 1,
+    root: {
+      kind: 'split',
+      id: 'default',
+      direction: 'horizontal',
+      sizes: [46, 54],
+      children: [
+        {
+          kind: 'split',
+          id: 'left-toolbar',
+          direction: 'vertical',
+          sizes: sidebar.map(() => 1),
+          children: sidebar,
+        },
+        area('modeling-scene', 'file', 'kcl.modeling'),
+      ],
+    } satisfies Layout,
+    statusBar: emptyStatus,
+  })
+}
 
 export const PERSIST_MODELING_CONTEXT = 'persistModelingContext'
 
@@ -229,13 +269,16 @@ export async function setup(
     cloudSyncEnabled = false,
     reload = true,
     mockApiRoutes = true,
+    useDefaultWorkspace = false,
   }: {
     cloudSyncEnabled?: boolean
     mockApiRoutes?: boolean
+    useDefaultWorkspace?: boolean
     reload?: boolean
   } = {}
 ) {
   const localRendererEnabled = geometryOnlyForTestTags(testInfo?.tags)
+  const zookeeperEnabled = testInfo?.tags.includes('@zookeeper') ?? false
 
   const testProjectSettings =
     TEST_SETTINGS.project &&
@@ -252,8 +295,7 @@ export async function setup(
       : route.fallback()
   )
 
-  // Live engine tests still depend on a specific shell. The test account's
-  // rollout grants must not replace its pane layout with Workspaces mid-test.
+  // Keep feature grants deterministic even for live engine tests.
   await context.unroute('**/user/features')
   await context.route('**/user/features', (route) =>
     route.fulfill({
@@ -273,6 +315,7 @@ export async function setup(
   await page.addInitScript(
     async ({
       token,
+      modelingWorkspace,
       settingsKey,
       settings,
       IS_PLAYWRIGHT_KEY,
@@ -297,6 +340,8 @@ export async function setup(
         )
         if (testScope === null || initializedScope !== testScope) {
           localStorage.clear()
+          if (modelingWorkspace)
+            localStorage.setItem('zds.workspace.modeling', modelingWorkspace)
           if (testScope !== null) {
             sessionStorage.setItem(PLAYWRIGHT_STORAGE_SCOPE_KEY, testScope)
           }
@@ -316,6 +361,9 @@ export async function setup(
     },
     {
       token,
+      modelingWorkspace: useDefaultWorkspace
+        ? null
+        : modelingWorkspace(zookeeperEnabled),
       settingsKey: TEST_SETTINGS_KEY,
       settings: settingsToToml({
         settings: {
@@ -330,7 +378,7 @@ export async function setup(
               }),
           plugins: playwrightPluginSettings({
             cloudSyncEnabled,
-            zookeeperEnabled: testInfo?.tags.includes('@zookeeper'),
+            zookeeperEnabled,
           }),
           ...PLAYWRIGHT_LAYOUT_SETTINGS,
           app: {
