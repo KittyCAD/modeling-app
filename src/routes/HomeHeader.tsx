@@ -23,6 +23,7 @@ type ReadWriteProjectState = {
 
 interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
   title: string
+  onCreateProject?: () => void
   onRefresh?: () => void | Promise<void>
   isRefreshing?: boolean
   library?: ProjectLibrary
@@ -41,6 +42,7 @@ interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
 
 export function HomeHeader({
   title,
+  onCreateProject,
   onRefresh,
   isRefreshing = false,
   library,
@@ -111,6 +113,19 @@ export function HomeHeader({
             isOverview ? 'w-full sm:justify-end' : ''
           }`}
         >
+          {onCreateProject && (
+            <ActionButton
+              variant="primary"
+              size="sm"
+              Element="button"
+              type="button"
+              onClick={onCreateProject}
+              className="shrink-0"
+            >
+              <CustomIcon name="folderPlus" aria-hidden="true" />
+              Create project
+            </ActionButton>
+          )}
           <ProjectSearchBar
             query={query}
             setQuery={setQuery}

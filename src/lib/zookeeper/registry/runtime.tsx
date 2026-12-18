@@ -898,36 +898,14 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       replays: replays.entries.value,
       preparingPrompts: runtime.preparingQuickPrompts.value,
     })
-    const includeAllProjects = computed(
-      () =>
-        !!composer.current.value || runtime.currentProject.value !== undefined
-    )
     const home: ZookeeperHomeService = {
       history: catalog,
-      watchProject: overviews.watchProject,
       conversationsFor(project) {
         const path = conversationProjectPath(project)
         if (!path) return []
         return listProjectConversations(
           projectConversationInputs(path),
           replays.pending.value
-        )
-      },
-      isPreviewLoading(project) {
-        const path = conversationProjectPath(project)
-        const auth = authInputs.authService.current.value
-        if (
-          !path ||
-          !auth?.isLoggedIn.value ||
-          !auth.user.value?.id ||
-          !fileOperationsInputs.fileOperationsService.current.value
-        )
-          return false
-        const ids = overviews.entries.value.get(path)
-        const pending = replays.pending.value
-        const settled = catalog.initialPageSettled.value
-        return (
-          ids === undefined || ids.some((id) => !settled || pending.has(id))
         )
       },
       cancelConversation: runtime.cancelConversation,
@@ -948,7 +926,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         layout.peek()?.togglePane(DefaultLayoutPaneID.Zookeeper)
       },
     }
-    let stopHomeCatalog: (() => void) | undefined
     let stopOverviews: (() => void) | undefined
     let stopReplays: (() => void) | undefined
     let stopSelection: (() => void) | undefined
@@ -1188,27 +1165,17 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         })
         stopCatalog = effect(refreshCatalog)
         stopOverviews = effect(() => {
+          const showHistory =
+            !!composer.current.value ||
+            runtime.currentProject.value !== undefined
           overviews.refresh({
-            projects: homeProjectInputs.homeProjectEntriesFacet.value,
+            projects: showHistory
+              ? homeProjectInputs.homeProjectEntriesFacet.value
+              : [],
             files: fileOperationsInputs.fileOperationsService.current.value,
             environment: environment.value,
             account: accountId.value,
-            includeAllProjects: includeAllProjects.value,
           })
-        })
-        stopHomeCatalog = effect(() => {
-          if (runtime.currentProject.value !== undefined) return
-          const projects = overviews.entries.value
-          const ids = [...overviews.visibleProjects.value.keys()].flatMap(
-            (path) => projects.get(path) ?? []
-          )
-          // The API pages by creation time. An older chat can have the latest update.
-          void catalog
-            .loadMoreFor(ids)
-            .then((error) => {
-              if (error) reportRejection(error)
-            })
-            .catch(reportRejection)
         })
         stopReplays = effect(() => {
           const auth = authInputs.authService.current.value
@@ -1218,17 +1185,14 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             return
           }
           const recent = !!composer.current.value
-          const includeDrawer = includeAllProjects.value
-          const visible = overviews.visibleProjects.value
           const discoverMissing = catalog.initialPageSettled.value
           const candidates = new Map<string, number>()
           for (const path of overviews.entries.value.keys()) {
-            if (!includeDrawer && !visible.has(path)) continue
             addConversationReplayCandidates(
               candidates,
               projectConversationInputs(path),
               // Recent Chats lists every loaded summary. Don't discover unloaded history.
-              recent ? catalog.entries.value.size : includeDrawer ? 3 : 1,
+              recent ? catalog.entries.value.size : 3,
               !recent && discoverMissing
             )
           }
@@ -1327,7 +1291,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         setComposerDraftUser(undefined)
         stopCatalog?.()
         stopEnvironment?.()
-        stopHomeCatalog?.()
         stopOverviews?.()
         stopReplays?.()
         stopSelection?.()

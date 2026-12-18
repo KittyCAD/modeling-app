@@ -164,7 +164,6 @@ export function addConversationReplayCandidates(
 
 export function createProjectConversationOverviews() {
   const entries = signal<ReadonlyMap<string, readonly string[]>>(new Map())
-  const visibleProjects = signal<ReadonlyMap<string, number>>(new Map())
   const requests = new Map<string, { revision: string }>()
   let fileOperations: FileOperationsRegistryService | undefined
   let scope: string | undefined
@@ -174,31 +173,16 @@ export function createProjectConversationOverviews() {
     entries.value = new Map()
   }
 
-  function watchProject(path: string) {
-    const visible = new Map(visibleProjects.peek())
-    visible.set(path, (visible.get(path) ?? 0) + 1)
-    visibleProjects.value = visible
-    return () => {
-      const visible = new Map(visibleProjects.peek())
-      const count = visible.get(path) ?? 0
-      if (count > 1) visible.set(path, count - 1)
-      else visible.delete(path)
-      visibleProjects.value = visible
-    }
-  }
-
   function refresh({
     projects,
     files,
     environment,
     account,
-    includeAllProjects,
   }: {
     projects: readonly HomeProjectEntry[]
     files: FileOperationsRegistryService | undefined
     environment: string
     account: string | undefined
-    includeAllProjects: boolean
   }) {
     const nextScope = JSON.stringify([account, environment])
     if (scope !== nextScope || fileOperations !== files) {
@@ -207,13 +191,11 @@ export function createProjectConversationOverviews() {
       fileOperations = files
     }
     if (!account || !files) return
-    const visible = visibleProjects.value
     const paths = new Set<string>()
     for (const project of projects) {
       const path = conversationProjectPath(project)
       if (!path || paths.has(path)) continue
       paths.add(path)
-      if (!includeAllProjects && !visible.has(path)) continue
       // Thumbnail updates can replace catalog entries without changing project settings.
       const revision = JSON.stringify([
         project.id,
@@ -249,5 +231,5 @@ export function createProjectConversationOverviews() {
     if (remaining.size !== loaded.size) entries.value = remaining
   }
 
-  return { entries, visibleProjects, refresh, clear, watchProject }
+  return { entries, refresh, clear }
 }

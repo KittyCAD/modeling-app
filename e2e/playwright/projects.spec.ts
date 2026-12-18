@@ -1,3 +1,5 @@
+import { selectProjectLibraries } from '@e2e/playwright/lib/appTestUtils'
+import { playwrightProjectLibraries } from '@e2e/playwright/storageStates'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
@@ -42,6 +44,53 @@ test.describe('Design project creation', () => {
       await provide(context)
     },
   })
+
+  test(
+    'Libraries creates projects from Design and in the selected library of an open project',
+    { tag: ['@web', '@zookeeper'] },
+    async ({ page, homePage, fs }) => {
+      await page.setBodyDimensions({ width: 1400, height: 900 })
+      const other = {
+        title: 'Client Projects',
+        path: '/documents/client-projects',
+        type: 'directory',
+      }
+      await fs.mkdir(other.path, { recursive: true })
+      await selectProjectLibraries(page, [
+        ...playwrightProjectLibraries(),
+        other,
+      ])
+      await page
+        .getByRole('combobox', { name: 'Workspace', exact: true })
+        .press('ArrowDown')
+      await page.getByRole('option', { name: 'Design', exact: true }).click()
+      const libraries = page.getByRole('region', {
+        name: 'Libraries',
+        exact: true,
+      })
+      const create = libraries.getByRole('button', {
+        name: 'Create project',
+        exact: true,
+      })
+      await create.click()
+      await homePage.projectTextName.fill('Library bracket')
+      await homePage.projectButtonContinue.click()
+
+      await expect(page).toHaveURL(/\/local\/.*library-bracket.*file=main\.kcl/)
+      await libraries
+        .getByRole('link', { name: 'Open Client Projects library' })
+        .click()
+      await expect(
+        libraries.getByRole('heading', { name: other.title })
+      ).toBeVisible()
+      await create.click()
+      await homePage.projectTextName.fill('Client hinge')
+      await homePage.projectButtonContinue.click()
+      await expect(page).toHaveURL(
+        /\/local\/.*client-projects.*client-hinge.*file=main\.kcl/
+      )
+    }
+  )
 
   test(
     'Create Project opens a local project in a new workspace tab',
