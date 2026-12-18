@@ -77,6 +77,7 @@ pub enum KclValueView {
     Sheet {
         value: Box<SheetView>,
     },
+    AnchorOrientation {},
     Plane {
         value: Box<PlaneView>,
     },
