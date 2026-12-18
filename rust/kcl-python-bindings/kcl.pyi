@@ -1669,7 +1669,7 @@ async def new_kcl_session(path: builtins.str, *, mock: builtins.bool = ..., geom
     `token` and `base_url` override the client environment settings for this session.
     Omitted values retain the client's existing environment defaults.
     `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
-
+    
     `progressive_preview` is `(max_bytes, claim, publish)`. While the engine interprets KCL,
     the bindings pass preview requests over the session's existing WebSocket.
     `max_bytes` caps the uncompressed 3DM size in bytes. Return `True` from `claim()` to request
@@ -1690,7 +1690,7 @@ async def new_kcl_session_code(code: builtins.str, *, mock: builtins.bool = ...,
     `token` and `base_url` override the client environment settings for this session.
     Omitted values retain the client's existing environment defaults.
     `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
-
+    
     `progressive_preview` is `(max_bytes, claim, publish)`. While the engine interprets KCL,
     the bindings pass preview requests over the session's existing WebSocket.
     `max_bytes` caps the uncompressed 3DM size in bytes. Return `True` from `claim()` to request
