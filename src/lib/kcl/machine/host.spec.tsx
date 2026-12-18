@@ -210,7 +210,7 @@ second = post(height = 40mm)
   const execution = observeFeatureTreeExecution({
     editor: view.editor,
     scene: view.context.session.resource,
-    execution: view.viewState,
+    execution: view.context.viewExecution.state,
   })
   const openModeling = vi.fn()
   try {
