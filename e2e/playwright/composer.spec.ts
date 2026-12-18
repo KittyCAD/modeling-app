@@ -317,7 +317,7 @@ test(
 )
 
 test(
-  'New chat in Recent Chats returns to New project and leaves the project draft behind',
+  'Recent Chats focuses the current project prompt and preserves the draft',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     const project = page.getByRole('combobox', { name: 'Project', exact: true })
@@ -329,7 +329,7 @@ test(
     await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     const recent = page.getByRole('region', { name: 'Recent Chats' })
     const newChat = recent.getByRole('button', {
-      name: 'New chat in a new project',
+      name: 'New chat in this workspace',
     })
     await expect(newChat).toHaveText('New chat')
     const draft = recent.getByRole('button', {
@@ -343,16 +343,19 @@ test(
       throw new Error('Expected Recent Chats')
     expect(action.y).toBeGreaterThanOrEqual(search.y + search.height)
     expect(action.y + action.height).toBeLessThanOrEqual(firstChat.y)
+    const filter = recent.getByRole('searchbox')
+    await filter.fill('no matching entry')
+    await expect(draft).toHaveCount(0)
+    await filter.fill('BRACKET')
+    await expect(draft).toBeVisible()
+    await filter.press('Escape')
+    await expect(filter).toHaveValue('')
+    const url = page.url()
     await newChat.click()
-    await expect(project).toHaveValue('New project')
-    await expect(prompt).toHaveValue('')
     await expect(prompt).toBeFocused()
-    await prompt.fill('Build a table')
-    await draft.click()
+    await expect(project).toHaveValue('Cloud memory model')
     await expect(prompt).toHaveValue('Make a bracket')
-    await newChat.click()
-    await expect(project).toHaveValue('New project')
-    await expect(prompt).toHaveValue('Build a table')
+    await expect(page).toHaveURL(url)
   }
 )
 
@@ -405,13 +408,15 @@ test(
     await page.getByRole('option', { name: 'Modeling', exact: true }).click()
     await expect(page.getByLabel('Project locked')).toBeVisible()
     await expect(project).toBeHidden()
-    await page.getByRole('button', { name: 'New chat', exact: true }).click()
-    await expect(page.getByLabel('Project locked')).toBeVisible()
+    await prompt.fill('Unsent reply')
+    const url = page.url()
     await page
-      .getByRole('button', { name: 'New chat in a new project' })
+      .getByRole('button', { name: 'New chat in this workspace' })
       .click()
-    await expect(project).toHaveValue('New project')
+    await expect(prompt).toHaveValue('')
     await expect(prompt).toBeFocused()
+    await expect(page).toHaveURL(url)
+    await expect(page.getByLabel('Project locked')).toBeVisible()
   }
 )
 

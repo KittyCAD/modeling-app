@@ -880,6 +880,7 @@ export const ZookeeperConversationInput = (
           data-testid="ml-ephant-conversation-input"
           enterKeyHint="send"
           data-zookeeper-composer={props.composer ? '' : undefined}
+          data-follow-up={props.composer?.existingChat || undefined}
           data-command-scope-preserve-focus={
             props.composer ? 'true' : undefined
           }

@@ -131,8 +131,11 @@ After the first send, unsent replies stay with their conversation.
 
 ## Recent Chats
 
-Choose **New chat** at the top of the list to open the **New project** draft
-on Home from any Workspace.
+Choose **New chat in this workspace** beside search to keep working in this tab.
+It starts a fresh chat in the current project and focuses the prompt, expanding
+Zookeeper if needed. Unsent replies stay with their original conversations.
+If there is no Zookeeper Area, it opens one on the right just for this tab.
+When the list is empty, **New Chat** opens Home with its tools collapsed.
 
 Move **Recent Chats** independently of Zookeeper in Arrange. Search the loaded
 chats by project or summary. Choose **Load older chats** to extend the list.
