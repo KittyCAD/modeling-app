@@ -56,6 +56,7 @@ export function createFeatureTreeArea(
     }))({
       id: 'kcl.feature-tree',
       label: 'Feature Tree',
+      mnemonic: 't',
       icon: 'model',
       matches: ({ languageId }) => languageId === 'kcl',
       priority: -130,

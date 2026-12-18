@@ -8,6 +8,7 @@ export function createLogsView(readTheme: () => ResolvedTheme) {
   const view = defineEditorArea(({ editor }) => logs.messages(editor))({
     id: 'kcl.logs',
     label: 'Logs',
+    mnemonic: 'l',
     icon: 'logs',
     matches: ({ languageId }) => languageId === 'kcl',
     priority: -120,

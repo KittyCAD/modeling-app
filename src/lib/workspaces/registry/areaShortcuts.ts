@@ -9,10 +9,12 @@ import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
   keymapService,
+  keymapFacet,
   provideKeymapItem,
 } from '@src/registry/contracts/keymap'
-import { observeService } from '@src/registry/inputs'
-import type { AreaKeys } from '@src/lib/workspaces/areaKeys'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { observe, observeService } from '@src/registry/inputs'
+import type { AreaKeys, AreaKeyHost } from '@src/lib/workspaces/areaKeys'
 import { contribute, factory, provide, service } from 'plankton'
 
 export const areaKeysService = service<AreaKeys>('workspaces.areaKeys')
@@ -27,25 +29,33 @@ export function toggleChord(mac: boolean, desktop: boolean) {
   return desktop ? 'mod+l' : 'mod+;'
 }
 
-/** The keymap owns the configurable first chord. The mounted layout assigns the remaining keys. */
+const commandId = (areaId: string) => `workspaces.toggleArea.${areaId}`
+
+/** The leader opens the mnemonic overlay. Direct bindings bypass it unless
+ * the user must choose between multiple placements of the requested type. */
 export const areaShortcuts = factory({
-  dependencies: { keymap: observeService(keymapService) },
-  create({ keymap }) {
-    const start = signal<(() => void) | undefined>()
+  dependencies: {
+    keymap: observeService(keymapService),
+    areas: observe(workspaceAreasFacet),
+  },
+  create({ keymap, areas }) {
+    const active = signal<AreaKeyHost | undefined>()
     const chord = toggleChord(platform() === 'macos', isDesktop())
-    const controls = {
-      shortcut: computed(() => {
-        const tree = keymap.current.value?.keymap.value
-        const keys = tree
-          ? findKeymapItemForCommand(tree, id, GLOBAL_COMMAND_SCOPES)
-              ?.keystrokes
-          : [chord]
-        return keymapKeystrokesDisplay(keys, platform())
-      }),
-      attach(begin: () => void) {
-        start.value = begin
+    function shortcut(command: string, fallback?: string[]) {
+      const tree = keymap.current.value?.keymap.value
+      const keys = tree
+        ? findKeymapItemForCommand(tree, command, GLOBAL_COMMAND_SCOPES)
+            ?.keystrokes
+        : fallback
+      return keymapKeystrokesDisplay(keys, platform())
+    }
+    const controls: AreaKeys = {
+      shortcut: computed(() => shortcut(id, [chord])),
+      direct: (areaId) => shortcut(commandId(areaId)),
+      attach(host) {
+        active.value = host
         return () => {
-          if (start.peek() === begin) start.value = undefined
+          if (active.peek() === host) active.value = undefined
         }
       },
       suspend: () => keymap.current.peek()?.suspendListening(),
@@ -54,18 +64,45 @@ export const areaShortcuts = factory({
       items: [
         provide(areaKeysService, controls),
         contribute(commandsFacet, () => {
-          if (!start.value) return
-          return {
-            id,
-            name: id,
-            displayName: title,
-            groupId: 'workspaces',
-            description: 'Show keys to collapse or expand an Area.',
-            scopes: GLOBAL_COMMAND_SCOPES,
-            needsReview: false,
-            onSubmit: () => start.peek()?.(),
-          }
+          const host = active.value
+          if (!host) return
+          const available = host.types.value
+          const toggles = areas.value
+            .filter((area) => available.has(area.id))
+            .map((area) => ({
+              id: commandId(area.id),
+              name: commandId(area.id),
+              displayName: 'Toggle ' + area.label,
+              groupId: 'workspaces',
+              description:
+                'Collapse or expand ' + area.label + ' in this Workspace.',
+              scopes: GLOBAL_COMMAND_SCOPES,
+              needsReview: false,
+              onSubmit: () => active.peek()?.toggle(area.id),
+            }))
+          return [
+            {
+              id,
+              name: id,
+              displayName: title,
+              groupId: 'workspaces',
+              description: 'Show keys to collapse or expand an Area.',
+              scopes: GLOBAL_COMMAND_SCOPES,
+              needsReview: false,
+              onSubmit: () => active.peek()?.toggle(),
+            },
+            ...toggles,
+          ]
         }),
+        contribute(keymapFacet, () => ({
+          source: 'Workspaces',
+          bindings: areas.value.map((area) => ({
+            id: commandId(area.id),
+            command: commandId(area.id),
+            title: 'Toggle ' + area.label,
+            keystrokes: [],
+          })),
+        })),
         provideKeymapItem({
           id,
           command: id,

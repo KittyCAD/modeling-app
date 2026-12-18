@@ -27,6 +27,7 @@ export function createDebugArea(
       id: 'kcl.debug',
       enabled,
       label: 'Debug',
+      mnemonic: 'd',
       icon: 'bug',
       priority: -160,
       matches: ({ languageId }) => languageId === 'kcl',

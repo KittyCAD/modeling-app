@@ -22,6 +22,7 @@ export function createBodiesArea() {
     view: defineEditorArea(({ instance }) => slot(instance))({
       id: 'kcl.bodies',
       label: 'Bodies',
+      mnemonic: 'b',
       icon: 'model',
       matches: ({ languageId }) => languageId === 'kcl',
       priority: -150,

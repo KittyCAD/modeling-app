@@ -464,6 +464,7 @@ function Rail({
   items: LayoutLeaf[]
   vertical: boolean
 }) {
+  useSignals()
   const ref = useRef<HTMLDivElement>(null)
   const [writingMode, setWritingMode] =
     useState<React.CSSProperties['writingMode']>('horizontal-tb')
@@ -495,6 +496,7 @@ function Rail({
           (a) => a.id === item.areaId && a.scope === item.scope
         )
         const label = area?.label ?? item.areaId
+        const shortcut = host.hints.shortcut(item)
         return (
           <div
             key={item.id}
@@ -549,12 +551,7 @@ function Rail({
               {host.hints.prefix === undefined && (
                 <Tooltip position={vertical ? 'right' : 'top'} keepInViewport>
                   {label}
-                  {host.hints.shortcut && (
-                    <kbd className="hotkey">
-                      {host.hints.shortcut}{' '}
-                      {host.hints.keys.get(item.id)?.toUpperCase()}
-                    </kbd>
-                  )}
+                  {shortcut && <kbd className="hotkey">{shortcut}</kbd>}
                 </Tooltip>
               )}
             </button>
@@ -785,6 +782,7 @@ export function WorkspaceHost({
     edit.arranging ? undefined : areaKeys,
     layout,
     items.filter((item) => item.areaId !== emptyId),
+    areas,
     update
   )
   const host: TreeHost = {

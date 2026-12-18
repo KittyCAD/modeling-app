@@ -533,6 +533,7 @@ export const kclEditorsExtension = factory({
     })({
       id: 'kcl.modeling',
       label: 'Modeling',
+      mnemonic: 'm',
       icon: 'model',
       independentSurface: true,
       focusPriority: 100,

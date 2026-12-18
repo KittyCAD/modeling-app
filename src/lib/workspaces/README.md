@@ -16,6 +16,14 @@ A Tab supplies the resource binding and owns its live Workspace. The Workspace d
 
 **Clear Area** replaces a placement with `workspace.empty`. It keeps its size and shows **Add Area** during arrangement. The host mounts no resource in that position. **Remove Area** reclaims the space. A missing contribution retains its original type ID so it can return.
 
+## Area shortcuts
+
+Press **Ctrl+L** (or **Ctrl+;** in a Windows or Linux browser) to show the keys for the active Workspace. Press **C** for Code, **M** for Modeling, **F** for Project Files or **Z** for Zookeeper. If two Code Areas are present, press **C** and then **1** or **2**. Collapsed Areas count in layout order, so opening a rail never renumbers them. Escape cancels the choice.
+
+Give each built-in Area a stable lowercase `mnemonic` on its contribution. Choose a sequence that neither starts with nor prefixes an existing mnemonic. Plugins may omit the mnemonic. When two contributions conflict, the first registered mnemonic wins. Both types retain a searchable **Toggle** command.
+
+The **Toggle an Area** keybinding opens the overlay. Settings also lets users assign direct shortcuts to individual Area types. A direct shortcut skips the overlay for a single placement and asks for a number when there are duplicates.
+
 ## Shared interactions
 
 Implement layout operations as ordinary functions on the Layout document. Header menus, keyboard commands, drag targets, and a dedicated **Arrange mode** should all invoke the same operations. Keep previews transient. A completed gesture makes one layout history entry. Cancel restores the previous arrangement. Document undo stays independent.

@@ -94,6 +94,7 @@ export function defineDrawingsArea({
   })({
     id: 'drawings.sheet',
     label: 'Drawings',
+    mnemonic: 's',
     icon: 'file',
     matches: ({ languageId }) => languageId === 'kcl',
     Component: ({ context }) => createElement(DrawingsView, context),

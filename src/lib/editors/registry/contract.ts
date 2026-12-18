@@ -124,6 +124,7 @@ export interface EditorAreaMetadata {
   focusPriority?: number
   independentSurface?: boolean
   icon?: CustomIconName
+  mnemonic?: string
   id: string
   label: string
   matches: EditorMatcher
