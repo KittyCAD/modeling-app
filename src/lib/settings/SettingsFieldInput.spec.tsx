@@ -33,6 +33,25 @@ it('shows the inherited theme and sends the same user setting from a radio', () 
   })
 })
 
+it('defaults to Subtle and saves the selected shininess for the user', () => {
+  render(
+    <SettingsFieldInput
+      category="app"
+      settingName="shininess"
+      settingsLevel="user"
+      setting={context.app.shininess as Setting<unknown>}
+    />
+  )
+  expect(screen.getByRole('radio', { name: 'Subtle' })).toBeChecked()
+  for (const name of ['Flat', 'Polished']) {
+    fireEvent.click(screen.getByRole('radio', { name }))
+    expect(send).toHaveBeenLastCalledWith({
+      type: 'set.app.shininess',
+      data: { level: 'user', value: name.toLowerCase() },
+    })
+  }
+})
+
 it('defaults to Zookeeper Green and saves Zoo blue as a user preference', () => {
   render(
     <SettingsFieldInput
