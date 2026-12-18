@@ -1,4 +1,5 @@
 import { isPlaywright } from '@src/lib/isPlaywright'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
@@ -14,9 +15,12 @@ const hiddenPlanes = { xy: false, xz: false, yz: false }
  */
 export function KclScene({
   context,
+  workspaceRole,
   presentationLifetime,
 }: {
   context: ModelingViewContext
+  instance?: EditorAreaGroup
+  workspaceRole?: 'primary' | 'additional'
   presentationLifetime?: AbortSignal
 }) {
   useSignals()
@@ -42,7 +46,6 @@ export function KclScene({
     }
   }, [context, resource])
   const behavior = context.behavior.presentation.value
-  const docked = context.docked?.value
   const interaction = context.interactions.active.value
   const editingSketch =
     interaction?.id === 'kcl.sketch' && interaction.viewActive?.value
@@ -65,8 +68,8 @@ export function KclScene({
       return behavior.attachCommands(viewport.current)
   }, [behavior])
   useEffect(() => {
-    if (docked) return behavior?.offerCommandsInPalette?.()
-  }, [behavior, docked])
+    if (workspaceRole === 'primary') return behavior?.offerCommandsInPalette?.()
+  }, [behavior, workspaceRole])
   useEffect(() => {
     // Starting a sketch from the Feature Tree leaves focus on the plane
     // button. Give tool shortcuts to the viewport that opened the sketch.
@@ -123,9 +126,7 @@ export function KclScene({
         )}
         <KclConnectionStatus session={session} />
       </div>
-      {/* TODO: Restore <ModelingStatusBar context={context} /> in the project
-          shell as users transition to independent Modeling views. */}
-      {!docked && <ModelingStatusBar context={context} />}
+      {!workspaceRole && <ModelingStatusBar context={context} />}
     </div>
   )
 }

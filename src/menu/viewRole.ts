@@ -1,3 +1,4 @@
+import { closeWindowItem } from '@src/menu/fileRole'
 import { sendMenuAction } from '@src/menu/channels'
 import type { ZooMenuItemConstructorOptions } from '@src/menu/roles'
 import { isMac } from '@src/menu/utils'
@@ -43,9 +44,12 @@ const panesMenu = (
 
 export const projectViewRole = (
   mainWindow: BrowserWindow,
+  tabbed = false,
   editor = false
 ): ZooMenuItemConstructorOptions => {
-  let extraBits: ZooMenuItemConstructorOptions[] = [{ role: 'close' }]
+  let extraBits: ZooMenuItemConstructorOptions[] = [
+    closeWindowItem(mainWindow, tabbed),
+  ]
   if (isMac) {
     extraBits = [
       { type: 'separator' },

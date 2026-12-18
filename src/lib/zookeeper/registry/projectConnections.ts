@@ -15,12 +15,13 @@ type Dependencies = Extract<
   ZookeeperSessionControllerDependencies,
   { projectHost: unknown }
 >
-type Binding = Pick<Dependencies, 'projectHost' | 'session'>
+type Binding = Pick<Dependencies, 'projectHost'>
 type Controller = ReturnType<typeof createZookeeperSessionController>
 
-/** Only an attached opening can supply an editor or refresh the visible project.
- * The controller keeps its own project reference and storage access between openings. */
-function followOpening(binding: ReadonlySignal<Binding | undefined>): Binding {
+/** The retained opening owns writes. Only the attached presentation supplies selection and scene inputs. */
+function followPresentation(
+  binding: ReadonlySignal<Binding | undefined>
+): Binding {
   const host = () => binding.value?.projectHost
   return {
     projectHost: {
@@ -31,13 +32,11 @@ function followOpening(binding: ReadonlySignal<Binding | undefined>): Binding {
       activeSource: () => host()?.activeSource(),
       reloadFiles: async (current) => host()?.reloadFiles(current),
     },
-    session: {
-      refreshProject: async () => binding.value?.session.refreshProject(),
-    },
   }
 }
 
 interface Connection {
+  opening: object
   controller: Controller
   binding: Signal<Binding | undefined>
   projectId?: string
@@ -45,7 +44,7 @@ interface Connection {
   stop: () => void
 }
 
-/** The registry owns running turns. A route borrows the controller until its opening closes. */
+/** A turn keeps its opening and write lock through the final write. Only presentation callbacks detach on navigation. */
 export function createProjectConnections(locks: ProjectWriteLocks) {
   const entries = signal(new Map<string, Connection>())
   const draining = new Map<string, Promise<void>>()
@@ -65,17 +64,26 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
   }
   function start(
     deps: Dependencies,
-    create: typeof createZookeeperSessionController
+    create: typeof createZookeeperSessionController,
+    retain: () => (() => void) | Error
   ) {
-    const { projectHost, session, ...persistent } = deps
+    const { projectHost, ...persistent } = deps
     const { path, cloudProjectId } = persistent.projectReference
-    const binding = signal<Binding | undefined>({ projectHost, session })
+    const binding = signal<Binding | undefined>({ projectHost })
+    const opening = projectHost.identity()
+    if (!opening) return new Error('The project opening has closed')
     const lease = locks.acquire(path)
     if (lease instanceof Error) return lease
+    const release = retain()
+    if (release instanceof Error) {
+      lease.release()
+      return release
+    }
     let controller: Controller
     try {
-      controller = create({ ...persistent, ...followOpening(binding) })
+      controller = create({ ...persistent, ...followPresentation(binding) })
     } catch (error) {
+      release()
       lease.release()
       return error instanceof Error ? error : new Error(String(error))
     }
@@ -92,6 +100,7 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
       })
     })
     const entry: Connection = {
+      opening,
       controller,
       binding,
       projectId: persistent.projectId,
@@ -100,6 +109,7 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
         stopWatching()
         binding.value = undefined
         const disposal = controller.dispose().finally(() => {
+          release()
           lease.release()
           draining.delete(path)
         })
@@ -121,7 +131,8 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
     async connect(
       deps: Dependencies,
       create: typeof createZookeeperSessionController,
-      lifetime: AbortSignal
+      lifetime: AbortSignal,
+      retain: () => (() => void) | Error
     ) {
       const current = generation
       if (disposed || lifetime.aborted || !deps.projectHost.identity()) return
@@ -129,7 +140,8 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
       const existing = entries.peek().get(path)
       if (
         existing &&
-        (existing.cloudProjectId !== cloudProjectId ||
+        (existing.opening !== deps.projectHost.identity() ||
+          existing.cloudProjectId !== cloudProjectId ||
           (existing.projectId &&
             deps.projectId &&
             existing.projectId !== deps.projectId))
@@ -145,9 +157,9 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
         !deps.projectHost.identity()
       )
         return
-      const entry = entries.peek().get(path) ?? start(deps, create)
+      const entry = entries.peek().get(path) ?? start(deps, create, retain)
       if (entry instanceof Error) return Promise.reject(entry)
-      const binding = { projectHost: deps.projectHost, session: deps.session }
+      const binding = { projectHost: deps.projectHost }
       entry.binding.value = binding
       lifetime.addEventListener(
         'abort',

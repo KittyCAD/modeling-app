@@ -231,7 +231,7 @@ const homeProjectActions = defineFactory({
       canOpen: (project) =>
         Boolean(
           (project.readWriteAccess &&
-            project.defaultFile &&
+            (project.defaultFile || project.localProjectPath) &&
             getProjectOperation(project, 'openProject')) ||
             project.remoteProjectId
         ),

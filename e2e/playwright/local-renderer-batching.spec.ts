@@ -68,7 +68,6 @@ test(
     )
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', model))
     await scene.waitForModelReady()
 

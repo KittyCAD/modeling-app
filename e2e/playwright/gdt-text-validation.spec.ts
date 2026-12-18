@@ -11,7 +11,6 @@ profile = sketch(on = XY) {
 body = extrude(region(segments = [profile.circle1]), length = 10mm)
 `
     await homePage.goToModelingScene()
-    await scene.settled()
     await editor.openPane()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await scene.settled()
@@ -59,7 +58,6 @@ body = extrude(region(segments = [profile.circle1]), length = 10mm, tagEnd = $to
 datum001 = gdt::datum(face = topFace, name = '"', framePlane = XY)
 `
     await homePage.goToModelingScene()
-    await scene.settled()
     await editor.openPane()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await scene.settled()

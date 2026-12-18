@@ -1,16 +1,15 @@
-import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
 import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { NIL as uuidNIL } from 'uuid'
 import { computed, type Signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { reportRejection, isErr } from '@src/lib/trap'
 import { ZookeeperSelectionModel } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperPane } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
-import { ZookeeperPaneView } from '@src/lib/zookeeper/components/ZookeeperPaneView'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import {
   createZookeeperSessionController,
@@ -18,7 +17,6 @@ import {
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import { useContext, useEffect } from 'react'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
 
 const emptySelection = { graphSelections: [], otherSelections: [] }
 
@@ -63,6 +61,7 @@ export function ProjectZookeeperConnection({
     if (
       !auth ||
       !connections ||
+      !saving ||
       !accountId ||
       !billing ||
       !files ||
@@ -99,9 +98,9 @@ export function ProjectZookeeperConnection({
     opening.signal.addEventListener('abort', stop, { once: true })
     void (async () => {
       const refreshProject = async () => {
-        if (!project.peek()) return
+        if (opening.signal.aborted) return
         const contents = await getProjectContents(files, path, opening.signal)
-        if (!project.peek()) return
+        if (opening.signal.aborted) return
         const error = projects.updateProject(opening, {
           ...opening.project.peek(),
           contents,
@@ -123,16 +122,13 @@ export function ProjectZookeeperConnection({
           fileOperations: files,
           projectId: project.peek()?.projectId,
           projectReference,
-          projectOperations: saving
-            ? syncProjectEdits(
-                projectOperations,
-                () => projects.currentSession.peek(),
-                editors,
-                saving,
-                opening
-              )
-            : projectOperations,
-          session: { refreshProject },
+          projectOperations: openingEdits(
+            opening,
+            projectOperations,
+            editors,
+            saving,
+            refreshProject
+          ),
           projectHost: {
             identity: () => (project.value ? opening : undefined),
             project: () => project.value,
@@ -167,7 +163,8 @@ export function ProjectZookeeperConnection({
           },
         },
         createZookeeperSessionController,
-        lifetime.signal
+        lifetime.signal,
+        () => projects.retain(opening)
       )
       if (!lifetime.signal.aborted) output.value = controller
     })().catch(reportRejection)
@@ -196,7 +193,7 @@ export function ProjectZookeeperConnection({
   return null
 }
 
-export function ProjectZookeeperPane(props: AreaTypeComponentProps) {
+export function ProjectZookeeperPane() {
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening
@@ -206,24 +203,16 @@ export function ProjectZookeeperPane(props: AreaTypeComponentProps) {
   const controller = chat?.controller.value
   const project = opening?.project.value
   if (project && !project.metadata.readWriteAccess)
-    return (
-      <ZookeeperPane
-        {...props}
-        onCopy={chat?.editableCopy(project.contents.path)}
-      />
-    )
+    return <ZookeeperPane onCopy={chat?.editableCopy(project.contents.path)} />
   if (!controller || !chat)
     return (
-      <ZookeeperPaneView {...props}>
-        <p role="status" className="p-3">
-          {loggedIn ? 'Starting Zookeeper…' : 'Sign in to use Zookeeper'}
-        </p>
-      </ZookeeperPaneView>
+      <p role="status" className="p-3">
+        {loggedIn ? 'Starting Zookeeper…' : 'Sign in to use Zookeeper'}
+      </p>
     )
   return (
     <ZookeeperSelectionModel.Provider value={document?.editor}>
       <ZookeeperPane
-        {...props}
         controller={controller}
         userAvatarSrc={chat.auth.value?.user.value?.image}
         zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}

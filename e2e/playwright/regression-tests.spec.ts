@@ -59,7 +59,6 @@ test.describe('Regression tests', { tag: '@web' }, () => {
     async ({ scene, page, homePage }) => {
       await page.setBodyDimensions({ width: 500, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
 
       // The video element stretches with CSS immediately. Its intrinsic dimensions
       // only change once the browser receives frames from the resized stream.
@@ -359,7 +358,6 @@ extrude001 = extrude(sketch001, length = 50)
       await page.setBodyDimensions({ width: 1000, height: 500 })
 
       await homePage.goToModelingScene()
-      await scene.connectionEstablished()
       await toolbar.openPane(DefaultLayoutPaneID.Code)
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR)
@@ -451,7 +449,6 @@ extrude001 = extrude(sketch001, length = 50)
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await expect(scene.gizmo).toBeVisible()
 
     // Reference planes scale with zoom. Check the actual camera distance
@@ -505,7 +502,6 @@ extrude001 = extrude(sketch001, length = 50)
       await test.step('Load an empty file', async () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await scene.waitForSketchButtonEnabled()
       })
 
       await test.step('Start sketch and select a plane', async () => {

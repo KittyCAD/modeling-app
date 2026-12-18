@@ -19,7 +19,7 @@ import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import { Facet, contract, service } from 'plankton'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { ComponentType } from 'react'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { Executor } from '@src/lib/executors/registry/contract'
 import type { KclViewExecution } from '@src/lib/kcl/modeling/viewExecution'
 import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
@@ -90,7 +90,6 @@ export interface ModelingViewContext {
   measurement: ReturnType<typeof createMeasurementToolService>
   physicalAnalysis: ReturnType<typeof createPhysicalAnalysisService>
   statusItems: ReadonlySignal<readonly ModelingStatusItem[]>
-  docked?: ReadonlySignal<boolean>
   readonly document?: ModelingBehaviorHost['document']
 }
 /** The view factory retains acquisition and disposal; presentation receives projections. */
@@ -116,7 +115,7 @@ export type ModelingStatusItem = {
 )
 export const modelingViewContract = contract({
   modelingViewContextsService: service<
-    ReadonlySignal<ReadonlyMap<EditorViewInstance, ModelingViewContext>>
+    ReadonlySignal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>
   >('modeling-view.contexts'),
   modelingBehaviorService: service<ModelingBehaviorFactory>(
     'modeling-view.behavior'

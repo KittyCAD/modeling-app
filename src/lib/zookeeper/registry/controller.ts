@@ -120,7 +120,6 @@ export type ZookeeperSessionControllerDependencies =
     > & {
       background?: never
       projectHost: ProjectHost
-      session: Pick<ProjectSessionService, 'refreshProject'>
       refreshCloudStorage: (
         isCurrent: () => boolean,
         revision?: string
@@ -482,7 +481,7 @@ class SessionController implements ZookeeperSessionController {
           : this.getReadyZdsProject() === undefined,
       isSessionCurrent: () => this.active,
       kclManager: this.editor,
-      session: deps.session,
+      session: 'projectHost' in deps ? undefined : deps.session,
       projectOperations: deps.projectOperations,
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
       onDetachedThumbnailNeeded: () => {

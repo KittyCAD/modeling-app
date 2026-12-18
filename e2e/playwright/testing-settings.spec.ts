@@ -97,10 +97,9 @@ test.describe(
     test(
       'Keybindings display the correct hotkey for Command Palette',
       { tag: ['@macos', '@windows'] },
-      async ({ page, homePage, scene: sceneFixture }) => {
+      async ({ page, homePage }) => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await sceneFixture.waitForSketchButtonEnabled()
 
         await test.step('Open keybindings settings', async () => {
           // Open the settings modal with the keyboard shortcut
@@ -475,7 +474,6 @@ test.describe(
       { tag: ['@macos', '@windows'] },
       async ({ page, homePage, scene }) => {
         await homePage.goToModelingScene()
-        await scene.settled()
         await page.evaluate(() => {
           window.engineCommandManager?.clearCommandLogs()
         })
@@ -680,7 +678,6 @@ test.describe(
           await test.step(`Test setup`, async () => {
             await page.setBodyDimensions({ width: 1200, height: 500 })
             await homePage.goToModelingScene()
-            await sceneFixture.settled()
             await expect(toolbar).toBeVisible()
           })
 
@@ -757,7 +754,6 @@ test.describe(
           await page.emulateMedia({ colorScheme: 'light' })
           await page.setBodyDimensions({ width: 1200, height: 500 })
           await homePage.goToModelingScene()
-          await sceneFixture.waitForSketchButtonEnabled()
           await page.waitForTimeout(1000)
           await expect(toolbar).toBeVisible()
         })
@@ -938,7 +934,6 @@ test.describe(
       async ({ page, homePage, scene, editor, cmdBar }) => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
         await editor.openPane()
         await editor.replaceCode('', cacheModelCode)
         await waitForExecutedModel(page, cacheModelCode)

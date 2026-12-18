@@ -1,4 +1,4 @@
-import { editorViewForTarget } from '@src/lib/editors/focus'
+import { areaGroupForTarget } from '@src/lib/editors/focus'
 import { observations as editorsObservations } from '@src/lib/editors/registry/contract'
 import { computed, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -180,8 +180,8 @@ const keymapExtension: Factory = defineFactory({
         nextFocusScope = EDITABLE_FOCUSED_COMMAND_SCOPE
       }
       const editorFocused =
-        editorViewForTarget(
-          editorsInputs.editorsService.current.value?.views.peek() ?? [],
+        areaGroupForTarget(
+          editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
           target
         ) !== undefined
       const nextFocusScopes = editorFocused
