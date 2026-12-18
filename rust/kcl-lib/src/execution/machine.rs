@@ -169,7 +169,6 @@ use crate::execution::fn_call::CallState;
 use crate::execution::kcl_value::FunctionBody;
 use crate::execution::kcl_value::FunctionSource;
 use crate::execution::kcl_value::KclObjectFields;
-use crate::execution::state::EngineRestriction;
 use crate::execution::state::SketchBlockState;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
@@ -629,8 +628,8 @@ struct SketchBodyState {
 
 /// Run a block to completion on a fresh machine root. The returned value is
 /// the block's trailing expression. An `exit()` unwinds to this root and is
-/// returned as control flow. Unrestricted root blocks flush engine commands
-/// on completion and exit, but leave them queued on error.
+/// returned as control flow. Root blocks flush engine commands on completion
+/// and exit, but leave them queued on error.
 pub(super) async fn run_block(
     ctx: &ExecutorContext,
     block: BlockRef,
@@ -666,8 +665,9 @@ pub(super) async fn run_block(
             cf.source_ranges(),
         )));
     }
-    // Flush after unwinding so sketch-block state has been restored.
-    if matches!(body_type, BodyType::Root) && exec_state.engine_restriction() == EngineRestriction::None {
+    if matches!(body_type, BodyType::Root) {
+        // Flush after unwinding so sketch-block state has been restored.
+        // Errors return above and skip this flush.
         exec_state
             .flush_batch(
                 ModelingCmdMeta::new(exec_state, ctx, block_range),
@@ -2957,7 +2957,6 @@ mod tests {
         let program = crate::Program::parse_no_errs(code).unwrap();
         let ctx = crate::execution::new_mock_executor_context(None);
         let mut exec_state = crate::execution::ExecState::new(&ctx);
-        exec_state.set_entry_point_kcl_version(&program).unwrap();
         ctx.eval_prelude(&mut exec_state, SourceRange::synthetic())
             .await
             .unwrap();
@@ -2974,36 +2973,6 @@ mod tests {
             .batches_sent
             .load(std::sync::atomic::Ordering::Relaxed);
         (result, queue_empty, batches_sent)
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn lazy_module_outside_sketch_leaves_commands_for_the_root_flush() {
-        let code = r#"@settings(kclVersion = 3.0)
-offsetPlane(XY, offset = 1mm)
-label = string::uppercase("ok")
-offsetPlane(XY, offset = 2mm)
-"#;
-        let (result, queue_empty, batches_sent) = exec_root_block(code).await;
-        result.unwrap();
-        assert!(queue_empty);
-        assert_eq!(batches_sent, 1, "loading a module should not flush the caller's batch");
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn lazy_module_in_sketch_leaves_commands_for_the_root_flush() {
-        let code = r#"@settings(kclVersion = 3.0)
-sketch(on = XY) {
-  line(start = [var 0mm, var 0mm], end = [var 1mm, var 0mm])
-}
-sketch(on = XY) {
-  label = string::uppercase("ok")
-  line(start = [var 0mm, var 0mm], end = [var 0mm, var 1mm])
-}
-"#;
-        let (result, queue_empty, batches_sent) = exec_root_block(code).await;
-        result.unwrap();
-        assert!(queue_empty);
-        assert_eq!(batches_sent, 1, "both sketches should be flushed together at the root");
     }
 
     /// exit() terminating the program must flush queued modeling commands to

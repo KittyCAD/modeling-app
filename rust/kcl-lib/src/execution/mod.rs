@@ -6721,6 +6721,34 @@ solid = extrude(profile, length = 10)
 fillet(solid, tags = [edge], radius = 1)
 "#;
 
+    // In KCL 2, completing a module flushes deferred fillets. Load the solver
+    // in both cases so only the first use of std::string changes the result.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn kcl_test_v2_lazy_stdlib_initialization_flushes_deferred_fillet() {
+        let program = |first_body: &str| {
+            format!(
+                r#"@settings(kclVersion = 2.0)
+first = sketch(on = XY) {{ {first_body} }}
+{FILLET_AT_MODULE_TOP_LEVEL}
+second = sketch(on = XY) {{
+  label = string::uppercase("b")
+}}
+opposite = getOppositeEdge(edge)
+"#
+            )
+        };
+        let cached = program(r#"label = string::uppercase("a")"#);
+        crate::test_server::execute(&cached, None).await.unwrap();
+
+        let uncached = program("");
+        let err = crate::test_server::execute(&uncached, None).await.unwrap_err();
+        let Some(KclError::Engine { details }) = err.as_kcl_error() else {
+            panic!("expected an engine error, got {err}");
+        };
+        let range = details.source_ranges[0];
+        assert_eq!(&uncached[range.start()..range.end()], "getOppositeEdge(edge)");
+    }
+
     const FILLET_IN_EXPORTED_FN: &str = r#"
 export fn filletedBox() {
   profile = startSketchOn(XY)
