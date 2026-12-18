@@ -1,3 +1,4 @@
+import type { NativeSelectionBody } from '@src/clientSideScene/localRenderer/edgeCandidates'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader'
 
 export type KITTYCAD_GLTF = GLTF & {
@@ -8,6 +9,7 @@ export type KITTYCAD_GLTF = GLTF & {
     }
     // Sketches and their regions. Only engines that export them send these.
     KITTYCAD?: {
+      selectionTopology?: NativeSelectionBody[]
       sketches?: KITTYCAD_GLTF_SKETCH_SEGMENT[]
       regions?: KITTYCAD_GLTF_SKETCH_REGION[]
     }
@@ -53,6 +55,7 @@ type KITTYCAD_GLTF_SOLID = {
   extras: {
     KITTYCAD: {
       material: number
+      uuid?: string
     }
   }
 }
@@ -133,3 +136,50 @@ export type KITTYCAD_GLTF_CURVE3D =
         weights?: number[]
       }
     }
+
+export function sharedBrepEdgeIds(
+  brep: KITTYCAD_GLTF_BREP,
+  owner: string,
+  sideFaces: readonly string[]
+): Set<string> | undefined {
+  const [first, second] = sideFaces
+  if (sideFaces.length !== 2 || first === second) return
+  const solid = brep.solids.find(
+    (solid) => solid.extras?.KITTYCAD?.uuid === owner
+  )
+  if (!solid) return
+
+  const boundaries = new Map<string, Set<number>>()
+  for (const [shellIndex] of solid.shells) {
+    const shell = brep.shells[shellIndex]
+    if (!shell) return
+    for (const [faceIndex] of shell.faces) {
+      const face = brep.faces[faceIndex]
+      const faceId = face?.extras?.KITTYCAD?.uuid
+      if (!face || !faceId || (faceId !== first && faceId !== second)) continue
+      if (boundaries.has(faceId)) return
+      const edges = new Set<number>()
+      for (const [loopIndex] of face.loops) {
+        const loop = brep.loops[loopIndex]
+        if (!loop) return
+        for (const [edgeIndex] of loop.edges) {
+          if (!brep.edges[edgeIndex]) return
+          edges.add(edgeIndex)
+        }
+      }
+      boundaries.set(faceId, edges)
+    }
+  }
+
+  const left = boundaries.get(first)
+  const right = boundaries.get(second)
+  if (!left || !right) return
+  const shared = new Set<string>()
+  for (const edgeIndex of left) {
+    if (!right.has(edgeIndex)) continue
+    const id = brep.edges[edgeIndex].extras?.KITTYCAD?.uuid
+    if (!id || shared.has(id)) return
+    shared.add(id)
+  }
+  return shared
+}

@@ -192,7 +192,7 @@ mod remote;
 mod sketch_solve;
 mod solver_arc;
 mod state;
-mod topology_sources;
+pub(crate) mod topology_sources;
 pub use kcl_api::typed_path;
 pub(crate) mod types;
 
@@ -985,6 +985,7 @@ pub(crate) enum SketchFaceReference {
     EndCap,
     RegionWall { region: String, tag: String },
     IndexedFace,
+    Untracked,
 }
 
 /// The executor context.
@@ -1902,7 +1903,10 @@ impl ExecutorContext {
         if solid.id != owner {
             return None;
         }
-        let Some(sources) = state.body_topology(solid)?.known() else {
+        let Some(topology) = state.body_topology(solid) else {
+            return Some(SketchFaceReference::Untracked);
+        };
+        let Some(sources) = topology.known() else {
             return Some(SketchFaceReference::IndexedFace);
         };
         let [source] = sources.sources(face) else {

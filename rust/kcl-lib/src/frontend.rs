@@ -1973,6 +1973,38 @@ impl SketchApi for FrontendState {
 }
 
 impl FrontendState {
+    pub async fn runtime_fillet_edge(
+        &self,
+        ctx: &ExecutorContext,
+        program: &Program,
+        owner: Uuid,
+        side_faces: [Uuid; 2],
+    ) -> Option<(ast::Expr, Option<[ast::Expr; 2]>)> {
+        use crate::execution::SketchFaceReference;
+
+        let reference = self.solid_references.get(&owner)?;
+        let mut faces = Vec::with_capacity(2);
+        let mut needs_index = false;
+        for face in side_faces {
+            match ctx
+                .cached_sketch_face_reference(program, &reference.variable_name, reference.output_index, owner, face)
+                .await?
+            {
+                SketchFaceReference::RegionWall { region, tag } => faces.push(create_member_expression(
+                    create_member_expression(ast_name_expr(region), "tags"),
+                    &tag,
+                )),
+                SketchFaceReference::IndexedFace | SketchFaceReference::Untracked => needs_index = true,
+                SketchFaceReference::StartCap | SketchFaceReference::EndCap => (),
+            }
+        }
+        let body = solid_expr_for_engine_id(&self.solid_references, owner)?;
+        if needs_index {
+            return Some((body, None));
+        }
+        Some((body, Some(faces.try_into().ok()?)))
+    }
+
     async fn runtime_sketch_face(&self, ctx: &ExecutorContext, on: &Plane) -> Option<ast::Expr> {
         let Plane::PrimitiveFace(face) = on else {
             return None;
@@ -1998,6 +2030,7 @@ impl FrontendState {
                 create_member_expression(create_member_expression(ast_name_expr(region), "tags"), &tag)
             }
             SketchFaceReference::IndexedFace => create_face_id_ast(solid_expr.clone(), face.index),
+            SketchFaceReference::Untracked => return None,
         };
         Some(create_face_of_ast(solid_expr, face_expr))
     }

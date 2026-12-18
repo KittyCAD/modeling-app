@@ -32,7 +32,7 @@ import type { Program } from '@rust/kcl-lib/bindings/Program'
 import type { ParsedExecutionSource } from '@rust/kcl-lib/bindings/ParsedExecutionSource'
 import { type Context } from '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib'
 import { projectFsManager } from '@src/lang/std/fileSystemManager'
-import type { ExecCallbacks, ExecState } from '@src/lang/wasm'
+import type { ExecCallbacks, ExecState, Expr } from '@src/lang/wasm'
 import {
   errFromErrWithOutputs,
   execStateFromRust,
@@ -731,6 +731,21 @@ class RustContext {
   }
 
   /** Add a new sketch and enter sketch mode. */
+  async runtimeFilletEdge(
+    program: Node<Program>,
+    owner: string,
+    sideFaces: readonly string[]
+  ): Promise<[Expr, [Expr, Expr] | null] | null> {
+    return this.withContext((instance) =>
+      instance.runtime_fillet_edge(
+        JSON.stringify(program),
+        owner,
+        JSON.stringify(sideFaces),
+        JSON.stringify(jsAppSettings(this.settingsActor))
+      )
+    )
+  }
+
   async newSketch(
     project: ApiProjectId,
     file: ApiFileId,

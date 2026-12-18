@@ -241,6 +241,26 @@ impl Context {
             .map_err(|e| format!("Could not serialize execute mock result. {TRUE_BUG} Details: {e}"))?)
     }
 
+    #[wasm_bindgen]
+    pub async fn runtime_fillet_edge(
+        &self,
+        program_json: &str,
+        owner: &str,
+        side_faces_json: &str,
+        settings: &str,
+    ) -> Result<JsValue, JsValue> {
+        let program: Program = serde_json::from_str(program_json).map_err(|error| error.to_string())?;
+        let program = program.fill_node_paths();
+        let owner = owner.parse().map_err(|error: uuid::Error| error.to_string())?;
+        let side_faces = serde_json::from_str(side_faces_json).map_err(|error| error.to_string())?;
+        let (guard, ctx) = self
+            .executor_for_operation(settings, None, ExecutionMode::Engine)
+            .await
+            .map_err(|error| js_value_from_serde(&error))?;
+        let reference = guard.runtime_fillet_edge(&ctx, &program, owner, side_faces).await;
+        Ok(js_value_from_serde(&reference))
+    }
+
     /// Create new sketch and enter sketch mode.
     #[wasm_bindgen]
     pub async fn new_sketch(

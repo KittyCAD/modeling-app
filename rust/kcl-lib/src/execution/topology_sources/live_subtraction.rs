@@ -23,38 +23,8 @@ use crate::frontend::sketch::SketchApi;
 #[tokio::test]
 #[ignore = "requires a local Engine with subtraction change reports"]
 async fn local_engine_two_cuts_keep_exact_wall_faces_and_owners() {
-    let endpoint = std::env::var("KCL_SUBTRACTION_PROBE_URL").expect("set KCL_SUBTRACTION_PROBE_URL");
-    let endpoint = reqwest::Url::parse(&endpoint).unwrap();
-    assert_eq!(endpoint.host_str(), Some("127.0.0.1"));
     for separate_bodies in [false, true] {
-        let upgraded = reqwest::Client::builder()
-            .no_proxy()
-            .build()
-            .unwrap()
-            .get(endpoint.clone())
-            .header("Connection", "Upgrade")
-            .header("Upgrade", "websocket")
-            .header("Sec-WebSocket-Version", "13")
-            .header(
-                "Sec-WebSocket-Key",
-                tokio_tungstenite::tungstenite::handshake::client::generate_key(),
-            )
-            .send()
-            .await
-            .unwrap()
-            .upgrade()
-            .await
-            .unwrap();
-        let mut engine = EngineManager::new_websocket_transport(upgraded, None).await;
-        engine.request_subtraction_reports_for_probe(separate_bodies);
-        let mut ctx = ExecutorContext::new_with_engine(
-            Arc::new(engine),
-            ExecutorSettings {
-                geometry_only: true,
-                ..Default::default()
-            },
-        );
-        ctx.configure_engine_render = false;
+        let ctx = connect_probe_engine(separate_bodies).await;
         tokio::time::timeout(Duration::from_secs(30), check_wall(&ctx, separate_bodies))
             .await
             .expect("timed out checking the two-cut fixture");
@@ -65,6 +35,53 @@ async fn local_engine_two_cuts_keep_exact_wall_faces_and_owners() {
         }
         ctx.engine.close().await;
     }
+}
+
+#[tokio::test]
+#[ignore = "requires a local Engine with closed-face preprocessing reports"]
+async fn local_engine_cross_drill_keeps_exact_wall_faces_and_owners() {
+    for separate_bodies in [false, true] {
+        let ctx = connect_probe_engine(separate_bodies).await;
+        tokio::time::timeout(Duration::from_secs(30), check_cross_drilled_cylinder(&ctx))
+            .await
+            .expect("timed out checking the cross-drilled cylinder");
+        ctx.engine.close().await;
+    }
+}
+
+async fn connect_probe_engine(separate_bodies: bool) -> ExecutorContext {
+    let endpoint = std::env::var("KCL_SUBTRACTION_PROBE_URL").expect("set KCL_SUBTRACTION_PROBE_URL");
+    let endpoint = reqwest::Url::parse(&endpoint).unwrap();
+    assert_eq!(endpoint.host_str(), Some("127.0.0.1"));
+    let upgraded = reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .unwrap()
+        .get(endpoint)
+        .header("Connection", "Upgrade")
+        .header("Upgrade", "websocket")
+        .header("Sec-WebSocket-Version", "13")
+        .header(
+            "Sec-WebSocket-Key",
+            tokio_tungstenite::tungstenite::handshake::client::generate_key(),
+        )
+        .send()
+        .await
+        .unwrap()
+        .upgrade()
+        .await
+        .unwrap();
+    let mut engine = EngineManager::new_websocket_transport(upgraded, None).await;
+    engine.request_subtraction_reports_for_probe(separate_bodies);
+    let mut ctx = ExecutorContext::new_with_engine(
+        Arc::new(engine),
+        ExecutorSettings {
+            geometry_only: true,
+            ..Default::default()
+        },
+    );
+    ctx.configure_engine_render = false;
+    ctx
 }
 
 async fn check_wall(ctx: &ExecutorContext, separate_bodies: bool) {
@@ -97,16 +114,132 @@ async fn check_wall(ctx: &ExecutorContext, separate_bodies: bool) {
     check_outputs(ctx, &undone, &undone_state, "firstCut", 1, &[8.0, 32.0]).await;
 }
 
+async fn check_cross_drilled_cylinder(ctx: &ExecutorContext) {
+    let before = r#"@settings(kclVersion = 3.0, defaultLengthUnit = mm)
+baseSketch = sketch(on = XY) {
+  perimeter = circle(start = [15mm, 0mm], center = [0mm, 0mm])
+}
+baseRegion = region(point = [0mm, 0mm], sketch = baseSketch)
+base = extrude(baseRegion, length = 30mm)
+toolSketch = sketch(on = YZ) {
+  perimeter = circle(start = [4mm, 15mm], center = [0mm, 15mm])
+}
+toolRegion = region(point = [0mm, 15mm], sketch = toolSketch)
+tool = extrude(toolRegion, length = 40mm)
+  |> translate(x = -20mm)
+"#;
+    let (initial, initial_state) = execute(ctx, before).await;
+    let wall = |name: &str| {
+        let solid = initial.test_program_memory[name].as_solid().unwrap();
+        let sources = initial_state.body_face_sources(solid).unwrap();
+        let mut walls = sources
+            .faces_by_source
+            .keys()
+            .filter(|source| matches!(source.role, ExtrusionFaceRole::Wall { .. }));
+        let wall = *walls.next().expect("one input cylinder wall");
+        assert!(walls.next().is_none());
+        wall
+    };
+    let [base_wall, tool_wall] = [wall("base"), wall("tool")];
+    let tool = initial.test_program_memory["tool"].as_solid().unwrap();
+    let tool_sources = initial_state.body_face_sources(tool).unwrap();
+    let tool_caps: Vec<_> = tool_sources
+        .faces_by_source
+        .keys()
+        .copied()
+        .filter(|source| matches!(source.role, ExtrusionFaceRole::StartCap | ExtrusionFaceRole::EndCap))
+        .collect();
+    assert_eq!(tool_caps.len(), 2);
+
+    let (cut, state) = execute(ctx, &format!("{before}result = subtract([base], tools = [tool])")).await;
+    let outputs = cut.test_program_memory["result"].clone().into_array();
+    assert_eq!(outputs.len(), 1, "the drill leaves one connected body");
+    let result = outputs[0].as_solid().unwrap();
+    let sources = state.body_face_sources(result).expect("cross-drill report was applied");
+    for cap in tool_caps {
+        assert_eq!(sources.faces(cap), Some([].as_slice()), "the drill cap is gone");
+    }
+
+    let mut expected_walls: [HashSet<_>; 2] = Default::default();
+    // Geometry independently identifies each wall by its distance from the two cylinder axes.
+    let mut planar_faces = 0;
+    for index in 0..16 {
+        let response = send(
+            ctx,
+            mcmd::Solid3dGetFaceUuid::builder()
+                .object_id(result.id)
+                .face_index(index)
+                .build()
+                .into(),
+        )
+        .await;
+        let face = match response {
+            Ok(OkModelingCmdResponse::Solid3dGetFaceUuid(face)) => face.face_id,
+            Err(error) if error.to_string().contains("No such face exists at the requested index") => break,
+            other => panic!("expected face ID, got {other:?}"),
+        };
+        let OkModelingCmdResponse::EntityGetParentId(parent) =
+            send(ctx, mcmd::EntityGetParentId::builder().entity_id(face).build().into())
+                .await
+                .unwrap()
+        else {
+            panic!("expected face owner");
+        };
+        assert_eq!(parent.entity_id, result.id);
+        let OkModelingCmdResponse::FaceIsPlanar(planar) =
+            send(ctx, mcmd::FaceIsPlanar::builder().object_id(face).build().into())
+                .await
+                .unwrap()
+        else {
+            panic!("expected face planarity");
+        };
+        if planar.x_axis.is_some() {
+            planar_faces += 1;
+            continue;
+        }
+        let OkModelingCmdResponse::FaceGetPosition(point) = send(
+            ctx,
+            mcmd::FaceGetPosition::builder()
+                .object_id(face)
+                .uv(kittycad_modeling_cmds::shared::Point2d { x: 0.31, y: 0.42 })
+                .build()
+                .into(),
+        )
+        .await
+        .unwrap() else {
+            panic!("expected a point on the cylinder wall");
+        };
+        let pos = point.pos;
+        let on_base = (pos.x.0.hypot(pos.y.0) - 15.0).abs() < 1e-5;
+        let on_tool = (pos.y.0.hypot(pos.z.0 - 15.0) - 4.0).abs() < 1e-5;
+        assert_ne!(on_base, on_tool, "cannot identify the cylinder at {pos:?}");
+        expected_walls[usize::from(on_tool)].insert(face);
+    }
+    assert_eq!(planar_faces, 2, "only the base caps are planar");
+    for (source, expected) in [base_wall, tool_wall].into_iter().zip(expected_walls) {
+        assert_eq!(expected.len(), 2, "both preprocessed wall pieces survive");
+        assert_eq!(
+            sources.faces(source).unwrap().iter().copied().collect::<HashSet<_>>(),
+            expected,
+        );
+        for face in expected {
+            assert_eq!(sources.sources(face), &[source]);
+        }
+    }
+}
+
 async fn check_sketch_on_picked_face(ctx: &ExecutorContext) {
     let fixture = include_str!("two_cut.kcl");
     let (base, _) = fixture.split_once("toolSketch").unwrap();
     let (one_cut, _) = fixture.split_once("// The second tool").unwrap();
     let hollow = format!("{base}\nresult = hollow(base, thickness = 1mm)");
+    let face_deleted = format!("{base}\nresult = deleteFace(base, faceIndices = [0])");
     for (code, body, front_wall_x, expected_reference) in [
         (base, "base", None, "faceOf(base, face = END)"),
         (base, "base", Some(20.0), "faceOf(base, face = baseRegion.tags.side0)"),
         (one_cut, "firstCut", Some(8.0), "faceId(firstCut, index = "),
         (hollow.as_str(), "result", None, "faceId(result, index = "),
+        (face_deleted.as_str(), "result", None, "faceId(result, index = "),
     ] {
         let mut frontend = FrontendState::new();
         let program = crate::Program::parse_no_errs(code).unwrap();

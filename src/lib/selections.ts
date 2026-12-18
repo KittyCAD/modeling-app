@@ -1798,7 +1798,12 @@ export async function getEventForQueryEntityTypeWithPoint(
     }
   }
 
-  if (clickEntityId && engineCommandManager) {
+  const localEdgeHasFaceReference =
+    engineCommandManager?.geometryOnly &&
+    entityRef.type === 'edge' &&
+    entityRef.side_faces.length >= 2 &&
+    engineTopologyFallbackFromReference(reference)
+  if (clickEntityId && engineCommandManager && !localEdgeHasFaceReference) {
     const primitiveSel = await getPrimitiveSelectionForEntity(
       clickEntityId,
       engineCommandManager,
@@ -1936,6 +1941,9 @@ export async function getEventForQueryEntityTypeWithPoint(
         engineTopologyFallbackResolved = {
           parentId: resolvedParentId,
           primitiveIndex: engineTopologyFallbackEarly.primitiveIndex,
+          ...(localEdgeHasFaceReference
+            ? { geometryOwnerId: engineTopologyFallbackEarly.parentId }
+            : {}),
         }
       }
     }

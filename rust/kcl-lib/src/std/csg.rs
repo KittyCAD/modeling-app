@@ -12,6 +12,7 @@ use kittycad_modeling_cmds::{self as kcmc};
 use super::DEFAULT_TOLERANCE_MM;
 use super::args::TyF64;
 use super::solid_consumption::record_consumed_solids;
+use super::solid_consumption::record_unreported_replacement;
 use super::solid_consumption::validate_solids_not_consumed;
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
@@ -121,7 +122,7 @@ pub(crate) async fn inner_union(
     let mut new_solids = vec![solid.clone()];
 
     if args.ctx.no_engine_commands().await {
-        record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Union, &new_solids);
+        record_unreported_replacement(exec_state, &solids, ConsumedSolidOperation::Union, &new_solids);
         return Ok(new_solids);
     }
 
@@ -178,7 +179,7 @@ pub(crate) async fn inner_union(
         new_solids.push(new_solid);
     }
 
-    record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Union, &new_solids);
+    record_unreported_replacement(exec_state, &solids, ConsumedSolidOperation::Union, &new_solids);
 
     Ok(new_solids)
 }
@@ -220,7 +221,7 @@ pub(crate) async fn inner_intersect(
     let mut new_solids = vec![solid.clone()];
 
     if args.ctx.no_engine_commands().await {
-        record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Intersect, &new_solids);
+        record_unreported_replacement(exec_state, &solids, ConsumedSolidOperation::Intersect, &new_solids);
         return Ok(new_solids);
     }
 
@@ -276,7 +277,7 @@ pub(crate) async fn inner_intersect(
         new_solids.push(new_solid);
     }
 
-    record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Intersect, &new_solids);
+    record_unreported_replacement(exec_state, &solids, ConsumedSolidOperation::Intersect, &new_solids);
 
     Ok(new_solids)
 }
@@ -467,9 +468,9 @@ pub(crate) async fn inner_imprint(
             new_solid.become_new_body(extra_solid_id, extra_solid_id.into(), NewBodyKind::Replacement);
             new_solids.push(new_solid);
         }
-        record_consumed_solids(exec_state, &targets, ConsumedSolidOperation::Split, &new_solids);
+        record_unreported_replacement(exec_state, &targets, ConsumedSolidOperation::Split, &new_solids);
         if !keep_tools && let Some(tools) = tools.as_ref() {
-            record_consumed_solids(exec_state, tools, ConsumedSolidOperation::Split, &[]);
+            record_unreported_replacement(exec_state, tools, ConsumedSolidOperation::Split, &[]);
         }
         return Ok(new_solids);
     }
@@ -533,9 +534,9 @@ pub(crate) async fn inner_imprint(
         new_solids.push(new_solid);
     }
 
-    record_consumed_solids(exec_state, &targets, ConsumedSolidOperation::Split, &new_solids);
+    record_unreported_replacement(exec_state, &targets, ConsumedSolidOperation::Split, &new_solids);
     if !keep_tools && let Some(tools) = tools.as_ref() {
-        record_consumed_solids(exec_state, tools, ConsumedSolidOperation::Split, &[]);
+        record_unreported_replacement(exec_state, tools, ConsumedSolidOperation::Split, &[]);
     }
 
     Ok(new_solids)

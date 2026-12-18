@@ -109,6 +109,7 @@ export function addFillet({
   version,
   tangentChain,
   nodeToEdit,
+  runtimeEdge,
   wasmInstance,
 }: {
   ast: Node<Program>
@@ -120,6 +121,10 @@ export function addFillet({
   version?: KclCommandValue
   tangentChain?: boolean
   nodeToEdit?: PathToNode
+  runtimeEdge?: { body: Expr } & (
+    | { sideFaces: [Expr, Expr] }
+    | { index: number }
+  )
   wasmInstance: ModuleType
 }):
   | {
@@ -160,6 +165,45 @@ export function addFillet({
       ),
       pathToEdit: mNodeToEdit,
       labeledSelectionArgNames: ['tags', 'edges', 'edgeRefs'],
+      wasmInstance,
+    })
+    if (err(pathToNode)) return pathToNode
+    return { modifiedAst, pathToNode: [pathToNode] }
+  }
+
+  if (runtimeEdge) {
+    const selectionArg =
+      'sideFaces' in runtimeEdge
+        ? createLabeledArg(
+            'edges',
+            createArrayExpression([
+              createObjectExpression({
+                sideFaces: createArrayExpression(runtimeEdge.sideFaces),
+              }),
+            ])
+          )
+        : createLabeledArg(
+            'tags',
+            createCallExpressionStdLibKw(
+              'edgeId',
+              structuredClone(runtimeEdge.body),
+              [
+                createLabeledArg(
+                  'index',
+                  createLiteral(runtimeEdge.index, wasmInstance)
+                ),
+              ]
+            )
+          )
+    insertKclVariables(variableValues, modifiedAst)
+    const pathToNode = setCallInAst({
+      ast: modifiedAst,
+      call: createCallExpressionStdLibKw(
+        modelingStdLibCommandName('Fillet'),
+        runtimeEdge.body,
+        [selectionArg, ...nonSelectionArgs]
+      ),
+      variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.FILLET,
       wasmInstance,
     })
     if (err(pathToNode)) return pathToNode
