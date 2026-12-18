@@ -1,4 +1,5 @@
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
+import { createArrangement } from '@src/lib/workspaces/layout'
 import { PATHS } from '@src/lib/routePaths'
 import { computed, effect, untracked } from '@preact/signals-core'
 import { webSafeJoin } from '@src/lib/pathUtils'
@@ -20,7 +21,14 @@ import { reportRejection } from '@src/lib/trap'
 export function createProjectWorkspace(
   inputs: Pick<
     ProjectShellInputs,
-    'router' | 'tabs' | 'projects' | 'navigation' | 'editors' | 'definitions'
+    | 'router'
+    | 'tabs'
+    | 'projects'
+    | 'navigation'
+    | 'editors'
+    | 'definitions'
+    | 'settings'
+    | 'areas'
   >,
   opening: OpenProjectSession
 ) {
@@ -86,11 +94,36 @@ export function createProjectWorkspace(
     const { workspace, options } = workspaceChoices(
       inputs.definitions.value,
       context,
-      requested
+      requested,
+      tabs?.retainedDefinition(
+        tabId,
+        requested ?? target.workspace ?? undefined,
+        filePath
+      )
     )
+    const arrangement =
+      tabId && workspace
+        ? tabs?.arrangement(tabId, workspace.id, () => {
+            const configs =
+              inputs.settings.value.current.value.layout.configs.currentSignal
+                .value
+            const saved =
+              configs['project-shell-default']?.layout ??
+              configs.default?.layout
+            return createArrangement(
+              workspace,
+              workspace.id === 'modeling' ? saved : undefined,
+              undefined,
+              () => inputs.areas.value
+            )
+          })
+        : undefined
     const href = publish(binding, workspace?.id)
 
     const base = publish({ scope: 'project', project: ref })
+    const onProjectRoute =
+      location.pathname === base ||
+      decodeURI(location.pathname) === decodeURI(base)
     function synchronize() {
       if (
         !tabs ||
@@ -99,11 +132,7 @@ export function createProjectWorkspace(
         projects.currentSession.peek() !== opening
       )
         return
-      if (
-        location.pathname !== base &&
-        decodeURI(location.pathname) !== decodeURI(base)
-      )
-        return
+      if (!onProjectRoute) return
       const active = tabs.items
         .peek()
         .find((item) => item.id === tabs.activeId.peek())
@@ -168,10 +197,11 @@ export function createProjectWorkspace(
         tabId,
         view,
         workspace,
+        arrangement,
         options,
         select: (id: string) =>
           navigate(publish(binding, id), {
-            replace: location.pathname.endsWith(PATHS.SETTINGS),
+            replace: !onProjectRoute,
             state: workspaceTabHistory(tabId ?? ''),
           }),
       },
@@ -209,7 +239,21 @@ export function createProjectWorkspace(
   }
   return {
     selection: computed(() => ({ ...current.value.selection, openFile })),
-    connect: () => effect(() => untracked(current.value.synchronize)),
+    connect() {
+      const stop = effect(() => untracked(current.value.synchronize))
+      const disconnect = effect(() =>
+        inputs.tabs.value?.connectSelection(() => {
+          const { tabId, workspace, arrangement, options, select } =
+            current.value.selection
+          if (tabId && workspace && arrangement)
+            return { tabId, workspace, arrangement, options, select }
+        })
+      )
+      return () => {
+        disconnect()
+        stop()
+      }
+    },
   }
 }
 export type ProjectWorkspaceSelection = ReturnType<
