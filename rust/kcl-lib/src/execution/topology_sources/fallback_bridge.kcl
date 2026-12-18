@@ -1,0 +1,28 @@
+@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+
+profile = sketch(on = XY) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 40mm, var 0mm])
+  line2 = line(start = [var 40mm, var 0mm], end = [var 40mm, var 14mm])
+  line3 = line(start = [var 40mm, var 14mm], end = [var 24mm, var 14mm])
+  line4 = line(start = [var 24mm, var 14mm], end = [var 24mm, var 1.5mm])
+  line5 = line(start = [var 24mm, var 1.5mm], end = [var 16mm, var 1.5mm])
+  line6 = line(start = [var 16mm, var 1.5mm], end = [var 16mm, var 14mm])
+  line7 = line(start = [var 16mm, var 14mm], end = [var 0mm, var 14mm])
+  line8 = line(start = [var 0mm, var 14mm], end = [var 0mm, var 0mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line5.start])
+  coincident([line5.end, line6.start])
+  coincident([line6.end, line7.start])
+  coincident([line7.end, line8.start])
+  coincident([line8.end, line1.start])
+}
+bridgeRegion = region(segments = [profile.line1, profile.line2, profile.line3, profile.line4, profile.line5, profile.line6, profile.line7, profile.line8], tag = $outline)
+body = extrude(bridgeRegion, length = 2mm, tagEnd = $bridgeTop)
+hide(profile)
+// This cut extends through the narrow bridge and forces the Boolean fallback.
+bridgeEdge = getCommonEdge(faces = [bridgeRegion.tags.line1, body.faces.bridgeTop])
+beveled = chamfer(body, edges = [bridgeEdge], length = 4mm, tangentChain = false, tag = $bridgeBevel)
+tops = capsOf(beveled, from = extrudeIndex(0), side = END)
+bevels = edgeCutFacesOf(beveled, from = beveled.tags.bridgeBevel)
