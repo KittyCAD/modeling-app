@@ -1,17 +1,24 @@
 import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
 import { withUserFeature } from '@src/lib/projectSession/next/feature'
-import { contribute } from 'plankton'
+import { workspaceShellFacet } from '@src/lib/workspaces/registry/contract'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { editorSaveService } from '@src/lib/save/registry/contract'
+import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import {
-  workspaceShellFacet,
-  workspaceDefinitionsFacet,
-} from '@src/lib/workspaces/registry/contract'
-import {
-  modeling,
   area,
+  modeling,
   withFiles,
   withProjectDrawer,
 } from '@src/lib/workspaces/presets'
-import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
+import {
+  workspaceDefinitionsFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { routerService } from '@src/registry/contracts/router'
+import { observeService } from '@src/registry/inputs'
+import { contribute, factory, provide } from 'plankton'
 export const presets: readonly WorkspaceCandidate[] = [
   {
     workspace: {
@@ -48,14 +55,35 @@ export const presets: readonly WorkspaceCandidate[] = [
   },
 ]
 
+const tabLifetime = factory({
+  dependencies: {
+    router: observeService(routerService),
+    editors: observeService(editorsService),
+    save: observeService(editorSaveService),
+  },
+  create: ({ router, editors, save }) => {
+    const store = createWorkspaceTabs()
+    const actions = createTabActions(
+      store,
+      () => router.current.value,
+      () => editors.current.value,
+      () => save.current.value
+    )
+    const tabs = Object.assign(store, actions)
+    return {
+      items: [provide(workspaceTabsService, tabs)],
+      dispose: tabs.dispose,
+    }
+  },
+})
 export const workspaceItems = [
   workspaceVisibility,
   contribute(workspaceShellFacet, () => true),
   ...presets.map((candidate) =>
     contribute(workspaceDefinitionsFacet, () => candidate)
   ),
+  tabLifetime,
 ]
-
 export default withUserFeature(
   workspaceItems,
   'zds_project_shell_refactor',
