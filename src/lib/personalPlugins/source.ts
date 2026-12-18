@@ -33,6 +33,26 @@ export function parsePluginManifest(source: string): PluginManifest | Error {
   if (isErr(manifest)) return manifest
   const interfaces = extractInterfaces(source, manifest)
   if (isErr(interfaces)) return interfaces
+  const permissions = manifest.permissions
+  if (
+    permissions.includes('plugin.serve') &&
+    (permissions.length !== 1 ||
+      !manifest.provides?.length ||
+      !manifest.provides.every((id) => interfaces?.services.has(id)))
+  )
+    return new Error(
+      'Service plugins must describe every provided service and request only plugin.serve.'
+    )
+  if (
+    permissions.includes('plugin.call') &&
+    (permissions.some((p) => p !== 'plugin.call' && p !== 'ui.notify') ||
+      !manifest.requires?.some((id) => interfaces?.services.has(id)))
+  )
+    return new Error(
+      'Declare a typed service requirement. Calling plugins can only request plugin.call and ui.notify.'
+    )
+  if (permissions.includes('plugin.call')) manifest.exchange = 'call'
+  if (permissions.includes('plugin.serve')) manifest.exchange = 'serve'
   return interfaces ? { ...manifest, interfaces } : manifest
 }
 

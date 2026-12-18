@@ -48,6 +48,9 @@ export function PluginBuilder({
   const supported = permissions.every(isPluginPermission)
   const permissionKey = JSON.stringify([
     source?.manifest.id,
+    source?.manifest.requires,
+    source?.manifest.provides,
+    source?.manifest.interfaces?.signature,
     [...permissions].sort(),
   ])
   const approved =
@@ -80,6 +83,9 @@ export function PluginBuilder({
     >
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-7 sm:px-8">
         <PluginAuthoring editor={editor} />
+        {source?.manifest.exchange && (
+          <p>Install both plugins to try calls. Previews run on their own.</p>
+        )}
         {conflict && <PluginConflict error={conflict} />}
         {(editor.contents.value.trim() || session.published.value) && (
           <PluginContributionSummary session={session} source={source} />

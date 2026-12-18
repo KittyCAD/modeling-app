@@ -283,3 +283,6 @@ An optional author-assigned label such as `2.4.0`. The snapshot digest identifie
 
 **Plugin capability contract:**
 A named interface at a specific major version. A provider can support several majors at once. A plugin's `apiVersion` separately selects the ZDS authoring API.
+
+**Plugin service:**
+A [plugin capability contract](#personal-plugins) with methods that another installed plugin can call. ZDS checks the request and reply against both declarations. Each plugin needs a separate permission grant to exchange data.

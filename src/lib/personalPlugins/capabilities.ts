@@ -53,6 +53,7 @@ export function readContracts(
 }
 
 export function sameContracts(a: Contracts, b: Contracts) {
+  if (a.exchange !== b.exchange) return false
   if (a.interfaces?.signature !== b.interfaces?.signature) return false
   return (['provides', 'requires'] as const).every(
     (key) => (a[key] ?? []).join(',') === (b[key] ?? []).join(',')
