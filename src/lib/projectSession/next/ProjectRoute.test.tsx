@@ -65,9 +65,9 @@ import editorsExtension from '@src/lib/editors/registry'
 import markdownExtension from '@src/lib/markdown/registry'
 import {
   editorsService,
-  editorViewsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import {
   VariablesEditorView,
   type VariablesState,
@@ -770,8 +770,8 @@ describe('project screen', () => {
   it('keeps Copy and Close in one Variables header', async () => {
     const state = signal<VariablesState>({ type: 'loading' })
     await services.replace(menuEntries, [
-      contribute(editorViewsFacet, () =>
-        defineEditorView({
+      contribute(workspaceAreasFacet, () =>
+        defineEditorArea({
           id: 'kcl.variables',
           label: 'Variables',
           matches: '*',
@@ -788,7 +788,7 @@ describe('project screen', () => {
     const editor = requireSuccess(
       editors.openEditor('/projects/Bracket/main.kcl', '')
     )
-    editors.revealView(requireSuccess(editors.createView(editor)).id)
+    editors.revealArea(requireSuccess(editors.createAreaGroup(editor)).id)
     render(
       <MemoryRouter>
         <ProjectView inputs={inputs()} session={session} />
@@ -860,7 +860,7 @@ describe('project screen', () => {
     const editor = requireSuccess(
       editors.openEditor('/projects/Bracket/a.txt', 'draft')
     )
-    const view = requireSuccess(editors.createView(editor))
+    const view = requireSuccess(editors.createAreaGroup(editor))
     const shell = inputs()
     const mount = () =>
       render(
@@ -870,13 +870,13 @@ describe('project screen', () => {
       )
     const first = mount()
     const code = () => screen.getByRole('switch', { name: 'Code Editor' })
-    act(() => editors.revealView(view.id, 'editors.code'))
+    act(() => editors.revealArea(view.id, 'editors.code'))
     expect(code()).toBeChecked()
     await act(async () => fireEvent.click(code()))
     first.unmount()
     mount()
     expect(code()).not.toBeChecked()
-    act(() => editors.revealView(view.id, 'editors.code'))
+    act(() => editors.revealArea(view.id, 'editors.code'))
     expect(code()).toBeChecked()
     expect(view.editor).toBe(editor)
   })
@@ -958,7 +958,7 @@ describe('project screen', () => {
         const main = requireSuccess(
           editors.openEditor(join(root, 'main.kcl'), starterKcl)
         )
-        editors.revealView(requireSuccess(editors.createView(main)).id)
+        editors.revealArea(requireSuccess(editors.createAreaGroup(main)).id)
         await renderFilesPane(session)
         await vi.waitFor(() => {
           expect(screen.getByTestId('app-header-file-name')).toHaveTextContent(
@@ -1026,8 +1026,8 @@ describe('project screen', () => {
         })
         const editors = services.required(editorsService)
         const editor = requireSuccess(editors.openEditor(part.path, 'original'))
-        const view = requireSuccess(editors.createView(editor))
-        editors.revealView(view.id)
+        const view = requireSuccess(editors.createAreaGroup(editor))
+        editors.revealArea(view.id)
         editor.dispatch({ selection: { anchor: 3 } })
         await renderFilesPane(session)
         const pane = within(
@@ -1083,7 +1083,7 @@ describe('project screen', () => {
                 : 'parts'
           )
         ).toBeVisible()
-        expect(editors.views.peek()).toContain(view)
+        expect(editors.areaGroups.peek()).toContain(view)
         expect(editor.state.selection.main.anchor).toBe(3)
         expect(await readDisk(destination, 'utf8')).toBe('original')
         await expect(stat(part.path)).rejects.toHaveProperty('code', 'ENOENT')
@@ -1134,7 +1134,7 @@ describe('project screen', () => {
         const otherEditor = requireSuccess(
           editors.openEditor(other, 'unrelated')
         )
-        editors.revealView(requireSuccess(editors.createView(editor)).id)
+        editors.revealArea(requireSuccess(editors.createAreaGroup(editor)).id)
         const code = codeSurface(editors, editor)
         const append = (surface: typeof code, insert: string) =>
           surface.dispatch({
@@ -1595,12 +1595,12 @@ describe('project screen', () => {
     })
     const editors = services.required(editorsService)
     const root = requireSuccess(
-      editors.createView(
+      editors.createAreaGroup(
         requireSuccess(editors.openEditor('/projects/Bracket/main.kcl', 'one'))
       )
     )
     const nested = requireSuccess(
-      editors.createView(
+      editors.createAreaGroup(
         requireSuccess(
           editors.openEditor('/projects/Bracket/parts/side.kcl', 'two')
         )
@@ -1614,9 +1614,9 @@ describe('project screen', () => {
     const header = screen.getByTestId('project-sidebar-toggle')
     expect(header).toHaveTextContent('Bracket /../ side.kcl')
 
-    act(() => editors.revealView(root.id))
+    act(() => editors.revealArea(root.id))
     expect(header).toHaveTextContent('Bracket / main.kcl')
-    act(() => editors.revealView(nested.id))
+    act(() => editors.revealArea(nested.id))
     expect(header).toHaveTextContent('Bracket /../ side.kcl')
   })
 

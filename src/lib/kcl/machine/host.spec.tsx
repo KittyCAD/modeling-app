@@ -6,7 +6,7 @@ import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTre
 import { EditorView } from '@codemirror/view'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import type {
-  EditorViewInstance,
+  EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
@@ -104,29 +104,29 @@ it.each([false, true])(
     const execution = observeFeatureTreeExecution({
       editor: view.editor,
       scene: view.context.session.resource,
-      execution: view.viewState,
+      execution: view.areaState,
     })
     const codeView = signal<EditorView | undefined>(undefined)
-    const codeTab: EditorViewInstance = {
+    const codeTab: EditorAreaGroup = {
       id: Symbol(),
       editor: view.editor,
       element: signal(undefined),
       codeView,
     }
-    const tabs = signal<readonly EditorViewInstance[]>(docked ? [codeTab] : [])
-    const bindMode = vi.fn()
-    const revealView = vi.fn()
+    const tabs = signal<readonly EditorAreaGroup[]>(docked ? [codeTab] : [])
+    const bindArea = vi.fn()
+    const revealArea = vi.fn()
     const editors = {
-      views: tabs,
+      areaGroups: tabs,
       docked: signal(docked),
-      bindMode,
-      viewState: () =>
+      bindArea,
+      areaState: () =>
         signal({ selected: { id: docked ? 'kcl.modeling' : 'editors.code' } }),
-      createView: () => {
+      createAreaGroup: () => {
         tabs.value = [codeTab]
         return codeTab
       },
-      revealView,
+      revealArea,
     } as unknown as EditorsService
     const revealSource = createModelingSourceNavigation({
       editor: view.editor,
@@ -160,7 +160,7 @@ it.each([false, true])(
           .execute(sources)
           .catch((cause: unknown) => cause)
         assert(error instanceof Error)
-        view.viewState.value = {
+        view.areaState.value = {
           running: false,
           stale: true,
           error,
@@ -183,10 +183,10 @@ it.each([false, true])(
 
       fireEvent.click(screen.getByRole('button', { name: 'View error' }))
       if (docked) {
-        expect(bindMode).toHaveBeenCalledWith(codeTab, 'editors.code')
-        expect(revealView).toHaveBeenCalledWith(codeTab.id, 'editors.code')
+        expect(bindArea).toHaveBeenCalledWith(codeTab, 'editors.code')
+        expect(revealArea).toHaveBeenCalledWith(codeTab.id, 'editors.code')
       } else {
-        expect(revealView).toHaveBeenCalledWith(codeTab.id)
+        expect(revealArea).toHaveBeenCalledWith(codeTab.id)
       }
       const code = new EditorView({ doc: invalid })
       try {
@@ -2002,7 +2002,7 @@ it('opens an edit in the originating Modeling view when the row loses focus duri
   const execution = observeFeatureTreeExecution({
     editor: view.editor,
     scene: view.context.session.resource,
-    execution: view.viewState,
+    execution: view.areaState,
   })
   try {
     await act(async () =>

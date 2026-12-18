@@ -32,10 +32,10 @@ import { signal, batch } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import { createModelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
-import { createNamedViewsEditorMode } from '@src/lib/kcl/namedViews/editorView'
+import { createNamedViewsArea } from '@src/lib/kcl/namedViews/editorView'
 import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
 import type { ResolvedViewBatch } from '@rust/kcl-lib/bindings/ResolvedViewBatch'
 
@@ -354,7 +354,7 @@ it('applies a named view from a separate pane to the last active Modeling camera
       editor: documentModel.editor,
       element: signal(element),
       codeView: signal(undefined),
-    } satisfies EditorViewInstance
+    } satisfies EditorAreaGroup
   }
   const a = pane()
   const b = pane()
@@ -365,11 +365,11 @@ it('applies a named view from a separate pane to the last active Modeling camera
     (view) => view === a || view === b
   )
   const navigation = {
-    setView: vi.fn(),
-    revealView: vi.fn(),
+    selectArea: vi.fn(),
+    revealArea: vi.fn(),
     docked: signal(false),
   }
-  const mode = createNamedViewsEditorMode(target, () => navigation)
+  const mode = createNamedViewsArea(target, () => navigation)
   const stop = target.start()
   const left = modelingTab(execStateWith({ views: ['Left preset'] }))
   const right = modelingTab(
@@ -401,8 +401,8 @@ it('applies a named view from a separate pane to the last active Modeling camera
     fireEvent.click(applyRight)
     await flush()
     expect(right.controls.setCameraToAxis).toHaveBeenCalledOnce()
-    expect(navigation.revealView).toHaveBeenLastCalledWith(b.id)
-    expect(navigation.setView).not.toHaveBeenCalled()
+    expect(navigation.revealArea).toHaveBeenLastCalledWith(b.id)
+    expect(navigation.selectArea).not.toHaveBeenCalled()
     expect(left.controls.setCameraToAxis).not.toHaveBeenCalled()
 
     act(() => a.element.value.focus())
@@ -435,7 +435,7 @@ it('applies a named view from a separate pane to the last active Modeling camera
         })
       )
       await flush()
-      expect(navigation.revealView).toHaveBeenLastCalledWith(b.id)
+      expect(navigation.revealArea).toHaveBeenLastCalledWith(b.id)
       expect(right.controls.setCameraToAxis).toHaveBeenCalledTimes(2)
     } finally {
       unmountDock()
@@ -471,7 +471,7 @@ it.each([
   },
 ])('$title', async ({ action, separatePane }) => {
   const documentModel = modelingTestContext()
-  const pane = (): EditorViewInstance => ({
+  const pane = (): EditorAreaGroup => ({
     id: Symbol(),
     editor: documentModel.editor,
     element: signal(document.createElement('div')),
@@ -488,12 +488,12 @@ it.each([
   )
   const stop = target.start()
   const revealed = signal<symbol | undefined>()
-  const mode = createNamedViewsEditorMode(target, () => ({
-    setView(id, kind) {
+  const mode = createNamedViewsArea(target, () => ({
+    selectArea(id, kind) {
       if (id === picker.id && kind === 'kcl.modeling') modeling.value = [picker]
       return undefined
     },
-    revealView(id) {
+    revealArea(id) {
       revealed.value = id
     },
   }))

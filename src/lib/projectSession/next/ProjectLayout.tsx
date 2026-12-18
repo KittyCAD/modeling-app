@@ -27,10 +27,10 @@ import {
   LayoutPanel,
   LayoutPanelHeader,
 } from '@src/components/layout/Panel'
-import { EditorView, useEditorBinding } from '@src/lib/editors/EditorView'
+import { EditorArea } from '@src/lib/editors/EditorArea'
 import type {
   EditorsService,
-  EditorViewInstance,
+  EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import { LayoutRootNode } from '@src/lib/layout/components'
 import {
@@ -62,38 +62,13 @@ const useTestLayout = isPlaywright()
 const layoutName = useTestLayout ? 'test' : 'project-shell-default'
 
 export interface ProjectPaneContext {
-  active: EditorViewInstance | undefined
+  active: EditorAreaGroup | undefined
 }
 
 const PaneContext = createContext<ProjectPaneContext & { codeOpen: boolean }>({
   active: undefined,
   codeOpen: false,
 })
-
-export function DockedMode({
-  editors,
-  instance,
-  modeId,
-  fallback = null,
-}: {
-  editors: EditorsService
-  instance: EditorViewInstance
-  modeId: string
-  fallback?: React.ReactNode
-}) {
-  const { binding: current } = useEditorBinding(
-    editors,
-    instance,
-    modeId,
-    'empty'
-  )
-  if (current?.type === 'error')
-    return <p className="p-2">{current.error.message}</p>
-  if (current?.type !== 'ready') return fallback
-  return (
-    <current.Component editor={instance.editor} instance={instance} active />
-  )
-}
 
 export function ProjectLayout({
   active,
@@ -107,7 +82,7 @@ export function ProjectLayout({
 }: {
   paneToolbars?: ProjectShellInputs['paneToolbars']['value']
   panes?: ProjectShellInputs['panes']['value']
-  active?: EditorViewInstance
+  active?: EditorAreaGroup
   editors: EditorsService
   settings: SettingsRegistryService
   projectLifetime: AbortSignal
@@ -133,7 +108,7 @@ export function ProjectLayout({
   settingsRef.current = settings
   const paneBehaviorRef = useRef(paneOpenBehavior)
   paneBehaviorRef.current = paneOpenBehavior
-  const reveal = editors.viewToReveal.value
+  const reveal = editors.areaToReveal.value
 
   const layoutActions = useMemo(() => {
     const set = (next: Layout) => {
@@ -165,8 +140,8 @@ export function ProjectLayout({
     }
   }, [])
   useEffect(() => {
-    if (reveal?.modeId !== 'editors.code' || reveal.id !== active?.id) return
-    if (editors.consumeModeReveal?.(reveal))
+    if (reveal?.areaId !== 'editors.code' || reveal.id !== active?.id) return
+    if (editors.consumeAreaReveal?.(reveal))
       layoutActions.toggle(DefaultLayoutPaneID.Code, true)
   }, [reveal, active, editors, layoutActions])
 
@@ -182,7 +157,7 @@ export function ProjectLayout({
 
   const areaLibrary = useMemo<AreaLibrary>(() => {
     const dock = (
-      mode: string,
+      areaId: string,
       icon: NonNullable<AreaLibrary[string]['icon']>,
       options: {
         closeWith?: DefaultLayoutPaneID
@@ -198,9 +173,9 @@ export function ProjectLayout({
         const { active } = useContext(PaneContext)
         useSignals()
         const loading =
-          mode === 'editors.code' && !!pendingFileOpen(projectLifetime).value
+          areaId === 'editors.code' && !!pendingFileOpen(projectLifetime).value
         const candidate =
-          mode === 'editors.code'
+          areaId === 'editors.code'
             ? filePreview(projectLifetime).value
             : undefined
         const preview =
@@ -268,10 +243,12 @@ export function ProjectLayout({
               <Suspense fallback={null}>
                 {active && !preview?.message && (
                   <DockedHeaderActions.Provider value={actions}>
-                    <DockedMode
+                    <EditorArea
                       editors={editors}
                       instance={active}
-                      modeId={mode}
+                      areaId={areaId}
+                      primary={false}
+                      presentationLifetime={projectLifetime}
                     />
                   </DockedHeaderActions.Provider>
                 )}
@@ -288,16 +265,20 @@ export function ProjectLayout({
           useSignals()
           const { active, codeOpen } = useContext(PaneContext)
           if (!active) return null
-          const modes = editors.viewState(active).value.available
-          if (codeOpen && modes.every(({ id }) => id === 'editors.code'))
+          const areas = editors.areaState(active).value.available
+          if (codeOpen && areas.every(({ id }) => id === 'editors.code'))
             return null
           return (
             <Suspense fallback={null}>
-              <EditorView
+              <EditorArea
                 editors={editors}
                 instance={active}
-                modeId="kcl.modeling"
                 presentationLifetime={projectLifetime}
+                areaId={
+                  areas.some((area) => area.id === 'kcl.modeling')
+                    ? 'kcl.modeling'
+                    : undefined
+                }
               />
             </Suspense>
           )

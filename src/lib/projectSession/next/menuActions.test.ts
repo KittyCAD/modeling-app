@@ -92,7 +92,7 @@ describe('session project imports', () => {
         (file) => file.path === opened
       )
     ).toBe(true)
-    expect(editors.views.value[0].editor).toBe(editors.editors.value[0])
+    expect(editors.areaGroups.value[0].editor).toBe(editors.editors.value[0])
   })
 
   it('imports a sample into its own folder and opens the sample entrypoint', async () => {
@@ -184,7 +184,7 @@ describe('session project imports', () => {
     await importResult
     expect(projects.currentSession.value).toBe(replacement)
     expect(replacement.project.value.contents.children).toEqual([])
-    expect(editors.views.value).toEqual([])
+    expect(editors.areaGroups.value).toEqual([])
   })
 })
 
