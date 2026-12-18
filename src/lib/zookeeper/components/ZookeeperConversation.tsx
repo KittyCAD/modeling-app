@@ -88,6 +88,7 @@ export interface ZookeeperConversationProps {
     onCommand?: () => void
     onNewChat?: () => void
     home?: boolean
+    onIntroSweepEnd?: () => void
     existingChat?: boolean
     projectPicker?: ReactNode
     homeMode?: MlCopilotModeId
@@ -834,6 +835,7 @@ export const ZookeeperConversationInput = (
         </AreaMenu>
       )}
       <ZookeeperPromptField
+        onIntroSweepEnd={props.composer?.onIntroSweepEnd}
         ref={composerBox}
         className={`flex min-h-0 flex-col px-1.5 pb-1.5 ${isDraggingOver ? 'outline outline-1 -outline-offset-1 outline-dashed outline-chat' : ''}`}
         onDragOver={handleDragOver}
