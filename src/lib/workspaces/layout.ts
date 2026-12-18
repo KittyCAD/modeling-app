@@ -367,19 +367,21 @@ function upgradeDesignTools(root: Layout, version: number): Layout {
   return visit(root)
 }
 
-// The previous Manufacture preset used separate columns for Libraries and
-// Project Files. Keep their placements and the user's Factory stack intact.
-function upgradeManufacture(root: Layout, preset: Layout): Layout {
+// Restore v4 layouts with the v5 browser and guide even when the current
+// project preset no longer includes the guide.
+function upgradeManufacture(root: Layout, scope: Scope): Layout {
   if (
     root.kind !== 'split' ||
     root.id !== 'manufacture' ||
     root.direction !== 'horizontal' ||
-    root.children.length !== 4 ||
-    preset.kind !== 'split'
+    root.children.length !== 4
   )
     return root
   const [libraries, files, viewer, factory] = root.children
-  const [browser, , guide] = preset.children
+  const guide =
+    scope === 'global'
+      ? presetArea('guide', 'global', 'assembly-guide.start')
+      : presetArea('guide', 'project', 'assembly-guide')
   if (
     libraries.kind !== 'area' ||
     libraries.areaId !== 'home.libraries' ||
@@ -388,16 +390,20 @@ function upgradeManufacture(root: Layout, preset: Layout): Layout {
     (files.areaId !== 'files' && files.areaId !== 'factory.files') ||
     viewer.id !== 'viewer' ||
     factory.id !== 'factory' ||
-    browser?.kind !== 'split' ||
-    guide?.kind !== 'area' ||
     leaves(root).some((item) => item.areaId === guide.areaId)
   )
     return root
   return {
     ...root,
-    sizes: preset.sizes,
+    sizes: [20, 32, 23, 25],
     children: [
-      { ...browser, children: [libraries, files] },
+      {
+        kind: 'split',
+        id: 'manufacture-browser',
+        direction: 'vertical',
+        sizes: [50, 50],
+        children: [libraries, files],
+      },
       viewer,
       guide,
       factory,
@@ -555,7 +561,7 @@ export function createArrangement(
         validLayout(restored, workspace.defaultScope)
       ) {
         let updated = upgradeFactory
-          ? upgradeManufacture(restored, workspace.layout)
+          ? upgradeManufacture(restored, workspace.defaultScope)
           : restored
         if (
           previousHome &&
