@@ -7584,6 +7584,35 @@ sketch(on = XY) {
         assert_eq!(ctx.engine.stats().commands_batched.load(Ordering::Relaxed), 0);
     }
 
+    #[tokio::test]
+    async fn bundled_stdlib_modules_initialize_without_engine_commands() {
+        let ctx = new_mock_executor_context(None);
+        let mut state = ExecState::new(&ctx);
+        state.global.entry_point_kcl_version = Some(KclVersion::V4Preview);
+        ctx.eval_prelude(&mut state, SourceRange::synthetic()).await.unwrap();
+
+        // Include modules that can only be opened by a block, such as std::solver.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("std");
+        for entry in walkdir::WalkDir::new(&root) {
+            let entry = entry.unwrap();
+            if entry.path().extension().is_none_or(|ext| ext != "kcl") {
+                continue;
+            }
+            let relative = entry.path().strip_prefix(&root).unwrap().with_extension("");
+            let name = relative.to_str().unwrap().replace(std::path::MAIN_SEPARATOR, "::");
+            let source = crate::modules::read_std(&name).unwrap_or_else(|| panic!("missing std::{name}"));
+            initialize_stdlib_module(&ctx, &mut state, &name, source)
+                .await
+                .unwrap_or_else(|err| panic!("initializing std::{name}: {err}"));
+            assert_eq!(
+                ctx.engine.stats().commands_batched.load(Ordering::Relaxed),
+                0,
+                "std::{name}"
+            );
+            assert!(ctx.engine.take_responses().await.is_empty(), "std::{name}");
+        }
+    }
+
     /// Standard library modules declare kclVersion 1.0 but are exempt: they
     /// always run under the entry point's version, and the user cannot edit
     /// them. The prelude is imported implicitly; `std::turns` is imported
