@@ -576,9 +576,7 @@ it.each(['project toolbar', 'Workspace drawer'])(
           .get(workspaceAreasFacet)
           .find((area) => area.id === ZOOKEEPER_PROJECT_DRAWER)
         if (drawer?.scope !== 'global') throw new Error('Missing global drawer')
-        render(
-          createElement(drawer.Component, { welcome: null, libraries: null })
-        )
+        render(createElement(drawer.Component))
       } else {
         registry
           .required(projectPaneService)
@@ -689,7 +687,7 @@ it('opens a project from the Global drawer and reveals a missing chat Area once'
       .get(workspaceAreasFacet)
       .find((area) => area.id === ZOOKEEPER_PROJECT_DRAWER)
     if (drawer?.scope !== 'global') throw new Error('Missing global drawer')
-    render(createElement(drawer.Component, { welcome: null, libraries: null }))
+    render(createElement(drawer.Component))
     fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
     await waitFor(() =>
       expect(router.getLocation().pathname).toBe('/local/%2Fbracket')
