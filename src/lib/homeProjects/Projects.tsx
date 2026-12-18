@@ -5,6 +5,8 @@ import {
 } from '@src/lib/homeProjects/projectDetails'
 import { ActionButton } from '@src/components/ActionButton'
 import { useEffect, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { Menu, Portal } from '@headlessui/react'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { ProjectCardRenameForm } from '@src/components/AppProjectCard/ProjectCardRenameForm'
@@ -138,6 +140,74 @@ function matchesProject(project: HomeProjectEntry, search: string) {
   ].some((field) => field.toLocaleLowerCase().includes(search))
 }
 
+const expansionId = 'project-expansion'
+
+// Keep a moving row under the pointer until the click completes.
+function pauseProjectRows(list: HTMLUListElement) {
+  const moving = list
+    .getAnimations?.({ subtree: true })
+    .filter(
+      (animation) =>
+        animation.id === expansionId && animation.playState === 'running'
+    )
+  if (!moving?.length) return
+  for (const animation of moving) {
+    const time = animation.currentTime
+    animation.pause()
+    animation.currentTime = time
+  }
+  const controller = new AbortController()
+  const resume = () => {
+    controller.abort()
+    for (const animation of moving) {
+      if (animation.playState === 'paused') animation.play()
+    }
+  }
+  for (const type of ['pointerup', 'pointercancel', 'blur']) {
+    window.addEventListener(type, resume, {
+      capture: type !== 'blur',
+      signal: controller.signal,
+    })
+  }
+}
+
+function transitionProjectList(
+  row: HTMLLIElement,
+  update: () => void,
+  reducedMotion: boolean
+) {
+  const reveal = () =>
+    row
+      .querySelector(`.${styles.projectActionBar}`)
+      ?.scrollIntoView?.({ block: 'nearest' })
+  if (reducedMotion || !row.animate) {
+    flushSync(update)
+    reveal()
+    return
+  }
+  const previous = row.parentElement?.querySelector<HTMLLIElement>(
+    '[data-expanded="true"]'
+  )
+  const rows = previous && previous !== row ? [previous, row] : [row]
+  const heights = rows.map((item) => item.getBoundingClientRect().height)
+  for (const item of rows) {
+    for (const animation of item.getAnimations()) {
+      if (animation.id === expansionId) animation.cancel()
+    }
+  }
+
+  flushSync(update)
+
+  const targets = rows.map((item) => item.getBoundingClientRect().height)
+  rows.forEach((item, index) => {
+    const animation = item.animate(
+      [{ height: `${heights[index]}px` }, { height: `${targets[index]}px` }],
+      { id: expansionId, duration: 140, easing: 'ease-out' }
+    )
+    if (item === row) animation.onfinish = reveal
+  })
+}
+
 function ProjectRow({
   project,
   active,
@@ -149,7 +219,7 @@ function ProjectRow({
   active: boolean
   libraryId: string | undefined
   expanded: boolean
-  onToggle: (open: () => void) => void
+  onToggle: (open: () => void, row: HTMLLIElement | null) => void
 }) {
   useSignals()
   const { registry, fileOperations, commands } = useApp()
@@ -171,7 +241,6 @@ function ProjectRow({
       })
     }
   }, [expanded, editing])
-  const actionBar = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
   useEffect(() => {
     if (!row.current) return
@@ -184,9 +253,6 @@ function ProjectRow({
     observer.observe(row.current)
     return () => observer.disconnect()
   }, [])
-  useEffect(() => {
-    if (expanded) actionBar.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [expanded])
   const image = useProjectThumbnailUrl(
     visible ? project.thumbnail : undefined,
     visible ? (project.localProjectPath ?? project.projectPath) : undefined,
@@ -323,7 +389,7 @@ function ProjectRow({
     <li
       ref={row}
       aria-busy={state.isBusy}
-      className={styles.entry}
+      className={`${styles.entry} ${styles.projectEntry}`}
       data-expanded={expanded}
     >
       <div className={styles.row}>
@@ -366,7 +432,7 @@ function ProjectRow({
               aria-labelledby={`${labelId} ${labelId}-files ${labelId}-location ${labelId}-edited`}
               aria-expanded={expanded}
               title={description ?? name}
-              onClick={() => onToggle(handleOpen)}
+              onClick={() => onToggle(handleOpen, row.current)}
               className={`${styles.rowToggle} truncate text-sm font-medium`}
             >
               {name}
@@ -402,8 +468,7 @@ function ProjectRow({
       </div>
       {expanded && (
         <div
-          ref={actionBar}
-          className="flex flex-wrap items-center justify-end gap-2 p-2 pt-1"
+          className={`${styles.projectActionBar} flex flex-wrap items-center justify-end gap-2 p-2 pt-1`}
         >
           <Menu as="div" className="flex">
             <Menu.Button
@@ -534,6 +599,7 @@ export default function Projects() {
   const { registry, commands } = useApp()
   const projectSearchRef = useProjectSearchFocus()
   const [previewEmpty, setPreviewEmpty] = useState(false)
+  const reducedMotion = useReducedMotion()
   const [expandedId, setExpandedId] = useState<string>()
   const openOnSecondClick = useRef<(() => void) | undefined>(undefined)
   const [query, setQuery] = useState('')
@@ -672,6 +738,10 @@ export default function Projects() {
             <ul
               ref={list}
               className="overflow-y-auto"
+              onPointerDownCapture={(event) => {
+                if (event.isPrimary && event.button === 0)
+                  pauseProjectRows(event.currentTarget)
+              }}
               onClickCapture={(event) => {
                 // Expanding a row can scroll an action button under the pointer.
                 const open = openOnSecondClick.current
@@ -689,11 +759,14 @@ export default function Projects() {
                   libraryId={project.libraryIds?.find((id) => selected.has(id))}
                   active={project === activeProject}
                   expanded={expandedId === project.id}
-                  onToggle={(open) => {
+                  onToggle={(open, row) => {
                     openOnSecondClick.current = open
-                    setExpandedId(
-                      expandedId === project.id ? undefined : project.id
-                    )
+                    const toggle = () =>
+                      setExpandedId(
+                        expandedId === project.id ? undefined : project.id
+                      )
+                    if (!row) return toggle()
+                    transitionProjectList(row, toggle, reducedMotion)
                   }}
                 />
               ))}
