@@ -213,6 +213,8 @@ impl KclSession {
     }
 
     /// Export the visible bodies on this session as a 3DM preview.
+    /// `max_bytes` limits the uncompressed archive size. The returned bytes may be a
+    /// Zstandard frame, identified by the leading bytes `28 B5 2F FD` (hex).
     #[gen_stub(override_return_type(type_repr = "bytes"))]
     pub async fn preview_export(&self, max_bytes: u64) -> PyResult<Py<pyo3::types::PyBytes>> {
         let ctx = self.executed_kcl.context().await?;

@@ -751,6 +751,7 @@ impl EngineTransport for WebSocketTransport {
                 continue;
             }
 
+            let preview_deadline = deadline.min(Instant::now() + PREVIEW_RESPONSE_TIMEOUT);
             let queued = tokio::select! {
                 biased;
                 response = &mut execution => {
@@ -766,16 +767,27 @@ impl EngineTransport for WebSocketTransport {
                     continue;
                 }
             };
-            tokio::pin!(snapshot);
-            tokio::select! {
-                result = &mut snapshot => (preview.publish)(result),
-                response = &mut execution => {
-                    // The socket reader can record both responses before this task is polled.
-                    let result = tokio::time::timeout(PREVIEW_RESPONSE_TIMEOUT, snapshot)
-                        .await
-                        .unwrap_or_else(|_| Err("3DM preview timed out after KCL execution finished".to_owned()));
-                    (preview.publish)(result);
-                    return response;
+            let result = {
+                let snapshot = tokio::time::timeout_at(preview_deadline, snapshot);
+                tokio::pin!(snapshot);
+                tokio::select! {
+                    result = &mut snapshot => result,
+                    response = &mut execution => {
+                        // A preview already on the wire gets the rest of its original budget.
+                        let result = snapshot
+                            .await
+                            .unwrap_or_else(|_| Err("Progressive 3DM preview timed out".to_owned()));
+                        (preview.publish)(result);
+                        return response;
+                    }
+                }
+            };
+            match result {
+                Ok(result) => (preview.publish)(result),
+                Err(_) => {
+                    (preview.publish)(Err("Progressive 3DM preview timed out".to_owned()));
+                    // The engine may still own its preview slot for this execution.
+                    return execution.await;
                 }
             }
         }
@@ -944,6 +956,60 @@ mod tests {
         assert!(matches!(published.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
         assert!(matches!(requests.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
         assert_eq!(transport.responses.responses.read().await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn progressive_preview_expires_while_kcl_execution_is_still_running() {
+        let (transport, mut requests) = test_transport(vec![]);
+        *transport.socket_health.write().await = SocketHealth::Active;
+        let execution_id = Uuid::new_v4();
+        let project = serde_json::from_value(serde_json::json!({"entrypoint": "main.kcl", "files": []})).unwrap();
+        let request =
+            WebSocketRequest::exec_kcl_project(execution_id, project, kcmc::exec_kcl::ExecKclParams::default());
+        let (publish, mut published) = mpsc::unbounded_channel();
+        let preview = crate::ExecutionPreview {
+            max_bytes: 1024,
+            claim: Box::new(|| true),
+            publish: Box::new(move |result| publish.send(result).unwrap()),
+        };
+        let execution = transport.execute_kcl_with_previews(execution_id, SourceRange::default(), request, &preview);
+        let respond = async {
+            let upload = requests.recv().await.unwrap();
+            upload.request_sent.send(Ok(())).unwrap();
+            let snapshot = requests.recv().await.unwrap();
+            let WebSocketRequest::PreviewExport { request_id, .. } = snapshot.req else {
+                panic!("expected a preview request");
+            };
+            snapshot.request_sent.send(Ok(())).unwrap();
+
+            let error = published.recv().await.unwrap().unwrap_err();
+            assert_eq!(error, "Progressive 3DM preview timed out");
+            assert!(transport.preview_replies.0.lock().await[&request_id].is_closed());
+            assert!(
+                transport
+                    .preview_replies
+                    .route(preview_reply(request_id))
+                    .await
+                    .is_none()
+            );
+
+            transport
+                .responses
+                .add(
+                    execution_id,
+                    WebSocketResponse::success(Some(execution_id), OkWebSocketResponseData::Pong {}),
+                )
+                .await;
+            transport.response_ready.notify_waiters();
+        };
+
+        let (result, ()) =
+            tokio::time::timeout(PREVIEW_RESPONSE_TIMEOUT * 2, async { tokio::join!(execution, respond) })
+                .await
+                .expect("the preview must time out before execution completes");
+        assert_eq!(result.unwrap().request_id(), Some(execution_id));
+        assert!(matches!(published.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
+        assert!(matches!(requests.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
     }
 
     #[tokio::test]

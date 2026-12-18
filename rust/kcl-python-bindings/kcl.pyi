@@ -587,6 +587,8 @@ class KclSession:
     async def preview_export(self, max_bytes: builtins.int) -> bytes:
         r"""
         Export the visible bodies on this session as a 3DM preview.
+        `max_bytes` limits the uncompressed archive size. The returned bytes may be a
+        Zstandard frame, identified by the leading bytes `28 B5 2F FD` (hex).
         """
     async def export_sldprt(self) -> builtins.list[RawFile]:
         r"""
@@ -1667,7 +1669,7 @@ async def new_kcl_session(path: builtins.str, *, mock: builtins.bool = ..., geom
     `token` and `base_url` override the client environment settings for this session.
     Omitted values retain the client's existing environment defaults.
     `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
-    
+
     `progressive_preview` is `(max_bytes, claim, publish)`. While the engine interprets KCL,
     the bindings pass preview requests over the session's existing WebSocket.
     `max_bytes` caps the uncompressed 3DM size in bytes. Return `True` from `claim()` to request
@@ -1688,7 +1690,7 @@ async def new_kcl_session_code(code: builtins.str, *, mock: builtins.bool = ...,
     `token` and `base_url` override the client environment settings for this session.
     Omitted values retain the client's existing environment defaults.
     `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
-    
+
     `progressive_preview` is `(max_bytes, claim, publish)`. While the engine interprets KCL,
     the bindings pass preview requests over the session's existing WebSocket.
     `max_bytes` caps the uncompressed 3DM size in bytes. Return `True` from `claim()` to request
