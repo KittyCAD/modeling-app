@@ -48,47 +48,26 @@ const DebugContents = lazy(() =>
 )
 
 import { modelingSelectionActions } from '@src/lib/kcl/machine/selectionActions'
+import { fitToolbar } from '@src/lib/kcl/machine/fitToolbar'
 
 export function machinePresentation(
   owner: MachineModelingOwner,
   context: ModelingBehaviorContext
 ) {
-  const { revealSource } = context
-  return {
-    importFile: (path: string) => {
-      // Files owns focus when a user accepts a preview. Resolve Import against
-      // the Modeling view that will receive the new source statement.
-      owner.commandSource.activate()
-      selectCommand(owner.commands.actor, {
-        name: 'Import',
-        groupId: 'code',
-        argDefaultValues: { path },
-      })
-    },
-    selectSource: (ranges: readonly SourceRange[]) => {
-      const { model, actor } = owner
-      const { graphSelections } = selectionFromCodeRanges(
-        ranges.map(([from, to]) => ({ from, to })),
-        model.ast,
-        model.artifactGraph,
-        model.artifactIndex
-      )
-      actor.send({
-        type: 'Set selection',
-        data: {
-          selectionType: 'mirrorCodeMirrorSelections',
-          selection: {
-            graphSelections,
-            otherSelections: model.isShiftDown
-              ? actor.getSnapshot().context.selectionRanges.otherSelections
-              : [],
-          },
-        },
-      })
-    },
-    ...(isPlaywright() ? { playwrightModel: owner.model } : {}),
-    FeatureTree: revealSource
-      ? (props: ModelingFeatureTreeProps) => (
+  const { revealSource, featureTreeFiles, openModeling } = context
+  // Scope lookups to this presentation. Other tabs can have identical toolbars.
+  let toolbar: HTMLDivElement | null = null
+  function toolbarRef(element: HTMLDivElement | null) {
+    toolbar = element
+    const cleanup = fitToolbar(element)
+    return () => {
+      if (toolbar === element) toolbar = null
+      cleanup?.()
+    }
+  }
+  const FeatureTree =
+    revealSource && featureTreeFiles && openModeling
+      ? ({ execution }: { execution: ModelingFeatureTreeExecution }) => (
           <Suspense fallback={null}>
             <ModelingFeatureTree
               {...props}
@@ -105,25 +84,53 @@ export function machinePresentation(
       model: owner.model,
       sketchToolbar: owner.sketchToolbar,
       sketchActivity: owner.sketchActivity,
-      startSketchAvailable: () =>
-        owner.scene.element.isConnected && !owner.sketchDisabledReason(),
+      sketchControl(event: 'entered' | 'exited') {
+        if (event === 'entered' && owner.sketchDisabledReason()) return
+        const id = event === 'entered' ? 'sketch' : 'sketch-exit'
+        const label = event === 'entered' ? 'Start Sketch' : 'Exit Sketch'
+        const button = toolbar?.querySelector<HTMLButtonElement>(
+          `button[data-onboarding-id="${id}"]`
+        )
+        if (!button?.isConnected) return
+        // These slots can also hold Edit Sketch or Cancel Sketch.
+        if (button.getAttribute('aria-label') !== label)
+          return new Error(label + ' is not the current toolbar action.')
+        if (
+          button.matches(':disabled') ||
+          button.closest('[aria-disabled="true"]')
+        )
+          return new Error(label + ' is disabled.')
+        const box = button.getBoundingClientRect()
+        if (
+          !box.width ||
+          !box.height ||
+          button.checkVisibility?.({ opacityProperty: true }) === false
+        )
+          return
+        const hit = button.ownerDocument.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2
+        )
+        if (button.contains(hit)) return button
+      },
       signal: owner.signal,
       selection: computed(
         () => owner.modelingSnapshot.value.context.selectionRanges
       ),
     },
-    Component: () => <MachineModelingView owner={owner} context={context} />,
-    Bodies: function ModelingBodies() {
-      useSignals()
-      return (
-        <BodiesContents
-          host={{
-            kclManager: owner.model,
-            actor: owner.actor,
-            context: owner.modelingSnapshot.value.context,
-            send: owner.scene.sceneInfra.modelingSend,
-            readOnly: context.editor.readOnly.value,
-          }}
+    Component: () => (
+      <MachineModelingView
+        owner={owner}
+        context={context}
+        toolbarRef={toolbarRef}
+      />
+    ),
+    NamedViews: ({ views }: { views: ModelingNamedViews }) => (
+      <Suspense fallback={null}>
+        <ModelingNamedViewsPanel
+          owner={owner}
+          context={context}
+          views={views}
         />
       )
     },

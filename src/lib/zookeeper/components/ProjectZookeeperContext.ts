@@ -12,7 +12,9 @@ import { createContext } from 'react'
 export interface ZookeeperModel {
   model: KclManager
   sketchActivity?: ReadonlySignal<SketchActivity>
-  startSketchAvailable?: () => boolean
+  sketchControl?: (
+    event: 'entered' | 'exited'
+  ) => HTMLButtonElement | Error | undefined
   sketchToolbar?: (
     tool: string,
     sketchName?: string,
