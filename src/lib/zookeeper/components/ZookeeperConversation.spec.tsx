@@ -307,6 +307,40 @@ describe('ZookeeperConversation', () => {
     }
   )
 
+  test.each(['succeeds', 'fails'])(
+    'the prompt stays locked until an asynchronous command %s',
+    async (outcome) => {
+      const creation = Promise.withResolvers<void>()
+      const { prompt, onProcess } = renderComposer([
+        {
+          name: 'Create project',
+          groupId: 'projects',
+          scopes: GLOBAL_COMMAND_SCOPES,
+          needsReview: false,
+          onSubmit: () => creation.promise,
+        },
+      ])
+      fireEvent.change(prompt, { target: { value: 'create project' } })
+      fireEvent.keyDown(prompt, { key: 'Tab' })
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(prompt).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+      expect(
+        screen.getByRole('button', { name: 'Attach files' })
+      ).toBeDisabled()
+      expect(onProcess).not.toHaveBeenCalled()
+
+      await act(async () => {
+        if (outcome === 'fails') creation.reject(new Error('Creation failed'))
+        else creation.resolve()
+      })
+      expect(prompt).toBeEnabled()
+      fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(onProcess).toHaveBeenCalledWith('Make a bracket', undefined, [])
+    }
+  )
+
   test('submits the chat prompt with Enter after text composition finishes', () => {
     const onProcess = vi.fn()
     render(
