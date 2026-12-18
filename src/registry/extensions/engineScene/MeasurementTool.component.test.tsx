@@ -36,7 +36,10 @@ import {
 } from '@src/registry/extensions/engineScene/MeasurementTool'
 import { measurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
 
-import { MeasurementStatusBarItemView } from './MeasurementToolView'
+import {
+  MeasurementStatusBarItemView,
+  MeasurementToolView,
+} from './MeasurementToolView'
 import { PhysicalAnalysisStatusBarItemView } from './physicalAnalysis/PhysicalAnalysisToolView'
 import { createMeasurementToolService } from './measurementToolService'
 import { createPhysicalAnalysisService } from './physicalAnalysis/physicalAnalysisService'
@@ -151,6 +154,58 @@ describe('Face API measurement wiring', () => {
     expect(screen.queryByText('No selection.')).not.toBeInTheDocument()
   })
 })
+
+it.each([false, true])(
+  'guides the user to the solid edge after a sketch pick (mixed selection: %s)',
+  async (includeSolidEdge) => {
+    const segment = {
+      entityRef: {
+        type: 'segment' as const,
+        path_id: 'source-sketch',
+        segment_id: 'sketch-segment',
+      },
+    }
+    const edge = {
+      entityRef: { type: 'edge' as const, side_faces: ['side-face'] },
+      engineEntityId: 'solid-edge',
+    }
+    const sendModelingCommand = vi.fn(async (cmd: ModelingCmd) =>
+      response(cmd.type, { length: 10 })
+    )
+    const host: SceneToolsHost = {
+      selections: {
+        graphSelections: includeSolidEdge ? [edge, segment] : [segment],
+        otherSelections: [],
+      },
+      artifactGraph: new Map(),
+      idle: true,
+      executing: false,
+      unit: 'mm',
+      executionKey: 'scene',
+      sendModelingCommand,
+      container: null,
+      measurement: createMeasurementToolService(),
+      physicalAnalysis: createPhysicalAnalysisService(),
+    }
+    const { rerender } = render(<MeasurementToolView host={host} />)
+    expect(await screen.findByText(/hide the sketch/i)).toBeVisible()
+    expect(sendModelingCommand).not.toHaveBeenCalled()
+
+    rerender(
+      <MeasurementToolView
+        host={{
+          ...host,
+          selections: { graphSelections: [edge], otherSelections: [] },
+        }}
+      />
+    )
+    expect(await screen.findByText('10')).toBeVisible()
+    expect(sendModelingCommand).toHaveBeenCalledExactlyOnceWith({
+      type: 'edge_get_length',
+      edge_id: 'solid-edge',
+    })
+  }
+)
 
 it.each(['mounted', 'replaced'])(
   'opens Measure in the stream %s after the status control rendered',
