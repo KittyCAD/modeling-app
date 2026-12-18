@@ -16,6 +16,7 @@ use super::ExtrudeSurface;
 use super::FaceParentSolid;
 use super::Point3d;
 use super::Solid;
+use super::kcl_value::OperationTagTarget;
 use crate::SourceRange;
 
 /// An Engine UUID can outlive the KCL value that describes its topology.
@@ -64,6 +65,7 @@ pub(crate) enum SweepKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct ExtrusionFaceSource {
     pub occurrence: ArtifactId,
+    pub copy_occurrence: Option<Uuid>,
     pub kind: SweepKind,
     pub operation_range: SourceRange,
     /// The region or sketch occurrence before extrusion.
@@ -87,6 +89,7 @@ pub(crate) enum GeneratedFrom {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct GeneratedFaceSource {
     pub occurrence: ArtifactId,
+    pub copy_occurrence: Option<Uuid>,
     pub kind: GeneratedFaceKind,
     pub operation_range: SourceRange,
     pub source: GeneratedFrom,
@@ -96,6 +99,25 @@ pub(crate) struct GeneratedFaceSource {
 enum FaceSource {
     Sweep(ExtrusionFaceSource),
     Generated(GeneratedFaceSource),
+}
+
+impl FaceSource {
+    fn for_copy(self, owner: Uuid) -> Self {
+        // Preserve distinct parents when several prior occurrences were merged
+        // into the same body before copying it.
+        let copied =
+            |previous: Option<Uuid>| Some(previous.map_or(owner, |previous| Uuid::new_v5(&owner, previous.as_bytes())));
+        match self {
+            Self::Sweep(mut source) => {
+                source.copy_occurrence = copied(source.copy_occurrence);
+                Self::Sweep(source)
+            }
+            Self::Generated(mut source) => {
+                source.copy_occurrence = copied(source.copy_occurrence);
+                Self::Generated(source)
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -135,12 +157,23 @@ impl BodyFaceSources {
         })
     }
 
-    pub(crate) fn taggable_operations(&self) -> impl Iterator<Item = ArtifactId> + '_ {
+    pub(crate) fn taggable_operations(&self) -> impl Iterator<Item = OperationTagTarget> + '_ {
         self.faces_by_source
             .keys()
             .flat_map(|source| match source {
-                FaceSource::Sweep(source) => [Some(source.profile), Some(source.occurrence)],
-                FaceSource::Generated(source) => [Some(source.occurrence), None],
+                FaceSource::Sweep(source) => [source.profile, source.occurrence].map(|operation| {
+                    Some(OperationTagTarget {
+                        operation,
+                        copy_occurrence: source.copy_occurrence,
+                    })
+                }),
+                FaceSource::Generated(source) => [
+                    Some(OperationTagTarget {
+                        operation: source.occurrence,
+                        copy_occurrence: source.copy_occurrence,
+                    }),
+                    None,
+                ],
             })
             .flatten()
     }
@@ -248,6 +281,7 @@ fn remap_face_sources(
             };
             let source = GeneratedFaceSource {
                 occurrence,
+                copy_occurrence: None,
                 kind,
                 operation_range,
                 source,
@@ -378,6 +412,7 @@ pub(super) fn copied_face_sources(
             let faces = &face_copies[&owner];
             let mut output = BodyFaceSources::default();
             for (&source, input_faces) in &input_sources.faces_by_source {
+                let source = source.for_copy(owner);
                 output.faces_by_source.entry(source).or_default();
                 for face in input_faces {
                     output.record_source(*faces.get(face)?, source);
@@ -432,6 +467,7 @@ impl TopologySources {
             .insert(solid.artifact_id, [profile.on.x_axis(), profile.on.y_axis()]);
         let source = |role| ExtrusionFaceSource {
             occurrence: solid.artifact_id,
+            copy_occurrence: None,
             kind,
             operation_range,
             profile: profile.artifact_id,
@@ -609,6 +645,7 @@ second = makeBody(5mm)
         let (base, tool, first_result, second_result, right) = (id(1), id(2), id(3), id(4), id(5));
         let source = |occurrence| ExtrusionFaceSource {
             occurrence: id(occurrence).into(),
+            copy_occurrence: None,
             kind: SweepKind::Extrude,
             operation_range: SourceRange::default(),
             profile: id(occurrence + 20).into(),
