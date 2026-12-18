@@ -36,7 +36,9 @@ extrude001 = extrude(region001, length = 10mm)`
     await scene.settled()
 
     // Ensure no badge is present
-    const codeBadge = page.locator('#code-badge')
+    const codeBadge = page.getByRole('button', {
+      name: 'Show first code error',
+    })
     await expect(codeBadge).not.toBeVisible()
 
     // Delete a character to break the KCL
@@ -68,8 +70,8 @@ extrude001 = extrude(region001, length = 10mm)`
     await homePage.openProject('long-file')
 
     // Ensure badge is present
-    const codePaneButtonHolder = page.locator('#code-button-holder')
-    await expect(codePaneButtonHolder).toContainText('notification', {
+    const badge = page.getByRole('button', { name: 'Show first code error' })
+    await expect(badge).toBeVisible({
       timeout: 20_000,
     })
     await expect(editor.codeContent).toBeVisible()
@@ -78,8 +80,6 @@ extrude001 = extrude(region001, length = 10mm)`
     await expect(page.locator('.cm-lint-marker-error')).not.toBeInViewport()
 
     // Click the badge.
-    const badge = page.locator('#code-badge')
-    await expect(badge).toBeVisible()
     await badge.click()
 
     // Ensure we have an error diagnostic.
