@@ -1,3 +1,4 @@
+import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   settingsFacet,
@@ -13,7 +14,7 @@ import {
   createTabActions,
   showsWorkspaceTabs,
 } from '@src/lib/workspaces/tabActions'
-import { observeService } from '@src/registry/inputs'
+import { observe, observeService } from '@src/registry/inputs'
 import { routerService } from '@src/registry/contracts/router'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
@@ -38,6 +39,7 @@ import {
   withProjectDrawer,
 } from '@src/lib/workspaces/presets'
 import {
+  workspaceAreasFacet,
   workspaceDefinitionsFacet,
   workspaceTabsService,
   navigationFacet,
@@ -127,12 +129,14 @@ export const workspaceItems = [
   }),
   factory({
     dependencies: {
+      areas: observe(workspaceAreasFacet),
+      definitions: observe(workspaceDefinitionsFacet),
       router: observeService(routerService),
       settings: observeService(settingsService),
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
     },
-    create: ({ router, editors, save, settings }) => {
+    create: ({ router, editors, save, settings, areas, definitions }) => {
       const store = createWorkspaceTabs()
       const actions = createTabActions(
         store,
@@ -182,6 +186,28 @@ export const workspaceItems = [
       return {
         items: [
           provide(workspaceTabsService, tabs),
+          workspaceCommandProvider(
+            tabs,
+            () => editors.current.value,
+            () => {
+              const service = settings.current.peek()
+              const setting = service?.current.peek().layout.workspaces
+              if (!service || !setting) return
+              return {
+                areas: areas.peek(),
+                personal: setting.currentSignal.peek(),
+                presets: definitions
+                  .peek()
+                  .map(({ workspace }) => workspace)
+                  .filter((w) => !w.id.startsWith('user.')),
+                update: (value) =>
+                  service.send({
+                    type: 'set.layout.workspaces',
+                    data: { level: 'user', value },
+                  }),
+              }
+            }
+          ),
           contribute(appHeaderStartItemsFacet, () => ({
             id: 'workspace.tabs',
             order: -100,
