@@ -3,6 +3,8 @@ import { ListSearch } from '@src/lib/homeProjects/ListSearch'
 import { listStyles as styles } from '@src/lib/homeProjects/listStyles'
 import { useEffect, useRef, useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
+import { Spinner } from '@src/components/Spinner'
+import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
@@ -25,6 +27,16 @@ const statusLabels = {
   unknown: 'Status unavailable',
 }
 
+function WorkingIndicator() {
+  const reduced = useReducedMotion()
+  return (
+    <Spinner
+      aria-hidden="true"
+      className={`size-4 ${reduced ? '[&>circle]:animate-none' : ''}`}
+    />
+  )
+}
+
 function ChatRow({
   row,
   active,
@@ -39,6 +51,10 @@ function ChatRow({
   const { text, attachments } = useComposerDraft(row.key)
   const draft = !row.id || !!text || attachments.length > 0
   const status = statusLabels[row.status]
+  const accent =
+    row.status === 'question' || (row.status === 'complete' && unread)
+  const statusColor =
+    row.status === 'error' ? 'text-destroy' : accent ? 'text-chat' : 'text-2'
   return (
     <button
       type="button"
@@ -51,10 +67,11 @@ function ChatRow({
           role="img"
           aria-label={status}
           title={status}
-          className={`grid size-4 shrink-0 place-items-center ${row.status === 'error' ? 'text-destroy' : 'text-2'}`}
+          className={`grid size-4 shrink-0 place-items-center ${statusColor}`}
         >
           <ConversationStatusMark
             status={row.status}
+            workingIndicator={<WorkingIndicator />}
             queuedPromptCount={row.queuedPromptCount}
           />
         </span>
