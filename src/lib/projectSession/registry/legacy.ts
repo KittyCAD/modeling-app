@@ -5,6 +5,7 @@ import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import { setProjectDefaultFileInProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import fsZds from '@src/lib/fs-zds'
 import { reportRejection } from '@src/lib/trap'
+import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { getProjectInfo, writeProjectThumbnailFile } from '@src/lib/desktop'
 import {
   FILE_EXT,
@@ -359,6 +360,7 @@ export const projectSessionExtension = defineFactory({
               destination,
               fsZds.relative(source, editor.path)
             )
+            editor.dispatchEvent(new Event(SceneExecutionEvents.FileRenamed))
           }
           const path = current?.executingPathSignal.peek()
           if (

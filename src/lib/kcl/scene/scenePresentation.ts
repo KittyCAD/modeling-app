@@ -83,6 +83,7 @@ function createLocalPresentation({
         return pending
       },
       executionEvents: model.events,
+      executionRevision: model.executionRevision,
       executing: model.executing,
       sceneGeneration: computed(() => model.state.value.engineSceneGeneration),
       currentSceneGeneration: () => model.state.peek().engineSceneGeneration,

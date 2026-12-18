@@ -78,6 +78,24 @@ describe('unit testing engine connection', () => {
     expect(websocketUrl.searchParams.has('post_effect')).toBe(false)
   })
 
+  it('sends the same preview ID in the legacy and current correlation fields', () => {
+    const { connection } = createUnitTestConnection({
+      webrtc: false,
+      geometryOnly: true,
+    })
+    const requestId = 'c2aa42eb-e4a9-4410-9328-9c6700750beb'
+    connection.send({ type: 'preview_export', request_id: requestId })
+
+    const websocket = TestWebSocket.instances[0]
+    expect(websocket.send).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        type: 'preview_export',
+        request_id: requestId,
+        cmd_id: requestId,
+      })
+    )
+  })
+
   it('forwards engine errors to the command response handler', () => {
     const { connection } = createUnitTestConnection({
       webrtc: false,

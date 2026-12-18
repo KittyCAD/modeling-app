@@ -8,10 +8,14 @@ import type { SettingsActorType } from '@src/machines/settingsMachine'
 
 /** Execution and interaction inputs consumed by the local presentation, independent of editor ownership. */
 export interface LocalRendererHost {
+  filePath?: () => string | undefined
+  onDiagnosticsChanged?: (listener: () => void) => () => void
   readonly executionEvents: Pick<
     EventTarget,
     'addEventListener' | 'removeEventListener'
   >
+  /** The scene runtime advances this at run start or when a borrowed model completes. */
+  readonly executionRevision?: ReadonlySignal<number>
   readonly executing: ReadonlySignal<boolean>
   /** Published together with the artifact graph, after execution finishes. */
   readonly sceneGeneration: ReadonlySignal<number | null>
@@ -20,7 +24,14 @@ export interface LocalRendererHost {
   readonly selectionFilter: ReadonlySignal<EntityType[]>
   readonly commands: Pick<
     ConnectionManager,
-    'sendSceneCommand' | 'setLocalSelectionCommandHandler' | 'pendingCommands'
+    | 'sendSceneCommand'
+    | 'setLocalSelectionCommandHandler'
+    | 'pendingCommands'
+    | 'sendCommand'
+    | 'executionBatchPreview'
+    | 'endExecutionPreview'
+    | 'executionIsStale'
+    | 'connection'
   >
   readonly sceneInfra: SceneInfra
   readonly settingsActor: SettingsActorType

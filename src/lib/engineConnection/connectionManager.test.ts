@@ -242,6 +242,59 @@ function pendingWasmCommand(manager: ConnectionManager, requestId: string) {
 }
 
 describe('ConnectionManager', () => {
+  it.each([false, true])(
+    'retains ordinary exports but releases ephemeral native snapshots (native=%s)',
+    async (native) => {
+      const manager = createConnectionManager()
+      manager.connection = { send: vi.fn() } as unknown as Connection
+      const rust = { sendResponse: vi.fn().mockResolvedValue(undefined) }
+      const cmd = {
+        type: 'export' as const,
+        entity_ids: [],
+        format: {
+          type: 'gltf',
+          storage: 'binary',
+          presentation: 'compact',
+          include_uuids: true,
+        } as const,
+      }
+      const result = manager.sendCommand(
+        'snapshot',
+        {
+          command: native
+            ? { type: 'preview_export', request_id: 'snapshot' }
+            : { type: 'modeling_cmd_req', cmd_id: 'snapshot', cmd },
+          range: [0, 0, 0],
+          idToRangeMap: {},
+        },
+        true
+      )
+      const response = new MessageEvent('message', {
+        data: JSON.stringify({
+          success: true,
+          request_id: 'snapshot',
+          resp: {
+            type: 'export',
+            data: {
+              files: [
+                {
+                  name: 'output.3dm',
+                  contents: [123, 125],
+                },
+              ],
+            },
+          },
+        }),
+      })
+      const handleMessage = manager.createMessageHandler(rust)
+      handleMessage(response)
+      await result
+      if (native) handleMessage(response)
+      expect(rust.sendResponse).toHaveBeenCalledTimes(native ? 0 : 1)
+      expect(Boolean(manager.responseMap.snapshot)).toBe(!native)
+    }
+  )
+
   it('does not open a transport when its owner cancels during creation', async () => {
     const manager = createConnectionManager()
     const connect = vi
@@ -885,6 +938,174 @@ describe('ConnectionManager', () => {
     }
   })
 
+  it('continues WASM execution while a batch preview is outstanding', async () => {
+    const manager = createConnectionManager()
+    manager.connection = {} as Connection
+    const finish = manager.trackExecution()
+    vi.spyOn(manager, 'sendCommand').mockResolvedValue([
+      {
+        success: true,
+        request_id: 'batch',
+        resp: { type: 'modeling_batch', data: { responses: {} } },
+      },
+    ])
+    const capture = Promise.withResolvers<undefined>()
+    manager.executionBatchPreview = vi.fn(() => capture.promise)
+    let resumed = false
+    const result = manager
+      .sendModelingCommandFromWasm(
+        'batch',
+        '[0,0,0]',
+        JSON.stringify({
+          type: 'modeling_cmd_batch_req',
+          requests: [],
+          batch_id: 'batch',
+          responses: true,
+        }),
+        '{}'
+      )
+      .then(() => {
+        resumed = true
+      })
+    await vi.waitFor(() =>
+      expect(manager.executionBatchPreview).toHaveBeenCalledTimes(1)
+    )
+    try {
+      expect(resumed).toBe(true)
+    } finally {
+      capture.resolve(undefined)
+      await result
+      finish()
+    }
+  })
+
+  it.each(['acknowledged', 'stale'] as const)(
+    'handles an async import preview after the engine acknowledges it (%s)',
+    async (state) => {
+      const manager = createConnectionManager()
+      manager.connection = {} as Connection
+      const finish = manager.trackExecution()
+      const send = vi.spyOn(manager, 'sendCommand')
+      const pending =
+        Promise.withResolvers<Awaited<ReturnType<typeof manager.sendCommand>>>()
+      send.mockReturnValue(pending.promise)
+      manager.executionBatchPreview = vi.fn().mockResolvedValue(undefined)
+      const command = {
+        type: 'modeling_cmd_req',
+        cmd_id: 'import',
+        cmd: { type: 'import_files' },
+      }
+      expect(
+        manager.fireModelingCommandFromWasm(
+          'import',
+          '[0,0,0]',
+          JSON.stringify(command),
+          '{}'
+        )
+      ).toBeUndefined()
+      expect(manager.executionBatchPreview).not.toHaveBeenCalled()
+      let finishNext = finish
+      if (state === 'stale') {
+        finish()
+        finishNext = manager.trackExecution()
+      }
+      pending.resolve([
+        {
+          success: true,
+          request_id: 'import',
+          resp: {
+            type: 'modeling',
+            data: {
+              modeling_response: {
+                type: 'import_files',
+                data: { object_id: 'body' },
+              },
+            },
+          },
+        },
+      ])
+      await pending.promise
+      if (state === 'acknowledged') {
+        expect(manager.executionBatchPreview).toHaveBeenCalledExactlyOnceWith(
+          command
+        )
+      } else {
+        expect(manager.executionBatchPreview).not.toHaveBeenCalled()
+      }
+      finishNext()
+    }
+  )
+
+  it.each(['begin_execution', 'end_execution', 'export'])(
+    'does not schedule a preview for %s',
+    async (type) => {
+      const manager = createConnectionManager()
+      manager.connection = {} as Connection
+      const finish = manager.trackExecution()
+      const endPreview = vi.fn()
+      manager.endExecutionPreview = endPreview
+      const send = vi.spyOn(manager, 'sendCommand').mockResolvedValue([
+        {
+          success: true,
+          resp: { type: 'modeling_batch', data: { responses: {} } },
+        },
+      ])
+      manager.executionBatchPreview = vi.fn().mockResolvedValue(undefined)
+      await manager.sendModelingCommandFromWasm(
+        type,
+        '[0,0,0]',
+        JSON.stringify({
+          type: 'modeling_cmd_req',
+          cmd_id: type,
+          cmd:
+            type === 'export'
+              ? { type, entity_ids: [], format: { type: 'gltf' } }
+              : { type },
+        }),
+        '{}'
+      )
+      expect(manager.executionBatchPreview).not.toHaveBeenCalled()
+      if (type === 'end_execution') {
+        expect(endPreview).toHaveBeenCalledOnce()
+        expect(endPreview).toHaveBeenCalledBefore(send)
+      } else {
+        expect(endPreview).not.toHaveBeenCalled()
+      }
+      finish()
+    }
+  )
+
+  it('keeps executing when optional preview capture fails', async () => {
+    const manager = createConnectionManager()
+    manager.connection = {} as Connection
+    const finish = manager.trackExecution()
+    vi.spyOn(manager, 'sendCommand').mockResolvedValue([
+      {
+        success: true,
+        request_id: 'batch',
+        resp: { type: 'modeling_batch', data: { responses: {} } },
+      },
+    ])
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    manager.executionBatchPreview = vi.fn(async () => {
+      throw new Error('Nothing to export')
+    })
+    await expect(
+      manager.sendModelingCommandFromWasm(
+        'batch',
+        '[0,0,0]',
+        JSON.stringify({
+          type: 'modeling_cmd_batch_req',
+          requests: [],
+          batch_id: 'batch',
+          responses: true,
+        }),
+        '{}'
+      )
+    ).resolves.toBeInstanceOf(Uint8Array)
+    finish()
+  })
+
   it.each([true, false])(
     'sets scale-grid visibility to %s without changing highlighted edges',
     async (visible) => {
@@ -1277,7 +1498,20 @@ describe('ConnectionManager', () => {
       manager.sendModelingCommandFromWasm('command-2', '{}', '{}', '{}')
     ).rejects.toMatchObject({ name: 'AbortError' })
 
+    const preview = manager
+      .sendCommand(
+        'preview',
+        {
+          command: { type: 'preview_export', request_id: 'preview' },
+          range: [0, 0, 0],
+          idToRangeMap: {},
+        },
+        true
+      )
+      .catch(() => undefined)
     manager.rejectAllModelingCommands()
+    expect(manager.pendingCommands.preview).toBeUndefined()
+    await preview
     await rejection
 
     expect(warn).not.toHaveBeenCalled()
@@ -1285,7 +1519,7 @@ describe('ConnectionManager', () => {
     expect(addLog).toHaveBeenCalledExactlyOnceWith({
       label: 'connectionManager',
       message: 'interrupting stale modeling execution',
-      metadata: { pendingCommandCount: 2 },
+      metadata: { pendingCommandCount: 3 },
     })
   })
 
@@ -1466,18 +1700,73 @@ describe('ConnectionManager', () => {
     }
   )
 
-  it('releases a timed-out command so reconnect can proceed', async () => {
-    vi.useFakeTimers()
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { manager, close, requestReconnect, sendCommand } = reconnectHarness()
-    const result = sendCommand('timeout').catch(() => undefined)
-    requestReconnect()
-    expect(close).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(PENDING_COMMAND_TIMEOUT)
-    await result
-    expect(manager.pendingCommands).toEqual({})
-    expect(close).toHaveBeenCalledOnce()
-  })
+  it.each(['resolved', 'rejected'])(
+    'clears the preview timeout when the command is %s',
+    async (settlement) => {
+      vi.useFakeTimers()
+      const { manager } = reconnectHarness()
+      const timerCount = vi.getTimerCount()
+      const preview = manager
+        .sendCommand(
+          'preview',
+          {
+            command: { type: 'preview_export', request_id: 'preview' },
+            range: [0, 0, 0],
+            idToRangeMap: {},
+          },
+          true
+        )
+        .catch(() => undefined)
+      expect(vi.getTimerCount()).toBe(timerCount + 1)
+
+      if (settlement === 'rejected') {
+        manager.rejectPendingCommand({ cmdId: 'preview' })
+      } else {
+        manager.createMessageHandler()(
+          new MessageEvent('message', {
+            data: JSON.stringify({
+              success: true,
+              request_id: 'preview',
+              resp: { type: 'export', data: { files: [] } },
+            }),
+          })
+        )
+      }
+
+      await preview
+      expect(manager.pendingCommands).toEqual({})
+      expect(vi.getTimerCount()).toBe(timerCount)
+    }
+  )
+
+  it.each([
+    {
+      type: 'modeling_cmd_req',
+      cmd_id: 'timeout',
+      cmd: { type: 'scene_clear_all' },
+    },
+    { type: 'preview_export', request_id: 'timeout' },
+  ] as const)(
+    'releases a timed-out $type so reconnect can proceed',
+    async (command) => {
+      vi.useFakeTimers()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { manager, close, requestReconnect } = reconnectHarness()
+      const result = manager
+        .sendCommand(
+          'timeout',
+          { command, range: [0, 0, 0], idToRangeMap: {} },
+          command.type === 'preview_export'
+        )
+        .catch(() => undefined)
+      requestReconnect()
+      expect(close).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(PENDING_COMMAND_TIMEOUT)
+      await result
+      expect(manager.pendingCommands).toEqual({})
+      expect(close).toHaveBeenCalledOnce()
+    }
+  )
 
   it('waits for every recovery even when the original execution finishes', () => {
     const { manager, close, requestReconnect } = reconnectHarness()
