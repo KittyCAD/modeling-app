@@ -49,7 +49,7 @@
 
 .welcomeScroll {
   position: relative;
-  margin-bottom: clamp(8px, 6cqb, 24px);
+  padding-bottom: clamp(8px, 6cqb, 24px);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-gutter: stable both-edges;
