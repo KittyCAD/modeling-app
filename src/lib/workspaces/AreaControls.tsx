@@ -35,7 +35,6 @@ export type Editing = {
   pick: (id?: string) => void
   drop: (target: string, edge: Destination) => void
   arranging: boolean
-  reveal: boolean
 }
 
 const control =

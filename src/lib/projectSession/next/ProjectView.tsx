@@ -2,6 +2,7 @@ import {
   PaneLayout,
   type ProjectPaneContext,
 } from '@src/lib/projectSession/next/PaneLayout'
+import type { Editor } from '@src/lib/editors/registry/contract'
 import { useProjectLayoutActions } from '@src/lib/projectSession/next/useProjectLayoutActions'
 import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { isPlaywright } from '@src/lib/isPlaywright'
@@ -170,6 +171,7 @@ export function ProjectView({
         </main>
       </ProjectConversationProvider>
       <ProjectStatusBar
+        editor={active?.editor}
         session={session}
         inputs={inputs}
         modelingStatus={modelingStatus}
@@ -179,18 +181,33 @@ export function ProjectView({
 }
 
 function ProjectStatusBar({
+  editor,
   session,
   inputs,
   modelingStatus,
 }: {
   session: OpenProjectSession
   inputs: Omit<ProjectShellInputs, 'session'>
+  editor?: Editor
   modelingStatus: ReturnType<typeof modelingStatusBarItems>
 }) {
   useSignals()
   const { metadata } = session.project.value
+  const workspaceSelection = inputs.tabs.value?.selection.value
   return (
     <StatusBar
+      workspace={
+        workspaceSelection?.arrangement
+          ? {
+              tabId: workspaceSelection.tabId,
+              arrangement: workspaceSelection.arrangement,
+              areas: inputs.areas.value,
+              companions: inputs.companions.value,
+              opening: session,
+              editor,
+            }
+          : undefined
+      }
       globalItems={[
         ...defaultGlobalStatusBarItems({
           autoUpdateDownloadProgress: autoUpdateDownloadProgressSignal.value,
