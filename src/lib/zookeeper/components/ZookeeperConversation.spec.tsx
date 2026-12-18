@@ -310,7 +310,7 @@ describe('ZookeeperConversation', () => {
   test.each(['succeeds', 'fails'])(
     'the prompt stays locked until an asynchronous command %s',
     async (outcome) => {
-      const creation = Promise.withResolvers<void>()
+      const creation = Promise.withResolvers<undefined>()
       const { prompt, onProcess } = renderComposer([
         {
           name: 'Create project',
@@ -328,11 +328,15 @@ describe('ZookeeperConversation', () => {
       expect(
         screen.getByRole('button', { name: 'Attach files' })
       ).toBeDisabled()
+      fireEvent.drop(prompt, {
+        dataTransfer: { files: [new File(['notes'], 'notes.txt')] },
+      })
+      expect(screen.queryByText('notes.txt')).not.toBeInTheDocument()
       expect(onProcess).not.toHaveBeenCalled()
 
       await act(async () => {
         if (outcome === 'fails') creation.reject(new Error('Creation failed'))
-        else creation.resolve()
+        else creation.resolve(undefined)
       })
       expect(prompt).toBeEnabled()
       fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
