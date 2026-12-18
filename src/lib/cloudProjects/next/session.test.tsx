@@ -1,6 +1,7 @@
+import '@src/lib/projectSession/next/testFeature'
+import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
-import '@src/lib/projectSession/next/testFeature'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
@@ -168,6 +169,49 @@ async function setup(bridge = false) {
     saving,
   }
 }
+it.each([
+  { outcome: 'clears the error for the saved document', editAgain: false },
+  { outcome: 'keeps newer edits dirty', editAgain: true },
+])('retrying a failed upload $outcome', async ({ editAgain }) => {
+  const { cloud, editor, saving } = await setup()
+  editor.dispatch({ changes: { from: 0, insert: 'saved ' } })
+  vi.mocked(api.updateRemoteProject).mockRejectedValueOnce(
+    new Error('Upload failed')
+  )
+  expect(await saving.save(editor)).toBeInstanceOf(Error)
+  expect(saving.state(editor).peek().dirty).toBe(true)
+  const retry = cloud.retry('one')
+  if (editAgain) editor.dispatch({ changes: { from: 0, insert: 'new ' } })
+  await retry
+  expect(editor.contents.peek()).toBe(
+    editAgain ? 'new saved original' : 'saved original'
+  )
+  expect(saving.state(editor).peek().dirty).toBe(editAgain)
+  if (!editAgain) expect(saving.state(editor).peek().error).toBeUndefined()
+})
+
+it('checks metadata during a prompt and downloads the new revision when it finishes', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { editor } = await setup()
+  const files = archive('finished turn')
+  vi.mocked(api.getRemoteProject)
+    .mockClear()
+    .mockResolvedValue(remoteSnapshot('2', files))
+  vi.mocked(api.downloadRemoteProjectArchive).mockClear()
+  vi.mocked(parseProjectArchive).mockResolvedValue(files)
+  try {
+    zookeeperPromptRunningSignal.value = true
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.getRemoteProject).toHaveBeenCalled()
+    expect(api.downloadRemoteProjectArchive).not.toHaveBeenCalled()
+    expect(editor.contents.peek()).toBe('original')
+  } finally {
+    zookeeperPromptRunningSignal.value = false
+  }
+  await vi.advanceTimersByTimeAsync(0)
+  expect(editor.contents.peek()).toBe('finished turn')
+})
 it('updates clean buffers, baselines, and the file list together after a remote change', async () => {
   const { cloud, projects, editor, saving } = await setup()
   const files = [...archive('remote edit'), file('nested/added.md', 'new file')]
