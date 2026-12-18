@@ -2889,38 +2889,6 @@ impl Node<CallExpressionKw> {
         Ok(())
     }
 
-    pub(super) async fn load_sketch2_into_current_scope(
-        &self,
-        exec_state: &mut ExecState,
-        ctx: &ExecutorContext,
-        source_range: SourceRange,
-    ) -> Result<(), KclError> {
-        let path = vec!["std".to_owned(), "solver".to_owned()];
-        let resolved_path = ModulePath::from_std_import_path(&path)?;
-        let module_id = ctx
-            .open_module(&ImportPath::Std { path }, &[], &resolved_path, exec_state, source_range)
-            .await?;
-        let ModuleItems {
-            environment: env_ref,
-            exports,
-            ..
-        } = ctx.exec_module_for_items(module_id, exec_state, source_range).await?;
-
-        for name in exports {
-            if exec_state.entry_point_version_at_least(KclVersion::V4Preview)
-                && exec_state.stack().has_lexical_binding(&name)?
-            {
-                continue;
-            }
-            let value = exec_state
-                .stack()
-                .memory
-                .get_from_owned(&name, env_ref, source_range, 0)?;
-            exec_state.mut_stack().add(name, value, source_range)?;
-        }
-        Ok(())
-    }
-
     /// Augment the variables in the sketch block with properties that should be
     /// accessible on the returned sketch object. This includes metadata like
     /// the sketch so that the engine ID and surface can be accessed.
