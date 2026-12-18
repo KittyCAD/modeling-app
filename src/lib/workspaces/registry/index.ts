@@ -21,7 +21,10 @@ import {
   GLOBAL_COMMAND_SCOPES,
 } from '@src/registry/contracts/commands'
 import { provideKeymapItem } from '@src/registry/contracts/keymap'
-import { WorkspacePicker } from '@src/lib/workspaces/WorkspacePicker'
+import {
+  WorkspaceSelectionContext,
+  WorkspaceOptions,
+} from '@src/lib/workspaces/WorkspacePicker'
 import { contribute, factory, provide } from 'plankton'
 import {
   appHeaderStartItemsFacet,
@@ -150,58 +153,55 @@ export const presets: WorkspaceCandidate[] = [
   interfaceWorkspace('project'),
   interfaceWorkspace('file'),
 ]
-
-export default [
-  contribute(settingsFacet, () => workspaceSettings),
-  workspaceVisibility,
-  ...presets.map((candidate) =>
-    contribute(workspaceDefinitionsFacet, () => candidate)
-  ),
-  contribute(navigationFacet, () => projectNavigation, {
-    precedence: 'lowest',
-  }),
-  factory({
-    dependencies: {
-      areas: observe(workspaceAreasFacet),
-      definitions: observe(workspaceDefinitionsFacet),
-      router: observeService(routerService),
-      settings: observeService(settingsService),
-      editors: observeService(editorsService),
-      save: observeService(editorSaveService),
-    },
-    create: ({ router, editors, save, settings, areas, definitions }) => {
-      const store = createWorkspaceTabs()
-      const actions = createTabActions(
-        store,
-        () => router.current.value,
-        () => editors.current.value,
-        () => save.current.value
-      )
-      const tabs = Object.assign(store, actions)
-      const commands = (
-        [
-          ['newTab', 'New Tab', 'mod+t'],
-          ['closeTab', 'Close Tab', 'mod+w'],
-          ['closeAll', 'Close All Tabs', 'mod+shift+w'],
-        ] as const
-      ).flatMap(([action, title, chord]) => {
-        const id = 'workspaces.' + action
-        const command = contribute(commandsFacet, () => {
-          if (
-            !showsWorkspaceTabs(router.current.value?.location.value.pathname)
-          )
-            return undefined
-          return {
-            id,
-            name: action,
-            displayName: title,
-            groupId: 'workspaces',
-            description: title,
-            scopes: GLOBAL_COMMAND_SCOPES,
-            needsReview: false,
-            disabled: action !== 'newTab' && !tabs.items.value.length,
-            onSubmit: () => actions[action](),
-          }
+export default withProjectShellFeature(
+  [
+    ...presets.map((candidate) =>
+      contribute(workspaceDefinitionsFacet, () => candidate)
+    ),
+    contribute(navigationFacet, () => projectNavigation, {
+      precedence: 'lowest',
+    }),
+    contribute(appHeaderEndItemsFacet, () => ({
+      id: 'workspace.picker',
+      order: 900,
+      Component: function WorkspaceHeaderOptions() {
+        const selection = useContext(WorkspaceSelectionContext)
+        if (!selection?.workspace) return null
+        return createElement(WorkspaceOptions, {
+          ...selection,
+          workspace: selection.workspace,
+        })
+      },
+    })),
+    contribute(appHeaderStartItemsFacet, () => ({
+      id: 'workspace.tabs',
+      order: -100,
+      Component: () =>
+        createElement(Suspense, { fallback: null }, createElement(Tabs)),
+    })),
+    factory({
+      dependencies: {
+        companions: observe(companionsFacet),
+        areas: observe(workspaceAreasFacet),
+        projects: observeService(projectSessionService),
+        router: observeService(routerService),
+        editors: observeService(editorsService),
+        save: observeService(editorSaveService),
+      },
+      create: ({ router, editors, save, companions, areas, projects }) => {
+        const library = createWorkspaceLibrary(undefined, companions, areas)
+        const shared = projectDefinitions(
+          () => projects.current.value?.currentSession.value
+        )
+        const store = createWorkspaceTabs(library)
+        const actions = createTabActions(
+          store,
+          () => router.current.value,
+          () => editors.current.value,
+          () => save.current.value
+        )
+        const tabs = Object.assign(store, actions, {
+          projectProblem: shared.problem,
         })
         // Browsers reserve these chords for their own tabs and windows.
         if (!isDesktop()) return [command]

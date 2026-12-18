@@ -1717,7 +1717,14 @@ describe('project screen', () => {
     ).toBeVisible()
     expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
     expect(screen.queryByText('Project browser')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
+    const strip = within(
+      await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    )
+    expect(strip.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
+      'Home'
+    )
+    expect(strip.queryByText('Home')).toBeNull()
+    fireEvent.click(strip.getByRole('button', { name: 'Show workspaces' }))
     fireEvent.click(await screen.findByRole('option', { name: 'Interface' }))
     expect(
       await screen.findByRole('link', { name: 'Interface' })
@@ -1831,7 +1838,15 @@ describe('project screen', () => {
     )
     render(<RouterProvider router={router} />)
     const header = within(screen.getByTestId('app-header-end'))
-    expect(await header.findByDisplayValue('Design')).toBeVisible()
+    const strip = within(
+      await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    )
+    expect(await strip.findByDisplayValue('Design')).toBeVisible()
+    expect(strip.getByRole('link', { name: 'main.kcl' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    expect(header.queryByRole('combobox', { name: 'Workspace' })).toBeNull()
     expect(
       await within(
         screen.getByRole('region', { name: 'Libraries' })
@@ -1847,19 +1862,19 @@ describe('project screen', () => {
     }
     const tabs = services.required(workspaceTabsService)
     const tabId = tabs.activeId.peek()
-    fireEvent.click(header.getByRole('button', { name: 'Show workspaces' }))
+    fireEvent.click(strip.getByRole('button', { name: 'Show workspaces' }))
     const option = await screen.findByRole('option', { name: 'Interface' })
     expect(screen.queryByRole('option', { name: 'Code' })).toBeNull()
     fireEvent.click(option)
-    expect(await header.findByPlaceholderText('Interface')).toBeVisible()
+    expect(await strip.findByPlaceholderText('Interface')).toBeVisible()
     expect(
       await screen.findByRole('region', { name: 'API reference' })
     ).toBeVisible()
     expect(router.state.location.search).toContain('file=main.kcl')
     expect(tabs.activeId.peek()).toBe(tabId)
-    fireEvent.click(header.getByRole('button', { name: 'Show workspaces' }))
+    fireEvent.click(strip.getByRole('button', { name: 'Show workspaces' }))
     fireEvent.click(await screen.findByRole('option', { name: 'Design' }))
-    expect(await header.findByPlaceholderText('Design')).toBeVisible()
+    expect(await strip.findByPlaceholderText('Design')).toBeVisible()
     expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
     expect(tabs.activeId.peek()).toBe(tabId)
     router.dispose()
@@ -1999,7 +2014,10 @@ describe('project screen', () => {
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
     const header = within(screen.getByTestId('app-header-end'))
-    expect(await header.findByDisplayValue('Home')).toBeVisible()
+    const strip = within(
+      await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    )
+    expect(await strip.findByDisplayValue('Home')).toBeVisible()
     expect(header.queryByTestId('app-header-undo-redo')).toBeNull()
     expect(header.queryByTestId('project-sidebar-toggle')).toBeNull()
     expect(view.preview.value).toBe(true)
@@ -2489,14 +2507,41 @@ describe('project screen', () => {
     const code = within(screen.getByRole('region', { name: 'Code' }))
     await user.click(code.getByRole('button', { name: 'Show area types' }))
     await user.click(screen.getByRole('option', { name: 'Project Files' }))
-    expect(screen.queryByRole('region', { name: 'Code' })).toBeNull()
-    act(() =>
-      editors.revealArea(editors.areaGroups.peek()[0].id, 'editors.code')
+    expect(screen.getByText('Bracket')).toBeVisible()
+  })
+
+  it('shows the files of the bound project in Modeling before a file is selected', async () => {
+    const wasm = Promise.resolve({
+      import_file_extensions: () => ['step'],
+    } as ModuleType)
+    await services.replace(menuEntries, [
+      contribute(wasmPromiseFacet, () => wasm),
+    ])
+    const session = openProject('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+      { name: 'notes.md', path: '/projects/Bracket/notes.md', children: null },
+      {
+        name: 'part.step',
+        path: '/projects/Bracket/part.step',
+        children: null,
+      },
+    ])
+    await act(async () => {
+      render(
+        <MemoryRouter>
+          <ProjectView inputs={inputs()} session={session} />
+        </MemoryRouter>
+      )
+      await wasm
+    })
+    const files = within(
+      await screen.findByRole('tree', { name: 'Files Explorer' })
     )
-    expect(
-      await screen.findByRole('region', { name: 'Code' })
-    ).toContainElement(codeSurface(editors, editors.editors.value[0]).dom)
-    localStorage.removeItem('zds.workspace.code')
+    expect(await files.findByText('main.kcl')).toBeVisible()
+    expect(files.getByText('notes.md')).toBeVisible()
+    expect(files.getByRole('treeitem', { name: 'part.step' })).toContainElement(
+      files.getByLabelText('box')
+    )
   })
 
   it('reveals an opened document and preserves its buffer when the workspace remounts', async () => {

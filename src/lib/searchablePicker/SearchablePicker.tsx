@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type PointerEventHandler,
   type RefObject,
   type CSSProperties,
 } from 'react'
@@ -33,6 +34,7 @@ export function SearchablePicker({
   value,
   options,
   onChange,
+  onLabelPointerDown,
   placement = 'header',
   fallbackLabel = '',
   footer,
@@ -45,6 +47,7 @@ export function SearchablePicker({
   fallbackLabel?: string
   footer?: ReactNode
   onChange: (id: string) => void
+  onLabelPointerDown?: PointerEventHandler<HTMLInputElement>
 }) {
   const input = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -101,6 +104,7 @@ export function SearchablePicker({
             <Combobox.Input
               {...noAutofillInputProps}
               ref={input}
+              onPointerDown={open ? undefined : onLabelPointerDown}
               aria-label={label}
               aria-description={open ? undefined : caption}
               displayValue={() => (query === undefined && !open ? caption : '')}
