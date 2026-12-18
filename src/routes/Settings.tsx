@@ -78,18 +78,19 @@ export const SettingsView = ({
   const searchParamTab = requestedSettingsTab
 
   const scrollRef = useRef<HTMLDivElement>(null)
-  // The Dialog portal can mount after this component's first effect. Own hash
-  // scrolling at the real fields' ref commit rather than guessing a next tick.
   const setScrollContainer = useCallback(
     (element: HTMLDivElement | null) => {
       scrollRef.current = element
       if (!element || !location.hash) return
-      const target = element.ownerDocument.getElementById(
-        decodeURIComponent(location.hash.slice(1))
-      )
-      if (!target || !element.contains(target)) return
-      target.scrollIntoView({ block: 'center', behavior: 'instant' })
-      target.querySelector<HTMLElement>('input, select, textarea')?.focus()
+      const id = decodeURIComponent(location.hash.slice(1))
+      // Headless UI can attach the dialog portal after this ref runs.
+      queueMicrotask(() => {
+        if (scrollRef.current !== element) return
+        const target = element.ownerDocument.getElementById(id)
+        if (!target || !element.contains(target)) return
+        target.scrollIntoView({ block: 'center', behavior: 'instant' })
+        target.querySelector<HTMLElement>('input, select, textarea')?.focus()
+      })
     },
     [location.hash]
   )
