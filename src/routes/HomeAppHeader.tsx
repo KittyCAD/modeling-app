@@ -1,3 +1,5 @@
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { useSignals } from '@preact/signals-react/runtime'
 import { computed } from '@preact/signals-core'
 import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import {
@@ -22,17 +24,21 @@ const homeAppName: AppHeaderItem = {
 }
 
 export function HomeAppHeader({ registry }: { registry: Registry }) {
+  useSignals()
+  const tabbed = !!registry.optional(workspaceTabsService)
   const items = useMemo(
     () => ({
       start: computed(() =>
         appHeaderStartItemsFacet.combine([
-          homeAppName,
+          ...(tabbed ? [] : [homeAppName]),
           ...registry.get(appHeaderStartItemsFacet),
         ])
       ),
       end: registry.observe(appHeaderEndItemsFacet),
     }),
-    [registry]
+    [registry, tabbed]
   )
-  return <AppHeader items={items} />
+  return (
+    <AppHeader items={items} appearance={tabbed ? 'project-shell' : 'legacy'} />
+  )
 }

@@ -349,7 +349,6 @@ function createHarness({
               },
             reloadFiles,
           },
-          session: { refreshProject: readFolders },
           refreshCloudStorage: (isCurrent, revision) =>
             refreshProject(cloudProjectId!, isCurrent, revision),
         }

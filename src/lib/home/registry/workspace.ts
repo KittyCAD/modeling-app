@@ -1,0 +1,18 @@
+import { computed } from '@preact/signals-core'
+import type { Registry } from 'plankton'
+import { createHomeWorkspace } from '@src/lib/home/workspace'
+import {
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { routerService } from '@src/registry/contracts/router'
+
+export function homeWorkspaceFor(registry: Registry) {
+  return createHomeWorkspace({
+    tabs: computed(() => registry.optional(workspaceTabsService)),
+    router: computed(() => registry.required(routerService)),
+    definitions: registry.observe(workspaceDefinitionsFacet),
+    areas: registry.observe(workspaceAreasFacet),
+  })
+}

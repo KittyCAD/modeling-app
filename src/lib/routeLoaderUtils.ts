@@ -10,8 +10,11 @@ type HomeLoaderApp = {
   }
 }
 
-export function loadHomeProjects(app: HomeLoaderApp) {
-  app.closeProject()
+export function loadHomeProjects(
+  app: HomeLoaderApp,
+  close = () => app.closeProject()
+) {
+  close()
   app.projectLibraries.refreshProjects().catch(reportRejection)
   app.settings.actor.send({
     type: 'clear.project',

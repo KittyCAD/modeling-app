@@ -1,4 +1,5 @@
 import { useFollowSession } from '@src/lib/zookeeper/useFollowSession'
+import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { selectCommand } from '@src/lib/commandUtils'
 import { useSignals } from '@preact/signals-react/runtime'
 import { FilesPane } from '@src/lib/projectExplorer/FilesPane'
@@ -121,7 +122,23 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
 
   return (
     <FilesPane
-      {...props}
+      renderFrame={(menu, tree) => (
+        <LayoutPanel
+          title={props.layout.label}
+          id={props.layout.id + '-pane'}
+          onClose={props.onClose}
+          className="border-none"
+        >
+          <LayoutPanelHeader
+            id={props.layout.id}
+            title={props.layout.label}
+            icon="folder"
+            onClose={props.onClose}
+            Menu={menu}
+          />
+          {tree}
+        </LayoutPanel>
+      )}
       readOnly={readOnly}
       downloadProject={project ? downloadProjectZip : undefined}
       renderTree={(requests) =>

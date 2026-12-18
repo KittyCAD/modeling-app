@@ -39,6 +39,7 @@ const PROJECT_PAGE_SIZE = 20
 const projectChatsVisibleKey = 'zoo.zookeeper.projectChatsVisible'
 
 type DrawerProps = {
+  inWorkspace?: boolean
   paneToggle: ReactNode
   activeId: ReadonlySignal<string | undefined>
   currentProject: ReadonlySignal<Project | undefined>
@@ -81,6 +82,7 @@ export function ZookeeperProjectDrawer(props: DrawerProps) {
 }
 
 function ProjectDrawerView({
+  inWorkspace = false,
   paneToggle,
   activeId,
   currentProject,
@@ -114,6 +116,7 @@ function ProjectDrawerView({
   useSignals()
   const railRef = useRef<HTMLElement>(null)
   const [showProjectChats, setShowProjectChats] = useState(() => {
+    if (inWorkspace) return true
     try {
       return window.localStorage.getItem(projectChatsVisibleKey) !== 'false'
     } catch {
@@ -251,12 +254,20 @@ function ProjectDrawerView({
   return (
     <>
       <div
-        className={`relative shrink-0 ${showProjectChats ? 'w-[5.5rem]' : 'w-10'}`}
+        className={
+          inWorkspace
+            ? styles.area
+            : `relative shrink-0 ${showProjectChats ? 'w-[5.5rem]' : 'w-10'}`
+        }
       >
         <aside
           ref={railRef}
           aria-label="Project drawer"
-          className={`absolute inset-y-0 right-0 z-30 border-l b-4 bg-1 ${expanded ? 'w-[min(19rem,75vw)]' : 'w-full'}`}
+          className={
+            inWorkspace
+              ? styles.contents
+              : `absolute inset-y-0 right-0 z-30 border-l b-4 bg-1 ${expanded ? 'w-[min(19rem,75vw)]' : 'w-full'}`
+          }
           onMouseEnter={() => {
             railHovered.current = true
           }}
@@ -270,29 +281,37 @@ function ProjectDrawerView({
           }}
         >
           <div className="flex h-full min-w-0 flex-col overflow-hidden">
-            <div
-              className={`${styles.paneToggle} ${showProjectChats ? styles.neutralPaneToggle : ''}`}
-            >
-              {paneToggle}
-            </div>
-            <button
-              type="button"
-              aria-label={projectChatsLabel}
-              aria-expanded={showProjectChats}
-              className="m-0 flex h-9 w-full shrink-0 items-center justify-center rounded-none border-0 border-b b-4 bg-transparent p-1 text-2 hover:bg-2 hover:text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary aria-expanded:text-default"
-              onClick={toggleProjectChats}
-            >
-              <CustomIcon name="sidebarRight" aria-hidden className="size-5" />
-              <Tooltip position="left">{projectChatsLabel}</Tooltip>
-            </button>
-            <FollowToggle expanded={expanded} compact={!showProjectChats} />
+            {!inWorkspace && (
+              <>
+                <div
+                  className={`${styles.paneToggle} ${showProjectChats ? styles.neutralPaneToggle : ''}`}
+                >
+                  {paneToggle}
+                </div>
+                <button
+                  type="button"
+                  aria-label={projectChatsLabel}
+                  aria-expanded={showProjectChats}
+                  className="m-0 flex h-9 w-full shrink-0 items-center justify-center rounded-none border-0 border-b b-4 bg-transparent p-1 text-2 hover:bg-2 hover:text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary aria-expanded:text-default"
+                  onClick={toggleProjectChats}
+                >
+                  <CustomIcon
+                    name="sidebarRight"
+                    aria-hidden
+                    className="size-5"
+                  />
+                  <Tooltip position="left">{projectChatsLabel}</Tooltip>
+                </button>
+                <FollowToggle expanded={expanded} compact={!showProjectChats} />
+              </>
+            )}
             <ProjectConversationList
               rows={visibleRows}
               fileOperations={fileOperations}
               watchRemoteThumbnail={watchRemoteThumbnail}
               previewKey={question?.key}
               composingKey={composing ? question?.key : undefined}
-              compact={!expanded}
+              compact={!inWorkspace && !expanded}
               paneOpen={open.value}
               onOpenProject={(row) => {
                 if (row.active) {
@@ -341,6 +360,13 @@ function ProjectDrawerView({
               onThumbnailEnter={() => setExpanded(true)}
               onNewConversation={startNew}
             >
+              {inWorkspace && rows.length === 0 && (
+                <p className="p-3 text-sm text-2">
+                  {history.loading.value
+                    ? 'Loading projects…'
+                    : 'No project chats yet'}
+                </p>
+              )}
               {(hasMoreProjects || hasMoreHistory) && (
                 <div className="flex justify-center p-1">
                   <button

@@ -16,7 +16,7 @@ import { computed } from '@preact/signals-core'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import {
   editorsService,
-  type EditorViewInstance,
+  type EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import { commandSystemService } from '@src/registry/contracts/commands'
 import { settingsService } from '@src/registry/contracts/settings'
@@ -52,7 +52,7 @@ export function projectConversationInputs(registry: Registry) {
     settings: computed(() => registry.required(settingsService)),
     files: computed(() => registry.required(fileOperationsService)),
     storage: registry.observe(projectStorageProvidersFacet),
-    documentFor(view: EditorViewInstance) {
+    documentFor(view: EditorAreaGroup) {
       return registry.optional(modelingViewContextsService)?.value.get(view)
         ?.document?.value
     },

@@ -40,11 +40,11 @@ it('contributes the menu to each Modeling footer and disables read-only or execu
     })
     expect(button()).toBeEnabled()
     await act(async () => {
-      first.viewState.value = { ...first.viewState.peek(), running: true }
+      first.areaState.value = { ...first.areaState.peek(), running: true }
     })
     expect(button()).toBeDisabled()
     await act(async () => {
-      first.viewState.value = { ...first.viewState.peek(), running: false }
+      first.areaState.value = { ...first.areaState.peek(), running: false }
     })
     expect(button()).toBeEnabled()
   } finally {

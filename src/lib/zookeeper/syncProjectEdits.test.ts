@@ -14,9 +14,8 @@ function opening(root: string) {
 }
 
 function fixture() {
-  const original = opening('/A')
   const reopened = opening('/A')
-  let current = original
+  let current: OpenProjectSession | undefined
   const backing = createEditorDocument('previous')
   const editor: Editor = {
     ...backing.document,
@@ -39,8 +38,7 @@ function fixture() {
       openingFor: () => current,
       closeEditor: vi.fn(),
     },
-    { state: () => state, adopt, withSourceLock: (_, run) => run() },
-    original
+    { state: () => state, adopt, withSourceLock: (_, run) => run() }
   )
   return {
     editor,
@@ -85,7 +83,7 @@ it('updates an already reopened Editor after a background turn finishes', async 
   }
 })
 
-it('leaves foreground history and unrelated projects alone', async () => {
+it('writes to storage while Home or an unrelated project is selected', async () => {
   const f = fixture()
   try {
     await f.apply()

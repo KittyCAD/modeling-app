@@ -95,7 +95,6 @@ part001 = startSketchOn(XZ)
     })
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', bracket))
     await resetView(scene)
     await editor.scrollToText(bracket.trimStart().split('\n')[0])
@@ -159,7 +158,6 @@ shell001 = shell(extrude001, faces = endCap001, thickness = 0.2)`
     }) => {
       await page.setBodyDimensions({ width: 1200, height: 800 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', innerShellCode)
       )
@@ -231,7 +229,6 @@ shell001 = shell(extrude001, faces = capEnd001, thickness = .1)`
 
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await resetView(scene)
 
@@ -324,7 +321,6 @@ sketch001 = sketch(on = face001) {
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', innerShellCode)
     )

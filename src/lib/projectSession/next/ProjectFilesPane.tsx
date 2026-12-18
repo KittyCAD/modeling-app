@@ -10,7 +10,7 @@ import {
   playwrightFileReads,
 } from '@src/lib/projectSession/next/pendingFileOpen'
 import type { FileEntry } from '@src/lib/project'
-import { batch, computed } from '@preact/signals-core'
+import { batch, computed, effect } from '@preact/signals-core'
 import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
@@ -32,28 +32,29 @@ import {
 } from '@src/lib/constants'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type {
-  EditorViewInstance,
+  EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
+
 import type {
   OpenProjectSession,
   ProjectSessionService,
 } from '@src/lib/projectSession/next/contract'
 import { pendingFileRemovals } from '@src/lib/projectSession/next/pendingFileRemovals'
-import type { ProjectPaneContext } from '@src/lib/projectSession/next/ProjectLayout'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { PROJECT_ARCHIVE_COMMAND } from '@src/lib/projectSession/registry/menuCommands'
 import { renameDefaultFile } from '@src/lib/save/renameDefaultFile'
 import type { EditorSave } from '@src/lib/save/registry/contract'
-import { isErr, reportRejection } from '@src/lib/trap'
+import { isErr, report, reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { KeymapService } from '@src/registry/contracts/keymap'
 import type { ProjectExplorerRowContextMenuItem } from '@src/registry/contracts/projectExplorer'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+
+type FileOpenIntent = 'open' | 'revealCode' | 'newTab'
 
 export function createProjectPaneFiles(
   session: OpenProjectSession,
@@ -62,7 +63,8 @@ export function createProjectPaneFiles(
   files: FileOperationsRegistryService,
   save?: EditorSave,
   history?: ProjectHistory,
-  storage?: ProjectStorage
+  storage?: ProjectStorage,
+  navigateFile?: (path: string, newTab?: boolean) => void
 ) {
   const root = session.project.peek().contents.path
   const isCurrent = () =>
@@ -94,8 +96,13 @@ export function createProjectPaneFiles(
   }
   const open = async (
     path: string,
-    modeId?: string,
-    approvedBytes?: number
+    {
+      intent,
+      approvedBytes,
+    }: {
+      intent?: FileOpenIntent
+      approvedBytes?: number
+    } = {}
   ) => {
     if (!isCurrent()) return
     openRequest.peek()?.abort()
@@ -119,15 +126,20 @@ export function createProjectPaneFiles(
       if (editor instanceof FilePreviewRequired) return editor
       if (isErr(editor)) return Promise.reject(editor)
       const view =
-        editors.views.peek().find((view) => view.editor === editor) ??
-        editors.createView(editor)
+        editors.areaGroups.peek().find((view) => view.editor === editor) ??
+        editors.createAreaGroup(editor)
       if (isErr(view)) return Promise.reject(view)
-      editors.revealView(
+      // The route loader reuses this editor once the preview has been approved.
+      if (navigateFile) {
+        navigateFile(path, intent === 'newTab')
+        return view
+      }
+      editors.revealArea(
         view.id,
-        modeId ??
-          (editor.classification.peek()?.languageId === 'kcl'
-            ? undefined
-            : 'editors.code')
+        intent === 'revealCode' ||
+          editor.classification.peek()?.languageId !== 'kcl'
+          ? 'editors.code'
+          : undefined
       )
       return view
     } finally {
@@ -165,8 +177,10 @@ export function createProjectPaneFiles(
     const related = () =>
       editors.editors
         .peek()
-        .filter((editor) =>
-          isPathWithinFileExplorerEntry(editor.src.peek(), from)
+        .filter(
+          (editor) =>
+            (editors.openingFor(editor) ?? session) === session &&
+            isPathWithinFileExplorerEntry(editor.src.peek(), from)
         )
     for (const editor of related()) if (!(await flush(editor))) return false
     if (!isCurrent()) return false
@@ -257,8 +271,10 @@ export function createProjectPaneFiles(
     const related = () =>
       editors.editors
         .peek()
-        .filter((editor) =>
-          isPathWithinFileExplorerEntry(editor.src.peek(), path)
+        .filter(
+          (editor) =>
+            (editors.openingFor(editor) ?? session) === session &&
+            isPathWithinFileExplorerEntry(editor.src.peek(), path)
         )
     try {
       for (const editor of related()) {
@@ -376,26 +392,27 @@ export function ProjectFilesPane({
   keymap,
   rowItems,
   getImportAction,
+  openFile,
   active,
-  ...pane
-}: AreaTypeComponentProps &
-  ProjectPaneContext & {
-    session: OpenProjectSession
-    editors: EditorsService
-    projects: ProjectSessionService
-    files: FileOperationsRegistryService
-    commands: CommandSystemService
-    settings: SettingsRegistryService
-    wasm: Promise<ModuleType>
-    save?: EditorSave
-    history?: ProjectHistory
-    storage?: ProjectStorage
-    keymap?: KeymapService
-    getImportAction: (
-      target: EditorViewInstance
-    ) => ((path: string) => void) | undefined
-    rowItems: readonly ProjectExplorerRowContextMenuItem[]
-  }) {
+}: {
+  active?: EditorAreaGroup
+  session: OpenProjectSession
+  editors: EditorsService
+  projects: ProjectSessionService
+  files: FileOperationsRegistryService
+  commands: CommandSystemService
+  settings: SettingsRegistryService
+  wasm: Promise<ModuleType>
+  save?: EditorSave
+  history?: ProjectHistory
+  storage?: ProjectStorage
+  keymap?: KeymapService
+  getImportAction: (
+    target: EditorAreaGroup
+  ) => ((path: string) => void) | undefined
+  openFile?: (path: string, newTab?: boolean) => void
+  rowItems: readonly ProjectExplorerRowContextMenuItem[]
+}) {
   useSignals()
   const wasmInstance = use(wasm)
   const snapshot = session.project.value
@@ -409,9 +426,10 @@ export function ProjectFilesPane({
         files,
         save,
         history,
-        storage
+        storage,
+        openFile
       ),
-    [session, projects, editors, files, save, history, storage]
+    [session, projects, editors, files, save, history, storage, openFile]
   )
   const readOnly = actions.readOnly.value
   const visible = useRef(active)
@@ -428,53 +446,73 @@ export function ProjectFilesPane({
       project: withCreationPlaceholders(project),
     }
   }, [projects, snapshot, showAllFiles])
-  const open = (
-    entry: { path: string; children: unknown },
-    revealCode = false
-  ) => {
-    if (entry.children !== null) return
+  const open = (path: string, intent: FileOpenIntent = 'open') => {
     const preview = filePreview(session.signal)
     preview.value = undefined
-    const path = entry.path
     const target =
       active?.editor.classification.peek()?.languageId === 'kcl'
         ? active
         : editors
-            .viewsForProject(session)
+            .areaGroupsForProject(session)
             .findLast(
               (view) => view.editor.classification.peek()?.languageId === 'kcl'
             )
+    async function importFromPreview(target: EditorAreaGroup) {
+      const selectedPreview = preview.peek()
+      const isCurrent = () =>
+        !session.signal.aborted &&
+        !target.editor.signal.aborted &&
+        projects.currentSession.value === session &&
+        preview.value === selectedPreview &&
+        !actions.readOnly.value &&
+        !target.editor.readOnly.value &&
+        editors.areaGroups.value.includes(target)
+      if (!selectedPreview || !isCurrent()) return
+
+      editors.revealArea(target.id)
+      const isStillRevealing = () =>
+        editors.areaToReveal.value?.id === target.id && isCurrent()
+      const lifetime = AbortSignal.any([
+        session.signal,
+        target.editor.signal,
+        AbortSignal.timeout(30_000),
+      ])
+      const ready = Promise.withResolvers<ReturnType<typeof getImportAction>>()
+      const cancel = () => ready.resolve(undefined)
+      lifetime.addEventListener('abort', cancel, { once: true })
+      // Revealing the KCL editor can precede its Modeling Area mounting.
+      const stop = effect(() => {
+        if (lifetime.aborted || !isStillRevealing()) return cancel()
+        const startImport = getImportAction(target)
+        if (startImport) ready.resolve(startImport)
+      })
+      try {
+        const startImport = await ready.promise
+        if (!isStillRevealing()) return
+        if (!startImport) {
+          report(
+            'Modeling did not become ready. Open the file preview and try importing again.',
+            { showToast: true }
+          )
+          return
+        }
+        preview.value = undefined
+        startImport(toProjectRelativePath(snapshot.contents.path, path))
+      } finally {
+        stop()
+        lifetime.removeEventListener('abort', cancel)
+      }
+    }
     const importFile =
       target &&
       !readOnly &&
       isExtensionARelevantExtension(path, wasmInstance.import_file_extensions())
         ? () => {
-            if (
-              !actions.isCurrent() ||
-              target.editor.signal.aborted ||
-              actions.readOnly.peek()
-            )
-              return
-            editors.revealView(target.id)
-            const startImport = getImportAction(target)
-            if (!startImport) {
-              reportRejection(
-                new Error(
-                  'Wait for Modeling to finish loading before importing a file.'
-                )
-              )
-              return
-            }
-            preview.value = undefined
-            startImport(toProjectRelativePath(snapshot.contents.path, path))
+            importFromPreview(target).catch(reportRejection)
           }
         : undefined
     const load = async (approvedBytes?: number) => {
-      const result = await actions.open(
-        path,
-        revealCode ? 'editors.code' : undefined,
-        approvedBytes
-      )
+      const result = await actions.open(path, { intent, approvedBytes })
       if (!result || !actions.isCurrent()) return
       if (result instanceof FilePreviewRequired) {
         if (!active) return Promise.reject(result)
@@ -491,16 +529,18 @@ export function ProjectFilesPane({
                 },
           importFile,
         }
-        editors.revealView(active.id, 'editors.code')
+        editors.revealArea(active.id, 'editors.code')
       } else if (importFile) {
         preview.value = { owner: result.id, importFile }
       }
     }
     load().catch(reportRejection)
   }
+  const openEntry = (entry: FileEntry, intent: FileOpenIntent = 'open') => {
+    if (entry.children === null) open(entry.path, intent)
+  }
   return (
     <FilesPane
-      {...pane}
       readOnly={readOnly}
       downloadProject={() =>
         selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)
@@ -512,9 +552,9 @@ export function ProjectFilesPane({
             wasmInstance={wasmInstance}
             project={project}
             file={entries.find(({ path }) => path === activeSrc)}
-            onRowClicked={(entry) => open(entry)}
-            onRowDoubleClicked={(entry) => open(entry, true)}
-            onRowEnter={(entry) => open(entry)}
+            onRowClicked={(entry) => openEntry(entry)}
+            onRowDoubleClicked={(entry) => openEntry(entry, 'revealCode')}
+            onRowEnter={(entry) => openEntry(entry)}
             canNavigate
             readOnly={readOnly}
             host={{
@@ -522,9 +562,19 @@ export function ProjectFilesPane({
               commands,
               keymap,
               fileOperations: files,
-              rowContextMenuItems: rowItems.filter(
-                ({ id }) => id !== 'import-in-current-file'
-              ),
+              rowContextMenuItems: [
+                ...rowItems.filter(({ id }) => id !== 'import-in-current-file'),
+                ...(openFile
+                  ? [
+                      {
+                        id: 'workspace.open-new-tab',
+                        label: 'Open in new Tab',
+                        isVisible: ({ row }) => !row.isFake && !row.isFolder,
+                        onSelect: ({ row }) => open(row.path, 'newTab'),
+                      } satisfies ProjectExplorerRowContextMenuItem,
+                    ]
+                  : []),
+              ],
               defaultUnit:
                 settings.current.value.modeling.defaultUnit.currentSignal
                   .value ?? DEFAULT_DEFAULT_LENGTH_UNIT,

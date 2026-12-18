@@ -19,8 +19,6 @@ test.describe(
     }) => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await expect(toolbar.startSketchBtn).toBeEnabled({ timeout: 15_000 })
-      await scene.settled()
       await editor.replaceCode(
         '',
         '@settings(kclVersion = 2.0)\n\nsketch001 = sketch(on = XY) {}'
