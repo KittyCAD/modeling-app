@@ -33,6 +33,7 @@ export type EnginePrimitiveSelection = {
   type: 'enginePrimitive'
   entityId: string
   parentEntityId?: string
+  geometryOwnerId?: string
   primitiveIndex: number
   primitiveType: EntityType
 }

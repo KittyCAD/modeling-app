@@ -2,8 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { KclManager } from '@src/lang/KclManager'
-import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import {
+  mockExecAstAndReportErrors,
+  updateModelingState,
+} from '@src/lang/modelingWorkflows'
+import {
+  createModelingCodemodActor,
   createModelingCodemodReviewValidation,
   defineModelingCodemod,
 } from '@src/lang/modifyAst/modelingCodemod'
@@ -96,5 +100,39 @@ describe('createModelingCodemodReviewValidation', () => {
     expect(wasmInstance.recast_wasm).toHaveBeenCalledWith(
       JSON.stringify(modifiedAst)
     )
+  })
+})
+
+describe('createModelingCodemodActor', () => {
+  it('discards a generated edit if the source changes during the codemod', async () => {
+    let code = 'part = extrude(sketch, length = 10)'
+    const ast = { start: 0, end: code.length } as Node<Program>
+    const kclManager = {
+      get code() {
+        return code
+      },
+      ast,
+      fileSettings: {},
+      engineCommandManager: {},
+      engineSceneGenerationSignal: { peek: () => 1 },
+    } as unknown as KclManager
+    const run = vi.fn(async () => {
+      code = 'part = extrude(sketch, length = 20)'
+      return { modifiedAst: ast, pathToNode: [] }
+    })
+    const actor = createModelingCodemodActor(defineModelingCodemod({ run }))
+
+    await expect(
+      actor({
+        input: {
+          data: {},
+          kclManager,
+          rustContext: {} as RustContext,
+          wasmInstance: {} as ModuleType,
+        },
+      })
+    ).rejects.toThrow('The model changed while preparing the operation')
+    expect(run).toHaveBeenCalledOnce()
+    expect(updateModelingState).not.toHaveBeenCalled()
   })
 })

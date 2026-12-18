@@ -32,6 +32,7 @@ import {
 } from '@src/lang/std/artifactGraph'
 import type {
   ArtifactGraph,
+  Expr,
   LabeledArg,
   PathToNode,
   Program,
@@ -49,6 +50,7 @@ export function addHelix({
   wasmInstance,
   axis,
   edge,
+  runtimeAxis,
   cylinder,
   revolutions,
   angleStart,
@@ -64,6 +66,7 @@ export function addHelix({
   axis?: string
   cylinder?: Selections
   edge?: Selections
+  runtimeAxis?: Expr
   revolutions: KclCommandValue
   angleStart: KclCommandValue
   radius?: KclCommandValue
@@ -103,6 +106,8 @@ export function addHelix({
     }
     cylinderExpr.push(createLabeledArg('cylinder', vars.exprs[0]))
     pathIfNewPipe = vars.pathIfPipe
+  } else if (runtimeAxis && !mNodeToEdit) {
+    axisExpr.push(createLabeledArg('axis', runtimeAxis))
   } else if (axis || (edge && !mNodeToEdit)) {
     const result = getAxisExpression(
       axis,

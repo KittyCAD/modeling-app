@@ -97,6 +97,7 @@ export type KITTYCAD_UUID_EXTRAS = {
   extras: {
     KITTYCAD: {
       uuid: string
+      primitiveIndex?: number
     }
   }
 }
@@ -182,4 +183,133 @@ export function sharedBrepEdgeIds(
     shared.add(id)
   }
   return shared
+}
+
+// Older GLBs have incidence in their B-rep, but the edge order is the export
+// order rather than the order used by Engine for edge indices.
+export function brepSelectionBody(
+  brep: KITTYCAD_GLTF_BREP,
+  owner: string
+): NativeSelectionBody | undefined {
+  const solid = brep.solids.find(
+    (solid) => solid.extras?.KITTYCAD?.uuid === owner
+  )
+  if (!solid) {
+    return
+  }
+  const faces: string[] = []
+  const edges = new Map<number, NativeSelectionBody['edges'][number]>()
+  const faceIndices = new Set<number>()
+  for (const [shellIndex] of solid.shells) {
+    const shell = brep.shells[shellIndex]
+    if (!shell) {
+      return
+    }
+    for (const [faceIndex] of shell.faces) {
+      const face = brep.faces[faceIndex]
+      const faceId = face?.extras?.KITTYCAD?.uuid
+      if (!face || !faceId) {
+        return
+      }
+      if (faceIndices.has(faceIndex)) {
+        continue
+      }
+      faceIndices.add(faceIndex)
+      const localFaceIndex = faces.push(faceId) - 1
+      const boundary = new Set<number>()
+      for (const [loopIndex] of face.loops) {
+        const loop = brep.loops[loopIndex]
+        if (!loop) {
+          return
+        }
+        for (const [edgeIndex] of loop.edges) {
+          boundary.add(edgeIndex)
+        }
+      }
+      for (const edgeIndex of boundary) {
+        const edge = brep.edges[edgeIndex]
+        const edgeId = edge?.extras?.KITTYCAD?.uuid
+        if (!edge || !edgeId) {
+          return
+        }
+        const previous = edges.get(edgeIndex)
+        if (previous) {
+          previous[3].push(localFaceIndex)
+        } else {
+          edges.set(edgeIndex, [
+            edgeId,
+            edge.start ?? null,
+            edge.end ?? null,
+            [localFaceIndex],
+          ])
+        }
+      }
+    }
+  }
+  return { bodyId: owner, faces, edges: [...edges.values()] }
+}
+
+/** Order the face's boundary as Engine does, independent of GLB tessellation order. */
+export function brepFaceBoundaries(
+  brep: KITTYCAD_GLTF_BREP,
+  owner: string,
+  faceId: string
+):
+  | { id: string; primitiveIndex: number; loop: 'OUTER' | 'INNER' }[]
+  | undefined {
+  const body = brepSelectionBody(brep, owner)
+  if (!body?.faces.includes(faceId)) return
+  const faces = brep.faces.filter(
+    (face) => face.extras?.KITTYCAD?.uuid === faceId
+  )
+  if (faces.length !== 1) return
+
+  const boundary = new Map<
+    number,
+    { trimCount: number; loop: 'OUTER' | 'INNER' }
+  >()
+  // The B-rep export places the outer loop first.
+  for (const [rank, [loopIndex]] of faces[0].loops.entries()) {
+    const loop = brep.loops[loopIndex]
+    if (!loop) return
+    for (const [edgeIndex] of loop.edges) {
+      const entry = boundary.get(edgeIndex)
+      if (entry) {
+        entry.trimCount++
+      } else {
+        boundary.set(edgeIndex, {
+          trimCount: 1,
+          loop: rank === 0 ? 'OUTER' : 'INNER',
+        })
+      }
+    }
+  }
+
+  const ids = new Set<string>()
+  const indices = new Set<number>()
+  const edges: {
+    id: string
+    primitiveIndex: number
+    loop: 'OUTER' | 'INNER'
+  }[] = []
+  for (const [edgeIndex, { trimCount, loop }] of boundary) {
+    const metadata = brep.edges[edgeIndex]?.extras?.KITTYCAD
+    const id = metadata?.uuid
+    const primitiveIndex = metadata?.primitiveIndex
+    if (
+      !id ||
+      ids.has(id) ||
+      primitiveIndex === undefined ||
+      !Number.isSafeInteger(primitiveIndex) ||
+      primitiveIndex < 0 ||
+      indices.has(primitiveIndex)
+    ) {
+      return
+    }
+    indices.add(primitiveIndex)
+    ids.add(id)
+    if (trimCount === 1) edges.push({ id, primitiveIndex, loop })
+  }
+  edges.sort((a, b) => a.primitiveIndex - b.primitiveIndex)
+  return edges
 }

@@ -40,6 +40,7 @@ export function bindEngineConnectionSubscriptions({
     },
   }
   let disposed = false
+  let sketchPickToken = 0
   const hoverFrameRef = { current: null as number | null }
   const hoveredEntityIdRef = { current: null as string | null }
   const resolvedEntityIdRef = { current: null as string | null }
@@ -238,6 +239,7 @@ export function bindEngineConnectionSubscriptions({
     event: 'query_entity_type_with_point',
     callback: (engineEvent) => {
       if (disposed || !acceptsPick()) return
+      const pickToken = ++sketchPickToken
       const selectingSketchPlane = stateRef.current.matches('Sketch no face')
       const isSketchSolveMode = stateRef.current.matches('sketchSolveMode')
 
@@ -247,6 +249,18 @@ export function bindEngineConnectionSubscriptions({
 
       // Handle sketch plane selection directly when in 'Sketch no face' state
       if (selectingSketchPlane) {
+        const { code, path } = kclManager
+        const connection = engineCommandManager.connection
+        const generation = kclManager.engineSceneGenerationSignal.peek()
+        const pickIsCurrent = () =>
+          !disposed &&
+          acceptsPick() &&
+          sketchPickToken === pickToken &&
+          stateRef.current.matches('Sketch no face') &&
+          kclManager.code === code &&
+          kclManager.path === path &&
+          engineCommandManager.connection === connection &&
+          kclManager.engineSceneGenerationSignal.peek() === generation
         ;(async () => {
           if (!engineEvent || !('data' in engineEvent)) return
           const data = engineEvent.data as { reference?: unknown } | undefined
@@ -261,22 +275,34 @@ export function bindEngineConnectionSubscriptions({
             rustContext,
             wasmInstance,
           })
-          if (disposed || !stateRef.current.matches('Sketch no face')) return
-          if (disposed) return
+          if (!pickIsCurrent()) return
           if (event) send(event)
 
           const topology = engineTopologyFallbackFromReference(data.reference)
-          if (
-            entityRef.type === 'face' &&
-            topology &&
-            showSketchOnImportForFace(
-              topology.parentId,
-              kclManager.artifactGraph,
-              kclManager.astSignal.value,
-              wasmInstance
+          if (entityRef.type === 'face' && topology) {
+            const faceId =
+              (engineEvent.data as { entity_id?: string }).entity_id ??
+              entityRef.face_id
+            const runtimeFace =
+              kclManager.fileSettings?.experimentalFeatures?.type === 'Allow'
+                ? await rustContext.runtimeFilletFaceQueries(
+                    kclManager.ast,
+                    topology.geometryOwnerId ?? topology.parentId,
+                    [faceId]
+                  )
+                : undefined
+            if (!pickIsCurrent()) return
+            const matches = runtimeFace?.[1][0]?.[1]
+            if (
+              !(matches?.length === 1 && matches[0] === faceId) &&
+              showSketchOnImportForFace(
+                topology.parentId,
+                kclManager.artifactGraph,
+                kclManager.astSignal.value,
+                wasmInstance
+              )
             )
-          ) {
-            return
+              return
           }
 
           const planeId =

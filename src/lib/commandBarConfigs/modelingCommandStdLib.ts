@@ -301,6 +301,7 @@ export const modelingCommandStdLibDriftConfig = {
       'angle',
       'bodyType',
     ],
+    omittedStdLibArgs: ['tag'],
     uiOnlyArgs: ['axisOrEdge', 'edge'],
   },
   Shell: {
@@ -618,7 +619,7 @@ export const modelingCommandStdLibDriftConfig = {
   'Boolean Subtract': {
     stdLibName: 'subtract',
     flowArgOrder: ['solids', 'tools'],
-    omittedStdLibArgs: ['legacyMethod'],
+    omittedStdLibArgs: ['legacyMethod', 'separateBodies', 'outputNames'],
   },
   'Boolean Union': {
     stdLibName: 'union',
@@ -634,7 +635,7 @@ export const modelingCommandStdLibDriftConfig = {
     stdLibName: 'split',
     editFlow: true,
     flowArgOrder: ['targets'],
-    omittedStdLibArgs: ['legacyMethod'],
+    omittedStdLibArgs: ['legacyMethod', 'outputNames'],
   },
   'Flip Surface': {
     stdLibName: 'flipSurface',

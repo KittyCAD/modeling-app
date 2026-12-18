@@ -746,6 +746,21 @@ class RustContext {
     )
   }
 
+  async runtimeFilletFaceQueries(
+    program: Node<Program>,
+    owner: string,
+    faces: string[]
+  ): Promise<[Expr, ([Expr, string[]] | null)[]] | null> {
+    return this.withContext((instance) =>
+      instance.runtime_fillet_face_queries(
+        JSON.stringify(program),
+        owner,
+        JSON.stringify(faces),
+        JSON.stringify(jsAppSettings(this.settingsActor))
+      )
+    )
+  }
+
   async newSketch(
     project: ApiProjectId,
     file: ApiFileId,

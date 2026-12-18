@@ -158,18 +158,22 @@ function getEdgeRefPayloadFromSelection(
   }
 }
 
+export type GdtQueryTarget = { kind: 'face' | 'edge'; expr: Expr }
+
 function buildFaceAndEdgeGdtExprs({
   modifiedAst,
   artifactGraph,
   objects,
   wasmInstance,
   nodeToEdit,
+  queryTargets,
 }: {
   modifiedAst: Node<Program>
   artifactGraph: ArtifactGraph
   objects: Selections
   wasmInstance: ModuleType
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
 }):
   | Error
   | {
@@ -184,6 +188,18 @@ function buildFaceAndEdgeGdtExprs({
       modifiedAst,
       faceExprs: [createLocalName('selection')],
       edgeExprs: [],
+    }
+  }
+
+  if (queryTargets) {
+    return {
+      modifiedAst,
+      faceExprs: queryTargets
+        .filter(({ kind }) => kind === 'face')
+        .map(({ expr }) => expr),
+      edgeExprs: queryTargets
+        .filter(({ kind }) => kind === 'edge')
+        .map(({ expr }) => expr),
     }
   }
 
@@ -332,6 +348,7 @@ export function addFlatnessGdt({
   ast,
   artifactGraph,
   faces,
+  faceQuery,
   tolerance,
   wasmInstance,
   precision,
@@ -344,6 +361,7 @@ export function addFlatnessGdt({
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   faces: Selections
+  faceQuery?: Expr
   tolerance: KclCommandValue
   wasmInstance: ModuleType
   precision?: KclCommandValue
@@ -358,33 +376,36 @@ export function addFlatnessGdt({
   const mNodeToEdit = structuredClone(nodeToEdit)
 
   // Resolve face selections only when creating an annotation.
-  const resolved = mNodeToEdit
-    ? []
-    : faces.graphSelections.map((selV2) => {
-        const r = resolveToCodeRef(selV2, artifactGraph)
-        if (!r?.artifact) return r
-        // When a cap face resolves to a path, recover its cap artifact.
-        if (r.artifact.type === 'path') {
-          const cap = getCapForPathId(r.artifact.id, artifactGraph)
-          if (err(cap)) return r
-          return { artifact: cap, codeRef: r.codeRef }
-        }
-        return r
-      })
+  const resolved =
+    mNodeToEdit || faceQuery
+      ? []
+      : faces.graphSelections.map((selV2) => {
+          const r = resolveToCodeRef(selV2, artifactGraph)
+          if (!r?.artifact) return r
+          // When a cap face resolves to a path, recover its cap artifact.
+          if (r.artifact.type === 'path') {
+            const cap = getCapForPathId(r.artifact.id, artifactGraph)
+            if (err(cap)) return r
+            return { artifact: cap, codeRef: r.codeRef }
+          }
+          return r
+        })
   const faceSelections = resolved.filter(
     (s): s is NonNullable<typeof s> => s != null && isFaceArtifact(s.artifact)
   )
 
-  if (!mNodeToEdit && faceSelections.length === 0) {
+  if (!mNodeToEdit && !faceQuery && faceSelections.length === 0) {
     return new Error(
       'No valid face selections found. Please select faces (caps, walls, or edge cuts).'
     )
   }
 
-  // Get face expressions from the selection
-  // GDT annotations require tags for unambiguous face references (no body context)
-  // We use modifyAstWithTagsForSelection directly to make the tagging explicit
-  const facesExprs: Expr[] = mNodeToEdit ? [createLocalName('selection')] : []
+  const facesExprs: Expr[] = []
+  if (mNodeToEdit) {
+    facesExprs.push(createLocalName('selection'))
+  } else if (faceQuery) {
+    facesExprs.push(faceQuery)
+  }
   for (const faceSelection of faceSelections) {
     const tagResult = modifyAstWithTagsForSelection(
       modifiedAst,
@@ -444,7 +465,8 @@ export function addFlatnessGdt({
   const stdLibCall = modelingStdLibCallWithModulePath('GDT Flatness')
 
   for (const faceExpr of uniqueFacesExprs) {
-    const facesArray = createArrayExpression([faceExpr])
+    const facesArray =
+      faceQuery && !mNodeToEdit ? faceExpr : createArrayExpression([faceExpr])
 
     // Build labeled arguments starting with function-specific parameters
     const labeledArgs = [
@@ -515,6 +537,7 @@ export function addStraightnessGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
+  queryTargets,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
@@ -527,6 +550,7 @@ export function addStraightnessGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
@@ -537,6 +561,7 @@ export function addStraightnessGdt({
     objects,
     wasmInstance,
     nodeToEdit: mNodeToEdit,
+    queryTargets,
   })
   if (err(targetExprs)) return targetExprs
   modifiedAst = targetExprs.modifiedAst
@@ -647,6 +672,7 @@ export function addCircularityGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
+  queryTargets,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
@@ -659,6 +685,7 @@ export function addCircularityGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
@@ -669,6 +696,7 @@ export function addCircularityGdt({
     objects,
     wasmInstance,
     nodeToEdit: mNodeToEdit,
+    queryTargets,
   })
   if (err(targetExprs)) return targetExprs
   modifiedAst = targetExprs.modifiedAst
@@ -779,6 +807,7 @@ export function addCylindricityGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
+  queryTargets,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
@@ -791,6 +820,7 @@ export function addCylindricityGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
@@ -801,6 +831,7 @@ export function addCylindricityGdt({
     objects,
     wasmInstance,
     nodeToEdit: mNodeToEdit,
+    queryTargets,
   })
   if (err(targetExprs)) return targetExprs
   modifiedAst = targetExprs.modifiedAst
@@ -907,6 +938,7 @@ export function addPositionGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
+  queryTargets,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
@@ -920,6 +952,7 @@ export function addPositionGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
@@ -930,6 +963,7 @@ export function addPositionGdt({
     objects,
     wasmInstance,
     nodeToEdit: mNodeToEdit,
+    queryTargets,
   })
   if (err(targetExprs)) return targetExprs
   modifiedAst = targetExprs.modifiedAst
@@ -1045,6 +1079,7 @@ export function addProfileGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
+  queryTargets,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
@@ -1061,6 +1096,7 @@ export function addProfileGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
@@ -1081,26 +1117,33 @@ export function addProfileGdt({
             resolveToCodeRef(selection, artifactGraph)?.artifact
         )
     )
-  if (!mNodeToEdit && unsupportedSelections) {
+  if (!mNodeToEdit && !queryTargets && unsupportedSelections) {
     return new Error('Profile supports face selections or sketch/sweep edges.')
   }
 
-  const faceSelections = mNodeToEdit
-    ? []
-    : withoutEdgeLikeSelections(selections).graphSelections.filter(
-        (selection) =>
-          isFaceArtifact(
-            selection.artifact ??
-              resolveToCodeRef(selection, artifactGraph)?.artifact
-          )
-      )
-  const edgeSelections = mNodeToEdit
-    ? []
-    : selections.graphSelections.filter(
-        (selection) => getEdgeRefPayloadFromSelection(selection) !== null
-      )
+  const faceSelections =
+    mNodeToEdit || queryTargets
+      ? []
+      : withoutEdgeLikeSelections(selections).graphSelections.filter(
+          (selection) =>
+            isFaceArtifact(
+              selection.artifact ??
+                resolveToCodeRef(selection, artifactGraph)?.artifact
+            )
+        )
+  const edgeSelections =
+    mNodeToEdit || queryTargets
+      ? []
+      : selections.graphSelections.filter(
+          (selection) => getEdgeRefPayloadFromSelection(selection) !== null
+        )
 
-  if (faceSelections.length > 0 && edgeSelections.length > 0) {
+  if (
+    (faceSelections.length > 0 ||
+      queryTargets?.some(({ kind }) => kind === 'face')) &&
+    (edgeSelections.length > 0 ||
+      queryTargets?.some(({ kind }) => kind === 'edge'))
+  ) {
     return new Error(
       'Profile requires either faces or edges, not both. Select faces for profileSurface or edges for profileLine.'
     )
@@ -1108,16 +1151,25 @@ export function addProfileGdt({
 
   if (
     !mNodeToEdit &&
+    !queryTargets &&
     faceSelections.length === 0 &&
     edgeSelections.length === 0
   ) {
     return new Error('No valid selections found. Please select faces or edges.')
   }
 
-  if (profileFunction === 'profileLine' && faceSelections.length > 0) {
+  if (
+    profileFunction === 'profileLine' &&
+    (faceSelections.length > 0 ||
+      queryTargets?.some(({ kind }) => kind === 'face'))
+  ) {
     return new Error('profileLine requires edge selections.')
   }
-  if (profileFunction === 'profileSurface' && edgeSelections.length > 0) {
+  if (
+    profileFunction === 'profileSurface' &&
+    (edgeSelections.length > 0 ||
+      queryTargets?.some(({ kind }) => kind === 'edge'))
+  ) {
     return new Error('profileSurface requires face selections.')
   }
 
@@ -1127,6 +1179,7 @@ export function addProfileGdt({
     objects: selections,
     wasmInstance,
     nodeToEdit: mNodeToEdit,
+    queryTargets,
   })
   if (err(expressions)) return expressions
 
@@ -1236,6 +1289,7 @@ export function addProfileGdt({
 }
 
 type DistanceGdtArgs = {
+  queryTargets?: GdtQueryTarget[]
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   objects?: Selections
@@ -1281,6 +1335,7 @@ function resolveDistanceEdgeSelection(
 }
 
 function resolveDistanceGdtSelections({
+  queryTargets,
   ast,
   artifactGraph,
   objects,
@@ -1365,7 +1420,16 @@ function resolveDistanceGdtSelections({
     unnamedBodies.set(...body.binding)
     nextBodyNumber = Number(body.binding[1].slice('body'.length)) + 1
   }
-  for (const picked of targetSelections) {
+  for (const [index, picked] of targetSelections.entries()) {
+    const query = queryTargets?.[index]
+    if (query) {
+      targets.push({
+        selection: picked,
+        isEdge: query.kind === 'edge',
+        expr: query.expr,
+      })
+      continue
+    }
     const selection = resolveDistanceEdgeSelection(picked, edgeReferences)
     const primitive = isEnginePrimitiveSelection(selection)
     const payload = primitive ? null : getEdgeRefPayloadFromSelection(selection)
@@ -1632,6 +1696,7 @@ export function addPerpendicularityGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
+  queryTargets,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
@@ -1645,6 +1710,7 @@ export function addPerpendicularityGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
@@ -1655,6 +1721,7 @@ export function addPerpendicularityGdt({
     objects,
     wasmInstance,
     nodeToEdit: mNodeToEdit,
+    queryTargets,
   })
   if (err(targetExprs)) return targetExprs
   modifiedAst = targetExprs.modifiedAst
@@ -1768,6 +1835,7 @@ export function addAngularityGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
+  queryTargets,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
@@ -1781,6 +1849,7 @@ export function addAngularityGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
@@ -1791,6 +1860,7 @@ export function addAngularityGdt({
     objects,
     wasmInstance,
     nodeToEdit: mNodeToEdit,
+    queryTargets,
   })
   if (err(targetExprs)) return targetExprs
   modifiedAst = targetExprs.modifiedAst
@@ -1904,6 +1974,7 @@ export function addConcentricityGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
+  queryTargets,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
@@ -1917,6 +1988,7 @@ export function addConcentricityGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
@@ -1927,6 +1999,7 @@ export function addConcentricityGdt({
     objects,
     wasmInstance,
     nodeToEdit: mNodeToEdit,
+    queryTargets,
   })
   if (err(targetExprs)) return targetExprs
   modifiedAst = targetExprs.modifiedAst
@@ -2036,6 +2109,7 @@ export function addSymmetryGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
+  queryTargets,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
@@ -2049,6 +2123,7 @@ export function addSymmetryGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
@@ -2059,6 +2134,7 @@ export function addSymmetryGdt({
     objects,
     wasmInstance,
     nodeToEdit: mNodeToEdit,
+    queryTargets,
   })
   if (err(targetExprs)) return targetExprs
   modifiedAst = targetExprs.modifiedAst
@@ -2168,6 +2244,7 @@ export function addRunoutGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
+  queryTargets,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
@@ -2181,6 +2258,7 @@ export function addRunoutGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
@@ -2191,6 +2269,7 @@ export function addRunoutGdt({
     objects,
     wasmInstance,
     nodeToEdit: mNodeToEdit,
+    queryTargets,
   })
   if (err(targetExprs)) return targetExprs
   modifiedAst = targetExprs.modifiedAst
@@ -2300,6 +2379,7 @@ export function addParallelismGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
+  queryTargets,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
@@ -2313,6 +2393,7 @@ export function addParallelismGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
@@ -2323,6 +2404,7 @@ export function addParallelismGdt({
     objects,
     wasmInstance,
     nodeToEdit: mNodeToEdit,
+    queryTargets,
   })
   if (err(targetExprs)) return targetExprs
   modifiedAst = targetExprs.modifiedAst
@@ -2434,6 +2516,8 @@ export function addAnnotationGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
+  queryTargets,
+  edgeQuery,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
@@ -2445,17 +2529,22 @@ export function addAnnotationGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
+  edgeQuery?: Expr
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
 
-  const targetExprs = buildFaceAndEdgeGdtExprs({
-    modifiedAst,
-    artifactGraph,
-    objects,
-    wasmInstance,
-    nodeToEdit: mNodeToEdit,
-  })
+  const targetExprs = edgeQuery
+    ? { modifiedAst, faceExprs: [], edgeExprs: [edgeQuery] }
+    : buildFaceAndEdgeGdtExprs({
+        modifiedAst,
+        artifactGraph,
+        objects,
+        wasmInstance,
+        nodeToEdit: mNodeToEdit,
+        queryTargets,
+      })
   if (err(targetExprs)) return targetExprs
   modifiedAst = targetExprs.modifiedAst
   const uniqueFaceExprs = targetExprs.faceExprs
@@ -2484,7 +2573,10 @@ export function addAnnotationGdt({
       stdLibCall.name,
       null,
       [
-        createLabeledArg(targetArgName, createArrayExpression([targetExpr])),
+        createLabeledArg(
+          targetArgName,
+          edgeQuery ? targetExpr : createArrayExpression([targetExpr])
+        ),
         createLabeledArg('annotation', createLiteral(annotation, wasmInstance)),
         ...styleResult.labeledArgs,
       ],
@@ -2632,6 +2724,7 @@ export function addDatumGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
+  queryTargets,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
@@ -2643,20 +2736,22 @@ export function addDatumGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
+  queryTargets?: GdtQueryTarget[]
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // Clone the AST to avoid mutating the original
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
 
   // Resolve face selections only when creating a datum.
-  const faceSelections = mNodeToEdit
-    ? []
-    : faces.graphSelections
-        .map((selV2) => resolveToCodeRef(selV2, artifactGraph))
-        .filter(
-          (s): s is NonNullable<typeof s> =>
-            s != null && isFaceArtifact(s.artifact)
-        )
+  const faceSelections =
+    mNodeToEdit || queryTargets
+      ? []
+      : faces.graphSelections
+          .map((selV2) => resolveToCodeRef(selV2, artifactGraph))
+          .filter(
+            (s): s is NonNullable<typeof s> =>
+              s != null && isFaceArtifact(s.artifact)
+          )
 
   // Validate datum name is a single character
   if (name.length !== 1) {
@@ -2669,17 +2764,17 @@ export function addDatumGdt({
   }
 
   // Datum requires exactly one face
-  if (!mNodeToEdit && faceSelections.length === 0) {
+  if (!mNodeToEdit && !queryTargets && faceSelections.length === 0) {
     return new Error('No face selected for datum annotation')
   }
-  if (!mNodeToEdit && faceSelections.length > 1) {
+  if (!mNodeToEdit && !queryTargets && faceSelections.length > 1) {
     return new Error(
       'Datum annotation requires exactly one face, but multiple faces were selected'
     )
   }
 
-  let faceExpr: Expr = createLocalName('selection')
-  if (!mNodeToEdit) {
+  let faceExpr = queryTargets?.[0]?.expr ?? createLocalName('selection')
+  if (!mNodeToEdit && !queryTargets) {
     const tagResult = modifyAstWithTagsForSelection(
       modifiedAst,
       faceSelections[0],

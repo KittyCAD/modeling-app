@@ -603,6 +603,7 @@ export function addMirror3D({
   variables,
   bodies,
   across,
+  runtimeAxis,
   nodeToEdit,
   wasmInstance,
 }: {
@@ -611,6 +612,7 @@ export function addMirror3D({
   variables: VariableMap
   bodies: Selections
   across: Selections
+  runtimeAxis?: Expr
   nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
@@ -645,7 +647,9 @@ export function addMirror3D({
         selection.artifact?.type === 'sweepEdge' ||
         selection.artifact?.type === 'edgeCutEdge'
     )
-    if (isEdgeSelection) {
+    if (runtimeAxis && !vars.pathIfPipe) {
+      acrossArg = runtimeAxis
+    } else if (isEdgeSelection) {
       const result = getAxisExpression(
         undefined,
         across,

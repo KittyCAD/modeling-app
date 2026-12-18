@@ -14,6 +14,7 @@ import type {
   OkModelingCmdResponse,
 } from '@kittycad/lib'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
+import { sampleEdge } from '@src/clientSideScene/localRenderer/sampleEdge'
 import {
   LOCAL_WEBGPU_BATCH_FACES,
   LOCAL_WEBGPU_FREEZE_SCENE_MATRICES,
@@ -34,7 +35,11 @@ import {
   getSketchLineColor,
   getSketchSegmentEdges,
 } from '@src/clientSideScene/localRenderer/EdgeRenderer'
-import { sharedBrepEdgeIds } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import {
+  brepFaceBoundaries,
+  brepSelectionBody,
+  sharedBrepEdgeIds,
+} from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import {
   matchNativeEdgeCandidates,
   type EdgeCandidateQuery,
@@ -63,7 +68,7 @@ import {
   getThemeBackgroundColor,
 } from '@src/lib/theme'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
-import { reportRejection, trap } from '@src/lib/trap'
+import { isErr, reportRejection, trap } from '@src/lib/trap'
 import { isArray, isNonNullable, uuidv4 } from '@src/lib/utils'
 import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
 import toast from 'react-hot-toast'
@@ -925,6 +930,53 @@ export class LocalRenderer {
     return {
       order: 'unverified',
       edges: [...ids].map((id) => ({ owner, id })),
+    }
+  }
+
+  edgeSelectionTopology(owner: string) {
+    if (!this.isLoadedSceneCurrent()) {
+      return
+    }
+    const native = this.currentSelectionTopology?.find(
+      (body) => body.bodyId === owner
+    )
+    const body =
+      native ?? (this.currentBrep && brepSelectionBody(this.currentBrep, owner))
+    if (body) {
+      return { body, hasNativeOrder: native !== undefined }
+    }
+  }
+
+  faceBoundaryOrder(owner: string, face: string) {
+    if (!this.currentBrep || !this.isLoadedSceneCurrent()) return
+    return brepFaceBoundaries(this.currentBrep, owner, face)
+  }
+
+  /** An interior point of a picked edge in Engine scene coordinates, in mm. */
+  edgeInteriorPoint(id: string) {
+    const brep = this.currentBrep
+    if (!brep || !this.isLoadedSceneCurrent()) return
+
+    const edges = brep.edges.filter(
+      (edge) => edge.extras?.KITTYCAD?.uuid === id
+    )
+    if (edges.length !== 1) return
+    const [edge] = edges
+    const curve = brep.curves3D[edge.curve[0]]
+    if (!curve) return
+    const points = sampleEdge(edge, curve, brep.vertices)
+    if (isErr(points) || points.length < 2) return
+
+    // Use a sampled curve point wherever possible. A straight edge may only
+    // have two samples, so use the midpoint and let Engine verify it.
+    const point =
+      points.length === 2
+        ? points[0].clone().lerp(points[1], 0.5)
+        : points[Math.floor(points.length / 2)]
+    return {
+      x: point.x / ENGINE_MILLIMETERS_TO_GLTF_METERS,
+      y: -point.z / ENGINE_MILLIMETERS_TO_GLTF_METERS,
+      z: point.y / ENGINE_MILLIMETERS_TO_GLTF_METERS,
     }
   }
 

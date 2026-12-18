@@ -124,6 +124,7 @@ export function addFillet({
   runtimeEdge?: { body: Expr } & (
     | { sideFaces: [Expr, Expr] }
     | { index: number }
+    | { query: Expr }
   )
   wasmInstance: ModuleType
 }):
@@ -172,29 +173,33 @@ export function addFillet({
   }
 
   if (runtimeEdge) {
-    const selectionArg =
-      'sideFaces' in runtimeEdge
-        ? createLabeledArg(
-            'edges',
-            createArrayExpression([
-              createObjectExpression({
-                sideFaces: createArrayExpression(runtimeEdge.sideFaces),
-              }),
-            ])
-          )
-        : createLabeledArg(
-            'tags',
-            createCallExpressionStdLibKw(
-              'edgeId',
-              structuredClone(runtimeEdge.body),
-              [
-                createLabeledArg(
-                  'index',
-                  createLiteral(runtimeEdge.index, wasmInstance)
-                ),
-              ]
-            )
-          )
+    let selectionArg
+    if ('query' in runtimeEdge) {
+      selectionArg = createLabeledArg('edges', runtimeEdge.query)
+    } else if ('sideFaces' in runtimeEdge) {
+      selectionArg = createLabeledArg(
+        'edges',
+        createArrayExpression([
+          createObjectExpression({
+            sideFaces: createArrayExpression(runtimeEdge.sideFaces),
+          }),
+        ])
+      )
+    } else {
+      selectionArg = createLabeledArg(
+        'tags',
+        createCallExpressionStdLibKw(
+          'edgeId',
+          structuredClone(runtimeEdge.body),
+          [
+            createLabeledArg(
+              'index',
+              createLiteral(runtimeEdge.index, wasmInstance)
+            ),
+          ]
+        )
+      )
+    }
     insertKclVariables(variableValues, modifiedAst)
     const pathToNode = setCallInAst({
       ast: modifiedAst,
@@ -311,6 +316,7 @@ export function addChamfer({
   version,
   tangentChain,
   nodeToEdit,
+  runtimeEdge,
   wasmInstance,
 }: {
   ast: Node<Program>
@@ -323,6 +329,7 @@ export function addChamfer({
   version?: KclCommandValue
   tangentChain?: boolean
   nodeToEdit?: PathToNode
+  runtimeEdge?: { body: Expr; query: Expr }
   wasmInstance: ModuleType
 }):
   | {
@@ -364,6 +371,22 @@ export function addChamfer({
       ),
       pathToEdit: mNodeToEdit,
       labeledSelectionArgNames: ['tags', 'edges', 'edgeRefs'],
+      wasmInstance,
+    })
+    if (err(pathToNode)) return pathToNode
+    return { modifiedAst, pathToNode: [pathToNode] }
+  }
+
+  if (runtimeEdge) {
+    insertKclVariables(variableValues, modifiedAst)
+    const pathToNode = setCallInAst({
+      ast: modifiedAst,
+      call: createCallExpressionStdLibKw(
+        modelingStdLibCommandName('Chamfer'),
+        runtimeEdge.body,
+        [createLabeledArg('edges', runtimeEdge.query), ...nonSelectionArgs]
+      ),
+      variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.CHAMFER,
       wasmInstance,
     })
     if (err(pathToNode)) return pathToNode
@@ -473,11 +496,13 @@ export function addBlend({
   ast,
   artifactGraph,
   edges,
+  runtimeEdges,
   wasmInstance,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   edges: Selections
+  runtimeEdges?: Expr[]
   wasmInstance: ModuleType
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // 1. Clone the ast so we can freely edit it
@@ -485,13 +510,13 @@ export function addBlend({
 
   // 2. Validate the edge selection
   const selectedEdges = getEdgeSelections(edges)
-  if (selectedEdges.length !== 2) {
+  if ((runtimeEdges?.length ?? selectedEdges.length) !== 2) {
     return new Error('Blend requires exactly two selected edges.')
   }
 
   // 3. Build two edges and use them in blend([edge1, edge2])
-  const edgeExprs: Expr[] = []
-  for (const edgeSelection of selectedEdges) {
+  const edgeExprs: Expr[] = runtimeEdges ?? []
+  for (const edgeSelection of runtimeEdges ? [] : selectedEdges) {
     const edgeResult = buildEdgeExpr(
       edgeSelection,
       modifiedAst,

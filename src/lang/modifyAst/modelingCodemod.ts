@@ -83,7 +83,7 @@ export async function runModelingCodemod<CommandArgs>({
   })
   if (err(ast)) return ast
 
-  return await codemod.run({
+  return codemod.run({
     args: commandArgs,
     ast,
     kclManager,
@@ -138,7 +138,8 @@ export function createModelingCodemodReviewValidation<CommandArgs>(
 
     const execRes = await mockExecAstAndReportErrors(
       codemodResult.modifiedAst,
-      rustContext
+      rustContext,
+      { deferLiveTopology: true }
     )
     if (isErr(execRes)) {
       const proposedCode = recast(codemodResult.modifiedAst, wasmInstance)
@@ -176,12 +177,34 @@ export function createModelingCodemodActor<CommandArgs>(
       return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
     }
 
+    const { kclManager } = input
+    const wasmInstance =
+      input.wasmInstance ?? (await kclManager.wasmInstancePromise)
+    const sourceSnapshot = { code: kclManager.code, ast: kclManager.ast }
+    const path = kclManager.path
+    const session = kclManager.engineCommandManager.engineSessionId
+    const generation = kclManager.engineSceneGenerationSignal.peek()
+    const checkCurrent = () => {
+      if (
+        kclManager.code !== sourceSnapshot.code ||
+        kclManager.path !== path ||
+        kclManager.engineCommandManager.engineSessionId !== session ||
+        kclManager.engineSceneGenerationSignal.peek() !== generation
+      ) {
+        return new Error(
+          'The model changed while preparing the operation. Try again.'
+        )
+      }
+    }
     const codemodResult = await runModelingCodemod({
       codemod,
       commandArgs: input.data,
-      kclManager: input.kclManager,
-      wasmInstance: input.wasmInstance,
+      kclManager,
+      wasmInstance,
+      sourceSnapshot,
     })
+    const staleSource = checkCurrent()
+    if (staleSource) return Promise.reject(staleSource)
     if (err(codemodResult)) {
       return Promise.reject(codemodResult)
     }
@@ -192,6 +215,7 @@ export function createModelingCodemodActor<CommandArgs>(
       input.kclManager,
       {
         focusPath: normalizeFocusPath(codemod, codemodResult, input.data),
+        checkCurrent,
       }
     )
   }

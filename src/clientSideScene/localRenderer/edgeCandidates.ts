@@ -86,3 +86,45 @@ export function matchNativeEdgeCandidates(
   })
   return { order: 'native', edges }
 }
+
+/** Find distinct face pairs that share an edge in the exported topology. */
+export function adjacentFaceIds(
+  body: NativeSelectionBody,
+  faceId: string
+): string[] {
+  const faceIndex = body.faces.indexOf(faceId)
+  if (faceIndex < 0) return []
+  const neighbours = new Set<string>()
+  for (const [, , , sides] of body.edges) {
+    if (!sides.includes(faceIndex)) continue
+    for (const index of sides) {
+      const neighbour = body.faces[index]
+      if (neighbour && index !== faceIndex) neighbours.add(neighbour)
+    }
+  }
+  return [...neighbours]
+}
+
+export function edgeEndpointFaceIds(
+  body: NativeSelectionBody,
+  id: string
+): string[] {
+  const picked = body.edges.find(([edgeId]) => edgeId === id)
+  if (!picked) {
+    return []
+  }
+  const [, start, end, sides] = picked
+  const vertices = new Set([start, end])
+  vertices.delete(null)
+  const faces = new Set<string>()
+  for (const [, start, end, incident] of body.edges) {
+    if (vertices.has(start) || vertices.has(end)) {
+      for (const face of incident) {
+        if (!sides.includes(face) && body.faces[face]) {
+          faces.add(body.faces[face])
+        }
+      }
+    }
+  }
+  return [...faces]
+}
