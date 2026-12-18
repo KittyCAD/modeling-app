@@ -1,3 +1,4 @@
+import { CapabilitySummary } from '@src/lib/personalPlugins/CapabilitySummary'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import {
@@ -150,6 +151,7 @@ export function InstalledPlugins({
                         : 'Development'}
                     </span>
                   </div>
+                  <CapabilitySummary contracts={installation} />
                   {installation.description && (
                     <p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-2">
                       {installation.description}

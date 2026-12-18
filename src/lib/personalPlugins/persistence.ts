@@ -1,3 +1,4 @@
+import { readContracts } from '@src/lib/personalPlugins/capabilities'
 import {
   isReleaseVersion,
   MAX_PLUGIN_SOURCE_LENGTH,
@@ -8,7 +9,7 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 import { isErr, reportRejection } from '@src/lib/trap'
 import { isArray, isRecord } from '@src/lib/utils'
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml'
-import type { SettingValue } from '@zoo/zds-plugin'
+import type { PluginMetadata, SettingValue } from '@zoo/zds-plugin'
 import {
   isSettingKey,
   isSettingValue,
@@ -46,7 +47,8 @@ export const pluginPermissionLabels: Record<
 }
 
 /** Installation identity is host-assigned; source identity and activation preference carry no grants. */
-export interface PluginInstallation {
+export interface PluginInstallation
+  extends Pick<PluginMetadata, 'requires' | 'provides'> {
   id: string
   pluginId: string
   name: string
@@ -188,7 +190,10 @@ export function parsePluginPreferences(
         source = { kind: 'development', path: item.source.path }
       else return new Error('Invalid plugin source reference.')
       ids.add(item.id)
+      const contracts = readContracts(item.plugin_id, item)
+      if (isErr(contracts)) return contracts
       installations.push({
+        ...contracts,
         id: item.id,
         pluginId: item.plugin_id,
         name: item.name,

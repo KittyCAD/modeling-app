@@ -1,3 +1,6 @@
+/** Exact provider ID, capability name and positive major, e.g. fasteners/catalog@1. */
+export type CapabilityId = `${string}/${string}@${number}`
+
 /** Public authoring contracts contain guest values, never live ZDS services or React components. */
 export interface PluginMetadata {
   id: string
@@ -7,6 +10,10 @@ export interface PluginMetadata {
   version?: string
   /** Bundle private code into this file. Runtime dependencies are unsupported. */
   dependencies?: never
+  /** Declare capabilities under this plugin's ID. No data or permission transfer. */
+  provides?: readonly CapabilityId[]
+  /** Requires running providers at these exact majors before activation. */
+  requires?: readonly CapabilityId[]
   apiVersion: 1
   permissions: readonly string[]
 }

@@ -284,3 +284,21 @@ snapshot/development lifetimes, grant revocation, missing sources, stale writes,
 and the registered editor/executor/command flow across simulated app restarts. No KCL Wasm build is required by these
 tests. Smoke testing the steps above still matters for actual project-file
 opening, feature flags, pane switching, and the packaged desktop application.
+
+## Trying two capability versions
+
+1. Install a plugin with ID `fasteners` and add
+   `provides: ["fasteners/catalog@1", "fasteners/catalog@2"]` to its metadata
+   before installation. Its release label can be `"2.4.0"`.
+2. Install two plugins with different IDs. Give one
+   `requires: ["fasteners/catalog@1"]` and the other
+   `requires: ["fasteners/catalog@2"]`. Both can run with one provider.
+3. Try replacing Fasteners with a release that drops the first major. The
+   review identifies the affected plugin. Disable that consumer before
+   proceeding or keep the installed version.
+4. Disable Fasteners. Dependent commands disappear. Restore the provider and
+   enabled consumers resume after ZDS rechecks their own grants.
+
+Only installed plugins satisfy requirements. A preview cannot supply a contract.
+Changing a development plugin's declarations requires reinstalling it. Contract
+names gate activation only. They provide no cross-plugin data or function calls.

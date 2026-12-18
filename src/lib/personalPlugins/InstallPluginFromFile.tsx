@@ -1,3 +1,4 @@
+import { CapabilitySummary } from '@src/lib/personalPlugins/CapabilitySummary'
 import { useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { PluginInstallations } from '@src/lib/personalPlugins/installations'
@@ -100,6 +101,8 @@ export function InstallPluginFromFile({
     }
   }
 
+  const conflict =
+    state.kind === 'review' ? manager.checkInstall(state.source) : undefined
   const manifest =
     state.kind === 'review' &&
     (!state.project || (project && state.project.isCurrent()))
@@ -200,6 +203,8 @@ export function InstallPluginFromFile({
               <p>No additional permissions requested.</p>
             )}
           </div>
+          <CapabilitySummary contracts={manifest} />
+          {conflict && <p role="alert">{conflict.message}</p>}
           <p className="text-2">
             {replaces
               ? 'ZDS will replace and enable the installed plugin, keeping its settings.'
@@ -209,7 +214,7 @@ export function InstallPluginFromFile({
             <button
               type="button"
               className={pluginPrimaryButton}
-              disabled={disabled || unsupported}
+              disabled={disabled || unsupported || !!conflict}
               onClick={() => void install(state)}
             >
               {manifest.permissions.length

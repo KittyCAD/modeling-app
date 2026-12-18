@@ -9,9 +9,13 @@ import { isErr } from '@src/lib/trap'
 type SourceEdit = { from: number; to: number; insert: string }
 
 function manifestText(manifest: PluginManifest): string {
+  const optionalFields = (['version', 'provides', 'requires'] as const)
+    .filter((key) => manifest[key] !== undefined)
+    .map((key) => `\n    ${key}: ${JSON.stringify(manifest[key])},`)
+    .join('')
   return `{
     id: ${JSON.stringify(manifest.id)},
-    name: ${JSON.stringify(manifest.name)},${manifest.version !== undefined ? `\n    version: ${JSON.stringify(manifest.version)},` : ''}
+    name: ${JSON.stringify(manifest.name)},${optionalFields}
     description: ${JSON.stringify(manifest.description ?? '')},
     apiVersion: ${manifest.apiVersion},
     permissions: ${JSON.stringify(manifest.permissions)},
