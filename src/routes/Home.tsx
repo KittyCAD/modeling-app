@@ -74,6 +74,7 @@ import {
   projectLibraryTypesFacet,
 } from '@src/registry/contracts/projectLibraries'
 import { projectSession } from '@src/registry/contracts/projectSession'
+import { routerService } from '@src/registry/contracts/router'
 import {
   filterStatusBarItemsForScopes,
   statusBarGlobalItemsFacet,
@@ -304,6 +305,7 @@ const Home = () => {
   useSignals()
   const app = useApp()
   const { auth, billing, commands, settings, registry } = app
+  const location = registry.required(routerService).location.value
   const keymap = registry.optional(keymapService)
   const settingsActor = settings.actor
   useQueryParamEffects()
