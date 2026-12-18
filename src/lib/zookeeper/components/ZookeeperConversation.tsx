@@ -1017,7 +1017,7 @@ export const ZookeeperConversationInput = (
                 iconOnly
                 data-testid="ml-ephant-conversation-cancel-button"
                 onClick={props.onCancel}
-                variant="destructive"
+                variant="secondary"
                 aria-label="Cancel"
               >
                 <CustomIcon name="close" className="w-5 h-5" />
