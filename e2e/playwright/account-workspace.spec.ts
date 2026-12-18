@@ -1,0 +1,127 @@
+import { expect, test } from '@e2e/playwright/base-test'
+import { setup } from '@e2e/playwright/lib/appSetup'
+import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
+
+test(
+  'Manage Zoo account opens movable Account and Billing areas and preserves the Home tab',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ context, page }, info) => {
+    await mockCloudStorage(context)
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+    await setup(context, page, info, [], { reload: false })
+    await page.route('**/user/org', (route) =>
+      route.fulfill({ status: 404, json: { message: 'No organization' } })
+    )
+    const responses: Record<string, unknown> = {
+      '/user/oauth2/providers': ['github'],
+      '/user/email-marketing-consent': {
+        status: 'confirmed',
+        is_subscribed: true,
+      },
+      '/user/payment/subscriptions': {
+        modeling_app: {
+          name: 'plus',
+          price: { type: 'flat', price: 20, interval: 'month' },
+        },
+      },
+      '/user/payment/balance': {
+        monthly_api_credits_remaining_monetary_value: 11,
+        stable_api_credits_remaining_monetary_value: 5.25,
+        total_due: 3.5,
+      },
+      '/user/payment/methods': {
+        items: [
+          {
+            id: 'card',
+            card: {
+              brand: 'visa',
+              last4: '4321',
+              exp_month: 6,
+              exp_year: 2032,
+            },
+          },
+        ],
+        default_payment_method_id: 'card',
+      },
+      '/user/payment/invoices': {
+        items: [
+          {
+            number: 'INV-0132',
+            created_at: '2026-06-10',
+            total: 20,
+            currency: 'usd',
+            status: 'paid',
+          },
+        ],
+      },
+      '/user/factory/invoices': { items: [] },
+    }
+    await page.route(
+      /\/user\/(oauth2\/providers|email-marketing-consent|payment\/(subscriptions|balance|methods|invoices)|factory\/invoices)(\?|$)/,
+      (route) =>
+        route.fulfill({
+          json: responses[new URL(route.request().url()).pathname],
+        })
+    )
+    await page.goto('/home')
+    await page.getByTestId('user-sidebar-toggle').click()
+    await page.getByRole('button', { name: 'Manage Zoo account' }).click()
+    await expect(page).toHaveURL(/\/home\?workspace=account/)
+    await page.getByRole('button', { name: 'Edit details' }).waitFor()
+    await expect(page.getByText('$16.25')).toBeVisible()
+    await expect(page.getByText('INV-0132')).toBeVisible()
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    await expect(
+      tabs.getByRole('link', { name: 'Home', exact: true })
+    ).toBeVisible()
+    await expect(
+      tabs.getByRole('link', { name: 'Account', exact: true })
+    ).toHaveCount(1)
+    await tabs.getByRole('link', { name: 'Home', exact: true }).click()
+    await page.getByTestId('user-sidebar-toggle').click()
+    await page.getByRole('button', { name: 'Manage Zoo account' }).click()
+    await expect(
+      tabs.getByRole('link', { name: 'Account', exact: true })
+    ).toHaveCount(1)
+    await page.getByRole('button', { name: 'Edit details' }).click()
+    const firstName = page.getByLabel('First name', { exact: true })
+    await firstName.fill('Test profile')
+    await page.setViewportSize({ width: 760, height: 580 })
+    await expect(firstName).toHaveValue('Test profile')
+    for (const title of ['Account', 'Billing']) {
+      const area = page.getByRole('region', { name: title, exact: true })
+      await expect(area).toBeVisible()
+      expect(
+        await area.evaluate((el) => el.scrollWidth <= el.clientWidth)
+      ).toBe(true)
+    }
+    await page
+      .getByRole('region', { name: 'Billing', exact: true })
+      .getByRole('combobox', { name: 'Area type' })
+      .fill('Account')
+    await page.getByRole('option', { name: 'Account', exact: true }).click()
+    await expect(
+      page.getByRole('region', { name: 'Account', exact: true })
+    ).toHaveCount(2)
+    await expect(
+      page.getByRole('button', { name: 'Edit details' })
+    ).toBeVisible()
+    await expect(firstName).toHaveValue('Test profile')
+    await page
+      .getByRole('region', { name: 'Account', exact: true })
+      .last()
+      .getByRole('combobox', { name: 'Area type' })
+      .fill('Billing')
+    await page.getByRole('option', { name: 'Billing', exact: true }).click()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.reload()
+    await page.getByRole('button', { name: 'Edit details' }).waitFor()
+    await expect(page.getByText(/4321/)).toBeVisible()
+    await page.getByRole('combobox', { name: 'Workspace', exact: true }).click()
+    await page.getByRole('option', { name: 'Home', exact: true }).click()
+    await expect(
+      page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    ).toBeVisible()
+  }
+)
