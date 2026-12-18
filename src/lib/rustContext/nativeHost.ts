@@ -18,6 +18,8 @@ import type { Context } from '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib'
  * both to finish before freeing native memory.
  */
 export interface NativeContextHost {
+  /** Read the KCL sources owned by this executor without opening the project again. */
+  projectSourceFiles: () => readonly { path: string; text: string }[]
   /** Return the runtime's existing context; this does not allocate another one. */
   create: () => Promise<Context>
   /** Queue an operation alongside the runtime's execution and exports. */

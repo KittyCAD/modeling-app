@@ -1,3 +1,5 @@
+import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths'
+import fsZds from '@src/lib/fs-zds'
 import {
   FeatureTreeRows,
   OperationItemWrapper,
@@ -53,7 +55,7 @@ import {
   onUnhide,
   stdLibMap,
 } from '@src/lib/operations'
-import { getFileRoute } from '@src/lib/paths'
+import { projectRoute } from '@src/lib/routePaths'
 import { defaultPlaneNameToKcl } from '@src/lib/planes'
 import { err, isErr, reportRejection } from '@src/lib/trap'
 import { isArray, isOverlap, uuidv4 } from '@src/lib/utils'
@@ -116,6 +118,7 @@ type StdLibCallOperation = Extract<
   }
 >
 export type SystemDeps = Pick<Singletons, 'kclManager'> & {
+  activateEditSource?: () => boolean
   commandBarActor: CommandBarActorType
   sceneInfra: SceneInfra
   sceneEntitiesManager: SceneEntities
@@ -267,7 +270,13 @@ export const FeatureTreePaneContents = memo(() => {
           path: importedPath,
           range,
         }
-        await router.navigate(getFileRoute(importedPath))
+        if (!project) return
+        const file = fsZds.relative(project.path, importedPath)
+        await router.navigate(
+          projectRoute(addressForProjectDirectory(project.path)) +
+            '?' +
+            new URLSearchParams({ file }).toString()
+        )
         return
       }
       selectOperation(range)
@@ -679,6 +688,7 @@ async function prepareFeatureTreeEditCommand({
     artifactGraph: systemDeps.kclManager.artifactGraph,
     code: systemDeps.kclManager.code,
     commandBarActor,
+    activateEditSource: systemDeps.activateEditSource,
     operation: operationToEdit,
     rustContext: systemDeps.rustContext,
     artifact: artifactForEdit,

@@ -1,67 +1,39 @@
 import executorsExtension from '@src/lib/executors/registry'
-import { signal } from '@preact/signals-core'
 import savingExtension from '@src/lib/save/registry'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   codeEditorsExtensionFacet,
   editorsService,
-  editorViewsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
 import kclExtension from '@src/lib/kcl/registry'
 import markdownExtension from '@src/lib/markdown/registry'
-import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { commandsFacet } from '@src/registry/contracts/commands'
-import {
-  type UserFeaturesRegistryService,
-  userFeaturesService,
-} from '@src/registry/contracts/userFeatures'
-import { provide, Registry } from 'plankton'
+import { Registry } from 'plankton'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-const granted = signal(false)
-const featureFlags = [
-  provide(userFeaturesService, {
-    has: (flag: string, fallback: boolean) =>
-      flag === PROJECT_SHELL_FEATURE ? granted.value : fallback,
-  } as UserFeaturesRegistryService),
-]
-describe('experimental editor registration', () => {
+describe('editor registration', () => {
   let registry: Registry | undefined
   afterEach(async () => {
     await registry?.dispose()
   })
-  it.each([false, true])(
-    'registers experimental services only with the project-shell flag: %s',
-    async (enabled) => {
-      granted.value = enabled
-      registry = new Registry()
-      await registry.configure([
-        featureFlags,
-        editorsExtension,
-        executorsExtension,
-        savingExtension,
-        markdownExtension,
-        kclExtension,
-      ])
-      registry.required(userFeaturesService)
-      for (const active of [enabled, !enabled]) {
-        granted.value = active
-        await vi.waitFor(() => {
-          expect(registry!.get(editorViewsFacet).length > 0).toBe(active)
-          expect(registry!.optional(editorsService) !== undefined).toBe(active)
-          expect(registry!.optional(editorSaveService) !== undefined).toBe(
-            active
-          )
-          expect(registry!.get(codeEditorsExtensionFacet).length > 0).toBe(
-            active
-          )
-          const commands = registry!.get(commandsFacet)
-          expect(commands.some(({ name }) => name === 'open-editor')).toBe(
-            false
-          )
-          expect(commands.some(({ name }) => name === 'new-editor')).toBe(false)
-        })
-      }
-    }
-  )
+  it('registers editors and save without feature grants', async () => {
+    registry = new Registry()
+    await registry.configure([
+      editorsExtension,
+      executorsExtension,
+      savingExtension,
+      markdownExtension,
+      kclExtension,
+    ])
+    await vi.waitFor(() => {
+      expect(registry!.get(workspaceAreasFacet).length > 0).toBe(true)
+      expect(registry!.optional(editorsService) !== undefined).toBe(true)
+      expect(registry!.optional(editorSaveService) !== undefined).toBe(true)
+      expect(registry!.get(codeEditorsExtensionFacet).length > 0).toBe(true)
+      const commands = registry!.get(commandsFacet)
+      expect(commands.some(({ name }) => name === 'open-editor')).toBe(false)
+      expect(commands.some(({ name }) => name === 'new-editor')).toBe(false)
+    })
+  })
 })

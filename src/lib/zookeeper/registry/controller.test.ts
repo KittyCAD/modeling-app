@@ -24,6 +24,13 @@ const projectFilesMocks = vi.hoisted(() => ({
   collect: vi.fn(),
 }))
 
+interface FileProcessorInputs {
+  isBackground: () => boolean
+  isEditorCurrent: () => boolean
+  getProject: () => Project | undefined
+  onQueueIdle: () => void
+}
+
 const workerMocks = vi.hoisted(() => ({
   histories: [] as Array<{
     dispose: ReturnType<typeof vi.fn>
@@ -32,6 +39,7 @@ const workerMocks = vi.hoisted(() => ({
     reset: ReturnType<typeof vi.fn>
   }>,
   processors: [] as Array<{
+    inputs: FileProcessorInputs
     hasPendingRequests: boolean
     fileWriteProgress: Signal<BulkFileWriteProgress | undefined>
     onQueueIdle: () => void
@@ -83,7 +91,10 @@ vi.mock(
       readonly handleActorSnapshot = vi.fn()
       readonly reset = vi.fn(async () => undefined)
 
-      constructor(deps: { onQueueIdle: () => void }) {
+      readonly inputs: FileProcessorInputs
+
+      constructor(deps: FileProcessorInputs) {
+        this.inputs = deps
         this.onQueueIdle = deps.onQueueIdle
         workerMocks.processors.push(this)
       }
@@ -338,7 +349,6 @@ function createHarness({
               },
             reloadFiles,
           },
-          session: { refreshProject: readFolders },
           refreshCloudStorage: (isCurrent, revision) =>
             refreshProject(cloudProjectId!, isCurrent, revision),
         }
@@ -400,6 +410,86 @@ describe('Zookeeper session controller', () => {
     zookeeperPromptRunningSignal.value = false
     vi.useRealTimers()
     vi.restoreAllMocks()
+  })
+
+  it('finishes a detached edit against its own project before binding the reopened editor', async () => {
+    const h = createHarness({ scoped: true })
+    h.executingEditor.value = h.kclManager
+    await flushPromises()
+    const processor = workerMocks.processors.at(-1)!
+    expect(processor.inputs.isEditorCurrent()).toBe(true)
+    h.actor.emit('other', { awaitingResponse: true })
+    h.projectSignal.value = undefined
+    h.executingEditor.value = undefined
+    expect(h.controller.hasPendingWork.value).toBe(true)
+    expect(processor.inputs.getProject()).toBe(h.project)
+    expect(processor.inputs.isBackground()).toBe(true)
+    expect(processor.inputs.isEditorCurrent()).toBe(false)
+
+    processor.hasPendingRequests = true
+    h.actor.emit('ready-await')
+    expect(h.controller.hasPendingWork.value).toBe(true)
+    h.projectSignal.value = h.zdsProject
+    h.executingEditor.value = Object.create(h.kclManager)
+    expect(processor.inputs.isEditorCurrent()).toBe(false)
+    expect(processor.dispose).not.toHaveBeenCalled()
+    processor.hasPendingRequests = false
+    processor.onQueueIdle()
+    await flushPromises()
+
+    expect(h.controller.hasPendingWork.value).toBe(false)
+    expect(processor.dispose).toHaveBeenCalledOnce()
+    const reopened = workerMocks.processors.at(-1)!
+    expect(reopened.inputs.isBackground()).toBe(false)
+    expect(reopened.inputs.isEditorCurrent()).toBe(true)
+  })
+
+  it('reads the queued file from storage after leaving the project', async () => {
+    const h = createHarness({
+      scoped: true,
+      actorContext: { awaitingResponse: true },
+      source: {
+        file: {
+          name: 'notes.md',
+          path: `${projectPath}/notes.md`,
+          children: null,
+        },
+        code: 'older notes',
+      },
+    })
+    h.controller.sendOrQueue('describe the changes', undefined, [])
+    h.projectSignal.value = undefined
+    h.readFile.mockResolvedValue(new TextEncoder().encode('saved notes'))
+    h.actor.emit('ready-await')
+    expect(h.controller.hasPendingWork.value).toBe(true)
+    await waitFor(() =>
+      expect(
+        sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)[0]
+      ).toMatchObject({
+        fileSelectedDuringPrompting: {
+          entry: expect.objectContaining({ path: `${projectPath}/notes.md` }),
+          content: 'saved notes',
+        },
+      })
+    )
+  })
+
+  it('retains the detached conversation until cloud storage has refreshed', async () => {
+    const h = createHarness({ scoped: true, cloudProjectId: 'remote-one' })
+    const gate = Promise.withResolvers<undefined>()
+    h.refreshProject.mockReturnValueOnce(gate.promise)
+    h.projectSignal.value = undefined
+    h.actor.emit('ready', {
+      cloudProjectChange: {
+        callId: 'save',
+        projectId: 'remote-one',
+        revision: '2',
+      },
+    })
+    await waitFor(() => expect(h.refreshProject).toHaveBeenCalledOnce())
+    expect(h.controller.hasPendingWork.value).toBe(true)
+    gate.resolve(undefined)
+    await waitFor(() => expect(h.controller.hasPendingWork.value).toBe(false))
   })
 
   it('connects before a Modeling view exists and uses the current model for the next prompt', async () => {
@@ -607,6 +697,7 @@ describe('Zookeeper session controller', () => {
     )
     expect(h.reloadFiles).toHaveBeenCalledOnce()
     expect(h.readFolders).not.toHaveBeenCalled()
+    expect(h.navigateToFile).not.toHaveBeenCalled()
   })
 
   it('leaves a newly dirty editor alone when a batch save is acknowledged', async () => {

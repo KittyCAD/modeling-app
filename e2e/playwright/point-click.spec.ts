@@ -18,8 +18,8 @@ async function clickEndCap(
   stream: { x: number; y: number }
 ) {
   const id = !streamRenderer
-    ? await page.evaluate(() => {
-        const graph = window.app.singletons.kclManager.artifactGraph
+    ? await page.getByTestId('stream').evaluate((element) => {
+        const graph = element.playwrightScene!.runtime.state.value.artifactGraph
         const caps = [...graph.values()].filter(
           (artifact) => artifact.type === 'cap' && artifact.subType === 'end'
         )
@@ -57,7 +57,6 @@ region001 = region(segments = [sketch001.circle1])`
       await test.step('Settle the scene', async () => {
         await page.setBodyDimensions({ width: 1000, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
         await scene.waitForExecutionDoneAfter(() =>
           editor.replaceCode('', code)
         )
@@ -117,11 +116,10 @@ extrude001 = extrude(
   region001,
   length = 4,
   tagEnd = $myEndTag,
-  bodyType = SURFACE,
+  bodyType = SOLID,
 )`
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
 
     await (await toolbar.getFeatureTreeOperation('Extrude', 0)).dblclick()
@@ -136,7 +134,7 @@ extrude001 = extrude(
   region001,
   length = 3,
   tagEnd = $myEndTag,
-  bodyType = SURFACE,
+  bodyType = SOLID,
 )`,
       { shouldNormalise: true }
     )
@@ -247,7 +245,6 @@ openSketch = sketch(on = XY) {
 `
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -257,6 +254,15 @@ openSketch = sketch(on = XY) {
     await test.step(`Double-click on the closed sketch`, async () => {
       await scene.settled()
       await editor.closePane()
+      // The scene started empty. Fit the inserted sketches before asking the
+      // local renderer for a pickable point inside the small circular face.
+      if (await scene.usesLocalRenderer()) {
+        await scene.streamWrapper.evaluate((element) =>
+          element.playwrightScene!.sceneInfra!.camControls.zoomToFit({
+            padding: 0.1,
+          })
+        )
+      }
       // Selecting the closed region keeps the sketch header active on entry.
       const [, moveToCircle, dblClickCircle] = await scene.makeSelectionHelpers(
         {
@@ -325,7 +331,6 @@ sketch001 = extrude(region001, length = -12)`
     await test.step(`Initial test setup`, async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -368,7 +373,6 @@ sketch001 = extrude(region001, length = -12)`
   }) => {
     const expectedOutput = `plane001 = offsetPlane(XZ, offset = 5)`
     await homePage.goToModelingScene()
-    await scene.settled()
 
     await test.step(`Fill the modeling dialog`, async () => {
       await toolbar.offsetPlaneButton.click()
@@ -393,11 +397,13 @@ sketch001 = extrude(region001, length = -12)`
     await test.step('Show default planes while choosing another offset', async () => {
       await scene.settled()
       const planesVisible = () =>
-        page.evaluate(
-          () =>
-            window.app.singletons.kclManager.sceneInfra.localRenderer
-              ?.hasVisibleDefaultPlanes
-        )
+        page
+          .getByTestId('stream')
+          .evaluate(
+            (element) =>
+              element.playwrightScene!.sceneInfra!.localRenderer
+                ?.hasVisibleDefaultPlanes
+          )
       await expect.poll(planesVisible).toBe(false)
       await toolbar.offsetPlaneButton.click()
       await expect(modelingDialog.selection('Plane')).toBeVisible()
@@ -438,7 +444,6 @@ plane001 = offsetPlane(YZ, offset = 10)`
       await test.step('Settle the scene', async () => {
         await page.setBodyDimensions({ width: 1000, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
         await scene.waitForExecutionDoneAfter(() =>
           editor.replaceCode('', initialCode)
         )
@@ -507,14 +512,13 @@ extrude001 = extrude(region001, length = 100)`
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
     await resetView(scene)
 
-    const edgeId = await page.evaluate(() => {
-      const { artifactGraph } = window.app.singletons.kclManager
+    const edgeId = await page.getByTestId('stream').evaluate((element) => {
+      const { artifactGraph } = element.playwrightScene!.runtime.state.value
       const oppositeEdges = [...artifactGraph.values()].filter(
         (artifact) =>
           artifact.type === 'sweepEdge' && artifact.subType === 'opposite'
@@ -634,7 +638,6 @@ region002 = region(point = [0mm, 0mm], sketch = sketch002)`
       // TODO: replace point with segments = [sketch002.circle1] when the issue is fixed
       await page.setBodyDimensions({ width: 1500, height: 800 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -732,7 +735,6 @@ region001 = region(segments = [sketch001.circle1])`
   orientProfilePerpendicular = false,
 )`
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -817,7 +819,6 @@ extrude001 = extrude(region001, length = -12)`
       await test.step(`Initial test setup`, async () => {
         await page.setBodyDimensions({ width: 1000, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
         await scene.waitForExecutionDoneAfter(() =>
           editor.replaceCode('', initialCode)
         )
@@ -992,7 +993,6 @@ fillet001 = fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tag
     await test.step(`Initial test setup`, async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1044,7 +1044,6 @@ revolve001 = revolve(region002, angle = 360deg, axis = getOppositeEdge(region001
     await test.step('Initial test setup', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1100,7 +1099,6 @@ helix001 = helix(
     await test.step('Initial test setup', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1193,7 +1191,6 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
     await test.step(`Initial test setup`, async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1222,9 +1219,10 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
             'Fillet',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify piped fillet is deleted but other fillets are not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(firstPipedFilletDeclaration)
@@ -1258,9 +1256,10 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
             'fillet03',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone assigned fillet is deleted but other two fillets are not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedFilletDeclaration)
@@ -1280,9 +1279,10 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
             'Fillet',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone unassigned fillet is deleted but other fillet is not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedFilletDeclaration)
@@ -1326,7 +1326,6 @@ extrude001 = extrude(region001, length = 5)`
     await test.step(`Initial test setup`, async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1413,7 +1412,6 @@ extrude001 = extrude(region001, length = -12)`
     await test.step(`Initial test setup`, async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1629,7 +1627,6 @@ chamfer(extrude001, length = 5, edges = [{ sideFaces = [region001.tags.line2, ca
     await test.step(`Initial test setup`, async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1701,9 +1698,10 @@ chamfer(extrude001, length = 5, edges = [{ sideFaces = [region001.tags.line2, ca
             'chamfer03',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone assigned chamfer is deleted but other two chamfers are not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedChamferDeclaration)
@@ -1724,9 +1722,10 @@ chamfer(extrude001, length = 5, edges = [{ sideFaces = [region001.tags.line2, ca
             'Chamfer',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone unassigned chamfer is deleted but piped chamfer is not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedChamferDeclaration)
@@ -1757,7 +1756,6 @@ extrude001 = extrude(region001, length = 30)`
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -1837,7 +1835,6 @@ region001 = region(segments = [sketch001.circle1])
 extrude001 = extrude(region001, length = 30)`
     const deleteDeclaration = `surface001 = deleteFace(extrude001, faces = capEnd001)`
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -1897,7 +1894,6 @@ chamfer001 = chamfer(
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -1961,7 +1957,6 @@ hide(sketch001)`
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -2021,7 +2016,6 @@ hide(sketch001)`
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -2092,7 +2086,6 @@ region002 = region(point = [-20.0275mm, 10mm], sketch = sketch002)`
 
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -2102,18 +2095,18 @@ region002 = region(point = [-20.0275mm, 10mm], sketch = sketch002)`
       // select line of code
       const codeToSelection = `region002 = region(`
       // revolve
-      await editor.selectText(codeToSelection)
-      await editor.closePane()
       await toolbar.revolveButton.click()
       await modelingDialog.selection('Profiles').click()
+      await editor.selectText(codeToSelection)
+      await editor.closePane()
 
       await expect(modelingDialog.options('axis or edge')).toBeVisible()
       await modelingDialog
         .options('axis or edge')
         .selectOption({ label: 'Edge' })
       await modelingDialog.selection('Edge').click()
-      const edgeId = await page.evaluate(() => {
-        const { artifactGraph } = window.app.singletons.kclManager
+      const edgeId = await page.getByTestId('stream').evaluate((element) => {
+        const { artifactGraph } = element.playwrightScene!.runtime.state.value
         const oppositeEdges = [...artifactGraph.values()].filter(
           (artifact) =>
             artifact.type === 'sweepEdge' && artifact.subType === 'opposite'
@@ -2184,7 +2177,6 @@ region002 = region(point = [-20.0275mm, 10mm], sketch = sketch002)`
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -2241,7 +2233,6 @@ extrude002 = extrude(region002, length = 2, bodyType = SURFACE)
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -2299,7 +2290,6 @@ extrude001 = extrude([sketch001.line1, sketch001.line2], length = 5, bodyType = 
       await page.setBodyDimensions({ width: 1500, height: 1000 })
       await homePage.waitForAuthentication()
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -2365,7 +2355,6 @@ extrude002 = extrude(sketch002.line1, length = 5, bodyType = SURFACE)`
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1500, height: 1000 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -2419,7 +2408,6 @@ extrude001 = extrude(region001, length = 1)`
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.waitForAuthentication()
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -2492,7 +2480,6 @@ solid001 = extrude(region001, length = 5)`
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -2702,7 +2689,6 @@ solid001 = extrude(region001, length = 5)`
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -2874,7 +2860,6 @@ extrude001 = extrude(region001, length = 30)`
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -3080,7 +3065,6 @@ extrude001 = extrude(region001, length = 30)`
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -3264,7 +3248,6 @@ extrude001 = extrude(region001, length = 10)`
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -3383,7 +3366,6 @@ hole001 = hole::hole(
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -3482,7 +3464,6 @@ hole001 = hole::hole(
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -3576,7 +3557,6 @@ hole001 = hole::hole(
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -3673,7 +3653,6 @@ hole001 = hole::hole(
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -3758,7 +3737,6 @@ hole001 = hole::hole(
     toolbar,
   }) => {
     await homePage.goToModelingScene()
-    await scene.settled()
     await toolbar.openPane(DefaultLayoutPaneID.Code)
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode(
@@ -3808,7 +3786,6 @@ sketch001 = sketch(on = XY) {
 region001 = region(segments = [sketch001.circle1])`
     const oldVersionCode = code.replace('kclVersion = 3.0', 'kclVersion = 2.0')
     await homePage.goToModelingScene()
-    await scene.settled()
     await toolbar.openPane(DefaultLayoutPaneID.Code)
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', oldVersionCode)

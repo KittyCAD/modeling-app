@@ -10,13 +10,14 @@ import { isExternalFileDrag } from '@src/components/Explorer/utils'
 import Loading from '@src/components/Loading'
 import { MakeathonAnnouncement } from '@src/components/MakeathonAnnouncement'
 import Tooltip from '@src/components/Tooltip'
+import type { CaptureZoodleImage } from '@src/components/ViewportAnnotationOverlay'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { dataUrlToFile } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
-import { err, reportRejection } from '@src/lib/trap'
+import { err, reportRejection, trap } from '@src/lib/trap'
 import { isNonNullable } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
@@ -381,6 +382,7 @@ export const ZookeeperConversationInput = (
   >([])
   const [isDraggingOver, setIsDraggingOver] = useState(false)
   const [isZoodleActive, setIsZoodleActive] = useState(false)
+  const captureZoodleImage = useRef<CaptureZoodleImage>(null)
   const zoodleUpdates = useRef(Promise.resolve())
   const queueZoodleUpdate = useCallback((update: () => Promise<void>) => {
     zoodleUpdates.current = zoodleUpdates.current
@@ -436,16 +438,37 @@ export const ZookeeperConversationInput = (
     }
   }, [modeOptions, mode, onMlCopilotModeChange, props.initialMlCopilotMode])
 
+  const captureZoodleAttachment = (requireMarkup: boolean) => {
+    try {
+      const image = captureZoodleImage.current?.(requireMarkup)
+      if (typeof image !== 'string') return image
+      return dataUrlToFile(
+        image,
+        `annotated-viewport-screenshot-${crypto.randomUUID()}.png`
+      )
+    } catch (cause) {
+      return new Error('Failed to capture Zoodle', { cause })
+    }
+  }
+
   const onClick = () => {
     if (props.disabled) return
 
     if (!value && attachments.length === 0) return
     if (!refDiv.current) return
 
+    const zoodle = isZoodleActive ? captureZoodleAttachment(true) : undefined
+    if (trap(zoodle)) return
+    const files = attachments.map(({ file }) => file)
+    if (zoodle) {
+      files.push(zoodle)
+      stopZoodleRuntimeExtension()
+    }
+
     props.onProcess(
       value,
       getSelectableModeOption(mode, modeOptions)?.id,
-      attachments.map(({ file }) => file)
+      files
     )
     setValue('')
     setAttachments([])
@@ -533,12 +556,12 @@ export const ZookeeperConversationInput = (
       queueZoodleUpdate(() =>
         activateZoodleRuntimeExtension(registry, {
           imageDataUrl: dataUrl,
+          captureImageRef: captureZoodleImage,
           onCancel: stopZoodleRuntimeExtension,
-          onSend: (annotatedDataUrl) => {
-            appendDataUrlAttachment(
-              annotatedDataUrl,
-              `annotated-viewport-screenshot-${crypto.randomUUID()}.png`
-            )
+          onAttach: () => {
+            const file = captureZoodleAttachment(false)
+            if (trap(file) || !file) return
+            appendAttachments([file])
             stopZoodleRuntimeExtension()
           },
         }).catch((reason) => {
@@ -930,9 +953,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const shouldShowWelcomeMessage = isNonNullable(props.welcomeMessage)
 
   return (
-    <div className="relative">
+    <div className="relative min-h-0 min-w-0 flex-1">
       <div className="absolute inset-0">
-        <div className="flex flex-col h-full">
+        <div className="flex h-full flex-col overflow-y-auto">
           <div className="relative flex min-h-8 flex-1 flex-col justify-end overflow-hidden">
             <div
               className={
@@ -1125,7 +1148,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               Progressively loading attachments into context...
             </div>
           ) : null}
-          <div className="flex min-h-0 flex-col border-t b-4">
+          <div className="flex shrink-0 flex-col border-t b-4">
             <ZookeeperConversationInput
               contexts={props.contexts}
               disabled={props.disabled || props.isLoading}

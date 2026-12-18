@@ -1,12 +1,12 @@
 import { createElement } from 'react'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import { executionContext } from '@src/lib/executors/context'
 import { markdown } from '@codemirror/lang-markdown'
 import { editorMarkdownHighlight } from '@src/editor/plugins/theme'
 import {
   codeEditorsExtensionFacet,
   editorLanguagesFacet,
-  editorViewsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
 import {
   observations as executorObservations,
@@ -14,7 +14,6 @@ import {
 } from '@src/lib/executors/registry/contract'
 import { markdownExecutorCapability } from '@src/lib/markdown/executor'
 import { MarkdownPreview } from '@src/lib/markdown/MarkdownPreview'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { factory, contribute, type InputOf } from 'plankton'
 
 const language = {
@@ -37,7 +36,7 @@ const editorExtensions = {
 const extension = factory({
   dependencies: { executors: executorObservations },
   create: ({ executors }) => {
-    const preview = defineEditorView(
+    const preview = defineEditorArea(
       executionContext(
         markdownExecutorCapability,
         () => executors.executorsService.required(),
@@ -46,6 +45,7 @@ const extension = factory({
     )({
       id: 'markdown.preview',
       label: 'Markdown',
+      icon: 'file',
       matches: '.md',
       Component: ({ context }) =>
         createElement(MarkdownPreview, { executor: context.executor }),
@@ -55,10 +55,10 @@ const extension = factory({
         contribute(editorLanguagesFacet, () => language),
         contribute(codeEditorsExtensionFacet, () => editorExtensions),
         contribute(executorCapabilityFacet, () => markdownExecutorCapability),
-        contribute(editorViewsFacet, () => preview),
+        contribute(workspaceAreasFacet, () => preview),
       ],
     }
   },
 })
 
-export default withProjectShellFeature(extension, 'markdown')
+export default extension

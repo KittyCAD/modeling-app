@@ -1,5 +1,6 @@
+import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
-import { computed } from '@preact/signals-core'
+import { computed, effect, signal, untracked } from '@preact/signals-core'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import {
@@ -75,12 +76,14 @@ function createLocalPresentation({
   let initialCameraFramePending = true
   return {
     localHost: {
+      framingCamera: signal(false),
       claimInitialCameraFrame: () => {
         const pending = initialCameraFramePending
         initialCameraFramePending = false
         return pending
       },
       executionEvents: model.events,
+      executionRevision: model.executionRevision,
       executing: model.executing,
       sceneGeneration: computed(() => model.state.value.engineSceneGeneration),
       currentSceneGeneration: () => model.state.peek().engineSceneGeneration,
@@ -175,6 +178,9 @@ export function createSceneViewport(
   })
   // `KclSession` also applies preferences after execution. Retaining applied
   // values prevents a new model from resetting the user's camera.
+  // Native execution applies the initial values. Subsequent edits must preserve
+  // the engine's body IDs and any sketch the user is still editing.
+  const stopVisualSettings = observeVisualSettings(context, isClosed)
   const applyCameraInput = createCameraInputApplier(camera)
   let appliedCamera: SceneCameraPreferences | undefined
   let appliedAppearance: SceneAppearancePreferences | undefined
@@ -216,8 +222,60 @@ export function createSceneViewport(
       if (!isClosed()) adapter.resume()
     },
     dispose: () => {
+      stopVisualSettings()
       stopDensity()
       adapter.dispose()
     },
   }
+}
+
+function observeVisualSettings(
+  { manager, settings, model }: PresentationContext,
+  isClosed: () => boolean
+) {
+  const read = () => {
+    const { modeling } = settings.current.value
+    return {
+      edges: modeling.highlightEdges.currentSignal.value,
+      color: modeling.backfaceColor.currentSignal.value,
+      visible: modeling.showScaleGrid.currentSignal.value,
+      fixed: modeling.fixedSizeGrid.currentSignal.value,
+    }
+  }
+  let previous = untracked(read)
+  return effect(() => {
+    const next = read()
+    const before = previous
+    previous = next
+    untracked(() => {
+      if (isClosed()) return
+      if (next.edges !== before.edges)
+        manager
+          .setHighlightEdges(
+            next.edges,
+            () => !isClosed() && previous.edges === next.edges
+          )
+          .catch(reportRejection)
+      if (next.color !== before.color && !manager.geometryOnly)
+        manager
+          .setDefaultSystemProperties(
+            next.color,
+            () => !isClosed() && previous.color === next.color
+          )
+          .catch(reportRejection)
+      if (next.visible !== before.visible || next.fixed !== before.fixed)
+        manager
+          .setShowScaleGrid(
+            next.visible,
+            next.fixed,
+            model.fileSettings.peek().defaultLengthUnit ??
+              DEFAULT_DEFAULT_LENGTH_UNIT,
+            () =>
+              !isClosed() &&
+              previous.visible === next.visible &&
+              previous.fixed === next.fixed
+          )
+          .catch(reportRejection)
+    })
+  })
 }

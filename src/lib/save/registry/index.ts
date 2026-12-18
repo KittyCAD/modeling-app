@@ -1,4 +1,4 @@
-import { editorViewForTarget } from '@src/lib/editors/focus'
+import { areaGroupForTarget } from '@src/lib/editors/focus'
 import { factory, contribute, provide } from 'plankton'
 import { observations as savingObservations } from '@src/lib/save/registry/contract'
 import { observations as editorsObservations } from '@src/lib/editors/registry/contract'
@@ -12,7 +12,6 @@ import {
   editorTabIndicatorsFacet,
   type Editor,
 } from '@src/lib/editors/registry/contract'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import autosaveExtension from '@src/lib/save/autosave/registry'
 import persistToFilesExtension from '@src/lib/save/persistToFiles/registry'
 import {
@@ -66,11 +65,11 @@ const extension = factory({
       {
         defaultExtension: (editor, viewId) => {
           const editors = editorsInputs.editorsService.current.value
-          const instance = editors?.views
+          const instance = editors?.areaGroups
             .peek()
             .find((view) => view.id === viewId && view.editor === editor)
           const selected =
-            instance && editors?.viewState(instance).peek().selected
+            instance && editors?.areaState(instance).peek().selected
           if (selected?.defaultExtension) return selected.defaultExtension
           if (typeof selected?.matches === 'string' && selected.matches !== '*')
             return selected.matches
@@ -85,19 +84,31 @@ const extension = factory({
       }
     )
     const editorForEvent = (event: Event) =>
-      editorViewForTarget(
-        editorsInputs.editorsService.current.value?.views.peek() ?? [],
+      areaGroupForTarget(
+        editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
         event.composedPath()[0] ?? event.target
       )?.editor
     const onFocus = (event: FocusEvent) => {
       const editor = editorForEvent(event)
       if (editor) saving.focus(editor)
     }
-    const currentEditor = () =>
-      editorViewForTarget(
-        editorsInputs.editorsService.current.value?.views.peek() ?? [],
-        document.activeElement
-      )?.editor ?? saving.service.lastFocusedEditor.peek()
+    const currentEditor = () => {
+      const candidate =
+        areaGroupForTarget(
+          editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
+          document.activeElement
+        )?.editor ?? saving.service.lastFocusedEditor.peek()
+      const owner =
+        candidate &&
+        editorsInputs.editorsService.current.value?.openingFor(candidate)
+      if (
+        owner &&
+        owner !==
+          project.projectSessionService.current.value?.currentSession.peek()
+      )
+        return
+      return candidate
+    }
     function UnsavedIndicator({ editor }: { editor: Editor }) {
       useSignals()
       if (!saving.service.state(editor).value.dirty) return null
@@ -179,7 +190,7 @@ const extension = factory({
 })
 
 /** The semantic save extension can be installed with any persistence strategy. */
-export const saveExtension = withProjectShellFeature(extension, 'save')
+export const saveExtension = extension
 
 /** The app's default bundle installs file persistence as a separate contribution. */
 export default [saveExtension, persistToFilesExtension, autosaveExtension]

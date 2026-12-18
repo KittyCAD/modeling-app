@@ -1,3 +1,5 @@
+import { codeCursor, sketchAtCursor } from '@src/lib/kcl/machine/codeSketch'
+import { useMenuListener } from '@src/hooks/useMenu'
 import { findKeymapItemForCommand } from '@src/registry/contracts/keymap'
 import {
   KCL_RENDER_COMMAND,
@@ -31,6 +33,11 @@ export function MachineModelingView({
   context: ModelingBehaviorContext
 }) {
   useSignals()
+  useMenuListener(({ menuLabel }) => {
+    if (menuLabel === 'Design.Start sketch') {
+      owner.actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
+    }
+  })
   const modelingSnapshot = owner.modelingSnapshot.value
   const commands = useSelector(owner.commands.actor, (snapshot) => snapshot)
   const resetting = useDialogReset(owner.commands.actor)
@@ -46,6 +53,13 @@ export function MachineModelingView({
     current &&
     isModelingDialogCommand(current)
   const settings = context.settings.current.value
+  const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
+  const cursorSketch =
+    !context.sourceRunning.value &&
+    !owner.model.isExecutingSignal.value &&
+    modelingSnapshot.matches('idle')
+      ? sketchAtCursor(owner.model.artifactGraph, cursor)
+      : undefined
   const bindSelectionField = useCallback(
     (field: { name: string; arg: SelectionArgument }) => {
       const argument = machineDialogPicking(owner, field)
@@ -106,7 +120,8 @@ export function MachineModelingView({
             wasmInstance: modelingSnapshot.context.wasmInstance,
             ast: owner.model.ast,
             artifactGraph: owner.model.artifactGraph,
-            editorHasFocus: false,
+            editorHasFocus: cursor !== undefined,
+            cursorSketch,
             execute: {
               run: context.render,
               keystrokes: findKeymapItemForCommand(

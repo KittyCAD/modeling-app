@@ -1,3 +1,4 @@
+import { expectActiveFile } from '@e2e/playwright/lib/editorTestUtils'
 import { TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR } from '@e2e/playwright/storageStates'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
@@ -38,13 +39,9 @@ test.describe('Regression tests', { tag: '@web' }, () => {
         } else if (index > 0) {
           await fileTree.openFile(fileName)
         }
-        await expect(page).toHaveURL(new RegExp(`${fileName}$`))
+        await expectActiveFile(page, fileName)
         await scene.settled()
-        await toolbar.startSketchPlaneSelection()
-        const [clickPlane] = scene.makeMouseHelpers(0.5, 0.6, {
-          format: 'ratio',
-        })
-        await clickPlane()
+        await toolbar.startSketchOnDefaultPlane('Top plane')
         await expect
           .poll(async () => {
             const code = await editor.getCurrentCode()
@@ -62,7 +59,6 @@ test.describe('Regression tests', { tag: '@web' }, () => {
     async ({ scene, page, homePage }) => {
       await page.setBodyDimensions({ width: 500, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
 
       // The video element stretches with CSS immediately. Its intrinsic dimensions
       // only change once the browser receives frames from the resized stream.
@@ -227,7 +223,7 @@ extrude001 = extrude(sketch001, length = 50)
     ).toBeVisible()
 
     // change 5 to 67
-    await page.locator('#code-mirror-override').getByText('myVar').click()
+    await editor.codeContent.getByText('myVar').click()
     await page.keyboard.press('End')
     await page.keyboard.press('Backspace')
     await page.keyboard.type('67')
@@ -341,15 +337,16 @@ extrude001 = extrude(sketch001, length = 50)
     await page.keyboard.press('Enter')
     await page.keyboard.press('ArrowLeft')
 
-    await expect(
-      page.locator('.cm-content')
-    ).toContainText(`exampleSketch = startSketchOn(XZ)
+    await editorFixture.expectEditor.toContain(
+      `exampleSketch = startSketchOn(XZ)
       |> startProfile(at = [0, 0])
       |> angledLine(angle = 50, length = 45 )
       |> yLine(endAbsolute = 0)
       |> close()
 
-      thing: "blah"`)
+      thing: "blah"`,
+      { shouldNormalise: true }
+    )
 
     await expect(page.locator('.cm-lint-marker-error')).toBeVisible()
   })
@@ -361,7 +358,6 @@ extrude001 = extrude(sketch001, length = 50)
       await page.setBodyDimensions({ width: 1000, height: 500 })
 
       await homePage.goToModelingScene()
-      await scene.connectionEstablished()
       await toolbar.openPane(DefaultLayoutPaneID.Code)
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR)
@@ -411,7 +407,7 @@ extrude001 = extrude(sketch001, length = 50)
     }
   )
 
-  test(`Network health indicator only appears in modeling view`, async ({
+  test(`Modeling units appear when opening a project from Home`, async ({
     page,
     folderSetupFn,
     fs,
@@ -427,14 +423,12 @@ extrude001 = extrude(sketch001, length = 50)
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     // Locators
-    const projectsHeading = page.getByRole('heading', { level: 1 })
     const projectLink = page.getByRole('link', { name: 'bracket' })
-    const networkHealthIndicator = page.getByTestId(/network-toggle/)
+    const units = page.getByTestId('units-menu')
 
     await test.step('Check the home page', async () => {
-      await expect(projectsHeading).toBeVisible()
       await expect(projectLink).toBeVisible()
-      await expect(networkHealthIndicator).not.toBeVisible()
+      await expect(units).not.toBeVisible()
     })
 
     await test.step('Open the project', async () => {
@@ -442,81 +436,34 @@ extrude001 = extrude(sketch001, length = 50)
     })
 
     await test.step('Check the modeling view', async () => {
-      await expect(projectsHeading).not.toBeVisible()
-      await expect(networkHealthIndicator).toBeVisible()
+      await expect(projectLink).not.toBeVisible()
+      await expect(units).toBeVisible()
+      await expect(page.getByTestId(/network-toggle/)).not.toBeVisible()
     })
   })
 
-  test(`View gizmo stays visible even when zoomed out all the way`, async ({
+  test('View gizmo stays visible at a large camera distance', async ({
     page,
     homePage,
     scene,
-    editor: editorFixture,
-    toolbar,
   }) => {
-    // Constants and locators
-    const planeColor: [number, number, number] = [50, 44, 45]
-    const bgColor: [number, number, number] = [30, 30, 30]
-    const middlePixelIsColor = async (color: [number, number, number]) => {
-      return scene.getGreatestPixDiff({ x: 600, y: 250 }, color)
-    }
-    const gizmo = page.locator('[aria-label*=gizmo]')
+    await page.setBodyDimensions({ width: 1200, height: 500 })
+    await homePage.goToModelingScene()
+    await expect(scene.gizmo).toBeVisible()
 
-    await test.step(`Load an empty file`, async () => {
-      await page.setBodyDimensions({ width: 1200, height: 500 })
-      await homePage.goToModelingScene()
-      await toolbar.openPane(DefaultLayoutPaneID.Code)
-      await editorFixture.replaceCode('', '@settings(defaultLengthUnit = in)')
-      await page.evaluate(() => {
-        window.app.settings.actor.send({
-          type: 'set.app.theme',
-          data: { level: 'user', value: 'dark' },
-        })
+    // Reference planes scale with zoom. Check the actual camera distance
+    // instead of inferring it from the color at the origin.
+    await scene.moveCameraTo(
+      { x: 1_000_000, y: 1_000_000, z: 1_000_000 },
+      { x: 0, y: 0, z: 0 }
+    )
+    await expect
+      .poll(async () => {
+        const { position, target } = await scene.getCameraInfo()
+        return Math.hypot(...position.map((value, i) => value - target[i]))
       })
-      await scene.waitForSketchButtonEnabled()
-      await editorFixture.closePane()
-    })
-
-    await test.step(`Zoom out until you can't see the default planes`, async () => {
-      await expect
-        .poll(async () => middlePixelIsColor(planeColor), {
-          timeout: 5000,
-          message: 'Plane color is visible',
-        })
-        .toBeLessThanOrEqual(20)
-      await expect(scene.startEditSketchBtn).toBeEnabled()
-
-      let maxZoomOuts = 10
-      let middlePixelIsBackgroundColor =
-        (await middlePixelIsColor(bgColor)) < 10
-
-      console.time('pressing control')
-      await page.keyboard.down('Control')
-
-      while (!middlePixelIsBackgroundColor && maxZoomOuts > 0) {
-        await page.waitForTimeout(100)
-        await page.mouse.move(650, 460)
-        console.time('moved to start point')
-        await page.mouse.down({ button: 'right' })
-        console.time('moused down')
-        await page.mouse.move(650, 50, { steps: 20 })
-        console.time('moved to end point')
-        await page.waitForTimeout(100)
-        await page.mouse.up({ button: 'right' })
-        console.time('moused up')
-        maxZoomOuts--
-        middlePixelIsBackgroundColor = (await middlePixelIsColor(bgColor)) < 15
-      }
-      await page.keyboard.up('Control')
-
-      expect(middlePixelIsBackgroundColor, {
-        message: 'We should not see the default planes',
-      }).toBeTruthy()
-    })
-
-    await test.step(`Check that the gizmo is still visible`, async () => {
-      await expect(gizmo).toBeVisible()
-    })
+      .toBeGreaterThan(1_000_000)
+    await expect(scene.gizmo).toBeVisible()
   })
 
   test(`Refreshing the app doesn't cause the stream to pause on long-executing files @streamRenderer`, async ({
@@ -555,7 +502,6 @@ extrude001 = extrude(sketch001, length = 50)
       await test.step('Load an empty file', async () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await scene.waitForSketchButtonEnabled()
       })
 
       await test.step('Start sketch and select a plane', async () => {

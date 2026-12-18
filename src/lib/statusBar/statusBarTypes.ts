@@ -2,12 +2,12 @@ import type { CustomIconName } from '@src/components/CustomIcon'
 import type { TooltipProps } from '@src/components/Tooltip'
 import type { Location } from 'react-router-dom'
 
-export type StatusBarHrefContext = {
-  activeFileRoutePath?: string
-}
-
 export type StatusBarItemType = {
   id: string
+  arrangement?: {
+    label: string
+    icon: CustomIconName
+  }
   'data-testid'?: string
   order?: number
   scopes?: readonly string[]
@@ -29,9 +29,7 @@ export type StatusBarItemType = {
         }
       | {
           element: 'link' | 'externalLink'
-          href:
-            | string
-            | ((location: Location, context?: StatusBarHrefContext) => string)
+          href: string | ((location: Location) => string)
         }
       | {
           element: 'text'

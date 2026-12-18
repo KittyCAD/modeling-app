@@ -103,6 +103,9 @@ it('mounts from a host, defers thumbnails past the viewport frame, and cleans up
     selectionFilter: signal([]),
     commands: {
       pendingCommands: {},
+      connection: undefined,
+      sendCommand: vi.fn(),
+      executionIsStale: false,
       sendSceneCommand: vi.fn().mockResolvedValue(null),
       setLocalSelectionCommandHandler: vi.fn(),
     },

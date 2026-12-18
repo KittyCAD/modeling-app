@@ -1,4 +1,17 @@
+import {
+  PaneLayout,
+  type ProjectPaneContext,
+} from '@src/lib/projectSession/next/PaneLayout'
+import type { Editor } from '@src/lib/editors/registry/contract'
 import { useProjectLayoutActions } from '@src/lib/projectSession/next/useProjectLayoutActions'
+import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
+import { isPlaywright } from '@src/lib/isPlaywright'
+import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
+import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
+import { computed } from '@preact/signals-core'
+import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
+import { useSignal } from '@preact/signals-react'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
 import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
@@ -17,16 +30,12 @@ import {
   autoUpdateReadySignal,
 } from '@src/lib/autoUpdate'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
-import { ProjectFilesPane } from '@src/lib/projectSession/next/ProjectFilesPane'
-import {
-  ProjectLayout,
-  type ProjectPaneContext,
-} from '@src/lib/projectSession/next/ProjectLayout'
+import { ProjectLayout } from '@src/lib/projectSession/next/ProjectLayout'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
+
 import { reportRejection } from '@src/lib/trap'
 
-import { useEffect, useMemo, useState, Suspense } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, Suspense } from 'react'
 
 /** Show the captured project without legacy modeling providers. */
 export function ProjectView({
@@ -47,78 +56,122 @@ export function ProjectView({
   }, [])
   const editors = inputs.editors.value
   const selection = useEditorSelection(editors, session)
-  const active = selection.active.value
+  const controller = useMemo(
+    () => createProjectWorkspace(inputs, session),
+    [inputs, session]
+  )
+  useLayoutEffect(() => controller.connect(), [controller])
+  const selected = controller.selection.value
+  const active = selected.tabs ? selected.view : selection.active.value
+  const activeChatView = useSignal<EditorAreaGroup>()
+  useEffect(() => {
+    activeChatView.value = active
+  }, [active, activeChatView])
   const model = active && inputs.modelingContexts.value?.value.get(active)
+  const hasValidModel = useMemo(
+    () =>
+      computed(() => {
+        const runtime = model?.session.resource.value?.runtime
+        return (
+          !!runtime?.ast.value?.body.length &&
+          !runtime.failed.value &&
+          !runtime.executing.value
+        )
+      }),
+    [model]
+  )
   const modelingStatus = modelingStatusBarItems(model)
-  const projects = inputs.projects.value
   const settings = inputs.settings.value
   const actionLibrary = useProjectLayoutActions(
     commands,
     settings,
     model?.modelExportTarget?.value
   )
+  useProjectNativeMenu(inputs, session, active, actionLibrary)
+  useProjectRemoval(session, inputs.router.value)
   const Files = useMemo(
     () =>
-      function Files(props: AreaTypeComponentProps & ProjectPaneContext) {
+      function Files({ active }: ProjectPaneContext) {
         useSignals()
-        const wasm = inputs.wasm.value
-        if (!wasm) return null
+        const area = inputs.areas.value.find((item) => item.id === 'files')
+        if (area?.scope !== 'project') return null
         return (
           <Suspense fallback={null}>
-            <ProjectFilesPane
-              {...props}
-              session={session}
-              editors={editors}
-              projects={projects}
-              settings={settings}
-              commands={commands}
-              wasm={wasm}
-              files={inputs.files.value}
-              keymap={inputs.keymap.value}
-              save={inputs.save.value}
-              history={inputs.history.value?.forSession(session)}
-              storage={inputs.storage.value
-                .map((resolve) => resolve(session.project.peek().contents.path))
-                .find(Boolean)}
-              rowItems={inputs.rowItems.value}
-            />
+            <area.Component opening={session} active={active} />
           </Suspense>
         )
       },
-    [commands, editors, projects, inputs, session, settings]
+    [inputs, session]
   )
   return (
     <div
       className="flex h-screen flex-col bg-default text-default"
+      ref={
+        isPlaywright()
+          ? (element) => {
+              if (!element) return
+              Object.defineProperty(element, 'playwrightProject', {
+                configurable: true,
+                value: {
+                  session,
+                  editor: active?.editor,
+                  saveState: () =>
+                    active && inputs.save.peek()?.state(active.editor).peek(),
+                  pendingReads: playwrightFileReads(session.signal),
+                },
+              })
+              return () => {
+                Reflect.deleteProperty(element, 'playwrightProject')
+              }
+            }
+          : undefined
+      }
       data-testid="native-file-menu"
       data-native-file-menu={nativeFileMenuCreated}
     >
       <ProjectHeaderSessionContext.Provider
-        value={{ session, activeEditor: active?.editor }}
+        value={{ session, activeEditor: active?.editor, hasValidModel }}
       >
         <AppHeader items={inputs.header} appearance="project-shell" />
       </ProjectHeaderSessionContext.Provider>
       <ProjectConversationProvider
         opening={session}
         inputs={inputs.conversation}
-        active={selection.active}
+        active={activeChatView}
       >
         <main
           aria-label="Editor views"
           className="isolate flex min-h-0 flex-1 flex-col"
         >
-          <ProjectLayout
-            panes={inputs.panes.value}
-            projectLifetime={session.signal}
-            active={active}
-            editors={editors}
-            settings={settings}
-            actionLibrary={actionLibrary}
-            files={Files}
-          />
+          {inputs.workspaceShell.value ? (
+            <ProjectLayout
+              key={selected.tabId}
+              selected={selected}
+              active={active}
+              editors={editors}
+              settings={settings}
+              opening={session}
+              visibility={inputs.visibility.value}
+              areas={inputs.areas.value}
+              companions={inputs.companions.value}
+              definitions={inputs.definitions.value}
+            />
+          ) : (
+            <PaneLayout
+              files={Files}
+              active={active}
+              editors={editors}
+              settings={settings}
+              paneToolbars={inputs.paneToolbars.value}
+              panes={inputs.panes.value}
+              projectLifetime={session.signal}
+              actionLibrary={actionLibrary}
+            />
+          )}
         </main>
       </ProjectConversationProvider>
       <ProjectStatusBar
+        editor={active?.editor}
         session={session}
         inputs={inputs}
         modelingStatus={modelingStatus}
@@ -128,18 +181,33 @@ export function ProjectView({
 }
 
 function ProjectStatusBar({
+  editor,
   session,
   inputs,
   modelingStatus,
 }: {
   session: OpenProjectSession
   inputs: Omit<ProjectShellInputs, 'session'>
+  editor?: Editor
   modelingStatus: ReturnType<typeof modelingStatusBarItems>
 }) {
   useSignals()
-  const { contents, metadata } = session.project.value
+  const { metadata } = session.project.value
+  const workspaceSelection = inputs.tabs.value?.selection.value
   return (
     <StatusBar
+      workspace={
+        workspaceSelection?.arrangement
+          ? {
+              tabId: workspaceSelection.tabId,
+              arrangement: workspaceSelection.arrangement,
+              areas: inputs.areas.value,
+              companions: inputs.companions.value,
+              opening: session,
+              editor,
+            }
+          : undefined
+      }
       globalItems={[
         ...defaultGlobalStatusBarItems({
           autoUpdateDownloadProgress: autoUpdateDownloadProgressSignal.value,
@@ -148,21 +216,10 @@ function ProjectStatusBar({
             window.electron?.appRestart()
           },
         }),
-        ...modelingStatus.start,
         ...filterStatusBarItemsForScopes(inputs.globalStatusItems.value, [
           'project',
         ]),
-        ...(!session.project.value.storage
-          ? [
-              {
-                id: 'project-path',
-                element: 'text',
-                label: contents.path,
-                className: 'max-w-[50vw] [&>span]:truncate',
-                toolTip: { children: contents.path },
-              } satisfies StatusBarItemType,
-            ]
-          : []),
+        ...modelingStatus.start,
       ]}
       localItems={[
         ...(!metadata.readWriteAccess

@@ -99,7 +99,7 @@ export async function waitForAuthentication(page: Page) {
 
 export async function waitForAppLoad(page: Page) {
   const home = page.getByTestId('home-section')
-  const modelingScene = page.getByRole('button', { name: 'Start Sketch' })
+  const modelingScene = page.getByTestId('stream')
   const continueInBrowser = page.getByTestId('continue-to-web-app-button')
   await expect(home.or(modelingScene).or(continueInBrowser)).toBeVisible({
     timeout: 20_000,
@@ -236,8 +236,6 @@ export async function setup(
   } = {}
 ) {
   const localRendererEnabled = geometryOnlyForTestTags(testInfo?.tags)
-  if (!mockApiRoutes && userFeatures.length > 0)
-    throw new Error('userFeatures requires mockApiRoutes to be enabled')
 
   const testProjectSettings =
     TEST_SETTINGS.project &&
@@ -254,17 +252,15 @@ export async function setup(
       : route.fallback()
   )
 
+  // Live engine tests still depend on a specific shell. The test account's
+  // rollout grants must not replace its pane layout with Workspaces mid-test.
   await context.unroute('**/user/features')
-  if (mockApiRoutes) {
-    await context.route('**/user/features', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          features: userFeatures.map((id) => ({ id })),
-        }),
-      })
+  await context.route('**/user/features', (route) =>
+    route.fulfill({
+      json: { features: userFeatures.map((id) => ({ id })) },
     })
+  )
+  if (mockApiRoutes) {
     await installSlowFsForPlaywright(page)
   } else {
     // Electron reuses its context. Remove previous tests' API interceptions

@@ -1,8 +1,12 @@
+import { StateEffect } from '@codemirror/state'
+import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
+import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
+import { createProjectForTest } from '@src/unitTestUtils'
 import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
 import { EditorView } from '@codemirror/view'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import type {
-  EditorViewInstance,
+  EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
@@ -65,43 +69,91 @@ vi.mock('@src/registry/extensions/keymap/persistence', () => ({
   writeUserKeymapFile: async () => {},
 }))
 
-it.each([false, true])(
-  'reveals source and applies Feature Tree fixes in the owning editor (docked: %s)',
-  async (docked) => {
+it.each(['local', 'streamed'] as const)(
+  'shows the default planes in an empty %s scene until the user hides one',
+  async (presentation) => {
+    const view = await openMachineTestView(
+      presentation,
+      '@settings(kclVersion = 3.0)\n'
+    )
+    try {
+      const { owner } = view
+      const visibility = () =>
+        owner.modelingSnapshot.peek().context.defaultPlaneVisibility
+      expect(visibility()).toEqual({ xy: true, xz: true, yz: true })
+      const planeId = owner.rust.defaultPlanes?.xy
+      assert(planeId)
+      owner.actor.send({
+        type: 'Toggle default plane visibility',
+        planeKey: 'xy',
+        planeId,
+      })
+      expect(visibility()).toEqual({ xy: false, xz: true, yz: true })
+    } finally {
+      await view.dispose()
+    }
+  }
+)
+
+it.each(['standalone', 'project'])(
+  'reveals source and applies Feature Tree fixes in the owning %s editor',
+  async (host) => {
+    const projects = createProjectSessionService({
+      readFile: vi.fn(async () => new Uint8Array()),
+      writeFile: vi.fn(async () => {}),
+    })
+    const opening =
+      host === 'project'
+        ? projects.openProject({
+            contents: { name: 'example', path: '/', children: [] },
+            metadata: { title: 'Example', readWriteAccess: true },
+          })
+        : undefined
     const kcl = (text: string) => '@settings(kclVersion = 3.0)\n' + text
     const opened = await openMachineTestView('streamed', kcl('lastGood = 42'))
     const { view, owner, native, behavior, deps } = opened
     const execution = observeFeatureTreeExecution({
       editor: view.editor,
       scene: view.context.session.resource,
-      execution: view.viewState,
+      execution: view.areaState,
     })
     const codeView = signal<EditorView | undefined>(undefined)
-    const codeTab: EditorViewInstance = {
+    const codeTab: EditorAreaGroup = {
       id: Symbol(),
       editor: view.editor,
       element: signal(undefined),
-      codeView,
+      codeView: opening ? signal(undefined) : codeView,
     }
-    const tabs = signal<readonly EditorViewInstance[]>(docked ? [codeTab] : [])
-    const bindMode = vi.fn()
-    const revealView = vi.fn()
+    // A project can reveal Code in a second placement of the same document.
+    const visibleCode: EditorAreaGroup = opening
+      ? { ...codeTab, id: Symbol(), element: signal(undefined), codeView }
+      : codeTab
+    const areaTarget: EditorsService['areaTarget'] = (ownerId, areaId) =>
+      ownerId === codeTab.id && areaId === 'editors.code'
+        ? visibleCode
+        : undefined
+    const tabs = signal<readonly EditorAreaGroup[]>(opening ? [codeTab] : [])
+    const bindArea = vi.fn()
+    const revealArea = vi.fn()
     const editors = {
-      views: tabs,
-      docked: signal(docked),
-      bindMode,
-      viewState: () =>
-        signal({ selected: { id: docked ? 'kcl.modeling' : 'editors.code' } }),
-      createView: () => {
+      openingFor: (editor: typeof view.editor) =>
+        editor === view.editor ? opening : undefined,
+      areaGroups: tabs,
+      areaTarget,
+      areaGroupsForProject: () => tabs.value,
+      bindArea,
+      areaState: () =>
+        signal({ selected: { id: opening ? 'kcl.modeling' : 'editors.code' } }),
+      createAreaGroup: () => {
         tabs.value = [codeTab]
         return codeTab
       },
-      revealView,
+      revealArea,
     } as unknown as EditorsService
     const revealSource = createModelingSourceNavigation({
       editor: view.editor,
       editors,
-      projects: undefined,
+      projects,
       files: deps.fileOperations,
       onDispose: () => {},
     })
@@ -130,7 +182,7 @@ it.each([false, true])(
           .execute(sources)
           .catch((cause: unknown) => cause)
         assert(error instanceof Error)
-        view.viewState.value = {
+        view.areaState.value = {
           running: false,
           stale: true,
           error,
@@ -152,13 +204,13 @@ it.each([false, true])(
       expect(screen.getByRole('button', { name: /lastGood/ })).toBeVisible()
 
       fireEvent.click(screen.getByRole('button', { name: 'View error' }))
-      if (docked) {
-        expect(bindMode).toHaveBeenCalledWith(codeTab, 'editors.code')
-        expect(revealView).toHaveBeenCalledWith(codeTab.id, 'editors.code')
+      if (opening) {
+        expect(bindArea).toHaveBeenCalledWith(codeTab, 'editors.code')
+        expect(revealArea).toHaveBeenCalledWith(codeTab.id, 'editors.code')
       } else {
-        expect(revealView).toHaveBeenCalledWith(codeTab.id)
+        expect(revealArea).toHaveBeenCalledWith(codeTab.id)
       }
-      const code = new EditorView({ doc: invalid })
+      const code = new EditorView({ doc: invalid, parent: document.body })
       try {
         await act(async () => {
           codeView.value = code
@@ -187,6 +239,7 @@ it.each([false, true])(
       ).not.toBeInTheDocument()
       expect(execution.state.value.readOnly).toBe(true)
     } finally {
+      projects.closeProject()
       cleanupReact()
       execution.dispose()
       await opened.dispose()
@@ -691,6 +744,37 @@ it.each([
     }
   }
 )
+it('includes only reachable KCL imports when exporting an executor-owned project', async () => {
+  const source =
+    '@settings(kclVersion = 3.0)\nimport depth from "depth.kcl"\nanswer = depth\n'
+  const dependency = '@settings(kclVersion = 3.0)\nexport depth = 5mm\n'
+  const view = await openMachineTestView('streamed', source, {
+    sourcePath: '/project/main.kcl',
+    imports: {
+      '/project/depth.kcl': dependency,
+      '/project/scratch.kcl': 'unrelated = 1',
+    },
+  })
+  try {
+    view.owner.model.systemDeps.project = signal(
+      createProjectForTest('/project')
+    )
+    const bundle = await gatherKclProjectSource(view.owner.model)
+    expect(bundle.entrypoint).toBe('main.kcl')
+    expect(
+      bundle.files.map(({ path, contents }) => [
+        path,
+        new TextDecoder().decode(Uint8Array.from(contents)),
+      ])
+    ).toEqual([
+      ['main.kcl', source],
+      ['depth.kcl', dependency],
+    ])
+  } finally {
+    await view.dispose()
+  }
+})
+
 it('uses updated project metadata on the next export without replacing the machine', async () => {
   const view = await openMachineTestView()
   await view.owner.dispose()
@@ -739,6 +823,43 @@ it('uses updated project metadata on the next export without replacing the machi
     expect(owner.model.captureProjectThumbnail).toBeUndefined()
   } finally {
     await owner.dispose()
+    await view.dispose()
+  }
+})
+
+it('keeps waiting for a sketch plane when a newer source replaces the model', async () => {
+  const view = await openMachineTestView()
+  await view.owner.dispose()
+  const host = createMachineModelingHost(() => view.behavior, view.deps)
+  try {
+    await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+    const original = host.owner.peek()!
+    original.actor.send({ type: 'Enter sketch' })
+    expect(original.actor.getSnapshot().matches('Sketch no face')).toBe(true)
+
+    const code = '@settings(kclVersion = 3.0)\nwidth = 2'
+    view.view.editor.dispatch({
+      changes: { from: 0, to: view.view.editor.state.doc.length, insert: code },
+    })
+    await view.native.execute({
+      src: '/main.kcl',
+      files: new Map([['/main.kcl', new TextEncoder().encode(code)]]),
+    })
+    await vi.waitFor(() => expect(host.owner.peek()?.model.code).toBe(code))
+    const replacement = host.owner.peek()!
+    expect(replacement).not.toBe(original)
+    expect(replacement.actor.getSnapshot().matches('Sketch no face')).toBe(true)
+    replacement.actor.send({
+      type: 'Select sketch solve plane',
+      data: replacement.rust.defaultPlanes!.xy,
+    })
+    await vi.waitFor(() =>
+      expect(replacement.actor.getSnapshot().matches('sketchSolveMode')).toBe(
+        true
+      )
+    )
+  } finally {
+    await host.dispose()
     await view.dispose()
   }
 })
@@ -987,6 +1108,32 @@ it('refreshes existing sketch origin colors when the scene theme changes without
     expect(view.owner.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
       true
     )
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('offers hidden base planes while creating an offset and restores them on cancel', async () => {
+  const view = await openMachineTestView('local')
+  try {
+    const planes = view.view.context.interactions.active.peek()!.defaultPlanes
+    view.owner.actor.send({
+      type: 'Toggle default plane visibility',
+      planeId: view.owner.rust.defaultPlanes!.xy,
+      planeKey: 'xy',
+    })
+    const before = planes.peek()
+    expect(before.xy).toBe(false)
+    view.owner.commandSource.activate()
+    view.commandEnv.commands.send({
+      type: 'Find and select command',
+      data: { name: 'Offset plane', groupId: 'modeling' },
+    })
+    await vi.waitFor(() =>
+      expect(planes.peek()).toEqual({ xy: true, xz: true, yz: true })
+    )
+    view.commandEnv.commands.send({ type: 'Close' })
+    await vi.waitFor(() => expect(planes.peek()).toEqual(before))
   } finally {
     await view.dispose()
   }
@@ -1834,5 +1981,157 @@ it('retires an active interaction when editing becomes read-only and reopens onl
   } finally {
     await host.dispose()
     await view.dispose()
+  }
+})
+
+it('uses a committed Code pick as the profile for a subsequent Extrude command', async () => {
+  const source = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle1 = circle(center = [0, 0], start = [10, 0])
+}
+region001 = region(segments = [profile.circle1])`
+  const view = await openMachineTestView('streamed', source)
+  view.view.context.behavior = {
+    presentation: signal(machinePresentation(view.owner, view.behavior)),
+    error: signal(undefined),
+  }
+  const bridge = testCorrespondenceBridge()
+  try {
+    const code = Symbol('Code')
+    bridge.registerCode({
+      id: code,
+      editor: view.view.editor,
+      decorate: () => {},
+    })
+    bridge.registerModel({ id: Symbol('Modeling'), context: view.view.context })
+    render(<KclScene context={view.view.context} />)
+    const toolbar = await screen.findByRole('toolbar', {
+      name: 'Modeling tools',
+    })
+    const offset = source.indexOf('region(')
+    await act(async () => bridge.selectCode(code, [[offset, offset + 6, 0]]))
+    await act(async () => {
+      const button = within(toolbar).getByRole('button', { name: /^Extrude/ })
+      fireEvent.pointerDown(button)
+      fireEvent.click(button)
+    })
+    const profiles = await screen.findByRole('group', {
+      name: 'Profiles selections',
+    })
+    await vi.waitFor(() => expect(profiles.textContent).toMatch(/1 region/i))
+  } finally {
+    bridge.dispose()
+    cleanupReact()
+    await view.dispose()
+  }
+})
+
+it('highlights scene hover ranges in the mounted Code editor without moving its cursor', async () => {
+  const source = '@settings(kclVersion = 3.0)\nradius = 42'
+  const view = await openMachineTestView('streamed', source)
+  const bridge = testCorrespondenceBridge()
+  const code = new EditorView({ doc: source })
+  const instance = view.behavior.view
+  const dispose: Array<() => void> = []
+  try {
+    const codeView = signal<EditorView | undefined>(code)
+    Object.assign(instance, { codeView })
+    code.dispatch({
+      effects: StateEffect.appendConfig.of(
+        correspondenceCodeExtension(
+          {
+            instance,
+            editor: view.view.editor,
+            view: code,
+            onDispose: (fn) => dispose.push(fn),
+          },
+          bridge.registrations
+        )
+      ),
+    })
+    const offset = source.indexOf('radius')
+    const hovered = () =>
+      code.dom.querySelector('[data-testid="hover-highlight"]')
+    view.owner.model.setHighlightRange([[offset, offset + 6, 0]])
+    expect(hovered()?.textContent).toBe('radius')
+    expect(code.state.selection.main.head).toBe(0)
+    view.owner.model.setHighlightRange([])
+    expect(hovered()).toBeNull()
+    view.owner.actor.send({
+      type: 'Set selection',
+      data: {
+        selectionType: 'singleCodeCursor',
+        selection: {
+          codeRef: { range: [offset, offset + 6, 0], pathToNode: [] },
+        },
+      },
+    })
+    expect(code.state.selection.main.head).toBe(offset + 6)
+  } finally {
+    for (const fn of dispose) fn()
+    bridge.dispose()
+    code.destroy()
+    await view.dispose()
+  }
+})
+
+it('opens an edit in the originating Modeling view when the row loses focus during preparation', async () => {
+  const opened = await openMachineTestView(
+    'streamed',
+    '@settings(kclVersion = 3.0)\naxisLength = 42'
+  )
+  const { view, owner, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.areaState,
+  })
+  try {
+    await act(async () =>
+      render(
+        <>
+          <button>Rail</button>
+          <ModelingFeatureTree
+            owner={owner}
+            context={behavior}
+            execution={execution.state}
+            openModeling={() => {}}
+            revealSource={async () => {}}
+            fileOperations={deps.fileOperations}
+          />
+        </>
+      )
+    )
+    const row = await screen.findByRole('button', { name: /axisLength/ })
+    act(() => {
+      row.focus()
+      fireEvent.doubleClick(row)
+      screen.getByRole('button', { name: 'Rail' }).focus()
+    })
+    await vi.waitFor(() =>
+      expect(
+        owner.commands.actor.getSnapshot().context.selectedCommand?.name
+      ).toBe('parameter.edit')
+    )
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
+it('opens Import for the preview destination while Files owns focus', async () => {
+  const opened = await openMachineTestView()
+  const { owner, behavior } = opened
+  try {
+    owner.commandSource.deactivate()
+    machinePresentation(owner, behavior).importFile('cube.step')
+    await vi.waitFor(() =>
+      expect(
+        owner.commands.actor.getSnapshot().context.selectedCommand?.name
+      ).toBe('Import')
+    )
+  } finally {
+    await opened.dispose()
   }
 })

@@ -106,14 +106,20 @@ export function watchCloudProject({
   window.addEventListener('offline', updateVisibility)
   window.addEventListener('focus', focus)
   updateVisibility()
-  return () => {
-    active = false
-    poller.dispose()
-    stopActivity()
-    stopPrompt()
-    document.removeEventListener('visibilitychange', updateVisibility)
-    window.removeEventListener('online', updateVisibility)
-    window.removeEventListener('offline', updateVisibility)
-    window.removeEventListener('focus', focus)
+  return {
+    invalidate(projectId: string) {
+      if (projectId === id) poller.checkNow()
+    },
+    setStreamReady: (ready: boolean) => poller.setStreamReady(ready),
+    dispose() {
+      active = false
+      poller.dispose()
+      stopActivity()
+      stopPrompt()
+      document.removeEventListener('visibilitychange', updateVisibility)
+      window.removeEventListener('online', updateVisibility)
+      window.removeEventListener('offline', updateVisibility)
+      window.removeEventListener('focus', focus)
+    },
   }
 }

@@ -2067,17 +2067,15 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     context,
     homePage,
     folderSetupFn,
-    scene: sceneFixture,
   }, testInfo) => {
     const { dir } = await folderSetupFn(async () => {})
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await createProject({ name: 'new-project', page, returnHome: true })
     await homePage.goToModelingScene()
-    await sceneFixture.waitForSketchButtonEnabled()
 
     await test.step('Open the project settings modal', async () => {
       await toolbar.projectSidebarToggle.click()
-      await page.getByTestId('project-settings').click()
+      await page.getByRole('button', { name: 'Project settings' }).click()
       await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
       await expect(page.getByTestId('project-id')).toHaveCount(0)
     })
@@ -2102,7 +2100,6 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     homePage,
     fs,
     folderSetupFn,
-    scene: sceneFixture,
   }, testInfo) => {
     const { dir } = await folderSetupFn(async () => {})
     await page.setBodyDimensions({ width: 1200, height: 500 })
@@ -2110,11 +2107,9 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     await createProject({ name: 'new-project', page, returnHome: true })
     await homePage.goToModelingScene()
 
-    await sceneFixture.waitForSketchButtonEnabled()
-
     await test.step('Open the project settings modal', async () => {
       await toolbar.projectSidebarToggle.click()
-      await page.getByTestId('project-settings').click()
+      await page.getByRole('button', { name: 'Project settings' }).click()
       await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
       await expect(page.getByTestId('project-id')).toHaveCount(0)
     })

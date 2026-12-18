@@ -1,3 +1,18 @@
+import { createModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
+import {
+  addLineHighlight,
+  addLineHighlightEvent,
+} from '@src/editor/highlightextension'
+import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
+import { setViewExperimentalFeatures } from '@src/lib/kcl/modeling/viewCommands'
+import { isModelingDialogCommand } from '@src/lib/commandUtils'
+import { createNamedViewsCommand } from '@src/lib/commandBarConfigs/namedViewsConfig'
+import type { FileEntry } from '@src/lib/project'
+import {
+  createKclImportCommand,
+  createParameterCommand,
+  editParameterCommand,
+} from '@src/lib/kclCommands'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
@@ -8,6 +23,7 @@ import { createAppCommands } from '@src/registry/extensions/commands/appCommands
 import {
   computed,
   effect,
+  untracked,
   signal,
   type ReadonlySignal,
 } from '@preact/signals-core'
@@ -74,6 +90,8 @@ interface Dependencies {
   machineManager: MachineManager
   project: ProjectSystemDeps['project']
   projectPath: ProjectSystemDeps['projectPath']
+  projectContents?: () => FileEntry | undefined
+  refreshSketchSource?: () => Promise<void>
   projectLifetime?: AbortSignal
   canExportSolidWorks?: () => boolean
 }
@@ -120,14 +138,33 @@ export async function openMachineModelingOwner(
       manager,
       context.settings.actor,
       0,
-      undefined,
+      async () => {
+        if (!deps.refreshSketchSource) return
+        const before = context.editor.state.doc
+        await deps.refreshSketchSource()
+        if (document.deferred)
+          return Promise.reject(
+            new Error('Finish editing KCL before adding sketch geometry.')
+          )
+        if (before !== context.editor.state.doc)
+          await model.flushPendingEditorExecution()
+      },
       scene.runtime.nativeContextHost
     )
     rollback.push(() => rust.destroy())
     const document = createModelingDocumentAdapter(
       context.editor,
       lease.source,
-      () => {
+      (text) => {
+        const current = actor.getSnapshot()
+        if (
+          current.matches('sketchSolveMode') ||
+          current.matches('animating to sketch solve mode')
+        ) {
+          // The manager's direct-edit handler updates sketch geometry and
+          // detects removal. A full scene execution would first exit the tool.
+          return lease.editSketchSource(text)
+        }
         void invalidate().catch(reportRejection)
       }
     )
@@ -154,7 +191,24 @@ export async function openMachineModelingOwner(
         userFeatures: deps.userFeatures,
       },
       0,
-      { document, sceneInfra: scene.sceneInfra, publishState: lease.publish }
+      {
+        document,
+        sceneInfra: scene.sceneInfra,
+        publishState: lease.publish,
+        highlightCode(ranges) {
+          const code = context.view.codeView.peek()
+          if (!code || !code.state.doc.eq(context.editor.state.doc)) return
+          code.dispatch({
+            effects: addLineHighlight.of(ranges),
+            annotations: addLineHighlightEvent,
+          })
+        },
+        selectCode(selection) {
+          const code = context.view.codeView.peek()
+          if (!code || !code.state.doc.eq(context.editor.state.doc)) return
+          code.dispatch({ selection, scrollIntoView: true })
+        },
+      }
     )
     rollback.push(() => {
       model.close()
@@ -168,9 +222,6 @@ export async function openMachineModelingOwner(
       scene.runtime.state.peek()
     )
     model.fileSettings = scene.runtime.fileSettings.peek()
-    scene.sceneInfra.baseUnit =
-      scene.runtime.fileSettings.peek().defaultLengthUnit ??
-      scene.preferences.defaultUnit.peek()
     await rust.adoptExecutedProject(
       scene.runtime.state.peek().defaultPlanes,
       scene.runtime.state.peek().engineSceneGeneration
@@ -234,6 +285,8 @@ export async function openMachineModelingOwner(
         modelingSnapshot.value = next
         const ref = next.children.sketchSolveMachine
         if (ref !== sketchActor) {
+          // Sketch entry positions the camera even when the first geometry only loads on undo.
+          if (ref) scene.localHost?.claimInitialCameraFrame?.()
           stopSketchSubscription?.()
           sketchActor = ref
           sketchSnapshot.value = ref?.getSnapshot() as
@@ -261,10 +314,23 @@ export async function openMachineModelingOwner(
       if (current) refreshSketchSolveScale(current)
     })
     rollback.push(stopTheme)
+    const stopGrid = effect(() => {
+      if (!modelingSnapshot.value.matches('sketchSolveMode')) return
+      const { modeling } = context.settings.current.value
+      void modeling.showSketchGrid.currentSignal.value
+      void modeling.fixedSizeGrid.currentSignal.value
+      void modeling.majorGridSpacing.currentSignal.value
+      void modeling.minorGridsPerMajor.currentSignal.value
+      untracked(() => model.sceneEntitiesManager.updateSketchGrid())
+    })
+    rollback.push(stopGrid)
     const done = (event: Event) =>
       lease.completed((event as CustomEvent).detail)
     model.addEventListener(KclManagerEvents.ExecutionDone, done)
     actor.start()
+    // The scene executed before this actor could observe the empty graph.
+    if (model.artifactGraph.size === 0)
+      actor.send({ type: 'Artifact graph emptied' })
     const stopEngine = bindEngineConnectionSubscriptions({
       context: actor.getSnapshot().context,
       send: (event) => actor.send(event),
@@ -312,8 +378,7 @@ export async function openMachineModelingOwner(
           return 'Open this project in the desktop app to use Make.'
         if (!machineApiEnabled.value)
           return 'Enable the machine API in Settings to use Make.'
-        if (!deps.machineManager.machines.length)
-          return 'Connect a 3D printer to use Make.'
+        return deps.machineManager.noMachinesReason()
       }
     }
     const modelExportActions: ModelExportTarget = {
@@ -342,10 +407,56 @@ export async function openMachineModelingOwner(
         }
       },
     }
+    const isCurrentEditor = () =>
+      !closed &&
+      !context.editor.signal.aborted &&
+      !context.editor.readOnly.peek() &&
+      !deps.projectLifetime?.aborted &&
+      context.scene.peek() === scene
+    const expressionContext = () => ({
+      model,
+      selectionRanges: modelingSnapshot.peek().context.selectionRanges,
+    })
+    const projectNamedViews = createNamedViewsCommand(
+      scene.sceneInfra.camControls,
+      context.settings.actor,
+      isCurrentEditor
+    )
     const commandDefinitions = computed(() => {
       void model.kclProgramVersionSignal.value
       const actorCommands = [
         ...commonCommands,
+        ...Object.values(projectNamedViews),
+        createExperimentalFeaturesCommand({
+          scopes: [MODE_MODELING_COMMAND_SCOPE],
+          readLevel: () =>
+            scene.runtime.fileSettings.peek().experimentalFeatures,
+          setLevel: async (level) => {
+            if (!isCurrentEditor())
+              return new Error('The selected editor is no longer available.')
+            return setViewExperimentalFeatures(context.editor, context, level)
+          },
+        }),
+        {
+          ...createParameterCommand(model, isCurrentEditor, expressionContext),
+          scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
+        },
+        {
+          ...editParameterCommand(
+            { kclManager: model, wasmInstance: wasm, isCurrentEditor },
+            expressionContext
+          ),
+          scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
+        },
+        {
+          ...createKclImportCommand({
+            kclManager: model,
+            wasmInstance: wasm,
+            getProject: deps.projectContents ?? (() => undefined),
+            isCurrentEditor,
+          }),
+          scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
+        },
         ...createMachineCommands({
           machineId: 'modeling',
           actor,
@@ -386,9 +497,22 @@ export async function openMachineModelingOwner(
     }
     rollback.push(stopCommands)
     picking.attach()
-    const defaultPlanes = computed(
-      () => modelingSnapshot.value.context.defaultPlaneVisibility
-    )
+    const defaultPlanes = computed(() => {
+      const command = commandState.value
+      const selected = command.context.selectedCommand
+      // Offset creation can pick a hidden base plane. Editing an existing
+      // offset keeps the user's visibility choices, as do other scenes.
+      if (
+        !command.matches('Closed') &&
+        selected?.machineActor === actor &&
+        selected.name === 'Offset plane' &&
+        isModelingDialogCommand(selected) &&
+        !command.context.argumentsToSubmit.nodeToEdit
+      ) {
+        return { xy: true, xz: true, yz: true }
+      }
+      return modelingSnapshot.value.context.defaultPlaneVisibility
+    })
     const modelingInteraction: ModelingInteractionSession = {
       id: 'kcl.modeling',
       selection: picking.modeling,
@@ -456,6 +580,7 @@ export async function openMachineModelingOwner(
       stopCommands()
       stopEngine?.()
       stopSketchSubscription?.()
+      stopGrid()
       stopTheme()
       stopModifiers()
       // Stop document publication first. The legacy exit flow may finish native
@@ -516,6 +641,10 @@ export async function openMachineModelingOwner(
       sketchSnapshot,
       commands,
       commandSource,
+      attachCommandFocus: createModelingCommandFocus(
+        commandSource,
+        () => !commands.actor.getSnapshot().matches('Closed')
+      ),
       commandDefinitions,
       modelExportActions,
       toolbarConfig: buildToolbarConfig(commands, {
@@ -561,6 +690,9 @@ export function createMachineModelingHost(
   let ownerCleanupQueue = Promise.resolve()
   let pendingOwnerCreation: Promise<MachineModelingOwner | Error> | undefined
   let parkedSelection: ReturnType<typeof captureModelingSelection>
+  // A source refresh replaces the actor even while the user is choosing a
+  // plane. Carry only that intent forward, never a plane ID from the old model.
+  let choosingPlaneIn: KclSceneResource | undefined
   const close = async () => {
     ownerRequestRevision++
     const ownerToClose = owner.peek()
@@ -583,6 +715,7 @@ export function createMachineModelingHost(
     const scene = context.scene.value
     const target = scene?.selection.model.value
     const readOnly = context.editor.readOnly.value
+    if (choosingPlaneIn !== scene || readOnly) choosingPlaneIn = undefined
     if (shutdownStarted || !scene) {
       const leaving = owner.peek()
       if (leaving && !shutdownStarted && context.isSceneParked?.())
@@ -606,7 +739,16 @@ export function createMachineModelingHost(
     }
     const requestedRevision = ++ownerRequestRevision
     const creation = ownerCleanupQueue.then(() =>
-      openMachineModelingOwner(context, scene, deps, close)
+      openMachineModelingOwner(context, scene, deps, () => {
+        const current = owner.peek()
+        if (
+          current?.scene === scene &&
+          current.actor.getSnapshot().matches('Sketch no face')
+        ) {
+          choosingPlaneIn = scene
+        }
+        return close()
+      })
     )
     pendingOwnerCreation = creation
     void creation
@@ -626,6 +768,13 @@ export function createMachineModelingHost(
         owner.value = createdOwner
         error.value = undefined
         if (selection) restoreModelingSelection(createdOwner, selection)
+        if (choosingPlaneIn === scene) {
+          choosingPlaneIn = undefined
+          createdOwner.actor.send({
+            type: 'Enter sketch',
+            data: { forceNewSketch: true },
+          })
+        }
       })
       .catch((cause) => {
         if (requestedRevision === ownerRequestRevision)

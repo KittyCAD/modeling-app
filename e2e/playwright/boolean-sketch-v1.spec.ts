@@ -54,7 +54,6 @@ test.describe(
           'utf-8'
         )
         await homePage.goToModelingScene()
-        await scene.settled()
         await scene.waitForExecutionDoneAfter(() =>
           editor.replaceCode('', file)
         )

@@ -1,3 +1,4 @@
+import { projectRoute } from '@src/lib/routePaths'
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useCallback, useEffect, useState } from 'react'
@@ -13,7 +14,8 @@ import onboardingWorkflowKitt from '@src/assets/onboarding-workflow-kitt.png'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
-import { useAbsoluteFilePath } from '@src/hooks/useAbsoluteFilePath'
+import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
+import { routerService } from '@src/registry/contracts/router'
 import type { App } from '@src/lib/app'
 import { useApp } from '@src/lib/boot'
 import {
@@ -35,11 +37,7 @@ import {
   onboardingStartPath,
 } from '@src/lib/onboardingPaths'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import {
-  PATHS,
-  joinRouterPaths,
-  safeEncodeForRouterPaths,
-} from '@src/lib/paths'
+import { PATHS, joinRouterPaths } from '@src/lib/paths'
 import {
   DEFAULT_PROJECT_LIBRARY_ID,
   PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
@@ -111,9 +109,22 @@ export const OnboardingCard = ({
   </div>
 )
 
+// Choose the Welcome file before rendering. A second navigation from the
+// mounted card can race Escape while the tutorial project is still loading.
+function onboardingUrl(projectPath: string, step: OnboardingStatus) {
+  const route = joinRouterPaths(projectPath, PATHS.ONBOARDING, step)
+  if (step !== onboardingStartPath) return route
+  const query = new URLSearchParams({
+    file: coldPlateParts[0].requestedFileName,
+  })
+  return route + '?' + query.toString()
+}
+
 export function useNextClick(newStatus: OnboardingStatus) {
-  const { settings } = useApp()
-  const filePath = useAbsoluteFilePath()
+  const { settings, registry } = useApp()
+  const filePath = getProjectShellBasePath(
+    registry.required(routerService).getLocation().pathname
+  )
   const navigate = useNavigate()
 
   return useCallback(() => {
@@ -130,7 +141,7 @@ export function useNextClick(newStatus: OnboardingStatus) {
       type: 'set.app.onboardingStatus',
       data: { level: 'user', value: newStatus },
     })
-    const targetRoute = joinRouterPaths(filePath, PATHS.ONBOARDING, newStatus)
+    const targetRoute = onboardingUrl(filePath, newStatus)
     void navigate(targetRoute, { replace: true })
   }, [filePath, newStatus, navigate, settings])
 }
@@ -371,12 +382,7 @@ async function createOnboardingProject(
   }
 
   await deps.navigate(
-    joinRouterPaths(
-      PATHS.FILE,
-      safeEncodeForRouterPaths(project.default_file),
-      PATHS.ONBOARDING,
-      onboardingStatus
-    )
+    onboardingUrl(projectRoute(project.address), onboardingStatus)
   )
 }
 

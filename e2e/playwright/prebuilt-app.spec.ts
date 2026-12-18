@@ -9,7 +9,12 @@ test.describe('Prebuilt web app', { tag: '@web' }, () => {
   test('serves built JavaScript on direct application routes', async ({
     request,
   }) => {
-    for (const route of ['/', '/home', '/file/local/project/main.kcl']) {
+    for (const route of [
+      '/',
+      '/home',
+      '/local/%2Fprojects%2Fpart',
+      '/project/example',
+    ]) {
       const response = await request.get(route)
       expect(response.ok()).toBe(true)
       const html = await response.text()
