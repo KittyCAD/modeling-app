@@ -163,7 +163,7 @@ afterEach(() => {
   projectSearchFocusRequest.value = 0
 })
 
-it('filters hidden libraries in Design and Libraries while keeping shared entries', () => {
+it('filters hidden libraries in Projects and Libraries while keeping shared entries', () => {
   entries.push(
     {
       ...entries[1],
@@ -208,7 +208,7 @@ it('filters by any checked library and keeps the controls available when all lib
       </MemoryRouter>
     )
     const [first, second] = screen
-      .getAllByRole('region', { name: 'Design' })
+      .getAllByRole('region', { name: 'Projects' })
       .map((region) => within(region))
     const trigger = first.getByRole('button', { name: 'Filter libraries' })
     await user.click(trigger)
@@ -655,7 +655,7 @@ it('lists the latest library projects first and opens local workspaces on reques
   })
 })
 
-it('previews an empty Design Area independently and restores its projects', () => {
+it('previews an empty Projects Area independently and restores its projects', () => {
   render(
     <MemoryRouter>
       <Design />
@@ -695,13 +695,29 @@ it('switches the job preview for one copy at a time', () => {
     within(empty)
       .getAllByRole('button')
       .map((b) => b.textContent)
-  ).toEqual(['Submit a New Job', 'Manufacturing Portal'])
+  ).toEqual(['Submit a New Job', 'Manufacturing Workspace'])
   expect(within(populated).getByText('In production')).toBeTruthy()
   fireEvent.click(screen.getByText('Show sample jobs'))
   expect(screen.getAllByText('In production')).toHaveLength(2)
   fireEvent.click(screen.getAllByText('Show empty state')[0])
   expect(within(empty).queryByRole('listitem')).toBeNull()
   expect(within(populated).getByText('In production')).toBeTruthy()
+})
+
+it('opens a new global Manufacturing workspace tab from either job state', () => {
+  render(<Manufacturing />)
+  const openWorkspace = () => {
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Manufacturing Workspace' })
+    )
+    expect(navigate).toHaveBeenLastCalledWith('/home?workspace=manufacture', {
+      state: { workspaceTabId: expect.stringMatching(/^home:/) },
+    })
+    return navigate.mock.lastCall?.[1].state.workspaceTabId
+  }
+  const firstTab = openWorkspace()
+  fireEvent.click(screen.getByText('Show sample jobs'))
+  expect(openWorkspace()).not.toBe(firstTab)
 })
 
 it('opens real jobs and new quotes from the dashboard, keeping previews separate', () => {
@@ -787,7 +803,7 @@ it('shows all projects and all matches without pagination and resets on Escape',
   }
 })
 
-it('filters Design projects by displayed dates, file counts, locations and sync status', () => {
+it('filters projects by displayed dates, file counts, locations and sync status', () => {
   render(
     <MemoryRouter>
       <Design />
@@ -810,7 +826,7 @@ it('filters Design projects by displayed dates, file counts, locations and sync 
   }
 })
 
-it('sorts Design projects by name', () => {
+it('sorts projects by name', () => {
   render(
     <MemoryRouter>
       <Design />

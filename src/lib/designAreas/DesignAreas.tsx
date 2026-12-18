@@ -8,9 +8,6 @@ import {
   type FactoryJob,
 } from '@src/lib/home/registry/contract'
 import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
-import openWindow from '@src/lib/openWindow'
-import { reportRejection } from '@src/lib/trap'
-import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import { ActionButton } from '@src/components/ActionButton'
@@ -69,10 +66,6 @@ const samples = [
     thumbnail: 'pillow-block-bearing',
   },
 ] as const
-
-function external(url: string) {
-  return () => void openWindow(url).catch(reportRejection)
-}
 
 function DashboardButton({
   onClick,
@@ -149,7 +142,7 @@ export function Manufacturing() {
       : preview === 'empty'
         ? []
         : live.map(liveJob)
-  const portal = external(withSiteBaseURL('/account/manufacturing'))
+  const openWorkspace = available ? () => open() : undefined
   const start = available ? () => open({ action: 'new-job' }) : undefined
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase()
@@ -225,8 +218,8 @@ export function Manufacturing() {
                 icon="plus"
               />
               <DashboardButton
-                onClick={portal}
-                label="Manufacturing Portal"
+                onClick={openWorkspace}
+                label="Manufacturing Workspace"
                 icon="arrowRight"
               />
             </div>
@@ -249,8 +242,8 @@ export function Manufacturing() {
               <div className={styles.jobActions}>
                 <DashboardButton
                   size="sm"
-                  onClick={portal}
-                  label="Manufacturing Portal"
+                  onClick={openWorkspace}
+                  label="Manufacturing Workspace"
                   icon="arrowRight"
                 />
                 <DashboardButton

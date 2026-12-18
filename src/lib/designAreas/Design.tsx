@@ -546,7 +546,7 @@ export default function Design() {
   )
   return (
     <section
-      aria-label="Design"
+      aria-label="Projects"
       className={`${styles.body} bg-default text-default`}
     >
       <AreaMenu>

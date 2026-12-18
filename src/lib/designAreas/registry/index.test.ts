@@ -32,7 +32,7 @@ it('offers the design Areas on Home, project and file tabs while the shell is en
       for (const scope of ['global', 'project', 'file'] as const) {
         const { choices } = areaChoices(areas, scope, [])
         expect(choices.map((area) => area.label)).toEqual(
-          active ? ['Design', 'Manufacturing', 'Interface'] : []
+          active ? ['Projects', 'Manufacturing', 'Interface'] : []
         )
       }
     }
