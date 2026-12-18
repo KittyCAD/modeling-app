@@ -7550,6 +7550,40 @@ sketch(on = XY) {
         );
     }
 
+    async fn initialize_stdlib_module(
+        ctx: &ExecutorContext,
+        state: &mut ExecState,
+        name: &str,
+        source: &str,
+    ) -> Result<ModuleExecutionOutcome, KclError> {
+        let path = ModulePath::Std { value: name.to_owned() };
+        let id = state.id_for_module(&path).unwrap_or_else(|| state.next_module_id());
+        let (_, ast, _) = crate::parsing::parse_module_syntax(
+            source,
+            id,
+            ctx.node_path_format,
+            crate::parsing::VersionedSyntaxPolicy::BundledStdlib(state.entry_point_kcl_version()),
+        )?;
+        ctx.exec_module_from_ast(&ast, id, &path, state, SourceRange::synthetic(), PreserveMem::Normal)
+            .await
+    }
+
+    #[tokio::test]
+    async fn stdlib_initialization_rejects_modeling_commands_outside_a_sketch() {
+        let ctx = new_mock_executor_context(None);
+        let mut state = ExecState::new(&ctx);
+        ctx.eval_prelude(&mut state, SourceRange::synthetic()).await.unwrap();
+        let source = "export plane = offsetPlane(XY, offset = 1mm)";
+        let err = initialize_stdlib_module(&ctx, &mut state, "invalid", source)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, KclError::Internal { .. }), "{err:?}");
+        assert!(err.message().contains("std::invalid"), "{err:?}");
+        let range = err.source_ranges()[0];
+        assert_eq!(&source[range.start()..range.end()], "offsetPlane(XY, offset = 1mm)");
+        assert_eq!(ctx.engine.stats().commands_batched.load(Ordering::Relaxed), 0);
+    }
+
     /// Standard library modules declare kclVersion 1.0 but are exempt: they
     /// always run under the entry point's version, and the user cannot edit
     /// them. The prelude is imported implicitly; `std::turns` is imported

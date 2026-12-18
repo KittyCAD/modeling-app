@@ -159,7 +159,6 @@ use crate::execution::KclValue;
 use crate::execution::KclValueControlFlow;
 use crate::execution::KclVersion;
 use crate::execution::Metadata;
-use crate::execution::ModelingCmdMeta;
 use crate::execution::SketchSurface;
 use crate::execution::cad_op::Operation;
 use crate::execution::exec_ast::Property;
@@ -666,16 +665,10 @@ pub(super) async fn run_block(
         )));
     }
     if matches!(body_type, BodyType::Root) {
-        // Flush after unwinding so sketch-block state has been restored.
-        // Errors return above and skip this flush.
-        exec_state
-            .flush_batch(
-                ModelingCmdMeta::new(exec_state, ctx, block_range),
-                // True here tells the engine to flush all the end commands as well like fillets
-                // and chamfers where the engine would otherwise eat the ID of the segments.
-                true,
-            )
-            .await?;
+        // The interpreter flushes the shared batch after every module, even
+        // when the module itself cannot issue commands. This includes deferred
+        // fillets and chamfers in KCL 2 and earlier.
+        ctx.engine.flush_batch(&ctx.engine_batch, true, block_range).await?;
     }
     match result {
         RootResult::Done(applied) => applied.expect_block(),

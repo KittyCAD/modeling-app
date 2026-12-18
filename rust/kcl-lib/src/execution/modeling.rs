@@ -95,6 +95,13 @@ impl ExecState {
     fn ensure_engine_communication_allowed(&self, range: SourceRange) -> Result<(), KclError> {
         match self.engine_restriction() {
             EngineRestriction::None => Ok(()),
+            EngineRestriction::Stdlib => Err(KclError::new_internal(KclErrorDetails::new(
+                format!(
+                    "Standard library module `{}` cannot communicate with the modeling engine during initialization",
+                    self.mod_local.path
+                ),
+                vec![range],
+            ))),
             EngineRestriction::SketchBlock => Err(KclError::new_invalid_expression(KclErrorDetails::new(
                 "Modeling commands communicating with the engine cannot be used inside a sketch block".to_owned(),
                 vec![range],

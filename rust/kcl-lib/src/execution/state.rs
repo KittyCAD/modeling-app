@@ -352,6 +352,7 @@ pub struct ModuleArtifactState {
 pub(super) enum EngineRestriction {
     #[default]
     None,
+    Stdlib,
     SketchBlock,
 }
 
@@ -1062,7 +1063,11 @@ impl ExecState {
     }
 
     pub(super) fn engine_restriction(&self) -> EngineRestriction {
-        if self.mod_local.sketch_block.is_some() {
+        // The module path changes for initialization and stays with the caller
+        // when it invokes a standard library function.
+        if matches!(self.mod_local.path, ModulePath::Std { .. }) {
+            EngineRestriction::Stdlib
+        } else if self.mod_local.sketch_block.is_some() {
             EngineRestriction::SketchBlock
         } else {
             EngineRestriction::None
