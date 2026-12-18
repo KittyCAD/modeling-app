@@ -1,12 +1,20 @@
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 
+type AreaStateValue =
+  | string
+  | boolean
+  | number
+  | undefined
+  | readonly AreaStateValue[]
+  | { readonly [key: string]: AreaStateValue }
+
 /** Only lightweight, non-sensitive view state is included in the prompt.
  * Actions here operate on the presentation. Data changes go through commands. */
 export interface AreaAutomation {
   placement?: 'left' | 'right' | 'top' | 'bottom'
   state?: (
     group?: EditorAreaGroup
-  ) => Record<string, string | boolean | number | undefined> | undefined
+  ) => Record<string, AreaStateValue> | undefined
   actions?: readonly {
     id: string
     label: string

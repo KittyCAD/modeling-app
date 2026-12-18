@@ -502,6 +502,7 @@ export function sendStoredResultToParent({ context, self }: ToolActionArgs) {
     const sendData: SketchSolveMachineEvent = {
       type: 'update sketch outcome',
       data: {
+        drawing: 'line',
         sourceDelta: context.pendingSketchOutcome.kclSource,
         sceneGraphDelta: context.pendingSketchOutcome.sceneGraphDelta,
         writeToDisk: true,

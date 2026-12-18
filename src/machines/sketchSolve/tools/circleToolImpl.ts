@@ -305,6 +305,7 @@ export function sendResultToParent({
     const sendData: SketchSolveMachineEvent = {
       type: 'update sketch outcome',
       data: {
+        drawing: 'circle',
         sourceDelta: output.kclSource,
         sceneGraphDelta: output.sceneGraphDelta,
         checkpointId: output.checkpointId ?? null,

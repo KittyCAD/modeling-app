@@ -544,7 +544,9 @@ export function sendResultToParent({
         sourceDelta: output.kclSource,
         sceneGraphDelta: output.sceneGraphDelta,
         checkpointId: output.checkpointId ?? null,
-        ...(event.type !== FINALIZING_ARC ? { writeToDisk: false } : {}),
+        ...(event.type === FINALIZING_ARC
+          ? { drawing: 'arc' }
+          : { writeToDisk: false }),
       },
     }
     self._parent?.send(sendData)

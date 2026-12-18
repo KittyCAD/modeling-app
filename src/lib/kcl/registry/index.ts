@@ -453,12 +453,14 @@ export const kclEditorsExtension = factory({
         state(group) {
           const view = group && contexts.peek().get(group)
           if (!view) return
+          const model = view.zookeeperModel?.peek()
           return {
             interaction: view.interactions.active.peek()?.id,
             preview: view.preview?.peek(),
+            sketch: model?.sketchActivity?.peek(),
             sketchTool:
-              view.zookeeperModel?.peek()?.model.modelingState?.context
-                .sketchSolveToolName ?? undefined,
+              model?.model.modelingState?.context.sketchSolveToolName ??
+              undefined,
             selected: view.selection.items.peek().length,
             measuring: view.measurement.isOpen.peek(),
             analyzing: view.physicalAnalysis.isOpen.peek(),

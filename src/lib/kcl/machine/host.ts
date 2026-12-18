@@ -22,6 +22,7 @@ import { ROOT_MODULE_ID } from '@src/lang/wasm'
 import type { ProjectSystemDeps } from '@src/lib/projectSession/project'
 import { createTextFileIO } from '@src/lib/projectSession/textFileIO'
 import { createModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
+import { createSketchActivity } from '@src/lib/kcl/machine/sketchActivity'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import type { ModelingInteractionSession } from '@src/lib/kcl/modeling/interactions'
 import { hasMachineInput, type KclSceneResource } from '@src/lib/kcl/scene/open'
@@ -247,6 +248,7 @@ export async function openMachineModelingOwner(
     rollback.push(unbind, () => actor.stop())
     let stopSketchSubscription: (() => void) | undefined
     let sketchActor: unknown
+    const sketchActivity = createSketchActivity()
     const subscription = actor.subscribe({
       next: (next) => {
         modelingSnapshot.value = next
@@ -261,9 +263,14 @@ export async function openMachineModelingOwner(
             sketchSnapshot.value = snapshot as SnapshotFrom<
               typeof sketchSolveMachine
             >
+            sketchActivity.observe(
+              modelingSnapshot.peek(),
+              sketchSnapshot.peek()?.context
+            )
           })
           stopSketchSubscription = () => sub?.unsubscribe()
         }
+        sketchActivity.observe(next, sketchSnapshot.peek()?.context)
       },
       error: (error) =>
         context.interactions.reportError(
@@ -729,6 +736,7 @@ export async function openMachineModelingOwner(
       preview,
       sketchDisabledReason,
       sketchToolbar,
+      sketchActivity: sketchActivity.state,
       scene,
       model,
       keymapTree: deps.keymapTree,

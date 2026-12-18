@@ -1,6 +1,7 @@
 import {
   instructionFiles,
   isInstructionFile,
+  isSketchStep,
   visiblePrompt,
 } from '@src/lib/zookeeper/applicationContext'
 import {
@@ -417,6 +418,7 @@ export type ZookeeperManagerEvents =
       type: ZookeeperManagerTransitions.MessageSend
       projectForPromptOutput: Project
       prompt: string
+      sketchStepCurrent?: () => boolean
       applicationProjectDirectory: string
       fileSelectedDuringPrompting: { entry: FileEntry; content: string }
       projectFiles: FileMeta[]
@@ -524,6 +526,7 @@ export type ZookeeperManagerEvents =
     }
 
 export interface Exchange {
+  sketchStep?: boolean
   migrationRequestId?: string
   // Technically the WebSocket could send us a response at any time, without
   // ever having requested anything - such as on WebSocket 'open'.
@@ -903,7 +906,7 @@ export const ZookeeperConversationToMarkdown = (
     let reason = ''
     if (exchange.request) {
       if ('content' in exchange.request) {
-        entry += '## You:\n\n'
+        entry += exchange.sketchStep ? '## Sketch activity\n\n' : '## You:\n\n'
         entry += exchange.request.content + '\n\n'
       }
     }
@@ -1024,15 +1027,20 @@ function isCurrentReplayRequest(
   )
 }
 
-function visibleRequest(request: MlCopilotUserRequest): MlCopilotUserRequest {
+function visibleRequest(
+  request: MlCopilotUserRequest
+): Pick<Exchange, 'request' | 'sketchStep'> {
   const files = request.additional_files
   if (isArray(files) && files.some(isInstructionFile)) {
     return {
-      ...request,
-      additional_files: files.filter((file) => !isInstructionFile(file)),
+      request: {
+        ...request,
+        additional_files: files.filter((file) => !isInstructionFile(file)),
+      },
+      sketchStep: isSketchStep(files),
     }
   }
-  return { ...request, content: visiblePrompt(request.content) }
+  return { request: { ...request, content: visiblePrompt(request.content) } }
 }
 
 export function appendReplayMessages(
@@ -1051,7 +1059,7 @@ export function appendReplayMessages(
     if ('type' in responseReplay && responseReplay.type === 'user') {
       if (isMlCopilotUserRequest(responseReplay)) {
         exchanges.push({
-          request: visibleRequest(responseReplay),
+          ...visibleRequest(responseReplay),
           responses: [],
           deltasAggregated: '',
         })
@@ -1120,7 +1128,7 @@ function appendReceivedUser(
   return [
     ...exchanges,
     {
-      request: visibleRequest(request),
+      ...visibleRequest(request),
       responses: [],
       deltasAggregated: '',
       startedAt: new Date(),
@@ -2318,6 +2326,7 @@ export const zookeeperManagerMachine = setup({
       }
 
       let wireRequest: MlCopilotClientMessageWithDiscoveredMode = request
+      let onSent: (() => void) | undefined
       if (
         !event.migration &&
         context.clientCommands?.prepareTurn &&
@@ -2329,11 +2338,15 @@ export const zookeeperManagerMachine = setup({
         )
         if (args.signal.aborted)
           return Promise.reject(new Error('Prompt cancelled'))
+        onSent = settings.onSent
         wireRequest = {
           ...request,
           additional_files: [
             ...(additionalFiles ?? []),
-            ...instructionFiles(settings, additionalFiles),
+            ...instructionFiles(
+              { ...settings, sketchStep: !!event.sketchStepCurrent },
+              additionalFiles
+            ),
           ],
         }
       }
@@ -2359,7 +2372,9 @@ export const zookeeperManagerMachine = setup({
       if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
         return Promise.reject(new ZookeeperProjectTooLargeError())
       }
+      if (event.sketchStepCurrent && !event.sketchStepCurrent()) return
       context.ws.send(encodedRequest)
+      onSent?.()
       recordMigrationRestoreCandidate(
         event.projectForPromptOutput.path,
         event.migration?.request_id
@@ -2379,6 +2394,7 @@ export const zookeeperManagerMachine = setup({
 
       const exchange: Exchange = {
         request,
+        ...(event.sketchStepCurrent && { sketchStep: true }),
         ...(event.migration && {
           migrationRequestId: event.migration.request_id,
         }),
@@ -2987,6 +3003,7 @@ export const zookeeperManagerMachine = setup({
                   target: S.Await,
                   actions: [
                     assign(({ event, context }) => {
+                      if (!event.output) return {}
                       const { exchange, ...updates } = event.output
                       return {
                         ...updates,
