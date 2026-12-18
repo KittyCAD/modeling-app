@@ -195,9 +195,9 @@ fn owned_face(face: &TopologyEntity) -> Option<OwnedFace> {
     Some((face.owner?, face.id))
 }
 
-/// Apply the face-identity report for one subtraction. No output is published
+/// Apply the face-identity report for a Boolean operation. No output is published
 /// if the report cannot account for a known input face.
-pub(super) fn subtraction_sources(
+pub(super) fn boolean_face_sources(
     report: &ChangeReport,
     inputs: &[(Uuid, &BodyFaceSources)],
     output_owners: &[Uuid],
@@ -256,14 +256,25 @@ fn remap_face_sources(
             }
             continue;
         }
-        let (input, outputs) = match change {
-            TopologyChange::Split { input, outputs } if outputs.len() > 1 => (input, outputs.as_slice()),
-            TopologyChange::Modified { input, output } => (input, std::slice::from_ref(output)),
-            TopologyChange::Removed { input } => (input, &[][..]),
+        let (inputs, outputs) = match change {
+            TopologyChange::Split { input, outputs } if outputs.len() > 1 => {
+                (std::slice::from_ref(input), outputs.as_slice())
+            }
+            TopologyChange::Merged { inputs, output } if inputs.len() > 1 => {
+                (inputs.as_slice(), std::slice::from_ref(output))
+            }
+            TopologyChange::Modified { input, output } => (std::slice::from_ref(input), std::slice::from_ref(output)),
+            TopologyChange::Removed { input } => (std::slice::from_ref(input), &[][..]),
             _ => return None,
         };
         let outputs: Vec<_> = outputs.iter().map(owned_face).collect::<Option<_>>()?;
-        if successors.insert(owned_face(input)?, outputs).is_some() {
+        let (last, others) = inputs.split_last()?;
+        for input in others {
+            if successors.insert(owned_face(input)?, outputs.clone()).is_some() {
+                return None;
+            }
+        }
+        if successors.insert(owned_face(last)?, outputs).is_some() {
             return None;
         }
     }
@@ -619,7 +630,7 @@ second = makeBody(5mm)
             }],
         };
         let result =
-            subtraction_sources(&cut, &[(base, &base_sources), (tool, &tool_sources)], &[first_result]).unwrap();
+            boolean_face_sources(&cut, &[(base, &base_sources), (tool, &tool_sources)], &[first_result]).unwrap();
         let first = &result[&first_result];
         assert_eq!(first.faces(wall), Some([id(100), id(103)].as_slice()));
         assert_eq!(first.faces(deleted), Some([].as_slice()));
@@ -640,7 +651,7 @@ second = makeBody(5mm)
                 face_ids: vec![id(100), id(102)],
             }],
         };
-        let result = subtraction_sources(&split_again, &[(first_result, first)], &[second_result, right]).unwrap();
+        let result = boolean_face_sources(&split_again, &[(first_result, first)], &[second_result, right]).unwrap();
         let left = &result[&second_result];
         let right = &result[&right];
         assert_eq!(left.faces(wall), Some([id(100), id(104)].as_slice()));
@@ -657,10 +668,10 @@ second = makeBody(5mm)
             face_owner_moves: vec![],
         };
         assert_eq!(
-            subtraction_sources(&empty, &[(second_result, left)], &[second_result]).unwrap()[&second_result],
+            boolean_face_sources(&empty, &[(second_result, left)], &[second_result]).unwrap()[&second_result],
             *left
         );
-        assert!(subtraction_sources(&empty, &[(second_result, left)], &[id(6)]).is_none());
+        assert!(boolean_face_sources(&empty, &[(second_result, left)], &[id(6)]).is_none());
     }
 
     #[tokio::test]
@@ -704,7 +715,7 @@ second = makeBody(5mm)
                     .collect(),
             }],
         };
-        result.exec_state.apply_subtraction_report(
+        result.exec_state.apply_boolean_face_report(
             std::slice::from_ref(second.as_ref()),
             std::slice::from_ref(&output),
             Some(&report),
@@ -717,7 +728,7 @@ second = makeBody(5mm)
 
         let mut after_unreported_cut = output.clone();
         after_unreported_cut.value_id = Uuid::new_v4();
-        result.exec_state.apply_subtraction_report(
+        result.exec_state.apply_boolean_face_report(
             std::slice::from_ref(&output),
             std::slice::from_ref(&after_unreported_cut),
             None,

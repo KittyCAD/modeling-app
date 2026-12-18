@@ -60,9 +60,9 @@ use crate::execution::topology_sources::BodySources;
 use crate::execution::topology_sources::GeneratedFaceKind;
 use crate::execution::topology_sources::SweepKind;
 use crate::execution::topology_sources::TopologySources;
+use crate::execution::topology_sources::boolean_face_sources;
 use crate::execution::topology_sources::copied_face_sources;
 use crate::execution::topology_sources::generated_face_sources;
-use crate::execution::topology_sources::subtraction_sources;
 use crate::execution::types::NumericType;
 use crate::id::IncIdGenerator;
 use crate::modules::ModuleId;
@@ -667,7 +667,7 @@ impl ExecState {
         self.topology_sources().find_map(|sources| sources.body(revision))
     }
 
-    pub(crate) fn apply_subtraction_report(
+    pub(crate) fn apply_boolean_face_report(
         &mut self,
         inputs: &[super::Solid],
         outputs: &[super::Solid],
@@ -682,7 +682,7 @@ impl ExecState {
                 return None;
             }
             let owners: Vec<_> = outputs.iter().map(|output| output.id).collect();
-            subtraction_sources(report, &known_inputs, &owners)
+            boolean_face_sources(report, &known_inputs, &owners)
         });
 
         let store = &mut self.mod_local.artifacts.topology_sources;

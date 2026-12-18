@@ -186,6 +186,81 @@ async fn connect_probe_engine(separate_bodies: bool) -> ExecutorContext {
     ctx
 }
 
+#[tokio::test]
+#[ignore = "requires a local Engine with intersection change reports"]
+async fn local_engine_intersect_resolves_faces_from_both_inputs() {
+    const FIXTURE: &str = include_str!("intersect_blocks.kcl");
+
+    for left_x in [20, 22] {
+        let program = FIXTURE.replace("otherLeftX = 20mm", &format!("otherLeftX = {left_x}mm"));
+        let ctx = connect_probe_engine(false).await;
+        let (outcome, state) = tokio::time::timeout(Duration::from_secs(30), execute(&ctx, &program))
+            .await
+            .expect("timed out checking the intersection");
+        let memory = &outcome.test_program_memory;
+        let common = memory["common"].as_solid().unwrap();
+        assert!(state.body_face_sources(common).is_some());
+        for input in ["base", "other"] {
+            let input = memory[input].as_solid().unwrap();
+            assert_ne!(common.id, input.id);
+            assert!(state.body_face_sources(input).is_none());
+        }
+
+        let left_x = f64::from(left_x);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        assert!(memory["baseLeftRemoved"].as_slice().unwrap().is_empty());
+        let mut faces = Vec::new();
+        for (name, expected) in [("top", 10.0), ("left", left_x)] {
+            let [KclValue::Face { value: face }] = memory[name].as_slice().unwrap() else {
+                panic!("expected exactly one {name} face");
+            };
+            assert_eq!(face.parent_solid.solid_id, common.id);
+            faces.push(face.id);
+            let OkModelingCmdResponse::FaceGetCenter(center) =
+                send(&ctx, mcmd::FaceGetCenter::builder().object_id(face.id).build().into())
+                    .await
+                    .unwrap()
+            else {
+                panic!("expected a face center");
+            };
+            assert!(near(
+                if name == "top" { center.pos.z.0 } else { center.pos.x.0 },
+                expected
+            ));
+        }
+
+        let OkModelingCmdResponse::Solid3dGetCommonEdge(edge) = send(
+            &ctx,
+            mcmd::Solid3dGetCommonEdge::builder()
+                .object_id(common.id)
+                .face_ids(faces.try_into().unwrap())
+                .build()
+                .into(),
+        )
+        .await
+        .unwrap() else {
+            panic!("expected a common-edge response");
+        };
+        let edge_id = edge.edge.expect("intersection edge shared by the two faces");
+        let OkModelingCmdResponse::CurveGetEndPoints(ends) = send(
+            &ctx,
+            mcmd::CurveGetEndPoints::builder().curve_id(edge_id).build().into(),
+        )
+        .await
+        .unwrap() else {
+            panic!("expected edge endpoints");
+        };
+        assert!(
+            [ends.start, ends.end]
+                .iter()
+                .all(|p| near(p.x.0, left_x) && near(p.z.0, 10.0))
+        );
+        assert!(near(ends.start.y.0.min(ends.end.y.0), 5.0));
+        assert!(near(ends.start.y.0.max(ends.end.y.0), 30.0));
+        ctx.engine.close().await;
+    }
+}
+
 async fn check_wall(ctx: &ExecutorContext, separate_bodies: bool) {
     let two_cuts = include_str!("two_cut.kcl").replace(
         "defaultLengthUnit = mm)",

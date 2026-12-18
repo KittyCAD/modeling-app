@@ -1,0 +1,31 @@
+@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+
+baseSketch = sketch(on = XY) {
+  front = line(start = [0mm, 0mm], end = [40mm, 0mm])
+  right = line(start = [40mm, 0mm], end = [40mm, 30mm])
+  back = line(start = [40mm, 30mm], end = [0mm, 30mm])
+  left = line(start = [0mm, 30mm], end = [0mm, 0mm])
+}
+baseRegion = region(
+  segments = [baseSketch.front, baseSketch.right, baseSketch.back, baseSketch.left],
+  tag = $baseOutline,
+)
+base = extrude(baseRegion, length = 10mm, tag = $baseExtrude)
+
+otherLeftX = 20mm
+otherSketch = sketch(on = XY) {
+  front = line(start = [otherLeftX, 5mm], end = [50mm, 5mm])
+  right = line(start = [50mm, 5mm], end = [50mm, 35mm])
+  back = line(start = [50mm, 35mm], end = [otherLeftX, 35mm])
+  left = line(start = [otherLeftX, 35mm], end = [otherLeftX, 5mm])
+}
+otherRegion = region(
+  segments = [otherSketch.front, otherSketch.right, otherSketch.back, otherSketch.left],
+  tag = $otherOutline,
+)
+other = extrude(otherRegion, length = 12mm) |> translate(z = 4mm)
+common = intersect([base, other])[0]
+
+top = capsOf(common, from = common.tags.baseExtrude, side = END)
+left = wallsOf(common, from = common.tags.otherOutline, segment = otherSketch.left)
+baseLeftRemoved = wallsOf(common, from = common.tags.baseOutline, segment = baseSketch.left)
