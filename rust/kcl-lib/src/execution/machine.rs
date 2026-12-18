@@ -665,10 +665,20 @@ pub(super) async fn run_block(
         )));
     }
     if matches!(body_type, BodyType::Root) {
-        // The interpreter flushes the shared batch after every module, even
-        // when the module itself cannot issue commands. This includes deferred
-        // fillets and chamfers in KCL 2 and earlier.
-        ctx.engine.flush_batch(&ctx.engine_batch, true, block_range).await?;
+        // Flush after unwinding so sketch-block state has been restored.
+        // Errors return above and skip this flush.
+        // Bypass EngineRestriction::Stdlib for this automatic flush. In KCL 2
+        // and earlier, finishing stdlib initialization must flush the caller's
+        // deferred fillets and chamfers.
+        ctx.engine
+            .flush_batch(
+                &ctx.engine_batch,
+                // True here tells the engine to flush all the end commands as well like fillets
+                // and chamfers where the engine would otherwise eat the ID of the segments.
+                true,
+                block_range,
+            )
+            .await?;
     }
     match result {
         RootResult::Done(applied) => applied.expect_block(),
