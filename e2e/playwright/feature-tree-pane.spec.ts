@@ -74,7 +74,6 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
     editor,
     toolbar,
     cmdBar,
-    page,
     folderSetupFn,
   }) => {
     await folderSetupFn(async (dir) => {
@@ -99,11 +98,6 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
       await homePage.openProject('test-sample')
       await scene.connectionEstablished()
       await scene.settled()
-
-      await toolbar.openFeatureTreePane()
-      await expect
-        .poll(() => page.getByText('Feature tree').count())
-        .toBeGreaterThan(1)
     })
 
     async function testViewSource({

@@ -97,6 +97,7 @@ appTest(
   { tag: '@desktop' },
   async ({ context, page, fileTree }, testInfo) => {
     const storage = await prepareStorage('local', page, context, testInfo)
+    await page.setBodyDimensions({ width: 1200, height: 800 })
     const root = await storage.seedAndOpen('Root drop test', code)
     await fileTree.openPane()
     const tree = page.getByRole('tree', { name: 'Files Explorer' })
@@ -117,7 +118,9 @@ appTest(
     await expect(folder).toHaveAttribute('aria-expanded', 'true')
     await page.mouse.up()
     await expectActiveFile(page, 'parts/main.kcl')
-    await expect(page).toHaveURL(rootUrl)
+    await expect(page).toHaveURL(
+      rootUrl.replace('file=main.kcl', 'file=parts%2Fmain.kcl')
+    )
     await expect(main).toHaveAttribute('aria-level', '2')
     await expect(main).toHaveAttribute('aria-disabled', 'false')
     await expect(tree.locator('[role="treeitem"][aria-level="1"]')).toHaveCount(

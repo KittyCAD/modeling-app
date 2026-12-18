@@ -97,10 +97,10 @@ test(
 
     await scene.settled()
 
-    await expect(page.getByText(notFoundText).nth(1)).not.toBeVisible()
+    await expect(networkMachineToggle.getByText(notFoundText)).not.toBeVisible()
 
     await networkMachineToggle.hover()
-    await expect(page.getByText(notFoundText).nth(1)).toBeVisible()
+    await expect(networkMachineToggle.getByText(notFoundText)).toBeVisible()
   }
 )
 

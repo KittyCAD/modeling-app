@@ -174,9 +174,8 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
       // Select the closing segment of profile001 as the second axis.
       await expect(modelingDialog.selection('Profiles')).toHaveText('1 profile')
       await modelingDialog.moveTo({ x: 0, y: 80 })
-      // Keep the original point on this thin edge: its projected midpoint
-      // currently picks the neighbouring profile instead.
-      const [clickEdge2] = scene.makeMouseHelpers(0.6748, 0.6455, {
+      // The projected midpoint of this thin edge picks the neighbouring profile.
+      const [clickEdge2] = scene.makeMouseHelpers(0.655, 0.6455, {
         format: 'ratio',
       })
       await clickEdge2()

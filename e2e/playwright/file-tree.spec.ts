@@ -1373,10 +1373,11 @@ test.describe(
         // Ensure the content in the editor changed.
         const newContent = await editorFixture.codeContent.innerText()
 
-        expect(originalText !== newContent)
+        expect(newContent).not.toBe(originalText)
       })
 
       await test.step('navigate to other.kcl', async () => {
+        await page.keyboard.press('Escape')
         await fileTreeFixture.openPane()
 
         await otherFile.click()

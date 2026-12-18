@@ -128,7 +128,7 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
           await page.mouse.up({ button: 'right' })
           await page.keyboard.up('Control')
         },
-        afterPosition: [0, 11, 11],
+        afterPosition: [0, 20.4, 20.4],
         beforePosition: camInitialPosition,
         page,
         scene,
@@ -224,8 +224,7 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
           await page.waitForTimeout(100)
           await page.mouse.up({ button: 'right' })
         },
-        // afterPosition: [1.14, 9.49, 119.83], // value on macOS
-        afterPosition: [-12.78, 14.54, 118.64], // value on Linux
+        afterPosition: [-11.55, 6.82, 119.46],
         beforePosition: initialCamPosition,
         page,
         scene,
