@@ -13,7 +13,6 @@ test.describe('Legacy sketch mode', { tag: '@web' }, () => {
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
 
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode(
@@ -124,7 +123,6 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [seg02, capEnd001] }])
     await test.step('Initial test setup', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )

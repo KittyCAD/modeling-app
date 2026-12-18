@@ -9,12 +9,11 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     page,
     homePage,
     toolbar,
-    scene,
+
     cmdBar,
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
 
     const commandBarButton = page.getByRole('button', { name: 'Commands' })
     const cmdSearchBar = page.getByPlaceholder('Search commands')
@@ -98,13 +97,11 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
   test('Command bar keybinding works from code editor and can change a setting', async ({
     page,
     homePage,
-    toolbar,
-    scene,
+
     cmdBar,
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
 
     // Put the cursor in the code editor
     await page.locator('.cm-content').click()

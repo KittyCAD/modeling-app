@@ -29,7 +29,6 @@ ${treatment}001 = ${treatment}(
 )`
       await page.setBodyDimensions({ width: 1200, height: 800 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await editor.openPane()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
       await scene.settled()
@@ -73,7 +72,6 @@ gdt::flatness(faces = [capEnd001, box.tags.right], tolerance = 0.1mm, framePosit
 gdt::datum(face = box.tags.bottom, name = "A", framePosition = [-20, 20], framePlane = XZ)`
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await editor.openPane()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await scene.settled()
