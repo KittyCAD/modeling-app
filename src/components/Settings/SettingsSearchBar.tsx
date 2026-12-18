@@ -104,6 +104,13 @@ export function SettingsSearchBar({
           })
       ),
       {
+        name: 'zookeeperSimulations',
+        displayName: 'Simulation permission',
+        description: 'Ask, Always Allow or Never run simulations',
+        category: 'Zookeeper',
+        level: 'user',
+      },
+      {
         name: 'zookeeperInstructions',
         displayName: 'System prompt',
         description: 'Personal instructions and the default Zookeeper prompt',

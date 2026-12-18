@@ -163,6 +163,8 @@ export function ProjectZookeeperConnection({
             commands &&
             ((current) =>
               connectApplication(commands, {
+                accountId,
+                localProjectId: projectReference.projectId,
                 registry,
                 activity,
                 files,
@@ -184,6 +186,7 @@ export function ProjectZookeeperConnection({
                 isCurrent: () =>
                   current()?.projectHost.identity() === opening &&
                   auth.isLoggedIn.peek() &&
+                  auth.user.peek()?.id === accountId &&
                   inputs.projectClientCommands.peek() === commands,
                 getApiToken: () => auth.token.peek() ?? '',
                 confirm: (message) => window.confirm(message),

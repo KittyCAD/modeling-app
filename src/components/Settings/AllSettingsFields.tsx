@@ -1,4 +1,8 @@
 import styles from './AllSettingsFields.module.css'
+import { useSignals } from '@preact/signals-react/runtime'
+import { authService } from '@src/lib/auth/registry/contract'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { simulationPreferenceKey } from '@src/lib/zookeeper/simulationConsent'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { ZookeeperSettings } from '@src/lib/zookeeper/components/ZookeeperSettings'
 import { ActionButton } from '@src/components/ActionButton'
@@ -57,7 +61,12 @@ export const AllSettingsFields = forwardRef(
     }: AllSettingsFieldsProps,
     scrollRef: ForwardedRef<HTMLDivElement>
   ) => {
+    useSignals()
     const app = useApp()
+    const auth = app.registry.optional(authService)
+    const accountId = auth?.isLoggedIn.value && auth.user.value?.id
+    const project = app.registry.optional(projectSessionService)?.currentSession
+      .value?.project.value
     const { settings, layout, userFeatures } = app
     const location = useLocation()
     const navigate = useNavigate()
@@ -108,7 +117,11 @@ export const AllSettingsFields = forwardRef(
         : decodeURIComponent(location.hash.slice(1))
     const selected =
       (searchParamTab === 'user' &&
-      ['zookeeperInstructions', 'zookeeperWorkspaces'].includes(target)
+      [
+        'zookeeperInstructions',
+        'zookeeperWorkspaces',
+        'zookeeperSimulations',
+      ].includes(target)
         ? 'zookeeper'
         : undefined) ??
       categories.find((name) => target === sectionId(name)) ??
@@ -211,7 +224,18 @@ export const AllSettingsFields = forwardRef(
                 <div className={styles.subsection}>
                   {fields.map(renderSetting)}
                   {selected === 'zookeeper' && (
-                    <ZookeeperSettings files={app.fileOperations} />
+                    <ZookeeperSettings
+                      files={app.fileOperations}
+                      simulationKey={
+                        accountId && project
+                          ? simulationPreferenceKey(
+                              accountId,
+                              project,
+                              context.meta.id.current
+                            )
+                          : undefined
+                      }
+                    />
                   )}
                   {selected === 'resets' && (
                     <>
