@@ -1,5 +1,7 @@
 import { createContext, useContext, type MouseEvent } from 'react'
 
+export const LibraryListContext = createContext(false)
+
 export const LibraryNavigation = createContext<
   | {
       selectLibrary: (id?: string) => void

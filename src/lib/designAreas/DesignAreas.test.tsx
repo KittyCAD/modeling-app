@@ -701,7 +701,7 @@ it('lists the latest library projects first and opens local workspaces on reques
   const [hub, bearing] = screen.getAllByRole('listitem')
   expect(hub.textContent).toContain('Hub3 files')
   expect(within(hub).getByText('Cloud')).toBeTruthy()
-  expect(within(hub).getByText('Last Edited')).toBeVisible()
+  expect(within(hub).getByText('Edited')).toBeVisible()
   expect(within(hub).getByRole('time')).toHaveAttribute(
     'datetime',
     new Date('2026-12-15').toISOString()
@@ -878,7 +878,7 @@ it('filters projects by displayed dates, file counts, locations and sync status'
   const edited = within(hub).getByRole('time').textContent
   for (const [value, name] of [
     [edited, 'Hub'],
-    [`Last Edited ${edited}`, 'Hub'],
+    [`Edited ${edited}`, 'Hub'],
     ['3 files', 'Hub'],
     ['  cLoUd  ', 'Hub'],
     ['1 file', 'Bearing'],

@@ -1,3 +1,7 @@
+import {
+  projectDetails,
+  editedLabel,
+} from '@src/lib/designAreas/projectDetails'
 import { ActionButton } from '@src/components/ActionButton'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Menu, Portal } from '@headlessui/react'
@@ -113,33 +117,6 @@ function CreateProjectButton({ size }: { size: 'sm' | 'md' }) {
       </Portal>
     </Menu>
   )
-}
-
-const syncDetails = {
-  local: '',
-  'cloud-only': '',
-  synced: 'Synced',
-  syncing: 'Syncing',
-  conflicted: 'Sync conflict',
-}
-
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
-
-const editedLabel = 'Last Edited'
-
-function projectDetails(project: HomeProjectEntry) {
-  const count = project.kclFileCount
-  return {
-    name: project.title || project.name,
-    files:
-      count == null
-        ? 'Files unknown'
-        : `${count} file${count === 1 ? '' : 's'}`,
-    location: project.source === 'remote' ? 'Cloud' : 'Local',
-    sync: syncDetails[project.status],
-    edited:
-      project.modified == null ? 'Date unknown' : date.format(project.modified),
-  }
 }
 
 function matchesProject(project: HomeProjectEntry, search: string) {

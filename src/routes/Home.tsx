@@ -104,7 +104,14 @@ import {
   reportOnboardingStartFailure,
 } from '@src/routes/Onboarding/utils'
 import type { HTMLProps, ReactNode } from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import {
   // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useLocation).
@@ -506,6 +513,10 @@ function Libraries({
     scopedHomeProjectEntries,
     !docked && currentTab?.scope === 'global' ? currentTab.query : undefined
   )
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (tabs && list.current) list.current.scrollTop = 0
+  }, [tabs, query, sort, libraryId])
   const projectSearchKeybinding = keymapKeystrokesDisplay(
     keymap
       ? findKeymapItemForCommand(
@@ -622,6 +633,8 @@ function Libraries({
         className={tabs ? '' : 'lg:col-start-2 lg:-col-end-1'}
       />
       <div
+        ref={list}
+        data-library-list
         className={`home-project-list min-h-0 ${tabs ? '' : 'lg:col-start-2 lg:-col-end-1'} ${
           selectedProjectLibrary &&
           projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
@@ -1187,6 +1200,7 @@ function ProjectLibraryOverview({
       <div className="flex flex-col gap-8">
         {projectsLoaded && libraryRows.length === 0 && (
           <p
+            data-library-empty
             data-testid="projects-none"
             className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
           >
@@ -1271,6 +1285,7 @@ function ProjectGrid({
             />
           ) : projectsLoaded ? (
             <p
+              data-library-empty
               data-testid="projects-none"
               className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
             >

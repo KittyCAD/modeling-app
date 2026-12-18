@@ -1,5 +1,16 @@
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
-import { LibraryNavigation } from '@src/lib/home/LibraryNavigation'
+import {
+  libraryListStyles,
+  listProjectCardClassNames,
+} from '@src/lib/designAreas/libraryListStyles'
+import {
+  editedLabel,
+  projectDetails,
+} from '@src/lib/designAreas/projectDetails'
+import {
+  LibraryListContext,
+  LibraryNavigation,
+} from '@src/lib/home/LibraryNavigation'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
@@ -109,6 +120,7 @@ function AppProjectCard({
   useHotkeys('esc', () => setIsEditing(false))
   const [isEditing, setIsEditing] = useState(false)
   const [isOpening, setIsOpening] = useState(false)
+  const list = useContext(LibraryListContext)
   const navigation = useContext(LibraryNavigation)
   const ProjectLink = navigation ? NavLink : Link
   const workspaceHref = projectShellEnabled
@@ -325,10 +337,15 @@ function AppProjectCard({
     </>
   )
 
+  const summary = list ? projectDetails(displayedProject) : undefined
   const details = (
     <>
       {project.kclFileCount !== undefined && (
-        <span className="px-2 text-chalkboard-60 text-xs">
+        <span
+          className={
+            list ? libraryListStyles.count : 'px-2 text-chalkboard-60 text-xs'
+          }
+        >
           {project.source === 'local' &&
           project.status === 'local' &&
           !remoteProjectId &&
@@ -357,14 +374,30 @@ function AppProjectCard({
           )}
         </span>
       )}
-      <span className="px-2 text-chalkboard-60 text-xs">
-        Edited{' '}
-        <span data-testid="project-edit-date">
-          {displayedProject.modified
-            ? getDisplayedTime(displayedProject.modified)
-            : 'never'}
+      {summary ? (
+        <span className={libraryListStyles.edited}>
+          <span className="block text-2">{editedLabel}</span>
+          <span
+            data-testid="project-edit-date"
+            title={
+              displayedProject.modified
+                ? new Date(displayedProject.modified).toLocaleString()
+                : undefined
+            }
+          >
+            {summary.edited}
+          </span>
         </span>
-      </span>
+      ) : (
+        <span className="px-2 text-chalkboard-60 text-xs">
+          Edited{' '}
+          <span data-testid="project-edit-date">
+            {displayedProject.modified
+              ? getDisplayedTime(displayedProject.modified)
+              : 'never'}
+          </span>
+        </span>
+      )}
     </>
   )
 
@@ -503,37 +536,44 @@ function AppProjectCard({
       {...props}
       rootRef={cardRef}
       title={
-        <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate">{projectName}</span>
-          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-chalkboard-60 dark:text-chalkboard-30">
-            {readOnlyProjectDescription && !pendingAction && (
-              <span data-project-view-only-icon className="hidden" title="">
-                <CustomIcon
-                  name="lockClosed"
-                  role="img"
-                  aria-label="View-only"
-                  className="h-5 w-5 shrink-0"
-                />
-                <Tooltip
-                  position="right"
-                  keepInViewport
-                  contentClassName="max-w-[min(18rem,80vw)] whitespace-normal text-left text-xs"
-                >
-                  {readOnlyProjectDescription}
-                </Tooltip>
-              </span>
-            )}
-            {pendingAction && (
-              <span
-                role="status"
-                aria-label={`${pendingAction} project ${projectName}`}
-              >
-                <Spinner aria-hidden="true" className="h-4 w-4" />
-                <span className="sr-only">{pendingAction} project...</span>
+        <>
+          <span className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate">{projectName}</span>
+            {(!list || pendingAction) && (
+              <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-chalkboard-60 dark:text-chalkboard-30">
+                {readOnlyProjectDescription && !pendingAction && (
+                  <span data-project-view-only-icon className="hidden" title="">
+                    <CustomIcon
+                      name="lockClosed"
+                      role="img"
+                      aria-label="View-only"
+                      className="h-5 w-5 shrink-0"
+                    />
+                    <Tooltip
+                      position="right"
+                      keepInViewport
+                      contentClassName="max-w-[min(18rem,80vw)] whitespace-normal text-left text-xs"
+                    >
+                      {readOnlyProjectDescription}
+                    </Tooltip>
+                  </span>
+                )}
+                {pendingAction && (
+                  <span
+                    role="status"
+                    aria-label={`${pendingAction} project ${projectName}`}
+                  >
+                    <Spinner aria-hidden="true" className="h-4 w-4" />
+                    <span className="sr-only">{pendingAction} project...</span>
+                  </span>
+                )}
               </span>
             )}
           </span>
-        </span>
+          {list && badges && (
+            <span className="mt-1 flex flex-wrap gap-1">{badges}</span>
+          )}
+        </>
       }
       titleText={projectName}
       canOpen={canOpen && !isBusy}
@@ -541,7 +581,12 @@ function AppProjectCard({
       isEditing={isEditing}
       thumbnailUrl={imageUrl}
       thumbnailOverlay={<ProjectThumbnailProgress path={projectPath} />}
-      badges={badges}
+      thumbnailFallback={
+        list ? (
+          <CustomIcon name="model" aria-hidden="true" className="w-6" />
+        ) : undefined
+      }
+      badges={list ? undefined : badges}
       details={details}
       renderContextMenu={({ menuTargetElement }) => (
         <ContextMenu
@@ -648,12 +693,18 @@ function AppProjectCard({
         />
       )}
       classNames={
-        density === 'compact' ? compactProjectCardClassNames : undefined
+        list
+          ? listProjectCardClassNames
+          : density === 'compact'
+            ? compactProjectCardClassNames
+            : undefined
       }
       renameForm={
         <ProjectCardRenameForm
           onSubmit={handleSave}
-          className="flex items-center gap-2 p-2"
+          className={
+            list ? libraryListStyles.rename : 'flex items-center gap-2 p-2'
+          }
           onClick={(e) => e.stopPropagation()}
           projectName={projectName}
           onDismiss={() => setIsEditing(false)}

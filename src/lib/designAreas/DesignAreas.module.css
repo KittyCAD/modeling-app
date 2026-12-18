@@ -355,6 +355,47 @@
   }
 }
 
+.row.libraryRow {
+  grid-template-columns: var(--thumbnail-width) minmax(0, 1fr) var(--date-width) max(
+      6rem,
+      var(--count-width)
+    );
+  grid-template-areas: "image name edited count";
+}
+
+@container designArea (width < 41rem) {
+  .row.libraryRow {
+    grid-template-columns: var(--thumbnail-width) minmax(0, 1fr) 6rem;
+    grid-template-areas: "image name count" "image edited count";
+  }
+
+  .libraryRow .count {
+    align-self: center;
+    text-align: right;
+  }
+}
+
+@container designArea (width < 23rem) {
+  .row.libraryRow {
+    grid-template-columns: min(7rem, 35cqi) minmax(0, 1fr);
+    grid-template-areas: "image name" "image edited" "image count";
+    grid-template-rows: 1fr auto 1fr;
+  }
+
+  .libraryRow .count {
+    text-align: left;
+    align-self: start;
+  }
+}
+
+@container designArea (width < 17rem) {
+  .row.libraryRow {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "image" "name" "edited" "count";
+    grid-template-rows: auto;
+  }
+}
+
 @container designArea (width < 12rem) {
   .body:not(:has(.toolbar)) button:not([aria-haspopup], [aria-expanded]) svg {
     display: none;

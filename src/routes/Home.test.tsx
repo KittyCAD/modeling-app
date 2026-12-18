@@ -1,4 +1,7 @@
-import { LibraryNavigation } from '@src/lib/home/LibraryNavigation'
+import {
+  LibraryListContext,
+  LibraryNavigation,
+} from '@src/lib/home/LibraryNavigation'
 import { signal } from '@preact/signals-core'
 import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
@@ -301,4 +304,40 @@ it('browses libraries and returns to the overview in place when docked', () => {
   expect(selectLibrary).toHaveBeenLastCalledWith(cloudLibrary.id)
   fireEvent.click(screen.getByRole('link', { name: 'All libraries' }))
   expect(selectLibrary).toHaveBeenLastCalledWith(undefined)
+})
+
+it('keeps library sorting, search, refresh and creation on the compact toolbar', () => {
+  const setSearchParams = vi.fn()
+  const setQuery = vi.fn()
+  const create = vi.fn()
+  const refresh = vi.fn()
+  render(
+    <MemoryRouter>
+      <LibraryListContext.Provider value={true}>
+        <HomeHeader
+          title="Libraries"
+          isOverview
+          query="gear"
+          setQuery={setQuery}
+          sort="name:desc"
+          setSearchParams={setSearchParams}
+          onCreateProject={create}
+          onRefresh={refresh}
+          readWriteProjectDir={{ value: true, error: undefined }}
+        />
+      </LibraryListContext.Provider>
+    </MemoryRouter>
+  )
+  const sort = screen.getByRole('combobox', { name: 'Sort by' })
+  expect(sort).toHaveValue('name')
+  fireEvent.click(screen.getByRole('button', { name: 'Sort descending' }))
+  expect(setSearchParams).toHaveBeenLastCalledWith({ sort_by: 'name' })
+  fireEvent.change(sort, { target: { value: 'recent' } })
+  expect(setSearchParams).toHaveBeenLastCalledWith({ sort_by: 'modified:desc' })
+  fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' })
+  expect(setQuery).toHaveBeenCalledWith('')
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh projects' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+  expect(refresh).toHaveBeenCalledOnce()
+  expect(create).toHaveBeenCalledOnce()
 })
