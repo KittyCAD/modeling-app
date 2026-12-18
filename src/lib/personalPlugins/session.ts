@@ -17,6 +17,7 @@ export function createPluginSession(
   notify: (message: string) => void
 ) {
   const status = signal('Stopped')
+  const running = signal(false)
   const enabled = signal(false)
   let latest: PluginSource | undefined
   let installed: PluginSource | undefined
@@ -87,11 +88,13 @@ export function createPluginSession(
       runtime?.dispose()
       runtime = next
       installed = target
+      running.value = true
       status.value = 'Running'
     })
   }
   return {
     status,
+    running,
     enabled,
     update: (source: PluginSource) => {
       latest = source
@@ -105,6 +108,7 @@ export function createPluginSession(
       return reload(true)
     },
     stop: () => {
+      running.value = false
       enabled.value = false
       approval = undefined
       generation++

@@ -10,6 +10,9 @@ import { SettingRestartButton } from '@src/components/Settings/SettingRestartBut
 import { SettingsSectionsList } from '@src/components/Settings/SettingsSectionsList'
 import { SettingsTabs } from '@src/components/Settings/SettingsTabs'
 import { useApp } from '@src/lib/boot'
+import type { ReadonlySignal } from '@preact/signals-core'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { pluginProjectFiles } from '@src/lib/personalPlugins/projectFiles'
 import { PATHS } from '@src/lib/paths'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import { platform } from '@src/lib/utils'
@@ -45,10 +48,12 @@ export const Settings = () => (
 export const SettingsView = ({
   projectPath,
   projectReadOnly = false,
+  currentSession,
   RestartButton,
 }: {
   projectPath: string | undefined
   projectReadOnly?: boolean
+  currentSession?: ReadonlySignal<OpenProjectSession | undefined>
   RestartButton?: ComponentType<{ setting: Setting<unknown> }>
 }) => {
   useSignals()
@@ -193,6 +198,7 @@ export const SettingsView = ({
               ref={setScrollContainer}
               registry={app.registry}
               plugins={app.registry.observe(plugins).value}
+              project={pluginProjectFiles(app, projectPath, currentSession)}
             />
           ) : null}
         </div>

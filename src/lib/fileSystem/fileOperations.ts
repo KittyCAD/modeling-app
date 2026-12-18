@@ -155,10 +155,11 @@ export interface FileOperationsService {
     restore: boolean
   ) => Effect.Effect<void, FileSystemError>
   readonly remove: (path: string) => Effect.Effect<void, FileSystemError>
-  /** Rename without replacing a distinct entry; filesystem spelling aliases are allowed. */
+  /** Rename preserves distinct entries by default. Explicit overwrite uses the backing rename under both path locks. */
   readonly rename: (
     source: string,
-    destination: string
+    destination: string,
+    options?: { overwrite: true }
   ) => Effect.Effect<void, FileSystemError>
 }
 
@@ -591,10 +592,12 @@ const makeFileOperations = (
           replayDeletion(fileSystem, backing, deletion, restore)
         ),
       remove: (path) => coordinateMutation([path], fileSystem.remove(path)),
-      rename: (source, destination) =>
+      rename: (source, destination, options) =>
         coordinateMutation(
           [source, destination],
-          renameEntry(fileSystem, backing, source, destination)
+          options?.overwrite
+            ? fileSystem.rename(source, destination)
+            : renameEntry(fileSystem, backing, source, destination)
         ),
     })
   })
@@ -707,9 +710,15 @@ export const replayFileDeletion = (
 export const remove = (path: string) =>
   FileOperations.pipe(Effect.flatMap((operations) => operations.remove(path)))
 
-export const rename = (source: string, destination: string) =>
+export const rename = (
+  source: string,
+  destination: string,
+  options?: { overwrite: true }
+) =>
   FileOperations.pipe(
-    Effect.flatMap((operations) => operations.rename(source, destination))
+    Effect.flatMap((operations) =>
+      operations.rename(source, destination, options)
+    )
   )
 
 // Keep one canonical definition for filesystem values and failures while
