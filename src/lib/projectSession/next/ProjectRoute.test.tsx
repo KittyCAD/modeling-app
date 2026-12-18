@@ -847,127 +847,146 @@ describe('project screen', () => {
 
   const starterKcl = '@settings(kclVersion = 3.0)\n'
 
-  it('reveals source and offers large-file approval in the surviving Code placement', async () => {
-    const session = openProject('Bracket', [
-      {
-        name: 'notes.txt',
-        path: '/projects/Bracket/notes.txt',
-        children: null,
-      },
-      {
-        name: 'large.txt',
-        path: '/projects/Bracket/large.txt',
-        children: null,
-      },
-    ])
-    const editors = services.required(editorsService)
-    const editor = requireSuccess(
-      editors.openEditor('/projects/Bracket/notes.txt', 'draft')
-    )
-    const group = requireSuccess(
-      editors.createAreaGroup(editor, 'editors.code')
-    )
-    editors.revealArea(group.id, 'editors.code')
-    await renderFilesPane(
-      session,
-      undefined,
-      '/local/%2Fprojects%2FBracket?file=notes.txt'
-    )
-    const codeMenu = { name: 'Code Editor menu' }
-    expect(await screen.findByRole('button', codeMenu)).toBeVisible()
-    const user = userEvent.setup()
-    const original = screen.getByRole('region', { name: 'Code' })
-    const files = screen.getByRole('region', { name: 'Project Files' })
-    await user.click(
-      within(files).getByRole('button', { name: 'Show area types' })
-    )
-    await user.click(screen.getByRole('option', { name: 'Code' }))
-    expect(screen.getAllByRole('region', { name: 'Code' })).toHaveLength(2)
-    await user.click(
-      within(original).getByRole('button', { name: 'Show area types' })
-    )
-    await user.click(screen.getByRole('option', { name: 'Project Files' }))
-    expect(screen.getAllByRole('region', { name: 'Code' })).toHaveLength(1)
-    const visible = editors.areaGroups
-      .peek()
-      .find((other) => other !== group && other.editor === editor)
-    const code = visible?.codeView.peek()
-    expect(code).toBeDefined()
-    if (!code) throw new Error('Expected a second Code presentation')
-    expect(screen.getByRole('region', { name: 'Code' })).toContainElement(
-      code.dom
-    )
-    const navigate = createModelingSourceNavigation({
-      editor,
-      editors,
-      projects: services.required(projectSessionService),
-      files: services.required(fileOperationsService),
-      onDispose: () => {},
-    })
-    await act(async () =>
-      navigate({ source: 'draft', range: [1, 4, 0], isCurrent: () => true })
-    )
-    expect(
-      code.state.sliceDoc(
-        code.state.selection.main.from,
-        code.state.selection.main.to
+  it.each(['current', 'new'])(
+    'reveals source and waits for approval before opening a large file in a %s Tab',
+    async (destination) => {
+      const session = openProject('Bracket', [
+        {
+          name: 'notes.txt',
+          path: '/projects/Bracket/notes.txt',
+          children: null,
+        },
+        {
+          name: 'large.txt',
+          path: '/projects/Bracket/large.txt',
+          children: null,
+        },
+      ])
+      const editors = services.required(editorsService)
+      const editor = requireSuccess(
+        editors.openEditor('/projects/Bracket/notes.txt', 'draft')
       )
-    ).toBe('raf')
-    await user.click(
-      within(screen.getByRole('region', { name: 'Code' })).getByRole('button', {
-        name: 'Collapse Code',
+      const group = requireSuccess(
+        editors.createAreaGroup(editor, 'editors.code')
+      )
+      editors.revealArea(group.id, 'editors.code')
+      await renderFilesPane(
+        session,
+        undefined,
+        '/local/%2Fprojects%2FBracket?file=notes.txt'
+      )
+      const codeMenu = { name: 'Code Editor menu' }
+      expect(await screen.findByRole('button', codeMenu)).toBeVisible()
+      const user = userEvent.setup()
+      const original = screen.getByRole('region', { name: 'Code' })
+      const files = screen.getByRole('region', { name: 'Project Files' })
+      await user.click(
+        within(files).getByRole('button', { name: 'Show area types' })
+      )
+      await user.click(screen.getByRole('option', { name: 'Code' }))
+      expect(screen.getAllByRole('region', { name: 'Code' })).toHaveLength(2)
+      await user.click(
+        within(original).getByRole('button', { name: 'Show area types' })
+      )
+      await user.click(screen.getByRole('option', { name: 'Project Files' }))
+      expect(screen.getAllByRole('region', { name: 'Code' })).toHaveLength(1)
+      const visible = editors.areaGroups
+        .peek()
+        .find((other) => other !== group && other.editor === editor)
+      const code = visible?.codeView.peek()
+      expect(code).toBeDefined()
+      if (!code) throw new Error('Expected a second Code presentation')
+      expect(screen.getByRole('region', { name: 'Code' })).toContainElement(
+        code.dom
+      )
+      const navigate = createModelingSourceNavigation({
+        editor,
+        editors,
+        projects: services.required(projectSessionService),
+        files: services.required(fileOperationsService),
+        onDispose: () => {},
       })
-    )
-    expect(screen.queryByRole('region', { name: 'Code' })).toBeNull()
-    const detached = group.codeView.peek()
-    expect(detached?.dom.isConnected).toBe(false)
-
-    let navigation: Promise<void> | undefined
-    act(() => {
-      navigation = navigate({
-        source: 'draft',
-        range: [1, 4, 0],
-        isCurrent: () => true,
-      })
-    })
-    await act(async () => navigation)
-    const reopened = screen.getByRole('region', { name: 'Code' })
-    const reopenedCode = editors.areaGroups
-      .peek()
-      .map((candidate) => candidate.codeView.peek())
-      .find((view) => view && reopened.contains(view.dom))
-    expect(reopenedCode?.state.selection.main).toMatchObject({
-      from: 1,
-      to: 4,
-    })
-    expect(detached?.state.selection.main).toMatchObject({ from: 0, to: 0 })
-    readFile.mockResolvedValueOnce(
-      new Uint8Array(MAX_EDITOR_TEXT_FILE_BYTES + 1)
-    )
-    fireEvent.click(await screen.findByRole('treeitem', { name: 'large.txt' }))
-    const approve = await screen.findByRole('button', { name: 'Open anyway' })
-    expect(
-      screen.getByText('This file is too large to open automatically.')
-    ).toBeVisible()
-    expect(screen.queryByRole('button', codeMenu)).toBeNull()
-    expect(editor.contents.peek()).toBe('draft')
-    const currentFile = () =>
-      new URLSearchParams(
-        services.required(routerService).location.peek().search
-      ).get('file')
-    expect(currentFile()).toBe('notes.txt')
-    fireEvent.click(approve)
-    await vi.waitFor(() => expect(currentFile()).toBe('large.txt'))
-    await vi.waitFor(() =>
+      await act(async () =>
+        navigate({ source: 'draft', range: [1, 4, 0], isCurrent: () => true })
+      )
       expect(
-        editors.editors
-          .peek()
-          .some((e) => e.src.peek() === '/projects/Bracket/large.txt')
-      ).toBe(true)
-    )
-    expect(screen.queryByRole('button', { name: 'Open anyway' })).toBeNull()
-    expect(await screen.findByRole('button', codeMenu)).toBeVisible()
-  })
+        code.state.sliceDoc(
+          code.state.selection.main.from,
+          code.state.selection.main.to
+        )
+      ).toBe('raf')
+      await user.click(
+        within(screen.getByRole('region', { name: 'Code' })).getByRole(
+          'button',
+          {
+            name: 'Collapse Code',
+          }
+        )
+      )
+      expect(screen.queryByRole('region', { name: 'Code' })).toBeNull()
+      const detached = group.codeView.peek()
+      expect(detached?.dom.isConnected).toBe(false)
+
+      let navigation: Promise<void> | undefined
+      act(() => {
+        navigation = navigate({
+          source: 'draft',
+          range: [1, 4, 0],
+          isCurrent: () => true,
+        })
+      })
+      await act(async () => navigation)
+      const reopened = screen.getByRole('region', { name: 'Code' })
+      const reopenedCode = editors.areaGroups
+        .peek()
+        .map((candidate) => candidate.codeView.peek())
+        .find((view) => view && reopened.contains(view.dom))
+      expect(reopenedCode?.state.selection.main).toMatchObject({
+        from: 1,
+        to: 4,
+      })
+      expect(detached?.state.selection.main).toMatchObject({ from: 0, to: 0 })
+      readFile.mockResolvedValueOnce(
+        new Uint8Array(MAX_EDITOR_TEXT_FILE_BYTES + 1)
+      )
+      const tabs = services.required(workspaceTabsService)
+      const originalTab = tabs.activeId.peek()
+      const row = await screen.findByRole('treeitem', { name: 'large.txt' })
+      if (destination === 'new') {
+        fireEvent.contextMenu(row)
+        fireEvent.click(await screen.findByText('Open in new Tab'))
+      } else fireEvent.click(row)
+      const approve = await screen.findByRole('button', { name: 'Open anyway' })
+      expect(
+        screen.getByText('This file is too large to open automatically.')
+      ).toBeVisible()
+      expect(screen.queryByRole('button', codeMenu)).toBeNull()
+      expect(editor.contents.peek()).toBe('draft')
+      const currentFile = () =>
+        new URLSearchParams(
+          services.required(routerService).location.peek().search
+        ).get('file')
+      expect(currentFile()).toBe('notes.txt')
+      expect(tabs.activeId.peek()).toBe(originalTab)
+      fireEvent.click(approve)
+      await vi.waitFor(() => expect(currentFile()).toBe('large.txt'))
+      if (destination === 'new') {
+        expect(tabs.activeId.peek()).not.toBe(originalTab)
+        expect(tabs.items.peek()).toContainEqual(
+          expect.objectContaining({ id: originalTab, file: 'notes.txt' })
+        )
+      } else expect(tabs.activeId.peek()).toBe(originalTab)
+      await vi.waitFor(() =>
+        expect(
+          editors.editors
+            .peek()
+            .some((e) => e.src.peek() === '/projects/Bracket/large.txt')
+        ).toBe(true)
+      )
+      expect(screen.queryByRole('button', { name: 'Open anyway' })).toBeNull()
+      expect(await screen.findByRole('button', codeMenu)).toBeVisible()
+    }
+  )
 
   async function renderFilesPane(
     session: OpenProjectSession,
