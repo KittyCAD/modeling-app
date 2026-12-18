@@ -106,6 +106,10 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
         const update = pending.then(async () => {
           if (disposed)
             return runtime ? new Error('Plugin host is closed') : undefined
+          if (runtime && source) {
+            const missing = installations.checkRequirements(source)
+            if (missing) return missing
+          }
           const items =
             runtime && source && grants
               ? prepareContributions(
@@ -191,6 +195,13 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
               toast(message)
             }
           )
+          const stopWatching = effect(() => {
+            const preview = session.published.value
+            if (preview && installations.checkRequirements(preview.source))
+              untracked(() => {
+                void session.stop().catch(reportRejection)
+              })
+          })
           sessions.set(editor, session)
           let lastCompletion: symbol | undefined
           const unsubscribe = effect(() => {
@@ -208,6 +219,7 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
             })
           })
           onDispose(() => {
+            stopWatching()
             unsubscribe()
             releaseAutomatic()
             lease.release()

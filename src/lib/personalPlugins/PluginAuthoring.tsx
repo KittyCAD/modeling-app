@@ -1,3 +1,4 @@
+import { CapabilitySummary } from '@src/lib/personalPlugins/CapabilitySummary'
 import { isolateHistory } from '@codemirror/commands'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useState } from 'react'
@@ -62,6 +63,7 @@ export function PluginAuthoring({ editor }: { editor: Editor }) {
           <h1 className="break-words text-2xl font-semibold tracking-tight">
             {manifest?.name ?? 'Your local plugin'}
           </h1>
+          <CapabilitySummary contracts={manifest} />
           {manifest?.description && (
             <p className="mt-2 max-w-2xl whitespace-pre-line break-words text-sm leading-6 text-2">
               {manifest.description}

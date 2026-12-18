@@ -51,9 +51,14 @@ export function PluginBuilder({
   ])
   const approved =
     permissions.length === 0 || approvedPermissions === permissionKey
-  const canPreview = !!source && !error && supported && approved
+  const missing = source && installations.checkRequirements(source)
+  const conflict = source && installations.checkInstall(source)
+  const canPreview = !!source && !error && supported && approved && !missing
   const canInstall =
-    canPreview && installations.ready.value && !installations.busy.value
+    canPreview &&
+    !conflict &&
+    installations.ready.value &&
+    !installations.busy.value
   const running = session.running.value
   const installed = installations.entries.value.find(
     (entry) => entry.installation.pluginId === source?.manifest.id
@@ -74,6 +79,11 @@ export function PluginBuilder({
     >
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-7 sm:px-8">
         <PluginAuthoring editor={editor} />
+        {conflict && (
+          <p role="alert" className="break-words text-sm">
+            {conflict.message}
+          </p>
+        )}
         {(editor.contents.value.trim() || session.published.value) && (
           <PluginContributionSummary session={session} source={source} />
         )}

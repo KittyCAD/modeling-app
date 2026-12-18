@@ -45,6 +45,8 @@ fixtures for new API versions and behaviors.
 
 Use an optional `version` such as `"2.4.0"` for the plugin release. Use three
 decimal components without leading zeros. Keep `apiVersion: 1` for the v1 SDK.
+ZDS displays the release label without ordering releases or inferring compatibility.
+Authors can omit it. Changing the label alone has no effect on resolution.
 Bundle private code in the plugin file. Type imports disappear during compilation.
 ZDS has no package installer or runtime module loader.
 
@@ -52,3 +54,19 @@ For contributors, add the public shape to `Contributions`, select the contract
 major in `ContributionVersions`, and pin the corresponding host adapter in
 `v1Contracts`. An incompatible change needs a new contract and a compatibility
 test proving old sources still select the original adapter.
+
+## Installed capabilities
+
+A plugin with ID `fasteners` can declare
+`provides: ["fasteners/catalog@1", "fasteners/catalog@2"]`. Another plugin
+can declare `requires: ["fasteners/catalog@1"]`. Each entry names a plugin ID,
+a capability, and an exact positive major version. Both names start with a
+lowercase letter and use lowercase letters, digits and hyphens. Declare at
+most 32 distinct entries per list.
+
+ZDS checks exact contract names and provider availability. It cannot verify that
+two implementations behave the same or that an author chose the right major.
+These declarations control activation only. A provider must be installed and
+running. A match grants no permissions and exposes no callable methods.
+ZDS never downloads missing code. A plugin ID is a local name, not proof of
+publisher identity.
