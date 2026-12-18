@@ -78,11 +78,11 @@ async function startChat() {
     }
   )
   const { automation } = connect.mock.calls[0][0]
-  if (!automation || !transport.prepareTurn)
-    throw new Error('Missing automation')
+  if (!transport.prepareTurn) throw new Error('Missing turn setup')
   await transport.prepareTurn('first', 'chat')
-  const startSketch = () =>
-    automation.execute(
+  const startSketch = () => {
+    if (!automation?.execute) throw new Error('Missing automation')
+    return automation.execute(
       {
         command_id: 'application.area',
         arguments: {
@@ -94,6 +94,7 @@ async function startChat() {
       vi.fn(),
       () => true
     )
+  }
   return {
     startSketch,
     tab,
