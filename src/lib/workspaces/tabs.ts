@@ -129,7 +129,7 @@ export function createWorkspaceTabs() {
     })
   }
 
-  function close(id: string) {
+  function close(id: string, preserveLayout = false) {
     batch(() => {
       items.value = items.peek().filter((tab) => tab.id !== id)
       if (activeId.peek() === id) activeId.value = undefined
@@ -137,7 +137,7 @@ export function createWorkspaceTabs() {
     for (const [key, owner] of homeEntries)
       if (owner === id) homeEntries.delete(key)
     const release = releases.get(id)
-    layouts.delete(id)
+    if (!preserveLayout) layouts.delete(id)
     const views = presentations.get(id)
     presentations.delete(id)
     for (const view of views?.values() ?? []) {
@@ -280,14 +280,17 @@ export function createWorkspaceTabs() {
       requestedWorkspace?: string,
       previousTabId?: string,
       publish = projectWorkspaceHref,
-      preferred?: string
+      preferred?: string,
+      replaceProject = false
     ) {
       const href = publish(binding, requestedWorkspace)
       const previousTab = items.peek().find((tab) => tab.id === previousTabId)
       const file = binding.scope === 'file' ? binding.file.path : undefined
       const id =
         previousTab &&
-        (previousTab.scope === 'global' || previousTab.opening === opening)
+        (replaceProject ||
+          previousTab.scope === 'global' ||
+          previousTab.opening === opening)
           ? previousTab.id
           : previousTabId?.startsWith('file-tab:')
             ? previousTabId
@@ -305,7 +308,7 @@ export function createWorkspaceTabs() {
         existing.scope !== 'global' &&
         existing.opening !== opening
       )
-        close(id)
+        close(id, replaceProject)
       if (!releases.has(id)) {
         const release = retain(opening)
         if (release instanceof Error) return

@@ -1619,9 +1619,8 @@ describe('project screen', () => {
     })
     render(<RouterProvider router={router} />)
     expect(await screen.findByRole('region', { name: 'Welcome' })).toBeVisible()
-    expect(screen.getByRole('region', { name: 'Libraries' })).toHaveTextContent(
-      'Project browser'
-    )
+    const libraries = screen.getByRole('region', { name: 'Libraries' })
+    expect(await within(libraries).findByText('Project browser')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
     fireEvent.click(await screen.findByRole('option', { name: 'Interface' }))
     expect(
@@ -1707,8 +1706,14 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
-  it.each(['rebind', 'replace save provider', 'finish normally'])(
-    'checks the close target after an asynchronous save (%s)',
+  it.each([
+    'rebind',
+    'replace save provider',
+    'finish normally',
+    'switch with new edits',
+    'switch after rebind',
+  ])(
+    'checks the tab target after an asynchronous save (%s)',
     async (change) => {
       const pending = Promise.withResolvers<undefined>()
       const state = signal({ dirty: true, saving: false })
@@ -1748,14 +1753,17 @@ describe('project screen', () => {
       }
       visit('main.kcl')
       const id = tabs.activeId.peek()
-      const closing = tabs.closeTab()
+      const closing = change.startsWith('switch')
+        ? tabs.openProject({ remoteProjectId: 'next' }, 'project')
+        : tabs.closeTab()
       expect(save).toHaveBeenCalledWith(editor)
-      if (change === 'rebind') visit('other.kcl', id)
+      if (change === 'rebind' || change === 'switch after rebind')
+        visit('other.kcl', id)
       if (change === 'replace save provider')
         await services.replace(saving, [
           provide(editorSaveService, { ...provider }),
         ])
-      state.value = { dirty: false, saving: false }
+      state.value = { dirty: change === 'switch with new edits', saving: false }
       pending.resolve(undefined)
       await closing
       expect(navigate).toHaveBeenCalledTimes(

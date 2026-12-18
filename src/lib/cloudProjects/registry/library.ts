@@ -1,3 +1,4 @@
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { importedProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
 import type {
   ProjectLibraryResponse,
@@ -100,6 +101,12 @@ import {
   type Factory,
 } from 'plankton'
 
+// Safari's Date.parse returns NaN for some timestamp formats.
+function parseTime(value: unknown) {
+  const time = typeof value === 'string' ? Date.parse(value) : NaN
+  return Number.isNaN(time) ? undefined : time
+}
+
 /** Cloud library entries come from the server; configured legacy disk paths are never opened. */
 export default defineFactory({
   dependencies: {
@@ -108,6 +115,7 @@ export default defineFactory({
     wasm: wasmObservations,
     auth: authObservations,
     router: routerObservations,
+    tabs: observeService(workspaceTabsService),
     runtime: observeService(runtimeService),
     commands: commandsObservations,
   },
@@ -118,6 +126,7 @@ export default defineFactory({
     wasm: wasmInputs,
     auth: authInputs,
     router: routerInputs,
+    tabs,
     runtime: runtimeInput,
     commands: commandsInputs,
   }) => {
@@ -170,6 +179,8 @@ export default defineFactory({
     const projectListingRoute = computed(() => {
       const path = pathname.value
       if (path?.startsWith(`${PATHS.PROJECT}/`)) return PATHS.PROJECT
+      if (path?.startsWith(`${PATHS.LOCAL}/`) && tabs.current.value)
+        return PATHS.LOCAL
       if (path === PATHS.HOME || path?.startsWith(`${PATHS.LIBRARY}/`))
         return path
     })
@@ -281,10 +292,7 @@ export default defineFactory({
           ],
           readWriteAccess: project.access?.can_edit ?? true,
           deleteRemoteOnDelete: true,
-          modified:
-            typeof project.updated_at === 'string'
-              ? Date.parse(project.updated_at)
-              : undefined,
+          modified: parseTime(project.updated_at),
         })
       )
     })
