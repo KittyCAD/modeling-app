@@ -76,7 +76,7 @@ export function ProjectView({
   )
   const modelingStatus = modelingStatusBarItems(model)
   const settings = inputs.settings.value
-  useProjectNativeMenu(inputs, session, active, model?.modelExportTarget?.value)
+  useProjectNativeMenu(inputs, session, active)
   useProjectRemoval(session, inputs.router.value)
   return (
     <div

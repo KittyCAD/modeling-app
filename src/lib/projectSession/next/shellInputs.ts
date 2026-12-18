@@ -1,3 +1,4 @@
+import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 import { routerService } from '@src/registry/contracts/router'
 import {
@@ -41,6 +42,7 @@ export function projectShellInputs(registry: Registry) {
     visibility: computed(() => registry.optional(workspaceVisibilityService)),
     auth: computed(() => registry.optional(authService)),
     homeProjects: registry.observe(homeProjectEntriesFacet),
+    projectMenu: registry.observe(projectMenuItemsFacet),
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),
