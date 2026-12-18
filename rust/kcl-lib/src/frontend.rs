@@ -301,6 +301,44 @@ pub enum SegmentOperation {
     GridDrag,
 }
 
+enum SegmentEdit {
+    Point(PointCtor),
+    Line(LineEdit),
+    Arc(ArcCtor),
+    Circle(CircleCtor),
+    ControlPointSpline(ControlPointSplineCtor),
+}
+
+#[derive(Default)]
+struct LineEdit {
+    start: Option<Point2d<Expr>>,
+    end: Option<Point2d<Expr>>,
+    construction: Option<bool>,
+}
+
+impl From<LineCtor> for LineEdit {
+    fn from(ctor: LineCtor) -> Self {
+        Self {
+            start: Some(ctor.start),
+            end: Some(ctor.end),
+            construction: ctor.construction,
+        }
+    }
+}
+
+impl LineEdit {
+    fn set_endpoint(&mut self, line: &kcl_api::Line, point: ObjectId, position: Point2d<Expr>) -> Result<(), KclError> {
+        if line.start == point {
+            self.start = Some(position);
+        } else if line.end == point {
+            self.end = Some(position);
+        } else {
+            return Err(KclError::refactor(format!("Point {point:?} is not a line endpoint")));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct FrontendState {
     coordinate_precision: Option<u8>,
@@ -1088,21 +1126,9 @@ impl SketchApi for FrontendState {
         let constraint_label_edits = self.next_constraint_label_edits.take().unwrap_or_default();
         let commit_solved_initial_guesses = self.next_edit_commits_solver_solutions.take().unwrap_or(true);
 
-        // Preprocess segments into a final_edits vector to handle if segments contains:
-        // - edit start point of line1 (as SegmentCtor::Point)
-        // - edit end point of line1 (as SegmentCtor::Point)
-        //
-        // This would result in only the end point to be updated because edit_point() clones line1's ctor from
-        // scene_graph, but this is still the old ctor because self.scene_graph is only updated after the loop finishes.
-        //
-        // To fix this, and other cases when the same point is edited from multiple elements in the segments Vec
-        // we apply all edits in order to final_edits in a way that owned point edits result in line edits,
-        // so the above example would result in a single line1 edit:
-        // - the first start point edit creates a new line edit entry in final_edits
-        // - the second end point edit finds this line edit and mutates the end position only.
-        //
-        // The result is that segments are flattened into a single IndexMap of edits by their owners, later edits overriding earlier ones.
-        let mut final_edits: IndexMap<ObjectId, SegmentCtor> = IndexMap::new();
+        // Merge point edits by owner before changing the AST so a second endpoint
+        // edit cannot overwrite the first with the old scene graph value.
+        let mut final_edits: IndexMap<ObjectId, SegmentEdit> = IndexMap::new();
 
         for segment in segments {
             let segment_id = segment.id;
@@ -1117,46 +1143,26 @@ impl SketchApi for FrontendState {
                         && let ObjectKind::Segment { segment: owner_segment } = &owner_object.kind
                     {
                         match owner_segment {
-                            Segment::Line(line) if line.start == segment_id || line.end == segment_id => {
-                                if let Some(existing) = final_edits.get_mut(&owner_id) {
-                                    let SegmentCtor::Line(line_ctor) = existing else {
-                                        return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                            "Internal: Expected line ctor for owner, but found {}",
-                                            existing.human_friendly_kind_with_article()
-                                        ))));
-                                    };
-                                    // Line owner is already in final_edits -> apply this point edit
-                                    if line.start == segment_id {
-                                        line_ctor.start = ctor.position;
-                                    } else {
-                                        line_ctor.end = ctor.position;
-                                    }
-                                } else if let SegmentCtor::Line(line_ctor) = &line.ctor {
-                                    // Line owner is not in final_edits yet -> create it
-                                    let mut line_ctor = line_ctor.clone();
-                                    if line.start == segment_id {
-                                        line_ctor.start = ctor.position;
-                                    } else {
-                                        line_ctor.end = ctor.position;
-                                    }
-                                    final_edits.insert(owner_id, SegmentCtor::Line(line_ctor));
-                                } else {
-                                    // This should never run..
+                            Segment::Line(line) => {
+                                let edit = final_edits
+                                    .entry(owner_id)
+                                    .or_insert_with(|| SegmentEdit::Line(LineEdit::default()));
+                                let SegmentEdit::Line(edit) = edit else {
                                     return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                        "Internal: Line does not have line ctor, but found {}",
-                                        line.ctor.human_friendly_kind_with_article()
+                                        "Expected line edit for owner {owner_id:?}"
                                     ))));
-                                }
+                                };
+                                edit.set_endpoint(line, segment_id, ctor.position)
+                                    .map_err(KclErrorWithOutputs::no_outputs)?;
                                 continue;
                             }
                             Segment::Arc(arc)
                                 if arc.start == segment_id || arc.end == segment_id || arc.center == segment_id =>
                             {
                                 if let Some(existing) = final_edits.get_mut(&owner_id) {
-                                    let SegmentCtor::Arc(arc_ctor) = existing else {
+                                    let SegmentEdit::Arc(arc_ctor) = existing else {
                                         return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                            "Internal: Expected arc ctor for owner, but found {}",
-                                            existing.human_friendly_kind_with_article()
+                                            "Expected arc edit for owner {owner_id:?}"
                                         ))));
                                     };
                                     if arc.start == segment_id {
@@ -1175,7 +1181,7 @@ impl SketchApi for FrontendState {
                                     } else {
                                         arc_ctor.center = ctor.position;
                                     }
-                                    final_edits.insert(owner_id, SegmentCtor::Arc(arc_ctor));
+                                    final_edits.insert(owner_id, SegmentEdit::Arc(arc_ctor));
                                 } else {
                                     return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
                                         "Internal: Arc does not have arc ctor, but found {}",
@@ -1186,10 +1192,9 @@ impl SketchApi for FrontendState {
                             }
                             Segment::Circle(circle) if circle.start == segment_id || circle.center == segment_id => {
                                 if let Some(existing) = final_edits.get_mut(&owner_id) {
-                                    let SegmentCtor::Circle(circle_ctor) = existing else {
+                                    let SegmentEdit::Circle(circle_ctor) = existing else {
                                         return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                            "Internal: Expected circle ctor for owner, but found {}",
-                                            existing.human_friendly_kind_with_article()
+                                            "Expected circle edit for owner {owner_id:?}"
                                         ))));
                                     };
                                     if circle.start == segment_id {
@@ -1204,7 +1209,7 @@ impl SketchApi for FrontendState {
                                     } else {
                                         circle_ctor.center = ctor.position;
                                     }
-                                    final_edits.insert(owner_id, SegmentCtor::Circle(circle_ctor));
+                                    final_edits.insert(owner_id, SegmentEdit::Circle(circle_ctor));
                                 } else {
                                     return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
                                         "Internal: Circle does not have circle ctor, but found {}",
@@ -1222,17 +1227,16 @@ impl SketchApi for FrontendState {
                                     ))));
                                 };
                                 if let Some(existing) = final_edits.get_mut(&owner_id) {
-                                    let SegmentCtor::ControlPointSpline(spline_ctor) = existing else {
+                                    let SegmentEdit::ControlPointSpline(spline_ctor) = existing else {
                                         return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                            "Internal: Expected controlPointSpline ctor for owner, but found {}",
-                                            existing.human_friendly_kind_with_article()
+                                            "Expected controlPointSpline edit for owner {owner_id:?}"
                                         ))));
                                     };
                                     spline_ctor.points[control_index] = ctor.position;
                                 } else if let SegmentCtor::ControlPointSpline(spline_ctor) = &spline.ctor {
                                     let mut spline_ctor = spline_ctor.clone();
                                     spline_ctor.points[control_index] = ctor.position;
-                                    final_edits.insert(owner_id, SegmentCtor::ControlPointSpline(spline_ctor));
+                                    final_edits.insert(owner_id, SegmentEdit::ControlPointSpline(spline_ctor));
                                 } else {
                                     return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
                                         "Internal: Control point spline does not have controlPointSpline ctor, but found {}",
@@ -1246,40 +1250,38 @@ impl SketchApi for FrontendState {
                     }
 
                     // No owner, it's an individual point
-                    final_edits.insert(segment_id, SegmentCtor::Point(ctor));
+                    final_edits.insert(segment_id, SegmentEdit::Point(ctor));
                 }
                 SegmentCtor::Line(ctor) => {
-                    final_edits.insert(segment_id, SegmentCtor::Line(ctor));
+                    final_edits.insert(segment_id, SegmentEdit::Line(ctor.into()));
                 }
                 SegmentCtor::Arc(ctor) => {
-                    final_edits.insert(segment_id, SegmentCtor::Arc(ctor));
+                    final_edits.insert(segment_id, SegmentEdit::Arc(ctor));
                 }
                 SegmentCtor::Circle(ctor) => {
-                    final_edits.insert(segment_id, SegmentCtor::Circle(ctor));
+                    final_edits.insert(segment_id, SegmentEdit::Circle(ctor));
                 }
                 SegmentCtor::ControlPointSpline(ctor) => {
-                    final_edits.insert(segment_id, SegmentCtor::ControlPointSpline(ctor));
+                    final_edits.insert(segment_id, SegmentEdit::ControlPointSpline(ctor));
                 }
             }
         }
 
         for (segment_id, ctor) in final_edits {
             match ctor {
-                SegmentCtor::Point(ctor) => self
+                SegmentEdit::Point(ctor) => self
                     .edit_point(&mut new_ast, sketch, segment_id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
-                SegmentCtor::Line(ctor) => self
-                    .edit_line(&mut new_ast, sketch, segment_id, ctor, |endpoint| {
-                        edited_segment_ids.contains(&segment_id) || edited_segment_ids.contains(&endpoint)
-                    })
+                SegmentEdit::Line(ctor) => self
+                    .edit_line(&mut new_ast, sketch, segment_id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
-                SegmentCtor::Arc(ctor) => self
+                SegmentEdit::Arc(ctor) => self
                     .edit_arc(&mut new_ast, sketch, segment_id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
-                SegmentCtor::Circle(ctor) => self
+                SegmentEdit::Circle(ctor) => self
                     .edit_circle(&mut new_ast, sketch, segment_id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
-                SegmentCtor::ControlPointSpline(ctor) => self
+                SegmentEdit::ControlPointSpline(ctor) => self
                     .edit_control_point_spline(&mut new_ast, sketch, segment_id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
             }
@@ -1837,7 +1839,7 @@ impl SketchApi for FrontendState {
                     .edit_point(&mut new_ast, sketch, segment.id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Line(ctor) => self
-                    .edit_line(&mut new_ast, sketch, segment.id, ctor, |_| true)
+                    .edit_line(&mut new_ast, sketch, segment.id, ctor.into())
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Arc(ctor) => self
                     .edit_arc(&mut new_ast, sketch, segment.id, ctor)
@@ -2001,7 +2003,12 @@ impl SketchApi for FrontendState {
                     .edit_point(&mut new_ast, sketch, segment.id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Line(ctor) => self
-                    .edit_line(&mut new_ast, sketch, segment.id, ctor, |_| true)
+                    .edit_line(
+                        &mut new_ast,
+                        sketch,
+                        segment.id,
+                        self.tail_cut_line_edit(segment.id, ctor),
+                    )
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Arc(ctor) => self
                     .edit_arc(&mut new_ast, sketch, segment.id, ctor)
@@ -2922,24 +2929,9 @@ impl FrontendState {
 
             // Handle Line owner
             if let Segment::Line(line) = segment {
-                let SegmentCtor::Line(line_ctor) = &line.ctor else {
-                    return Err(KclError::refactor(format!(
-                        "Internal: Owner of point does not have line ctor, but found {}",
-                        line.ctor.human_friendly_kind_with_article()
-                    )));
-                };
-                let mut line_ctor = line_ctor.clone();
-                // Which end of the line is this point?
-                if line.start == point_id {
-                    line_ctor.start = ctor.position;
-                } else if line.end == point_id {
-                    line_ctor.end = ctor.position;
-                } else {
-                    return Err(KclError::refactor(format!(
-                        "Internal: Point is not part of owner's line segment: point={point_id:?}, line={owner_id:?}"
-                    )));
-                }
-                return self.edit_line(new_ast, sketch_id, owner_id, line_ctor, |id| id == point_id);
+                let mut edit = LineEdit::default();
+                edit.set_endpoint(line, point_id, ctor.position)?;
+                return self.edit_line(new_ast, sketch_id, owner_id, edit);
             }
 
             // Handle Arc owner
@@ -3013,13 +3005,27 @@ impl FrontendState {
         Ok(())
     }
 
+    // Tail cuts carry the original coordinates for endpoints outside the cut.
+    fn tail_cut_line_edit(&self, id: ObjectId, ctor: LineCtor) -> LineEdit {
+        let mut edit = LineEdit::from(ctor);
+        if let Some(object) = self.scene_graph.objects.get(id.0)
+            && let ObjectKind::Segment {
+                segment: Segment::Line(line),
+            } = &object.kind
+            && let SegmentCtor::Line(original) = &line.ctor
+        {
+            edit.start = edit.start.filter(|start| start != &original.start);
+            edit.end = edit.end.filter(|end| end != &original.end);
+        }
+        edit
+    }
+
     fn edit_line(
         &mut self,
         new_ast: &mut ast::Node<ast::Program>,
         sketch: ObjectId,
         line: ObjectId,
-        ctor: LineCtor,
-        edits_endpoint: impl Fn(ObjectId) -> bool,
+        edit: LineEdit,
     ) -> Result<(), KclError> {
         // Look up existing sketch.
         let sketch_id = sketch;
@@ -3044,29 +3050,28 @@ impl FrontendState {
             .get(line_id.0)
             .ok_or_else(|| KclError::refactor(format!("Line not found in scene graph: line={line:?}")))?;
         let ObjectKind::Segment {
-            segment: Segment::Line(line),
+            segment: Segment::Line(_),
         } = &line_object.kind
         else {
             return Err(KclError::refactor(format!("Expected a line segment: {line_id:?}")));
         };
 
-        let endpoint_ast = |id, position: &Point2d<Expr>| {
-            edits_endpoint(id)
-                .then(|| self.coordinate_point(position))
+        let endpoint_ast = |position: Option<Point2d<Expr>>| {
+            position
+                .as_ref()
+                .map(|point| self.coordinate_point(point))
                 .transpose()
                 .map_err(|err| KclError::refactor(err.to_string()))
         };
-        let new_start_ast = endpoint_ast(line.start, &ctor.start)?;
-        let new_end_ast = endpoint_ast(line.end, &ctor.end)?;
 
         // Modify the line AST.
         self.mutate_ast(
             new_ast,
             line_id,
             AstMutateCommand::EditLine {
-                start: new_start_ast,
-                end: new_end_ast,
-                construction: ctor.construction,
+                start: endpoint_ast(edit.start)?,
+                end: endpoint_ast(edit.end)?,
+                construction: edit.construction,
             },
         )?;
         Ok(())
