@@ -139,13 +139,16 @@ export async function waitForAuthentication(page: Page) {
 
 export async function waitForAppLoad(page: Page) {
   const home = page.getByTestId('home-section')
-  const modelingScene = page.getByTestId('stream')
+  // Code and Project Workspaces can load without a Modeling Area.
+  const project = page
+    .getByRole('main', { name: 'Editor views' })
+    .locator('[data-workspace-canvas]')
   const continueInBrowser = page.getByTestId('continue-to-web-app-button')
-  await expect(home.or(modelingScene).or(continueInBrowser)).toBeVisible({
+  await expect(home.or(project).or(continueInBrowser)).toBeVisible({
     timeout: 20_000,
   })
   if (await continueInBrowser.isVisible()) await continueInBrowser.click()
-  await expect(home.or(modelingScene)).toBeVisible({ timeout: 20_000 })
+  await expect(home.or(project)).toBeVisible({ timeout: 20_000 })
   // A completed document navigation does not await the deferred app bootstrap
   // or its settings I/O. Fixture callers need the current, loaded actor.
   await page.waitForFunction(

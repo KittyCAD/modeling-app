@@ -28,7 +28,8 @@ function hasFile(entries: readonly FileEntry[], path: string): boolean {
 export function projectRouteFile(
   target: ProjectDestination,
   project: Project,
-  mode: 'navigate' | 'refresh' = 'navigate'
+  mode: 'navigate' | 'refresh' = 'navigate',
+  displayedSource?: string
 ): { path: string; relative: string } | Error | undefined {
   let relative = target.file
   if (relative === null) {
@@ -43,8 +44,21 @@ export function projectRouteFile(
   if (!hasFile(project.contents.children, path)) {
     // A refresh can remove the file under an open Tab. Resolve the new
     // entrypoint without silently redirecting a broken link on initial load.
-    if (mode === 'refresh' && target.file !== null)
+    if (mode === 'refresh' && target.file !== null) {
+      if (
+        displayedSource &&
+        hasFile(project.contents.children, displayedSource)
+      ) {
+        return projectRouteFile(
+          {
+            ...target,
+            file: toProjectRelativePath(project.contents.path, displayedSource),
+          },
+          project
+        )
+      }
       return projectRouteFile({ file: null, workspace: null }, project)
+    }
     return new Error('The requested file is unavailable in this project')
   }
   return { path, relative }

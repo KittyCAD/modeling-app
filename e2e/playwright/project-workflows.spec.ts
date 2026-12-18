@@ -1885,12 +1885,8 @@ for (const kind of storageKinds) {
           .poll(() => storage.read(root, 'parts/renamed.kcl'))
           .toBe(nestedCode)
         await storage.refresh()
-        // Reloading the project URL opens its entrypoint. Reopen the renamed
-        // file from storage before deleting it as the active file.
-        await expectActiveFile(page, 'main.kcl')
-        await openLayoutPanes(page, DefaultLayoutPaneID.Files)
-        await expandFileTreeFolder(page, 'parts')
-        await item('renamed.kcl').click()
+        // Reload restores the published file. Deleting it should still
+        // fall back to the entrypoint.
         await expectActiveFile(page, 'parts/renamed.kcl')
         await expectEditor(page, nestedCode)
         await item('renamed.kcl').click({ button: 'right' })
@@ -2220,10 +2216,7 @@ for (const kind of storageKinds) {
             cloudRevision,
           ])
           await storage.refresh()
-          await expectEditor(page, blankCode)
-          await page
-            .getByRole('treeitem', { name: 'note.md', exact: true })
-            .click()
+          await expectActiveFile(page, 'note.md')
           await expectEditor(page, '# Fresh note\n')
         })
         for (const outcome of ['same', 'different'] as const) {
