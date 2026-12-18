@@ -4,4 +4,13 @@
 /// for assembly blocks and cannot be imported directly.
 
 @no_std
-@settings(kclVersion = "4.0-preview")
+@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+import Part from "std::assembly"
+
+/// A concrete instance of a part.
+@(impl = std_rust, added_in = "4.0")
+export type PartInstance
+
+/// Create a concrete instance of a Part for use in an assembly
+@(impl = std_rust, added_in = "4.0")
+export fn partInstance(@of: Part): PartInstance {}
