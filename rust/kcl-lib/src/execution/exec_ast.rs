@@ -1086,6 +1086,7 @@ impl ExecutorContext {
                     .restore_scene_objects(&exec_state.global.root_module_artifacts.scene_objects);
             }
             PreserveMem::Normal => {
+                local_state.inherited_sketch_restriction = exec_state.is_in_sketch_block();
                 local_state
                     .artifacts
                     .restore_scene_objects(&exec_state.mod_local.artifacts.scene_objects);
@@ -1814,6 +1815,7 @@ impl ExecutorContext {
             ModuleRepr::Root => Err(exec_state.circular_import_error(&path, source_range)),
             ModuleRepr::Kcl(_, Some(outcome)) => Ok(outcome.items()),
             ModuleRepr::Kcl(program, cache) => self
+                .clone_with_fresh_execution_batch()
                 .exec_module_from_ast(program, module_id, &path, exec_state, source_range, PreserveMem::Normal)
                 .await
                 .map(|outcome| {
@@ -1847,6 +1849,7 @@ impl ExecutorContext {
             ModuleRepr::Kcl(_, Some(outcome)) => Ok(outcome.last_expr.clone()),
             ModuleRepr::Kcl(program, cached_items) => {
                 let result = self
+                    .clone_with_fresh_execution_batch()
                     .exec_module_from_ast(program, module_id, &path, exec_state, source_range, PreserveMem::Normal)
                     .await;
                 match result {

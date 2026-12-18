@@ -6857,6 +6857,29 @@ face = disc()
         result.map(|_| ()).map_err(|err| err.error)
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn lazy_module_in_sketch_inherits_engine_restriction_through_imports() {
+        let main = r#"@settings(kclVersion = 3.0)
+import "part.kcl" as part
+sketch(on = XY) {
+  plane = part
+}
+"#;
+        let base = "export base = offsetPlane(XY, offset = 1mm)\n";
+        let modules = [
+            ("part.kcl", "import base from \"base.kcl\"\nbase\n"),
+            ("base.kcl", base),
+        ];
+        let err = run_versioned_modules_mock(main, &modules).await.unwrap_err();
+        assert!(matches!(err, KclError::InvalidExpression { .. }), "{err:?}");
+        assert!(
+            err.message().contains("cannot be used inside a sketch block"),
+            "{err:?}"
+        );
+        let range = err.source_ranges()[0];
+        assert_eq!(&base[range.start()..range.end()], "offsetPlane(XY, offset = 1mm)");
+    }
+
     const V3_MAIN_IMPORTING_DEP: &str =
         "@settings(kclVersion = \"3.0-preview\")\nimport width from \"dep.kcl\"\nx = width\n";
     const V3_STABLE_MAIN_IMPORTING_DEP: &str =
