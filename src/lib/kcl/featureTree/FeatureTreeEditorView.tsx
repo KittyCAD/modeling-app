@@ -4,7 +4,7 @@ import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnos
 import { ParseFailureNotice } from '@src/lib/kcl/featureTree/ParseFailureNotice'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { ModelingFeatureTreeSurface } from './editorView'
+import type { ModelingFeatureTreeSurface } from '@src/lib/kcl/featureTree/editorView'
 
 interface FeatureTreeEditorContext {
   surface: ReadonlySignal<ModelingFeatureTreeSurface | undefined>

@@ -27,9 +27,11 @@ export interface ModelingFeatureTreeSurface {
 }
 
 const FeatureTreeEditorView = lazy(() =>
-  import('./FeatureTreeEditorView').then(({ FeatureTreeEditorView }) => ({
-    default: FeatureTreeEditorView,
-  }))
+  import('@src/lib/kcl/featureTree/FeatureTreeEditorView').then(
+    ({ FeatureTreeEditorView }) => ({
+      default: FeatureTreeEditorView,
+    })
+  )
 )
 
 /** A tab's modes share the Modeling instance retained by that tab. */

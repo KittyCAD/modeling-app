@@ -76,9 +76,10 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
     </>
   )
   try {
+    await act(() => vi.dynamicImportSettled())
     const firstTab = within(screen.getByRole('region', { name: 'First tab' }))
     const secondTab = within(screen.getByRole('region', { name: 'Second tab' }))
-    expect(await firstTab.findByText('first.kcl')).toBeVisible()
+    expect(firstTab.getByText('first.kcl')).toBeVisible()
     expect(secondTab.getByText('second.kcl')).toBeVisible()
 
     act(() => publish(second, 'rerendered.kcl'))
