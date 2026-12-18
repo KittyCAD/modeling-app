@@ -20,7 +20,10 @@ import {
   setup,
   waitForAppLoad,
 } from '@e2e/playwright/lib/appSetup'
-import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
+import {
+  mockCloudStorage,
+  mockProjectEvents,
+} from '@e2e/playwright/lib/cloudStorageFixture'
 import {
   CLOUD_ENVIRONMENT,
   cloudProjectResponse,
@@ -28,7 +31,6 @@ import {
   zipProject,
 } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import type { ConversationResultsPage } from '@kittycad/lib'
-import { decode } from '@msgpack/msgpack'
 import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 
 const projectId = '12902000-0000-4000-8000-000000000091'
@@ -1250,74 +1252,32 @@ test(
 )
 
 test(
-  'cloud MCP updates refresh authoritative files without uploading them',
+  'cloud project events update the editor and file tree without uploading the changes',
   { tag: ['@web', '@zookeeper'] },
   async ({ context, page }, testInfo) => {
     test.setTimeout(180_000)
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
-    let connected = false
-    let send: (message: object) => void = () => {
-      throw new Error('Zookeeper socket has not connected')
-    }
-    await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
-      send = (message) => socket.send(JSON.stringify(message))
-      socket.onMessage((message) => {
-        const request =
-          typeof message === 'string' ? JSON.parse(message) : decode(message)
-        if (
-          request &&
-          typeof request === 'object' &&
-          'type' in request &&
-          request.type === 'list_modes'
-        ) {
-          connected = true
-          send({
-            conversation_id: {
-              conversation_id: '12902000-0000-4000-8000-000000000092',
-            },
-          })
-        }
-        if (
-          request &&
-          typeof request === 'object' &&
-          'type' in request &&
-          request.type === 'ping'
-        )
-          send({ pong: {} })
-      })
-    })
-    await setup(context, page, testInfo)
-    await page.goto('/home')
-    await page
-      .getByTestId('project-link')
-      .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
-      .click()
-    await expect(page).toHaveURL(isProjectUrl)
+    const notifyChange = await mockProjectEvents(page)
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(`/project/${projectId}?file=main.kcl`)
+    await waitForAppLoad(page)
     await expectActiveFile(page, 'main.kcl')
-    await expect.poll(() => connected, { timeout: 30_000 }).toBe(true)
     await expect
       .poll(() => page.evaluate(() => window.app.fileOperations.pending()), {
         timeout: 30_000,
       })
       .toBe(0)
+    await installPausedClock(page)
     const initialUploads = remote.uploads.length
     remote.project.files['main.kcl'] =
       '@settings(kclVersion = 3.0)\nwidth = 42\n'
     remote.project.files['new/data.bin'] = 'binary import'
     delete remote.project.files['parts/note.md']
     remote.project.revision = String(Number(remote.project.revision) + 1)
-    send({
-      tool_output: {
-        result: {
-          type: 'project_write_file',
-          call_id: 'cloud-write-1',
-          project_id: `cloud:${projectId}`,
-          ok: true,
-          output: cloudProjectResponse(remote.project),
-        },
-      },
-    })
+    await notifyChange(projectId)
+    await page.clock.runFor(5)
     await expect
       .poll(() => readEditorCode(page), {
         timeout: 30_000,
@@ -1351,17 +1311,8 @@ test(
     const downloadsBeforeDeletion = remote.downloads.length
     delete remote.project.files['main.kcl']
     remote.project.revision = String(Number(remote.project.revision) + 1)
-    send({
-      tool_output: {
-        result: {
-          type: 'project_rm',
-          call_id: 'cloud-remove-1',
-          project_id: `cloud:${projectId}`,
-          ok: true,
-          output: cloudProjectResponse(remote.project),
-        },
-      },
-    })
+    await notifyChange(projectId)
+    await page.clock.runFor(5)
     await expect
       .poll(() =>
         page

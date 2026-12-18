@@ -92,6 +92,7 @@ it('refreshes the matching open project on preview events and catches up after r
       provide(cloudStorageService, {
         checkForUpdates,
         subscribeProjectChanges: () => () => {},
+        subscribeRemoteChanges: () => () => {},
       } as unknown as CloudStorageService),
       provide(projectSession, {
         project: signal(project),

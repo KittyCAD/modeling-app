@@ -182,7 +182,7 @@ describe('memory cloud storage', () => {
     expect(diskWrite).not.toHaveBeenCalled()
   })
 
-  it('keeps the current model when an older Zookeeper result arrives after a project event', async () => {
+  it('refreshes the mounted model from the current cloud revision without uploading it', async () => {
     const { storage, storageFor } = setup()
     const root = await storage.openProject('one')
     const binding = storageFor(root)
@@ -195,12 +195,7 @@ describe('memory cloud storage', () => {
     vi.mocked(parseProjectArchive).mockResolvedValueOnce([
       { relativePath: 'main.kcl', data: new TextEncoder().encode('compact') },
     ])
-    await storage.checkForUpdates('one', () => true)
-    vi.mocked(api.getRemoteProjectVersion).mockResolvedValue({
-      ...remote,
-      revision: '2',
-    })
-    await binding.refresh(() => true, '2')
+    expect(await binding.refresh(() => true)).toMatchObject({ refreshed: true })
     expect(storage.projects.peek()[0].revision).toBe('3')
     expect(await storage.readFile(posix.join(root, 'main.kcl'), 'utf8')).toBe(
       'compact'

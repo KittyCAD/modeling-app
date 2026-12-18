@@ -168,13 +168,28 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
     session,
     onApplied,
     enqueue,
+    requestFor,
     receive,
     idle,
   }
 }
 
-describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
-  const setup = () => setupProcessor(storage)
+it('leaves a cloud project alone when an edit arrives after a newer save', async () => {
+  const s = setupProcessor('cloud')
+  s.editor.code = 'width = 42'
+  s.receive(1)
+  s.enqueue(2, { files: {}, deleted: ['side.kcl'] })
+  await s.idle()
+  expect(s.editor.code).toBe('width = 42')
+  expect(s.applyEdits).not.toHaveBeenCalled()
+  expect(s.session.refreshProject).not.toHaveBeenCalled()
+  expect(s.history.reserve).not.toHaveBeenCalled()
+  expect(s.editor.clearModelSelection).not.toHaveBeenCalled()
+  expect(s.onApplied).not.toHaveBeenCalled()
+})
+
+describe('local project edits', () => {
+  const setup = () => setupProcessor('local')
 
   it('applies streamed content once even when actor snapshots repeat', async () => {
     const s = setup()
@@ -195,13 +210,70 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     expect(s.onApplied).toHaveBeenCalledOnce()
   })
 
+  it('leaves the selection and files alone for text_to_cad', async () => {
+    const s = setup()
+    s.receive(1, {
+      type: 'text_to_cad',
+      status_code: 200,
+      outputs: { 'main.kcl': 'width = 1' },
+    })
+    await s.idle()
+    expect(s.applyEdits).not.toHaveBeenCalled()
+    expect(s.editor.clearModelSelection).not.toHaveBeenCalled()
+    expect(s.onApplied).not.toHaveBeenCalled()
+  })
+
+  it.each([{ status_code: 500 }, { error: 'Edit failed' }])(
+    'ignores the patch in a failed local edit (%o)',
+    async (failure) => {
+      const s = setup()
+      s.receive(1, { ...s.requestFor(1).toolOutput, ...failure })
+      await s.idle()
+      expect(s.applyEdits).not.toHaveBeenCalled()
+      expect(s.editor.clearModelSelection).not.toHaveBeenCalled()
+      expect(s.onApplied).not.toHaveBeenCalled()
+    }
+  )
+
+  it('does not reapply a local edit when chat history loads', async () => {
+    const s = setup()
+    const snapshot = s.receive(1)
+    await s.idle()
+    s.processor.handleActorSnapshot({
+      ...snapshot,
+      context: {
+        ...snapshot.context,
+        lastMessageId: undefined,
+        lastMessageType: undefined,
+      },
+    })
+    await s.idle()
+    expect(s.applyEdits).toHaveBeenCalledOnce()
+    expect(s.onApplied).toHaveBeenCalledOnce()
+  })
+
+  it('cancels an uncommitted local edit if the project becomes cloud-backed', async () => {
+    const s = setup()
+    const writing = gate()
+    s.history.begin.mockImplementationOnce(() => writing.promise)
+    s.receive(1)
+    await vi.waitFor(() => expect(s.history.begin).toHaveBeenCalledOnce())
+    s.state.project = { ...s.state.project, cloudProjectId: 'remote' }
+    writing.resolve(undefined)
+    await s.idle()
+    expect(s.applyEdits).not.toHaveBeenCalled()
+    expect(s.history.cancel).toHaveBeenCalledOnce()
+    expect(s.onApplied).not.toHaveBeenCalled()
+  })
+
   it.each([
+    'cloud_project_saved',
     'project_write_file',
     'project_mkdir',
     'project_rm',
     'project_cp',
     'project_mv',
-  ])('leaves %s results to the cloud refresh handler', async (type) => {
+  ])('ignores %s results for local files', async (type) => {
     const s = setup()
     s.receive(1, {
       type,

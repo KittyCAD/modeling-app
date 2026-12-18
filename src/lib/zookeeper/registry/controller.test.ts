@@ -8,7 +8,6 @@ import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperCon
 import type * as ZookeeperManagerMachineModule from '@src/lib/zookeeper/zookeeperManagerMachine'
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import type { BulkFileWriteProgress } from '@src/lib/zookeeper/projectFiles'
-import { parseCloudProjectToolChange } from '@src/lib/zookeeper/cloudProjectTools'
 import type * as ProjectFilesModule from '@src/lib/projectSession/projectFiles'
 import { S } from '@src/machines/utils'
 import toast from 'react-hot-toast'
@@ -305,33 +304,24 @@ function createHarness({
     projectIORefSignal: signal(project),
   } as unknown as ZDSProject
   const projectSignal = signal<ZDSProject | undefined>(zdsProject)
-  const refreshProject = vi.fn(
-    async (_id: string, _isCurrent?: () => boolean, _revision?: string) =>
-      undefined
-  )
-  const readFolders = vi.fn(async () => undefined)
-  const fileExists = vi.fn(async () => true)
-  const navigateToFile = vi.fn(async (_data: unknown) => undefined)
   const dependencies = {
     apiToken,
     billing: { send: billingSend },
     conversationStore,
     fileOperations: {
       readFile,
-      exists: fileExists,
+      exists: vi.fn(async () => true),
     },
     kclManager,
     project: projectSignal,
     projectId: initialProjectId,
     projectReference: project,
     session: {
-      refreshProject: readFolders,
-      openFile: navigateToFile,
+      refreshProject: vi.fn(),
+      openFile: vi.fn(),
       storageFor: () => ({
         savedRevision,
         writeAvailability: signal({ writable: true }),
-        refresh: (isCurrent: () => boolean, revision?: string) =>
-          refreshProject(cloudProjectId!, isCurrent, revision),
       }),
     },
     projectOperations: { applyEdits: vi.fn(async () => undefined) },
@@ -356,8 +346,7 @@ function createHarness({
               },
             reloadFiles,
           },
-          refreshCloudStorage: (isCurrent, revision) =>
-            refreshProject(cloudProjectId!, isCurrent, revision),
+          savedRevision,
         }
       : dependencies
   )
@@ -369,11 +358,7 @@ function createHarness({
     readFile,
     savedRevision,
     applyEdits: dependencies.projectOperations.applyEdits,
-    fileExists,
     reloadFiles,
-    navigateToFile,
-    refreshProject,
-    readFolders,
     billingSend,
     controller,
     conversationStore,
@@ -479,24 +464,6 @@ describe('Zookeeper session controller', () => {
         },
       })
     )
-  })
-
-  it('retains the detached conversation until cloud storage has refreshed', async () => {
-    const h = createHarness({ scoped: true, cloudProjectId: 'remote-one' })
-    const gate = Promise.withResolvers<undefined>()
-    h.refreshProject.mockReturnValueOnce(gate.promise)
-    h.projectSignal.value = undefined
-    h.actor.emit('ready', {
-      cloudProjectChange: {
-        callId: 'save',
-        projectId: 'remote-one',
-        revision: '2',
-      },
-    })
-    await waitFor(() => expect(h.refreshProject).toHaveBeenCalledOnce())
-    expect(h.controller.hasPendingWork.value).toBe(true)
-    gate.resolve(undefined)
-    await waitFor(() => expect(h.controller.hasPendingWork.value).toBe(false))
   })
 
   it('locks a requested conversation while reading history and leaves a fresh draft editable', async () => {
@@ -712,35 +679,6 @@ describe('Zookeeper session controller', () => {
     expect(sentEvents(actor, ZookeeperManagerTransitions.Interrupt)).toEqual([])
   })
 
-  it.each(['local', 'cloud'] as const)(
-    'keeps legacy content and history handling active for %s projects',
-    async (storage) => {
-      const h = createHarness({
-        cloudProjectId: storage === 'cloud' ? 'remote-one' : undefined,
-      })
-      const response = {
-        tool_output: {
-          result: {
-            type: 'edit_kcl_code',
-            status_code: 200,
-            outputs: { 'main.kcl': 'new contents' },
-          },
-        },
-      }
-      h.actor.emit('ready', {
-        lastMessageId: 1,
-        lastMessageType: 'tool_output',
-        conversation: {
-          exchanges: [{ responses: [response], deltasAggregated: '' }],
-        } as SnapshotContext['conversation'],
-      })
-      await flushPromises()
-      expect(workerMocks.histories[0].handleActorSnapshot).toHaveBeenCalled()
-      expect(workerMocks.processors[0].handleActorSnapshot).toHaveBeenCalled()
-      expect(h.refreshProject).not.toHaveBeenCalled()
-    }
-  )
-
   it('restores the selected original files, applying nothing when retrieval fails or the project changes', async () => {
     vi.spyOn(fsZds, 'join').mockImplementation((...parts) =>
       posix.join(...parts)
@@ -807,51 +745,6 @@ describe('Zookeeper session controller', () => {
     expect(h.applyEdits).toHaveBeenCalledTimes(1)
   })
 
-  it('refreshes a cloud mutation once and ignores another project', async () => {
-    const h = createHarness({ cloudProjectId: 'remote-one' })
-    const change = { callId: 'call-1', projectId: 'remote-one', revision: '2' }
-    h.actor.emit('ready', { cloudProjectChange: change })
-    h.actor.emit('ready', { cloudProjectChange: { ...change } })
-    h.actor.emit('ready', {
-      lastMessageId: 1,
-      lastMessageType: 'end_of_stream',
-    })
-    h.actor.emit('ready', {
-      cloudProjectChange: { callId: 'call-2', projectId: 'other' },
-    })
-    await waitFor(() => expect(h.reloadFiles).toHaveBeenCalledOnce())
-    expect(h.refreshProject).toHaveBeenCalledExactlyOnceWith(
-      'remote-one',
-      expect.any(Function),
-      '2'
-    )
-    expect(h.reloadFiles).toHaveBeenCalledOnce()
-    expect(h.readFolders).not.toHaveBeenCalled()
-    expect(h.navigateToFile).not.toHaveBeenCalled()
-  })
-
-  it('leaves a newly dirty editor alone when a batch save is acknowledged', async () => {
-    const h = createHarness({ cloudProjectId: 'remote-one' })
-    const gate = Promise.withResolvers<undefined>()
-    h.refreshProject.mockReturnValueOnce(gate.promise)
-    h.actor.emit('ready', {
-      cloudProjectChange: {
-        callId: 'save',
-        projectId: 'remote-one',
-        revision: '2',
-        refreshLatest: true,
-      },
-    })
-    await waitFor(() => expect(h.refreshProject).toHaveBeenCalledOnce())
-    const [, isCurrent, revision] = h.refreshProject.mock.calls[0]
-    expect(revision).toBeUndefined()
-    h.dirty.mockReturnValue(true)
-    expect(isCurrent?.()).toBe(false)
-    gate.resolve(undefined)
-    await flushPromises()
-    expect(h.reloadFiles).not.toHaveBeenCalled()
-  })
-
   it.each(['saved', 'dirty', 'different buffer', 'revision changed'] as const)(
     'uses the saved revision only for matching editor contents (%s)',
     async (state) => {
@@ -878,179 +771,6 @@ describe('Zookeeper session controller', () => {
       expect(
         projectFilesMocks.collect.mock.lastCall?.[0].kclOnly ?? false
       ).toBe(state === 'saved')
-    }
-  )
-
-  it('supersedes an in-flight refresh when a newer mutation arrives', async () => {
-    const h = createHarness({ cloudProjectId: 'remote-one' })
-    const gate = Promise.withResolvers<undefined>()
-    h.refreshProject.mockReturnValueOnce(gate.promise)
-    h.actor.emit('ready', {
-      cloudProjectChange: {
-        callId: 'call-1',
-        projectId: 'remote-one',
-        revision: '2',
-      },
-    })
-    await waitFor(() => expect(h.refreshProject).toHaveBeenCalledOnce())
-    const isCurrent = h.refreshProject.mock.calls[0][1]
-    h.actor.emit('ready', {
-      cloudProjectChange: {
-        callId: 'call-2',
-        projectId: 'remote-one',
-        revision: '3',
-      },
-    })
-    expect(isCurrent?.()).toBe(false)
-    gate.resolve(undefined)
-    await waitFor(() => expect(h.reloadFiles).toHaveBeenCalledOnce())
-    expect(h.refreshProject).toHaveBeenLastCalledWith(
-      'remote-one',
-      expect.any(Function),
-      '3'
-    )
-  })
-
-  it.each([false, true])(
-    'distinguishes storage and modeling refresh failures: %s',
-    async (filesRefreshed) => {
-      const h = createHarness({ cloudProjectId: 'remote-one' })
-      const toastError = vi
-        .spyOn(toast, 'error')
-        .mockImplementation(() => 'toast-id')
-      vi.spyOn(console, 'error').mockImplementation(() => {})
-      if (filesRefreshed)
-        h.reloadFiles.mockRejectedValueOnce(new Error('Modeling failed'))
-      else h.refreshProject.mockRejectedValueOnce(new Error('Download failed'))
-      h.actor.emit('ready', {
-        cloudProjectChange: {
-          callId: 'call-1',
-          projectId: 'remote-one',
-          revision: '2',
-        },
-      })
-      await waitFor(() =>
-        expect(toastError).toHaveBeenCalledWith(
-          filesRefreshed
-            ? 'Cloud files refreshed, but modeling could not be updated.'
-            : 'Could not refresh the cloud project. Your current files were kept. Resolve any failed saves before reloading.'
-        )
-      )
-    }
-  )
-
-  it('leaves local projects on the file-edit path', async () => {
-    const h = createHarness()
-    h.actor.emit('ready', {
-      cloudProjectChange: { callId: 'call-1', projectId: 'remote-one' },
-      lastMessageId: 1,
-      lastMessageType: 'end_of_stream',
-    })
-    await flushPromises()
-    expect(h.refreshProject).not.toHaveBeenCalled()
-    expect(workerMocks.histories[0].handleActorSnapshot).toHaveBeenCalled()
-  })
-
-  it('does not refresh cloud state after a read-only turn', async () => {
-    const h = createHarness({ cloudProjectId: 'remote-one' })
-    const change = parseCloudProjectToolChange({
-      tool_output: {
-        result: {
-          type: 'project_read_file',
-          call_id: 'read-1',
-          project_id: 'cloud:remote-one',
-          ok: true,
-          output: { id: 'remote-one', revision: '2' },
-        },
-      },
-    })
-    expect(change).toBeUndefined()
-    h.actor.emit('ready', { cloudProjectChange: change })
-    h.actor.emit('ready', {
-      lastMessageId: 1,
-      lastMessageType: 'end_of_stream',
-    })
-    h.actor.emit('ready', {
-      lastMessageId: 1,
-      lastMessageType: 'end_of_stream',
-    })
-    await flushPromises()
-    expect(h.refreshProject).not.toHaveBeenCalled()
-    expect(h.reloadFiles).not.toHaveBeenCalled()
-    expect(h.readFolders).not.toHaveBeenCalled()
-    expect(workerMocks.histories[0].handleActorSnapshot).toHaveBeenCalled()
-  })
-
-  it('waits for a pending cloud refresh before continuing a restored turn', async () => {
-    const h = createHarness({ cloudProjectId: 'remote-one' })
-    const gate = Promise.withResolvers<undefined>()
-    h.refreshProject.mockReturnValueOnce(gate.promise)
-    const context = {
-      cloudProjectChange: { callId: 'call-1', projectId: 'remote-one' },
-      conversation: {
-        exchanges: [
-          { responses: [{ end_of_stream: {} }], deltasAggregated: '' },
-        ],
-      },
-    }
-    try {
-      h.actor.emit('wait-for-continue-check', context)
-      await waitFor(() => expect(h.refreshProject).toHaveBeenCalledOnce())
-      vi.useFakeTimers()
-      await vi.advanceTimersByTimeAsync(7_000)
-      expect(sentEvents(h.actor, ZookeeperManagerStates.ContinueCheck)).toEqual(
-        []
-      )
-      expect(h.reloadFiles).not.toHaveBeenCalled()
-      gate.resolve(undefined)
-      vi.useRealTimers()
-      await waitFor(() =>
-        expect(
-          sentEvents(h.actor, ZookeeperManagerStates.ContinueCheck)
-        ).toHaveLength(1)
-      )
-    } finally {
-      gate.resolve(undefined)
-      vi.useRealTimers()
-    }
-  })
-
-  it('drains an in-flight refresh on dispose without updating a replacement session', async () => {
-    const h = createHarness({ cloudProjectId: 'remote-one' })
-    const gate = Promise.withResolvers<undefined>()
-    h.refreshProject.mockReturnValueOnce(gate.promise)
-    h.actor.emit('ready', {
-      cloudProjectChange: { callId: 'call-1', projectId: 'remote-one' },
-    })
-    await waitFor(() => expect(h.refreshProject).toHaveBeenCalledOnce())
-    const disposed = h.controller.dispose()
-    expect(h.refreshProject.mock.calls[0][1]?.()).toBe(false)
-    gate.resolve(undefined)
-    await disposed
-    expect(h.readFolders).not.toHaveBeenCalled()
-    expect(h.reloadFiles).not.toHaveBeenCalled()
-  })
-
-  it.each([true, false])(
-    'only navigates to an existing default file after cloud removal (fallback exists: %s)',
-    async (hasFallback) => {
-      vi.spyOn(fsZds, 'relative').mockReturnValue('main.kcl')
-      const h = createHarness({ cloudProjectId: 'remote-one' })
-      h.fileExists.mockResolvedValueOnce(false).mockResolvedValue(hasFallback)
-      h.actor.emit('ready', {
-        cloudProjectChange: { callId: 'call-1', projectId: 'remote-one' },
-      })
-      await waitFor(() => expect(h.fileExists).toHaveBeenCalledTimes(2))
-      if (!hasFallback) {
-        expect(h.navigateToFile).not.toHaveBeenCalled()
-        return
-      }
-      await waitFor(() =>
-        expect(h.navigateToFile).toHaveBeenCalledWith(
-          '/projects/bracket/main.kcl',
-          { projectPath: '/projects/bracket' }
-        )
-      )
     }
   )
 

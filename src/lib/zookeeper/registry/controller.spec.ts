@@ -47,8 +47,15 @@ it('keeps unsaved typing when a Zookeeper write completes', () =>
 it('keeps newer typing in a bound Modeling view when a Zookeeper write completes', () =>
   exerciseEdit('model-typing'))
 
+it.each(['cloud', 'cloud-workspace'] as const)(
+  'uses the saved revision and ignores late tool results in a %s chat',
+  exerciseEdit
+)
+
 async function exerciseEdit(
   scenario:
+    | 'cloud'
+    | 'cloud-workspace'
     | 'projects'
     | 'detached'
     | 'opening'
@@ -57,7 +64,8 @@ async function exerciseEdit(
     | 'closing'
     | 'model-typing'
 ) {
-  const scoped = scenario !== 'projects'
+  const scoped = scenario !== 'projects' && scenario !== 'cloud'
+  const cloud = scenario === 'cloud' || scenario === 'cloud-workspace'
   const background = scenario === 'projects' || scenario === 'detached'
   const typing = scenario === 'typing' || scenario === 'model-typing'
   const bound = scenario === 'closing' || scenario === 'model-typing'
@@ -75,7 +83,7 @@ async function exerciseEdit(
     default_file: mainFile.path,
     children: [mainFile],
     kcl_file_count: 1,
-    cloudProjectId: '12902000-0000-4000-8000-000000000091',
+    cloudProjectId: cloud ? '12902000-0000-4000-8000-000000000091' : undefined,
   })
   const initialCode = '@settings(kclVersion = 3.0)\ncubeCount = 0\n'
   const savedCode = '@settings(kclVersion = 3.0)\ncubeCount = 20\n'
@@ -84,7 +92,8 @@ async function exerciseEdit(
 
   const { kclManager, wasmInstance } = await buildModelingMachineInput()
   kclManager.path = mainFile.path
-  kclManager.updateCodeEditor(initialCode, { shouldWriteToDisk: false })
+  if (cloud) kclManager.adoptStorageSnapshot(path, initialCode)
+  else kclManager.updateCodeEditor(initialCode, { shouldWriteToDisk: false })
   const registry = new Registry()
   await registry.configure([editorsExtension, saveExtension])
   const editors = registry.required(editorsService)
@@ -99,7 +108,8 @@ async function exerciseEdit(
     }
     return undefined
   })
-  const savedRevision = vi.fn<() => string | undefined>(() => undefined)
+  const savedRevision = () => (cloud ? '3' : undefined)
+  const refresh = vi.fn()
   const openProject: Pick<
     ZDSProject,
     | 'path'
@@ -150,7 +160,7 @@ async function exerciseEdit(
               },
             reloadFiles: refreshProject,
           },
-          refreshCloudStorage: vi.fn(),
+          savedRevision,
         }
       : {
           kclManager,
@@ -158,7 +168,7 @@ async function exerciseEdit(
           session: {
             refreshProject: vi.fn(),
             openFile: vi.fn(),
-            storageFor: vi.fn().mockReturnValue({ savedRevision }),
+            storageFor: vi.fn().mockReturnValue({ savedRevision, refresh }),
           },
         }),
     projectOperations: createProjectOperations({
@@ -179,11 +189,13 @@ async function exerciseEdit(
       .poll(() => socket.sentPayloads)
       .toContain(JSON.stringify({ type: 'list_modes' }))
     const sentPrompts: Array<{ text: string; mainFile: string }> = []
+    let cloudRequest: unknown
     vi.spyOn(socket, 'send').mockImplementation(
       (payload: string | Uint8Array) => {
         if (typeof payload === 'string') return
         const request = decode(payload)
         if (!isMlCopilotUserRequest(request)) return
+        if (cloud) cloudRequest = request
         sentPrompts.push({
           text: request.content,
           mainFile: new TextDecoder().decode(
@@ -201,13 +213,9 @@ async function exerciseEdit(
     await waitFor(controller.actor, (state) => state.context.awaitingResponse, {
       timeout: 5_000,
     })
-    expect(sentPrompts).toEqual([
-      { text: 'Make 20 cubes', mainFile: initialCode },
-    ])
-
-    if (scoped) controller.sendOrQueue('Add one more cube', undefined, [])
+    if (scoped && !cloud)
+      controller.sendOrQueue('Add one more cube', undefined, [])
     if (background) activeProject.value = undefined
-    if (!scoped) savedRevision.mockReturnValue('2')
     if (scenario === 'opening') model.value = kclManager
     const typed = 'cubeCount = 7\n'
     if (typing) {
@@ -243,6 +251,44 @@ async function exerciseEdit(
           },
         },
       })
+    if (cloud) {
+      for (const type of ['cloud_project_saved', 'project_write_file']) {
+        socket.receive({
+          tool_output: {
+            result: {
+              type,
+              call_id: type,
+              project_id: `cloud:${project.cloudProjectId}`,
+              ok: true,
+              output: { id: project.cloudProjectId, revision: '2' },
+            },
+          },
+        })
+      }
+      receiveEdit(initialCode, savedCode)
+      socket.receive({ end_of_stream: { whole_response: 'Done.' } })
+      await waitFor(
+        controller.actor,
+        (state) => !state.context.awaitingResponse
+      )
+      await controller.waitForProjectEdits()
+      expect(await readTextFile(operations, mainFile.path)).toBe(initialCode)
+      expect(document.contents.peek()).toBe(initialCode)
+      expect(kclManager.code).toBe(initialCode)
+      expect(refresh).not.toHaveBeenCalled()
+      expect(refreshProject).not.toHaveBeenCalled()
+      expect(cloudRequest).toMatchObject({
+        cloud_project: {
+          project_id: `cloud:${project.cloudProjectId}`,
+          expected_revision: '3',
+        },
+      })
+      expect(cloudRequest).not.toHaveProperty('current_files')
+      return
+    }
+    expect(sentPrompts).toEqual([
+      { text: 'Make 20 cubes', mainFile: initialCode },
+    ])
     if (scenario === 'opening') {
       const intermediate = 'cubeCount = 10\n'
       receiveEdit(initialCode, intermediate)

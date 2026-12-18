@@ -3598,7 +3598,6 @@ describe('mirrored conversation messages', () => {
       expect(loaded.replayPageError).toBeUndefined()
       expect(loaded.lastMessageId).toBe(before.lastMessageId)
       expect(loaded.lastMessageType).toBe(before.lastMessageType)
-      expect(loaded.cloudProjectChange).toBe(before.cloudProjectChange)
       expect(loaded.awaitingResponse).toBe(before.awaitingResponse)
       receive({ replay_page: { ...page, request_id: retryId } })
       expect(actor.getSnapshot().context.conversation).toBe(loaded.conversation)
@@ -3640,11 +3639,6 @@ describe('mirrored conversation messages', () => {
       expect(active?.request).toMatchObject({ content: 'Make it brown' })
       expect(active?.responses).toEqual([reasoning, activity])
       receive(toolOutput)
-      expect(actor.getSnapshot().context.cloudProjectChange).toEqual({
-        callId: 'peer-write',
-        projectId: 'one',
-        revision: '2',
-      })
       expect(
         actor.getSnapshot().context.conversation?.exchanges.at(-1)?.responses
       ).toEqual([reasoning, activity, toolOutput])
