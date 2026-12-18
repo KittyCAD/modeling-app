@@ -4,7 +4,7 @@ import type { LengthUnit, Point3d } from "./ModelingCmd";
 /**
  * How to select geometry from the edges left after applying the face filters.
  */
-export type FilteredEdgeSelection = { "type": "rim_along", 
+export type FilteredEdgeSelection = { "type": "outer_boundary" } | { "type": "inner_boundary" } | { "type": "rim_along", 
 /**
  * Direction in scene coordinates. Its magnitude is ignored.
  */
