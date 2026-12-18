@@ -881,6 +881,34 @@ describe('project screen', () => {
         code.state.selection.main.to
       )
     ).toBe('raf')
+    await user.click(
+      within(screen.getByRole('region', { name: 'Code' })).getByRole('button', {
+        name: 'Collapse Code',
+      })
+    )
+    expect(screen.queryByRole('region', { name: 'Code' })).toBeNull()
+    const detached = group.codeView.peek()
+    expect(detached?.dom.isConnected).toBe(false)
+
+    let navigation: Promise<void> | undefined
+    act(() => {
+      navigation = navigate({
+        source: 'draft',
+        range: [1, 4, 0],
+        isCurrent: () => true,
+      })
+    })
+    await act(async () => navigation)
+    const reopened = screen.getByRole('region', { name: 'Code' })
+    const reopenedCode = editors.areaGroups
+      .peek()
+      .map((candidate) => candidate.codeView.peek())
+      .find((view) => view && reopened.contains(view.dom))
+    expect(reopenedCode?.state.selection.main).toMatchObject({
+      from: 1,
+      to: 4,
+    })
+    expect(detached?.state.selection.main).toMatchObject({ from: 0, to: 0 })
     readFile.mockResolvedValueOnce(
       new Uint8Array(MAX_EDITOR_TEXT_FILE_BYTES + 1)
     )
