@@ -1,5 +1,6 @@
 import { lazy } from 'react'
 import { contribute } from 'plankton'
+import { tokenSession } from '@src/lib/apiAccount/registry/tokenSession'
 import {
   workspaceAreasFacet,
   type AreaContribution,
@@ -55,6 +56,7 @@ const apiAreas: AreaContribution[] = [
   },
 ]
 
-export default apiAreas.map((area) =>
-  contribute(workspaceAreasFacet, () => area)
-)
+export default [
+  tokenSession,
+  ...apiAreas.map((area) => contribute(workspaceAreasFacet, () => area)),
+]
