@@ -1,6 +1,6 @@
 import { Popover } from '@headlessui/react'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
+import { statusBarIconClasses } from '@src/lib/statusBar/statusBarStyles'
 import Tooltip from '@src/components/Tooltip'
 import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -20,7 +20,7 @@ export function HelpMenu() {
   return (
     <Popover className="relative flex items-stretch">
       <Popover.Button
-        className={`${defaultStatusBarItemClassNames} m-0`}
+        className={statusBarIconClasses}
         data-testid="help-button"
       >
         <CustomIcon name="questionMark" className="w-5 h-5" />
