@@ -546,18 +546,6 @@ export function connectApplication(
       personal = !!settings.personalText
       initialSketch = group === deps.activeGroup() ? activeSketch() : undefined
       initialRevision = initialSketch?.peek().revision ?? 0
-      if (
-        current() &&
-        !areaVisible('kcl.modeling') &&
-        available().some((area) => area.id === 'kcl.modeling')
-      ) {
-        return {
-          ...settings,
-          instructions:
-            settings.instructions +
-            '\n\nModeling is closed or collapsed. Its toolbar is not visible. For a hands-on modeling lesson, use application.guide with target "kcl.modeling.startSketch" to present the first step.',
-        }
-      }
       return initialSketch
         ? { ...settings, ...prepareSketch(initialSketch) }
         : settings

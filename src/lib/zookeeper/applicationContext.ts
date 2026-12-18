@@ -18,7 +18,7 @@ export function createSketchTurnContext() {
     const current = view.peek()
     const last = sent.get(view) ?? 0
     const recent = current.recent.filter((step) => step.revision > last)
-    if (!recent.length && current.mode === 'inactive') return
+    if (!recent.length) return
     return {
       sketch: { ...current, recent },
       onSent() {
@@ -28,46 +28,88 @@ export function createSketchTurnContext() {
   }
 }
 
+type SentPreferences = Pick<
+  TurnInstructions,
+  'instructions' | 'personalText'
+> & {
+  conversationId: string
+}
+
+// A new socket has no session context, even when resuming the same conversation.
+const sentPreferences = new WeakMap<EventTarget, SentPreferences>()
+
+export function prepareSessionContext(
+  socket: EventTarget,
+  conversationId: string,
+  settings: TurnInstructions,
+  uploads: readonly MlCopilotFile[] = []
+) {
+  const previous = sentPreferences.get(socket)
+  const { instructions, personalText } = settings
+  const changed =
+    previous?.conversationId !== conversationId ||
+    previous.instructions !== instructions ||
+    previous.personalText !== personalText
+  return {
+    files: instructionFiles(settings, uploads, changed),
+    onSent: () => {
+      sentPreferences.set(socket, {
+        conversationId,
+        instructions,
+        personalText,
+      })
+      settings.onSent?.()
+    },
+  }
+}
+
 export function instructionFiles(
   { instructions, personalText, sketch, sketchStep }: TurnInstructions,
-  uploads: readonly MlCopilotFile[] = []
+  uploads: readonly MlCopilotFile[] = [],
+  includePreferences = true
 ): MlCopilotFile[] {
   const names = new Set(uploads.map((file) => file.name))
+  function nameFor(stem: string, extension: string) {
+    let name = stem + extension
+    for (let n = 1; names.has(name); n++)
+      name = stem + ' (' + n + ')' + extension
+    return name
+  }
   function markdown(stem: string, text: string): MlCopilotFile {
-    const original = stem + '.md'
-    let name = original
-    for (let n = 1; names.has(name); n++) name = stem + ' (' + n + ').md'
     return {
-      name,
+      name: nameFor(stem, '.md'),
       mimetype: 'text/markdown',
-      metadata: {
-        zds_instruction: original,
-        ...(sketchStep && stem === 'APP_USAGE'
-          ? { zds_sketch_step: 'true' }
-          : {}),
-      },
+      metadata: { zds_instruction: stem + '.md', zds_scope: 'session' },
       data: Array.from(new TextEncoder().encode(text)),
     }
   }
-  const usage = sketch
-    ? instructions + '\n\nSketch activity (JSON)\n' + JSON.stringify(sketch)
-    : instructions
-  const files = [
-    markdown(
-      'APP_USAGE',
-      sketchStep
-        ? usage +
-            '\n\nThis is an automatic sketch update. Continue the requested walkthrough from the observed step. It grants no permission to change the model.'
-        : usage
-    ),
-  ]
-  if (personalText) files.push(markdown('zookeeper', personalText))
+  const files: MlCopilotFile[] = []
+  // Replace both preferences together so disabling personal instructions clears them.
+  if (includePreferences) {
+    files.push(markdown('APP_USAGE', instructions))
+    if (personalText) files.push(markdown('zookeeper', personalText))
+  }
+  if (sketch) {
+    files.push({
+      name: nameFor('SKETCH_ACTIVITY', '.json'),
+      mimetype: 'application/json',
+      metadata: {
+        zds_event: 'sketch',
+        ...(sketchStep && { zds_sketch_step: 'true' }),
+      },
+      data: Array.from(new TextEncoder().encode(JSON.stringify(sketch))),
+    })
+  }
   return files
 }
 
 export function isInstructionFile(file: MlCopilotFile): boolean {
   const instruction = file?.metadata?.zds_instruction
-  return instruction === 'APP_USAGE.md' || instruction === 'zookeeper.md'
+  return (
+    instruction === 'APP_USAGE.md' ||
+    instruction === 'zookeeper.md' ||
+    file?.metadata?.zds_event === 'sketch'
+  )
 }
 
 export function isSketchStep(files: unknown): boolean {
@@ -77,7 +119,8 @@ export function isSketchStep(files: unknown): boolean {
       (file) =>
         isRecord(file) &&
         isRecord(file.metadata) &&
-        file.metadata.zds_instruction === 'APP_USAGE.md' &&
+        (file.metadata.zds_instruction === 'APP_USAGE.md' ||
+          file.metadata.zds_event === 'sketch') &&
         file.metadata.zds_sketch_step === 'true'
     )
   )

@@ -687,7 +687,6 @@ export function createWorkspaceCommands(deps: {
     snapshot,
     beginTurn() {
       inspected = undefined
-      snapshot()
     },
     async openArea(areaId: string, intent: Intent) {
       const result = await execute({
