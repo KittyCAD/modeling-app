@@ -8,7 +8,10 @@ import type {
   KITTYCAD_GLTF_BREP,
   KITTYCAD_GLTF_EDGE,
 } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
-import { sampleEdge } from '@src/clientSideScene/localRenderer/sampleEdge'
+import {
+  pointOnNurbsEdge,
+  sampleEdge,
+} from '@src/clientSideScene/localRenderer/sampleEdge'
 import { isErr } from '@src/lib/trap'
 import { isArray, isRecord } from '@src/lib/utils'
 import { Vector3 } from 'three'
@@ -43,7 +46,7 @@ type CylindricalFace = {
 const VERY_COARSE_EPSILON = 1e-5
 
 // Places annotations on the B-rep in the exported GLB: on planar faces, full
-// cylinders, and line and circular edges.
+// cylinders, and line, circular and NURBS edges.
 //
 // The engine evaluates the face's surface at the given fraction of the
 // surface's UV domain. The GLB does not include that domain, so this uses the
@@ -153,8 +156,8 @@ export class BrepAttachmentResolver implements AttachmentResolver {
 }
 
 // mbdLeaderPosition on an edge: an arc's centre or a line's midpoint for the
-// centroid, and the point at a fraction of its domain otherwise. Only the ends
-// of other curves, which are its vertices.
+// centroid, and the point at a fraction of its domain otherwise. For curves
+// without an evaluator, only the end vertices are available.
 function edgePoint(
   brep: KITTYCAD_GLTF_BREP,
   edge: KITTYCAD_GLTF_EDGE,
@@ -181,6 +184,9 @@ function edgePoint(
     }
     if (start && end && (fraction === 0 || fraction === 1)) {
       return fraction === 0 ? start : end
+    }
+    if (curve?.type === 'nurbs') {
+      return pointOnNurbsEdge(edge, curve.nurbs, fraction)
     }
   }
   return undefined

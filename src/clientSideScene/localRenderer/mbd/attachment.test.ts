@@ -60,3 +60,39 @@ it('places a point on a planar face from its boundary on the surface axes', () =
     resolver.resolve({ type: 'entity', id: 'missing' }, { type: 'centroid' })
   ).toBeUndefined()
 })
+
+it('places an edge leader within a reversed trimmed NURBS curve', () => {
+  const brep: KITTYCAD_GLTF_BREP = {
+    solids: [],
+    shells: [],
+    faces: [],
+    loops: [],
+    vertices: [
+      [1.5, 0.75, 0],
+      [0.5, 0.75, 0],
+    ],
+    surfaces: [],
+    edges: [
+      { curve: [0, -1], t: [0.25, 0.75], start: 0, end: 1, ...uuid('rim') },
+    ],
+    curves3D: [
+      {
+        type: 'nurbs',
+        nurbs: {
+          order: 3,
+          controlPoints: [
+            [0, 0, 0],
+            [1, 2, 0],
+            [2, 0, 0],
+          ],
+          knotVector: [0, 0, 0, 1, 1, 1],
+        },
+      },
+    ],
+  }
+  const resolver = new BrepAttachmentResolver(brep)
+  const rim = { type: 'entity', id: 'rim' } as const
+  expect(
+    resolver.resolve(rim, { type: 'normalizedPos', x: 0.25, y: 0.5 })?.toArray()
+  ).toEqual([1.25, 0.9375, 0])
+})
