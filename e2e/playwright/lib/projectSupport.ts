@@ -1,6 +1,18 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
+export async function selectProjectAction(
+  page: Page,
+  name: 'Export 3D model' | 'Add file to project'
+) {
+  await page.getByTestId('project-sidebar-toggle').click()
+  const action = page
+    .getByTestId('project-sidebar-menu')
+    .getByRole('button', { name })
+  await expect(action).toBeEnabled()
+  await action.click()
+}
+
 export async function createProject({
   name,
   page,

@@ -196,3 +196,19 @@ it.each(['created', 'renamed'] as const)(
     )
   }
 )
+
+it('removes the last project file immediately and tolerates a repeated deletion', () => {
+  platform.value = 'posix'
+  const path = '/project/main.kcl'
+  const root: ProjectDirectory = {
+    name: 'project',
+    path: '/project',
+    children: [{ name: 'main.kcl', path, children: null }],
+  }
+  const empty = requireSuccess(
+    applyProjectFileMutation(root, { type: 'deleted', path })
+  )
+  expect(empty.children).toEqual([])
+  expect(applyProjectFileMutation(empty, { type: 'deleted', path })).toBe(empty)
+  expect(root.children).toHaveLength(1)
+})

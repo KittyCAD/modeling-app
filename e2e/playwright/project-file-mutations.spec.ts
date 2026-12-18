@@ -1,3 +1,4 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { readFile } from 'node:fs/promises'
 import { expectActiveFile } from '@e2e/playwright/lib/editorTestUtils'
 import { expect, test as browserTest } from '@e2e/playwright/base-test'
@@ -85,7 +86,7 @@ storageBrowserTest(
     await storage.refresh()
     await fileTree.openPane()
     await fileTree.openFile('assembly.kcl')
-    await expect(page.locator('#code-pane .cm-content')).toContainText(
+    await expect(paneRegion(page, 'code').locator('.cm-content')).toContainText(
       importStatement
     )
   }
@@ -96,6 +97,7 @@ appTest(
   { tag: '@desktop' },
   async ({ context, page, fileTree }, testInfo) => {
     const storage = await prepareStorage('local', page, context, testInfo)
+    await page.setBodyDimensions({ width: 1200, height: 800 })
     const root = await storage.seedAndOpen('Root drop test', code)
     await fileTree.openPane()
     const tree = page.getByRole('tree', { name: 'Files Explorer' })
@@ -116,7 +118,9 @@ appTest(
     await expect(folder).toHaveAttribute('aria-expanded', 'true')
     await page.mouse.up()
     await expectActiveFile(page, 'parts/main.kcl')
-    await expect(page).toHaveURL(rootUrl)
+    await expect(page).toHaveURL(
+      rootUrl.replace('file=main.kcl', 'file=parts%2Fmain.kcl')
+    )
     await expect(main).toHaveAttribute('aria-level', '2')
     await expect(main).toHaveAttribute('aria-disabled', 'false')
     await expect(tree.locator('[role="treeitem"][aria-level="1"]')).toHaveCount(
@@ -156,6 +160,7 @@ for (const backing of storageKinds) {
       testInfo
     ) => {
       const storage = await prepareStorage(backing, page, context, testInfo)
+      if (!web) await page.setBodyDimensions({ width: 1200, height: 800 })
       const root = await storage.seedAndOpen('Mutation test', code, {
         'parts/component.kcl': code,
         'parts-extra/live.kcl': code,
@@ -239,11 +244,9 @@ for (const backing of storageKinds) {
           .poll(() => read('components/live.kcl'))
           .toContain('saved after moving')
         await page.reload()
-        await expectActiveFile(page, 'main.kcl')
+        await expectActiveFile(page, 'components/live.kcl')
         await fileTreeFixture.openPane()
         await fileTreeFixture.ensureFolderOpen(row('components'), true)
-        await fileTreeFixture.openFile('live.kcl')
-        await expectActiveFile(page, 'components/live.kcl')
         await expect(editor).toContainText('saved after moving')
       })
       await test.step('an empty folder survives reloading either backing', async () => {

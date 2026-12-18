@@ -12,7 +12,7 @@ import {
 } from '@src/registry/contracts/settings'
 import { routerService } from '@src/registry/contracts/router'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
-import workspaces, { workspaceItems } from '@src/lib/workspaces/registry'
+import workspaces from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
 
@@ -30,7 +30,6 @@ it('edits the active Home layout through Settings without mounting a header or a
   })
   await registry.configure([
     workspaces,
-    workspaceItems,
     provide(settingsService, settings),
     provide(routerService, router),
   ])

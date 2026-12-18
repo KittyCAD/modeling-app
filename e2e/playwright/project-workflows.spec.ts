@@ -1,3 +1,4 @@
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import { projectRoute } from '@src/lib/routePaths'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
@@ -1372,7 +1373,8 @@ for (const kind of storageKinds) {
           'broken.kcl': brokenCode,
           'healthy.kcl': healthyCode,
         })
-        await new SceneFixture(page).settled()
+        const scene = new SceneFixture(page)
+        await scene.settled()
         await expectEditor(page, blankCode)
         await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         const item = (name: string) =>
@@ -1388,6 +1390,8 @@ for (const kind of storageKinds) {
         await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
         await item('healthy.kcl').click()
         await expectEditor(page, healthyCode)
+        // The editor can switch files before the new scene has connected.
+        await scene.settled()
         await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
         await expect
           .poll(() =>
@@ -1411,7 +1415,7 @@ for (const kind of storageKinds) {
         await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         const cmdBar = new CmdBarFixture(page)
         for (const folder of ['ball-bearing', 'ball-bearing-1']) {
-          await page.getByTestId('add-file-to-project-pane-button').click()
+          await selectProjectAction(page, 'Add file to project')
           await cmdBar.expectCommandName('Add file to project')
           await expect(page.getByTestId('cmd-bar-arg-name')).toHaveText(
             'source'
@@ -1881,14 +1885,12 @@ for (const kind of storageKinds) {
           .poll(() => storage.read(root, 'parts/renamed.kcl'))
           .toBe(nestedCode)
         await storage.refresh()
-        // Reloading the project URL opens its entrypoint. Reopen the renamed
-        // file from storage before deleting it as the active file.
-        await expectActiveFile(page, 'main.kcl')
-        await openLayoutPanes(page, DefaultLayoutPaneID.Files)
-        await expandFileTreeFolder(page, 'parts')
-        await item('renamed.kcl').click()
+        // Reload restores the published file. Deleting it should still
+        // fall back to the entrypoint.
         await expectActiveFile(page, 'parts/renamed.kcl')
         await expectEditor(page, nestedCode)
+        await openLayoutPanes(page, DefaultLayoutPaneID.Files)
+        await expandFileTreeFolder(page, 'parts')
         await item('renamed.kcl').click({ button: 'right' })
         await page.getByRole('button', { name: 'Delete', exact: true }).click()
         await page.getByTestId('delete-confirmation').click()
@@ -1899,6 +1901,7 @@ for (const kind of storageKinds) {
           .poll(() => storage.read(root, 'unrelated/keep.kcl'))
           .toBe(`${blankCode}// Keep unrelated\n`)
         await storage.refresh()
+        await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         await expectEditor(page, blankCode)
         await expect(item('renamed.kcl')).toBeHidden()
         await storage.assertStorage(root)
@@ -1954,6 +1957,7 @@ for (const kind of storageKinds) {
           .poll(() => storage.read(root, 'components/existing.kcl'))
           .toBe(blankCode)
         await storage.refresh()
+        await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         await expect(item('components')).toBeVisible()
         await item('components').click({ button: 'right' })
         await page.getByRole('button', { name: 'Delete', exact: true }).click()
@@ -1962,6 +1966,7 @@ for (const kind of storageKinds) {
         await expectEditor(page, blankCode)
         await expect(item('components')).toBeHidden()
         await storage.refresh()
+        await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         await expectEditor(page, blankCode)
         await expect(item('components')).toBeHidden()
         expect(await storage.read(root)).toBe(blankCode)
@@ -2216,10 +2221,7 @@ for (const kind of storageKinds) {
             cloudRevision,
           ])
           await storage.refresh()
-          await expectEditor(page, blankCode)
-          await page
-            .getByRole('treeitem', { name: 'note.md', exact: true })
-            .click()
+          await expectActiveFile(page, 'note.md')
           await expectEditor(page, '# Fresh note\n')
         })
         for (const outcome of ['same', 'different'] as const) {

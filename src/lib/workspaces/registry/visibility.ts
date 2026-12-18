@@ -12,7 +12,6 @@ type AreaTarget = { id: string; scope: 'global' | 'project' | 'file' }
 /** The active Workspace owns placement. Features can reveal an Area without
  * keeping a reference to its component or to another Tab's arrangement. */
 export const workspaceVisibilityService = service<{
-  attached: () => boolean
   attach(arrangement: Arrangement): () => void
   isOpen(areaId: string): boolean
   setOpen(area: AreaTarget, open: boolean): void
@@ -23,7 +22,6 @@ export const workspaceVisibility = factory({
   create() {
     const active = signal<Arrangement>()
     const visibility = {
-      attached: () => !!active.value,
       attach(arrangement: Arrangement) {
         active.value = arrangement
         return () => {

@@ -180,6 +180,13 @@ async function setup() {
   return {
     session,
     projects,
+    nativeExport: () => {
+      const item = registry
+        .get(projectMenuItemsFacet)
+        .find((item) => item.native?.label === 'File.Export current part')
+      if (!item?.native) throw new Error('Missing native Export action')
+      return item.native.run(session)
+    },
     close,
     addView,
     show,
@@ -188,6 +195,17 @@ async function setup() {
     machineApi: settings.current.value.app.machineApi,
   }
 }
+
+it('resolves native Export against the available Modeling views when invoked', async () => {
+  const { nativeExport, addView, commands } = await setup()
+  expect(nativeExport()).toBe('Open a Modeling view in this project.')
+  const first = addView('/part/main.kcl')
+  const second = addView('/part/main.kcl')
+  expect(nativeExport()).toBeUndefined()
+  expect(commands.getSnapshot().context.currentArgument?.name).toBe('view')
+  expect(first.prepare).not.toHaveBeenCalled()
+  expect(second.prepare).not.toHaveBeenCalled()
+})
 
 it('explains how to enable Export when no Modeling view is open', async () => {
   const { show, close } = await setup()

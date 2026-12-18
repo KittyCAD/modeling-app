@@ -1,3 +1,4 @@
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import { join } from 'node:path'
 import fsSync from 'node:fs'
 import { FILE_EXT } from '@src/lib/constants'
@@ -80,7 +81,6 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
     page,
     scene,
     cmdBar,
-    toolbar,
     folderSetupFn,
     fs,
     fileTree: fileTreeFixture,
@@ -102,8 +102,8 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
       folderName1: 'ball-bearing-1',
     }
     const projectCard = page.getByRole('link', { name: 'bracket' })
-    const loadSampleFromToolbar = async () => {
-      await toolbar.loadButton.click()
+    const loadSampleFromProjectMenu = async () => {
+      await selectProjectAction(page, 'Add file to project')
       await cmdBar.expectCommandName('Add file to project')
       await expect(page.getByTestId('cmd-bar-arg-name')).toHaveText('source')
       await expect(page.getByTestId('cmd-bar-arg-value')).toHaveAttribute(
@@ -120,7 +120,7 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
     await scene.settled()
 
     await test.step('Load a KCL sample with the command palette', async () => {
-      await loadSampleFromToolbar()
+      await loadSampleFromProjectMenu()
     })
 
     await test.step('Ensure we made and opened a new file', async () => {
@@ -137,7 +137,7 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
     })
 
     await test.step('Load a KCL sample with the command palette', async () => {
-      await loadSampleFromToolbar()
+      await loadSampleFromProjectMenu()
     })
 
     await test.step('Ensure we made and opened a new file with a unique name', async () => {

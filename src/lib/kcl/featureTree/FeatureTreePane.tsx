@@ -416,7 +416,7 @@ export function FeatureTreeContents({
   return (
     <div className="relative">
       <section
-        data-testid="debug-panel"
+        data-testid="feature-tree-scroller"
         className="absolute inset-0 p-1 box-border overflow-auto mr-1"
       >
         <>

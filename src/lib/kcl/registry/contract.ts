@@ -1,4 +1,3 @@
-import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
@@ -70,7 +69,6 @@ export type ModelingSceneAccess = Pick<
 /** Contributions receive their owning view explicitly; focus never changes their target. */
 export interface ModelingViewContext {
   readonly importFile?: (projectRelativePath: string) => void
-  modelExportTarget?: ReadonlySignal<ModelExportTarget | undefined>
   settings: SettingsRegistryService
   behaviorError: ReadonlySignal<Error | undefined>
   selection: SelectionSource
