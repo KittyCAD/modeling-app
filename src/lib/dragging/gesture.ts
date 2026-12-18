@@ -46,8 +46,13 @@ export type Drag<T> = {
 
 export type Outcome<T> = { key: string; value: T; landing: Rect }
 
-/** Measure each legal future once. Two actions can put the item in the same
- * rectangle, so the domain scores the action as well as its landing position. */
+/**
+ * Adapted from the model-driven approach in Horowitz, Blinn, and Heer,
+ * “Declarative Dragging” (UIST ’26). https://doi.org/10.1145/3830398.3830556
+ *
+ * Measure each legal future once. Two actions can put the item in the same
+ * rectangle, so the domain scores the action as well as its landing position.
+ */
 export function prepareDrag<Action, Result>({
   actions,
   project,
