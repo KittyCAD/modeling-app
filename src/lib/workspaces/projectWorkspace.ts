@@ -68,15 +68,23 @@ export function createProjectWorkspace(
           .areaGroupsForProject(opening)
           .find((item) => item.editor.src.value === resolved.path)
       : undefined
-    const selectedId = tabs?.activeId.value
+    const historyId = workspaceTabId(location.state, location.key)
+    const activeId = tabs?.activeId.value
+    const active = tabs?.items.value.find((tab) => tab.id === activeId)
+    const sameFileId =
+      active?.scope !== 'global' &&
+      active?.opening === opening &&
+      active.file === filePath
+        ? active.id
+        : undefined
     const tabId = tabs?.items.value.some(
       (tab) =>
-        tab.id === selectedId &&
+        tab.id === historyId &&
         tab.scope !== 'global' &&
         tab.opening === opening
     )
-      ? selectedId
-      : undefined
+      ? historyId
+      : sameFileId
     const view =
       initialView && tabId
         ? (tabs?.presentation(tabId, initialView.editor.id) ?? initialView)
@@ -133,22 +141,12 @@ export function createProjectWorkspace(
       )
         return
       if (!onProjectRoute) return
-      const active = tabs.items
-        .peek()
-        .find((item) => item.id === tabs.activeId.peek())
-      const current =
-        workspaceTabId(location.state, location.key) ??
-        (active?.scope !== 'global' &&
-        active?.opening === opening &&
-        active.file === filePath
-          ? active.id
-          : undefined)
       tabs.visitProject(
         binding,
         opening,
         projects.retain,
         workspace.id,
-        current,
+        historyId ?? sameFileId,
         publish,
         requested
       )

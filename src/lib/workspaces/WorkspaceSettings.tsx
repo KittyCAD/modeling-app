@@ -91,11 +91,14 @@ function WorkspaceManager({
       fileRules:
         scope !== 'file' || rule === 'any'
           ? undefined
-          : rule === 'extension'
-            ? [{ kind: 'extension', extension: value.trim() }]
-            : rule === 'language'
-              ? [{ kind: 'language', id: value.trim() }]
-              : [{ kind: 'path', path: value.trim() }],
+          : [
+              rule === 'extension'
+                ? { kind: 'extension', extension: value.trim() }
+                : rule === 'language'
+                  ? { kind: 'language', id: value.trim() }
+                  : { kind: 'path', path: value.trim() },
+              ...(editing?.fileRules?.slice(1) ?? []),
+            ],
     }
     const next = saveWorkspace(definitions, item, presets)
     if (next instanceof Error) {

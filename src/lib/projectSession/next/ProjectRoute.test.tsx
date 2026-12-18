@@ -13,6 +13,8 @@ import {
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
 import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
+import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
+import { area } from '@src/lib/workspaces/presets'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   newWorkspaceTabHistory,
@@ -1800,6 +1802,61 @@ describe('project screen', () => {
       )
     }
   )
+  it('restores an automatically chosen Workspace after its rule changes in another Tab', async () => {
+    const session = openProject('Bracket', [
+      {
+        name: 'notes.txt',
+        path: '/projects/Bracket/notes.txt',
+        children: null,
+      },
+      { name: 'other.md', path: '/projects/Bracket/other.md', children: null },
+    ])
+    const field = workspaceSettings.layout.workspaces.createSetting()
+    services.required(settingsService).current.peek().layout.workspaces = field
+    const review = {
+      id: 'user.file.review',
+      label: 'Review',
+      defaultScope: 'file',
+      defaultVersion: 1,
+      layout: area('files', 'project'),
+      fileRules: [{ kind: 'extension', extension: '.txt' }],
+    } as const
+    field.user = [review]
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/local/:path',
+          element: (
+            <>
+              <RouterServiceSync router={services.required(routerService)} />
+              <ProjectView inputs={inputs()} session={session} />
+            </>
+          ),
+        },
+      ],
+      { initialEntries: ['/local/%2Fprojects%2FBracket?file=notes.txt'] }
+    )
+    render(<RouterProvider router={router} />)
+    await screen.findByRole('link', { name: 'notes.txt' })
+    const tabs = services.required(workspaceTabsService)
+    const original = tabs.selection.peek()
+    expect(original?.workspace.id).toBe(review.id)
+    await act(async () =>
+      router.navigate('/local/%2Fprojects%2FBracket?file=other.md', {
+        state: newWorkspaceTabHistory,
+      })
+    )
+    expect(tabs.selection.peek()?.workspace.id).toBe('code')
+    act(() => {
+      field.user = [
+        { ...review, fileRules: [{ kind: 'extension', extension: '.step' }] },
+      ]
+    })
+    await userEvent.click(screen.getByRole('link', { name: 'notes.txt' }))
+    expect(tabs.selection.peek()?.arrangement).toBe(original?.arrangement)
+    expect(router.state.location.search).toContain('workspace=' + review.id)
+    router.dispose()
+  })
   it('restores the first project’s unsaved file and undo history after switching between identical filenames', async () => {
     const projects = services.required(projectSessionService)
     const editors = services.required(editorsService)
