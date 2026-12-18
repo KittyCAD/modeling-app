@@ -271,6 +271,9 @@ test(
     await expect(title).toBeHidden()
     await expect(project).toHaveValue('New project')
     await expect(prompt).toHaveValue('Design a bracket with two holes')
+    await expect(
+      page.getByRole('button', { name: 'Collapse Manufacturing', exact: true })
+    ).toBeVisible()
     const promptPosition = await prompt.boundingBox()
     await send.click()
     await expect(title).toHaveValue('')
@@ -296,6 +299,9 @@ test(
     }
     await expect(project).toHaveValue('Shelf bracket')
     await expect(page).toHaveURL(/workspace=home\.preview/)
+    await expect(
+      page.getByRole('button', { name: 'Expand Manufacturing' })
+    ).toBeVisible()
     await expect(prompt).toHaveValue('')
     await page.getByRole('button', { name: 'New chat', exact: true }).click()
     await expect(project).toHaveValue('New project')
