@@ -1,26 +1,27 @@
-import { type ComponentPropsWithRef, useState } from 'react'
+import type { ComponentPropsWithRef } from 'react'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import styles from './ZookeeperPromptField.module.css'
 
 export function ZookeeperPromptField({
   className,
   children,
+  onIntroSweepEnd,
   ...props
-}: Omit<ComponentPropsWithRef<'div'>, 'onBlur'>) {
+}: ComponentPropsWithRef<'div'> & { onIntroSweepEnd?: () => void }) {
   const reduced = useReducedMotion()
-  const [firstFocus, setFirstFocus] = useState(true)
-  const effect = firstFocus ? styles.sweep : styles.pulse
+  const effect = onIntroSweepEnd ? styles.sweep : styles.pulse
   return (
     <div
       {...props}
       data-zookeeper-prompt=""
       className={`${styles.field} rounded-md bg-2 ${className ?? ''}`}
-      onBlur={(event) => {
-        if (event.target instanceof HTMLTextAreaElement) setFirstFocus(false)
-      }}
     >
       <span
         data-testid="zookeeper-prompt-outline"
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget && !event.pseudoElement)
+            onIntroSweepEnd?.()
+        }}
         className={`${styles.focusOutline} ${reduced ? '' : effect}`}
       >
         <svg width="100%" height="100%" aria-hidden="true">

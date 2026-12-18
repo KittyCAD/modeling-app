@@ -46,6 +46,7 @@
 
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   .sweep {
+    display: block;
     --sweep-duration: 1.6s;
     --sweep: var(--sweep-duration) cubic-bezier(0.57, 0, 0.43, 1);
     --tail-travel: 50;
