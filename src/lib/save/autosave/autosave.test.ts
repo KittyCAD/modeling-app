@@ -1,5 +1,5 @@
 import { Registry, contribute, provide, slot } from 'plankton'
-import { signal } from '@preact/signals-core'
+import { signal, type Signal } from '@preact/signals-core'
 import { EditorState } from '@codemirror/state'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import editorsExtension from '@src/lib/editors/registry'
@@ -29,6 +29,7 @@ const extra = slot()
 const policies = slot()
 let registry: Registry
 let settings: ReturnType<typeof createSettings>
+let currentSettings: Signal<typeof settings>
 const required = signal(false)
 const readOnly = signal(false)
 const writeFile = vi.fn<typeof testFileOperations.writeFile>()
@@ -68,10 +69,11 @@ beforeEach(async () => {
   ])
   settings = createSettings(registry.get(settingsFacet))
   settings.textEditor.autosave.user = false
+  currentSettings = signal(settings)
   await registry.replace(extra, [
     [
       provide(settingsService, {
-        current: signal(settings),
+        current: currentSettings,
       } as unknown as SettingsRegistryService),
     ],
   ])
@@ -229,6 +231,22 @@ it('does not autosave unnamed buffers', async () => {
   change(editor, 'unfinished draft')
   await vi.advanceTimersByTimeAsync(1500)
   expect(writeFile).not.toHaveBeenCalled()
+})
+it('saves on the original deadline while sketch grid settings change', async () => {
+  settings.textEditor.autosave.user = true
+  const editor = open()
+  change(editor, 'sketch001 = sketch(on = XY) {}')
+
+  await vi.advanceTimersByTimeAsync(1000)
+  settings.modeling.showSketchGrid.user =
+    !settings.modeling.showSketchGrid.current
+  currentSettings.value = { ...settings }
+  await vi.advanceTimersByTimeAsync(500)
+
+  expect(writeFile).toHaveBeenCalledExactlyOnceWith(
+    '/project/main.kcl',
+    'sketch001 = sketch(on = XY) {}'
+  )
 })
 it('reacts to the user Autosave setting without reopening the buffer', async () => {
   const editor = open()
