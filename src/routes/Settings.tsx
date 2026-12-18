@@ -13,6 +13,8 @@ import { useApp } from '@src/lib/boot'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { pluginProjectFiles } from '@src/lib/personalPlugins/projectFiles'
+import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
+import { PluginSettings } from '@src/lib/personalPlugins/settings/PluginSettings'
 import { PATHS } from '@src/lib/paths'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import { platform } from '@src/lib/utils'
@@ -23,9 +25,11 @@ import {
   keymapService,
 } from '@src/registry/contracts/keymap'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
+import { settingsPageFieldId } from '@src/registry/contracts/settingsPages'
 import { plugins } from 'plankton'
 import { useCallback, useEffect, useRef, type ComponentType } from 'react'
 import type { Setting } from '@src/lib/settings/Setting'
+import { Link } from 'react-router-dom'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-based tabs and hash-based scrolling (useLocation, useNavigate, useSearchParams).
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
@@ -81,6 +85,34 @@ export const SettingsView = ({
         ? requestedTab
         : defaultTab
   const searchParamTab = requestedSettingsTab
+  const pluginManager = app.registry.optional(personalPluginsService)
+  const activePluginSettings = (pluginManager?.entries.value ?? []).flatMap(
+    (entry) => {
+      const page = entry.installation.enabled
+        ? entry.settingsPage.value
+        : undefined
+      return page ? [{ entry, page }] : []
+    }
+  )
+  const pluginPages = activePluginSettings.map(({ page }) => page)
+  let targetId = location.hash.slice(1)
+  try {
+    targetId = decodeURIComponent(targetId)
+  } catch {
+    // A malformed fragment has no matching setting.
+  }
+  const isPluginTarget = targetId.startsWith('personal.installed-')
+  const pluginTargetAvailable = pluginPages.some(
+    (page) =>
+      page.id === targetId ||
+      Object.keys(page.fields).some(
+        (key) => settingsPageFieldId(page.id, key) === targetId
+      )
+  )
+  const unavailablePluginTarget =
+    isPluginTarget && pluginManager?.ready.value && !pluginTargetAvailable
+  const pluginsSearch = new URLSearchParams(searchParams)
+  pluginsSearch.set('tab', 'plugins')
 
   const scrollRef = useRef<HTMLDivElement>(null)
   // The Dialog portal can mount after this component's first effect. Own hash
@@ -88,15 +120,19 @@ export const SettingsView = ({
   const setScrollContainer = useCallback(
     (element: HTMLDivElement | null) => {
       scrollRef.current = element
-      if (!element || !location.hash) return
-      const target = element.ownerDocument.getElementById(
-        decodeURIComponent(location.hash.slice(1))
+      if (
+        !element ||
+        !targetId ||
+        (isPluginTarget && !pluginTargetAvailable && !unavailablePluginTarget)
       )
+        return
+      const target = element.ownerDocument.getElementById(targetId)
       if (!target || !element.contains(target)) return
       target.scrollIntoView({ block: 'center', behavior: 'instant' })
-      target.querySelector<HTMLElement>('input, select, textarea')?.focus()
+      if (unavailablePluginTarget) target.querySelector('a')?.focus()
+      else target.querySelector<HTMLElement>('input, select, textarea')?.focus()
     },
-    [location.hash]
+    [targetId, isPluginTarget, pluginTargetAvailable, unavailablePluginTarget]
   )
   const settingsSearchKeybinding = keymapKeystrokesDisplay(
     keymap
@@ -141,6 +177,7 @@ export const SettingsView = ({
             <SettingsSearchBar
               keybinding={settingsSearchKeybinding}
               hasOpenProject={hasOpenProject}
+              pluginPages={pluginPages}
             />
             <button
               type="button"
@@ -178,6 +215,9 @@ export const SettingsView = ({
               <SettingsSectionsList
                 searchParamTab={searchParamTab}
                 scrollRef={scrollRef}
+                pluginPages={
+                  searchParamTab === 'user' ? pluginPages : undefined
+                }
               />
               <fieldset
                 className="contents"
@@ -188,7 +228,39 @@ export const SettingsView = ({
                   projectPath={projectPath}
                   RestartButton={RestartButton}
                   ref={setScrollContainer}
-                />
+                >
+                  {searchParamTab === 'user' && pluginManager && (
+                    <>
+                      {unavailablePluginTarget && (
+                        <p
+                          id={targetId}
+                          role="status"
+                          className="rounded border b-4 p-3"
+                        >
+                          These plugin settings are unavailable.{' '}
+                          <Link to={{ search: pluginsSearch.toString() }}>
+                            Open Plugins
+                          </Link>
+                        </p>
+                      )}
+                      {activePluginSettings.length > 0 && (
+                        <section aria-label="Personal plugins">
+                          <h2 className="mt-6 text-xl font-bold">
+                            Personal plugins
+                          </h2>
+                          {activePluginSettings.map(({ entry, page }) => (
+                            <PluginSettings
+                              key={page.id}
+                              entry={entry}
+                              manager={pluginManager}
+                              busy={pluginManager.busy.value}
+                            />
+                          ))}
+                        </section>
+                      )}
+                    </>
+                  )}
+                </AllSettingsFields>
               </fieldset>
             </>
           ) : searchParamTab === 'keybindings' ? (

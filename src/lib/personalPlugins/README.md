@@ -9,7 +9,10 @@ can also select a saved file under **Plugin files in this project**, including
 files in an open cloud project. ZDS saves and enables the reviewed
 contents. Later edits to the file take effect when you install a new snapshot.
 
-Run **Hello plugin: Say hello** from the command palette. Settings lets you disable a plugin, revoke its grants, or uninstall it.
+Run **Hello plugin: Say hello** from the command palette. To change the message,
+choose **Open settings** on the installed plugin's card or search Settings for
+**Greeting**. Edit the field under **User > Personal plugins** and choose
+**Save Greeting**. The Plugins tab manages activation, grants, and uninstall.
 
 ## Source and SDK
 
@@ -57,7 +60,7 @@ extensions. Command IDs are namespaced by installation, independently of the
 self-declared manifest ID. Adapters must not perform effects while preparing
 contributions; acquisition failures must retain the previous installation.
 
-The `command` adapter is implemented. The intended additional adapters are:
+The `command` and `settings` adapters are implemented. The intended additional adapters are:
 
 | Contribution point | Trusted host responsibility |
 | --- | --- |
@@ -72,6 +75,48 @@ can grow alongside their checked adapters. TypeScript declaration merging helps
 authoring but grants no runtime authority. Async callbacks, callback arguments and
 results, declarative UI, and protocol versions for additional contribution points
 still need implementation before these adapters can be delivered.
+
+## Namespaced user settings
+
+An installation inherently owns its ordinary settings namespace. The SDK exposes
+`contribute('settings', { fields })` with string, boolean, and number definitions.
+Each field requires a local key, title, and matching default; descriptions, string
+length limits, and numeric bounds are supported. The host rejects unknown types,
+executable UI, unsupported properties, invalid defaults, duplicate declarations,
+and declarations exceeding 32 fields. The UI renders standard host controls.
+
+The guest reads declared fields with `zds.settings.getString(key)`, `getBoolean`,
+or `getNumber`. Reads return the current value and reject unknown keys or type
+mismatches. Declare settings before reading them during activation. Read inside a
+command callback when the command should follow later edits, as the hello example
+does. The SDK currently provides synchronous reads; users save and reset values
+through host controls. Guest writes and change subscriptions are not implemented.
+
+`settingsPagesFacet` describes live pages with stable page/field IDs, a title, and
+explicit extension or personal-installation ownership. Personal plugin adapters assign
+ownership from the host installation identity; plugins cannot choose a namespace
+or core page owner. User Settings uses these descriptors for sections, sidebar
+links, and search results. Page and field links resolve by ID even if the
+plugin or field is renamed.
+
+Page definitions follow the published Plankton graph, independently of the native
+settings actor's startup definitions. Successful hot reload replaces the schema
+alongside commands; failed activation preserves the previous working graph.
+Disabling or removing a schema withdraws its page without discarding values.
+
+User overrides persist in a separate `settings` collection in
+`personal-plugins.toml`, keyed by host installation UUID. Defaults are not saved
+as overrides. Incompatible saved values fall back to the current default with a UI
+notice, and remain retained for a future compatible definition. Resetting clears
+overrides; uninstall removes the installation's settings and grants. Reinstalling
+the same manifest ID updates its existing installation and retains its values.
+Snapshots remain pinned until explicitly replaced.
+
+All access is confined to that installation's declared keys. Reading ordinary
+settings needs no additional permission and confers no access to application
+settings, other plugins, project contents, or permission grants. A plugin-defined
+boolean cannot approve network or project access. Project-level overrides and
+secret storage remain outside this protocol.
 
 ## Permissions and isolation
 
@@ -121,11 +166,11 @@ be backed by the main settings actor without changing installation lifetimes.
 
 A first installation gets a host-generated UUID, independently of its manifest
 ID. Explicitly reinstalling that manifest ID replaces the installation in place,
-enables it, and replaces grants with the permissions just
+keeps its settings, enables it, and replaces grants with the permissions just
 approved. Snapshot and development are mutually exclusive installation modes.
 Reinstallation also consolidates copies created by earlier builds: the first
-installation keeps its identity; other copies and their grants are removed
-without merging. Existing copies are not changed merely
+installation keeps its identity and settings; other copies and their settings
+and grants are removed without merging. Existing copies are not changed merely
 by opening the application. A snapshot copies the exact reviewed source into the ZDS-managed
 `personal-plugins/` directory beside the profile registry. The registry stores
 the source's SHA-256 reference and the installation's grants. ZDS verifies the
