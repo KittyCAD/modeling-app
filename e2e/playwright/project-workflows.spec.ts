@@ -118,7 +118,7 @@ async function expectEditor(page: Page, code: string) {
 
 for (const localRenderer of [false, true]) {
   test(
-    `frames the thumbnail after reopening with ${localRenderer ? 'local rendering' : 'streaming'}`,
+    `reuses the saved thumbnail on reopen and frames it after editing with ${localRenderer ? 'local rendering' : 'streaming'}`,
     {
       tag: localRenderer ? '@web' : ['@web', '@streamRenderer'],
     },
@@ -141,13 +141,15 @@ for (const localRenderer of [false, true]) {
       )
       if (!project) throw new Error('Missing project')
       await scene.waitForModelReady()
-      const editedCode = `${solidCode}appearance(body, color = "#ff00dd")\n`
-      await editThroughUI(page, editedCode)
-      await expect.poll(() => storage.read(root)).toBe(editedCode)
+      const initialCode = `${solidCode}appearance(body, color = "#00aaff")\n`
+      await editThroughUI(page, initialCode)
+      await expect.poll(() => storage.read(root)).toBe(initialCode)
       await flushEditorAndThumbnailSaves(page)
       await expectStoredThumbnail(storage, root)
       await storage.goHome()
+      const uploadsBeforeReopening = storage.remote.uploads.length
       const revisionBeforeReopening = project.revision
+      const thumbnailBeforeReopening = project.files['thumbnail.png']
 
       // Exercise the same projection and isometric fit as a normal reopen.
       // The fixture's usual zoom-only path fits the local camera synchronously.
@@ -157,13 +159,24 @@ for (const localRenderer of [false, true]) {
       )
       await storage.home.openProject(title)
       await scene.waitForModelReady()
+      await page.clock.runFor(7_000)
       await expect
-        .poll(() => project.revision, { timeout: 15_000 })
-        .not.toBe(revisionBeforeReopening)
+        .poll(() => page.evaluate(() => window.app.fileOperations.pending()))
+        .toBe(0)
+      expect(storage.remote.uploads).toHaveLength(uploadsBeforeReopening)
+      expect(project.revision).toBe(revisionBeforeReopening)
+      expect(project.files['thumbnail.png']).toEqual(thumbnailBeforeReopening)
+
+      const editedCode = `${solidCode}appearance(body, color = "#ff00dd")\n`
+      await editThroughUI(page, editedCode)
+      await expect.poll(() => storage.read(root)).toBe(editedCode)
+      await expect
+        .poll(() => project.files['thumbnail.png'], { timeout: 15_000 })
+        .not.toEqual(thumbnailBeforeReopening)
       await storage.goHome()
 
       const thumbnail = project.files['thumbnail.png']
-      if (!Buffer.isBuffer(thumbnail)) throw new Error('Missing reopened PNG')
+      if (!Buffer.isBuffer(thumbnail)) throw new Error('Missing updated PNG')
       await expect(cardThumbnail).toHaveAttribute(
         'src',
         `data:image/png;base64,${thumbnail.toString('base64')}`
