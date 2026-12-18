@@ -161,8 +161,8 @@ describe('Onboarding utility functions', () => {
       }
       expect(navigate).toHaveBeenCalledWith(
         testCase.selectedId === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
-          ? '/project/tutorial-id/onboarding/desktop'
-          : `/local/${encodeURIComponent(testCase.defaultFile.slice(0, -9))}/onboarding/desktop`
+          ? '/project/tutorial-id/onboarding/desktop?file=main.kcl'
+          : `/local/${encodeURIComponent(testCase.defaultFile.slice(0, -9))}/onboarding/desktop?file=main.kcl`
       )
     })
 

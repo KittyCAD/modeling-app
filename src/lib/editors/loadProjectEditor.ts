@@ -32,7 +32,13 @@ export async function loadProjectEditor(
   }
   const existing = () =>
     reuseExisting
-      ? editors.editors.peek().find((editor) => editor.src.peek() === src)
+      ? editors.editors
+          .peek()
+          .find(
+            (editor) =>
+              editors.openingFor(editor) === session &&
+              editor.src.peek() === src
+          )
       : undefined
   const opened = existing()
   if (opened) return opened

@@ -8,7 +8,6 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 test('Units menu', { tag: '@desktop' }, async ({ page, homePage, scene }) => {
   await page.setBodyDimensions({ width: 1200, height: 500 })
   await homePage.goToModelingScene()
-  await scene.settled()
 
   const unitsMenuButton = page.getByTestId('units-menu')
   await expect(unitsMenuButton).toBeVisible()

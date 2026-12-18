@@ -1,0 +1,110 @@
+import {
+  computed,
+  effect,
+  signal,
+  type ReadonlySignal,
+} from '@preact/signals-core'
+import { PATHS } from '@src/lib/routePaths'
+import { createArrangement } from '@src/lib/workspaces/layout'
+import {
+  workspaceChoices,
+  type WorkspaceCandidate,
+} from '@src/lib/workspaces/matching'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import {
+  workspaceTabId,
+  type createWorkspaceTabs,
+} from '@src/lib/workspaces/tabs'
+import type { RouterRegistryService } from '@src/registry/contracts/router'
+
+/** Home and API share a global Tab. Library and sort parameters survive a picker change. */
+export function createHomeWorkspace({
+  tabs,
+  router,
+  definitions,
+  areas,
+}: {
+  tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs> | undefined>
+  router: ReadonlySignal<Pick<RouterRegistryService, 'location' | 'navigate'>>
+  definitions: ReadonlySignal<readonly WorkspaceCandidate[]>
+  areas: ReadonlySignal<readonly AreaContribution[]>
+}) {
+  const localSearch = signal('')
+  const search = computed(() => {
+    const store = tabs.value
+    const tab = store?.items.value.find(
+      (item) => item.id === store.activeId.value
+    )
+    return tab?.scope === 'global' ? tab.query : localSearch
+  })
+  const route = computed(() => {
+    const location = router.value.location.value
+    const requested = new URLSearchParams(location.search).get('workspace')
+    const choices = workspaceChoices(
+      definitions.value,
+      { tab: { scope: 'global' } },
+      requested ?? undefined
+    )
+    return {
+      location,
+      empty: location.state?.emptyWorkspace === true,
+      ...choices,
+    }
+  })
+  function connect() {
+    return effect(() => {
+      const store = tabs.value
+      if (!store) return
+      const { location, workspace, empty } = route.value
+      if (empty) return store.visitEmpty()
+      const { pathname, search, state, key } = location
+      if (pathname === PATHS.HOME || pathname.startsWith(PATHS.LIBRARY + '/'))
+        store.visitHome(
+          pathname + search,
+          workspaceTabId(state, key),
+          key,
+          workspace?.label
+        )
+    })
+  }
+  const screen = computed(() => {
+    const store = tabs.value
+    if (!store) return
+    const { location, empty, workspace, options } = route.value
+    if (!workspace) return
+    if (empty) return { kind: 'empty' as const }
+    const tabId = store.activeId.value
+    const arrangement = tabId
+      ? store.arrangement(tabId, workspace.id, () =>
+          createArrangement(workspace, undefined, undefined, () => areas.value)
+        )
+      : undefined
+    const select = (next: string) => {
+      const params = new URLSearchParams(location.search)
+      if (next === 'home') params.delete('workspace')
+      else params.set('workspace', next)
+      return router.value.navigate(
+        { ...location, search: params.toString() },
+        { state: { ...location.state, workspaceTabId: tabId } }
+      )
+    }
+    return {
+      kind: 'workspace' as const,
+      tabId,
+      arrangement,
+      selection: { workspace, options, select },
+    }
+  })
+  return {
+    connect,
+    screen,
+    areas,
+    tabs,
+    get query() {
+      return search.value.value
+    },
+    setQuery: (next: string) => {
+      search.peek().value = next
+    },
+  }
+}

@@ -2,67 +2,57 @@ import type { Signal } from '@preact/signals-core'
 import { useEffect, useMemo, useRef } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import type {
-  EditorViewInstance,
+  EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 
-export function useEditorBinding(
-  editors: EditorsService,
-  instance: EditorViewInstance,
-  modeId: string | undefined,
-  fallback: 'selected' | 'empty'
-) {
-  useSignals()
-  const view = editors.viewState(instance).value
-  const preferred = view.available.find(({ id }) => id === modeId)
-  const binding = useMemo(
-    () => preferred && editors.observeBinding?.(instance, preferred.id),
-    [editors, instance, preferred]
-  )
-  useEffect(() => {
-    if (preferred) editors.bindMode?.(instance, preferred.id)
-  }, [editors, instance, preferred])
-  const useSelected = preferred
-    ? preferred === view.selected
-    : fallback === 'selected'
-  return {
-    selected: view.selected,
-    preferred,
-    binding: useSelected
-      ? view.binding
-      : (binding?.value ?? { type: 'unbound' as const }),
-  }
-}
-
 /** Render the selected contribution while the editor retains its buffer and resources. */
-export function EditorView({
+export function EditorArea({
   instance,
   editors,
   active = true,
   presentationLifetime,
-  modeId,
+  areaId,
+  primary = true,
+  workspaceRole,
 }: {
-  instance: EditorViewInstance
+  instance: EditorAreaGroup
   editors: EditorsService
   active?: boolean
   presentationLifetime?: AbortSignal
-  modeId?: string
+  areaId?: string
+  primary?: boolean
+  workspaceRole?: 'primary' | 'additional'
 }) {
+  useSignals()
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    if (!primary) return
     const element = instance.element as Signal<HTMLElement | undefined>
     const mounted = root.current ?? undefined
     element.value = mounted
     return () => {
       if (element.peek() === mounted) element.value = undefined
     }
-  }, [instance])
-  const { binding, selected, preferred } = useEditorBinding(
-    editors,
-    instance,
-    modeId,
-    'selected'
+  }, [instance, primary])
+  const {
+    selected,
+    binding: selectedBinding,
+    available,
+  } = editors.areaState(instance).value
+  const preferred = available.find(({ id }) => id === areaId)
+  const requestedBinding = useMemo(
+    () => areaId && editors.observeBinding?.(instance, areaId),
+    [editors, instance, areaId]
   )
+  useEffect(() => {
+    if (preferred) editors.bindArea?.(instance, preferred.id)
+  }, [editors, instance, preferred])
+  if (areaId && !preferred) return null
+  const binding =
+    preferred && preferred !== selected && requestedBinding
+      ? (requestedBinding.value ?? { type: 'unbound' as const })
+      : selectedBinding
   return (
     <div
       ref={root}
@@ -84,6 +74,7 @@ export function EditorView({
           editor={instance.editor}
           instance={instance}
           active={active}
+          workspaceRole={workspaceRole}
           presentationLifetime={presentationLifetime}
         />
       ) : (
@@ -91,8 +82,8 @@ export function EditorView({
           {binding.type === 'error'
             ? binding.error.message
             : selected
-              ? 'Preparing mode...'
-              : 'No mode is available for this buffer.'}
+              ? 'Preparing Area...'
+              : 'No Area is available for this buffer.'}
         </p>
       )}
     </div>

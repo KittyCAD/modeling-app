@@ -45,7 +45,6 @@ test.describe(
       editor,
     }) => {
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.isNativeFileMenuCreated()
 
       await editor.closePane()
@@ -70,7 +69,6 @@ test.describe(
 
       const projectName = 'native-menu-window-one'
       await homePage.goToModelingScene(projectName)
-      await scene.settled()
       await scene.connectionEstablished()
       await scene.isNativeFileMenuCreated()
 

@@ -2,13 +2,13 @@ import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import type {
   EditorTabIndicator,
-  EditorViewInstance,
+  EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
 
 /** A tab observes its existing Modeling result; displaying an indicator never acquires execution resources. */
 export function createStaleModelIndicator(
-  isModeling: (instance: EditorViewInstance) => boolean
+  isModeling: (instance: EditorAreaGroup) => boolean
 ) {
   const results = signal<
     ReadonlyMap<symbol, ReadonlySignal<KclViewExecutionState>>
@@ -34,7 +34,7 @@ export function createStaleModelIndicator(
   return {
     indicator,
     track: (
-      instance: EditorViewInstance,
+      instance: EditorAreaGroup,
       state: ReadonlySignal<KclViewExecutionState>
     ) => {
       results.value = new Map(results.peek()).set(instance.id, state)

@@ -1,0 +1,62 @@
+import type { Layout, LayoutLeaf } from '@src/lib/workspaces/layout'
+export function area(
+  id: string,
+  scope: LayoutLeaf['scope'],
+  areaId = id,
+  collapsed = false
+): LayoutLeaf {
+  return { kind: 'area', id, scope, areaId, collapsed }
+}
+const files = area('files', 'project')
+export function withFiles(main: Layout): Layout {
+  return {
+    kind: 'split',
+    id: 'project-content',
+    direction: 'horizontal',
+    sizes: [24, 76],
+    children: [files, main],
+  }
+}
+export function withProjectDrawer(content: Layout): Layout {
+  return {
+    kind: 'split',
+    id: 'project-and-drawer',
+    direction: 'horizontal',
+    sizes: [86, 14],
+    children: [
+      content,
+      area('project-drawer', 'global', 'zookeeper.projectDrawer'),
+    ],
+  }
+}
+export const modeling: Layout = {
+  kind: 'split',
+  id: 'default',
+  direction: 'horizontal',
+  sizes: [20, 50, 30],
+  children: [
+    {
+      kind: 'split',
+      id: 'left-toolbar',
+      direction: 'vertical',
+      sizes: [50, 50, 50, 50, 50, 50, 50],
+      children: [
+        area('feature-tree', 'file', 'kcl.feature-tree'),
+        area('code', 'file', 'editors.code', true),
+        files,
+        area('variables', 'file', 'kcl.variables', true),
+        area('logs', 'file', 'kcl.logs', true),
+        area('debug', 'file', 'kcl.debug', true),
+        area('named-views', 'file', 'kcl.named-views', true),
+      ],
+    },
+    area('modeling-scene', 'file', 'kcl.modeling'),
+    {
+      kind: 'split',
+      id: 'right-toolbar',
+      direction: 'vertical',
+      sizes: [100],
+      children: [area('ttc', 'project')],
+    },
+  ],
+}

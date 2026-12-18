@@ -113,7 +113,6 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', TEST_CODE_GIZMO)
       )
@@ -170,7 +169,6 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', TEST_CODE_GIZMO)
       )

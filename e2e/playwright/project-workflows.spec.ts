@@ -9,6 +9,7 @@ import {
   holdModelingOpen,
   holdEditorWrites,
 } from '@e2e/playwright/lib/editorTestUtils'
+import { FileTreeFixture } from '@e2e/playwright/fixtures/fileTreeFixture'
 import { CmdBarFixture } from '@e2e/playwright/fixtures/cmdBarFixture'
 import { expect, test as appTest } from '@e2e/playwright/zoo-test'
 import { test as browserTest } from '@e2e/playwright/base-test'
@@ -1621,10 +1622,11 @@ for (const kind of storageKinds) {
               'contenteditable',
               'false'
             )
-            await expect(page.getByTestId('create-file-button')).toBeDisabled()
-            await expect(
-              page.getByTestId('create-folder-button')
-            ).toBeDisabled()
+            const fileTree = new FileTreeFixture(page)
+            await fileTree.openMenu()
+            await expect(fileTree.creationAction('file')).toBeDisabled()
+            await expect(fileTree.creationAction('folder')).toBeDisabled()
+            await page.keyboard.press('Escape')
             // A command must not bypass the disabled editor surface.
             await page.getByTestId('native-file-menu').evaluate((element) => {
               element.playwrightProject!.editor!.dispatch({
@@ -1915,7 +1917,8 @@ for (const kind of storageKinds) {
         const item = (name: string) =>
           page.getByRole('treeitem', { name, exact: true })
         await item('parts').click()
-        await page.getByTestId('create-file-button').click()
+        const fileTree = new FileTreeFixture(page)
+        await fileTree.startCreate('file')
         await page.getByTestId('file-rename-field').fill('created')
         await page.keyboard.press('Enter')
         await expectActiveFile(page, 'parts/created.kcl')

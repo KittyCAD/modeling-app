@@ -79,7 +79,6 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     if (tronApp) await tronApp.cleanProjectDir()
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', edgeTreatmentCode)
     )
@@ -121,7 +120,6 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     if (tronApp) await tronApp.cleanProjectDir()
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', shellCode)
     )
@@ -160,7 +158,6 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     if (tronApp) await tronApp.cleanProjectDir()
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', csgSurfaceExtrudeCode)
     )
@@ -199,7 +196,6 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     if (tronApp) await tronApp.cleanProjectDir()
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', standaloneHelixCode)
     )
@@ -223,7 +219,6 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', standaloneHelixCode)
     )

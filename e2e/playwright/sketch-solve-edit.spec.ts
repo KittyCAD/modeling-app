@@ -154,7 +154,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', TEST_CODE)
       )
@@ -244,7 +243,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
 
         await homePage.goToModelingScene()
-        await scene.settled()
       })
 
       await test.step('Start a new sketch and select a plane', async () => {
@@ -413,7 +411,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await test.step('Set up the app and enter sketch solve mode', async () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
 
         await toolbar.startSketchOnDefaultPlane('Top plane')
       })
@@ -560,7 +557,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await test.step('Set up the app and enter sketch solve mode', async () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
 
         await toolbar.startSketchOnDefaultPlane('Top plane')
       })
@@ -641,7 +637,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
       })
 
       await test.step('Start a new sketch and equip line tool', async () => {
@@ -761,7 +756,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up the app with initial sketch code and enable sketch solve mode', async () => {
       await page.setBodyDimensions({ width: 1200, height: 600 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', INITIAL_CODE)
       )
@@ -964,7 +958,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up a sketch and enter sketch edit mode', async () => {
       await page.setBodyDimensions({ width: 1200, height: 600 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', INITIAL_CODE)
       )
@@ -1073,7 +1066,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up a sketch and enter sketch edit mode', async () => {
       await page.setBodyDimensions({ width: 1200, height: 600 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', INITIAL_CODE)
       )
@@ -1206,7 +1198,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up app with sketch solve mode enabled', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
     })
 
     await test.step('Start a new sketch and equip center arc', async () => {
@@ -1648,7 +1639,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up app with existing sketch code in sketch solve mode', async () => {
       await page.setBodyDimensions({ width: 1400, height: 900 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', CONSTRAINT_TEST_CODE)
       )
@@ -1945,7 +1935,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up app with trim fixture in sketch solve mode', async () => {
       await page.setBodyDimensions({ width: 1400, height: 900 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', TRIM_TEST_CODE)
       )
@@ -2051,7 +2040,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up scene with a closed sketch block', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', square)
       )
@@ -2129,7 +2117,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up scene with a closed sketch block in inches', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', squareInches)
       )
@@ -2191,7 +2178,6 @@ extrude001 = extrude(region001, length = 5)`
       await page.setBodyDimensions({ width: 1200, height: 1000 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
       if (
         await page
@@ -2255,7 +2241,6 @@ extrude001 = extrude(profile001, length = 5)`
       await page.setBodyDimensions({ width: 1200, height: 1000 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
       if (
         await page
@@ -2320,7 +2305,6 @@ hide(sketch001)`
 
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await editor.expectEditor.toContain('body001 = extrude')
     await scene.moveCameraTo(
@@ -2368,7 +2352,6 @@ detail = sketch(on = endPlane) {
 }`
 
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
       await page.getByText('detail = sketch(on = endPlane)').click()
       await page.getByRole('button', { name: 'Edit Sketch' }).click()
@@ -2407,7 +2390,6 @@ hide(sketch001)`
 
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await editor.closePane()
     await scene.moveCameraTo(

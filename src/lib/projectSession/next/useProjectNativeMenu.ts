@@ -1,16 +1,17 @@
+import { DefaultLayoutPaneID as Pane } from '@src/lib/layout/configs/default'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { selectCommand } from '@src/lib/commandUtils'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
-import { DefaultLayoutPaneID as Pane } from '@src/lib/layout/configs/default'
-import { type ActionLibrary, ActionType } from '@src/lib/layout/types'
+import { ActionType, type ActionLibrary } from '@src/lib/layout/types'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
 import type { MenuLabels } from '@src/menu/channels'
 
-const paneItems: Partial<Record<MenuLabels, Pane>> = {
+const legacyPanes: Partial<Record<MenuLabels, Pane>> = {
   'View.Panes.Feature tree': Pane.FeatureTree,
   'View.Panes.KCL code': Pane.Code,
   'View.Panes.Project files': Pane.Files,
@@ -19,10 +20,20 @@ const paneItems: Partial<Record<MenuLabels, Pane>> = {
   'View.Panes.Zookeeper': Pane.Zookeeper,
 }
 
+const paneItems: Partial<Record<MenuLabels, string>> = {
+  'View.Panes.Feature tree': 'kcl.feature-tree',
+  'View.Panes.KCL code': 'editors.code',
+  'View.Panes.Project files': 'files',
+  'View.Panes.Variables': 'kcl.variables',
+  'View.Panes.Logs': 'kcl.logs',
+  'View.Panes.Zookeeper': 'ttc',
+}
+
 /** Electron dispatches to the chosen window. Resolve the action against that window's opening. */
 export function useProjectNativeMenu(
   inputs: Omit<ProjectShellInputs, 'session'>,
   session: OpenProjectSession,
+  active: EditorAreaGroup | undefined,
   actions: ActionLibrary
 ) {
   useMenuListener(({ menuLabel }) => {
@@ -31,8 +42,25 @@ export function useProjectNativeMenu(
       inputs.projects.peek().currentSession.peek() !== session
     )
       return
+    const legacy = legacyPanes[menuLabel]
+    if (legacy && !inputs.workspaceShell.peek())
+      return inputs.panes.peek()?.setOpen(legacy, true)
     const pane = paneItems[menuLabel]
-    if (pane) return inputs.panes.peek()?.setOpen(pane, true)
+    if (pane) {
+      const area = inputs.areas.peek().find((area) => area.id === pane)
+      if (!area) return
+      if (
+        area.scope === 'file' &&
+        (!active ||
+          !inputs.editors
+            .peek()
+            .areaState(active)
+            .peek()
+            .available.some((item) => item.id === pane))
+      )
+        return
+      return inputs.visibility.peek()?.setOpen(area, true)
+    }
     const commands = inputs.commands.peek()
     const settings = (tab: 'user' | 'project' | 'keybindings', hash = '') => {
       const router = inputs.router.peek()

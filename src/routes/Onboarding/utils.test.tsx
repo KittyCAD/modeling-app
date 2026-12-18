@@ -118,6 +118,19 @@ describe('onboarding navigation', () => {
     })
   })
 
+  it('returns to the tutorial model in one navigation when going back from Scene', () => {
+    const { result } = renderHook(() => useNextClick('/desktop'))
+
+    act(() => {
+      result.current()
+    })
+
+    expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith(
+      `${mocks.filePath()}/onboarding/desktop?file=main.kcl`,
+      { replace: true }
+    )
+  })
+
   it('replaces onboarding steps in browser history', () => {
     const { result } = renderHook(() => useNextClick('/desktop/scene'))
 

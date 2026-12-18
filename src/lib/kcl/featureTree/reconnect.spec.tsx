@@ -12,7 +12,7 @@ it('keeps the last module tree expandable while its Modeling scene reconnects', 
   const execution = observeFeatureTreeExecution({
     editor: view.editor,
     scene,
-    execution: view.viewState,
+    execution: view.areaState,
   })
   const runtime = view.resource.runtime
   runtime.state.value = {
