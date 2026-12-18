@@ -277,7 +277,7 @@ export async function prepareToEditFunctionCall({
       const error = await mockExecAstAndReportErrors(
         edit.modifiedAst,
         kclManager.rustContext,
-        { includeCompilationErrors: true }
+        { validateFullProgram: true }
       )
       if (!isCurrent()) return staleError()
       return error

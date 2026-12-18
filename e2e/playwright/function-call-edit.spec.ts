@@ -29,6 +29,7 @@ import makePost from "post.kcl"
 fn helper(size) { return size }
 // Keep the caller's parameters.
 pillar = makePost(height = 10mm, doubled = false, caption = "original")
+later = 50mm
 `
     let projectDir = ''
     await folderSetupFn(async (dir) => {
@@ -101,6 +102,12 @@ pillar = makePost(height = 10mm, doubled = false, caption = "original")
     await modelingDialog.submitButton.click()
     await expect(modelingDialog.locator.getByRole('alert')).toContainText(
       '`typo` is not an argument'
+    )
+    expect(await readEditorCode()).toBe(edited)
+    await modelingDialog.fillInput('height', 'later')
+    await modelingDialog.submitButton.click()
+    await expect(modelingDialog.locator.getByRole('alert')).toContainText(
+      'later'
     )
     expect(await readEditorCode()).toBe(edited)
     await modelingDialog.fillInput('height', '99mm +')
