@@ -1,7 +1,6 @@
 import { createTestWasmRegistryItem } from '@src/unitTestUtils'
 import { App } from '@src/lib/app'
 import { AppContext } from '@src/lib/boot'
-import { workspaceItems } from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
@@ -1221,7 +1220,7 @@ describe('ProjectCard', () => {
     'requests a separate app tab for a $kind card clicked with $modifier',
     async ({ kind, modifier }) => {
       const app = App.fromProvided({
-        registryOverrides: [createTestWasmRegistryItem(), workspaceItems],
+        registryOverrides: [createTestWasmRegistryItem()],
       })
       await app.registryReady
       app.registry.required(workspaceTabsService).visitHome('/home')

@@ -4,6 +4,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Fixtures } from '@e2e/playwright/fixtures/fixtureSetup'
 import type { ComparisonContext } from '@e2e/performance/comparison'
+import { panes } from '@src/lib/interactionPerformance/outcomes'
 import { interactions } from '@src/lib/interactionPerformance/definitions'
 import type { InteractionDescription } from '@src/lib/interactionPerformance/types'
 
@@ -89,17 +90,11 @@ export async function prepareModeling({
     .toBe(true)
   await page.evaluate(() => document.fonts.ready)
   // Preserve the initial layout, so the first cycle contains the first pane inputs.
-  await expect(
-    page.getByTestId(interactions.codePaneClose.testId)
-  ).toHaveAttribute('aria-pressed', 'true')
-  await expect(
-    page.getByTestId(interactions.filesPaneOpen.testId)
-  ).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator(panes.code.close)).toBeVisible()
+  await expect(page.locator(panes.files.open)).toBeVisible()
   await expect(page.getByTestId('command-bar-wrapper')).toBeHidden()
-  await expect(page.locator('#code-pane .cm-content')).toBeEditable()
-  await expect(
-    page.getByTestId(interactions.featureTreeOpen.testId)
-  ).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator(`${panes.code.panel} .cm-content`)).toBeEditable()
+  await expect(page.locator(panes.tree.open)).toBeVisible()
   await expect(
     page.getByRole('button', { name: /transform: open menu$/ })
   ).toHaveAttribute('aria-expanded', 'false')
@@ -133,15 +128,20 @@ export function scenarioActions(
         ...palette,
         {
           definition: interactions.codePaneClose,
-          verify: () => expect(page.locator('#code-pane')).toHaveCount(0),
+          control: page.locator(panes.code.close),
+          verify: () => expect(page.locator(panes.code.panel)).toHaveCount(0),
         },
         {
           definition: interactions.codePaneOpen,
+          control: page.locator(panes.code.open),
           verify: () =>
-            expect(page.locator('#code-pane .cm-content')).toBeEditable(),
+            expect(
+              page.locator(`${panes.code.panel} .cm-content`)
+            ).toBeEditable(),
         },
         {
           definition: interactions.filesPaneOpen,
+          control: page.locator(panes.files.open),
           verify: () =>
             expect(
               page.getByRole('treeitem', { name: 'main.kcl', exact: true })
@@ -149,14 +149,16 @@ export function scenarioActions(
         },
         {
           definition: interactions.filesPaneClose,
-          verify: () => expect(page.locator('#files-pane')).toHaveCount(0),
+          control: page.locator(panes.files.close),
+          verify: () => expect(page.locator(panes.files.panel)).toHaveCount(0),
         },
         {
           definition: interactions.featureTreeOpen,
+          control: page.locator(panes.tree.open),
           verify: async () => {
             await expect(
               page
-                .locator('#operations-list-pane')
+                .locator(panes.tree.panel)
                 .getByTestId('feature-tree-operation-item')
                 .first()
             ).toBeVisible()
@@ -192,8 +194,8 @@ export function scenarioActions(
         },
         {
           definition: interactions.featureTreeClose,
-          verify: () =>
-            expect(page.locator('#operations-list-pane')).toHaveCount(0),
+          control: page.locator(panes.tree.close),
+          verify: () => expect(page.locator(panes.tree.panel)).toHaveCount(0),
         },
         {
           definition: interactions.transformMenuOpen,

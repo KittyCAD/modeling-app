@@ -48,6 +48,7 @@ export interface OpenProjectSession {
 /** A completed backing operation whose file membership can be recorded without more I/O. */
 export type ProjectFileMutation =
   | { type: 'created'; path: string }
+  | { type: 'deleted'; path: string }
   | { type: 'renamed'; source: string; destination: string }
 
 /** Project selection for `/local/:path` and `/project/:id`. */

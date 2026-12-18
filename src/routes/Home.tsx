@@ -555,13 +555,13 @@ const Home = () => {
   useEffect(() => {
     if (window.electron) {
       window.electron
-        .createHomePageMenu(!!tabs)
+        .createHomePageMenu()
         .then(() => {
           setNativeFileMenuCreated(true)
         })
         .catch(reportRejection)
     }
-  }, [tabs])
+  }, [])
   useEffect(() => {
     billing.send({
       type: BillingTransition.Update,
@@ -668,11 +668,7 @@ const Home = () => {
         welcome={
           <aside
             data-testid="home-sidebar"
-            className={
-              tabs
-                ? 'flex min-h-full flex-col justify-between gap-6'
-                : 'grid sm:grid-cols-2 lg:row-span-2 lg:mb-12 lg:flex flex-col justify-between'
-            }
+            className="flex min-h-full flex-col justify-between gap-6"
           >
             <ul className="flex flex-col">
               <li className="contents">
@@ -828,10 +824,9 @@ const Home = () => {
               />
             ) : undefined
           }
-          className={tabs ? '' : 'lg:col-start-2 lg:-col-end-1'}
         />
         <div
-          className={`home-project-list min-h-0 ${tabs ? '' : 'lg:col-start-2 lg:-col-end-1'} ${
+          className={`home-project-list min-h-0 ${
             selectedProjectLibrary &&
             projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
               ? 'rounded-sm ring-2 ring-inset ring-primary/30'

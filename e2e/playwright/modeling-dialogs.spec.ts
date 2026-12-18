@@ -1,3 +1,4 @@
+import { paneRegion, openPane } from '@e2e/playwright/lib/paneSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 const profileCode = `@settings(kclVersion = 3.0)
@@ -146,7 +147,7 @@ region002 = region(segments = [sketch002.circle1])
 obstruction = extrude(region002, length = 20mm)`
       await homePage.goToModelingScene()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
-      await toolbar.openFeatureTreePane()
+      await openPane(page, 'bodies')
       await toolbar.extrudeButton.click()
       const length = modelingDialog.input('length')
       const profiles = modelingDialog.selection('Profiles')
@@ -154,8 +155,7 @@ obstruction = extrude(region002, length = 20mm)`
       await modelingDialog.fillInput('length', '12mm')
       await expect(profiles).toHaveText('Select in the scene')
 
-      const row = page
-        .locator('#bodies-list-pane')
+      const row = paneRegion(page, 'bodies')
         .getByRole('button', { name: 'Body 1', exact: true })
         .locator('..')
       await row.hover()

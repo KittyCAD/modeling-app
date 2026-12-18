@@ -1,3 +1,4 @@
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import { readFile, writeFile } from 'node:fs/promises'
 import { testsInputPath } from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
@@ -99,7 +100,7 @@ test.describe('Local Drive picker', () => {
       await toolbar.openPane(DefaultLayoutPaneID.Code)
       const code = '@settings(kclVersion = 3.0)\n// Selected from Local Drive\n'
 
-      await toolbar.loadButton.click()
+      await selectProjectAction(page, 'Add file to project')
       const chooserPromise = page.waitForEvent('filechooser')
       await cmdBar.selectOption({ name: 'Local Drive', exact: true }).click()
       const chooser = await chooserPromise

@@ -118,6 +118,8 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
+  /** A compact action that stays available when the primary Area collapses. */
+  Indicator?: ComponentType<{ instance: EditorAreaGroup; reveal: () => void }>
   enabled?: () => boolean
   focusPriority?: number
   independentSurface?: boolean

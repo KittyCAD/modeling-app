@@ -1,7 +1,6 @@
 import { isArray } from '@src/lib/utils'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
-import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
-import type { EditorsService } from '@src/lib/editors/registry/contract'
+import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
 import fsZds from '@src/lib/fs-zds'
 import { isDesktop } from '@src/lib/isDesktop'
 import { downloadKclSample } from '@src/lib/kclSamples'
@@ -20,7 +19,7 @@ export function createSessionImportCommand(
   session: OpenProjectSession,
   deps: {
     projects: ProjectSessionService
-    editors: EditorsService
+    destination: () => Pick<ActiveWorkspace, 'tabId' | 'openFile'> | undefined
     files: FileOperationsRegistryService
     operations: Pick<ProjectOperationsService, 'writeFiles'>
   }
@@ -33,6 +32,7 @@ export function createSessionImportCommand(
       if (session.signal.aborted) return new Error('The project is closed.')
       if (!project.metadata.readWriteAccess)
         return new Error('Project is read-only')
+      const destination = deps.destination()
       let imported: { path: string; contents: Uint8Array }[]
       let entrypoint: string | undefined
       if (data?.source === 'kcl-samples' && typeof data.sample === 'string') {
@@ -89,22 +89,14 @@ export function createSessionImportCommand(
       const source = entrypoint
         ? paths.find((path) => path === entrypoint)
         : paths.find((path) => path.toLowerCase().endsWith('.kcl'))
-      if (!source) return
-      const editor = await loadProjectEditor(
-        source,
-        deps.editors,
-        () => deps.projects,
-        () => deps.files,
-        { signal: session.signal, reuseExisting: true }
-      )
-      if (editor instanceof Error) return editor
+      // The file belongs to this project even if another Tab became active
+      // during the write. Only the originating Tab should navigate.
       if (
-        !session.signal.aborted &&
-        deps.projects.currentSession.peek() === session
-      ) {
-        const view = deps.editors.createAreaGroup(editor)
-        if (view instanceof Error) return view
-      }
+        source &&
+        destination &&
+        deps.destination()?.tabId === destination.tabId
+      )
+        destination.openFile?.(source)
     },
   })
 }
