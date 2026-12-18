@@ -92,17 +92,26 @@ lazy_static::lazy_static! {
 }
 
 /// Optional observer for 3DM snapshots in an interactive execution.
-pub struct ExecutionPreview {
+pub enum ExecutionPreview {
+    Callbacks {
+        max_bytes: u64,
+        claim: Box<dyn Fn() -> bool + Send + Sync>,
+        publish: Box<dyn Fn(Result<Vec<u8>, String>) + Send + Sync>,
+    },
+    Requests {
+        submitted: Arc<tokio::sync::Notify>,
+        pending: tokio::sync::Mutex<Option<tokio::sync::mpsc::Receiver<ExecutionPreviewRequest>>>,
+    },
+}
+
+pub struct ExecutionPreviewRequest {
     pub max_bytes: u64,
-    pub claim: Box<dyn Fn() -> bool + Send + Sync>,
-    pub publish: Box<dyn Fn(Result<Vec<u8>, String>) + Send + Sync>,
+    pub reply: tokio::sync::oneshot::Sender<Result<Vec<u8>, String>>,
 }
 
 impl std::fmt::Debug for ExecutionPreview {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ExecutionPreview")
-            .field("max_bytes", &self.max_bytes)
-            .finish_non_exhaustive()
+        f.debug_struct("ExecutionPreview").finish_non_exhaustive()
     }
 }
 

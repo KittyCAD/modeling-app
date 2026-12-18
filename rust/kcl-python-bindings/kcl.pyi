@@ -41,6 +41,7 @@ __all__ = [
     "InputFormat3d",
     "InventorImportOptions",
     "KclErrorInfo",
+    "KclExecution",
     "KclSession",
     "NamedView",
     "NxImportOptions",
@@ -101,6 +102,8 @@ __all__ = [
     "parse",
     "parse_code",
     "relevant_file_extensions",
+    "start_kcl_session",
+    "start_kcl_session_code",
 ]
 
 @typing.final
@@ -527,6 +530,27 @@ class KclErrorInfo:
     def phase(self) -> builtins.str: ...
     @property
     def text(self) -> builtins.str: ...
+
+@typing.final
+class KclExecution:
+    r"""
+    A submitted KCL execution. Await result() once to take ownership of its session.
+    """
+    async def __aenter__(self) -> KclExecution: ...
+    async def __aexit__(self, exc_type: typing.Optional[typing.Any], exc_value: typing.Optional[typing.Any], traceback: typing.Optional[typing.Any]) -> None: ...
+    async def cancel(self) -> None:
+        r"""
+        Cancel execution and discard any session still owned by this handle.
+        """
+    async def result(self) -> KclSession:
+        r"""
+        Wait for execution and take ownership of the finished session.
+        """
+    async def preview_export(self, max_bytes: builtins.int) -> bytes:
+        r"""
+        Request a 3DM snapshot during execution. Cancelling this wait leaves KCL running.
+        max_bytes caps the uncompressed archive. The result can be a Zstandard frame.
+        """
 
 @typing.final
 class KclSession:
@@ -1715,6 +1739,16 @@ def parse_code(code: builtins.str) -> builtins.bool:
 def relevant_file_extensions() -> builtins.list[builtins.str]:
     r"""
     Get the allowed relevant file extensions (imports + kcl).
+    """
+
+async def start_kcl_session(path: builtins.str, *, geometry_only: builtins.bool = ..., highlight_edges: typing.Optional[builtins.bool] = None, video_res_width: typing.Optional[builtins.int] = None, video_res_height: typing.Optional[builtins.int] = None, token: typing.Optional[builtins.str] = None, base_url: typing.Optional[builtins.str] = None, headers: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None) -> KclExecution:
+    r"""
+    Submit a KCL project to the engine and return an execution handle.
+    """
+
+async def start_kcl_session_code(code: builtins.str, *, geometry_only: builtins.bool = ..., highlight_edges: typing.Optional[builtins.bool] = None, video_res_width: typing.Optional[builtins.int] = None, video_res_height: typing.Optional[builtins.int] = None, token: typing.Optional[builtins.str] = None, base_url: typing.Optional[builtins.str] = None, headers: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None) -> KclExecution:
+    r"""
+    Submit a KCL project to the engine and return an execution handle.
     """
 
 

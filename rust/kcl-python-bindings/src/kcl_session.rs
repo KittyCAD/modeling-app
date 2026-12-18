@@ -305,7 +305,7 @@ pub async fn new_kcl_session(
                 headers,
                 ..Default::default()
             },
-            progressive_preview,
+            progressive_preview.map(callback_previews),
         )
         .await
     })
@@ -364,10 +364,212 @@ pub async fn new_kcl_session_code(
                 headers,
                 ..Default::default()
             },
-            progressive_preview,
+            progressive_preview.map(callback_previews),
         )
         .await
     })
+    .await
+}
+
+fn callback_previews((max_bytes, claim, publish): (u64, Py<PyAny>, Py<PyAny>)) -> kcl_lib::ExecutionPreview {
+    kcl_lib::ExecutionPreview::Callbacks {
+        max_bytes,
+        claim: Box::new(move || {
+            Python::attach(|py| match claim.call0(py).and_then(|value| value.extract(py)) {
+                Ok(accepted) => accepted,
+                Err(error) => {
+                    error.write_unraisable(py, Some(claim.bind(py)));
+                    false
+                }
+            })
+        }),
+        publish: Box::new(move |result| {
+            Python::attach(|py| {
+                let (bytes, diagnostic) = match &result {
+                    Ok(data) => (Some(pyo3::types::PyBytes::new(py, data)), None),
+                    Err(error) => (None, Some(error.as_str())),
+                };
+                if let Err(error) = publish.call1(py, (bytes, diagnostic)) {
+                    error.write_unraisable(py, None);
+                }
+            })
+        }),
+    }
+}
+
+/// A submitted KCL execution. Await result() once to take ownership of its session.
+#[pyo3_stub_gen::derive::gen_stub_pyclass]
+#[pyclass]
+pub struct KclExecution {
+    previews: tokio::sync::mpsc::Sender<kcl_lib::ExecutionPreviewRequest>,
+    task: Arc<Mutex<Option<tokio::task::JoinHandle<PyResult<KclSession>>>>>,
+    abort: tokio::task::AbortHandle,
+}
+
+impl Drop for KclExecution {
+    fn drop(&mut self) {
+        self.abort.abort();
+    }
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pymethods]
+#[pymethods]
+impl KclExecution {
+    #[gen_stub(override_return_type(type_repr = "KclExecution"))]
+    async fn __aenter__(slf: Py<Self>) -> PyResult<Py<Self>> {
+        Ok(slf)
+    }
+
+    async fn __aexit__(
+        &self,
+        exc_type: Option<Py<PyAny>>,
+        exc_value: Option<Py<PyAny>>,
+        traceback: Option<Py<PyAny>>,
+    ) -> PyResult<()> {
+        let _ = (exc_type, exc_value, traceback);
+        self.cancel().await
+    }
+
+    /// Cancel execution and discard any session still owned by this handle.
+    async fn cancel(&self) -> PyResult<()> {
+        self.abort.abort();
+        let task = self.task.clone();
+        spawn_py(async move {
+            if let Some(task) = task.lock().await.take()
+                && let Ok(Ok(mut session)) = task.await
+            {
+                session.close().await?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Wait for execution and take ownership of the finished session.
+    #[gen_stub(override_return_type(type_repr = "KclSession"))]
+    async fn result(&self) -> PyResult<KclSession> {
+        let task = self.task.clone();
+        spawn_py(async move {
+            let mut task = task.lock().await;
+            let pending = task
+                .as_mut()
+                .ok_or_else(|| PyException::new_err("Execution result already taken"))?;
+            let result = pending.await;
+            task.take();
+            result.map_err(|error| PyException::new_err(error.to_string()))?
+        })
+        .await
+    }
+
+    /// Request a 3DM snapshot during execution. Cancelling this wait leaves KCL running.
+    /// max_bytes caps the uncompressed archive. The result can be a Zstandard frame.
+    #[gen_stub(override_return_type(type_repr = "bytes"))]
+    async fn preview_export(&self, max_bytes: u64) -> PyResult<Py<pyo3::types::PyBytes>> {
+        let requests = self.previews.clone();
+        spawn_py(async move {
+            let (reply, response) = tokio::sync::oneshot::channel();
+            requests
+                .try_send(kcl_lib::ExecutionPreviewRequest { max_bytes, reply })
+                .map_err(|error| PyException::new_err(error.to_string()))?;
+            let bytes = response
+                .await
+                .map_err(|_| PyException::new_err("Execution finished before the preview arrived"))?
+                .map_err(PyException::new_err)?;
+            Ok(Python::attach(|py| pyo3::types::PyBytes::new(py, &bytes).unbind()))
+        })
+        .await
+    }
+}
+
+async fn start_execution(input: KclInput, params: crate::ContextParams) -> PyResult<KclExecution> {
+    let (previews, pending) = tokio::sync::mpsc::channel(1);
+    let submitted = Arc::new(tokio::sync::Notify::new());
+    let preview = kcl_lib::ExecutionPreview::Requests {
+        submitted: submitted.clone(),
+        pending: Mutex::new(Some(pending)),
+    };
+    let task = crate::tokio().spawn(new_kcl_session_impl(input, params, Some(preview)));
+    let execution = KclExecution {
+        previews,
+        abort: task.abort_handle(),
+        task: Arc::new(Mutex::new(Some(task))),
+    };
+    {
+        let mut task = execution.task.lock().await;
+        let pending = task
+            .as_mut()
+            .ok_or_else(|| PyException::new_err("Missing execution task"))?;
+        tokio::select! {
+            biased;
+            () = submitted.notified() => {}
+            result = pending => {
+                result.map_err(|error| PyException::new_err(error.to_string()))??;
+                return Err(PyException::new_err("Execution finished before submission was acknowledged"));
+            }
+        }
+    }
+    Ok(execution)
+}
+
+/// Submit a KCL project to the engine and return an execution handle.
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[gen_stub(override_return_type(type_repr = "KclExecution"))]
+#[pyfunction(signature = (path, *, geometry_only=false, highlight_edges=None, video_res_width=None, video_res_height=None, token=None, base_url=None, headers=None))]
+#[allow(clippy::too_many_arguments)] // Independent Python keyword options.
+pub async fn start_kcl_session(
+    path: String,
+    geometry_only: bool,
+    highlight_edges: Option<bool>,
+    video_res_width: Option<u32>,
+    video_res_height: Option<u32>,
+    token: Option<String>,
+    base_url: Option<String>,
+    headers: Option<BTreeMap<String, String>>,
+) -> PyResult<KclExecution> {
+    spawn_py(start_execution(
+        KclInput::Path(path),
+        crate::ContextParams {
+            geometry_only,
+            highlight_edges,
+            video_res_width,
+            video_res_height,
+            token,
+            base_url,
+            headers,
+            ..Default::default()
+        },
+    ))
+    .await
+}
+
+/// Submit a KCL project to the engine and return an execution handle.
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[gen_stub(override_return_type(type_repr = "KclExecution"))]
+#[pyfunction(signature = (code, *, geometry_only=false, highlight_edges=None, video_res_width=None, video_res_height=None, token=None, base_url=None, headers=None))]
+#[allow(clippy::too_many_arguments)] // Independent Python keyword options.
+pub async fn start_kcl_session_code(
+    code: String,
+    geometry_only: bool,
+    highlight_edges: Option<bool>,
+    video_res_width: Option<u32>,
+    video_res_height: Option<u32>,
+    token: Option<String>,
+    base_url: Option<String>,
+    headers: Option<BTreeMap<String, String>>,
+) -> PyResult<KclExecution> {
+    spawn_py(start_execution(
+        KclInput::Code(code),
+        crate::ContextParams {
+            geometry_only,
+            highlight_edges,
+            video_res_width,
+            video_res_height,
+            token,
+            base_url,
+            headers,
+            ..Default::default()
+        },
+    ))
     .await
 }
 
@@ -376,7 +578,7 @@ pub async fn new_kcl_session_code(
 async fn new_kcl_session_impl(
     input: KclInput,
     mut params: crate::ContextParams,
-    progressive_preview: Option<(u64, Py<PyAny>, Py<PyAny>)>,
+    progressive_preview: Option<kcl_lib::ExecutionPreview>,
 ) -> PyResult<KclSession> {
     // I/O or parse failures should raise an exception.
     // There's no more useful data to include.
@@ -401,33 +603,7 @@ async fn new_kcl_session_impl(
     .await
     .map_err(to_py_exception)?;
 
-    // Failures here should keep the execution outcome, so that users can still
-    // call sketch report or sketch debug visualization.
-    if let Some((max_bytes, claim, publish)) = progressive_preview.filter(|_| !ctx.is_mock()) {
-        ctx.engine_batch.execution_preview = Some(Arc::new(kcl_lib::ExecutionPreview {
-            max_bytes,
-            claim: Box::new(move || {
-                Python::attach(|py| match claim.call0(py).and_then(|value| value.extract(py)) {
-                    Ok(accepted) => accepted,
-                    Err(error) => {
-                        error.write_unraisable(py, Some(claim.bind(py)));
-                        false
-                    }
-                })
-            }),
-            publish: Box::new(move |result| {
-                Python::attach(|py| {
-                    let (bytes, diagnostic) = match &result {
-                        Ok(data) => (Some(pyo3::types::PyBytes::new(py, data)), None),
-                        Err(error) => (None, Some(error.as_str())),
-                    };
-                    if let Err(error) = publish.call1(py, (bytes, diagnostic)) {
-                        error.write_unraisable(py, None);
-                    }
-                })
-            }),
-        }));
-    }
+    ctx.engine_batch.execution_preview = progressive_preview.filter(|_| !ctx.is_mock()).map(Arc::new);
     let result = execute_in_context(&ctx, &mut state, &program).await;
     ctx.engine_batch.execution_preview = None;
     let (inner, project) = match result {

@@ -62,6 +62,7 @@ mod csg_test_fixtures;
 mod docs;
 mod engine;
 pub use engine::ExecutionPreview;
+pub use engine::ExecutionPreviewRequest;
 mod errors;
 mod execution;
 mod fmt;

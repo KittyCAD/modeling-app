@@ -740,32 +740,61 @@ impl EngineTransport for WebSocketTransport {
         let deadline = Instant::now() + Duration::from_secs(600);
         let execution = self.wait_for_response(cmd_id, source_range, deadline);
         tokio::pin!(execution);
+        let mut pending = match preview {
+            crate::ExecutionPreview::Requests { submitted, pending } => {
+                let pending = pending.lock().await.take();
+                submitted.notify_one();
+                pending
+            }
+            crate::ExecutionPreview::Callbacks { .. } => None,
+        };
         let mut poll_credit = tokio::time::interval(Duration::from_millis(25));
         poll_credit.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut next_preview = async || match preview {
+            crate::ExecutionPreview::Callbacks { max_bytes, claim, .. } => loop {
+                poll_credit.tick().await;
+                if claim() {
+                    break Some((*max_bytes, None));
+                }
+            },
+            crate::ExecutionPreview::Requests { .. } => loop {
+                let request = pending.as_mut()?.recv().await?;
+                if !request.reply.is_closed() {
+                    break Some((request.max_bytes, Some(request.reply)));
+                }
+            },
+        };
 
         loop {
-            tokio::select! {
+            let next = tokio::select! {
                 biased;
                 response = &mut execution => return response,
-                _ = poll_credit.tick() => {}
-            }
-            if !(preview.claim)() {
-                continue;
-            }
+                next = next_preview() => next,
+            };
+            let Some((max_bytes, reply)) = next else {
+                return execution.await;
+            };
+            let publish = |result| {
+                if let Some(reply) = reply {
+                    let _ = reply.send(result);
+                } else if let crate::ExecutionPreview::Callbacks { publish, .. } = preview {
+                    publish(result);
+                }
+            };
 
             let preview_deadline = deadline.min(Instant::now() + INLINE_PREVIEW_TIMEOUT);
             let queued = tokio::select! {
                 biased;
                 response = &mut execution => {
-                    (preview.publish)(Err("KCL execution finished before a preview was sent".to_owned()));
+                    publish(Err("KCL execution finished before a preview was sent".to_owned()));
                     return response;
                 }
-                queued = self.queue_inline_preview(cmd_id, preview.max_bytes, source_range, deadline) => queued,
+                queued = self.queue_inline_preview(cmd_id, max_bytes, source_range, deadline) => queued,
             };
             let snapshot = match queued {
                 Ok(snapshot) => snapshot,
                 Err(error) => {
-                    (preview.publish)(Err(error));
+                    publish(Err(error));
                     continue;
                 }
             };
@@ -779,16 +808,17 @@ impl EngineTransport for WebSocketTransport {
                         let result = tokio::time::timeout_at(final_deadline, snapshot)
                             .await
                             .unwrap_or_else(|_| Err("Progressive 3DM preview timed out".to_owned()));
-                        (preview.publish)(result);
+                        publish(result);
                         return response;
                     }
                 }
             };
             match result {
-                Some(result) => (preview.publish)(result),
+                Some(result) => publish(result),
                 None => {
-                    (preview.publish)(Err("Progressive 3DM preview timed out".to_owned()));
+                    publish(Err("Progressive 3DM preview timed out".to_owned()));
                     // The engine may still own its preview slot for this execution.
+                    drop(pending);
                     return execution.await;
                 }
             }
@@ -905,11 +935,11 @@ mod tests {
         let project = serde_json::from_value(serde_json::json!({"entrypoint": "main.kcl", "files": []})).unwrap();
         let request =
             WebSocketRequest::exec_kcl_project(execution_id, project, kcmc::exec_kcl::ExecKclParams::default());
-        let (publish, mut published) = mpsc::unbounded_channel();
-        let preview = crate::ExecutionPreview {
-            max_bytes: 1024,
-            claim: Box::new(|| true),
-            publish: Box::new(move |result| publish.send(result).unwrap()),
+        let (previews, pending) = mpsc::channel(1);
+        let submitted = Arc::new(tokio::sync::Notify::new());
+        let preview = crate::ExecutionPreview::Requests {
+            submitted: submitted.clone(),
+            pending: tokio::sync::Mutex::new(Some(pending)),
         };
         let execution = transport.execute_kcl_with_previews(execution_id, SourceRange::default(), request, &preview);
         let respond = async {
@@ -918,6 +948,19 @@ mod tests {
                 matches!(upload.req, WebSocketRequest::ExecKclProject { request_id, .. } if request_id == execution_id)
             );
             upload.request_sent.send(Ok(())).unwrap();
+            submitted.notified().await;
+            assert!(matches!(requests.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
+            let (reply, abandoned) = oneshot::channel();
+            drop(abandoned);
+            previews
+                .send(crate::ExecutionPreviewRequest { max_bytes: 1, reply })
+                .await
+                .unwrap();
+            let (reply, published) = oneshot::channel();
+            previews
+                .send(crate::ExecutionPreviewRequest { max_bytes: 1024, reply })
+                .await
+                .unwrap();
             let snapshot = requests.recv().await.unwrap();
             let WebSocketRequest::PreviewExport {
                 request_id,
@@ -948,14 +991,15 @@ mod tests {
                     .await
                     .is_none()
             );
+            published.await.unwrap().unwrap()
         };
-        let (result, ()) = tokio::time::timeout(Duration::from_secs(2), async { tokio::join!(execution, respond) })
-            .await
-            .expect("remote execution and preview should both finish");
+        let (result, published) =
+            tokio::time::timeout(Duration::from_secs(2), async { tokio::join!(execution, respond) })
+                .await
+                .expect("remote execution and preview should both finish");
 
         assert_eq!(result.unwrap().request_id(), Some(execution_id));
-        assert_eq!(published.try_recv().unwrap().unwrap(), vec![1, 2, 3]);
-        assert!(matches!(published.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
+        assert_eq!(published, vec![1, 2, 3]);
         assert!(matches!(requests.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
         assert_eq!(transport.responses.responses.read().await.len(), 1);
     }
@@ -969,7 +1013,7 @@ mod tests {
         let request =
             WebSocketRequest::exec_kcl_project(execution_id, project, kcmc::exec_kcl::ExecKclParams::default());
         let (publish, mut published) = mpsc::unbounded_channel();
-        let preview = crate::ExecutionPreview {
+        let preview = crate::ExecutionPreview::Callbacks {
             max_bytes: 1024,
             claim: Box::new(|| true),
             publish: Box::new(move |result| publish.send(result).unwrap()),
@@ -1028,7 +1072,7 @@ mod tests {
         let request =
             WebSocketRequest::exec_kcl_project(execution_id, project, kcmc::exec_kcl::ExecKclParams::default());
         let (publish, mut published) = mpsc::unbounded_channel();
-        let preview = crate::ExecutionPreview {
+        let preview = crate::ExecutionPreview::Callbacks {
             max_bytes: 1024,
             claim: Box::new(|| true),
             publish: Box::new(move |result| publish.send(result).unwrap()),
@@ -1083,7 +1127,7 @@ mod tests {
         let responses = transport.responses.clone();
         let response_ready = transport.response_ready.clone();
         let (publish, mut published) = mpsc::unbounded_channel();
-        let preview = crate::ExecutionPreview {
+        let preview = crate::ExecutionPreview::Callbacks {
             max_bytes: 1024,
             claim: Box::new(move || {
                 responses.responses.try_write().unwrap().insert(
