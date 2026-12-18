@@ -52,6 +52,11 @@ it('shows the latest question after loading without fetching older pages', async
             additional_files: instructionFiles({
               instructions: 'Continue',
               sketchStep: true,
+              sketch: {
+                mode: 'editing',
+                revision: 1,
+                recent: [{ event: 'entered', revision: 1 }],
+              },
             }),
           }),
           encodeReplayMessage({
