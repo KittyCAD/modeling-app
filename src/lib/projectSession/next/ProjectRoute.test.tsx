@@ -1,5 +1,4 @@
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
-import type { LayoutsWithMetadata } from '@src/lib/layout/types'
 import { MAX_EDITOR_TEXT_FILE_BYTES } from '@src/lib/constants'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
@@ -62,7 +61,7 @@ import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import userEvent from '@testing-library/user-event'
 import projectExplorer from '@src/lib/projectExplorer/registry'
-import { workspaceItems as workspaces } from '@src/lib/workspaces/registry'
+import workspaces from '@src/lib/workspaces/registry'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
 import appLogoExtension from '@src/lib/appLogo/registry'
@@ -627,70 +626,6 @@ describe('project screen', () => {
       window.electron = original
     }
   })
-  function persistLayouts() {
-    const settings = services.required(settingsService)
-    // The test settings actor has no persistence backend. Apply layout writes in memory.
-    vi.spyOn(settings.actor, 'send').mockImplementation((event) => {
-      if (event.type === 'set.layout.configs')
-        settings.current.peek().layout.configs.user = event.data
-          .value as LayoutsWithMetadata
-    })
-    return settings.current.peek().layout
-  }
-
-  it('opens Code on repeated native menu requests and ignores a replaced opening with Workspaces disabled', async () => {
-    await services.replace(tabRegistration, [])
-    persistLayouts()
-    const listeners = new Set<
-      (data: { menuLabel: 'View.Panes.KCL code' }) => void
-    >()
-    const openCode = () =>
-      act(() => {
-        for (const listener of listeners)
-          listener({ menuLabel: 'View.Panes.KCL code' })
-      })
-    vi.stubGlobal('electron', {
-      os: { isMac: true },
-      menuOn: (
-        listener: (data: { menuLabel: 'View.Panes.KCL code' }) => void
-      ) => {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
-      },
-    } satisfies Pick<NonNullable<Window['electron']>, 'menuOn'> & {
-      os: { isMac: boolean }
-    })
-    try {
-      const session = openProject('Bracket')
-      render(
-        <MemoryRouter>
-          <ProjectView inputs={inputs()} session={session} />
-        </MemoryRouter>
-      )
-      expect(screen.queryByRole('combobox', { name: 'Area type' })).toBeNull()
-      const code = screen.getByRole('switch', { name: 'Code Editor' })
-      const initial = code.getAttribute('aria-checked')
-      fireEvent.click(code)
-      expect(code).toHaveAttribute(
-        'aria-checked',
-        initial === 'true' ? 'false' : 'true'
-      )
-      if (code.getAttribute('aria-checked') === 'true') fireEvent.click(code)
-      expect(code).not.toBeChecked()
-      openCode()
-      expect(code).toBeChecked()
-      openCode()
-      expect(code).toBeChecked()
-      fireEvent.click(code)
-      act(() => {
-        openProject('Other')
-      })
-      openCode()
-      expect(code).not.toBeChecked()
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
   it('opens Project Files on repeated native menu requests and ignores a replaced opening', () => {
     const listeners = new Set<
       (data: { menuLabel: 'View.Panes.Project files' }) => void
@@ -849,6 +784,32 @@ describe('project screen', () => {
 
   const starterKcl = '@settings(kclVersion = 3.0)\n'
 
+  it('reveals collapsed Code when the selected text file is activated again', async () => {
+    const path = '/projects/Bracket/notes.txt'
+    const session = openProject('Bracket', [
+      { name: 'notes.txt', path, children: null },
+    ])
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(editors.openEditor(path, 'draft'))
+    const group = requireSuccess(
+      editors.createAreaGroup(editor, 'editors.code')
+    )
+    editors.revealArea(group.id, 'editors.code')
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FBracket?file=notes.txt'
+    )
+    const user = userEvent.setup()
+    await user.click(
+      await screen.findByRole('button', { name: 'Collapse Code' })
+    )
+    expect(screen.queryByRole('region', { name: 'Code' })).toBeNull()
+    await user.click(await screen.findByRole('treeitem', { name: 'notes.txt' }))
+    expect(await screen.findByRole('region', { name: 'Code' })).toBeVisible()
+    expect(editor.contents.peek()).toBe('draft')
+  })
+
   it.each(['current', 'new'])(
     'reveals source and waits for approval before opening a large file in a %s Tab',
     async (destination) => {
@@ -999,6 +960,7 @@ describe('project screen', () => {
       provideWasmPromise(() =>
         Promise.resolve({
           change_kcl_version: () => starterKcl,
+          import_file_extensions: () => [],
         } as unknown as ModuleType)
       ),
       ...(storage
@@ -1651,7 +1613,7 @@ describe('project screen', () => {
       </>
     )
   }
-  it('switches a single global tab between Home and API and restores Home on Back', async () => {
+  it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?sort_by=name'],
     })
@@ -1661,15 +1623,14 @@ describe('project screen', () => {
       'Project browser'
     )
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'API' }))
-    expect(await screen.findByRole('link', { name: 'API' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    )
+    fireEvent.click(await screen.findByRole('option', { name: 'Interface' }))
+    expect(
+      await screen.findByRole('link', { name: 'Interface' })
+    ).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
     expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
     const signedOut = await screen.findAllByText(
-      'Sign in to manage your Zoo API account.'
+      /Sign in to manage this account\./
     )
     expect(signedOut[0]).toBeVisible()
     expect(screen.queryByText('Project browser')).toBeNull()

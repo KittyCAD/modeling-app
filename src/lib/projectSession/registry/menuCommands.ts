@@ -1,3 +1,5 @@
+import { observeService } from '@src/registry/inputs'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { effect, untracked } from '@preact/signals-core'
 import { contribute, factory } from 'plankton'
 import type { Command } from '@src/lib/commandTypes'
@@ -35,6 +37,7 @@ const PROJECT_MENU_SCOPE = 'project-session.actions'
 /** These commands capture the selected session when offered to the palette, not after submission. */
 export const projectMenuCommands = factory({
   dependencies: {
+    tabs: observeService(workspaceTabsService),
     projectsInput,
     editorsInput,
     filesInput,
@@ -42,6 +45,7 @@ export const projectMenuCommands = factory({
     commandsInput,
   },
   create: ({
+    tabs,
     projectsInput,
     editorsInput,
     filesInput,
@@ -95,7 +99,7 @@ export const projectMenuCommands = factory({
               ...createSessionImportCommand(session, {
                 projects,
                 files,
-                editors,
+                destination: () => tabs.current.peek()?.selection.peek(),
                 operations: filesInput.projectOperationsService.required(),
               }),
               ...identity,

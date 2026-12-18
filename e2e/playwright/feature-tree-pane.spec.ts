@@ -1,3 +1,4 @@
+import { paneRegion, openPane } from '@e2e/playwright/lib/paneSupport'
 import { getPixelRGBs } from '@e2e/playwright/lib/imageAssertions'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout'
@@ -73,7 +74,6 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
     editor,
     toolbar,
     cmdBar,
-    page,
     folderSetupFn,
   }) => {
     await folderSetupFn(async (dir) => {
@@ -98,11 +98,6 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
       await homePage.openProject('test-sample')
       await scene.connectionEstablished()
       await scene.settled()
-
-      await toolbar.openFeatureTreePane()
-      await expect
-        .poll(() => page.getByText('Feature tree').count())
-        .toBeGreaterThan(1)
     })
 
     async function testViewSource({
@@ -258,9 +253,10 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
       await scene.settled()
       await toolbar.closePane(DefaultLayoutPaneID.Debug)
       await toolbar.openFeatureTreePane()
+      await openPane(page, 'bodies')
     })
 
-    const bodiesPane = page.locator('#bodies-list-pane')
+    const bodiesPane = paneRegion(page, 'bodies')
 
     await test.step('Verify both bodies are hidden', async () => {
       await expect(bodiesPane).toBeVisible({ timeout: 15_000 })

@@ -18,6 +18,21 @@ test(
       await editor.waitFor({ state: 'visible', timeout: 60_000 })
       const header = page.getByTestId('app-header')
       const breadcrumb = page.getByTestId('project-sidebar-toggle')
+      // The tab strip mounts after the editor and changes the project title position.
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Workspace tabs' })
+          .getByRole('link', { name: 'main.kcl' })
+      ).toBeVisible()
+      // Modeling contributes controls on the opposite side of the same flex row.
+      await expect(
+        header.getByRole('combobox', { name: 'Workspace' })
+      ).toHaveValue('Modeling')
+      await expect(header.getByRole('button', { name: 'Share' })).toBeVisible()
+      await editor.press('ControlOrMeta+End')
+      await page.evaluate(async () => {
+        await document.fonts.ready
+      })
       const before = await breadcrumb.boundingBox()
       expect(before).not.toBeNull()
       const historyButtons = page.getByTestId('app-header-undo-redo')
@@ -38,7 +53,6 @@ test(
         await route.fallback()
       })
 
-      await editor.press('ControlOrMeta+End')
       await editor.press('Enter')
       await editor.pressSequentially('// edited contents')
 

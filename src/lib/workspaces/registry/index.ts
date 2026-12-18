@@ -6,8 +6,6 @@ import {
 } from '@src/registry/contracts/settings'
 import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
-import { withUserFeature } from '@src/lib/projectSession/next/feature'
-import { workspaceShellFacet } from '@src/lib/workspaces/registry/contract'
 import { projectNavigation } from '@src/lib/workspaces/navigation'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
@@ -31,6 +29,7 @@ import {
 } from '@src/lib/appHeader/registry/contract'
 import { lazy, createElement, Suspense } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import type { Workspace } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import {
   area,
@@ -49,40 +48,68 @@ const Tabs = lazy(async () => ({
   default: (await import('@src/lib/workspaces/WorkspaceTabs')).WorkspaceTabs,
 }))
 
+// The same account tools are available with or without a project open.
+// Keep the original Home ID and save arrangements separately for each scope.
+function interfaceWorkspace(
+  scope: Workspace['defaultScope']
+): WorkspaceCandidate {
+  return {
+    priority: -1,
+    workspace: {
+      id: {
+        global: 'api',
+        project: 'interface-project',
+        file: 'interface-file',
+      }[scope],
+      label: 'Interface',
+      defaultScope: scope,
+      defaultVersion: 3,
+      layout: {
+        kind: 'split',
+        id: 'api',
+        direction: 'horizontal',
+        sizes: [70, 30],
+        children: [
+          area('api.playground', 'global'),
+          {
+            kind: 'split',
+            id: 'api-activity',
+            direction: 'vertical',
+            sizes: [40, 60],
+            children: [
+              area('api.tokens', 'global'),
+              area('api.usage', 'global'),
+            ],
+          },
+        ],
+      },
+    },
+  }
+}
+
 export const presets: WorkspaceCandidate[] = [
   {
     workspace: {
       id: 'home',
       label: 'Home',
       defaultScope: 'global',
-      defaultVersion: 2,
+      defaultVersion: 3,
       layout: {
         kind: 'split',
         id: 'home',
         direction: 'horizontal',
-        sizes: [26, 74],
+        sizes: [24, 52, 24],
         children: [
           area('home.welcome', 'global'),
           area('home.libraries', 'global'),
+          area('interface', 'global'),
         ],
       },
     },
   },
-  {
-    workspace: {
-      id: 'api',
-      label: 'API',
-      defaultScope: 'global',
-      defaultVersion: 1,
-      layout: {
-        kind: 'split',
-        id: 'api',
-        direction: 'horizontal',
-        sizes: [45, 55],
-        children: [area('api.tokens', 'global'), area('api.usage', 'global')],
-      },
-    },
-  },
+  interfaceWorkspace('global'),
+  interfaceWorkspace('project'),
+  interfaceWorkspace('file'),
   {
     workspace: {
       id: 'project',
@@ -118,9 +145,9 @@ export const presets: WorkspaceCandidate[] = [
   },
 ]
 
-export const workspaceItems = [
+export default [
+  contribute(settingsFacet, () => workspaceSettings),
   workspaceVisibility,
-  contribute(workspaceShellFacet, () => true),
   ...presets.map((candidate) =>
     contribute(workspaceDefinitionsFacet, () => candidate)
   ),
@@ -253,8 +280,4 @@ export const workspaceItems = [
       }
     },
   }),
-]
-export default [
-  contribute(settingsFacet, () => workspaceSettings),
-  withUserFeature(workspaceItems, 'zds_project_shell_refactor', 'workspaces'),
 ]

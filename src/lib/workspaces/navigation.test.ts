@@ -23,6 +23,55 @@ it('opens the only KCL file for a bare project link without a configured entrypo
   ).toEqual({ path: '/root/part.kcl', relative: 'part.kcl' })
 })
 
+it('follows a moved Editor on refresh while keeping missing deep links invalid', () => {
+  const target = { file: 'old/part.kcl', workspace: 'modeling' }
+  const path = '/root/new/part.kcl'
+  const snapshot = {
+    contents: {
+      path: '/root',
+      name: 'root',
+      children: [
+        { name: 'main.kcl', path: '/root/main.kcl', children: null },
+        {
+          name: 'new',
+          path: '/root/new',
+          children: [{ name: 'part.kcl', path, children: null }],
+        },
+      ],
+    },
+    metadata: { title: 'Gear', readWriteAccess: true },
+  }
+  expect(projectRouteFile(target, snapshot, 'refresh', path)).toEqual({
+    path,
+    relative: 'new/part.kcl',
+  })
+  expect(projectRouteFile(target, snapshot, 'navigate', path)).toBeInstanceOf(
+    Error
+  )
+  expect(
+    projectRouteFile(target, snapshot, 'refresh', '/other/main.kcl')
+  ).toEqual({ path: '/root/main.kcl', relative: 'main.kcl' })
+})
+
+it('recovers an open Tab after deletion but rejects a missing file link', () => {
+  const target = { file: 'deleted.kcl', workspace: 'modeling' }
+  const snapshot = {
+    contents: {
+      path: '/root',
+      name: 'root',
+      children: [{ name: 'main.kcl', path: '/root/main.kcl', children: null }],
+    },
+    metadata: { title: 'Gear', readWriteAccess: true },
+  }
+  expect(projectRouteFile(target, snapshot)).toBeInstanceOf(Error)
+  expect(projectRouteFile(target, snapshot, 'refresh')).toEqual({
+    path: '/root/main.kcl',
+    relative: 'main.kcl',
+  })
+  snapshot.contents.children = []
+  expect(projectRouteFile(target, snapshot, 'refresh')).toBeUndefined()
+})
+
 it('shares only the active file and Workspace and distinguishes explicit Project from entrypoint discovery', () => {
   const path = 'parts/gear #2.kcl'
   const snapshot = {
