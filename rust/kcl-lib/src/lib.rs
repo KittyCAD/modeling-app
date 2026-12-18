@@ -290,12 +290,12 @@ pub mod pretty {
 }
 
 pub mod front {
-    pub use crate::frontend::CoordinatePrecision;
     pub use crate::frontend::EditConstraintOptions;
     pub use crate::frontend::EditDistanceConstraintLabelPositionOptions;
     pub use crate::frontend::EditSegmentsOptions;
     pub use crate::frontend::FrontendState;
     pub use crate::frontend::MAX_SKETCH_CHECKPOINTS;
+    pub use crate::frontend::SegmentOperation;
     pub use crate::frontend::SetProgramOutcome;
     pub use crate::frontend::api::EditSketchOutcome;
     pub use crate::frontend::api::Error;

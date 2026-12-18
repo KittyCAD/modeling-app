@@ -234,6 +234,7 @@ export const machine = setup({
             centerPoint: context.centerPoint,
             endPoint: event.data,
             sceneGraphDelta: context.sceneGraphDelta,
+            centerSnapTarget: context.centerSnapTarget,
             startSnapTarget: context.startSnapTarget,
             endSnapTarget: event.snapTarget,
             rustContext: context.rustContext,

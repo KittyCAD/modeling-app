@@ -6,7 +6,6 @@ use kcl_lib::KclErrorWithOutputs;
 use kcl_lib::Program;
 use kcl_lib::SegmentDragAnchor;
 use kcl_lib::front::ConstraintLabelPositionEdit;
-use kcl_lib::front::CoordinatePrecision;
 use kcl_lib::front::EditConstraintOptions;
 use kcl_lib::front::EditDistanceConstraintLabelPositionOptions;
 use kcl_lib::front::EditSegmentsOptions;
@@ -17,6 +16,7 @@ use kcl_lib::front::FileId;
 use kcl_lib::front::LifecycleApi;
 use kcl_lib::front::ProjectId;
 use kcl_lib::front::SceneGraphDelta;
+use kcl_lib::front::SegmentOperation;
 use kcl_lib::front::SketchApi;
 use kcl_lib::front::SourceDelta;
 use kcl_lib::front::Version;
@@ -25,14 +25,6 @@ use wasm_bindgen::prelude::*;
 use crate::Context;
 use crate::TRUE_BUG;
 use crate::context::ExecutionMode;
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct AddSegmentInput {
-    #[serde(flatten)]
-    segment: kcl_api::SegmentCtor,
-    coordinate_decimals: Option<CoordinatePrecision>,
-}
 
 #[derive(serde::Serialize)]
 struct TrimOutcome {
@@ -408,10 +400,8 @@ impl Context {
             serde_json::from_str(version_json).map_err(|e| format!("Could not deserialize Version: {e}"))?;
         let sketch: kcl_api::ObjectId =
             serde_json::from_str(sketch_json).map_err(|e| format!("Could not deserialize ObjectId: {e}"))?;
-        let AddSegmentInput {
-            segment,
-            coordinate_decimals,
-        } = serde_json::from_str(segment_json).map_err(|e| format!("Could not deserialize SegmentCtor: {e}"))?;
+        let segment: kcl_api::SegmentCtor =
+            serde_json::from_str(segment_json).map_err(|e| format!("Could not deserialize SegmentCtor: {e}"))?;
 
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
@@ -419,7 +409,6 @@ impl Context {
             .map_err(|error| js_value_from_serde(&error))?;
 
         let (source_delta, scene_graph_delta) = guard
-            .with_segment_precision(coordinate_decimals)
             .add_segment(&ctx, version, sketch, segment, label)
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
@@ -457,7 +446,7 @@ impl Context {
         drag_anchors_json: &str,
         commit_solver_results: bool,
         constraint_label_edits_json: &str,
-        coordinate_decimals: Option<JsValue>,
+        operation: Option<JsValue>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
@@ -469,10 +458,11 @@ impl Context {
             serde_json::from_str(version_json).map_err(|e| format!("Could not deserialize Version: {e}"))?;
         let sketch: kcl_api::ObjectId =
             serde_json::from_str(sketch_json).map_err(|e| format!("Could not deserialize sketch ObjectId: {e}"))?;
-        let coordinate_decimals = coordinate_decimals
-            .map(|value| value.into_serde::<CoordinatePrecision>())
+        let operation = operation
+            .map(|value| value.into_serde::<SegmentOperation>())
             .transpose()
-            .map_err(|e| format!("Could not deserialize sketch coordinate precision: {e}"))?;
+            .map_err(|e| format!("Could not deserialize sketch operation: {e}"))?
+            .unwrap_or_default();
         let segments: Vec<ExistingSegmentCtor> =
             serde_json::from_str(segments_json).map_err(|e| format!("Could not deserialize Segments: {e}"))?;
         let anchor_segment_ids: Option<Vec<kcl_api::ObjectId>> = serde_json::from_str(anchor_segment_ids_json)
@@ -489,8 +479,7 @@ impl Context {
             .map_err(|error| js_value_from_serde(&error))?;
 
         let (source_delta, scene_graph_delta) = guard
-            .with_segment_precision(coordinate_decimals)
-            .edit_segments_with_options(
+            .edit_segments_for_operation(
                 &ctx,
                 version,
                 sketch,
@@ -501,6 +490,7 @@ impl Context {
                     constraint_label_edits,
                     commit_solved_initial_guesses: commit_solver_results,
                 },
+                operation,
             )
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;

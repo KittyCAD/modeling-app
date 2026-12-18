@@ -28,11 +28,7 @@ import {
   updateToolSnappingPreview,
 } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
 import type { ActionArgs, AssignArgs, ProvidedActor } from 'xstate'
-import {
-  placementDecimals,
-  placementSettings,
-  pointPlacementSettings,
-} from '@src/lib/rustContext/sketchWriteSettings'
+import { placedPoint } from '@src/lib/rustContext/sketchWriteSettings'
 
 export const TOOL_ID = 'Three-point arc tool'
 export const ADDING_FIRST_POINT = `xstate.done.actor.0.${TOOL_ID}.Adding first point`
@@ -189,19 +185,6 @@ function resolveThreePointArcDirection({
   return throughIsOnArc ? 'ccw' : 'cw'
 }
 
-function arcWriteSettings(
-  settings: ReturnType<typeof jsAppSettings>,
-  startTarget?: SnapTarget,
-  throughTarget?: SnapTarget,
-  endTarget?: SnapTarget
-) {
-  const start = placementDecimals(startTarget)
-  const end = placementDecimals(endTarget)
-  // The center is calculated from all three clicks.
-  const center = Math.max(start, placementDecimals(throughTarget), end)
-  return pointPlacementSettings(settings, { start, center, end })
-}
-
 async function editArcWithThreePoints({
   firstClickSnapTarget,
   throughPointSnapTarget,
@@ -264,28 +247,20 @@ async function editArcWithThreePoints({
         id: arcId,
         ctor: {
           type: 'Arc',
-          center: {
-            x: { type: 'Var', value: centerPoint[0], units },
-            y: { type: 'Var', value: centerPoint[1], units },
-          },
-          start: {
-            x: { type: 'Var', value: startPoint[0], units },
-            y: { type: 'Var', value: startPoint[1], units },
-          },
-          end: {
-            x: { type: 'Var', value: endPoint[0], units },
-            y: { type: 'Var', value: endPoint[1], units },
-          },
+          center: placedPoint(
+            centerPoint,
+            units,
+            firstClickSnapTarget,
+            throughPointSnapTarget,
+            lastClickSnapTarget
+          ),
+          start: placedPoint(startPoint, units, firstClickSnapTarget),
+          end: placedPoint(endPoint, units, lastClickSnapTarget),
           direction,
         },
       },
     ],
-    arcWriteSettings(
-      settings,
-      firstClickSnapTarget,
-      throughPointSnapTarget,
-      lastClickSnapTarget
-    ),
+    settings,
     false,
     commitSolverResults ? undefined : [],
     commitSolverResults
@@ -634,13 +609,10 @@ export async function addDraftPointActor({
     sketchId,
     {
       type: 'Point',
-      position: {
-        x: { type: 'Var', value: point[0], units },
-        y: { type: 'Var', value: point[1], units },
-      },
+      position: placedPoint(point, units, snapTarget),
     },
     'three-point-arc-draft-point',
-    placementSettings(settings, snapTarget)
+    settings
   )
 
   const pointId = result.sceneGraphDelta.new_objects.find((objId) => {
@@ -712,18 +684,14 @@ export async function createArcActor({
   const midpoint = lerp2d(startPoint, throughPoint, 0.5)
   const segmentCtor: SegmentCtor = {
     type: 'Arc',
-    start: {
-      x: { type: 'Var', value: startPoint[0], units },
-      y: { type: 'Var', value: startPoint[1], units },
-    },
-    end: {
-      x: { type: 'Var', value: throughPoint[0], units },
-      y: { type: 'Var', value: throughPoint[1], units },
-    },
-    center: {
-      x: { type: 'Var', value: midpoint[0], units },
-      y: { type: 'Var', value: midpoint[1], units },
-    },
+    start: placedPoint(startPoint, units, input.firstClickSnapTarget),
+    end: placedPoint(throughPoint, units, input.throughPointSnapTarget),
+    center: placedPoint(
+      midpoint,
+      units,
+      input.firstClickSnapTarget,
+      input.throughPointSnapTarget
+    ),
   }
 
   const result = await rustContext.addSegment(
@@ -731,12 +699,7 @@ export async function createArcActor({
     sketchId,
     segmentCtor,
     'three-point-arc-segment',
-    arcWriteSettings(
-      settings,
-      input.firstClickSnapTarget,
-      input.throughPointSnapTarget,
-      input.throughPointSnapTarget
-    )
+    settings
   )
 
   const arcId = result.sceneGraphDelta.new_objects.find((objId) => {

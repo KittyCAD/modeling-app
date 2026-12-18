@@ -860,10 +860,9 @@ class RustContext {
     sketch: ApiObjectId,
     segment: SegmentCtor,
     label: string | undefined,
-    settings: SketchWriteSettings,
+    settings: DeepPartial<Configuration>,
     createCheckpoint = false
   ): Promise<SketchMutationResult> {
-    const { configuration, decimals } = resolveSketchWriteSettings(settings)
     return await this.withContext(async (instance) => {
       try {
         const result: {
@@ -873,9 +872,9 @@ class RustContext {
         } = await instance.add_segment(
           JSON.stringify(version),
           JSON.stringify(sketch),
-          JSON.stringify({ ...segment, coordinateDecimals: decimals }),
+          JSON.stringify(segment),
           label,
-          JSON.stringify(configuration),
+          JSON.stringify(settings),
           createCheckpoint
         )
         const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
@@ -906,7 +905,7 @@ class RustContext {
     dragAnchors: SegmentDragAnchor[] = [],
     constraintLabelEdits: ConstraintLabelPositionEdit[] = []
   ): Promise<SketchMutationResult> {
-    const { configuration, decimals } = resolveSketchWriteSettings(settings)
+    const { configuration, operation } = resolveSketchWriteSettings(settings)
     return await this.withContext(async (instance) => {
       try {
         if (!commitSolverResults && createCheckpoint) {
@@ -929,7 +928,7 @@ class RustContext {
           JSON.stringify(dragAnchors),
           commitSolverResults,
           JSON.stringify(constraintLabelEdits),
-          decimals
+          operation
         )
         const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
         if (checkpointId instanceof Error) {

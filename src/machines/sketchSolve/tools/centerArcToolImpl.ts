@@ -35,7 +35,7 @@ import {
   updateToolSnappingPreview,
 } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
 import { type ActionArgs, type AssignArgs, type ProvidedActor } from 'xstate'
-import { placementSettings } from '@src/lib/rustContext/sketchWriteSettings'
+import { placedPoint } from '@src/lib/rustContext/sketchWriteSettings'
 
 export const TOOL_ID = 'Center arc tool'
 export const SHOWING_RADIUS_PREVIEW = 'Showing radius preview'
@@ -325,39 +325,22 @@ export function animateArcEndPointListener({ self, context }: ToolActionArgs) {
                 id: context.arcId,
                 ctor: {
                   type: 'Arc',
-                  center: {
-                    x: {
-                      type: 'Var',
-                      value: context.centerPoint[0],
-                      units,
-                    },
-                    y: {
-                      type: 'Var',
-                      value: context.centerPoint[1],
-                      units,
-                    },
-                  },
-                  start: {
-                    x: {
-                      type: 'Var',
-                      value: finalStart[0],
-                      units,
-                    },
-                    y: {
-                      type: 'Var',
-                      value: finalStart[1],
-                      units,
-                    },
-                  },
-                  end: {
-                    x: { type: 'Var', value: finalEnd[0], units },
-                    y: { type: 'Var', value: finalEnd[1], units },
-                  },
+                  center: placedPoint(
+                    context.centerPoint,
+                    units,
+                    context.centerSnapTarget
+                  ),
+                  start: placedPoint(
+                    finalStart,
+                    units,
+                    context.startSnapTarget
+                  ),
+                  end: placedPoint(finalEnd, units, snappingCandidate?.target),
                   direction: isSwapped ? 'cw' : 'ccw',
                 },
               },
             ],
-            placementSettings(settings, snappingCandidate?.target),
+            settings,
             false,
             [],
             false
@@ -710,18 +693,9 @@ export async function createArcActor({
 
     const segmentCtor: SegmentCtor = {
       type: 'Arc',
-      center: {
-        x: { type: 'Var', value: centerPoint[0], units },
-        y: { type: 'Var', value: centerPoint[1], units },
-      },
-      start: {
-        x: { type: 'Var', value: startPoint[0], units },
-        y: { type: 'Var', value: startPoint[1], units },
-      },
-      end: {
-        x: { type: 'Var', value: startPoint[0], units },
-        y: { type: 'Var', value: startPoint[1], units },
-      },
+      center: placedPoint(centerPoint, units, centerSnapTarget),
+      start: placedPoint(startPoint, units, input.startSnapTarget),
+      end: placedPoint(startPoint, units, input.startSnapTarget),
     }
 
     const settings = jsAppSettings(rustContext.settingsActor)
@@ -731,7 +705,7 @@ export async function createArcActor({
       sketchId,
       segmentCtor,
       'arc-segment',
-      placementSettings(settings, centerSnapTarget, input.startSnapTarget)
+      settings
     )
 
     const arcObjId = result.sceneGraphDelta.new_objects.find((objId) => {
@@ -812,6 +786,7 @@ export async function finalizeArcActor({
         centerPoint: [number, number]
         endPoint: [number, number]
         sceneGraphDelta: SceneGraphDelta
+        centerSnapTarget?: SnapTarget
         startSnapTarget?: SnapTarget
         endSnapTarget?: SnapTarget
         rustContext: RustContext
@@ -943,18 +918,9 @@ export async function finalizeArcActor({
 
     const segmentCtor: SegmentCtor = {
       type: 'Arc',
-      center: {
-        x: { type: 'Var', value: centerPoint[0], units },
-        y: { type: 'Var', value: centerPoint[1], units },
-      },
-      start: {
-        x: { type: 'Var', value: finalStart[0], units },
-        y: { type: 'Var', value: finalStart[1], units },
-      },
-      end: {
-        x: { type: 'Var', value: finalEnd[0], units },
-        y: { type: 'Var', value: finalEnd[1], units },
-      },
+      center: placedPoint(centerPoint, units, input.centerSnapTarget),
+      start: placedPoint(finalStart, units, startSnapTarget),
+      end: placedPoint(finalEnd, units, endSnapTarget),
       direction: isSwapped ? 'cw' : 'ccw',
     }
     const finalDragAnchorSegmentIds = isArcSegment(arcObj)
@@ -976,7 +942,7 @@ export async function finalizeArcActor({
           ctor: segmentCtor,
         },
       ],
-      placementSettings(settings, startSnapTarget, endSnapTarget),
+      settings,
       !hasSnapConstraints,
       finalDragAnchorSegmentIds
     )

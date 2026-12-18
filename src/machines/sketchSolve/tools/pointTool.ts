@@ -31,7 +31,7 @@ import {
   sendHoveredSnappingCandidate,
   updateToolSnappingPreview,
 } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
-import { placementSettings } from '@src/lib/rustContext/sketchWriteSettings'
+import { placedPoint } from '@src/lib/rustContext/sketchWriteSettings'
 
 const TOOL_ID = 'Point tool'
 const CONFIRMING_DIMENSIONS = 'Confirming dimensions'
@@ -196,10 +196,7 @@ export const machine = setup({
           // Note: x and y come from intersectionPoint.twoD which is in world coordinates and scaled to match current units
           const segmentCtor: SegmentCtor = {
             type: 'Point',
-            position: {
-              x: { type: 'Var', value: x, units },
-              y: { type: 'Var', value: y, units },
-            },
+            position: placedPoint([x, y], units, snapTarget),
           }
 
           // Call the addSegment method using the rustContext from context
@@ -209,7 +206,7 @@ export const machine = setup({
             sketchId, // sketchId from context
             segmentCtor,
             'point-tool-point', // label
-            placementSettings(settings, snapTarget)
+            settings
           )
 
           if (snapTarget === undefined) {

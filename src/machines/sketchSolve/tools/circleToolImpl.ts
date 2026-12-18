@@ -29,10 +29,7 @@ import {
   updateToolSnappingPreview,
 } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
 import { type ActionArgs, type AssignArgs, type ProvidedActor } from 'xstate'
-import {
-  placementDecimals,
-  pointPlacementSettings,
-} from '@src/lib/rustContext/sketchWriteSettings'
+import { placedPoint } from '@src/lib/rustContext/sketchWriteSettings'
 
 export const TOOL_ID = 'Circle tool'
 export const SHOWING_RADIUS_PREVIEW = 'Showing radius preview'
@@ -351,33 +348,14 @@ type CircleUpdateInput = CircleGeometryInput & {
   circleId: number
 }
 
-function circleWriteSettings(
-  input: CircleGeometryInput,
-  startTarget = input.startSnapTarget
-) {
-  return pointPlacementSettings(
-    jsAppSettings(input.rustContext.settingsActor),
-    {
-      center: placementDecimals(input.centerSnapTarget),
-      start: placementDecimals(startTarget),
-    }
-  )
-}
-
 function circleSegment(input: CircleGeometryInput): SegmentCtor {
   const units = baseUnitToNumericSuffix(
     input.kclManager.fileSettings.defaultLengthUnit
   )
   return {
     type: 'Circle',
-    center: {
-      x: { type: 'Var', value: input.centerPoint[0], units },
-      y: { type: 'Var', value: input.centerPoint[1], units },
-    },
-    start: {
-      x: { type: 'Var', value: input.startPoint[0], units },
-      y: { type: 'Var', value: input.startPoint[1], units },
-    },
+    center: placedPoint(input.centerPoint, units, input.centerSnapTarget),
+    start: placedPoint(input.startPoint, units, input.startSnapTarget),
   }
 }
 
@@ -425,7 +403,7 @@ export function updateDraftCircle(
     0,
     input.sketchId,
     [{ id: input.circleId, ctor: circleSegment(input) }],
-    circleWriteSettings(input),
+    jsAppSettings(input.rustContext.settingsActor),
     false
   )
 }
@@ -459,7 +437,11 @@ async function createOrUpdateCircle(
     sketchId,
   } = input
   try {
-    const segmentCtor = circleSegment(input)
+    const segmentCtor = circleSegment(
+      circleId === undefined
+        ? { ...input, startSnapTarget: centerSnapTarget }
+        : input
+    )
 
     const settings = jsAppSettings(rustContext.settingsActor)
     if (circleId === undefined) await rustContext.prepareForSketchInsertion()
@@ -470,14 +452,14 @@ async function createOrUpdateCircle(
             sketchId,
             segmentCtor,
             'circle',
-            circleWriteSettings(input, centerSnapTarget),
+            settings,
             createCheckpoint
           )
         : await rustContext.editSegments(
             0,
             sketchId,
             [{ id: circleId, ctor: segmentCtor }],
-            circleWriteSettings(input),
+            settings,
             createCheckpoint
           )
 
