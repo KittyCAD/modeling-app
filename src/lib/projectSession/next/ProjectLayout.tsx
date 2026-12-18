@@ -87,20 +87,36 @@ export function ProjectLayout({
   )
   const layout = arrangement?.get()
   const reveal = editors.areaToReveal.value
+  const openFile = selected?.tabs ? selected.openFile : undefined
   useEffect(() => {
-    if (
-      !reveal?.areaId ||
-      reveal.id !== active?.id ||
-      !arrangement ||
-      !visibility
-    )
-      return
+    if (!reveal?.areaId || !arrangement || !visibility) return
+    if (reveal.id !== active?.id) {
+      if (!openFile) return
+      const requested = editors
+        .areaGroupsForProject(opening)
+        .find((group) => group.id === reveal.id)
+      if (!requested) return
+      if (requested.editor !== active?.editor) {
+        const path = requested.editor.src.peek()
+        if (path) openFile(path)
+        return
+      }
+    }
     const target = areas.find(
       (area) => area.id === reveal.areaId && area.scope === 'file'
     )
     if (target && editors.consumeAreaReveal?.(reveal))
       visibility.setOpen(target, true)
-  }, [reveal, arrangement, active, editors, areas, visibility])
+  }, [
+    reveal,
+    arrangement,
+    active,
+    editors,
+    areas,
+    visibility,
+    opening,
+    openFile,
+  ])
   if (!arrangement || !layout)
     return <p role="status">No compatible Workspace is available.</p>
   return (
@@ -110,7 +126,7 @@ export function ProjectLayout({
       areas={areas}
       context={{
         scope: active ? 'file' : 'project',
-        openFile: selected?.tabs ? selected.openFile : undefined,
+        openFile,
         sceneLifetime: selected?.tabs?.sceneLifetime,
         opening,
         active,
