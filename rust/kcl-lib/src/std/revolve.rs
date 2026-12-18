@@ -195,7 +195,7 @@ async fn inner_revolve(
             .unwrap_or(DEFAULT_TOLERANCE_MM);
 
         let profile_edge = if matches!(axis, Axis2dOrEdgeReference::Axis { .. }) {
-            super::extrude::report_profile_edge(sketch, exec_state, &args, body_type).await
+            super::extrude::report_profile_edge(sketch, exec_state, &args, body_type, false).await
         } else {
             None
         };

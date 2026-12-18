@@ -594,14 +594,50 @@ impl ExecState {
     }
 
     pub(crate) fn record_swept_topology(&mut self, solid: &super::Solid, kind: SweepKind, source_range: SourceRange) {
+        self.record_swept_topology_with_base(solid, kind, source_range, BodyFaceSources::default());
+    }
+
+    pub(crate) fn record_merged_extrusion_topology(
+        &mut self,
+        solid: &super::Solid,
+        parent: &super::FaceParentSolid,
+        source_range: SourceRange,
+        complete_report: bool,
+    ) {
+        let base = (complete_report && solid.id == parent.solid_id)
+            .then(|| self.topology_sources().find_map(|store| store.body(parent.into())))
+            .flatten()
+            .and_then(BodySources::known)
+            .cloned();
+        self.invalidate_body_topology(parent.solid_id);
+        if solid.id != parent.solid_id {
+            self.invalidate_body_topology(solid.id);
+        }
+        if let Some(base) = base {
+            self.record_swept_topology_with_base(solid, SweepKind::Extrude, source_range, base);
+        } else {
+            self.record_unreported_replacement(&[], std::slice::from_ref(solid));
+        }
+    }
+
+    fn record_swept_topology_with_base(
+        &mut self,
+        solid: &super::Solid,
+        kind: SweepKind,
+        source_range: SourceRange,
+        base: BodyFaceSources,
+    ) {
         let region_segments = solid.sketch().and_then(|profile| {
             self.topology_sources()
                 .find_map(|sources| sources.region_segments(profile.artifact_id))
         });
-        self.mod_local
-            .artifacts
-            .topology_sources
-            .record_sweep(solid, kind, source_range, region_segments.as_deref());
+        self.mod_local.artifacts.topology_sources.record_sweep(
+            solid,
+            kind,
+            source_range,
+            region_segments.as_deref(),
+            base,
+        );
     }
 
     fn topology_sources(&self) -> impl Iterator<Item = &TopologySources> {

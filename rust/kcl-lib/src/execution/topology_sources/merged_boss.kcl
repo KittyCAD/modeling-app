@@ -1,0 +1,31 @@
+@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+
+baseSketch = sketch(on = XY) {
+  front = line(start = [0mm, 0mm], end = [40mm, 0mm])
+  right = line(start = [40mm, 0mm], end = [40mm, 30mm])
+  back = line(start = [40mm, 30mm], end = [0mm, 30mm])
+  left = line(start = [0mm, 30mm], end = [0mm, 0mm])
+}
+baseRegion = region(
+  segments = [baseSketch.front, baseSketch.right, baseSketch.back, baseSketch.left],
+  tag = $baseOutline,
+)
+base = extrude(baseRegion, length = 10mm, tag = $baseExtrude)
+
+frontY = 4mm
+bossHeight = 8mm
+bossSketch = sketch(on = faceOf(base, face = END)) {
+  front = line(start = [10mm, frontY], end = [30mm, frontY])
+  right = line(start = [30mm, frontY], end = [30mm, 12mm])
+  back = line(start = [30mm, 12mm], end = [10mm, 12mm])
+  left = line(start = [10mm, 12mm], end = [10mm, frontY])
+}
+bossRegion = region(
+  segments = [bossSketch.front, bossSketch.right, bossSketch.back, bossSketch.left],
+  tag = $bossOutline,
+)
+raised = extrude(bossRegion, length = bossHeight, method = MERGE, tag = $bossExtrude, hideSeams = true)
+
+fromBase = wallsOf(raised, from = raised.tags.baseOutline, segment = baseSketch.front)
+fromBoss = wallsOf(raised, from = raised.tags.bossOutline, segment = bossSketch.front)
+bossTop = capsOf(raised, from = raised.tags.bossExtrude, side = END)

@@ -310,7 +310,7 @@ async fn inner_sweep(
         let sketch_or_face_id = sketch.id_to_extrude(exec_state, &args, false).await?;
         let profile_edge = match sketch.as_sketch() {
             Some(profile) if !sectional.unwrap_or(false) => {
-                super::extrude::report_profile_edge(&profile, exec_state, &args, body_type).await
+                super::extrude::report_profile_edge(&profile, exec_state, &args, body_type, false).await
             }
             _ => None,
         };

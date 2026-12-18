@@ -204,3 +204,75 @@ async fn check_face_owner(ctx: &ExecutorContext, owner: Uuid, face: Uuid) {
     };
     assert_eq!(response.entity_id, owner);
 }
+
+#[tokio::test]
+#[ignore = "requires a local Engine with sketch-on-face merge reports"]
+async fn local_engine_merged_boss_keeps_base_and_boss_face_selectors() {
+    let ctx = connect_probe_engine(false).await;
+    tokio::time::timeout(Duration::from_secs(30), async {
+        let fixture = include_str!("merged_boss.kcl");
+        for front_y in [4, 0] {
+            for height in [8, 11] {
+                let program = fixture
+                    .replace("frontY = 4mm", &format!("frontY = {front_y}mm"))
+                    .replace("bossHeight = 8mm", &format!("bossHeight = {height}mm"));
+                let (outcome, _) = execute(&ctx, &program).await;
+                let owner = outcome.test_program_memory["raised"].as_solid().unwrap().id;
+                assert_eq!(owner, outcome.test_program_memory["base"].as_solid().unwrap().id);
+
+                let [original_wall] = face_ids(&outcome, "fromBase", owner).try_into().unwrap();
+                let [boss_wall] = face_ids(&outcome, "fromBoss", owner).try_into().unwrap();
+                let [boss_top] = face_ids(&outcome, "bossTop", owner).try_into().unwrap();
+                assert_ne!(original_wall, boss_wall);
+                for (face, expected_y, expected_z) in [
+                    (original_wall, 0.0, 5.0),
+                    (boss_wall, f64::from(front_y), 10.0 + f64::from(height) / 2.0),
+                    (boss_top, (12.0 + f64::from(front_y)) / 2.0, 10.0 + f64::from(height)),
+                ] {
+                    check_face_owner(&ctx, owner, face).await;
+                    let OkModelingCmdResponse::FaceGetCenter(center) =
+                        send(&ctx, mcmd::FaceGetCenter::builder().object_id(face).build().into())
+                            .await
+                            .unwrap()
+                    else {
+                        panic!("expected a face center");
+                    };
+                    assert!((center.pos.y.0 - expected_y).abs() < 1e-5, "{center:?}");
+                    assert!((center.pos.z.0 - expected_z).abs() < 1e-5, "{center:?}");
+                }
+
+                let OkModelingCmdResponse::Solid3dGetCommonEdge(common) = send(
+                    &ctx,
+                    mcmd::Solid3dGetCommonEdge::builder()
+                        .object_id(owner)
+                        .face_ids([boss_wall, boss_top])
+                        .build()
+                        .into(),
+                )
+                .await
+                .unwrap() else {
+                    panic!("expected a common-edge response");
+                };
+                let edge = common.edge.expect("edge between the boss wall and cap");
+                check_face_owner(&ctx, owner, edge).await;
+                let OkModelingCmdResponse::CurveGetEndPoints(ends) =
+                    send(&ctx, mcmd::CurveGetEndPoints::builder().curve_id(edge).build().into())
+                        .await
+                        .unwrap()
+                else {
+                    panic!("expected edge endpoints");
+                };
+                let mut ends = [ends.start, ends.end];
+                ends.sort_by(|a, b| a.x.0.total_cmp(&b.x.0));
+                for (point, x) in ends.into_iter().zip([10.0, 30.0]) {
+                    assert!((point.x.0 - x).abs() < 1e-5, "{point:?}");
+                    assert!((point.y.0 - f64::from(front_y)).abs() < 1e-5, "{point:?}");
+                    assert!((point.z.0 - (10.0 + f64::from(height))).abs() < 1e-5, "{point:?}");
+                }
+            }
+        }
+    })
+    .await
+    .expect("timed out checking merged boss selectors");
+    ctx.engine.close().await;
+}

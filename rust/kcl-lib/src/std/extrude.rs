@@ -1,6 +1,7 @@
 //! Functions related to extruding.
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 
 use anyhow::Result;
 use indexmap::IndexMap;
@@ -917,19 +918,19 @@ async fn inner_extrude(
             Extrudable::EdgeSpecifier(_) => BeingExtruded::Edge,
         };
         if let Some(post_extr_sketch) = extrudable.as_sketch() {
-            let profile_edge = if matches!(being_extruded, BeingExtruded::Sketch) {
-                report_profile_edge(&post_extr_sketch, exec_state, &args, body_type).await
-            } else {
-                None
-            };
+            let merges_into_face =
+                extrude_method == ExtrudeMethod::Merge && matches!(post_extr_sketch.on, SketchSurface::Face(_));
             let report_changes = if let ModelingCmd::Extrude(ref mut params) = cmd
+                && matches!(being_extruded, BeingExtruded::Sketch)
+                && (!merges_into_face || params.distance.0 > 0.0)
                 && params.target_reference.is_none()
                 && matches!(params.opposite, Opposite::None)
                 && params.direction.is_none()
                 && params.direction_reference.is_none()
             {
-                params.report_profile_edge = profile_edge;
-                profile_edge.is_some()
+                params.report_profile_edge =
+                    report_profile_edge(&post_extr_sketch, exec_state, &args, body_type, merges_into_face).await;
+                params.report_profile_edge.is_some()
             } else {
                 false
             };
@@ -962,10 +963,7 @@ async fn inner_extrude(
                 report_changes,
             )
             .await?;
-            if extrude_method == ExtrudeMethod::Merge && matches!(post_extr_sketch.on, SketchSurface::Face(_)) {
-                exec_state.invalidate_body_topology(solid.id);
-                exec_state.record_unreported_replacement(&[], std::slice::from_ref(&solid));
-            } else {
+            if !merges_into_face {
                 exec_state.record_swept_topology(&solid, SweepKind::Extrude, args.source_range);
             }
             solids.push(solid);
@@ -1165,9 +1163,10 @@ pub(crate) async fn report_profile_edge(
     exec_state: &ExecState,
     args: &Args,
     body_type: BodyType,
+    allow_face: bool,
 ) -> Option<Uuid> {
     if !exec_state.experimental_features_allowed()
-        || !matches!(sketch.on, SketchSurface::Plane(_))
+        || (!allow_face && !matches!(sketch.on, SketchSurface::Plane(_)))
         || sketch.clone.is_some()
         || sketch.mirror.is_some()
         || body_type != BodyType::Solid
@@ -1226,6 +1225,10 @@ pub(crate) async fn do_post_extrude<'a>(
     // So let's find an edge of the old body.
     let extrusion_info_edge_id = get_extrusion_info_edge_id(sketch, any_edge_id, clone_id_map);
 
+    let merged_parent = match (extrude_method, &sketch.on) {
+        (ExtrudeMethod::Merge, SketchSurface::Face(face)) => Some(&face.parent_solid),
+        _ => None,
+    };
     let mut sketch = sketch.clone();
     match body_type {
         BodyType::Solid => {
@@ -1290,7 +1293,14 @@ pub(crate) async fn do_post_extrude<'a>(
             )
             .await?
         {
-            OkWebSocketResponseData::Modeling { change_report, .. } => {
+            OkWebSocketResponseData::Modeling {
+                modeling_response,
+                change_report,
+            } if merged_parent.is_none_or(|parent| {
+                matches!(&modeling_response, OkModelingCmdResponse::Extrude(response)
+                        if matches!(response.bodies_updated.bodies.as_slice(), [body] if body.id == parent.solid_id))
+            }) =>
+            {
                 change_report.and_then(|report| report.extrusion)
             }
             _ => None,
@@ -1437,10 +1447,10 @@ pub(crate) async fn do_post_extrude<'a>(
     });
     new_value.extend(inner_surfaces);
 
-    if let Some(report) = report {
+    if let Some(report) = &report {
         // The legacy per-segment map retains the last wall. Keep the remaining walls
         // so KCL queries can resolve every face represented by the same segment.
-        for (curve, face) in report.walls {
+        for &(curve, face) in &report.walls {
             if face_id_map.get(&curve) == Some(&Some(face)) {
                 continue;
             }
@@ -1538,6 +1548,13 @@ pub(crate) async fn do_post_extrude<'a>(
         pending_edge_cut_ids: vec![],
     };
 
+    if let Some(parent) = merged_parent {
+        let complete_report = report.as_ref().is_some_and(|report| {
+            let projected_faces: HashSet<_> = solid.value.iter().map(|wall| wall.face_id()).collect();
+            report.walls.iter().all(|(_, id)| projected_faces.contains(id))
+        });
+        exec_state.record_merged_extrusion_topology(&solid, parent, args.source_range, complete_report);
+    }
     gdt_transforms::record_extruded_edges(exec_state, &solid);
 
     if matches!(being_extruded, BeingExtruded::SketchSegments) {
