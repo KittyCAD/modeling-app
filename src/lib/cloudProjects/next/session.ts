@@ -1,10 +1,17 @@
-import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import fsZds from '@src/lib/fs-zds'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import { Transaction } from '@codemirror/state'
-import { batch, effect, untracked } from '@preact/signals-core'
+import {
+  batch,
+  effect,
+  untracked,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
-import { createProjectPoller } from '@src/lib/cloudProjects/runtime/polling'
+import {
+  projectIsVisible,
+  watchProjectUpdates,
+} from '@src/lib/cloudProjects/watchProjectUpdates'
 import { projectFromCloudSnapshot } from '@src/lib/cloudProjects/next/snapshot'
 import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
 import type {
@@ -37,12 +44,14 @@ export function watchCloudEditorSession({
   projects,
   editors,
   saving,
+  activeTab,
 }: {
   cloud: CloudStorageService
   session: OpenProjectSession
   projects: ProjectSessionService
   editors: EditorsService
   saving: EditorSave
+  activeTab?: ReadonlySignal<string | undefined>
 }) {
   const id = session.project.peek().storage?.projectId
   if (!id) return () => {}
@@ -50,10 +59,11 @@ export function watchCloudEditorSession({
   const paths = { relative: fsZds.relative, sep: fsZds.sep }
   const belongs = (src: string | undefined) =>
     !src || getContainedRelativePath(paths, root, src) !== undefined
+  let disposed = false
   const current = () =>
-    !session.signal.aborted && projects.currentSession.peek() === session
-  const visible = () =>
-    document.visibilityState !== 'hidden' && navigator.onLine
+    !disposed &&
+    !session.signal.aborted &&
+    projects.currentSession.peek() === session
   const clean = () =>
     current() &&
     editors.editors
@@ -142,23 +152,29 @@ export function watchCloudEditorSession({
       batch(() => adoptText(editor, text))
   }
   let needsReadback = false
-  const poller = createProjectPoller({
-    check: async () => {
-      const update = await cloud.checkForUpdates(id, () => clean() && visible())
-      if (needsReadback && visible() && current()) {
+  const updates = watchProjectUpdates({
+    cloud,
+    id,
+    check: async (signal) => {
+      const update = await cloud.checkForUpdates(
+        id,
+        () => clean() && projectIsVisible(),
+        signal
+      )
+      if (needsReadback && projectIsVisible() && current()) {
         needsReadback = false
         if (!update.refreshed) editors.editors.peek().forEach(readSavedText)
       }
-      return update.changed
     },
     onError: reportRejection,
   })
-  // Poll metadata during a turn, then fetch the completed revision promptly.
-  let prompting = zookeeperPromptRunningSignal.peek()
-  const stopPrompt = effect(() => {
-    const running = zookeeperPromptRunningSignal.value
-    if (prompting && !running) poller.checkNow()
-    prompting = running
+  // Two Tabs can share one project opening and the same route.
+  let previousTab: string | undefined
+  const stopTab = effect(() => {
+    const tab = activeTab?.value
+    if (!tab) return
+    if (previousTab && tab !== previousTab) updates.checkNow()
+    previousTab = tab
   })
   const subscriptions = new Map<symbol, () => void>()
   const syncEditors = () => {
@@ -178,54 +194,33 @@ export function watchCloudEditorSession({
           adoptedSources.delete(editor)
           const src = editor.src.peek()
           if (src && belongs(src)) cloud.editorChanged(src)
-          poller.activity()
         })
       )
     }
   }
-  // The registry bridge observes membership; document updates use editor subscriptions.
-  const updateVisibility = () => poller.setEnabled(visible() && current())
-  const focus = () => {
-    if (visible() && current()) poller.checkNow()
-  }
   const stopActivity = cloud.subscribeProjectChanges((projectId) => {
-    if (projectId !== id) return
-    needsReadback = true
-    poller.activity()
+    if (projectId === id) needsReadback = true
   })
-  const stopEvents = cloud.subscribeRemoteChanges((projectId) => {
-    if (projectId === undefined || projectId === id) poller.checkNow()
-  })
-  document.addEventListener('visibilitychange', updateVisibility)
   const online = () => {
-    updateVisibility()
     if (current() && cloud.saves.peek().get(id)?.state === 'failed')
       void cloud.retry(id).catch(reportRejection)
   }
   window.addEventListener('online', online)
-  window.addEventListener('offline', updateVisibility)
-  window.addEventListener('focus', focus)
   const stopEditors = effect(() => {
     void editors.editors.value
     untracked(syncEditors)
   })
-  updateVisibility()
-  let disposed = false
   const dispose = () => {
     if (disposed) return
     disposed = true
     session.signal.removeEventListener('abort', dispose)
     stopEditors()
-    stopPrompt()
-    poller.dispose()
+    stopTab()
+    updates.dispose()
     stopSnapshots()
     stopActivity()
-    stopEvents()
     for (const stop of subscriptions.values()) stop()
-    document.removeEventListener('visibilitychange', updateVisibility)
     window.removeEventListener('online', online)
-    window.removeEventListener('offline', updateVisibility)
-    window.removeEventListener('focus', focus)
   }
   session.signal.addEventListener('abort', dispose, { once: true })
   if (session.signal.aborted) dispose()

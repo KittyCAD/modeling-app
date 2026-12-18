@@ -30,7 +30,7 @@ export function createCloudProjectsServices(
   const fileSystem = createCloudProjectRuntime(paths, config)
   const history = createCloudVersions(paths, config)
   const { projects } = fileSystem
-  const remoteChanges = new Set<(projectId?: string) => void>()
+  const remoteChanges = new Set<(projectId: string) => void>()
   const scheduler = createFileOperationsScheduler(fileSystem, {
     // Cloud paths remain case-sensitive on every desktop platform.
     pathLockKey: (path) => path,
@@ -177,7 +177,7 @@ export function createCloudProjectsServices(
   const cloud = {
     ...fileSystem,
     versions: history.versions,
-    subscribeRemoteChanges: (listener: (projectId?: string) => void) =>
+    subscribeRemoteChanges: (listener: (projectId: string) => void) =>
       subscribeToSet(remoteChanges, listener),
     projects,
     thumbnails,
@@ -352,7 +352,7 @@ export function createCloudProjectsServices(
     cloud,
     mount,
     versionMount: history.mount,
-    notifyRemoteChange: (projectId?: string) => {
+    notifyRemoteChange: (projectId: string) => {
       for (const listener of remoteChanges) listener(projectId)
     },
     dispose: async () => {

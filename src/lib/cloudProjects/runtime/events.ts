@@ -9,10 +9,10 @@ const projectEvents = new Set([
   'project_deleted',
 ])
 
-/** Events are hints. Recheck current state on ready and never install a revision from the wire. */
+/** Only named project events invalidate saved files. A ready event confirms the subscription. */
 export function watchProjectEvents(
   token: string,
-  notify: (projectId?: string) => void
+  notify: (projectId: string) => void
 ) {
   const controller = new AbortController()
   const { signal } = controller
@@ -44,7 +44,6 @@ export function watchProjectEvents(
             if (signal.aborted) return
             if (event === 'ready') {
               delay = 1_000
-              notify()
               return
             }
             if (!event || !projectEvents.has(event)) return
@@ -71,7 +70,7 @@ export function watchProjectEvents(
         }
       }
     } catch {
-      // Polling remains active during a network outage.
+      // Reconnect after a transport failure just as we do after EOF.
     }
     if (signal.aborted) return
     reconnect = setTimeout(() => void connect(), Math.max(retryAfter, delay))

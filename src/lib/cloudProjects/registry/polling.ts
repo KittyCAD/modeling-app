@@ -39,7 +39,6 @@ export const cloudProjectPollingExtension: Factory = defineFactory({
     return {
       start() {
         let watcher: ReturnType<typeof watchCloudProject> | undefined
-        let streamReady = false
         const stopPolling = effect(() => {
           const cloud = clouds.value
           const session = sessions.value
@@ -65,7 +64,6 @@ export const cloudProjectPollingExtension: Factory = defineFactory({
             router,
           })
           watcher = current
-          current.setStreamReady(streamReady)
           return () => {
             current.dispose()
             watcher = undefined
@@ -91,10 +89,6 @@ export const cloudProjectPollingExtension: Factory = defineFactory({
           return connectProjectEvents({
             baseUrl: apiBaseUrl,
             token: session.token.value,
-            onReady(ready) {
-              streamReady = ready
-              watcher?.setStreamReady(ready)
-            },
             onInvalidate: (id) => watcher?.invalidate(id),
           })
         })
