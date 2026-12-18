@@ -73,7 +73,13 @@ export const projectPaneCommands = factory({
               commandsFacet,
               () => {
                 const host = active.value
-                if (!host || (pane === Pane.Debug && !host.showDebugPanel))
+                if (
+                  !host ||
+                  ((pane === Pane.Debug ||
+                    pane === Pane.Variables ||
+                    pane === Pane.Logs) &&
+                    !host.showDebugPanel)
+                )
                   return
                 return {
                   id,

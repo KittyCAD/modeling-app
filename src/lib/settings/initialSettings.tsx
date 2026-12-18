@@ -192,12 +192,13 @@ function createCoreSettings() {
      */
     debug: {
       /**
-       * Whether to show the debug panel, which lets you see
-       * various states of the app to aid in development
+       * Whether to show the Variables, Logs, and Debug panes, which let you
+       * inspect app and execution state while developing.
        */
       showPanel: new Setting<boolean>({
         defaultValue: false,
-        description: 'Whether to show the debug panel, a development tool.',
+        description:
+          'Whether to show the Variables, Logs, and Debug pane development tools.',
         validate: (v) => typeof v === 'boolean',
         commandConfig: {
           inputType: 'boolean',

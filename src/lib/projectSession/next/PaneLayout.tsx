@@ -262,8 +262,14 @@ export function PaneLayout({
       }),
       [AreaType.Bodies]: dock('kcl.bodies', 'model', { header: 'nested' }),
       [AreaType.NamedViews]: dock('kcl.named-views', 'namedView'),
-      [AreaType.Variables]: dock('kcl.variables', 'make-variable'),
-      [AreaType.Logs]: dock('kcl.logs', 'logs'),
+      [AreaType.Variables]: {
+        ...dock('kcl.variables', 'make-variable'),
+        hide: () => !showDebugPanel,
+      },
+      [AreaType.Logs]: {
+        ...dock('kcl.logs', 'logs'),
+        hide: () => !showDebugPanel,
+      },
       [AreaType.Debug]: {
         ...dock('kcl.debug', 'bug'),
         hide: () => !showDebugPanel,

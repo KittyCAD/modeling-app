@@ -72,8 +72,10 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     await expect(
       page.getByText(`Set show panel to "false" for this project`)
     ).toBeVisible()
-    // Check that the visibility changed
+    // Check that Variables, Logs, and Debug panes hide together
     await expect(paneSelector).not.toBeVisible()
+    await expect(page.getByTestId('variables-pane-button')).not.toBeVisible()
+    await expect(page.getByTestId('logs-pane-button')).not.toBeVisible()
 
     commandOptionInput = page.locator('[id="option-input"]')
 

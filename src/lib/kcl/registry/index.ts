@@ -179,9 +179,13 @@ export const kclEditorsExtension = factory({
         settingsInput.settingsService.current.value?.current.value.app.theme
           .currentSignal.value ?? Themes.System
       )
-    const logs = createLogsView(readTheme)
+    const showDebugPanel = () =>
+      settingsInput.settingsService.current.value?.current.value.debug.showPanel
+        .currentSignal.value ?? false
+    const logs = createLogsView(readTheme, showDebugPanel)
     const variablesView = defineVariablesArea({
       capability: execution.capability,
+      enabled: showDebugPanel,
       getExecutors: () => executorsInput.executorsService.required(),
       getWasm: () => wasmInput.wasmPromiseFacet.value,
       nativeSettings,
@@ -203,12 +207,7 @@ export const kclEditorsExtension = factory({
     }
     const bodies = createBodiesArea()
     const featureTree = createFeatureTreeArea(openModeling)
-    const debug = createDebugArea(
-      () =>
-        settingsInput.settingsService.current.value?.current.value.debug
-          .showPanel.currentSignal.value ?? false,
-      openModeling
-    )
+    const debug = createDebugArea(showDebugPanel, openModeling)
     const contexts = signal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>(
       new Map()
     )
