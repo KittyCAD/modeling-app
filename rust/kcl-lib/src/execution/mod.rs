@@ -6858,26 +6858,22 @@ face = disc()
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn lazy_module_in_sketch_inherits_engine_restriction_through_imports() {
+    async fn mock_sketch_can_load_a_user_module_that_creates_a_plane() {
         let main = r#"@settings(kclVersion = 3.0)
 import "part.kcl" as part
 sketch(on = XY) {
   plane = part
 }
 "#;
-        let base = "export base = offsetPlane(XY, offset = 1mm)\n";
-        let modules = [
+        let ctx = versioned_modules_context(&[
             ("part.kcl", "import base from \"base.kcl\"\nbase\n"),
-            ("base.kcl", base),
-        ];
-        let err = run_versioned_modules_mock(main, &modules).await.unwrap_err();
-        assert!(matches!(err, KclError::InvalidExpression { .. }), "{err:?}");
-        assert!(
-            err.message().contains("cannot be used inside a sketch block"),
-            "{err:?}"
-        );
-        let range = err.source_ranges()[0];
-        assert_eq!(&base[range.start()..range.end()], "offsetPlane(XY, offset = 1mm)");
+            ("base.kcl", "export base = offsetPlane(XY, offset = 1mm)\n"),
+        ]);
+        let program = crate::Program::parse_no_errs(main).unwrap();
+        ctx.run_mock(&program, &MockConfig::default())
+            .await
+            .map_err(|err| err.error)
+            .unwrap();
     }
 
     const V3_MAIN_IMPORTING_DEP: &str =

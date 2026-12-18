@@ -666,8 +666,7 @@ pub(super) async fn run_block(
             cf.source_ranges(),
         )));
     }
-    // A module can still inherit its caller's restriction after unwinding
-    // its own body. Even an empty flush would violate that restriction.
+    // Flush after unwinding so sketch-block state has been restored.
     if matches!(body_type, BodyType::Root) && exec_state.engine_restriction() == EngineRestriction::None {
         exec_state
             .flush_batch(

@@ -378,9 +378,6 @@ pub(super) struct ModuleState {
     pub being_declared: Option<String>,
     /// Present if we're currently executing inside a sketch block.
     pub sketch_block: Option<SketchBlockState>,
-    /// Module initialization inherits the caller's restriction without
-    /// sharing its block-local state.
-    pub inherited_engine_restriction: EngineRestriction,
     /// Tracks if KCL being executed is currently inside a stdlib function or not.
     /// This matters because e.g. we shouldn't emit artifacts from declarations declared inside a stdlib function.
     pub inside_stdlib: bool,
@@ -1068,7 +1065,7 @@ impl ExecState {
         if self.mod_local.sketch_block.is_some() {
             EngineRestriction::SketchBlock
         } else {
-            self.mod_local.inherited_engine_restriction
+            EngineRestriction::None
         }
     }
 
@@ -1984,7 +1981,6 @@ impl ModuleState {
             pipe_value: Default::default(),
             being_declared: Default::default(),
             sketch_block: Default::default(),
-            inherited_engine_restriction: Default::default(),
             stdlib_entry_source_range: Default::default(),
             module_exports: Default::default(),
             not_yet_added: Default::default(),
