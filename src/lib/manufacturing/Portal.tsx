@@ -1,15 +1,27 @@
+import {
+  getActionButtonClasses,
+  type ActionButtonVariant,
+} from '@src/components/actionButtonStyles'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import styles from './Factory.module.css'
 
-export function Portal({ job }: { job?: string }) {
+export function Portal({
+  job,
+  variant,
+}: {
+  job?: string
+  variant?: ActionButtonVariant
+}) {
   const href = withSiteBaseURL(
     '/account/manufacturing' + (job ? '?job=' + encodeURIComponent(job) : '')
   )
   return (
     <a
-      className={styles.secondary}
+      className={
+        variant ? getActionButtonClasses({ variant }) : styles.secondary
+      }
       href={href}
       target="_blank"
       rel="noopener noreferrer"

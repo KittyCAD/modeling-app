@@ -1,3 +1,5 @@
+import { ActionButton } from '@src/components/ActionButton'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useEffect, useRef, useState } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -160,20 +162,21 @@ export function PartPicker({ binding, select }: PickerProps) {
                   className="h-5 w-5 shrink-0 text-primary"
                   aria-hidden
                 />
-                <span className="min-w-0 break-all">{selected}</span>
+                <span className="min-w-0">{selected}</span>
               </div>
-              <span className="text-2">
+              <span className="text-xs text-2">
                 Use a part or assembly. The copy includes your current edits and
                 imports.
               </span>
-              <button
-                className={styles.primary}
+              <ActionButton
+                Element="button"
+                variant="primary"
                 type="button"
                 disabled={busy}
                 onClick={chooseProjectPart}
               >
                 Use this model
-              </button>
+              </ActionButton>
             </>
           ) : (
             <span className="text-2">
@@ -241,15 +244,15 @@ export function PartDropzone({
         </span>
       ) : (
         <>
-          <CustomIcon
-            name="model"
-            className="h-9 w-9 text-primary"
-            aria-hidden
-          />
-          <strong>Drop a part or assembly here</strong>
-          <span className="text-2">
-            STEP, STP or standalone KCL. For KCL with imports, open the project.
-          </span>
+          <CustomIcon name="import" className="size-10 text-2" aria-hidden />
+          <div>
+            <h3 className={styles.caption}>Drop a part or assembly here</h3>
+            <div className="mt-1 text-xs text-2">
+              STEP, STP or standalone KCL.
+              <br />
+              For KCL with imports, open the project.
+            </div>
+          </div>
         </>
       )}
       <input
@@ -264,7 +267,13 @@ export function PartDropzone({
         }}
       />
       <button
-        className={secondary || compact ? styles.secondary : styles.primary}
+        className={
+          compact
+            ? styles.secondary
+            : getActionButtonClasses({
+                variant: secondary ? 'secondary' : 'primary',
+              })
+        }
         type="button"
         disabled={busy}
         onClick={() => input.current?.click()}

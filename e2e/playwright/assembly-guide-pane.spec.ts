@@ -287,23 +287,25 @@ test.describe('Workspace Assembly Guide Area', () => {
       name: 'Assembly Guide',
       exact: true,
     })
+    const areaPicker = (name: string) =>
+      page
+        .getByRole('region', { name, exact: true })
+        .getByRole('combobox', { name: 'Area type' })
     if (!generated) {
-      await ready(guide).toBeVisible()
       for (const name of [
-        'Libraries',
+        'Projects',
         'Project Files',
-        'Factory Job',
-        'Recent Jobs',
+        'Modeling',
+        'Manufacturing',
+        'New Manufacturing Job',
       ]) {
-        await expect(
-          page.getByRole('region', { name, exact: true })
-        ).toBeVisible()
+        await ready(areaPicker(name)).toBeVisible()
       }
-      return guide
+      await ready(
+        page.getByRole('button', { name: 'Expand Zookeeper', exact: true })
+      ).toBeVisible()
     }
-    const picker = page
-      .getByRole('region', { name: 'Project Files', exact: true })
-      .getByRole('combobox', { name: 'Area type' })
+    const picker = areaPicker(generated ? 'Project Files' : 'Projects')
     await ready(picker).toBeVisible()
     await picker.focus()
     await picker.press('ArrowDown')
