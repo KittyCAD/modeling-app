@@ -528,7 +528,7 @@ export default {
     "moduleName": "assembly",
     "returnType": "Part",
     "addedIn": "4.0",
-    "summary": "Create a part definition by consuming a solid. Finish modeling the solid before calling `part()` because it cannot be reused afterward.",
+    "summary": "Create a Part by consuming a solid. Finish modeling the solid before calling `part()` because it cannot be reused afterward. Parts can be instanced in Assembly blocks.",
     "deprecated": false,
     "deprecatedSince": null,
     "experimental": false,
