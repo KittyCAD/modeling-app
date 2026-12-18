@@ -130,6 +130,9 @@ export function createProjectSessionService(
               )
           : undefined
         if (retained) {
+          // The loader may have discovered new files since the opening was
+          // created. Resolve the requested file against that same listing.
+          retained.session.project.value = project
           select(retained.session)
           return retained.session
         }
@@ -157,10 +160,7 @@ export function createProjectSessionService(
       if (!current || current.signal.aborted)
         return new Error('The project opening is no longer active')
       const previous = current.project.peek()
-      if (
-        previous.contents.path !== project.contents.path ||
-        previous.storage?.projectId !== project.storage?.projectId
-      )
+      if (!sameProject(previous, project))
         return new Error('A snapshot cannot change the project identity')
       current.project.value = project
     },
