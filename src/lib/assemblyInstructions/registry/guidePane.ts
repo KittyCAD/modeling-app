@@ -2,8 +2,6 @@ import { createElement, lazy, Suspense } from 'react'
 import { contribute, factory } from 'plankton'
 import { observations as fileInputs } from '@src/registry/contracts/fileOperations'
 import { observations as sessionInputs } from '@src/registry/contracts/projectSession'
-import { observeService } from '@src/registry/inputs'
-import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import { pageEngine } from '@src/lib/javascriptPages/engine'
 import { DefaultLayoutToolbarID } from '@src/lib/layout/configs/default'
 import {
@@ -20,18 +18,9 @@ export const assemblyGuidePane = factory({
     engine: pageEngine,
     session: sessionInputs,
     operations: fileInputs,
-    zookeeper: observeService(zookeeperQuickPromptService),
   },
-  create: ({ engine, session, operations, zookeeper }) => {
-    const lifetime = new AbortController()
-    const authoring = {
-      session: session.projectSession.current,
-      operations: operations.fileOperationsService.current,
-      zookeeper: zookeeper.current,
-      lifetime: lifetime.signal,
-    }
+  create: ({ engine, session, operations }) => {
     return {
-      dispose: () => lifetime.abort(),
       items: [
         contribute(layoutAreaLibraryFacet, () => ({
           [id]: {
@@ -40,7 +29,12 @@ export const assemblyGuidePane = factory({
               createElement(
                 Suspense,
                 { fallback: null },
-                createElement(Pane, { ...props, engine, authoring })
+                createElement(Pane, {
+                  ...props,
+                  engine,
+                  session: session.projectSession.current,
+                  operations: operations.fileOperationsService.current,
+                })
               ),
           },
         })),

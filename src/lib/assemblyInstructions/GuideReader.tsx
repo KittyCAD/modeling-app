@@ -200,7 +200,6 @@ export function GuideReader({
   compactNavigation,
   openStep,
   followLink,
-  author,
 }: {
   guide: Guide
   preferences: ReadonlySignal<LocalRendererPreferences>
@@ -209,9 +208,7 @@ export function GuideReader({
   compactNavigation?: boolean
   openStep: (file: string) => void
   followLink?: (href: string) => boolean
-  author?: { label: string; run: () => Promise<string> }
 }) {
-  const [status, setStatus] = useState('')
   const index = guide.steps.findIndex((step) => step.file === initialStep)
   const step = guide.steps[index]
   const overview = useMemo(
@@ -310,23 +307,12 @@ export function GuideReader({
             spec={overview}
             preferences={preferences}
           />
-          {!guide.steps.length && author && (
-            <button
-              onClick={() =>
-                void author
-                  .run()
-                  .then(setStatus)
-                  .catch((cause: unknown) =>
-                    setStatus(
-                      cause instanceof Error ? cause.message : String(cause)
-                    )
-                  )
-              }
-            >
-              {author.label}
-            </button>
+          {!guide.steps.length && (
+            <p role="status">
+              Find saved project guides in Assembly Guide, or ask Zookeeper in
+              chat for assembly instructions.
+            </p>
           )}
-          <output aria-live="polite">{status}</output>
         </>
       )}
     </InstructionPage>

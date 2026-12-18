@@ -1,5 +1,5 @@
 import { assert, expect, it } from 'vitest'
-import { authorPrompt, parseGuide } from '@src/lib/assemblyInstructions/guide'
+import { parseGuide } from '@src/lib/assemblyInstructions/guide'
 
 const manifest = {
   title: 'Bench assembly',
@@ -128,35 +128,4 @@ it.each([
   const result = parseGuide(files)
   assert.instanceOf(result, Error)
   expect(result.message).toMatch(/^seat\.json block 2:/)
-})
-
-it('gives Zookeeper a manifest and step example which the executor can read', () => {
-  const prompt = authorPrompt('instructions/bench', manifest.assembly, [
-    { id: 'bracket@12,0,0', center: [12, 0, 0], size: [4, 4, 6] },
-  ])
-  expect(prompt).toContain('instructions/bench/guide.json')
-  expect(prompt).toContain('Choose the installation sequence')
-  expect(prompt).toContain('bracket@12,0,0')
-  const [guide, step] = prompt
-    .split('\n\n')
-    .filter((line) => line.startsWith('{'))
-  expect(
-    parseGuide(
-      new Map([
-        ['guide.json', guide],
-        ['seat-pin.json', step],
-      ])
-    )
-  ).toMatchObject({
-    assembly: manifest.assembly,
-    steps: [
-      {
-        title: 'Seat the pin',
-        blocks: [
-          { text: 'Align the pin with the bore.' },
-          { scene: { section: { parts: ['base'] } } },
-        ],
-      },
-    ],
-  })
 })

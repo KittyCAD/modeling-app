@@ -16,11 +16,9 @@ export type InstructionsResult = {
   guide: Guide
   bytes: Uint8Array
   owners: Map<string, string>
-  folder: string
   file: string
   indexFile: string
   initialStep?: string
-  authorFile?: string
 }
 
 export interface SceneExecutionInput {
@@ -38,14 +36,13 @@ export interface SceneExecutionInput {
 export async function executeInstructions(
   input: SceneExecutionInput
 ): Promise<InstructionsResult | Error> {
-  const { src, contents, signal, capture, projectRoot } = input
+  const { src, contents, signal, capture } = input
   const file = fsZds.join(src)
   const fromKcl = /\.kcl$/i.test(file)
   const stem = fsZds.basename(file).replace(/\.kcl$/i, '')
   const folder = fromKcl
     ? fsZds.join(fsZds.dirname(file), 'instructions', stem)
     : fsZds.dirname(file)
-  const parent = fsZds.dirname(fsZds.dirname(folder))
   const request = {
     document: { src: file, contents },
     unnamedPath: guideFilename,
@@ -87,10 +84,8 @@ export async function executeInstructions(
   const base = {
     guide,
     file,
-    authorFile: entry,
     indexFile: fsZds.join(folder, guideFilename),
     initialStep: fromKcl ? undefined : name,
-    folder: toWebSafePath(fsZds.relative(projectRoot ?? parent, folder)),
   }
   const geometry = await loadInstructionGeometry(input, entry)
   return isErr(geometry) ? geometry : { ...base, ...geometry }

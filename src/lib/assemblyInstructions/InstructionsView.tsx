@@ -9,9 +9,6 @@ import type {
   ExecutorCapability,
 } from '@src/lib/executors/registry/contract'
 import { GuideReader } from '@src/lib/assemblyInstructions/GuideReader'
-import { useApp } from '@src/lib/boot'
-import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
-import { authorPrompt } from '@src/lib/assemblyInstructions/guide'
 import {
   readAssembly,
   type Assembly,
@@ -36,7 +33,6 @@ export default function InstructionsView({
   result: ReadonlySignal<ExecutionResult<InstructionsResult>>
 }) {
   useSignals()
-  const app = useApp()
   const { data, error } = result.value
   const [loaded, setLoaded] = useState<
     { bytes: Uint8Array; model: Assembly } | undefined
@@ -82,10 +78,6 @@ export default function InstructionsView({
         Opening assembly…
       </div>
     )
-  const service = app.registry.optional(zookeeperQuickPromptService)
-  const authorFile = data.authorFile
-  const generate =
-    !!authorFile && service?.openFileStatus(authorFile) === 'ready'
   const openStep = (name: string) => {
     const path = fsZds.join(fsZds.dirname(data.indexFile), name)
     if (path !== data.file) links.open(path, 'assembly-instructions')
@@ -99,26 +91,6 @@ export default function InstructionsView({
       initialStep={data.initialStep}
       followLink={(href) => links.follow(data.indexFile, href)}
       openStep={openStep}
-      author={{
-        label: generate ? 'Generate with Zookeeper' : 'Copy Zookeeper prompt',
-        run: async () => {
-          const catalog = [...loaded.model.parts.values()].map(
-            ({ id, center, size }) => ({ id, center, size })
-          )
-          const prompt = authorPrompt(data.folder, data.guide.assembly, catalog)
-          if (service && authorFile && generate) {
-            const error = await service.requestFromOpenFile(
-              authorFile,
-              prompt,
-              [],
-              new AbortController().signal
-            )
-            return error?.message ?? ''
-          }
-          await navigator.clipboard.writeText(prompt)
-          return 'Copied the assembly catalog and guide format.'
-        },
-      }}
     />
   )
 }

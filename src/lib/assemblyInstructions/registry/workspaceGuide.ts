@@ -6,6 +6,8 @@ import { pageEngine } from '@src/lib/javascriptPages/engine'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import projectSources from '@src/lib/projectSession/registry/sources'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { observeService } from '@src/registry/inputs'
 
 const Start = lazy(async () => ({
@@ -18,9 +20,10 @@ export const workspaceGuide = factory({
     storage: projectSources,
     projects: observeService(projectSessionService),
     editors: observeService(editorsService),
+    operations: observeService(fileOperationsService),
+    cloud: observeService(cloudStorageService),
   },
-  create: ({ engine, storage, projects, editors }) => {
-    const lifetime = new AbortController()
+  create: ({ engine, storage, projects, editors, operations, cloud }) => {
     const area: InputOf<typeof workspaceAreasFacet> = {
       id: 'assembly-guide',
       label: 'Assembly Guide',
@@ -37,7 +40,8 @@ export const workspaceGuide = factory({
             storage,
             projects: projects.current.value,
             editors: editors.current.value,
-            lifetime: lifetime.signal,
+            operations: operations.current.value,
+            cloud: cloud.current.value,
           })
         )
       },
@@ -54,7 +58,6 @@ export const workspaceGuide = factory({
           Component: Start,
         })),
       ],
-      dispose: () => lifetime.abort(),
     }
   },
 })

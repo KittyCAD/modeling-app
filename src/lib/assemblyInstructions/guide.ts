@@ -184,39 +184,3 @@ export interface CatalogEntry {
   center: Vec
   size: Vec
 }
-
-export function authorPrompt(
-  folder: string,
-  assembly: string,
-  catalog: CatalogEntry[]
-) {
-  return [
-    'Prepare an assembly guide for this model. Inspect the assembly, its source and any existing instructions first. Choose the installation sequence yourself, considering access, alignment and which pieces must already be in place. Call out any operation that needs human confirmation. Use values from the project for tooling or specifications.',
-    'Write ' +
-      folder +
-      '/guide.json. Its steps array lists sibling JSON files in installation order. Keep the assembly path relative to the guide folder. Example:',
-    JSON.stringify({
-      title: 'Assembly instructions',
-      assembly,
-      introduction: 'Prepare the assembly.',
-      steps: ['seat-pin.json'],
-    }),
-    'Write one JSON file per step in that folder. Interleave text and inline scenes in its blocks array. Include each scene directly where it should appear in the instructions. Example seat-pin.json (replace the IDs with occurrences from the catalog):',
-    JSON.stringify({
-      title: 'Seat the pin',
-      blocks: [
-        { text: 'Align the pin with the bore.' },
-        {
-          scene: {
-            parts: ['base', { part: 'pin', from: [0, -35, 0] }],
-            camera: [1, -2, 1],
-            section: { normal: [0, 1, 0], offset: 0, parts: ['base'] },
-          },
-        },
-      ],
-    }),
-    'Every scene is an independent composition of the current KCL assembly. Import individual installed occurrences by exact catalog ID. List all pieces that should be visible, including earlier parts. An ID string places a part at home. An object with part, from (XYZ offset in mm), and optional turn (XYZ degrees about its own center) animates it into place. Coordinates are right-handed CAD XYZ, Z up. camera is the direction from the target to the viewer. section.normal and section.offset in mm define a CAD world plane, keeping dot(normalizedNormal, point) >= offset. Optional section.parts cuts only those parts. A step may contain more than one scene.',
-    'Available occurrences with assembled bounding-box centers and sizes in mm:',
-    JSON.stringify(catalog),
-  ].join('\n\n')
-}
