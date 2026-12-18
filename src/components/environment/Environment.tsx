@@ -18,15 +18,10 @@ export function EnvironmentChip() {
   ])
   const apiSubdomain = getApiSubdomainOverride()
   if (apiSubdomain) label += ` + ${apiSubdomain}`
-  const textClassName = isNonStandardEnvironment(label, !IS_STAGING_OR_DEBUG)
-    ? 'text-destroy-80 dark:text-destroy-20 hover:text-destroy-90 dark:hover:text-destroy-10 focus:text-destroy-90 dark:focus:text-destroy-10'
-    : 'text-chalkboard-80 dark:text-chalkboard-30 hover:text-chalkboard-100 dark:hover:text-chalkboard-10 focus:text-chalkboard-100 dark:focus:text-chalkboard-10'
-  return (
-    <div
-      className={`flex items-center px-2 py-1 text-xs rounded-none border-none hover:bg-chalkboard-30 dark:hover:bg-chalkboard-80 focus:bg-chalkboard-30 dark:focus:bg-chalkboard-80 focus:outline-none focus-visible:ring-2 focus:ring-primary focus:ring-opacity-50 ${textClassName}`}
-    >
-      <span className="">{label}</span>
-    </div>
+  return isNonStandardEnvironment(label, !IS_STAGING_OR_DEBUG) ? (
+    <span className="text-destroy-80 dark:text-destroy-20">{label}</span>
+  ) : (
+    <span>{label}</span>
   )
 }
 
