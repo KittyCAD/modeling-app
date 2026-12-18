@@ -6,7 +6,11 @@ For the current contribution contract and responsive design guidance, see [Autho
 
 Choose **Account** in the Workspace picker or **Manage Zoo account** in the user menu. The menu opens a separate Tab and focuses it on subsequent visits. The [Account and Billing Areas](../account/registry/index.ts) are global, so either can be added independently without opening a project.
 
-**Account** edits profile details and email preferences. **Billing** shows the plan, credits, payment methods and invoices. Organization admins see organization billing and can switch the invoice list to personal invoices. Other users see their own billing. Pay-as-you-go is a user preference.
+**Account** edits profile details and email preferences. **Billing** shows the plan, credits, payment methods and invoices. Pay-as-you-go is always a personal preference.
+
+- Individual users manage their own billing.
+- Organization members can view the organization's plan and balance. They manage their personal payment methods and see their personal invoices. The API checks their personal account when they remove their last card.
+- Organization admins manage the organization's plan and payment methods. They can switch between organization and personal invoices.
 
 Adding a card, changing or canceling a plan, and reviewing account deletion open Zoo's website. Use **Refresh** in Billing after returning from the website.
 

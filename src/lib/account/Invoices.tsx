@@ -1,4 +1,4 @@
-import { type Client, factory, payments } from '@kittycad/lib'
+import { type Client, factory, payments, type UserOrgInfo } from '@kittycad/lib'
 import { ActionButton } from '@src/components/ActionButton'
 import {
   Link,
@@ -184,11 +184,19 @@ function FactoryInvoices({ token, scope }: { token: string; scope: Scope }) {
   )
 }
 
-export function Invoices({ admin, token }: { admin: boolean; token: string }) {
+export function Invoices({
+  role,
+  token,
+}: {
+  role?: UserOrgInfo['role']
+  token: string
+}) {
+  const admin = role === 'admin'
   const [scope, setScope] = useState<Scope>(admin ? 'org' : 'user')
+  const title = scope === 'org' ? 'Organization invoices' : 'Personal invoices'
   return (
     <Section
-      title="Invoices"
+      title={role ? title : 'Invoices'}
       action={
         admin && (
           <div

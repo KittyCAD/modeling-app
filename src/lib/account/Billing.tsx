@@ -1,4 +1,5 @@
 import {
+  ApiError,
   type Client,
   type UserOrgInfo,
   type PaymentMethod,
@@ -62,11 +63,15 @@ async function loadMethods(
 export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
   const { org, token, user } = props
   const admin = org?.role === 'admin'
+  const member = !!org && !admin
   const api = admin ? organization : personal
   const subscription = useResource(token, api.subscription)
   const balance = useResource(token, api.balance)
   const methods = useResource(token, api.methods)
   const plan = subscription.data?.modeling_app
+  const canRemoveCard =
+    member ||
+    (!!plan && (plan.name === 'free' || methods.data?.items.length !== 1))
   const unlimited =
     plan?.zoo_tools_included?.includes('modeling_app') &&
     plan.endpoints_included?.includes('ml')
@@ -75,10 +80,21 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
   const monthly = credits?.monthly_api_credits_remaining_monetary_value
   const oneTime = credits?.stable_api_credits_remaining_monetary_value
   const [revision, setRevision] = useState(0)
+  const usage = (
+    <>
+      {user.block_message && <p role="status">{user.block_message}</p>}
+      <Usage
+        key={String(user.allow_pay_as_you_go)}
+        {...props}
+        methods={admin ? undefined : methods.data?.items}
+      />
+    </>
+  )
+  const personalBilling = <Section title="Personal billing">{usage}</Section>
   return (
     <>
       <Section
-        title={admin ? 'Organization billing' : 'Your plan'}
+        title={org ? 'Organization billing' : 'Your plan'}
         action={
           <ActionButton
             Element="button"
@@ -99,12 +115,9 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
         {org && (
           <p className="text-2">
             {admin
-              ? 'Billing changes apply to ' +
-                (org.name || 'your organization') +
-                '.'
-              : 'Only admins can manage billing for ' +
-                (org.name || 'your organization') +
-                '. These are your personal billing details.'}
+              ? 'Plan changes apply to '
+              : 'Only admins can change the plan for '}
+            {org.name || 'your organization'}.
           </p>
         )}
         {plan ? (
@@ -124,9 +137,11 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
                       (plan.price.type === 'per_user' ? ' per user' : '')}
                 </p>
               </div>
-              <Link variant="primary" to="/account?updatePlan=true">
-                Manage plan
-              </Link>
+              {!member && (
+                <Link variant="primary" to="/account?updatePlan=true">
+                  Manage plan
+                </Link>
+              )}
             </div>
             {unlimited ? (
               <p className="pt-2 text-sm text-2">
@@ -145,20 +160,15 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
         ) : (
           <LoadStatus {...subscription} label="subscription" />
         )}
-        {user.block_message && <p role="status">{user.block_message}</p>}
         <div className="flex flex-wrap gap-1">
           <Link to="/zoo-pricing">Compare plans</Link>
-          {plan && ['plus', 'pro', 'team'].includes(plan.name) && (
+          {!member && plan && ['plus', 'pro', 'team'].includes(plan.name) && (
             <Link to="/account/downgrade">Cancel subscription</Link>
           )}
         </div>
-        <Usage
-          key={String(user.allow_pay_as_you_go)}
-          {...props}
-          methods={methods.data?.items}
-        />
+        {!org && usage}
       </Section>
-      <Section title="Balance">
+      <Section title={org ? 'Organization balance' : 'Balance'}>
         {credits ? (
           <>
             <dl className={styles.fields}>
@@ -200,8 +210,15 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
           <LoadStatus {...balance} label="balance" />
         )}
       </Section>
+      {member && personalBilling}
       <Section
-        title="Payment methods"
+        title={
+          admin
+            ? 'Organization payment methods'
+            : member
+              ? 'Personal payment methods'
+              : 'Payment methods'
+        }
         action={
           <Link variant="secondary" to="/account/billing?addPaymentMethod=true">
             Add payment method
@@ -213,14 +230,21 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
             {...methods.data}
             token={token}
             api={api}
-            plan={plan?.name}
+            canRemove={canRemoveCard}
             refresh={methods.retry}
           />
         ) : (
           <LoadStatus {...methods} label="payment methods" />
         )}
+        {plan && !canRemoveCard && (
+          <p className="text-xs text-2">
+            Add another card before removing your only payment method on a paid
+            plan.
+          </p>
+        )}
       </Section>
-      <Invoices key={revision} admin={admin} token={token} />
+      <Invoices key={revision} role={org?.role} token={token} />
+      {admin && personalBilling}
       <nav aria-label="Billing help" className="flex flex-wrap gap-2">
         <Link to="/zoo-pricing#faq-pricing-billing-payment">Billing FAQs</Link>
         <Link to="/zoo-pricing#faq-pricing">API billing FAQs</Link>
@@ -327,31 +351,37 @@ function Usage(props: AccountProps & { methods?: PaymentMethod[] }) {
 function Cards({
   items,
   defaultId,
-  plan,
+  canRemove,
   token,
   api,
   refresh,
 }: {
   items: PaymentMethod[]
   defaultId?: string
-  plan?: string
+  canRemove: boolean
   token: string
   api: typeof personal
   refresh: () => void
 }) {
   const [confirm, setConfirm] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(false)
-  const keepLast = items.length === 1 && plan !== 'free'
+  const [error, setError] = useState<string>()
   async function update(id: string, action: 'makeDefault' | 'remove') {
-    if (busy || (action === 'remove' && (!plan || keepLast))) return
+    if (busy || (action === 'remove' && !canRemove)) return
     setBusy(true)
-    setError(false)
+    setError(undefined)
     try {
       await api[action]({ client: createKCClient(token), id })
       refresh()
-    } catch {
-      setError(true)
+    } catch (cause) {
+      setError(
+        action === 'remove' &&
+          cause instanceof ApiError &&
+          cause.status === 400 &&
+          cause.body?.message
+          ? cause.body.message
+          : 'Unable to update payment methods. Refresh to check the current list.'
+      )
     } finally {
       setBusy(false)
     }
@@ -390,7 +420,7 @@ function Cards({
                         Element="button"
                         variant="destructive"
                         size="sm"
-                        disabled={busy}
+                        disabled={busy || !canRemove}
                         onClick={() => void update(id, 'remove')}
                       >
                         Confirm removal
@@ -423,7 +453,7 @@ function Cards({
                         variant="ghost"
                         size="sm"
                         aria-label={'Remove card ending in ' + card?.last4}
-                        disabled={busy || !plan || keepLast}
+                        disabled={busy || !canRemove}
                         onClick={() => setConfirm(id)}
                       >
                         Remove
@@ -436,17 +466,7 @@ function Cards({
           )
         })}
       </ul>
-      {keepLast && plan && (
-        <p className="text-xs text-2">
-          Add another card before removing your only payment method on a paid
-          plan.
-        </p>
-      )}
-      {error && (
-        <p role="alert">
-          Unable to update payment methods. Refresh to check the current list.
-        </p>
-      )}
+      {error && <p role="alert">{error}</p>}
     </>
   )
 }

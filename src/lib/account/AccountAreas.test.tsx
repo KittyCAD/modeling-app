@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import { Registry } from 'plankton'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -29,6 +30,13 @@ const user: UserResponse = {
   updated_at: '',
   allow_pay_as_you_go: true,
   github: 'alicechen',
+}
+const member: UserOrgInfo = {
+  id: 'team',
+  name: 'Acme',
+  role: 'member',
+  created_at: '',
+  updated_at: '',
 }
 const organization = {
   current: signal<UserOrgInfo>(),
@@ -72,7 +80,7 @@ beforeEach(() => {
     if (pathname.endsWith('/subscriptions'))
       return Response.json({
         modeling_app: {
-          name: 'pro',
+          name: organization.current.value ? 'team' : 'pro',
           monthly_pay_as_you_go_api_credits: 7200,
           price: { type: 'flat', price: 50, interval: 'month' },
         },
@@ -127,6 +135,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
+
+function billingSection(name: string) {
+  return within(screen.getByRole('region', { name }))
+}
 
 it('offers both global areas independently and places them together in Account', async () => {
   const registry = new Registry()
@@ -209,6 +221,7 @@ it('waits for confirmation and preserves concurrent profile edits when changing 
 it('keeps a paid plan’s last card, totals credits, and pages invoices without exposing unsafe links', async () => {
   render(<BillingArea />)
   expect(await screen.findByText('$15.50')).toBeVisible()
+  expect(screen.getByRole('link', { name: /Manage plan/ })).toBeVisible()
   expect(await screen.findByText(/9209/)).toBeVisible()
   expect(await screen.findByText(/120 minutes/)).toBeVisible()
   expect(
@@ -224,26 +237,110 @@ it('keeps a paid plan’s last card, totals credits, and pages invoices without 
   expect(await screen.findByText('INV-1')).toBeVisible()
 })
 
+it('lets a member remove a personal card while the organization has a paid plan', async () => {
+  organization.current.value = member
+  render(<BillingArea />)
+  const plan = billingSection('Organization billing')
+  expect(await plan.findByText('Team')).toBeVisible()
+  expect(plan.getByText(/Only admins.*Acme/)).toBeVisible()
+  expect(screen.queryByRole('link', { name: /Manage plan/ })).toBeNull()
+  expect(screen.queryByRole('link', { name: /Cancel subscription/ })).toBeNull()
+  const balance = billingSection('Organization balance')
+  expect(await balance.findByText('$15.50')).toBeVisible()
+  const personal = billingSection('Personal billing')
+  expect(
+    personal.getByRole('switch', { name: 'Pay-as-you-go usage' })
+  ).toBeChecked()
+  const invoices = billingSection('Personal invoices')
+  expect(await invoices.findByText('INV-1')).toBeVisible()
+  expect(screen.queryByRole('group', { name: 'Invoice account' })).toBeNull()
+
+  const cards = billingSection('Personal payment methods')
+  const remove = await cards.findByRole('button', { name: /Remove card/ })
+  expect(remove).toBeEnabled()
+  fireEvent.click(remove)
+  expect(request.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(
+    false
+  )
+  request.mockResolvedValueOnce(new Response(null, { status: 204 }))
+  request.mockResolvedValueOnce(Response.json({ items: [] }))
+  fireEvent.click(cards.getByRole('button', { name: 'Confirm removal' }))
+  expect(await cards.findByText('No saved payment methods.')).toBeVisible()
+  expect(request).toHaveBeenCalledWith(
+    expect.stringMatching(/\/user\/payment\/methods\/card$/),
+    expect.objectContaining({ method: 'DELETE' })
+  )
+  expect(
+    request.mock.calls.some(([url]) => String(url).includes('/org/'))
+  ).toBe(false)
+})
+
+it.each([
+  { role: 'member', canRemove: true },
+  { role: 'admin', canRemove: false },
+] as const)(
+  'sets card removal availability for the $role role when the organization plan fails to load',
+  async ({ role, canRemove }) => {
+    organization.current.value = { ...member, role }
+    const respond = request.getMockImplementation()!
+    request.mockImplementation((url, init) =>
+      String(url).endsWith('/subscriptions')
+        ? Promise.resolve(new Response(null, { status: 503 }))
+        : respond(url, init)
+    )
+    render(<BillingArea />)
+    expect(await screen.findByText(/Unable to load subscription/)).toBeVisible()
+    const remove = await screen.findByRole('button', { name: /Remove card/ })
+    if (canRemove) expect(remove).toBeEnabled()
+    else expect(remove).toBeDisabled()
+  }
+)
+
+it.each([
+  'Cannot delete the only payment method for a paid plan.',
+  'Cannot delete a payment method with an unpaid balance or outstanding invoices.',
+])(
+  'explains why a member cannot remove a personal card: %s',
+  async (message) => {
+    organization.current.value = member
+    render(<BillingArea />)
+    await screen.findByText('Team')
+    fireEvent.click(await screen.findByRole('button', { name: /Remove card/ }))
+    request.mockResolvedValueOnce(Response.json({ message }, { status: 400 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm removal' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByText(/9209/)).toBeVisible()
+  }
+)
+
 it('waits for membership, then lets an admin view personal invoices separately', async () => {
   organization.loading.value = true
   render(<BillingArea />)
   expect(request).not.toHaveBeenCalled()
   act(() => {
-    organization.current.value = {
-      id: 'team',
-      name: 'Zoo team',
-      role: 'admin',
-      created_at: '',
-      updated_at: '',
-    }
+    organization.current.value = { ...member, role: 'admin' }
     organization.loading.value = false
   })
-  expect(await screen.findByText('ORG-1')).toBeVisible()
+  expect(
+    await billingSection('Organization invoices').findByText('ORG-1')
+  ).toBeVisible()
+  expect(screen.getByRole('link', { name: /Manage plan/ })).toBeVisible()
+  expect(
+    screen.getByRole('link', { name: /Cancel subscription/ })
+  ).toBeVisible()
+  const cards = billingSection('Organization payment methods')
+  expect(cards.getByRole('button', { name: /Remove card/ })).toBeDisabled()
+  const personal = billingSection('Personal billing')
+  expect(
+    personal.getByRole('switch', { name: 'Pay-as-you-go usage' })
+  ).toBeChecked()
   expect(
     request.mock.calls.some(([url]) => String(url).includes('/user/payment/'))
   ).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Personal' }))
-  expect(await screen.findByText('INV-1')).toBeVisible()
+  expect(
+    await billingSection('Personal invoices').findByText('INV-1')
+  ).toBeVisible()
   expect(screen.queryByText('ORG-1')).toBeNull()
   expect(
     request.mock.calls.some(([url]) =>
