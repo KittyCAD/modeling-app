@@ -1,4 +1,3 @@
-import { projectPaneService } from '@src/lib/projectSession/registry/paneCommands'
 import { observeService } from '@src/registry/inputs'
 import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -857,7 +856,6 @@ const conversationDirectory = defineFactory({
     shell: shellObservations,
     editors: observeService(editorsService),
     saving: observeService(editorSaveService),
-    panes: observeService(projectPaneService),
     visibility: observeService(workspaceVisibilityService),
 
     billing: billingObservations,
@@ -873,7 +871,6 @@ const conversationDirectory = defineFactory({
     shell,
     editors,
     saving,
-    panes,
     visibility,
     billing: billingInputs,
     homeProjects: homeProjectInputs,
@@ -948,9 +945,7 @@ const conversationDirectory = defineFactory({
     )
     const setPaneOpen = (open: boolean) => {
       if (shellProject.peek()) {
-        const workspace = visibility.current.peek()
-        if (workspace?.attached()) workspace.setOpen(zookeeperArea, open)
-        else panes.current.peek()?.setOpen(DefaultLayoutPaneID.Zookeeper, open)
+        visibility.current.peek()?.setOpen(zookeeperArea, open)
       } else if (isPaneOpen.peek() !== open) {
         layout.peek()?.togglePane(DefaultLayoutPaneID.Zookeeper)
       }
@@ -1053,13 +1048,8 @@ const conversationDirectory = defineFactory({
     let stopSelection: (() => void) | undefined
     let stopConnections: (() => void) | undefined
     const isPaneOpen = computed(() => {
-      if (shellProject.value) {
-        const workspace = visibility.current.value
-        return workspace?.attached()
-          ? workspace.isOpen(zookeeperArea.id)
-          : (panes.current.value?.isOpen(DefaultLayoutPaneID.Zookeeper) ??
-              false)
-      }
+      if (shellProject.value)
+        return visibility.current.value?.isOpen(zookeeperArea.id) ?? false
       const node = layout.value?.signal.value
       return (
         node !== undefined &&

@@ -1,3 +1,4 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import type { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import type { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
@@ -3791,7 +3792,7 @@ region001 = region(segments = [sketch001.circle1])`
       editor.replaceCode('', oldVersionCode)
     )
     await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
-    const pane = page.locator(`#${DefaultLayoutPaneID.NamedViews}-pane`)
+    const pane = paneRegion(page, 'named-views')
     await expect(pane.getByTestId('named-view-create')).toHaveCount(0)
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode(oldVersionCode, code)

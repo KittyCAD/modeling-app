@@ -27,7 +27,7 @@ export function createHomeWorkspace({
   areas,
   companions,
 }: {
-  tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs> | undefined>
+  tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs>>
   router: ReadonlySignal<Pick<RouterRegistryService, 'location' | 'navigate'>>
   definitions: ReadonlySignal<readonly WorkspaceCandidate[]>
   companions: ReadonlySignal<readonly Companion[]>
@@ -36,7 +36,7 @@ export function createHomeWorkspace({
   const localSearch = signal('')
   const search = computed(() => {
     const store = tabs.value
-    const tab = store?.items.value.find(
+    const tab = store.items.value.find(
       (item) => item.id === store.activeId.value
     )
     return tab?.scope === 'global' ? tab.query : localSearch
@@ -52,7 +52,7 @@ export function createHomeWorkspace({
         : definitions.value,
       { tab: { scope: 'global' } },
       requested,
-      store?.retainedDefinition(
+      store.retainedDefinition(
         workspaceTabId(location.state, location.key) ?? store.activeId.peek(),
         requested
       )
@@ -78,7 +78,6 @@ export function createHomeWorkspace({
     )
     const stop = effect(() => {
       const store = tabs.value
-      if (!store) return
       const { location, workspace, empty } = route.value
       if (empty) return store.visitEmpty()
       const { pathname, search, state, key } = location
@@ -97,7 +96,6 @@ export function createHomeWorkspace({
   }
   const screen = computed(() => {
     const store = tabs.value
-    if (!store) return
     const { location, empty, workspace, options } = route.value
     if (!workspace) return
     if (empty) return { kind: 'empty' as const }

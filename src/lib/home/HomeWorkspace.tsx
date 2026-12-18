@@ -20,16 +20,7 @@ export function HomeWorkspace({
   useSignals()
   useLayoutEffect(() => controller.connect(), [controller])
   const screen = controller.screen.value
-  if (!screen)
-    return (
-      <>
-        {header}
-        <div className="overflow-y-auto max-lg:grid-rows-[auto_auto_max-content] [@media(max-height:640px)]:lg:grid-rows-[auto_max-content] self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
-          {welcome}
-          {children}
-        </div>
-      </>
-    )
+  if (!screen) return <p role="status">No compatible Workspace is available.</p>
   if (screen.kind === 'empty')
     return (
       <>

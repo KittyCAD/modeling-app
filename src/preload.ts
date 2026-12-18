@@ -296,10 +296,8 @@ const getArgvParsed = () => {
 
 // Creating a menu will refresh the state of the menu
 // Anything that was enabled will be reset to the hard coded state of the original menu
-const createHomePageMenu = async (tabbed = false): Promise<any> => {
-  return ipcRenderer.invoke('create-menu', {
-    page: tabbed ? 'workspace' : 'project',
-  })
+const createHomePageMenu = async (): Promise<void> => {
+  await ipcRenderer.invoke('create-menu', { page: 'workspace' })
 }
 
 // Creating a menu will refresh the state of the menu

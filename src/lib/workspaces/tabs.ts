@@ -98,6 +98,7 @@ export function workspaceTabId(state: unknown, locationKey: string) {
 /** One connected route supplies the picker and Settings with the same live Tab. */
 export type ActiveWorkspace = {
   tabId: string
+  openFile?: (path: string) => void
   workspace: Workspace
   arrangement: Arrangement
   options: readonly Workspace[]

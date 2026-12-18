@@ -221,6 +221,8 @@ export type MoveDesc = { line: number; snippet: string }
 
 /** Input into the Modeling machine consists of its external dependencies */
 export type ModelingMachineInput = {
+  /** The machine can outlive the scene while it finishes native sketch cleanup. */
+  isSceneCurrent?: () => boolean
   kclManager: KclManager
   engineCommandManager: ConnectionManager
   rustContext: RustContext

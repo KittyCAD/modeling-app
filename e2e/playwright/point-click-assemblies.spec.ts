@@ -1,3 +1,4 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import path from 'path'
 import * as fsp from 'fs/promises'
@@ -575,7 +576,7 @@ test.describe(
           await toolbar.openPane(DefaultLayoutPaneID.Files)
           await fileTree.openFile('cube.step')
           await expect(
-            page.locator('#code-pane').getByRole('button', {
+            paneRegion(page, 'code').getByRole('button', {
               name: 'Import in current file',
               exact: true,
             })
@@ -625,8 +626,7 @@ test.describe(
           await page.keyboard.press('Escape')
 
           await fileTree.openFile(complexPlmFileName)
-          await page
-            .locator('#code-pane')
+          await paneRegion(page, 'code')
             .getByRole('button', {
               name: 'Import in current file',
               exact: true,

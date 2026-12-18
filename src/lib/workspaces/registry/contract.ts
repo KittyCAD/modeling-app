@@ -74,8 +74,3 @@ export const {
     (values) => values
   ),
 })
-// Third-party presets can register before the application enables the renderer.
-export const workspaceShellFacet = new Facet(
-  'workspaces.shell',
-  (items: readonly boolean[]) => items.includes(true)
-)

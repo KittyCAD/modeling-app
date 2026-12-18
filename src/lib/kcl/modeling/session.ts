@@ -549,7 +549,9 @@ export function createKclSession<
       const error = new Error('The executor closed')
       attempt.ready.resolve(error)
       attempt.closed.resolve(error)
-      retire()
+      // Deleting the editor can close this session before React detaches the
+      // viewport. The presentation still owns the connection across files.
+      retire(connectionPolicy ? 'handoff' : 'drop')
       state.value = { type: 'closed' }
       element.remove()
     },
