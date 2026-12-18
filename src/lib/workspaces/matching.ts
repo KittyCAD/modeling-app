@@ -20,6 +20,7 @@ export interface WorkspaceMatchContext {
   readonly tab: TabBinding
   readonly languageId?: string
   readonly mediaType?: string
+  readonly available?: readonly { id: string }[]
 }
 
 /** Plugin matchers use the active binding and classification, before any Areas mount. */
