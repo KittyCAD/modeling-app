@@ -332,6 +332,13 @@ export const kclEditorsExtension = factory({
         () => nativeSettings.configuration.peek()
       )
       onDispose(viewExecution.dispose)
+      // Source capture can be debounced or wait for imports. Interrupt stale
+      // engine work as soon as the shared editor changes.
+      onDispose(
+        editor.subscribe((update) => {
+          if (update.docChanged) session.resource.peek()?.runtime.interrupt()
+        })
+      )
       onDispose(
         logs.track(
           editor,
@@ -350,6 +357,26 @@ export const kclEditorsExtension = factory({
             }),
           () => settingsRevision.value
         )
+      )
+      // A new Promise can represent the same module during startup. Only a
+      // replacement module invalidates the scene's native context.
+      let sceneWasm = wasmInput.wasmPromiseFacet.peek()
+      onDispose(
+        effect(() => {
+          const wasm = wasmInput.wasmPromiseFacet.value
+          if (!wasm || sceneWasm === wasm) return
+          let active = true
+          void Promise.all([sceneWasm, wasm])
+            .then(([previous, next]) => {
+              if (!active) return
+              sceneWasm = wasm
+              if (previous !== next) session.replaceScene()
+            })
+            .catch(reportRejection)
+          return () => {
+            active = false
+          }
+        })
       )
       onDispose(
         effect(() => {
@@ -419,6 +446,9 @@ export const kclEditorsExtension = factory({
         measurement,
         physicalAnalysis,
         statusItems: modelingInput.modelingStatusItemsFacet,
+        get importFile() {
+          return behavior.presentation.value?.importFile
+        },
         modelExportTarget: computed(
           () => behavior.presentation.value?.modelExportActions
         ),

@@ -1,6 +1,6 @@
+import '@src/lib/projectSession/next/testFeature'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
-import '@src/lib/projectSession/next/testFeature'
 import { cleanup, render } from '@testing-library/react'
 import { contribute, factory, provide, Registry, service } from 'plankton'
 import {

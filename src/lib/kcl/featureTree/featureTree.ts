@@ -146,17 +146,21 @@ export function sendDeleteCommand(input: {
 export function prepareEditCommand(
   input: EnterEditFlowProps & {
     commandBarActor: CommandBarActorType
+    activateEditSource?: () => boolean
   }
 ) {
   return new Promise((resolve, reject) => {
-    const { commandBarActor, ...editFlowProps } = input
+    const { commandBarActor, activateEditSource, ...editFlowProps } = input
     enterEditFlow(editFlowProps)
       .then((result) => {
         if (err(result)) {
           reject(result)
           return
         }
-        commandBarActor.send(result)
+        // Migrating an axis rebuilds the tree and moves focus off the row.
+        // Restore its Modeling commands only if that view is still alive.
+        if (!activateEditSource || activateEditSource())
+          commandBarActor.send(result)
         resolve(result)
       })
       .catch(reject)

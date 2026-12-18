@@ -76,13 +76,15 @@ export const ModelingPageProvider = ({
   const filePath = useAbsoluteFilePath({ warnIfNoExecutingPath: false })
 
   useEffect(() => {
+    let active = true
     const {
       createNamedViewCommand,
       deleteNamedViewCommand,
       loadNamedViewCommand,
     } = createNamedViewsCommand(
       kclManager.sceneInfra.camControls,
-      settingsActor
+      settingsActor,
+      () => active
     )
 
     const namedViewCommands = [
@@ -98,6 +100,7 @@ export const ModelingPageProvider = ({
       },
     })
     return () => {
+      active = false
       // Remove commands if you go to the home page
       commands.send({
         type: 'Remove commands',
