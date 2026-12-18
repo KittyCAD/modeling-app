@@ -187,7 +187,6 @@ mod memory;
 mod modeling;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod named_view_tests;
-#[cfg(not(target_arch = "wasm32"))]
 mod remote;
 mod sketch_solve;
 mod solver_arc;
@@ -1865,23 +1864,30 @@ impl ExecutorContext {
         })
     }
 
+    fn for_project_execution(&self) -> BoxFuture<'_, Result<Self, KclErrorWithOutputs>> {
+        Box::pin(async move {
+            let session = self
+                .engine_batch
+                .expected_session()
+                .cloned()
+                .unwrap_or_else(|| self.engine.session_identity());
+            let batch = EngineBatchContext::for_session(session);
+            let (cache, _) = self
+                .cache
+                .for_execution(&self.engine, &batch, &self.settings)
+                .await
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            let mut ctx = self.clone().with_cache(cache);
+            ctx.engine_batch = batch;
+            Ok(ctx)
+        })
+    }
+
     /// Plan, execute, and save in separate phases so cache-management stack
     /// frames are not held underneath deep KCL execution in debug builds.
     pub async fn run_with_caching(&self, program: crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
         assert!(!self.is_mock());
-        let session = self
-            .engine_batch
-            .expected_session()
-            .cloned()
-            .unwrap_or_else(|| self.engine.session_identity());
-        let batch = EngineBatchContext::for_session(session);
-        let (cache, _) = self
-            .cache
-            .for_execution(&self.engine, &batch, &self.settings)
-            .await
-            .map_err(KclErrorWithOutputs::no_outputs)?;
-        let mut ctx = self.clone().with_cache(cache);
-        ctx.engine_batch = batch;
+        let ctx = self.for_project_execution().await?;
         let result = ctx.run_with_caching_inner(program).await;
         match result {
             Ok(outcome) => Ok(outcome),

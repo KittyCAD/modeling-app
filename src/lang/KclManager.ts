@@ -225,6 +225,7 @@ interface DeferredEditorExecution extends EditorExecutionRequest {
 }
 
 interface ExecuteArgs {
+  source?: string
   ast?: Node<Program>
   executionId?: number
   updateThumbnail?: boolean
@@ -2578,6 +2579,9 @@ export class KclManager extends File {
         path: this.path,
         rustContext: this.rustContext,
         callbacks: this.createExecutionCallbacks(currentExecutionId),
+        source: this.modelingState?.matches('sketchSolveMode')
+          ? undefined
+          : args.source,
       })
 
       if (!isCurrent()) return
@@ -2968,7 +2972,7 @@ export class KclManager extends File {
       this.dispatchEvent(new CustomEvent(KclManagerEvents.LongExecution, {}))
     }, this.longExecutionTimeMs)
 
-    await this.executeAst({ ast, ...options })
+    await this.executeAst({ ast, source: newCode, ...options })
   }
 
   async format() {
@@ -3048,6 +3052,7 @@ export class KclManager extends File {
     if (execute) {
       await this.executeAst({
         ast: astWithUpdatedSource,
+        source: newCode,
       })
     } else {
       // When we don't re-execute, we still want to update the program

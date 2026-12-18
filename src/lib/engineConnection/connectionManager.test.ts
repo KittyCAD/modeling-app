@@ -939,6 +939,33 @@ describe('ConnectionManager', () => {
     expect(manager.pendingCommands).toEqual({})
   })
 
+  it('returns project execution results only to the waiting WASM executor', async () => {
+    vi.useFakeTimers()
+    const manager = createConnectionManager()
+    addConnectedState(manager).send = vi.fn()
+    const sendResponse = vi.fn(async () => {})
+    const receive = manager.createMessageHandler({ sendResponse })
+    const result = manager.sendModelingCommandFromWasm(
+      'project',
+      '[0,0,0]',
+      JSON.stringify({
+        type: 'exec_kcl_project',
+        request_id: 'project',
+        project: { files: [], entrypoint: 'main.kcl' },
+      }),
+      '{}'
+    )
+    const reply = {
+      success: true,
+      request_id: 'project',
+      resp: { type: 'exec_kcl_project', data: { result: { issues: [] } } },
+    }
+    receive(new MessageEvent('message', { data: JSON.stringify(reply) }))
+    expect(await result).toEqual(encode(reply))
+    expect(sendResponse).not.toHaveBeenCalled()
+    expect(manager.pendingCommands).toEqual({})
+  })
+
   it('delivers a scene snapshot without retaining the PNG in either runtime', async () => {
     vi.useFakeTimers()
     const manager = createConnectionManager()

@@ -18,6 +18,7 @@ import {
 import type {
   IEventListenerTracked,
   ManagerTearDown,
+  PendingMessage,
 } from '@src/lib/engineConnection/utils'
 import {
   ConnectingType,
@@ -1121,7 +1122,7 @@ export class Connection extends EventTarget {
     )
   }
 
-  send(message: WebSocketRequest) {
+  send(message: PendingMessage['command']) {
     if (!this.websocket) {
       console.warn('send, websocket is undefined')
       return
@@ -1141,6 +1142,8 @@ export class Connection extends EventTarget {
         message.cmd_id
       ) {
         this.rejectPendingCommand({ cmdId: message.cmd_id })
+      } else if (message.type === 'exec_kcl_project') {
+        this.rejectPendingCommand({ cmdId: message.request_id })
       }
       return
     }

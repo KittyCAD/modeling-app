@@ -280,6 +280,16 @@ function createCoreSettings() {
           engineCommandManager.connection !== undefined &&
           engineCommandManager.geometryOnly !== value,
       }),
+      executeKclOnEngine: new Setting<boolean>({
+        title: 'Execute KCL on Engine',
+        defaultValue: false,
+        hideOnLevel: 'project',
+        description:
+          'Send KCL source and imports to Engine on the next full build. Sketch editing stays local. This experimental option requires Local Renderer.',
+        validate: (v) => typeof v === 'boolean',
+        isEnabled: (context) => context.modeling.useLocalRenderer.current,
+        commandConfig: { inputType: 'boolean' },
+      }),
       viewportRendering: new Setting<ViewportRendering>({
         title: 'Rendering style',
         hideOnLevel: 'project',

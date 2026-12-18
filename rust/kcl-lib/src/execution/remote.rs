@@ -1,7 +1,7 @@
-//! Native clients can execute a project on their existing engine connection.
+//! Clients can execute a project on their existing engine connection.
 use std::borrow::Cow;
 use std::collections::VecDeque;
-use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
 use indexmap::IndexMap;
@@ -31,6 +31,45 @@ use crate::modules::ModuleSource;
 use crate::parsing::ast::types::ImportPath;
 
 impl ExecutorContext {
+    /// Rebuild geometry remotely, but keep local memory for sketches and expressions.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn execute_editor_project(
+        &self,
+        program: &Program,
+        mock: &ExecutorContext,
+    ) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        let ctx = self.for_project_execution().await?;
+        // A remote build replaces the scene, invalidating any local incremental plan.
+        ctx.bust_cache().await;
+        ctx.cache.clear_mem_cache().await;
+        let mut state = ExecState::new(&ctx);
+        let mut outcome = ctx.execute_remote_project(program, &mut state).await?;
+        let mut local = mock.clone().with_cache(ctx.cache.clone());
+        local.settings = ctx.settings.clone();
+        local.execution_callbacks = None;
+        let config = super::MockConfig {
+            use_prev_memory: false,
+            ..Default::default()
+        };
+        let metadata = local.run_mock(program, &config).await;
+        ctx.engine
+            .validate_session(&ctx.engine_batch, SourceRange::default())
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        let Ok(metadata) = metadata else {
+            // Expressions that need real geometry cannot be evaluated by the mock.
+            return ctx.run_with_caching(program.clone()).await;
+        };
+        outcome.named_views = Some(crate::named_views::resolve_all(
+            &outcome.artifact_graph,
+            &outcome.operations.map,
+            &outcome.filenames,
+        ));
+        outcome.source_range_to_object = metadata.source_range_to_object;
+        outcome.var_solutions = metadata.var_solutions;
+        outcome.refactor_metadata = metadata.refactor_metadata;
+        Ok(outcome)
+    }
+
     /// Execute KCL on the engine, retaining this connection for follow-up commands.
     /// `state` holds only client-side follow-up settings, not interpreter memory.
     pub async fn execute_remote_project(
@@ -52,6 +91,9 @@ impl ExecutorContext {
         let project = UploadedProject::collect(self, program)
             .await
             .map_err(KclErrorWithOutputs::no_outputs)?;
+        self.engine
+            .validate_session(&self.engine_batch, SourceRange::default())
+            .map_err(KclErrorWithOutputs::no_outputs)?;
         let id = uuid::Uuid::new_v4();
         let range = SourceRange::synthetic();
         self.cache.bump_engine_scene_generation().await;
@@ -70,6 +112,9 @@ impl ExecutorContext {
                 Default::default(),
             )
             .await
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        self.engine
+            .validate_session(&self.engine_batch, range)
             .map_err(KclErrorWithOutputs::no_outputs)?;
         let response = self
             .engine
@@ -129,44 +174,58 @@ fn remote_error(message: impl Into<String>) -> KclError {
 }
 
 /// Normalize uploaded virtual paths without accessing the host filesystem.
-fn normalize(path: &Path) -> PathBuf {
-    PathBuf::from(
-        typed_path::TypedPath::derive(path.as_os_str().as_encoded_bytes())
-            .normalize()
-            .to_string_lossy()
-            .as_ref(),
-    )
+fn normalize(path: &TypedPath) -> TypedPath {
+    #[cfg(target_arch = "wasm32")]
+    {
+        TypedPath(path.0.normalize())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        TypedPath(PathBuf::from(
+            typed_path::TypedPath::derive(path.0.as_os_str().as_encoded_bytes())
+                .normalize()
+                .to_string_lossy()
+                .as_ref(),
+        ))
+    }
 }
 
 struct UploadedProject {
     request: KclProject,
     /// Original client filenames in the same order as the upload files.
-    original_paths: IndexMap<String, PathBuf>,
+    original_paths: IndexMap<String, TypedPath>,
     inline: bool,
 }
 
 impl UploadedProject {
     async fn collect(ctx: &ExecutorContext, program: &Program) -> Result<Self, KclError> {
-        let cwd = std::env::current_dir().map_err(|err| remote_error(err.to_string()))?;
-        let root = normalize(
-            &ctx.settings
-                .current_file
+        #[cfg(not(target_arch = "wasm32"))]
+        let cwd = TypedPath(std::env::current_dir().map_err(|err| remote_error(err.to_string()))?);
+        #[cfg(target_arch = "wasm32")]
+        let cwd = TypedPath::default();
+        let absolute = |path: &TypedPath| {
+            if path.is_absolute() {
+                path.clone()
+            } else {
+                cwd.join_typed(path)
+            }
+        };
+        let root = normalize(&ctx.settings.current_file.as_ref().map(absolute).unwrap_or_else(|| {
+            ctx.settings
+                .project_directory
                 .as_ref()
-                .map(|path| cwd.join(&path.0))
-                .unwrap_or_else(|| {
-                    ctx.settings
-                        .project_directory
-                        .as_ref()
-                        .map(|dir| cwd.join(&dir.0))
-                        .unwrap_or(cwd)
-                        .join(format!("__zoo_kcl_{}.kcl", uuid::Uuid::new_v4()))
-                }),
-        );
+                .map(absolute)
+                .unwrap_or_else(|| cwd.clone())
+                .join(&format!("__zoo_kcl_{}.kcl", uuid::Uuid::new_v4()))
+        }));
         let mut files = IndexMap::new();
         files.insert(root.clone(), program.original_file_contents.as_bytes().to_vec());
-        let mut pending = VecDeque::from([(root.clone(), Cow::Borrowed(program), Vec::<PathBuf>::new())]);
-        while let Some((path, program, mut ancestors)) = pending.pop_front() {
-            if let Ok(real_path) = tokio::fs::canonicalize(&path).await {
+        let mut pending = VecDeque::from([(root.clone(), Cow::Borrowed(program), Vec::<TypedPath>::new())]);
+        while let Some((path, program, ancestors)) = pending.pop_front() {
+            #[cfg(not(target_arch = "wasm32"))]
+            let mut ancestors = ancestors;
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Ok(real_path) = tokio::fs::canonicalize(&path.0).await.map(TypedPath) {
                 if ancestors.contains(&real_path) {
                     continue;
                 }
@@ -186,17 +245,13 @@ impl UploadedProject {
             .map_err(|err| remote_error(err.to_string()))?;
             for (import, is_kcl) in imports.into_inner() {
                 reject_absolute_import(&import.to_string())?;
-                let imported_path = normalize(&path.parent().unwrap_or(Path::new("")).join(&import.0));
+                let imported_path = normalize(&path.parent().unwrap_or_default().join_typed(&import));
                 if files.contains_key(&imported_path) {
                     continue;
                 }
                 // Leave missing files and invalid modules to the engine so its
                 // diagnostics retain the correct source ranges and partial output.
-                let Ok(bytes) = ctx
-                    .fs
-                    .read(&TypedPath(imported_path.clone()), SourceRange::synthetic())
-                    .await
-                else {
+                let Ok(bytes) = ctx.fs.read(&imported_path, SourceRange::synthetic()).await else {
                     continue;
                 };
                 if is_kcl {
@@ -216,12 +271,8 @@ impl UploadedProject {
                             && !uri.starts_with("data:")
                         {
                             reject_absolute_import(&uri)?;
-                            let buffer_path = normalize(&imported_path.parent().unwrap_or(Path::new("")).join(uri));
-                            if let Ok(data) = ctx
-                                .fs
-                                .read(&TypedPath(buffer_path.clone()), SourceRange::synthetic())
-                                .await
-                            {
+                            let buffer_path = normalize(&imported_path.parent().unwrap_or_default().join(&uri));
+                            if let Ok(data) = ctx.fs.read(&buffer_path, SourceRange::synthetic()).await {
                                 files.entry(buffer_path).or_insert(data);
                             }
                         }
@@ -232,16 +283,17 @@ impl UploadedProject {
         }
 
         // A common root keeps relative parent imports inside the uploaded project.
-        let mut directory = root.parent().unwrap_or(Path::new("")).to_path_buf();
+        let mut directory = root.parent().unwrap_or_default();
         for path in files.keys() {
             while !path.starts_with(&directory) {
-                if !directory.pop() {
+                if !directory.0.pop() {
                     return Err(remote_error("Imported files do not share a project root"));
                 }
             }
         }
-        let relative = |path: &Path| -> Result<String, KclError> {
-            path.strip_prefix(&directory)
+        let relative = |path: &TypedPath| -> Result<String, KclError> {
+            path.0
+                .strip_prefix(&directory.0)
                 .map(|path| path.to_string_lossy().replace('\\', "/"))
                 .map_err(|err| remote_error(err.to_string()))
         };
@@ -263,10 +315,10 @@ impl UploadedProject {
         })
     }
 
-    fn file(&self, upload_name: &str) -> Option<(&Path, &[u8])> {
+    fn file(&self, upload_name: &str) -> Option<(&TypedPath, &[u8])> {
         let (index, _, path) = self.original_paths.get_full(upload_name)?;
         let file = self.request.files.get(index)?;
-        Some((path.as_path(), file.contents.as_slice()))
+        Some((path, file.contents.as_slice()))
     }
 
     fn sources(&self, filenames: &mut IndexMap<ModuleId, ModulePath>) -> IndexMap<ModuleId, ModuleSource> {
@@ -279,7 +331,7 @@ impl UploadedProject {
                         ModulePath::Main
                     } else {
                         ModulePath::Local {
-                            value: TypedPath(original.to_path_buf()),
+                            value: original.clone(),
                             original_import_path: None,
                         }
                     };
@@ -289,9 +341,9 @@ impl UploadedProject {
                 match path {
                     ModulePath::Main => self.file(&entrypoint).map(|(_, bytes)| bytes),
                     ModulePath::Local { value, .. } => {
-                        let name = normalize(&value.0).to_string_lossy().replace('\\', "/");
+                        let name = normalize(value).to_string_lossy().replace('\\', "/");
                         self.file(&name).map(|(original, bytes)| {
-                            *value = TypedPath(original.to_path_buf());
+                            *value = original.clone();
                             bytes
                         })
                     }
@@ -380,12 +432,12 @@ impl UploadedProject {
     fn restore_entrypoint_name(&self, message: &mut String) {
         let upload_name = self.request.entrypoint.to_string();
         let client_name = if self.inline {
-            Cow::Borrowed("main")
+            "main".to_owned()
         } else {
             self.original_paths
                 .get(&upload_name)
-                .map(|path| path.to_string_lossy())
-                .unwrap_or(Cow::Borrowed(&upload_name))
+                .map(TypedPath::to_string_lossy)
+                .unwrap_or_else(|| upload_name.clone())
         };
         *message = message.replace(&format!("`{upload_name}`"), &format!("`{client_name}`"));
     }
@@ -405,7 +457,7 @@ fn safe_path(path: &str) -> Result<SafeFilepath, KclError> {
         .map_err(|err| remote_error(format!("Cannot upload project path {path}: {err}")))
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use std::sync::Arc;
 

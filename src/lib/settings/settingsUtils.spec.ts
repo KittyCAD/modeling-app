@@ -455,6 +455,7 @@ describe('project settings serialization regression', () => {
             gizmoType: 'axis',
             enableTouchControls: false,
             useLocalRenderer: false,
+            executeKclOnEngine: true,
             showSketchGrid: true,
             snapToGrid: true,
             majorGridSpacing: 2.5,
@@ -495,6 +496,7 @@ describe('project settings serialization regression', () => {
     expect(serializedToml).toContain('gizmo_type = "axis"')
     expect(serializedToml).toContain('enable_touch_controls = false')
     expect(serializedToml).toContain('use_local_renderer = false')
+    expect(serializedToml).toContain('execute_kcl_on_engine = true')
     expect(serializedToml).toContain('show_sketch_grid = true')
     expect(serializedToml).toContain('snap_to_grid = true')
     expect(serializedToml).toContain('major_grid_spacing = 2.5')
@@ -540,6 +542,7 @@ describe('project settings serialization regression', () => {
     expect(parsedPayload.modeling?.mouseControls).toBe('OnShape')
     expect(parsedPayload.modeling?.gizmoType).toBe('axis')
     expect(parsedPayload.modeling?.enableTouchControls).toBe(false)
+    expect(parsedPayload.modeling?.executeKclOnEngine).toBe(true)
     expect(parsedPayload.modeling?.showSketchGrid).toBe(true)
     expect(parsedPayload.modeling?.snapToGrid).toBe(true)
     expect(parsedPayload.modeling?.majorGridSpacing).toBe(2.5)
@@ -800,6 +803,14 @@ describe('project settings serialization regression', () => {
     expect(parsedProjectConfiguration.cloud?.['dev.zoo.dev']?.project_id).toBe(
       'e9632dae-19ca-49ea-bcc1-ee8e34ff9de3'
     )
+  })
+
+  it('does not let a project opt into uploading its source', () => {
+    const modeling = { execute_kcl_on_engine: true, highlight_edges: true }
+    const payload = projectConfigurationToSettingsPayload({
+      settings: { modeling },
+    })
+    expect(payload.modeling?.executeKclOnEngine).toBeUndefined()
   })
 
   it('preserves project-scoped app-owned settings through wasm round-trip', async () => {
