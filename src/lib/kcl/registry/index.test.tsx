@@ -122,6 +122,10 @@ vi.mock('@src/lib/kcl/machine/host', () => ({
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
+// The lazy Code menu pulls in generated command bindings absent from unit CI.
+vi.mock('@src/lib/editors/CodeHeaderMenu', () => ({
+  CodeHeaderMenu: () => null,
+}))
 vi.mock('@src/lib/kcl/scene/open', () => ({ openKclScene: vi.fn() }))
 vi.mock('@src/lib/kcl/execution/nativeInputs', () => ({
   readKclVersion: vi.fn(async () => '3.0'),
