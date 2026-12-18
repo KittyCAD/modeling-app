@@ -150,10 +150,7 @@ pub struct StdFnProps {
     pub name: String,
     pub(crate) consumed_solid_arg_check: ConsumedSolidArgCheck,
     pub(crate) region_behavior: RegionBehavior,
-    /// Set for the few builtins that call back into KCL (map, reduce,
-    /// patternTransform): the machine executor routes them to a resumable
-    /// entry so their callbacks run on the machine's continuation stack
-    /// instead of re-entering natively.
+    /// Run callbacks and captured blocks on the caller's continuation stack.
     pub(crate) resumable: Option<ResumableKind>,
 }
 
@@ -161,6 +158,7 @@ pub struct StdFnProps {
 /// `crate::execution::machine`'s resume continuations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ResumableKind {
+    Sketch,
     Map,
     Reduce,
     PatternTransform,
@@ -629,8 +627,10 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
                 .consumes_regions(ConsumedRegionArg::new(ConsumedRegionOperation::Extrude).reject_alias_with("to")),
         ),
         ("sketch", "sketch") => (
-            |e, a| Box::pin(crate::execution::machine::execute_sketch(e, a)),
-            StdFnProps::default("std::sketch::sketch").reads_regions_locally(),
+            |_, _| Box::pin(async { Err(KclError::internal("sketch requires a machine continuation".to_owned())) }),
+            StdFnProps::default("std::sketch::sketch")
+                .reads_regions_locally()
+                .resumable(ResumableKind::Sketch),
         ),
         ("sketch", "patternTransform2d") => (
             |e, a| Box::pin(crate::std::patterns::pattern_transform_2d(e, a)),
