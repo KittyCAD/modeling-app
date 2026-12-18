@@ -256,6 +256,9 @@ it('offers a starting action in all four widgets and keeps Homebase open in its 
     ['Create a Plugin', '?workspace=extend&action=new-plugin'],
     ['Explore APIs', '?workspace=api'],
     ['Get API Token', '?workspace=api&action=new-token'],
+    ['AI Assistant (MCP)', '?workspace=api&guide=mcp'],
+    ['Terminal (CLI)', '?workspace=api&guide=cli'],
+    ['Editor Setup (LSP)', '?workspace=api&guide=lsp'],
   ]) {
     click(name)
     expect(router.state.location.search).toBe(search)
@@ -271,18 +274,6 @@ it('offers a starting action in all four widgets and keeps Homebase open in its 
   click('Open Interface workspace')
   expect(router.state.location.search).toBe('?workspace=interface')
   await act(() => router.navigate(-1))
-  expect(screen.getByRole('link', { name: /MCP/ })).toHaveAttribute(
-    'href',
-    'https://zoo.dev/docs/developer-tools/mcp'
-  )
-  expect(screen.getByRole('link', { name: /CLI/ })).toHaveAttribute(
-    'href',
-    'https://zoo.dev/docs/developer-tools/cli/manual'
-  )
-  expect(screen.getByRole('link', { name: /LSP/ })).toHaveAttribute(
-    'href',
-    expect.stringContaining('kcl-language-server')
-  )
 })
 
 it('links the most recently modified accessible projects to their own project route', async () => {

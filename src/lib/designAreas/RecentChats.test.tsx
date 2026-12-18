@@ -1,0 +1,326 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ContextType } from 'react'
+import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
+import { RecentChats } from '@src/lib/designAreas/RecentChats'
+import { signal } from '@preact/signals-core'
+import { area, home, homeTools } from '@src/lib/workspaces/presets'
+import {
+  createArrangement,
+  leaves,
+  type Layout,
+} from '@src/lib/workspaces/layout'
+import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
+import { tabAreaView } from '@src/lib/workspaces/tabArea'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import {
+  homeComposerPrompts,
+  createComposerSessions,
+} from '@src/lib/zookeeper/registry/composer'
+import { routerService } from '@src/registry/contracts/router'
+
+const sessions = createComposerSessions()
+function arrangement(layout: Layout, id = 'home.dashboard') {
+  return createArrangement(
+    { id, label: 'Home', defaultScope: 'global', defaultVersion: 1, layout },
+    undefined,
+    { getItem: () => null, setItem: vi.fn() }
+  )
+}
+const chats = [{ key: 'a', projectName: 'Gear', label: 'Adjust teeth' }]
+const rows = signal(chats)
+const history = { hasMore: signal(true), loading: signal(false) }
+const active = signal(arrangement(home))
+const navigate = vi.fn()
+
+vi.mock('@src/lib/boot', () => ({
+  useApp: () => ({
+    registry: {
+      required: () => ({
+        rows,
+        unread: { value: new Set() },
+      }),
+      optional: (service: unknown) => {
+        if (service === workspaceTabsService)
+          return {
+            library: { active },
+            items: signal([]),
+            activeId: signal(undefined),
+          }
+        if (service === homeComposerPrompts) return sessions
+        if (service === routerService) return { navigate }
+        return { history }
+      },
+    },
+  }),
+}))
+
+vi.mock('@src/lib/zookeeper/components/composerDraft', () => ({
+  useComposerDraft: () => ({ text: '', attachments: [] }),
+}))
+
+beforeEach(() => {
+  rows.value = chats
+  history.hasMore.value = true
+  history.loading.value = false
+  sessions.clearHomeFocus()
+  sessions.setActiveKey(undefined)
+  sessions.selection.value = undefined
+  navigate.mockReset()
+  active.value = arrangement(home)
+})
+afterEach(cleanup)
+
+it('previews an empty inbox in just one Area and restores its chats', () => {
+  render(
+    <>
+      <RecentChats />
+      <RecentChats />
+    </>
+  )
+  fireEvent.change(screen.getAllByRole('searchbox')[0], {
+    target: { value: 'missing' },
+  })
+  expect(screen.getByText('No matching chats')).toBeVisible()
+  fireEvent.click(screen.getAllByText('Show empty state')[0])
+  expect(screen.getByText('No recent chats')).toBeVisible()
+  expect(screen.getAllByRole('searchbox')).toHaveLength(1)
+  expect(screen.getByText('Gear')).toBeVisible()
+  expect(screen.getByText('Load older chats')).toBeVisible()
+  fireEvent.click(screen.getByText('Show chats'))
+  expect(screen.getAllByText('Gear')).toHaveLength(2)
+  expect(screen.getAllByText('Load older chats')).toHaveLength(2)
+})
+
+it.each(['visible', 'collapsed', 'removed'])(
+  'opens and requests focus for a %s Zookeeper Area',
+  async (state) => {
+    rows.value = []
+    history.hasMore.value = false
+    let layout: Layout = area('recent', 'global', 'zookeeper.recent')
+    if (state !== 'removed') {
+      layout = {
+        kind: 'split',
+        id: 'home',
+        direction: 'horizontal',
+        sizes: [1, 2],
+        children: [
+          layout,
+          area('composer', 'global', 'home.composer', state === 'collapsed'),
+        ],
+      }
+    }
+    active.value = arrangement(layout)
+    render(<RecentChats />)
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    expect(
+      screen.getByRole('heading', { name: 'No recent chats' })
+    ).toBeVisible()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'New Chat' }))
+    })
+    expect(
+      leaves(active.value.get()).map((item) => [item.areaId, item.collapsed])
+    ).toEqual([
+      ['zookeeper.recent', false],
+      ['home.composer', false],
+    ])
+    expect(sessions.homeChat.value.focus).toBe(true)
+  }
+)
+
+it('keeps older history accessible when there are no local chats', () => {
+  rows.value = []
+  render(<RecentChats />)
+  expect(screen.getByText('Load older chats')).toBeVisible()
+  expect(screen.queryByText('No recent chats')).toBeNull()
+})
+
+it('waits for history before showing an empty inbox', () => {
+  rows.value = []
+  history.hasMore.value = false
+  history.loading.value = true
+  render(<RecentChats />)
+  expect(screen.getByRole('status')).toHaveTextContent('Loading')
+  expect(screen.queryByText('No recent chats')).toBeNull()
+})
+
+it('returns to Home and temporarily folds its tools for an empty inbox', async () => {
+  const dashboard = active.value
+  active.value = arrangement(area('other', 'global', 'cad'), 'design')
+  navigate.mockImplementationOnce(() => {
+    active.value = dashboard
+  })
+  rows.value = []
+  history.hasMore.value = false
+  render(<RecentChats />)
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'New Chat' }))
+  })
+  expect(navigate).toHaveBeenCalledWith('/home', expect.anything())
+  expect(homeTools(dashboard.get()).map((item) => item.collapsed)).toEqual([
+    true,
+    true,
+    true,
+  ])
+  expect(dashboard.savedLayout()).toEqual(home)
+  expect(sessions.homeChat.value.focus).toBe(true)
+})
+
+it.each(['visible', 'collapsed', 'missing'])(
+  'focuses a %s workspace prompt without navigation or saving',
+  async (state) => {
+    const recent = area('recent', 'global', 'zookeeper.recent')
+    const root: Layout =
+      state === 'missing'
+        ? recent
+        : {
+            kind: 'split',
+            id: 'pair',
+            direction: 'horizontal',
+            sizes: [50, 50],
+            children: [
+              recent,
+              area('chat', 'global', 'home.composer', state === 'collapsed'),
+            ],
+          }
+    const tab = arrangement(root, 'design')
+    active.value = tab
+    render(
+      <WorkspaceHost
+        arrangement={tab}
+        layout={tab.get()}
+        update={tab.set}
+        areas={[
+          {
+            scope: 'global',
+            id: 'zookeeper.recent',
+            label: 'Recent Chats',
+            icon: 'chat',
+            Component: RecentChats,
+          },
+          {
+            scope: 'global',
+            id: 'home.composer',
+            label: 'Zookeeper',
+            icon: 'sparkles',
+            Component: () => (
+              <textarea
+                data-zookeeper-composer=""
+                aria-label="Ask Zookeeper"
+                defaultValue="draft"
+              />
+            ),
+          },
+        ]}
+        context={{ scope: 'global', welcome: null, libraries: null }}
+      />
+    )
+    const button = screen.getByRole('button', {
+      name: 'New chat in this workspace',
+    })
+    fireEvent.click(button)
+    const prompt = await screen.findByLabelText('Ask Zookeeper')
+    await waitFor(() => expect(prompt).toHaveFocus())
+    expect(prompt).toHaveValue('draft')
+    button.focus()
+    fireEvent.click(button)
+    expect(prompt).toHaveFocus()
+    expect(screen.getAllByLabelText('Ask Zookeeper')).toHaveLength(1)
+    expect(navigate).not.toHaveBeenCalled()
+    expect(tab.savedLayout()).toEqual(root)
+    expect(tab.canUndo()).toBe(false)
+    if (state === 'missing') {
+      const view = tabAreaView(tab, root, tab.set)
+      expect(view.layout).toMatchObject({
+        kind: 'split',
+        direction: 'horizontal',
+        children: [root, { areaId: 'home.composer' }],
+      })
+      expect(
+        tabAreaView(arrangement(root, 'design'), root, tab.set).layout
+      ).toBe(root)
+      if (view.layout.kind === 'split') {
+        view.update({ ...view.layout, sizes: [60, 40] })
+        expect(tab.savedLayout()).toEqual(root)
+        const replacement = area('recent', 'global', 'cad')
+        view.update({
+          ...view.layout,
+          children: [replacement, view.layout.children[1]],
+        })
+        expect(tab.savedLayout()).toEqual(replacement)
+      }
+    }
+  }
+)
+
+it.each(['local', 'cloud'])(
+  'starts a fresh %s project chat and focuses the replacement prompt',
+  async (kind) => {
+    const path = '/Gear'
+    const project = {
+      contents: { path },
+      storage: kind === 'cloud' ? { projectId: 'gear-id' } : undefined,
+    }
+    const chat = {
+      opening: { project: signal(project) },
+    } as unknown as ContextType<typeof ProjectZookeeperContext>
+    const root: Layout = {
+      kind: 'split',
+      id: 'project',
+      direction: 'horizontal',
+      sizes: [30, 70],
+      children: [
+        area('recent', 'global', 'zookeeper.recent'),
+        area('chat', 'project', 'ttc'),
+      ],
+    }
+    active.value = arrangement(root, 'modeling')
+    sessions.setActiveKey(conversationKey(path, 'previous'))
+    const workspace = (followUp: boolean) => (
+      <ProjectZookeeperContext.Provider value={chat}>
+        <div data-layout-surface="">
+          <RecentChats />
+          <section data-area-id="chat">
+            <textarea
+              key={String(followUp)}
+              data-zookeeper-composer=""
+              data-follow-up={followUp || undefined}
+              aria-label="Ask Zookeeper"
+              defaultValue={followUp ? 'Unsent reply' : ''}
+            />
+          </section>
+        </div>
+      </ProjectZookeeperContext.Provider>
+    )
+    const view = render(workspace(true))
+    const button = screen.getByRole('button', {
+      name: 'New chat in this workspace',
+    })
+    fireEvent.click(button)
+    const request = sessions.selection.peek()
+    expect(request).toEqual({
+      project: kind === 'cloud' ? { kind, id: 'gear-id' } : { kind, path },
+      conversationId: null,
+    })
+    expect(screen.getByLabelText('Ask Zookeeper')).not.toHaveFocus()
+    expect(screen.getByLabelText('Ask Zookeeper')).toHaveValue('Unsent reply')
+    sessions.setActiveKey(conversationKey(path))
+    view.rerender(workspace(false))
+    const fresh = screen.getByLabelText('Ask Zookeeper')
+    await waitFor(() => expect(fresh).toHaveFocus())
+    expect(fresh).toHaveValue('')
+    fireEvent.click(button)
+    expect(sessions.selection.peek()).toBe(request)
+    expect(navigate).not.toHaveBeenCalled()
+    expect(active.value.savedLayout()).toEqual(root)
+  }
+)

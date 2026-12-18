@@ -317,7 +317,7 @@ test(
 )
 
 test(
-  'New chat in Recent Chats returns to New project and leaves the project draft behind',
+  'Recent Chats focuses the current project prompt and preserves the draft',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     const project = page.getByRole('combobox', { name: 'Project', exact: true })
@@ -329,7 +329,7 @@ test(
     await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     const recent = page.getByRole('region', { name: 'Recent Chats' })
     const newChat = recent.getByRole('button', {
-      name: 'New chat in a new project',
+      name: 'New chat in this workspace',
     })
     await expect(newChat).toHaveText('New chat')
     const draft = recent.getByRole('button', {
@@ -343,16 +343,19 @@ test(
       throw new Error('Expected Recent Chats')
     expect(action.y).toBeGreaterThanOrEqual(search.y + search.height)
     expect(action.y + action.height).toBeLessThanOrEqual(firstChat.y)
+    const filter = recent.getByRole('searchbox')
+    await filter.fill('no matching entry')
+    await expect(draft).toHaveCount(0)
+    await filter.fill('BRACKET')
+    await expect(draft).toBeVisible()
+    await filter.press('Escape')
+    await expect(filter).toHaveValue('')
+    const url = page.url()
     await newChat.click()
-    await expect(project).toHaveValue('New project')
-    await expect(prompt).toHaveValue('')
     await expect(prompt).toBeFocused()
-    await prompt.fill('Build a table')
-    await draft.click()
+    await expect(project).toHaveValue('Cloud memory model')
     await expect(prompt).toHaveValue('Make a bracket')
-    await newChat.click()
-    await expect(project).toHaveValue('New project')
-    await expect(prompt).toHaveValue('Build a table')
+    await expect(page).toHaveURL(url)
   }
 )
 
@@ -405,13 +408,15 @@ test(
     await page.getByRole('option', { name: 'Modeling', exact: true }).click()
     await expect(page.getByLabel('Project locked')).toBeVisible()
     await expect(project).toBeHidden()
-    await page.getByRole('button', { name: 'New chat', exact: true }).click()
-    await expect(page.getByLabel('Project locked')).toBeVisible()
+    await prompt.fill('Unsent reply')
+    const url = page.url()
     await page
-      .getByRole('button', { name: 'New chat in a new project' })
+      .getByRole('button', { name: 'New chat in this workspace' })
       .click()
-    await expect(project).toHaveValue('New project')
+    await expect(prompt).toHaveValue('')
     await expect(prompt).toBeFocused()
+    await expect(page).toHaveURL(url)
+    await expect(page.getByLabel('Project locked')).toBeVisible()
   }
 )
 
@@ -619,7 +624,7 @@ test(
 )
 
 test(
-  'the composer grows smoothly on focus and respects reduced motion',
+  'prompt focus sweeps once, then pulses and fades without changing the field',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -643,10 +648,63 @@ test(
         return positions.size
       })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
-    expect(await samplePositions()).toBeGreaterThan(2)
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await prompt.blur()
-    expect(await samplePositions()).toBe(2)
+    const before = await send.boundingBox()
+    const field = page
+      .locator('[data-zookeeper-prompt]')
+      .filter({ has: prompt })
+    const outline = field.getByTestId('zookeeper-prompt-outline')
+    const background = await field.evaluate(
+      (el) => getComputedStyle(el).backgroundColor
+    )
+    const sweep = () =>
+      outline.locator('rect').evaluate((el) => el.getAnimations().length)
+    const expectSettled = async () => {
+      await expect(outline).toHaveCSS('opacity', '0')
+      await expect(prompt).toBeFocused()
+      await expect(field).toHaveCSS('background-color', background)
+      expect(await send.boundingBox()).toEqual(before)
+    }
+
+    await prompt.focus()
+    await expect.poll(sweep).toBeGreaterThan(0)
+    await expect(outline).toHaveCSS('opacity', '1')
+    await expectSettled()
+
+    for (let i = 0; i < 2; i++) {
+      await prompt.blur()
+      await prompt.focus()
+      expect(await sweep()).toBe(0)
+      await expect(outline).not.toHaveCSS('opacity', '0')
+      await expectSettled()
+    }
+  }
+)
+test(
+  'Home keeps Design, Manufacturing and Interface below the chat and preview',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const bounds = async (id: string) => {
+      const pane = page.locator('[data-area-type="' + id + '"]')
+      await expect(pane).toBeVisible()
+      const box = await pane.boundingBox()
+      if (!box) throw new Error('Missing Area ' + id)
+      return box
+    }
+    const tools = () =>
+      Promise.all(['cad', 'manufacturing', 'interface'].map(bounds))
+    const before = await tools()
+    const project = page.getByRole('combobox', { name: 'Project', exact: true })
+    await project.click()
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(project).toHaveValue('Cloud memory model')
+    const chat = await bounds('ttc')
+    const viewer = await bounds('kcl.modeling')
+    expect(viewer.x).toBeGreaterThanOrEqual(chat.x + chat.width)
+    for (const [index, box] of (await tools()).entries()) {
+      expect(box.y).toBeGreaterThanOrEqual(viewer.y + viewer.height)
+      expect(box.x).toBeCloseTo(before[index].x, 0)
+      expect(box.width).toBeCloseTo(before[index].width, 0)
+    }
   }
 )
 

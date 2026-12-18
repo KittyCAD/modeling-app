@@ -1,3 +1,6 @@
+import { libraryView } from '@src/lib/workspaces/presets'
+import toast from 'react-hot-toast'
+import { openLayout } from '@src/lib/workspaces/automation'
 import { settingsService } from '@src/registry/contracts/settings'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { linked, placeStatus, statusKey } from '@src/lib/workspaces/status'
@@ -76,11 +79,13 @@ import {
 } from '@src/lib/workspaces/layout'
 import {
   areaChoices,
+  globalWorkspaceOptions,
   matchesWorkspace,
   resolveWorkspace,
 } from '@src/lib/workspaces/matching'
 import { PATHS } from '@src/lib/routePaths'
 import type { Location } from 'react-router-dom'
+import { tabAreaView } from '@src/lib/workspaces/tabArea'
 import { WorkspaceTabLink } from '@src/lib/workspaces/WorkspaceTabLink'
 import { workspaceTabId } from '@src/lib/workspaces/tabs'
 
@@ -193,6 +198,23 @@ function AdditionalSurface({
       areaId={areaId}
     />
   ) : null
+}
+
+function AreaToggleIcon({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg
+      aria-hidden
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    >
+      <path d="M3.75 8h8.5" />
+      {collapsed && <path d="M8 3.75v8.5" />}
+    </svg>
+  )
 }
 
 function CollapsedBadge({ area }: { area?: AreaContribution }) {
@@ -329,11 +351,7 @@ function AreaHeader({
           }))
         }
       >
-        <CustomIcon
-          name={layout.collapsed ? 'caretDown' : 'caretUp'}
-          aria-hidden
-          className="h-4 w-4"
-        />
+        <AreaToggleIcon collapsed={!!layout.collapsed} />
         {layout.collapsed && <CollapsedBadge area={area} />}
       </button>
     </header>
@@ -534,12 +552,7 @@ function Rail({
               className="h-5 w-5"
             />
             <CollapsedBadge area={area} />
-            {labels && (
-              <>
-                <span>{label}</span>
-                <CustomIcon name="caretDown" aria-hidden className="h-4 w-4" />
-              </>
-            )}
+            {labels && <span>{label}</span>}
           </button>
         )
       })}
@@ -723,12 +736,16 @@ export function WorkspaceHost({
   layout: savedLayout,
   context,
   areas,
-  update,
-  companions = [],
+  update: saveLayout,
+  library,
   arrangement,
 }: Host & { layout: Layout }) {
   useSignals()
-  const layout = areaVisibility(savedLayout, areas)
+  const { layout, update } = tabAreaView(
+    arrangement,
+    areaVisibility(savedLayout, areas),
+    saveLayout
+  )
   const available =
     context.scope !== 'global' && context.active
       ? context.editors.areaState(context.active).value.available
@@ -896,6 +913,13 @@ export function WorkspaceHost({
     </>
   )
 }
+function createHomeArrangement(
+  workspace: Workspace,
+  areas: () => readonly AreaContribution[]
+) {
+  return createArrangement(workspace, undefined, undefined, areas)
+}
+
 export function HomeWorkspace({
   registry,
   location,
@@ -933,6 +957,7 @@ export function HomeWorkspace({
   const empty = location.state?.emptyWorkspace === true
   const href = location.pathname + location.search
   const id = workspaceTabId(location.state, location.key)
+  const request = location.state?.revealArea
   useLayoutEffect(() => {
     if (!tabs) return
     if (empty) return tabs.visitEmpty()
@@ -944,7 +969,44 @@ export function HomeWorkspace({
     )
       return
     tabs.visitHome(href, id, location.key, workspace?.label)
-  }, [tabs, empty, href, id, location.pathname, location.key, workspace?.label])
+    if (
+      !workspace ||
+      request?.href !== href ||
+      !id ||
+      tabs.activeId.peek() !== id
+    )
+      return
+    const area = tabs.library.areas
+      .peek()
+      .find((item) => item.scope === 'global' && item.id === request.areaId)
+    if (!area) {
+      toast.error('This area isn’t available in the current workspace.')
+      return
+    }
+    const current = tabs.arrangement(id, workspace.id, () =>
+      createHomeArrangement(workspace, () => tabs.library.areas.value)
+    )
+    const root = current.get()
+    const next = openLayout(root, area)
+    if (next instanceof Error) {
+      toast.error(next.message)
+      return
+    }
+    if (next !== root) current.set(next)
+    const target = leaves(next).find(
+      (item) => item.areaId === area.id && !item.collapsed
+    )
+    if (target) current.revealPlacement(target.id)
+  }, [
+    tabs,
+    empty,
+    href,
+    id,
+    location.pathname,
+    location.key,
+    workspace,
+    request,
+  ])
   if (!tabs || !workspace)
     return (
       <>
@@ -1008,7 +1070,7 @@ export function HomeWorkspace({
           workspace,
           settingsHref: workspaceSettingsHref(location),
           library: tabs.library,
-          options: candidates.map((candidate) => candidate.workspace),
+          options: globalWorkspaceOptions(candidates),
           select,
         }}
       >

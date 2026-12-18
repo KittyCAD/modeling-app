@@ -1,3 +1,18 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import { useApp } from '@src/lib/boot'
+import { useOpenWorkspace, destinationFor } from '@src/lib/home/openWorkspace'
+import { useInterfaceShortcuts } from '@src/lib/home/interfaceShortcuts'
+import {
+  factoryJobsFacet,
+  factoryJobsNoticeFacet,
+  type FactoryJob,
+} from '@src/lib/home/registry/contract'
+import {
+  type GlobalAreaProps,
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+} from '@src/lib/workspaces/registry/contract'
+import { routerService } from '@src/registry/contracts/router'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import { ActionButton } from '@src/components/ActionButton'
@@ -45,16 +60,8 @@ const jobs = [
   },
 ] as const
 
-const shortcuts = [
-  ['Create an API Token', 'plus'],
-  ['Manage API Tokens', 'lockClosed'],
-  ['API Activity', 'logs'],
-  ['MCP Integrations', 'network'],
-  ['Account Settings', 'person'],
-  ['Billing', 'note'],
-] as const
-
-function PreviewButton({
+function DashboardButton({
+  onClick,
   label,
   icon,
   primary = false,
@@ -94,7 +101,55 @@ function JobDate({ label, value }: { label: string; value: number }) {
   )
 }
 
+function liveJob(job: FactoryJob) {
+  return {
+    id: job.id,
+    name: job.title,
+    submitted: Date.parse(job.createdAt ?? ''),
+    modified: Date.parse(job.updatedAt ?? ''),
+    status: job.status,
+    ...tones[job.tone ?? 'active'],
+  }
+}
+
+export function ManufacturingArea(props: GlobalAreaProps) {
+  useSignals()
+  const { registry } = useApp()
+  const params = new URLSearchParams(
+    registry.optional(routerService)?.location.value.search
+  )
+  // Job links still need the detail reader when Recent Jobs is outside the preset.
+  if (params.get('workspace') === 'manufacture' && params.get('job')) {
+    const history = registry
+      .observe(workspaceAreasFacet)
+      .value.find((area) => area.id === 'factory.history')
+    if (history?.scope === 'global') return <history.Component {...props} />
+  }
+  return <Manufacturing />
+}
+
 export function Manufacturing() {
+  useSignals()
+  const { registry } = useApp()
+  const open = useOpenWorkspace('Manufacture')
+  const available = destinationFor(
+    'Manufacture',
+    registry.observe(workspaceDefinitionsFacet).value
+  )
+  const notice = registry.observe(factoryJobsNoticeFacet).value
+  const live = registry.observe(factoryJobsFacet).value
+  const [preview, setPreview] = useState<'sample' | 'empty'>()
+  const jobs: readonly (
+    | (typeof samples)[number]
+    | ReturnType<typeof liveJob>
+  )[] =
+    preview === 'sample'
+      ? samples
+      : preview === 'empty'
+        ? []
+        : live.map(liveJob)
+  const openWorkspace = available ? () => open() : undefined
+  const start = available ? () => open({ action: 'new-job' }) : undefined
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase()
   const matches = search
@@ -150,8 +205,17 @@ export function Manufacturing() {
             />
             <h2 className="text-sm font-medium">Want to manufacture a part?</h2>
             <div className="flex flex-wrap justify-center gap-3">
-              <PreviewButton primary label="Submit a New Job" icon="plus" />
-              <PreviewButton label="Manufacturing Portal" icon="arrowRight" />
+              <DashboardButton
+                primary
+                onClick={start}
+                label="Submit a New Job"
+                icon="plus"
+              />
+              <DashboardButton
+                onClick={openWorkspace}
+                label="Manufacturing Workspace"
+                icon="arrowRight"
+              />
             </div>
           </div>
         ) : (
@@ -172,7 +236,8 @@ export function Manufacturing() {
               <div className={styles.jobActions}>
                 <PreviewButton
                   size="sm"
-                  label="Manufacturing Portal"
+                  onClick={openWorkspace}
+                  label="Manufacturing Workspace"
                   icon="arrowRight"
                 />
                 <PreviewButton
@@ -249,6 +314,7 @@ export function Manufacturing() {
 }
 
 export function Interface() {
+  const shortcuts = useInterfaceShortcuts()
   return (
     <section
       aria-label="Interface"
@@ -256,8 +322,14 @@ export function Interface() {
     >
       <div className={styles.shortcutScroll}>
         <div className={`${styles.content} ${styles.shortcuts}`}>
-          {shortcuts.map(([label, icon]) => (
-            <PreviewButton size="lg" key={label} label={label} icon={icon} />
+          {shortcuts.map(({ label, icon, onClick }) => (
+            <DashboardButton
+              size="lg"
+              key={label}
+              label={label}
+              icon={icon}
+              onClick={onClick}
+            />
           ))}
         </div>
       </div>

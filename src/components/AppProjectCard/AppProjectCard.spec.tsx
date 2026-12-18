@@ -1,4 +1,8 @@
-import { LibraryNavigation } from '@src/lib/home/LibraryNavigation'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
+import {
+  LibraryListContext,
+  LibraryNavigation,
+} from '@src/lib/home/LibraryNavigation'
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { PATHS } from '@src/lib/paths'
@@ -1235,6 +1239,32 @@ describe('ProjectCard', () => {
       }
     }
   )
+
+  test('library rows keep project metadata, badges and inline rename', () => {
+    render(
+      <BrowserRouter>
+        <LibraryListContext.Provider value={true}>
+          <AppProjectCard
+            project={{
+              ...cloudProject,
+              directoryCount: 2,
+              duplicateProjectIdPaths: ['/copy'],
+            }}
+            projectActions={createProjectActions()}
+            fileOperations={fileOperations}
+          />
+        </LibraryListContext.Provider>
+      </BrowserRouter>
+    )
+    const row = screen.getByTestId('project-link')
+    expect(row).toHaveTextContent('Edited')
+    expect(row).not.toHaveTextContent('Local')
+    expect(row).not.toHaveTextContent('Synced')
+    expect(screen.getByTestId('project-folder-count')).toHaveTextContent('2')
+    expect(screen.getByTestId('project-duplicate-id-badge')).toBeVisible()
+    clickRenameProject()
+    expect(screen.getByTestId('project-rename-input')).toBeVisible()
+  })
 
   test('opening a card from a docked library keeps the requested workspace', async () => {
     const router = createMemoryRouter(

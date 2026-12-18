@@ -363,7 +363,6 @@ describe('ZookeeperConversationPane', () => {
               project: 'project-mode',
               user: 'user-mode',
             } as PaneProps['zookeeperMode'],
-            userAvatarSrc: 'avatar.png',
           })}
         />
       </MemoryRouter>
@@ -397,7 +396,6 @@ describe('ZookeeperConversationPane', () => {
     expect(props.initialMlCopilotMode).toBe('project-mode')
     expect(props.modeOptions).toBe(modeOptions)
     expect(props.modeScopeKey).toBe('/projects/cube')
-    expect(props.userAvatarSrc).toBe('avatar.png')
   })
 
   test('stays reactive to actor state and controller signals', () => {

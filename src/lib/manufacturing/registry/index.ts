@@ -15,6 +15,7 @@ import {
   factoryJobsNoticeFacet,
 } from '@src/lib/home/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import type { Layout } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import {
@@ -95,7 +96,7 @@ const areas: AreaContribution[] = [
     id: 'factory.jobs',
     fallbackFor: 'factory.part',
     scope: 'global',
-    label: 'Factory Job',
+    label: 'New Manufacturing Job',
     icon: 'clipboardCheckmark',
     Component: lazy(async () => ({
       default: (await import('@src/lib/manufacturing/FactoryArea'))
@@ -105,7 +106,7 @@ const areas: AreaContribution[] = [
   {
     id: 'factory.part',
     scope: 'project',
-    label: 'Factory Job',
+    label: 'New Manufacturing Job',
     icon: 'clipboardCheckmark',
     Component: lazy(async () => ({
       default: (await import('@src/lib/manufacturing/FactoryArea'))
@@ -144,6 +145,36 @@ function manufactureWorkspace(
   const guide = hasProject
     ? area('guide', 'project', 'assembly-guide')
     : area('guide', 'global', 'assembly-guide.start')
+  const chat = hasProject
+    ? area('ttc', 'project', 'ttc', true)
+    : area('ttc', 'global', 'home.composer', true)
+  const viewer = modeling
+    ? area('viewer', 'file', 'kcl.modeling')
+    : area('viewer', 'global', 'factory.viewer')
+  const browser: Layout = {
+    kind: 'split',
+    id: 'manufacture-browser',
+    direction: 'vertical',
+    sizes: [77.356, 22.644],
+    children: [
+      area('cad', 'global'),
+      hasProject
+        ? area('files', 'project')
+        : area('files', 'global', 'factory.files'),
+    ],
+  }
+  const factoryStack: Layout = {
+    kind: 'split',
+    id: 'factory',
+    direction: 'vertical',
+    sizes: [50, 50],
+    children: [
+      area('manufacturing', 'global'),
+      hasProject
+        ? area('job', 'project', 'factory.part')
+        : area('job', 'global', 'factory.jobs'),
+    ],
+  }
   return {
     priority: -1,
     workspace: {
@@ -151,7 +182,7 @@ function manufactureWorkspace(
       label: 'Manufacture',
       defaultScope: scope,
       defaultVersion: 5,
-      optionalAreas: [guide],
+      optionalAreas: [guide, chat],
       fileRules: modeling
         ? [{ kind: 'extension', extension: '.kcl' }]
         : undefined,
@@ -159,36 +190,16 @@ function manufactureWorkspace(
         kind: 'split',
         id: 'manufacture',
         direction: 'horizontal',
-        sizes: [20, 32, 23, 25],
+        sizes: [70, 30],
         children: [
           {
             kind: 'split',
-            id: 'manufacture-browser',
-            direction: 'vertical',
-            sizes: [50, 50],
-            children: [
-              area('home.libraries', 'global'),
-              hasProject
-                ? area('files', 'project')
-                : area('files', 'global', 'factory.files'),
-            ],
+            id: 'manufacture-content',
+            direction: 'horizontal',
+            sizes: [20, 26.412, 30.588],
+            children: [browser, viewer, factoryStack],
           },
-          modeling
-            ? area('viewer', 'file', 'kcl.modeling')
-            : area('viewer', 'global', 'factory.viewer'),
-          guide,
-          {
-            kind: 'split',
-            id: 'factory',
-            direction: 'vertical',
-            sizes: [68, 32],
-            children: [
-              hasProject
-                ? area('job', 'project', 'factory.part')
-                : area('job', 'global', 'factory.jobs'),
-              area('history', 'global', 'factory.history'),
-            ],
-          },
+          chat,
         ],
       },
     },

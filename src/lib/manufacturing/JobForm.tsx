@@ -1,3 +1,4 @@
+import { ActionButton } from '@src/components/ActionButton'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useEffect, useState, type ChangeEvent } from 'react'
 import type { FactoryAccount } from '@src/lib/manufacturing/account'
@@ -132,7 +133,7 @@ function DeliveryFields({ catalog, input }: DetailProps) {
               required
             />
           </label>
-          <div className={styles.fields}>
+          <div className={styles.stateZip}>
             <label>
               State
               <input
@@ -220,7 +221,7 @@ function Details({ catalog, input }: DetailProps) {
     <>
       <section className={styles.stack}>
         <h3 className={styles.caption}>Specifications</h3>
-        <div className={styles.fields}>
+        <div className={styles.specifications}>
           <Specifications catalog={catalog} input={input} />
           <label>
             Notes (optional)
@@ -287,14 +288,12 @@ function reviewOrder(
 export function JobForm({
   part,
   account,
-  change,
   order,
   review,
   finish,
 }: {
   part: Part
   account: FactoryAccount
-  change: () => void
   order?: Order
   review: (order?: Order) => void
   finish: (result: Extract<Outcome, { kind: 'submitted' }>) => void
@@ -338,45 +337,16 @@ export function JobForm({
   }
   return (
     <div className={styles.sections}>
-      <section className={styles.stack}>
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h3 className={styles.caption}>{part.source}</h3>
-            <span className="text-xs text-2">
-              Copy captured at {part.capturedAt.toLocaleTimeString()}
-            </span>
-          </div>
-          {!order && (
-            <button
-              className={styles.secondary}
-              disabled={pending}
-              onClick={change}
-            >
-              Change part
-            </button>
-          )}
-        </div>
-        {part.files.map(({ path, data }, index) => (
-          <div key={path} className={styles.row}>
-            <span className="min-w-0 flex-1 break-all">
-              {index === 0 && path !== part.entry
-                ? part.entry + ' (sent as ' + path + ')'
-                : path}
-            </span>
-            <span className="text-xs text-2">
-              {data.size.toLocaleString()} bytes
-            </span>
-          </div>
-        ))}
-      </section>
       {!catalog &&
         (error ? (
-          <button
-            className={styles.secondary}
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="secondary"
             onClick={() => reload(attempt + 1)}
           >
             Reload options
-          </button>
+          </ActionButton>
         ) : (
           <p role="status">Loading Factory options…</p>
         ))}
@@ -401,20 +371,21 @@ export function JobForm({
           <div className={styles.sections}>
             <Details catalog={catalog} input={draftFields(account)} />
             <div className={styles.actions}>
-              <button
+              <ActionButton
+                Element="button"
                 type="submit"
-                className={styles.primary}
+                variant="primary"
                 disabled={pending}
               >
                 Review job
-              </button>
+              </ActionButton>
             </div>
           </div>
         </form>
       )}
       {order && (
         <>
-          <dl className={styles.summary}>
+          <dl className={styles.review}>
             <dt>Account</dt>
             <dd>{account.owner}</dd>
             <dt>Material</dt>
@@ -434,14 +405,16 @@ export function JobForm({
             <dt>Shipping</dt>
             <dd>{order.expedited ? 'Expedited' : 'Standard'}</dd>
           </dl>
-          <p className="m-0 text-2">
+          <p className="m-0 text-xs text-2">
             Factory will receive a copy of the listed files and your delivery
             details for a quote. You can review the quote before placing an
             order.
           </p>
           <div className={styles.actions}>
-            <button
-              className={styles.secondary}
+            <ActionButton
+              Element="button"
+              type="button"
+              variant="secondary"
               disabled={pending}
               onClick={() => {
                 setError('')
@@ -449,14 +422,16 @@ export function JobForm({
               }}
             >
               Edit details
-            </button>
-            <button
-              className={styles.primary}
+            </ActionButton>
+            <ActionButton
+              Element="button"
+              type="button"
+              variant="primary"
               disabled={pending}
               onClick={() => void confirm(order)}
             >
               {pending ? 'Submitting…' : 'Confirm and submit'}
-            </button>
+            </ActionButton>
           </div>
         </>
       )}

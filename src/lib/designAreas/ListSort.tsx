@@ -16,12 +16,38 @@ export function useListSort<T extends { name: string; modified?: number }>(
       : getSortFunction<T>(sort === 'name' ? 'name:desc' : 'modified:desc')
   const sorted = items.toSorted(compare)
   if (reversed) sorted.reverse()
-  const ascending = (sort === 'name') !== reversed
-  const action = ascending ? 'Sort descending' : 'Sort ascending'
   function resetScroll() {
     if (list.current) list.current.scrollTop = 0
   }
   const controls = (
+    <ListSortControls
+      sort={sort}
+      reversed={reversed}
+      includeJob={!!jobNumber}
+      onChange={(next, reverse) => {
+        setSort(next)
+        setReversed(reverse)
+        resetScroll()
+      }}
+    />
+  )
+  return { list, sorted, controls, resetScroll }
+}
+
+export function ListSortControls({
+  sort,
+  reversed,
+  includeJob,
+  onChange,
+}: {
+  sort: string
+  reversed: boolean
+  includeJob?: boolean
+  onChange: (sort: string, reversed: boolean) => void
+}) {
+  const ascending = (sort === 'name') !== reversed
+  const action = ascending ? 'Sort descending' : 'Sort ascending'
+  return (
     <div className="flex min-w-0 items-center">
       <ActionButton
         Element="button"
@@ -32,8 +58,7 @@ export function useListSort<T extends { name: string; modified?: number }>(
         aria-label={action}
         title={action}
         onClick={() => {
-          setReversed(!reversed)
-          resetScroll()
+          onChange(sort, !reversed)
         }}
       >
         <CustomIcon
@@ -46,16 +71,13 @@ export function useListSort<T extends { name: string; modified?: number }>(
         className="min-w-0 cursor-pointer h-7 rounded !bg-transparent px-1 text-xs font-medium text-default hover:!bg-2"
         value={sort}
         onChange={(event) => {
-          setSort(event.target.value)
-          setReversed(false)
-          resetScroll()
+          onChange(event.target.value, false)
         }}
       >
         <option value="recent">Recent</option>
         <option value="name">Alphabetical</option>
-        {jobNumber && <option value="job">Job #</option>}
+        {includeJob && <option value="job">Job #</option>}
       </select>
     </div>
   )
-  return { list, sorted, controls, resetScroll }
 }

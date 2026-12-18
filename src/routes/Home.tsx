@@ -1,5 +1,6 @@
 import { LibraryNavigation } from '@src/lib/home/LibraryNavigation'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { libraryView } from '@src/lib/workspaces/presets'
 import { HomeWorkspace } from '@src/lib/workspaces/WorkspaceHost'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -101,7 +102,14 @@ import {
   reportOnboardingStartFailure,
 } from '@src/routes/Onboarding/utils'
 import type { HTMLProps, ReactNode } from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import {
   // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useNavigate).
@@ -499,6 +507,10 @@ function Libraries({
     scopedHomeProjectEntries,
     !docked && currentTab?.scope === 'global' ? currentTab.query : undefined
   )
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (tabs && list.current) list.current.scrollTop = 0
+  }, [tabs, query, sort, libraryId])
   const projectSearchKeybinding = keymapKeystrokesDisplay(
     keymap
       ? findKeymapItemForCommand(
@@ -569,9 +581,7 @@ function Libraries({
       <HomeHeader
         data-testid="home-header"
         onCreateProject={
-          docked || (tabs && !legacyHomeSelected)
-            ? selection.openCreateProjectCommand
-            : undefined
+          docked || tabs ? selection.openCreateProjectCommand : undefined
         }
         onRefresh={refreshProjectList}
         isRefreshing={!projectsLoaded}
@@ -585,6 +595,9 @@ function Libraries({
         library={selectedProjectLibrary}
         isOverview={!libraryId}
         showLibraryBackLink={Boolean(selectedProjectLibrary)}
+        allLibrariesHref={
+          tabs ? `${PATHS.HOME}?workspace=${libraryView.id}` : PATHS.HOME
+        }
         libraryMenu={
           selectedProjectLibrary && (
             <ProjectLibraryMenuSlot
@@ -610,6 +623,8 @@ function Libraries({
         className={tabs ? '' : 'lg:col-start-2 lg:-col-end-1'}
       />
       <div
+        ref={list}
+        data-library-list
         className={`home-project-list min-h-0 ${tabs ? '' : 'lg:col-start-2 lg:-col-end-1'} ${
           selectedProjectLibrary &&
           projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
@@ -1046,7 +1061,6 @@ function ProjectsLoading() {
   )
 }
 interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
-  legacyHomeSelected: boolean
   projectShellEnabled: boolean
   libraries: ProjectLibrary[]
   searchResults: HomeProjectEntry[]
@@ -1068,7 +1082,6 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   }[]
 }
 function ProjectLibraryOverview({
-  legacyHomeSelected,
   projectShellEnabled,
   libraries,
   searchResults,
@@ -1114,7 +1127,6 @@ function ProjectLibraryOverview({
     projects,
   }: (typeof libraryRows)[number]) => (
     <ProjectLibraryPreviewRow
-      legacyHomeSelected={legacyHomeSelected}
       projectShellEnabled={projectShellEnabled}
       key={library.id}
       library={library}
@@ -1169,6 +1181,7 @@ function ProjectLibraryOverview({
       <div className="flex flex-col gap-8">
         {projectsLoaded && libraryRows.length === 0 && (
           <p
+            data-library-empty
             data-testid="projects-none"
             className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
           >
@@ -1250,6 +1263,7 @@ function ProjectGrid({
             />
           ) : projectsLoaded ? (
             <p
+              data-library-empty
               data-testid="projects-none"
               className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
             >

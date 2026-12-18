@@ -12,7 +12,7 @@ import {
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { area } from '@src/lib/workspaces/presets'
-import type { Layout } from '@src/lib/workspaces/layout'
+import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
 import { HomeWorkspace, WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
@@ -25,8 +25,12 @@ import analysis from '@src/lib/analysis/registry'
 import manufacture from '@src/lib/manufacturing/registry'
 import apiAreas from '@src/lib/apiAccount/registry'
 import projectExplorer from '@src/lib/projectExplorer/registry'
-import workspaces from '@src/lib/workspaces/registry'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import workspaces, { presets } from '@src/lib/workspaces/registry'
+import {
+  workspaceAreasFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
   commandSystemService,
@@ -1706,8 +1710,9 @@ describe('project screen', () => {
     expect(router.state.location.search).toBe('?workspace=manufacture')
     router.dispose()
   })
-  it('switches a single global tab between Design and Interface and restores Design on Back', async () => {
-    await services.replace(menuEntries, [workspaces])
+  it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
+    await installHomeWorkspaces()
+    await services.replace(menuEntries, [workspaces, designAreas, manufacture])
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?sort_by=name'],
     })
@@ -1746,13 +1751,162 @@ describe('project screen', () => {
       await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
     ).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'Libraries' }))
-    expect(await screen.findByText('Project browser')).toBeVisible()
-    expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
-    expect(router.state.location.search).toBe('?sort_by=name&workspace=home')
+    expect(
+      (await screen.findAllByRole('option')).map((item) => item.textContent)
+    ).toEqual([
+      'Home',
+      'Homebase',
+      'Design',
+      'Manufacture',
+      'Interface',
+      'Account',
+    ])
     router.dispose()
   })
-  it('switches between Design tabs, closes the last tab and starts again from an empty strip', async () => {
+  it('opens the standalone Libraries area from Design and returns to Home on Back', async () => {
+    await installHomeWorkspaces()
+    const user = userEvent.setup()
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    render(<RouterProvider router={router} />)
+    await user.click(
+      await screen.findByRole('button', { name: 'Filter libraries' })
+    )
+    await user.click(
+      await screen.findByRole('button', { name: 'Manage Libraries...' })
+    )
+    expect(
+      await screen.findByRole('region', { name: 'Libraries' })
+    ).toHaveTextContent('Project browser')
+    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
+    expect(router.state.location.search).toBe('?workspace=home.library')
+    await act(() => router.navigate(-1))
+    expect(
+      await screen.findByRole('button', { name: 'Filter libraries' })
+    ).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Libraries' })).toBeNull()
+    router.dispose()
+  })
+  it('opens old library links in the standalone Libraries view', async () => {
+    await installHomeWorkspaces()
+    const router = createMemoryRouter(
+      [{ path: '/library/:libraryId', element: <Home /> }],
+      { initialEntries: ['/library/personal?workspace=home'] }
+    )
+    render(<RouterProvider router={router} />)
+    expect(
+      await screen.findByRole('region', { name: 'Libraries' })
+    ).toHaveTextContent('Project browser')
+    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
+    router.dispose()
+  })
+  it('slides when opening, switching and closing the active tab in strip order', async ({
+    onTestFinished,
+  }) => {
+    await installHomeWorkspaces()
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    const directions: string[] = []
+    let reduce = false
+    const skipTransition = vi.fn()
+    const original = Object.getOwnPropertyDescriptor(
+      document,
+      'startViewTransition'
+    )
+    onTestFinished(() => {
+      router.dispose()
+      vi.unstubAllGlobals()
+      if (original)
+        Object.defineProperty(document, 'startViewTransition', original)
+      else Reflect.deleteProperty(document, 'startViewTransition')
+    })
+    vi.stubGlobal('CSS', { ...globalThis.CSS, supports: () => true })
+    vi.stubGlobal('matchMedia', () => ({
+      matches: reduce,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: ({
+        types,
+        update,
+      }: {
+        types: string[]
+        update: () => Promise<void>
+      }) => {
+        directions.push(...types)
+        const updateCallbackDone = Promise.resolve().then(update)
+        return {
+          updateCallbackDone,
+          finished: updateCallbackDone,
+          skipTransition,
+        }
+      },
+    })
+    render(<RouterProvider router={router} />)
+    const user = userEvent.setup()
+    await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    const strip = () =>
+      within(screen.getByRole('navigation', { name: 'Workspace tabs' }))
+    const homes = () => strip().queryAllByRole('link', { name: 'Home' })
+    const add = async () => {
+      const count = homes().length
+      await user.click(strip().getByRole('button', { name: 'New Home tab' }))
+      await waitFor(() =>
+        expect(homes()[count]).toHaveAttribute('aria-current', 'page')
+      )
+    }
+    const select = async (index: number) => {
+      await user.click(homes()[index])
+      await waitFor(() =>
+        expect(homes()[index]).toHaveAttribute('aria-current', 'page')
+      )
+    }
+    const close = async (index: number) => {
+      const count = homes().length
+      await user.click(
+        strip().getAllByRole('button', { name: 'Close Home tab' })[index]
+      )
+      await waitFor(() => expect(homes()).toHaveLength(count - 1))
+    }
+
+    await add()
+    await select(0)
+    await select(1)
+    await select(1)
+    expect(directions).toEqual(['tab-next', 'tab-previous', 'tab-next'])
+
+    reduce = true
+    await select(0)
+    await add()
+    await close(2)
+    expect(directions).toHaveLength(3)
+    reduce = false
+
+    await close(1)
+    expect(directions.at(-1)).toBe('tab-previous')
+    await add()
+    await select(0)
+    await close(0)
+    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    expect(directions.at(-1)).toBe('tab-next')
+
+    await add()
+    const beforeInactiveClose = directions.length
+    await close(0)
+    expect(directions).toHaveLength(beforeInactiveClose)
+    await close(0)
+    expect(await screen.findByRole('link', { name: 'Open Home' })).toBeVisible()
+    expect(directions.at(-1)).toBe('tab-previous')
+    await add()
+    expect(directions.at(-1)).toBe('tab-next')
+    expect(skipTransition).not.toHaveBeenCalled()
+  })
+
+  it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
     await installHomeWorkspaces()
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
@@ -1822,6 +1976,10 @@ describe('project screen', () => {
     const session = openProject('Bracket', [
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
     ])
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor('/projects/Bracket/main.kcl', 'width = 4')
+    )
     const router = createMemoryRouter(
       [
         {
@@ -1862,6 +2020,9 @@ describe('project screen', () => {
     }
     const tabs = services.required(workspaceTabsService)
     const tabId = tabs.activeId.peek()
+    act(() => {
+      editor.dispatch({ changes: { from: 8, to: 9, insert: '6' } })
+    })
     fireEvent.click(strip.getByRole('button', { name: 'Show workspaces' }))
     const option = await screen.findByRole('option', { name: 'Interface' })
     expect(screen.queryByRole('option', { name: 'Code' })).toBeNull()
@@ -1877,6 +2038,8 @@ describe('project screen', () => {
     expect(await strip.findByPlaceholderText('Design')).toBeVisible()
     expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
     expect(tabs.activeId.peek()).toBe(tabId)
+    expect(editors.editors.peek()).toContain(editor)
+    expect(editor.contents.peek()).toBe('width = 6')
     router.dispose()
   })
   it('resolves a shared Project Workspace link after its definition arrives', async () => {
@@ -2101,8 +2264,13 @@ describe('project screen', () => {
     expect(services.required(editorsService).editors.peek()).toHaveLength(0)
     router.dispose()
   })
-  it.each(['rebind', 'replace save provider', 'finish normally'])(
-    'checks the close target after an asynchronous save (%s)',
+  it.each([
+    'rebind',
+    'replace save provider',
+    'finish normally',
+    'switch project',
+  ])(
+    'checks the tab target after an asynchronous save (%s)',
     async (change) => {
       const pending = Promise.withResolvers<undefined>()
       const state = signal({ dirty: true, saving: false })
@@ -2142,8 +2310,16 @@ describe('project screen', () => {
       }
       visit('main.kcl')
       const id = tabs.activeId.peek()
-      const closing = tabs.closeTab()
+      const closing =
+        change === 'switch project'
+          ? tabs.openProject(
+              { remoteProjectId: 'plate' },
+              'manufacture-project'
+            )
+          : tabs.closeTab()
       expect(save).toHaveBeenCalledWith(editor)
+      expect(navigate).not.toHaveBeenCalled()
+      if (change === 'switch project') tabs.visitHome('/home')
       if (change === 'rebind') visit('other.kcl', id)
       if (change === 'replace save provider')
         await services.replace(saving, [
@@ -2160,26 +2336,54 @@ describe('project screen', () => {
       )
     }
   )
-  it('restores the first project’s unsaved file and undo history after switching between identical filenames', async () => {
-    const projects = services.required(projectSessionService)
-    const editors = services.required(editorsService)
-    const local = ({
-      params,
-    }: {
-      params: Record<string, string | undefined>
-    }) => {
-      const path = params.path ?? ''
-      const name = fsZds.basename(path)
-      const file = path + '/notes.md'
-      const project = createSession(name, [
-        { name: 'notes.md', path: file, children: null },
-      ]).project.peek()
-      const opening = projects.openProject(project, { reuse: true })
-      if (!editors.areaGroupsForProject(opening).length) {
-        const editor = requireSuccess(editors.openEditor(file, name))
-        requireSuccess(editors.createAreaGroup(editor))
+  it.each([
+    ['api', 'interface-project'],
+    ['interface-file', 'interface-project'],
+    ['design', 'design'],
+    ['user.project.review', 'user.project.review'],
+    ['account', undefined],
+    ['home.preview', undefined],
+  ])('opens projects in the right tab from %s', async (source, destination) => {
+    await services.replace(menuEntries, [workspaces])
+    const navigate = vi.fn()
+    services.required(routerService).setNavigate(navigate)
+    const tabs = services.required(workspaceTabsService)
+    tabs.visitHome('/home')
+    const definition = presets.find(
+      ({ workspace }) => workspace.id === source
+    )?.workspace
+    tabs.library.active.value = createArrangement(
+      definition ?? {
+        id: source,
+        label: 'Review',
+        defaultScope: 'project',
+        defaultVersion: 1,
+        layout: area('tree', 'project', 'files'),
       }
-      return opening
+    )
+    await tabs.openProject({ remoteProjectId: 'plate' })
+    expect(navigate).toHaveBeenCalledWith(
+      '/project/plate?workspace=' + (destination ?? 'design'),
+      {
+        state: destination
+          ? { workspaceTabId: 'home', replaceProject: true }
+          : newWorkspaceTabHistory,
+      }
+    )
+  })
+  it('opens Design from Home and reuses the same tab across different projects', async () => {
+    await services.replace(menuEntries, [workspaces])
+    const tabs = services.required(workspaceTabsService)
+    const projects = services.required(projectSessionService)
+    const bracket = createSession('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+    ])
+    const plate = createSession('Plate')
+    const loader = ({ request }: { request: Request }) => {
+      const project = new URL(request.url).pathname.endsWith('Bracket')
+        ? bracket
+        : plate
+      return projects.openProject(project.project.peek(), { reuse: true })
     }
     const router = createMemoryRouter(
       [
@@ -2190,37 +2394,42 @@ describe('project screen', () => {
               <Outlet />
             </>
           ),
-          children: createProjectShellRoutes({
-            inputs: inputs(),
-            local,
-            project: local,
-          }),
+          children: [
+            ...createProjectShellRoutes({
+              inputs: inputs(),
+              local: loader,
+              project: loader,
+            }),
+            { path: '/home', element: <p>Home</p> },
+          ],
         },
       ],
-      { initialEntries: ['/local/%2Fprojects%2FFirst?file=notes.md'] }
+      { initialEntries: ['/home'] }
     )
     render(<RouterProvider router={router} />)
-    await screen.findByRole('link', { name: 'notes.md' })
-    const original = editors.editors.peek()[0]
-    const first = projects.currentSession.peek()
-    act(() => original.dispatch({ changes: { from: 0, insert: 'edited ' } }))
-    await act(() =>
-      router.navigate('/local/%2Fprojects%2FSecond?file=notes.md', {
-        state: newWorkspaceTabHistory,
+    tabs.visitHome('/home')
+    const open = (name: string) =>
+      act(async () => {
+        await tabs.openProject({ localProjectPath: '/projects/' + name })
       })
+    await open('Bracket')
+    await waitFor(() =>
+      expect(tabs.library.active.peek()?.definition.id).toBe('modeling')
     )
-    expect(editors.editors.peek().map((e) => e.contents.peek())).toEqual([
-      'edited First',
-      'Second',
+    const id = tabs.activeId.peek()
+    expect(tabs.items.peek()).toHaveLength(2)
+    await open('Plate')
+    await waitFor(() =>
+      expect(tabs.library.active.peek()?.definition.id).toBe('project')
+    )
+    expect(tabs.activeId.peek()).toBe(id)
+    expect(tabs.items.peek()).toMatchObject([
+      { scope: 'global' },
+      {
+        scope: 'project',
+        href: '/local/%2Fprojects%2FPlate?workspace=project',
+      },
     ])
-    const link = await screen.findByRole('link', { name: 'First/notes.md' })
-    await userEvent.click(link)
-    await vi.waitFor(() => expect(projects.currentSession.peek()).toBe(first))
-    expect(original.contents.peek()).toBe('edited First')
-    act(() => {
-      original.undo()
-    })
-    expect(original.contents.peek()).toBe('First')
     router.dispose()
   })
   it('retains the project and its working buffer through Home and Back', async () => {

@@ -995,7 +995,7 @@ describe('ZookeeperConversation', () => {
     )
 
     const alert = screen.getByRole('alert')
-    expect(alert).toHaveClass('border-ml-green', 'bg-ml-green/10')
+    expect(alert).toHaveClass('border-chat', 'bg-chat/10')
     expect(alert).toHaveTextContent('Your payment needs attention.')
     expect(alert).toHaveTextContent('Update or confirm your payment method')
     expect(

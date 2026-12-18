@@ -6,10 +6,12 @@ export function ListSearch({
   label,
   query,
   projectSearchRef,
+  placeholder = 'Search…',
   onChange,
 }: {
   label: string
   query: string
+  placeholder?: string
   projectSearchRef?: Ref<HTMLInputElement>
   onChange: (value: string) => void
 }) {
@@ -25,7 +27,7 @@ export function ListSearch({
         ref={projectSearchRef}
         data-project-search={projectSearchRef ? '' : undefined}
         aria-label={label}
-        placeholder="Search…"
+        placeholder={placeholder}
         className="h-7 w-full text-ellipsis rounded-md bg-2 pl-7 pr-2 text-sm text-default placeholder:text-2"
         value={query}
         onChange={(event) => onChange(event.target.value)}

@@ -297,7 +297,8 @@ export function createWorkspaceTabs() {
       requestedWorkspace?: string,
       previousTabId?: string,
       publish = projectWorkspaceHref,
-      preferred?: string
+      preferred?: string,
+      replaceProject = false
     ) {
       const href = publish(binding, requestedWorkspace)
       const preview = requestedWorkspace === 'home.preview'
@@ -309,7 +310,8 @@ export function createWorkspaceTabs() {
       const file = binding.scope === 'file' ? binding.file.path : undefined
       const id =
         previousTab &&
-        (previousTab.scope === 'global' ||
+        (replaceProject ||
+          previousTab.scope === 'global' ||
           previousTab.opening === opening ||
           (preview && isHomePreview(previousTab)))
           ? previousTab.id
@@ -334,7 +336,7 @@ export function createWorkspaceTabs() {
         existing.scope !== 'global' &&
         existing.opening !== opening
       )
-        close(id, preview)
+        close(id, preview || replaceProject)
       if (!releases.has(id)) {
         const release = retain(opening)
         if (release instanceof Error) return

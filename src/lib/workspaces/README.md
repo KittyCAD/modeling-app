@@ -14,6 +14,12 @@ The reader and command load the same [bundled index](../docs/catalog.ts) on firs
 
 To refresh the snapshot, run `python3 scripts/sync-zoo-docs.py /path/to/website <website-revision>` from the modeling-app root with PyYAML installed. The website checkout needs the documentation submodule commit pinned by that revision. The script records both revisions in [sources.txt](../docs/sources.txt).
 
+## Interface shortcuts
+
+The **Interface** panel on Home opens the API reference, token form, key list, request history or a setup guide in one Interface Tab. The shortcuts expand the selected Area or add it to the layout if missing. **Account Settings** and **Billing** share the Account Tab with **Manage Zoo account**.
+
+The same shortcuts appear in Composer and the command palette. Type `mcp`, `cli` or `lsp` and select the matching command to see setup steps without sending a chat message. **Create an API token** opens the form and waits for you to generate the key.
+
 ## Account
 
 Choose **Account** in the Workspace picker or **Manage Zoo account** in the user menu. The menu opens a separate Tab and focuses it on subsequent visits. The [Account and Billing Areas](../account/registry/index.ts) are global, so either can be added independently without opening a project.
@@ -125,8 +131,11 @@ After the first send, unsent replies stay with their conversation.
 
 ## Recent Chats
 
-Choose **New chat** at the top of the list to open the **New project** draft
-on Home from any Workspace.
+Choose **New chat in this workspace** beside search to keep working in this tab.
+It starts a fresh chat in the current project and focuses the prompt, expanding
+Zookeeper if needed. Unsent replies stay with their original conversations.
+If there is no Zookeeper Area, it opens one on the right just for this tab.
+When the list is empty, **New Chat** opens Home with its tools collapsed.
 
 Move **Recent Chats** independently of Zookeeper in Arrange. Search the loaded
 chats by project or summary. Choose **Load older chats** to extend the list.

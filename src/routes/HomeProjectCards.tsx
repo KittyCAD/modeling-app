@@ -5,7 +5,6 @@ import { MarkdownText } from '@src/components/MarkdownText'
 import Tooltip from '@src/components/Tooltip'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { PATHS } from '@src/lib/paths'
-import { legacyHome } from '@src/lib/workspaces/presets'
 import {
   getProjectLibrarySummaryDescription,
   getProjectLibrarySummaryTooltip,
@@ -42,7 +41,6 @@ export interface ProjectLibraryDragController {
 }
 
 interface ProjectLibraryPreviewRowProps {
-  legacyHomeSelected?: boolean
   library: ProjectLibrary
   projects: HomeProjectEntry[]
   query: string
@@ -70,7 +68,6 @@ export function ProjectLibraryMenuSlot({
 }
 
 export function ProjectLibraryPreviewRow({
-  legacyHomeSelected,
   library,
   projects,
   query,
@@ -81,6 +78,9 @@ export function ProjectLibraryPreviewRow({
   projectLibraryDrag,
   projectLibraryTypes,
 }: ProjectLibraryPreviewRowProps) {
+  const libraryRoute = {
+    pathname: `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`,
+  }
   const openLibrary = useLibraryLink(library.id)
   const previewProjects =
     query.length > 0
@@ -182,6 +182,7 @@ export function ProjectLibraryPreviewRow({
       ) : (
         <p
           className="rounded-sm border border-dashed border-chalkboard-30 p-4 text-sm text-chalkboard-70 dark:border-chalkboard-70 dark:text-chalkboard-30"
+          data-library-empty
           data-testid="project-library-empty"
         >
           No projects

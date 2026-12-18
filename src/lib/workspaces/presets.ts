@@ -15,25 +15,6 @@ export const statusBar = {
   hidden: [],
 } as const
 
-// Keep the original storage key and version for saved layouts and status bars.
-export const legacyHome: Workspace = {
-  id: 'home',
-  label: 'Legacy Home',
-  defaultScope: 'global',
-  defaultVersion: 2,
-  statusBar,
-  layout: {
-    kind: 'split',
-    id: 'home',
-    direction: 'horizontal',
-    sizes: [26, 74],
-    children: [
-      area('home.welcome', 'global'),
-      area('home.libraries', 'global'),
-    ],
-  },
-}
-
 export const libraryView: Workspace = {
   id: 'home.library',
   label: 'Libraries',

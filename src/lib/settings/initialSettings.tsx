@@ -93,6 +93,23 @@ function createCoreSettings() {
             })),
         },
       }),
+      chatColorScheme: new Setting<'blue' | 'green'>({
+        title: 'Chat color scheme',
+        hideOnLevel: 'project',
+        defaultValue: 'green',
+        description:
+          'Choose the accent color for Zookeeper messages and controls.',
+        validate: (value) => value === 'blue' || value === 'green',
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) =>
+            context.app.chatColorScheme.current,
+          options: [
+            { name: 'Zoo blue', value: 'blue' },
+            { name: 'Zookeeper Green', value: 'green' },
+          ],
+        },
+      }),
       reduceMotion: new Setting<boolean>({
         defaultValue: false,
         hideOnLevel: 'project',

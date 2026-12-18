@@ -1,4 +1,14 @@
 import {
+  factoryJobsFacet,
+  libraryProjectWorkspaceFacet,
+  factoryJobsNoticeFacet,
+  type FactoryJob,
+} from '@src/lib/home/registry/contract'
+import {
+  workspaceDefinitionsFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import {
   act,
   cleanup,
   fireEvent,
@@ -31,8 +41,13 @@ import { signal } from '@preact/signals-core'
 import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
 import { LibraryLinks } from '@src/lib/home/GlobalContent'
 
+const workspaceTabs = vi.fn()
 const send = vi.fn()
 const navigate = vi.fn()
+const liveJobs: FactoryJob[] = []
+const destinations = ['manufacture', 'api', 'account'].map((id) => ({
+  workspace: { id, defaultScope: 'global' },
+}))
 const invalidate = vi.fn()
 const refresh = vi.fn()
 const pending = signal(0)
@@ -100,6 +115,10 @@ vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     commands: { send },
     registry: {
+      get: (facet: unknown) => {
+        if (facet === libraryProjectWorkspaceFacet) return 'manufacture-project'
+        return facet === workspaceDefinitionsFacet ? destinations : []
+      },
       observe: (facet: unknown) => ({
         value:
           facet === homeProjectEntriesFacet
@@ -110,10 +129,11 @@ vi.mock('@src/lib/boot', () => ({
                 ? ['default-project-directory', 'personal']
                 : [],
       }),
-      optional: (service: unknown) =>
-        service === projectLibraryRealizationsService
-          ? { invalidate }
-          : undefined,
+      optional: (service: unknown) => {
+        if (service === workspaceTabsService) return workspaceTabs()
+        if (service === projectLibraryRealizationsService) return { invalidate }
+        return undefined
+      },
       required: (service: unknown) => {
         if (service === projectOperationsService) return { pending }
         if (service === homeProjectActionsService) return actions
@@ -142,11 +162,45 @@ afterEach(() => {
   actions.canDuplicateToLibrary.mockReset()
   send.mockClear()
   navigate.mockReset()
+  workspaceTabs.mockReset()
   projectSearchFocusRequest.value = 0
 })
 
-it('filters hidden libraries in Design, Libraries and the project picker while keeping shared entries', async () => {
-  const user = userEvent.setup()
+it('marks only the active project across project, file and global tabs', async () => {
+  const activeId = signal('local')
+  const local = { project: signal({ contents: { path: '/bearing' } }) }
+  const cloud = {
+    project: signal({
+      contents: { path: '/mounted/hub' },
+      storage: { projectId: 'hub' },
+    }),
+  }
+  workspaceTabs.mockReturnValue({
+    activeId,
+    items: signal([
+      { id: 'local', scope: 'project', opening: local },
+      { id: 'file', scope: 'file', file: 'parts/bolt.kcl', opening: cloud },
+      { id: 'home', scope: 'global' },
+    ]),
+  })
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  const current = () => screen.queryByRole('button', { current: true })
+  expect(current()).toHaveTextContent('Bearing')
+  await act(async () => {
+    activeId.value = 'file'
+  })
+  expect(current()).toHaveTextContent('Hub')
+  await act(async () => {
+    activeId.value = 'home'
+  })
+  expect(current()).toBeNull()
+})
+
+it('filters hidden libraries in Projects and Libraries while keeping shared entries', () => {
   entries.push(
     {
       ...entries[1],
@@ -197,7 +251,7 @@ it('filters by any checked library and keeps the controls available when all lib
       </MemoryRouter>
     )
     const [first, second] = screen
-      .getAllByRole('region', { name: 'Design' })
+      .getAllByRole('region', { name: 'Projects' })
       .map((region) => within(region))
     const trigger = first.getByRole('button', { name: 'Filter libraries' })
     await user.click(trigger)
@@ -317,6 +371,27 @@ it.each([
     expect(row).toHaveAttribute('aria-expanded', 'true')
   }
 )
+
+it('uses the workspace project destination for the button and double-click', async () => {
+  const openProject = vi.fn()
+  workspaceTabs.mockReturnValue({
+    activeId: signal('home'),
+    items: signal([]),
+    openProject,
+  })
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: /Bearing/ }))
+  await user.click(screen.getByRole('button', { name: 'Open Project' }))
+  expect(openProject).toHaveBeenCalledWith(entries[0], 'manufacture-project')
+  await user.dblClick(screen.getByRole('button', { name: /Hub/ }))
+  expect(openProject).toHaveBeenCalledWith(entries[1], 'manufacture-project')
+  expect(openProject).toHaveBeenCalledTimes(2)
+})
 
 it('opens the original project when expansion moves an action under the pointer', () => {
   render(
@@ -626,7 +701,7 @@ it('lists the latest library projects first and opens local workspaces on reques
   const [hub, bearing] = screen.getAllByRole('listitem')
   expect(hub.textContent).toContain('Hub3 files')
   expect(within(hub).getByText('Cloud')).toBeTruthy()
-  expect(within(hub).getByText('Last Edited')).toBeVisible()
+  expect(within(hub).getByText('Edited')).toBeVisible()
   expect(within(hub).getByRole('time')).toHaveAttribute(
     'datetime',
     new Date('2026-12-15').toISOString()
@@ -644,7 +719,7 @@ it('lists the latest library projects first and opens local workspaces on reques
   })
 })
 
-it('previews an empty Design Area independently and restores its projects', () => {
+it('previews an empty Projects Area independently and restores its projects', () => {
   render(
     <MemoryRouter>
       <Design />
@@ -684,64 +759,40 @@ it('switches the job preview for one copy at a time', () => {
     within(empty)
       .getAllByRole('button')
       .map((b) => b.textContent)
-  ).toEqual(['Submit a New Job', 'Manufacturing Portal'])
+  ).toEqual(['Submit a New Job', 'Manufacturing Workspace'])
   expect(within(populated).getByText('In production')).toBeTruthy()
   fireEvent.click(screen.getByText('Show sample jobs'))
   expect(screen.getAllByText('In production')).toHaveLength(2)
 })
 
-it('keeps all six Interface destinations in preview mode', () => {
-  render(<Interface />)
-  const buttons = screen.getAllByRole('button')
-  expect(buttons).toHaveLength(6)
-  for (const button of buttons)
-    expect(button.getAttribute('aria-disabled')).toBe('true')
+it('opens a new global Manufacturing workspace tab from either job state', () => {
+  render(<Manufacturing />)
+  const openWorkspace = () => {
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Manufacturing Workspace' })
+    )
+    expect(navigate).toHaveBeenLastCalledWith('/home?workspace=manufacture', {
+      state: { workspaceTabId: expect.stringMatching(/^home:/) },
+    })
+    return navigate.mock.lastCall?.[1].state.workspaceTabId
+  }
+  const firstTab = openWorkspace()
+  fireEvent.click(screen.getByText('Show sample jobs'))
+  expect(openWorkspace()).not.toBe(firstTab)
 })
 
-it('shows sample chats only in the standalone Recent Chats Area', () => {
-  render(
-    <>
-      <Composer />
-      <RecentChats />
-    </>
-  )
-  const composer = within(screen.getByRole('region', { name: 'Zookeeper' }))
-  expect(composer.getByRole('img', { name: 'Zookeeper' })).toBeTruthy()
-  expect(composer.queryByRole('img', { name: 'Zoo' })).toBeNull()
-  expect(
-    composer
-      .getAllByRole('heading', { level: 3 })
-      .map((heading) => heading.textContent)
-  ).toEqual([
-    'Design a part',
-    'Review a design',
-    'Analyze geometry',
-    'Work from an image',
-  ])
-  expect(composer.queryByText('Bracket')).toBeNull()
-  expect(composer.queryByLabelText('Hide Recent Chats')).toBeNull()
-  expect(composer.queryByLabelText('New chat')).toBeNull()
-  expect(composer.queryByLabelText('Toggle project preview')).toBeNull()
-  const history = within(screen.getByRole('region', { name: 'Recent Chats' }))
-  expect(history.getAllByRole('listitem')).toHaveLength(6)
-  expect(
-    history
-      .getByText('Bracket')
-      .closest('button')
-      ?.getAttribute('aria-disabled')
-  ).toBe('true')
-})
-
-it('filters recent chats by title and preview within each Area', async () => {
-  const user = userEvent.setup()
-  render(
-    <>
-      <RecentChats />
-      <RecentChats />
-    </>
-  )
-  const [first, second] = screen.getAllByRole('region', {
-    name: 'Recent Chats',
+it('opens real jobs and new quotes from the dashboard, keeping previews separate', () => {
+  const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  liveJobs.push({
+    id,
+    title: 'Clamp plate',
+    status: 'Quoting',
+    tone: 'pending',
+  })
+  render(<Manufacturing />)
+  expect(screen.queryByText('Fan housing')).toBeNull()
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'Clamp' },
   })
   const history = within(first)
   const search = history.getByRole('searchbox', { name: 'Search recent chats' })
@@ -786,48 +837,26 @@ it('defaults each Zookeeper prompt to Thoughtful and keeps its mode local', asyn
   expect(second).toHaveValue('Thoughtful')
 })
 
-it('offers a new project first and keeps the project choice local to each prompt', async () => {
-  const user = userEvent.setup()
-  render(
-    <>
-      <Composer />
-      <Composer />
-    </>
-  )
-  const [first, second] = screen.getAllByRole('combobox', {
-    name: 'Zookeeper project',
+it.each([
+  ['Explore APIs', 'api', 'api.playground'],
+  ['Create an API Token', 'api&action=new-token', 'api.tokens'],
+  ['Manage API Tokens', 'api', 'api.tokens'],
+  ['API Activity', 'api', 'api.usage'],
+  ['AI Assistant (MCP)', 'api&guide=mcp', 'api.integrations'],
+  ['Terminal (CLI)', 'api&guide=cli', 'api.integrations'],
+  ['Editor Setup (LSP)', 'api&guide=lsp', 'api.integrations'],
+  ['Account Settings', 'account', 'account.profile'],
+  ['Billing', 'account', 'account.billing'],
+])('opens the requested pane for %s inside Studio', (name, query, areaId) => {
+  render(<Interface />)
+  fireEvent.click(screen.getByRole('button', { name }))
+  const href = '/home?workspace=' + query
+  expect(navigate).toHaveBeenLastCalledWith(href, {
+    state: {
+      workspaceTabId: expect.stringMatching(/^home:/),
+      revealArea: { href, areaId },
+    },
   })
-  await user.click(first)
-  expect(
-    within(screen.getByRole('listbox'))
-      .getAllByRole('option')
-      .map((option) => option.textContent)
-  ).toEqual(['+ New Project', 'Bearing', 'Hub'])
-  expect(first).toHaveDisplayValue('+ New Project')
-  await user.keyboard('hub{Enter}')
-  expect(first).toHaveDisplayValue('Hub')
-  expect(second).toHaveDisplayValue('+ New Project')
-})
-
-it('keeps Zookeeper drafts local to each copy with no active actions', () => {
-  render(
-    <>
-      <Composer />
-      <Composer />
-    </>
-  )
-  const [first, second] = screen.getAllByRole('textbox', {
-    name: 'Message Zookeeper',
-  })
-  fireEvent.change(first, { target: { value: 'Round the corners' } })
-  fireEvent.click(screen.getAllByRole('button', { name: 'Send message' })[0])
-  expect(screen.getByDisplayValue('Round the corners')).toBe(first)
-  expect(screen.getByDisplayValue('')).toBe(second)
-  for (const button of screen.getAllByRole('button', {
-    name: /^(Attach a file|Voice input|Send message)$/,
-  })) {
-    expect(button.getAttribute('aria-disabled')).toBe('true')
-  }
 })
 
 it('shows all projects and all matches without pagination and resets on Escape', () => {
@@ -865,7 +894,7 @@ it('shows all projects and all matches without pagination and resets on Escape',
   }
 })
 
-it('filters Design projects by displayed dates, file counts, locations and sync status', () => {
+it('filters projects by displayed dates, file counts, locations and sync status', () => {
   render(
     <MemoryRouter>
       <Design />
@@ -876,7 +905,7 @@ it('filters Design projects by displayed dates, file counts, locations and sync 
   const edited = within(hub).getByRole('time').textContent
   for (const [value, name] of [
     [edited, 'Hub'],
-    [`Last Edited ${edited}`, 'Hub'],
+    [`Edited ${edited}`, 'Hub'],
     ['3 files', 'Hub'],
     ['  cLoUd  ', 'Hub'],
     ['1 file', 'Bearing'],
@@ -888,7 +917,7 @@ it('filters Design projects by displayed dates, file counts, locations and sync 
   }
 })
 
-it('sorts Design projects by name', () => {
+it('sorts projects by name', () => {
   render(
     <MemoryRouter>
       <Design />

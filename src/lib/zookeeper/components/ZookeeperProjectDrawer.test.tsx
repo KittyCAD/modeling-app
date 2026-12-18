@@ -112,7 +112,7 @@ it.each([
     const thumbnail = screen.getByRole('button', {
       name: 'New chat in Bracket',
     })
-    expect(thumbnail).toHaveClass('bg-ml-green')
+    expect(thumbnail).toHaveClass('bg-chat')
     expect(within(thumbnail).getByText('New chat')).toBeVisible()
     expect(within(thumbnail).queryByRole('img')).not.toBeInTheDocument()
 
@@ -135,7 +135,7 @@ it.each([
     await waitFor(() =>
       expect(thumbnail).toHaveAttribute('aria-pressed', 'true')
     )
-    expect(thumbnail).not.toHaveClass('bg-ml-green')
+    expect(thumbnail).not.toHaveClass('bg-chat')
     expect(historyAction()).not.toBeInTheDocument()
 
     fireEvent.click(thumbnail)
@@ -143,7 +143,7 @@ it.each([
     await waitFor(() =>
       expect(thumbnail).toHaveAttribute('aria-pressed', 'false')
     )
-    expect(thumbnail).toHaveClass('bg-ml-green')
+    expect(thumbnail).toHaveClass('bg-chat')
     expect(selectConversation).not.toHaveBeenCalled()
 
     fireEvent.focus(screen.getByRole('button', { name: 'Open History' }))

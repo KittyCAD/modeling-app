@@ -1,4 +1,9 @@
-import { useLibraryLink } from '@src/lib/home/LibraryNavigation'
+import { ListSortControls } from '@src/lib/designAreas/ListSort'
+import { libraryListStyles } from '@src/lib/designAreas/libraryListStyles'
+import {
+  LibraryListContext,
+  useLibraryLink,
+} from '@src/lib/home/LibraryNavigation'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
@@ -13,7 +18,7 @@ import {
 } from '@src/lib/projectLibraries'
 import { getNextSearchParams, getSortIcon } from '@src/lib/sorting'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
-import { type HTMLProps, type ReactNode } from 'react'
+import { type HTMLProps, type ReactNode, useContext } from 'react'
 import { Link } from 'react-router-dom'
 
 type ReadWriteProjectState = {
@@ -60,18 +65,44 @@ export function HomeHeader({
   ...rest
 }: HomeHeaderProps) {
   const showAll = useLibraryLink()
-  const [refreshCoolingDown, setRefreshCoolingDown] = useState(false)
-  useEffect(() => {
-    if (!refreshCoolingDown) return
-    const timeout = setTimeout(() => setRefreshCoolingDown(false), 5_000)
-    return () => clearTimeout(timeout)
-  }, [refreshCoolingDown])
+  const list = useContext(LibraryListContext)
   const isSortByModified = sort?.includes('modified') || !sort || sort === null
   const canManageLocalLibraries = isDesktop()
   const libraryDetailsDescription = library
     ? getProjectLibraryDetailsDescription(library)
     : undefined
   const descriptionMarkdown = library?.presentation?.descriptionMarkdown
+
+  const search = (
+    <ProjectSearchBar
+      query={query}
+      setQuery={setQuery}
+      keybinding={projectSearchKeybinding}
+    />
+  )
+  const refresh = onRefresh && (
+    <RefreshProjectsButton
+      onRefresh={onRefresh}
+      refreshing={isRefreshing}
+      className={list ? undefined : '!ml-auto'}
+    />
+  )
+  const create = onCreateProject && (
+    <ActionButton
+      variant="primary"
+      size="sm"
+      Element="button"
+      type="button"
+      onClick={onCreateProject}
+      className="shrink-0"
+      data-library-create
+      aria-label="Create project"
+      title="Create project"
+    >
+      <CustomIcon name="folderPlus" aria-hidden="true" />
+      <span>Create project</span>
+    </ActionButton>
+  )
 
   return (
     <section {...rest}>
@@ -113,69 +144,65 @@ export function HomeHeader({
             </div>
           </div>
         </div>
-        <div
-          data-library-controls
-          className={`flex flex-col gap-2 sm:flex-row sm:items-center ${
-            isOverview ? 'w-full sm:justify-end' : ''
-          }`}
-        >
-          {onCreateProject && (
-            <ActionButton
-              variant="primary"
-              size="sm"
-              Element="button"
-              type="button"
-              onClick={onCreateProject}
-              className="shrink-0"
-            >
-              <CustomIcon name="folderPlus" aria-hidden="true" />
-              Create project
-            </ActionButton>
-          )}
-          <ProjectSearchBar
-            query={query}
-            setQuery={setQuery}
-            keybinding={projectSearchKeybinding}
-          />
-          <div className="flex gap-2 items-center">
-            <small>Sort by</small>
-            <ActionButton
-              variant={isSortByModified ? 'ghost' : 'secondary'}
-              size="sm"
-              Element="button"
-              data-testid="home-sort-by-name"
-              aria-pressed={!isSortByModified}
-              onClick={() => setSearchParams(getNextSearchParams(sort, 'name'))}
-              iconStart={{
-                icon: getSortIcon(sort, 'name'),
+        {list ? (
+          <div data-library-controls className={libraryListStyles.toolbar}>
+            <ListSortControls
+              sort={isSortByModified ? 'recent' : 'name'}
+              reversed={!!sort && !sort.includes(':desc')}
+              onChange={(next, reversed) => {
+                const field = next === 'name' ? 'name' : 'modified'
+                setSearchParams({ sort_by: reversed ? field : field + ':desc' })
               }}
-            >
-              Name
-            </ActionButton>
-            <ActionButton
-              variant={isSortByModified ? 'secondary' : 'ghost'}
-              size="sm"
-              Element="button"
-              data-testid="home-sort-by-modified"
-              aria-pressed={isSortByModified}
-              onClick={() =>
-                setSearchParams(getNextSearchParams(sort, 'modified'))
-              }
-              iconStart={{
-                icon: sort ? getSortIcon(sort, 'modified') : 'arrowDown',
-              }}
-            >
-              Last Modified
-            </ActionButton>
-            {onRefresh && (
-              <RefreshProjectsButton
-                onRefresh={onRefresh}
-                refreshing={isRefreshing}
-                className="!ml-auto"
-              />
-            )}
+            />
+            {search}
+            {refresh}
+            {create}
           </div>
-        </div>
+        ) : (
+          <div
+            data-library-controls
+            className={`flex flex-col gap-2 sm:flex-row sm:items-center ${
+              isOverview ? 'w-full sm:justify-end' : ''
+            }`}
+          >
+            {create}
+            {search}
+            <div className="flex gap-2 items-center">
+              <small>Sort by</small>
+              <ActionButton
+                variant={isSortByModified ? 'ghost' : 'secondary'}
+                size="sm"
+                Element="button"
+                data-testid="home-sort-by-name"
+                aria-pressed={!isSortByModified}
+                onClick={() =>
+                  setSearchParams(getNextSearchParams(sort, 'name'))
+                }
+                iconStart={{
+                  icon: getSortIcon(sort, 'name'),
+                }}
+              >
+                Name
+              </ActionButton>
+              <ActionButton
+                variant={isSortByModified ? 'secondary' : 'ghost'}
+                size="sm"
+                Element="button"
+                data-testid="home-sort-by-modified"
+                aria-pressed={isSortByModified}
+                onClick={() =>
+                  setSearchParams(getNextSearchParams(sort, 'modified'))
+                }
+                iconStart={{
+                  icon: sort ? getSortIcon(sort, 'modified') : 'arrowDown',
+                }}
+              >
+                Last Modified
+              </ActionButton>
+              {refresh}
+            </div>
+          </div>
+        )}
       </div>
       {library ? (
         <div data-library-details className="my-4">

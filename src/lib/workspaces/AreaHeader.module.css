@@ -54,8 +54,9 @@
   opacity: 0;
 }
 
-.area:is([data-area-type="composer"], [data-area-type="ttc"]) > header::before {
-  @apply text-ml-green;
+.area:is([data-area-type="home.composer"], [data-area-type="ttc"])
+  > header::before {
+  @apply text-chat;
 }
 
 .area:focus-within > header::before {
@@ -64,7 +65,8 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :global(:root:not([data-reduce-motion])) .area > header::before,
-  :global(:root:not([data-reduce-motion])) .area > header [data-collapse] {
+  :global(:root:not([data-reduce-motion])) .area > header [data-collapse],
+  :global(:root:not([data-reduce-motion])) header.tile [data-collapse] > svg {
     transition:
       opacity 140ms ease-out,
       background-color 140ms ease-out;
@@ -72,7 +74,8 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .area:not(:hover, :focus-within) > header [data-collapse] {
+  .area:not(:hover, :focus-within) > header [data-collapse],
+  header.tile:not(:hover, :focus-within) [data-collapse] > svg {
     opacity: 0;
   }
 

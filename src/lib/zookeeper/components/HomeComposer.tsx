@@ -354,7 +354,7 @@ function HomeComposerContent() {
                 {busy && (
                   <Spinner
                     aria-hidden="true"
-                    className={`size-3 shrink-0 text-ml-green ${reducedMotion ? '[&>circle]:animate-none' : ''}`}
+                    className={`size-3 shrink-0 text-chat ${reducedMotion ? '[&>circle]:animate-none' : ''}`}
                   />
                 )}
                 {activity.message}

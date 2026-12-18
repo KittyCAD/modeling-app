@@ -75,7 +75,7 @@
 }
 
 .button.zookeeper {
-  @apply bg-ml-green text-black;
+  @apply bg-chat text-on-chat;
 }
 
 .button.destructive {

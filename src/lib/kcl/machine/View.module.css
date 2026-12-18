@@ -7,33 +7,6 @@
   border-radius: var(--area-radius, 12px);
 }
 
-.toolbarHost [data-last-row] {
-  margin-inline-start: auto;
-}
-
-.toolbarOutline {
-  @apply absolute inset-0 h-full w-full overflow-visible drop-shadow-md;
-  fill: oklch(var(--_surface-2));
-  stroke: oklch(var(--_border-4));
-}
-
-.toolbarOutline path {
-  pointer-events: auto;
-}
-
-.toolbarOutline:has(path[d]) + [role="toolbar"] {
-  @apply pointer-events-none border-transparent bg-transparent shadow-none;
-}
-
-/* Leave the exposed scene interactive without clipping menus or toolbar messages. */
-.toolbarOutline:has(path[d]) + [role="toolbar"] > div,
-.toolbarOutline:has(path[d])
-  + [aria-disabled="false"]
-  > ul:not(:has([aria-expanded="true"]))
-  > * {
-  pointer-events: auto;
-}
-
-.toolbarOutline:has(+ [aria-disabled="true"]) {
-  opacity: 0.5;
+.toolbarHost > [role="toolbar"] > ul {
+  justify-content: center;
 }

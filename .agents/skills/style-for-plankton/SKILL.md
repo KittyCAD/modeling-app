@@ -1,6 +1,6 @@
 ---
 name: style-for-plankton
-description: Style or review Zoo Design Studio (ZDS) Workspace Areas and shared workspace chrome in modeling-app. Use for ActionButton variants, dark mode and focus, spacing and scrollbar margins, responsive lists and toolbars, empty states, tab and panel transitions, Modeling viewer chrome, and Zookeeper welcomes, prompts and chat motion.
+description: Style or review Zoo Design Studio (ZDS) Workspace Areas and shared workspace chrome in modeling-app. Use for ActionButton variants, dark mode and focus, spacing and scrollbar margins, responsive lists and toolbars, empty states, tab and panel transitions, Account and Billing forms, Modeling viewer chrome and ribbon layout, and Zookeeper welcomes, prompt focus, chat messages, reasoning cards and motion.
 ---
 
 # Style for Plankton
@@ -24,7 +24,7 @@ Inspect `src/lib/workspaces/geometry.ts`, `AreaHeader.module.css`, `WorkspaceHos
 - Keep the active tab's rounded top corners and curved joins into the gutter. Fade the 5% Zoo Blue tint and 1px blue border at 30% opacity toward the open bottom edge.
 - By default, keep the 36px Area header continuous with the body, without a solid fill or bottom divider. Fade the neutral gradient to transparent from 2% opacity on unfocused dark headers and 3% on focused dark headers and all light headers. Give collapsed rails and auto-revealed overlay headers a `bg-default` surface for readability.
 - Use a 13px medium title with slightly tighter tracking (−0.01em). Size the idle picker to the label so its subdued caret sits next to the title. Truncate long titles, brighten the caret on hover or focus, and let the field expand for search.
-- On focus within, fade in a 12% radial glow near the upper left. Use Zoo Blue by default. Both Zookeeper Areas use Send’s `ml-green`. Target `data-area-type` (`composer` and `ttc`) so the exception follows the Area across layouts. Keep Recent Chats and the active tab blue. Preserve the focused control’s own ring.
+- On focus within, fade in a 12% radial glow near the upper left. Use Zoo Blue by default. Match both Zookeeper Areas to the selected chat accent (`text-chat`). Target `data-area-type` (`home.composer` and `ttc`) so the color follows the Area across layouts. Keep Recent Chats and the active tab blue. Preserve the focused control’s own ring.
 - On fine pointers with hover, fade in the collapse control on Area hover or focus within. Reserve its space and keep it visible on touch devices.
 - Use short transitions for feedback (140ms for the focus glow, collapse control and list hover, 150ms for picker feedback). Respect reduced motion and avoid animating layout dimensions.
 - Let the host supply the title, icon, picker and collapse affordance. Avoid a second title in the body. Put header actions such as a requested demo toggle in `AreaMenu`. Keep task controls in the body.
@@ -39,8 +39,19 @@ Inspect `src/lib/workspaces/geometry.ts`, `AreaHeader.module.css`, `WorkspaceHos
 ## Modeling
 
 - For the `kcl.modeling` Area, follow `useModelingHeader` in `src/lib/kcl/modeling/KclScene.tsx`. Replace the neutral header gradient with the viewer's flat background and retain the blue focus glow. Use `getThemeBackgroundColor` locally and `getViewportBackgroundColor` with `getViewportTheme` for streams. Retro CAD and Phosphor use black with dark-theme controls even in a light app. Scope overrides to the attached header and clean them up on detach.
-- For the floating toolbar, see `src/lib/kcl/machine/View.tsx`, `View.module.css` and `fitToolbar.ts`. Use 4px side insets, 8px at the top, a `bg-2` surface, a thin `b-4` edge, the 12px Area radius and a soft shadow. Right-align a partial last row. Fit the SVG outline to the measured rows and round both the outer corners and the inside step.
-- Check one tool on the last row, a nearly full row and a single row. Exposed canvas must accept pointer input. Keep menus and messages unclipped, preserve disabled controls and check theme changes with the viewer open.
+- Keep the floating Modeling ribbon in one rounded rectangle as it wraps. In `src/lib/kcl/machine/View.module.css`, keep the 4px side insets, 8px top inset, `bg-2` surface, thin `b-4` edge, 12px Area radius and soft shadow. Use `justify-content: center` on the toolbar’s direct flex list so partial rows center naturally. Keep the native button widths, separators and gaps from `src/components/Toolbar/ToolbarView.tsx`. Avoid fixed icon columns, row measurement and stepped outlines.
+- Resize through a single row, a nearly full last row and a lone wrapped tool. Check split buttons, grouped constraints and More/Less. Keep dropdowns and messages unclipped, disabled controls inactive and the exposed canvas interactive.
+
+## Account and Billing
+
+Use `src/lib/account/Account.module.css`, `Profile.tsx`, `Billing.tsx` and `Invoices.tsx` as the references for settings-style Areas. Keep these treatments local to the Area.
+
+- Give each pane its own full-width scroll viewport with balanced gutters. Center the content within 52rem, with 8px above and up to 16px on each side. Use 24px between sections, 12px within them and 4px between labels and values. Reserve faint separators for the balance and account deletion.
+- Lead with a 64px avatar, name, email and secondary Edit details action. Omit empty optional values in read mode and keep all fields available when editing. Group organization and sign-in details. Collapse Delete account by default and show an existing deletion notice immediately.
+- Match Settings controls and shared ActionButton variants. Use 32px `bg-2` inputs with 8px corners and a thin blue focus outline. Stack profile fields below 24rem. Keep Save changes and Cancel together in a sticky footer, returning them to normal flow below 12rem height or 15rem width so fields remain reachable.
+- Align Off/On switches to the right of their labels. Use a neutral or Zoo Blue track and 140ms ease-in-out motion that respects Reduce Motion. Keep keyboard focus visible. Email preferences act immediately. Pay-as-you-go reflects the saved value until the user confirms the change.
+- Group plan and balance in one 12px-radius `bg-2/60` panel with a restrained 10% Zoo Blue radial highlight at the upper left. Use primary Manage plan, equal-size tabular figures for available credits and recorded charges, quieter charges and smaller breakdown and renewal details.
+- Use rounded 10px hover rows for payment methods and invoices. Pair card icons with readable details, a subtle Default badge and a named ghost removal control. Pair invoice status colors with text and right-align amounts. Below 21rem stack balance figures and wrap invoice actions. Check both themes, disabled actions, pending confirmations and narrow edit mode without changing account or billing behavior.
 
 ## Scrollbars and Area margins
 
@@ -80,14 +91,14 @@ Use `src/components/ActionButton.tsx` with an explicit `variant`. Omitting it se
 | `secondary` | Grey for supporting actions and equal peers. Interface gives all six destinations equal weight. |
 | `secondary` with `iconOnly` | Transparent at rest. Preserve a square hit target and hover fill. Apply the same behavior when a labeled button collapses via CSS using `--secondary-button-bg: transparent`. |
 | `ghost` | Quiet controls such as sort direction and preview toggles. |
-| `zookeeper` | Green with dark foreground for a key AI action such as Send. |
+| `zookeeper` | Use `bg-chat text-on-chat` for Send and Queue. The Chat color scheme setting supplies both colors. |
 | `destructive` | Reserve for destructive actions. |
 
 Use `sm` (28px) for dense toolbars, `md` (32px) for ordinary and empty-state actions, and `lg` (40px) for larger targets. Keep the shared 6px radius, hover, pressed, disabled and focus-visible states. Give icon buttons an accessible name, hide decorative icons from assistive tech, and keep the primary fill when labels collapse. Keep DOM and visual order aligned.
 
 ## Zookeeper
 
-Read [Zookeeper welcomes, prompts and conversation](references/zookeeper.md) before editing either Area. The global composer (`composer`) has a responsive welcome and visual prompt controls. Project chat (`ttc`) has a live conversation and its own welcome. Share the elephant on green, the prompt field and the first-focus sweep. Preserve each variant’s layout, line limit and actions.
+Read [Zookeeper welcomes, prompts and conversation](references/zookeeper.md) before editing either Area. The global composer (`home.composer`) and project chat (`ttc`) use the same live prompt controls. The Home preview uses project chat with the Home project picker. Keep the elephant in the welcome and omit avatars and author labels from the transcript. Follow the reference for chat colors, prompt focus, Copy visibility, reasoning states and transitions. Preserve each variant’s layout, line limit and actions.
 
 ## List toolbars
 

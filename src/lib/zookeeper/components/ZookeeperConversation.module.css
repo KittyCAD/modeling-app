@@ -20,6 +20,14 @@
   overflow: clip;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .exchange
+    [data-zookeeper-reply]:not(:hover)
+    [data-zookeeper-copy]:not(:focus-visible) {
+    opacity: 0;
+  }
+}
+
 @container projectChat (width > 48rem) {
   .scroll > * {
     max-width: 48rem;
