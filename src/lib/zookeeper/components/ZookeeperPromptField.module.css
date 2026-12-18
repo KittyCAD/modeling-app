@@ -13,6 +13,7 @@
 
 .focusOutline {
   display: none;
+  opacity: 0;
   position: absolute;
   inset: 0;
   overflow: clip;
@@ -45,8 +46,18 @@
 
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   .sweep {
-    --sweep: 1.6s cubic-bezier(0.57, 0, 0.43, 1);
+    --sweep-duration: 1.6s;
+    --sweep: var(--sweep-duration) cubic-bezier(0.57, 0, 0.43, 1);
     --tail-travel: 50;
+    animation: fadeOutline 240ms ease-out var(--sweep-duration) backwards;
+  }
+
+  .pulse {
+    animation: pulseOutline 480ms ease-in-out;
+  }
+
+  .pulse svg {
+    stroke: currentColor;
   }
 
   .sweep rect {
@@ -73,6 +84,18 @@
     background: radial-gradient(closest-side, currentColor 10%, transparent);
     opacity: 0;
     animation: traceEdge var(--sweep);
+  }
+}
+
+@keyframes fadeOutline {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes pulseOutline {
+  40% {
+    opacity: 0.33;
   }
 }
 

@@ -388,7 +388,6 @@ export function ProjectZookeeperPane({
             ) : undefined,
         }}
         renderFrame={autoFocus ? (_menu, content) => content : undefined}
-        userAvatarSrc={chat.auth.value?.user.value?.image}
         zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}
         onMlCopilotModeChange={(mode) => {
           if (preview && sessions) return sessions.setReasoning(mode)

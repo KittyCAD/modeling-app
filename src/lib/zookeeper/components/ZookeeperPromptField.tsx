@@ -8,18 +8,20 @@ export function ZookeeperPromptField({
   ...props
 }: Omit<ComponentPropsWithRef<'div'>, 'onBlur'>) {
   const reduced = useReducedMotion()
-  const [animateFocus, setAnimateFocus] = useState(true)
+  const [firstFocus, setFirstFocus] = useState(true)
+  const effect = firstFocus ? styles.sweep : styles.pulse
   return (
     <div
       {...props}
       data-zookeeper-prompt=""
-      className={`${styles.field} rounded-md bg-2 focus-within:bg-3/50 ${className ?? ''}`}
+      className={`${styles.field} rounded-md bg-2 ${className ?? ''}`}
       onBlur={(event) => {
-        if (event.target instanceof HTMLTextAreaElement) setAnimateFocus(false)
+        if (event.target instanceof HTMLTextAreaElement) setFirstFocus(false)
       }}
     >
       <span
-        className={`${styles.focusOutline} ${animateFocus && !reduced ? styles.sweep : ''}`}
+        data-testid="zookeeper-prompt-outline"
+        className={`${styles.focusOutline} ${reduced ? '' : effect}`}
       >
         <svg width="100%" height="100%" aria-hidden="true">
           <rect width="100%" height="100%" rx="6" pathLength="100" />

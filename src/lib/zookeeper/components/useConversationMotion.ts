@@ -14,9 +14,8 @@ export function animateNewTurn(scroll: HTMLElement, first: boolean) {
   if (!allowsMotion(scroll)) return
   const turn = scroll.lastElementChild
   const request = turn?.querySelector<HTMLElement>('[data-zookeeper-request]')
-  const author = turn?.querySelector<HTMLElement>('[data-zookeeper-author]')
   const reply = turn?.querySelector<HTMLElement>('[data-zookeeper-reply]')
-  if (!request?.animate || !author || !reply) return
+  if (!request?.animate || !reply) return
 
   // Later turns already move upward with the rest of the conversation.
   const rise = first
@@ -30,18 +29,8 @@ export function animateNewTurn(scroll: HTMLElement, first: boolean) {
     ],
     { duration: 180, easing }
   )
-  author.animate([{ opacity: 0 }, { opacity: 1 }], {
-    delay: 90,
-    duration: 90,
-    easing,
-    fill: 'backwards',
-  })
-  author.firstElementChild?.animate(
-    [{ transform: 'scale(0.45)' }, { transform: 'scale(1)' }],
-    { delay: 90, duration: 125, easing, fill: 'backwards' }
-  )
   reply.animate([{ opacity: 0 }, { opacity: 1 }], {
-    delay: 190,
+    delay: 90,
     duration: 90,
     easing,
     fill: 'backwards',

@@ -548,24 +548,41 @@ test(
 )
 
 test(
-  'focus animates the outline only once without moving the controls',
+  'prompt focus sweeps once, then pulses and fades without changing the field',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     const before = await send.boundingBox()
+    const field = page
+      .locator('[data-zookeeper-prompt]')
+      .filter({ has: prompt })
+    const outline = field.getByTestId('zookeeper-prompt-outline')
+    const background = await field.evaluate(
+      (el) => getComputedStyle(el).backgroundColor
+    )
     const sweep = () =>
-      prompt.evaluate(
-        (el) => el.parentElement?.querySelector('rect')?.getAnimations().length
-      )
+      outline.locator('rect').evaluate((el) => el.getAnimations().length)
+    const expectSettled = async () => {
+      await expect(outline).toHaveCSS('opacity', '0')
+      await expect(prompt).toBeFocused()
+      await expect(field).toHaveCSS('background-color', background)
+      expect(await send.boundingBox()).toEqual(before)
+    }
+
     await prompt.focus()
     await expect.poll(sweep).toBeGreaterThan(0)
-    expect(await send.boundingBox()).toEqual(before)
-    await prompt.blur()
-    await prompt.focus()
-    expect(await sweep()).toBe(0)
-    expect(await send.boundingBox()).toEqual(before)
+    await expect(outline).toHaveCSS('opacity', '1')
+    await expectSettled()
+
+    for (let i = 0; i < 2; i++) {
+      await prompt.blur()
+      await prompt.focus()
+      expect(await sweep()).toBe(0)
+      await expect(outline).not.toHaveCSS('opacity', '0')
+      await expectSettled()
+    }
   }
 )
 test(

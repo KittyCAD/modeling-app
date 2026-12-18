@@ -121,7 +121,6 @@ export interface ZookeeperConversationProps {
   disabled?: boolean
   needsReconnect: boolean
   hasPromptCompleted: boolean
-  userAvatarSrc?: string
   showMakeathonAnnouncement?: boolean
   defaultPrompt?: string
   initialMlCopilotMode?: MlCopilotModeId // resolved from settings/server metadata
@@ -1248,7 +1247,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
         <div key={key} data-zookeeper-exchange className={styles.exchange}>
           <ExchangeCard
             {...exchange}
-            userAvatar={props.userAvatarSrc}
             onBeforeActivityToggle={onBeforeActivityToggle}
             isLastResponse={isLastResponse}
             attachmentFetches={props.attachmentFetches}

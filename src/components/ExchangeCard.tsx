@@ -37,7 +37,6 @@ import {
 import toast from 'react-hot-toast'
 
 export type ExchangeCardProps = Exchange & {
-  userAvatar?: string
   isLastResponse: boolean
   onBeforeActivityToggle?: () => (() => void) | undefined
   attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
@@ -106,6 +105,7 @@ export const ButtonCopy = (props: IButtonCopyProps) => (
     variant="ghost"
     size="sm"
     iconOnly
+    data-zookeeper-copy=""
     aria-label="Copy to clipboard"
     onClick={() => {
       if (!props.content) {
@@ -194,28 +194,7 @@ export const ExchangeCardStatus = (props: {
   )
 }
 
-export const AvatarUser = (props: { src?: string }) => {
-  return (
-    <div className="avatar h-7 w-7">
-      {props.src ? (
-        <img
-          src={props.src || ''}
-          className="h-7 w-7 rounded-sm"
-          referrerPolicy="no-referrer"
-          alt="user avatar"
-        />
-      ) : (
-        <CustomIcon
-          name="person"
-          className="w-7 h-7 text-chalkboard-70 dark:text-chalkboard-40 bg-chalkboard-20 dark:bg-chalkboard-80"
-        />
-      )}
-    </div>
-  )
-}
-
 type RequestCardProps = Exchange['request'] & {
-  userAvatar?: ReactNode
   attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
   onFetchAttachment?: (attachmentRef: AttachmentRef) => void
 }
@@ -229,7 +208,6 @@ const hasVisibleChildren = (children: ReactNode) =>
 
 export const ChatBubble = (props: {
   side: 'left' | 'right'
-  userAvatar?: ReactNode
   wfull?: true
   plain?: boolean
   children: ReactNode
@@ -240,29 +218,24 @@ export const ChatBubble = (props: {
   const surface = props.plain
     ? ''
     : props.side === 'right'
-      ? 'rounded-xl rounded-br-sm bg-chat/10 px-3'
+      ? 'rounded-xl rounded-br-sm bg-chat/10 px-3 ring-1 ring-inset ring-chat/20'
       : 'rounded-t-md rounded-br-md bg-2 px-4'
-  const cssRequest = `${props.wfull ? 'w-full' : ''} min-w-0 max-w-full select-text whitespace-pre-line hyphens-auto text-default ${surface} ${props.className ?? ''}`
+  const width =
+    props.side === 'right' ? 'max-w-[calc(100%/1.618)]' : 'max-w-full'
+  const cssRequest = `${props.wfull ? 'w-full' : ''} min-w-0 ${width} select-text whitespace-pre-line hyphens-auto text-default ${surface} ${props.className ?? ''}`
 
   return (
     <div
-      className={`flex justify-end items-end gap-2 w-full ${props.side === 'right' ? 'flex-row' : 'flex-row-reverse'}`}
+      className={`flex w-full ${props.side === 'right' ? 'justify-end' : ''}`}
       data-testid={props.dataTestId}
     >
-      <div
-        className={`flex min-w-0 flex-1 flex-col items-end gap-2 ${props.side === 'right' ? 'max-w-[calc(100%/1.618)]' : ''}`}
-      >
-        <div style={{ wordBreak: 'break-word' }} className={cssRequest}>
-          {hasVisibleChildren(props.children) ? (
-            props.children
-          ) : (
-            <PlaceholderLine data-testid={props.placeholderTestId} />
-          )}
-        </div>
+      <div style={{ wordBreak: 'break-word' }} className={cssRequest}>
+        {hasVisibleChildren(props.children) ? (
+          props.children
+        ) : (
+          <PlaceholderLine data-testid={props.placeholderTestId} />
+        )}
       </div>
-      {props.userAvatar ? (
-        <div className="shrink-0">{props.userAvatar}</div>
-      ) : null}
     </div>
   )
 }
@@ -284,14 +257,13 @@ export const RequestCard = (props: RequestCardProps) => {
     <>
       <ChatBubble
         side={'right'}
-        userAvatar={props.userAvatar}
         dataTestId="ml-request-chat-bubble"
         className="py-2 leading-relaxed"
       >
         {props.content}
       </ChatBubble>
       {additionalFiles.length > 0 && (
-        <div className="flex justify-end pr-9">
+        <div className="flex justify-end">
           <div
             className="flex flex-col items-end gap-1"
             data-testid="ml-request-chat-bubble-attachments"
@@ -495,7 +467,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
   const userRequest = isMlCopilotUserRequest(props.request)
     ? props.request
     : undefined
-  const cssCard = 'flex min-w-0 flex-col gap-2 py-2 text-sm'
+  const cssCard = 'flex min-w-0 flex-col gap-6 py-2 text-sm'
 
   const restoreScroll = useRef<(() => void) | undefined>(undefined)
   const onToggleActivity = () => {
@@ -591,8 +563,8 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
     endOfStreamResponse && (!responseStartedAt || !completedAt)
       ? 'Worked'
       : `${isEndOfStream ? 'Worked' : 'Working'} for ${elapsedLabel}`
-  const activityCardClass = `rounded-md border border-chalkboard-30 px-3 py-2 text-xs text-chalkboard-70 dark:border-chalkboard-70 dark:text-chalkboard-30 ${
-    isEndOfStream ? '' : 'zk-activity-card-running'
+  const activityCardClass = `rounded-md bg-2 px-3 py-2 text-xs text-2 ${
+    isEndOfStream ? 'border-0' : 'border !border-bg-2 zk-activity-card-running'
   }`
 
   const reply = (
@@ -605,7 +577,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
           {!showActivity ? (
             <button
               type="button"
-              className={`${activityCardClass} m-0 w-full cursor-pointer bg-transparent text-left hover:bg-transparent`}
+              className={`${activityCardClass} m-0 w-full cursor-pointer text-left hover:bg-2`}
               data-testid="zookeeper-activity-card"
               aria-expanded={false}
               onClick={onToggleActivity}
@@ -703,11 +675,11 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
         <div
           tabIndex={0}
           role="button"
-          className="mb-2 pl-8 flex flex-row items-center cursor-pointer justify-start gap-2"
+          className="mb-2 flex cursor-pointer items-center gap-2 rounded-md bg-2 px-3 py-2 text-2"
           onClick={() => setShowFullReasoning((expanded) => !expanded)}
         >
           <div>
-            <button className="flex justify-center items-center flex-none pt-1 pb-1">
+            <button className="m-0 flex flex-none items-center justify-center border-0 bg-transparent p-0 hover:bg-transparent">
               {showFullReasoning ? (
                 <>
                   Collapse <CustomIcon name="collapse" className="w-5 h-5" />
@@ -748,21 +720,10 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
         {userRequest && (
           <RequestCard
             {...userRequest}
-            userAvatar={<AvatarUser src={props.userAvatar} />}
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />
         )}
-      </div>
-      <div
-        data-zookeeper-author
-        className={`mb-2 flex items-center gap-1.5 text-[13px] font-medium ${userRequest ? 'mt-10' : 'mt-4'}`}
-      >
-        <span
-          aria-hidden="true"
-          className="bg-img-mel h-6 w-6 shrink-0 rounded-md"
-        />
-        Zookeeper
       </div>
       {reply}
     </div>
