@@ -46,6 +46,19 @@ impl MockTransport {
         })
     }
 
+    fn planar_surface_response(cmd_id: Uuid) -> Result<OkModelingCmdResponse, KclError> {
+        // Keep mock IDs deterministic, while exercising the engine-assigned body ID.
+        let surface_id = Uuid::from_u128(!cmd_id.as_u128());
+        serde_json::from_value(serde_json::json!({ "surfaces": [surface_id] }))
+            .map(OkModelingCmdResponse::CreatePlanarSurface)
+            .map_err(|error| {
+                KclError::new_internal(KclErrorDetails::new(
+                    format!("Invalid mock planar surface response: {error}"),
+                    vec![],
+                ))
+            })
+    }
+
     fn response_for_cmd(id: Uuid, cmd: WebSocketRequest) -> Result<WebSocketResponse, KclError> {
         Ok(match cmd {
             WebSocketRequest::ModelingCmdBatchReq(ModelingBatch {
@@ -58,10 +71,12 @@ impl MockTransport {
                     responses.insert(
                         request.cmd_id,
                         BatchResponse::Success {
-                            response: if matches!(request.cmd, ModelingCmd::BoundingBox(_)) {
-                                Self::empty_bounding_box()?
-                            } else {
-                                OkModelingCmdResponse::Empty {}
+                            response: match &request.cmd {
+                                ModelingCmd::BoundingBox(_) => Self::empty_bounding_box()?,
+                                ModelingCmd::CreatePlanarSurface(_) => {
+                                    Self::planar_surface_response(request.cmd_id.into())?
+                                }
+                                _ => OkModelingCmdResponse::Empty {},
                             },
                         },
                     );
@@ -93,6 +108,16 @@ impl MockTransport {
                 request_id: Some(id),
                 resp: OkWebSocketResponseData::Modeling {
                     modeling_response: Self::empty_bounding_box()?,
+                },
+                success: true,
+            }),
+            WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
+                cmd: ModelingCmd::CreatePlanarSurface(_),
+                cmd_id,
+            }) => WebSocketResponse::Success(SuccessWebSocketResponse {
+                request_id: Some(id),
+                resp: OkWebSocketResponseData::Modeling {
+                    modeling_response: Self::planar_surface_response(cmd_id.into())?,
                 },
                 success: true,
             }),
