@@ -642,3 +642,6 @@ mod live_shell;
 
 #[path = "live_treatments.rs"]
 mod live_treatments;
+
+#[path = "live_join.rs"]
+mod live_join;

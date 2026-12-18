@@ -90,12 +90,16 @@ pub(super) fn face_for_id(
     exec_state: &mut ExecState,
     args: &Args,
 ) -> Result<Box<Face>, KclError> {
-    let sketch = solid.sketch().ok_or_else(|| {
-        KclError::new_type(crate::errors::KclErrorDetails::new(
-            "This solid was created without a sketch, so its face axes are unavailable.".to_owned(),
-            vec![args.source_range],
-        ))
-    })?;
+    let [x_axis, y_axis] = solid
+        .sketch()
+        .map(|sketch| [sketch.on.x_axis(), sketch.on.y_axis()])
+        .or_else(|| exec_state.face_reference_axes(solid, face_id))
+        .ok_or_else(|| {
+            KclError::new_type(KclErrorDetails::new(
+                "This solid was created without a sketch, so its face axes are unavailable.".to_owned(),
+                vec![args.source_range],
+            ))
+        })?;
 
     let object_id = exec_state.next_object_id();
     let face_object = kcl_api::Object {
@@ -113,9 +117,8 @@ pub(super) fn face_for_id(
         artifact_id: face_id.into(),
         object_id,
         value: name,
-        // TODO: get this from the extrude plane data.
-        x_axis: sketch.on.x_axis(),
-        y_axis: sketch.on.y_axis(),
+        x_axis,
+        y_axis,
         units: solid.units,
         parent_solid: FaceParentSolid::from(solid),
         meta: vec![args.source_range.into()],

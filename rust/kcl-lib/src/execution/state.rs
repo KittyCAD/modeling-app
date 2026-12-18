@@ -662,6 +662,13 @@ impl ExecState {
         self.body_topology(solid).and_then(BodySources::known)
     }
 
+    pub(crate) fn face_reference_axes(&self, solid: &super::Solid, face: Uuid) -> Option<[super::Point3d; 2]> {
+        self.body_face_sources(solid)?.sources(face).iter().find_map(|source| {
+            self.topology_sources()
+                .find_map(|sources| sources.sweep_reference_axes(source.occurrence))
+        })
+    }
+
     pub(super) fn body_topology(&self, solid: &super::Solid) -> Option<&BodySources> {
         let revision = solid.into();
         self.topology_sources().find_map(|sources| sources.body(revision))

@@ -1,0 +1,23 @@
+@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+
+height = 10mm
+frontSketch = sketch(on = XY) {
+  span = line(start = [0mm, 0mm], end = [20mm, 0mm])
+}
+sidePlane = {
+  origin = [0mm, 0mm, 0mm],
+  xAxis = [0, 1, 0],
+  yAxis = [-1, 0, 0],
+  zAxis = [0, 0, 1],
+}
+sideSketch = sketch(on = sidePlane) {
+  span = line(start = [15mm, 0mm], end = [0mm, 0mm])
+}
+frontSheet = extrude(frontSketch.span, length = height, bodyType = SURFACE, tag = $frontSweep)
+sideSheet = extrude(sideSketch.span, length = height, bodyType = SURFACE, tag = $sideSweep)
+originalFront = wallsOf(frontSheet, from = frontSheet.tags.frontSweep)
+originalSide = wallsOf(sideSheet, from = sideSheet.tags.sideSweep)
+stitched = joinSurfaces([frontSheet, sideSheet])
+
+front = wallsOf(stitched, from = stitched.tags.frontSweep)
+side = wallsOf(stitched, from = stitched.tags.sideSweep)

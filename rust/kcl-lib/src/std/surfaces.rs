@@ -32,7 +32,7 @@ use crate::std::args::TyF64;
 use crate::std::args::coerce_geometry_array;
 use crate::std::edge;
 use crate::std::sketch::FaceTag;
-use crate::std::solid_consumption::record_unreported_replacement;
+use crate::std::solid_consumption::record_consumed_solids;
 
 /// Flips the orientation of a surface, swapping which side is the front and which is the reverse.
 pub async fn flip_surface(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
@@ -445,12 +445,27 @@ async fn inner_join(
             .tolerance(LengthUnit(tolerance))
             .build();
 
-        exec_state
-            .batch_modeling_cmd(
-                ModelingCmdMeta::from_args_id(exec_state, &args, body_out_id),
-                ModelingCmd::from(cmd),
-            )
-            .await?;
+        let meta = ModelingCmdMeta::from_args_id(exec_state, &args, body_out_id);
+        let change_report = if exec_state.experimental_features_allowed()
+            && selection
+                .iter()
+                .all(|input| exec_state.body_face_sources(input).is_some())
+            && !args.ctx.no_engine_commands().await
+        {
+            let response = exec_state
+                .send_modeling_cmd_with_report(meta, ModelingCmd::from(cmd), true)
+                .await?;
+            match response {
+                OkWebSocketResponseData::Modeling {
+                    modeling_response: OkModelingCmdResponse::Solid3dMultiJoin(_),
+                    change_report,
+                } => change_report,
+                _ => None,
+            }
+        } else {
+            exec_state.batch_modeling_cmd(meta, ModelingCmd::from(cmd)).await?;
+            None
+        };
 
         let solid = Solid {
             id: body_out_id,
@@ -471,7 +486,8 @@ async fn inner_join(
             sectional: false,
             meta: vec![args.source_range.into()],
         };
-        record_unreported_replacement(
+        exec_state.apply_boolean_face_report(&selection, std::slice::from_ref(&solid), change_report.as_ref());
+        record_consumed_solids(
             exec_state,
             &selection,
             ConsumedSolidOperation::JoinSurfaces,

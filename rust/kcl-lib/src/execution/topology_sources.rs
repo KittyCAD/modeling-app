@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::ArtifactId;
 use super::ExtrudeSurface;
 use super::FaceParentSolid;
+use super::Point3d;
 use super::Solid;
 use crate::SourceRange;
 
@@ -154,7 +155,7 @@ impl BodyFaceSources {
     pub(crate) fn wall_faces(&self, profile: ArtifactId, segment: Option<Uuid>) -> impl Iterator<Item = Uuid> + '_ {
         self.iter()
             .filter(move |(source, _)| {
-                source.profile == profile
+                (source.profile == profile || source.occurrence == profile)
                     && matches!(source.role, ExtrusionFaceRole::Wall { segment: id, .. } if segment.is_none_or(|segment| segment == id))
             })
             .flat_map(|(_, faces)| faces.iter().copied())
@@ -387,14 +388,19 @@ pub(super) fn copied_face_sources(
         .collect()
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct TopologySources {
     bodies: imbl::HashMap<BodyRevision, BodySources>,
     region_segments: imbl::HashMap<ArtifactId, Arc<HashMap<Uuid, Uuid>>>,
     operation_tags: imbl::HashMap<ArtifactId, String>,
+    sweep_reference_axes: imbl::HashMap<ArtifactId, [Point3d; 2]>,
 }
 
 impl TopologySources {
+    pub(super) fn sweep_reference_axes(&self, occurrence: ArtifactId) -> Option<[Point3d; 2]> {
+        self.sweep_reference_axes.get(&occurrence).copied()
+    }
+
     pub(super) fn record_operation_tag(&mut self, operation: ArtifactId, name: String) {
         self.operation_tags.insert(operation, name);
     }
@@ -422,6 +428,8 @@ impl TopologySources {
         let Some(profile) = solid.sketch() else {
             return;
         };
+        self.sweep_reference_axes
+            .insert(solid.artifact_id, [profile.on.x_axis(), profile.on.y_axis()]);
         let source = |role| ExtrusionFaceSource {
             occurrence: solid.artifact_id,
             kind,
@@ -485,6 +493,7 @@ impl TopologySources {
         self.bodies.extend(other.bodies);
         self.region_segments.extend(other.region_segments);
         self.operation_tags.extend(other.operation_tags);
+        self.sweep_reference_axes.extend(other.sweep_reference_axes);
     }
 }
 
