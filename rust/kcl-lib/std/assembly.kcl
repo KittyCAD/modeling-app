@@ -11,7 +11,7 @@ import Solid from "std::types"
 @(impl = std_rust, added_in = "4.0")
 export type Part
 
-/// Define an abstract Part from a Solid.
-/// Concrete instances of this Part can be made in an Assembly.
+/// Create a part definition by consuming a solid.
+/// Finish modeling the solid before calling `part()` because it cannot be reused afterward.
 @(impl = std_rust, added_in = "4.0")
 export fn part(@body: Solid): Part {}
