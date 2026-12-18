@@ -518,6 +518,7 @@ impl ConsumedSolidInfo {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConsumedSolidOperation {
+    Part,
     Union,
     Intersect,
     Subtract,
@@ -529,7 +530,7 @@ impl ConsumedSolidOperation {
     pub(crate) fn indefinite_article(self) -> &'static str {
         match self {
             Self::Intersect => "an",
-            Self::Union | Self::Subtract | Self::Split | Self::JoinSurfaces => "a",
+            Self::Part | Self::Union | Self::Subtract | Self::Split | Self::JoinSurfaces => "a",
         }
     }
 }
@@ -537,6 +538,7 @@ impl ConsumedSolidOperation {
 impl std::fmt::Display for ConsumedSolidOperation {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Part => f.write_str("part"),
             Self::Union => f.write_str("union"),
             Self::Intersect => f.write_str("intersect"),
             Self::Subtract => f.write_str("subtract"),

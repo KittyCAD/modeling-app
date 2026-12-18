@@ -2,19 +2,77 @@ use kcl_error::KclError;
 
 use crate::ExecState;
 use crate::exec::KclValue;
+use crate::execution::ConsumedSolidOperation;
 use crate::execution::Part;
 use crate::execution::PartId;
 use crate::execution::Solid;
 use crate::execution::types::RuntimeType;
 use crate::std::Args;
+use crate::std::solid_consumption::record_consumed_solids;
 
 pub mod lang;
 
 pub async fn create_part(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let id = PartId::new(exec_state.next_uuid());
     let solid: Solid = args.get_unlabeled_kw_arg("body", &RuntimeType::solid(), exec_state)?;
+    let id = PartId::new(exec_state.next_uuid());
     let meta = vec![args.source_range.into()];
+    record_consumed_solids(
+        exec_state,
+        std::slice::from_ref(&solid),
+        ConsumedSolidOperation::Part,
+        &[],
+    );
     Ok(KclValue::Part {
         value: Box::new(Part { id, solid, meta }),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::execution::KclValue;
+    use crate::execution::parse_execute;
+
+    const PLATE: &str = r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+
+plateSketch = sketch(on = XY) {
+  edge1 = line(start = [var 0mm, var 0mm], end = [var 40mm, var 0mm])
+  edge2 = line(start = [var 40mm, var 0mm], end = [var 40mm, var 20mm])
+  edge3 = line(start = [var 40mm, var 20mm], end = [var 0mm, var 20mm])
+  edge4 = line(start = [var 0mm, var 20mm], end = [var 0mm, var 0mm])
+  coincident([edge1.end, edge2.start])
+  coincident([edge2.end, edge3.start])
+  coincident([edge3.end, edge4.start])
+  coincident([edge4.end, edge1.start])
+}
+plateRegion = region(point = [20mm, 10mm], sketch = plateSketch)
+plate = extrude(plateRegion, length = 5mm)
+"#;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn part_preserves_source_solid() {
+        let result = parse_execute(&format!("{PLATE}p = assembly::part(plate)"))
+            .await
+            .unwrap();
+
+        let KclValue::Solid { value: solid } = result.variable("plate") else {
+            panic!("expected a Solid");
+        };
+        let KclValue::Part { value: part } = result.variable("p") else {
+            panic!("expected a Part");
+        };
+
+        assert_eq!(solid.id, part.solid.id);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn part_consumes_source_solid() {
+        for input in ["plate", "otherName"] {
+            let program = format!("{PLATE}otherName = plate\np = assembly::part(plate)\nq = assembly::part({input})");
+            let error = parse_execute(&program).await.unwrap_err();
+            assert!(
+                error.message().contains("already consumed by a `part` operation"),
+                "{error:?}"
+            );
+        }
+    }
 }
