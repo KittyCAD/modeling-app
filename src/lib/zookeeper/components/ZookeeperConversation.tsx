@@ -912,6 +912,20 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     props.isLoadingOlderMessages,
   ])
 
+  const observeActiveExchange = useCallback((card: HTMLDivElement | null) => {
+    if (!card?.parentElement || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(() => {
+      if (shouldFollowActivityRef.current && !historyAnchor.current) {
+        card.parentElement?.scrollTo({ top: card.parentElement.scrollHeight })
+      }
+    })
+    observer.observe(card)
+    observer.observe(card.parentElement)
+    return () => observer.disconnect()
+  }, [])
+
   const loadOlderMessages = () => {
     const scroll = refScroll.current
     if (scroll) {
@@ -938,7 +952,15 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
         exchangeKeys.current.set(identity, key)
       }
       return (
-        <div key={key} data-zookeeper-exchange>
+        <div
+          key={key}
+          data-zookeeper-exchange
+          ref={
+            isLastResponse && props.isProcessing && !isEndOfStream
+              ? observeActiveExchange
+              : undefined
+          }
+        >
           <ExchangeCard
             {...exchange}
             userAvatar={props.userAvatarSrc}
@@ -961,7 +983,10 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               className={
                 props.showManualConnect
                   ? 'h-full min-h-0 overflow-auto'
-                  : 'min-h-0 overflow-auto'
+                  : props.isProcessing && !isEndOfStream
+                    ? // ExchangeCard puts the prompt below 0.5rem padding, a 4.75rem timestamp and a 0.5rem gap.
+                      'h-full min-h-0 overflow-auto [overflow-anchor:none] [&>:nth-last-child(1_of_[data-zookeeper-exchange])]:min-h-[calc(80%+5.75rem)]'
+                    : 'min-h-0 overflow-auto'
               }
               ref={refScroll}
               data-testid="zookeeper-conversation-scroll"
