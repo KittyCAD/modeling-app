@@ -7,7 +7,6 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { PATHS } from '@src/lib/routePaths'
 import type { createArrangement } from '@src/lib/workspaces/layout'
 import type { TabBinding } from '@src/lib/workspaces/scope'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
 type ProjectBinding = Exclude<TabBinding, { scope: 'global' }>
 
@@ -31,16 +30,6 @@ export type WorkspaceTab =
 
 function homeTab(id: string, href: string, label = 'Home'): WorkspaceTab {
   return { id, href, label, scope: 'global', query: signal('') }
-}
-export function recentProjectHref(
-  entry: Pick<HomeProjectEntry, 'localProjectPath' | 'remoteProjectId'>
-) {
-  const project = entry.localProjectPath
-    ? { kind: 'local' as const, path: entry.localProjectPath }
-    : entry.remoteProjectId
-      ? { kind: 'cloud' as const, id: entry.remoteProjectId }
-      : undefined
-  return project && projectWorkspaceHref({ scope: 'project', project })
 }
 export function projectWorkspaceHref(
   binding: ProjectBinding,

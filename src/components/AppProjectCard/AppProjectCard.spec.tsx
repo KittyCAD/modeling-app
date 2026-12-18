@@ -1,3 +1,8 @@
+import { createTestWasmRegistryItem } from '@src/unitTestUtils'
+import { App } from '@src/lib/app'
+import { AppContext } from '@src/lib/boot'
+import { workspaceItems } from '@src/lib/workspaces/registry'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { PATHS } from '@src/lib/paths'
@@ -1183,9 +1188,10 @@ describe('ProjectCard', () => {
     { local: true, shiftKey: true },
     { local: false, shiftKey: false },
     { local: false, shiftKey: true },
+    { local: true, shiftKey: false, ctrlKey: true },
   ])(
-    'opens the project route (local $local, Shift $shiftKey)',
-    async ({ local, shiftKey }) => {
+    'uses the library without Workspaces (local $local, Shift $shiftKey, Ctrl $ctrlKey)',
+    async ({ local, shiftKey, ctrlKey = false }) => {
       window.history.replaceState({}, '', PATHS.HOME)
       const project = {
         ...cloudProject,
@@ -1196,7 +1202,7 @@ describe('ProjectCard', () => {
       } satisfies HomeProjectEntry
       const { projectActions } = renderProjectCard({ project })
       const link = screen.getByTestId('project-link')
-      fireEvent.click(link, { shiftKey })
+      fireEvent.click(link, { shiftKey, ctrlKey })
       await waitFor(() =>
         expect(window.location.pathname).toBe(
           local
@@ -1214,6 +1220,11 @@ describe('ProjectCard', () => {
   ] as const)(
     'requests a separate app tab for a $kind card clicked with $modifier',
     async ({ kind, modifier }) => {
+      const app = App.fromProvided({
+        registryOverrides: [createTestWasmRegistryItem(), workspaceItems],
+      })
+      await app.registryReady
+      app.registry.required(workspaceTabsService).visitHome('/home')
       vi.stubGlobal(
         'URL',
         class extends NativeURL {
@@ -1226,11 +1237,13 @@ describe('ProjectCard', () => {
           {
             path: '/home',
             element: (
-              <AppProjectCard
-                project={cardProject(kind)}
-                projectActions={createProjectActions()}
-                fileOperations={fileOperations}
-              />
+              <AppContext.Provider value={app}>
+                <AppProjectCard
+                  project={{ ...cardProject(kind), defaultFile: undefined }}
+                  projectActions={createProjectActions()}
+                  fileOperations={fileOperations}
+                />
+              </AppContext.Provider>
             ),
           },
           { path: '*', element: <p>Project destination</p> },
@@ -1249,9 +1262,20 @@ describe('ProjectCard', () => {
         expect(router.state.location.search).toBe('')
       } finally {
         router.dispose()
+        await app.dispose()
       }
     }
   )
+
+  test('an empty local project stays disabled without Workspace navigation', () => {
+    const { projectActions } = renderProjectCard({
+      project: { ...cardProject('local'), defaultFile: undefined },
+    })
+    const link = screen.getByTestId('project-link')
+    expect(link).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(link, { ctrlKey: true })
+    expect(projectActions.open).not.toHaveBeenCalled()
+  })
 
   test('the workspace shell preserves disabled project cards', () => {
     window.history.replaceState({}, '', PATHS.HOME)

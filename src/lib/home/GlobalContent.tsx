@@ -2,10 +2,8 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
 import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
 import { Link } from 'react-router-dom'
-import {
-  recentProjectHref,
-  newWorkspaceTabHistory,
-} from '@src/lib/workspaces/tabs'
+import { recentProjectHref } from '@src/lib/homeProjects/openTarget'
+import { newWorkspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { PATHS } from '@src/lib/routePaths'
 
 /** Opening a library item from inside a project keeps the working project in its Tab. */

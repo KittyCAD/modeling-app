@@ -228,11 +228,10 @@ const homeProjectActions = defineFactory({
         homeProjectsInputs.homeProjectEntriesFacet.value
           .find((entry) => entry.remoteProjectId === id && entry.watchThumbnail)
           ?.watchThumbnail?.(),
-      canOpen: (project, allowProjectWithoutFile = false) =>
+      canOpen: (project) =>
         Boolean(
           (project.readWriteAccess &&
-            (project.defaultFile ||
-              (allowProjectWithoutFile && project.localProjectPath)) &&
+            (project.defaultFile || project.localProjectPath) &&
             getProjectOperation(project, 'openProject')) ||
             project.remoteProjectId
         ),

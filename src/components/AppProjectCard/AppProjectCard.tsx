@@ -1,8 +1,8 @@
 import { projectRoute } from '@src/lib/routePaths'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
+import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
 import {
-  recentProjectHref,
   workspaceTabHistory,
   newWorkspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
@@ -224,8 +224,16 @@ function AppProjectCard({
   const projectName = getHomeProjectDisplayName(displayedProject)
   const canRename = projectActions.canRename(project)
   const canDelete = projectActions.canDelete(project)
-  const workspaceHref = recentProjectHref(project)
-  const canOpen = projectActions.canOpen(project, !!workspaceHref)
+  const tabId = app.registry.optional(workspaceTabsService)?.activeId.value
+  const libraryTarget = homeProjectOpenTarget(project, projectActions)
+  const destination = tabId
+    ? homeProjectOpenTarget(project, projectActions, (href, newTab) =>
+        navigate(href, {
+          state: newTab ? newWorkspaceTabHistory : workspaceTabHistory(tabId),
+        })
+      )
+    : libraryTarget
+  const canOpen = !!destination
   const canReviewDuplicateRealizations =
     projectActions.canReviewDuplicateRealizations(project)
   const canSeparateProjectCopies =
@@ -497,17 +505,12 @@ function AppProjectCard({
     if (!canOpen || isBusy) return
     setIsOpening(true)
     void (async () => {
-      const id = app.registry.optional(workspaceTabsService)?.activeId.peek()
-      if ((id || newTab) && workspaceHref && !message && !conversationId) {
-        await navigate(workspaceHref, {
-          state: newTab
-            ? newWorkspaceTabHistory
-            : id
-              ? workspaceTabHistory(id)
-              : undefined,
-        })
+      const target = message || conversationId ? libraryTarget : destination
+      if (!target) {
+        setIsOpening(false)
         return
       }
+      if (target.kind === 'workspace') return target.open(newTab)
       const result = await projectActions.open(project)
       if (result?.defaultFile) {
         // Navigation can finish before React commits the next view. Keep
@@ -582,7 +585,7 @@ function AppProjectCard({
             getEditor={() => app.singletons.kclManager}
             onOpen={(conversationId) => openProject({ conversationId })}
             onStart={
-              quickPrompt && project.readWriteAccess && canOpen
+              quickPrompt && project.readWriteAccess && libraryTarget
                 ? (message) => openProject({ message })
                 : undefined
             }

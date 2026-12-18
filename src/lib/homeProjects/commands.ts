@@ -1,6 +1,6 @@
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { projectRoute } from '@src/lib/routePaths'
-import { recentProjectHref } from '@src/lib/workspaces/tabs'
+import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import fsZds from '@src/lib/fs-zds'
@@ -167,9 +167,10 @@ export function createProjectCommands({
   ) => {
     switch (action) {
       case 'open':
-        return actions.canOpen(
+        return !!homeProjectOpenTarget(
           project,
-          !!workspaceNavigation?.() && !!recentProjectHref(project)
+          actions,
+          workspaceNavigation?.()
         )
       case 'rename':
         return actions.canRename(project)
@@ -365,11 +366,20 @@ export function createProjectCommands({
     needsReview: false,
     onSubmit: (record) => {
       if (record) {
-        const target = selectedHomeProjectTarget(record.name, 'open')
-        if (target) {
-          const navigate = workspaceNavigation?.()
-          const href = recentProjectHref(target.project)
-          if (navigate && href) return navigate(href)
+        const targets = homeProjectCommandTargets('open')
+        if (targets) {
+          // A stale library id is not a directory name.
+          const target = targets.find(
+            ({ project }) => project.id === record.name
+          )
+          if (!target) return
+          const destination = homeProjectOpenTarget(
+            target.project,
+            target.actions,
+            workspaceNavigation?.()
+          )
+          if (!destination) return
+          if (destination.kind === 'workspace') return destination.open()
           return target.actions.open(target.project).then((result) => {
             if (result?.defaultFile) {
               navigateToProject(result.address)

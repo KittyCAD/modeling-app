@@ -614,16 +614,28 @@ describe('project command config', () => {
     }
     const actions = createHomeProjectActions()
     const navigate = vi.fn()
+    const deps = createCommandDependencies()
+    let enabled = true
     const commands = createProjectCommands({
-      ...createCommandDependencies(),
+      ...deps,
       getHomeProjectActions: () => actions,
       getHomeProjectEntries: () => [project],
-      workspaceNavigation: () => navigate,
+      workspaceNavigation: () => (enabled ? navigate : undefined),
     })
-    await commands
-      .find((command) => command.name === 'Open project')
-      ?.onSubmit({ name: project.id })
-    expect(navigate).toHaveBeenCalledWith('/local/%2Fprojects%2Fempty')
+    const command = commands.find((command) => command.name === 'Open project')
+    if (!command) throw new Error('Open project command missing')
+    expect(
+      projectOptions(command, 'name').map((option) => option.value)
+    ).toEqual([project.id])
+    await command.onSubmit({ name: project.id })
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(
+      '/local/%2Fprojects%2Fempty'
+    )
+    enabled = false
+    expect(projectOptions(command, 'name')).toEqual([])
+    await command.onSubmit({ name: project.id })
+    expect(deps.projectSession.openFile).not.toHaveBeenCalled()
+    expect(navigate).toHaveBeenCalledOnce()
     expect(actions.open).not.toHaveBeenCalled()
   })
   it('opens, renames, and deletes home project entries through project actions', async () => {
