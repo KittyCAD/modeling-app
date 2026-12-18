@@ -1186,6 +1186,7 @@ export const zookeeperManagerMachine = setup({
     },
   },
   actions: {
+    endClientTurn: ({ context }) => context.clientCommands?.endTurn?.(),
     receiveResponse: assign(({ event, context }) => {
       assertEvent(event, [ZookeeperManagerTransitions.ResponseReceive])
 
@@ -1270,6 +1271,7 @@ export const zookeeperManagerMachine = setup({
       )
       const responseComplete =
         isResponseComplete(event.response) && migrationRequestId === undefined
+      if (responseComplete) context.clientCommands?.endTurn?.()
 
       const conversation: Conversation = {
         exchanges: Array.from(context.conversation?.exchanges ?? []),
@@ -2646,6 +2648,7 @@ export const zookeeperManagerMachine = setup({
         const previous = context.conversation?.exchanges ?? []
         const exchanges = appendReceivedUser(previous, event.request)
         if (exchanges === previous) return {}
+        context.clientCommands?.endTurn?.()
         return {
           conversation: { ...context.conversation, exchanges },
           awaitingResponse: true,
@@ -2688,7 +2691,7 @@ export const zookeeperManagerMachine = setup({
       actions: assign(({ event }) => ({ cloudProjectChange: event.change })),
     },
     [ZookeeperManagerTransitions.AuthTokenChanged]: {
-      actions: ['assignApiToken'],
+      actions: ['endClientTurn', 'assignApiToken'],
     },
     [ZookeeperManagerTransitions.ModesReceive]: {
       actions: ['assignModeOptions'],
@@ -2903,6 +2906,7 @@ export const zookeeperManagerMachine = setup({
     },
     [ZookeeperManagerStates.Ready]: {
       type: 'parallel',
+      exit: 'endClientTurn',
       on: {
         [ZookeeperManagerTransitions.BackendShutdown]: {
           actions: ['handleBackendShutdown', 'disconnectIfIdle'],
@@ -3006,6 +3010,7 @@ export const zookeeperManagerMachine = setup({
               },
             },
             [ZookeeperManagerTransitions.Cancel]: {
+              entry: 'endClientTurn',
               invoke: {
                 input: (args) => {
                   assertEvent(args.event, [ZookeeperManagerTransitions.Cancel])
@@ -3023,6 +3028,7 @@ export const zookeeperManagerMachine = setup({
               },
             },
             [ZookeeperManagerTransitions.Interrupt]: {
+              entry: 'endClientTurn',
               invoke: {
                 input: (args) => {
                   assertEvent(args.event, [

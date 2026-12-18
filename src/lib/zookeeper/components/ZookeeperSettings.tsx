@@ -1,4 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import {
+  saveSimulationPreference,
+  simulationPreference,
+  watchSimulationPreference,
+} from '@src/lib/zookeeper/simulationConsent'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { revealInFileExplorer } from '@src/lib/revealInFileExplorer'
 import {
@@ -22,8 +27,10 @@ interface Draft {
 
 export function ZookeeperSettings({
   files,
+  simulationKey,
 }: {
   files?: FileOperationsRegistryService
+  simulationKey?: string
 }) {
   const [latest, setLatest] = useState<InstructionSettings>()
   const [draft, setDraft] = useState<Draft>()
@@ -85,6 +92,7 @@ export function ZookeeperSettings({
       : undefined)
   return (
     <>
+      <SimulationSetting preferenceKey={simulationKey} />
       <section
         id="zookeeperInstructions"
         className="flex flex-col gap-3 rounded-lg border b-4 p-4 text-sm"
@@ -211,5 +219,52 @@ export function ZookeeperSettings({
         </p>
       </section>
     </>
+  )
+}
+
+function SimulationSetting({ preferenceKey }: { preferenceKey?: string }) {
+  const [error, setError] = useState('')
+  const preference = useSyncExternalStore(watchSimulationPreference, () =>
+    preferenceKey ? simulationPreference(preferenceKey) : 'ask'
+  )
+  return (
+    <section
+      id="zookeeperSimulations"
+      className="flex flex-col gap-1 p-2 text-sm"
+    >
+      <label className="flex flex-wrap items-center justify-between gap-2 font-medium">
+        Simulation permission
+        <select
+          className={field + ' font-normal'}
+          value={preference}
+          disabled={!preferenceKey}
+          onChange={(event) => {
+            const value = event.target.value
+            if (
+              preferenceKey &&
+              (value === 'ask' || value === 'always_allow' || value === 'never')
+            ) {
+              setError(
+                saveSimulationPreference(preferenceKey, value)?.message ?? ''
+              )
+            }
+          }}
+        >
+          <option value="ask">Ask</option>
+          <option value="always_allow">Always Allow</option>
+          <option value="never">Never</option>
+        </select>
+      </label>
+      <p className="text-xs text-2">
+        {preferenceKey
+          ? 'Applies to future simulation requests in this project for your account on this device.'
+          : 'Sign in and open a project to change its simulation permission.'}
+      </p>
+      {error && (
+        <p role="alert" className="text-xs">
+          {error}
+        </p>
+      )}
+    </section>
   )
 }

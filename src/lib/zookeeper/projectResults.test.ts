@@ -71,6 +71,7 @@ async function setup(
         createWorkspaceCommands({ ...deps, context: () => undefined }),
     },
     {
+      accountId: 'account',
       registry,
       opening,
       files,

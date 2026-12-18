@@ -1,3 +1,8 @@
+import {
+  createSimulationConsent,
+  simulationConsentCommand,
+  simulationPreferenceKey,
+} from '@src/lib/zookeeper/simulationConsent'
 import { docsCommand, searchDocumentation } from '@src/lib/docs/command'
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
 import { isRecord } from '@src/lib/utils'
@@ -46,6 +51,8 @@ type Provider = NonNullable<
   ProjectShellInputs['conversation']['projectClientCommands']['value']
 >
 type Options = Parameters<Provider['connect']>[0] & {
+  accountId: string
+  localProjectId?: string
   registry: Registry
   activity: ReturnType<typeof createApplicationActivity>
   files: FileOperationsRegistryService
@@ -56,6 +63,7 @@ type Options = Parameters<Provider['connect']>[0] & {
 
 const commands: ClientCommandDefinition[] = [
   ...applicationCommands,
+  simulationConsentCommand,
   docsCommand,
   {
     id: 'application.area',
@@ -134,6 +142,9 @@ export function connectApplication(
   const { registry, activity, files } = deps
   const tabs = registry.optional(workspaceTabsService)
   const project = deps.opening.project.peek()
+  const consent = createSimulationConsent(
+    simulationPreferenceKey(deps.accountId, project, deps.localProjectId)
+  )
   const local = !project.storage && project.metadata.readWriteAccess
   let results: ReturnType<typeof createProjectResultReceiver> | undefined
   let origin: string | undefined
@@ -210,6 +221,8 @@ export function connectApplication(
         deps.isResponding() &&
         connected()
       const { command_id: id, arguments: args } = request
+      if (id === simulationConsentCommand.id)
+        return consent.request(requestId, args, activeResponse)
       // Saving belongs to the project even if the user switches to its
       // Analysis or Instructions tab while waiting for the result.
       if (id === saveResultsCommand.id) {
@@ -399,7 +412,9 @@ export function connectApplication(
   let socket: WebSocket | undefined
   return {
     ...transport,
+    endTurn: consent.endTurn,
     advertise(ws) {
+      consent.endTurn()
       results?.discard()
       results = undefined
       socket = ws
@@ -408,6 +423,7 @@ export function connectApplication(
         'close',
         () => {
           if (socket === ws) {
+            consent.endTurn()
             results?.discard()
             results = undefined
           }
@@ -429,6 +445,7 @@ export function connectApplication(
       origin = tabs?.activeId.peek()
       conversation = conversationId
       turn = activity.turn(conversationId, requestId)
+      consent.beginTurn(turn, projectId)
       transport.beginTurn?.()
       const settings = await getApplicationInstructions(files)
       personal = !!settings.personalText

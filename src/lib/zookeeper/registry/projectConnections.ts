@@ -92,11 +92,13 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
       return release
     }
     let controller: Controller
+    let clientCommands: ClientCommandTransport | undefined
     try {
+      clientCommands = connectCommands?.(() => binding.peek())
       controller = create({
         ...persistent,
         // The socket can outlive a Tab. Commands resolve the attached host on each request.
-        clientCommands: connectCommands?.(() => binding.peek()),
+        clientCommands,
         ...followPresentation(binding),
       })
     } catch (error) {
@@ -105,7 +107,9 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
       return error instanceof Error ? error : new Error(String(error))
     }
     const stopWatching = effect(() => {
-      if (binding.value || controller.hasPendingWork.value) return
+      if (binding.value) return
+      clientCommands?.endTurn?.()
+      if (controller.hasPendingWork.value) return
       // A turn can finish and dispatch a queued prompt in the same update.
       queueMicrotask(() => {
         if (
@@ -124,6 +128,7 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
       cloudProjectId,
       stop() {
         stopWatching()
+        clientCommands?.endTurn?.()
         binding.value = undefined
         const disposal = controller.dispose().finally(() => {
           release()
