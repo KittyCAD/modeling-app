@@ -316,7 +316,14 @@ function AreaHeader({
       />
       <button
         type="button"
-        data-testid={`area-toggle-${layout.areaId}`}
+        data-testid={
+          layout.areaId === 'editors.code'
+            ? 'code-pane-button'
+            : `area-toggle-${layout.areaId}`
+        }
+        aria-pressed={
+          layout.areaId === 'editors.code' ? !layout.collapsed : undefined
+        }
         data-area-instance={layout.id}
         title={action}
         aria-label={action}
@@ -484,7 +491,14 @@ function Rail({
             }
           >
             <button
-              data-testid={`area-toggle-${item.areaId}`}
+              data-testid={
+                item.areaId === 'editors.code'
+                  ? 'code-pane-button'
+                  : `area-toggle-${item.areaId}`
+              }
+              aria-pressed={
+                item.areaId === 'editors.code' ? false : undefined
+              }
               data-area-instance={item.id}
               data-rail-id={item.id}
               onPointerDown={(e) => {

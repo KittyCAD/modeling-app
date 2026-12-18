@@ -17,7 +17,9 @@ export type PaneId = keyof typeof areaIds
 // Default presets have one placement per type. Keep strict matching so a test
 // with duplicate Areas must choose its placement explicitly.
 export function paneButton(page: Page, id: PaneId) {
-  return page.getByTestId(`area-toggle-${areaIds[id]}`)
+  return page.getByTestId(
+    id === 'code' ? 'code-pane-button' : `area-toggle-${areaIds[id]}`
+  )
 }
 
 export function paneRegion(page: Page, id: PaneId) {
