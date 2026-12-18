@@ -27,6 +27,9 @@ test.beforeEach(async ({ context, page }, info) => {
     })
   })
   await setup(context, page, info, [], { reload: false })
+  if (info.tags.includes('@cold-start')) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+  }
   await page.goto('/home')
   await page.getByRole('textbox', { name: 'Ask Zookeeper' }).waitFor()
 })
@@ -175,10 +178,8 @@ test(
 
 test(
   'Home centers Zoo alone before sliding the full welcome up from below',
-  { tag: ['@web', '@zookeeper'] },
+  { tag: ['@web', '@zookeeper', '@cold-start'] },
   async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    await page.reload()
     const intro = page.getByTestId('composer-intro')
     const field = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
@@ -193,6 +194,8 @@ test(
       0
     )
     await expect(column).not.toBeInViewport()
+    const outline = page.getByTestId('zookeeper-prompt-outline')
+    await expect(outline).toBeHidden()
     // Catch the incoming column between the bottom edge and its resting place.
     await page.waitForFunction(() => {
       const home = document.querySelector('[data-zookeeper-home="welcome"]')
@@ -208,6 +211,8 @@ test(
       )
     })
     await expect(intro).toHaveCount(0)
+    await expect(field).not.toBeFocused()
+    await expect(outline).toHaveCSS('opacity', '1')
     await expect(
       page.getByRole('img', { name: 'Zookeeper', exact: true })
     ).toBeVisible()
@@ -223,14 +228,17 @@ test(
     await expect(
       page.getByRole('button', { name: 'Attach files' })
     ).toBeInViewport()
+    await expect(outline).toBeHidden()
+    await page.reload()
+    await expect(field).toBeInViewport()
+    await expect(intro).toHaveCount(0)
+    await expect(outline).toBeHidden()
   }
 )
 test(
   'Typing during the intro immediately enables the controls and preserves the draft',
-  { tag: ['@web', '@zookeeper'] },
+  { tag: ['@web', '@zookeeper', '@cold-start'] },
   async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    await page.reload()
     const intro = page.getByTestId('composer-intro')
     await expect(intro).toBeVisible()
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -567,7 +575,7 @@ test(
 )
 
 test(
-  'prompt focus sweeps once, then pulses and fades without changing the field',
+  'every prompt focus pulses and fades without changing the field',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -589,11 +597,6 @@ test(
       await expect(field).toHaveCSS('background-color', background)
       expect(await send.boundingBox()).toEqual(before)
     }
-
-    await prompt.focus()
-    await expect.poll(sweep).toBeGreaterThan(0)
-    await expect(outline).toHaveCSS('opacity', '1')
-    await expectSettled()
 
     for (let i = 0; i < 2; i++) {
       await prompt.blur()

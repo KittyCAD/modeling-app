@@ -1,5 +1,5 @@
 import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
-import { signal, type ReadonlySignal } from '@preact/signals-core'
+import { effect, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
@@ -11,21 +11,42 @@ import type { ZookeeperModel } from '@src/lib/zookeeper/components/ProjectZookee
 import { factory, provide, service } from 'plankton'
 import { observeService } from '@src/registry/inputs'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { revealArea } from '@src/lib/workspaces/layout'
+import { leaves, revealArea } from '@src/lib/workspaces/layout'
 import { commandLauncherService } from '@src/lib/commands/launcher'
 
+function isColdLaunch() {
+  if (typeof window === 'undefined' || window.electron?.isFirstWindow === false)
+    return false
+  // The renderer is recreated on reload, but the window session survives.
+  try {
+    const key = 'zds.zookeeper.launched'
+    if (window.sessionStorage.getItem(key)) return false
+    window.sessionStorage.setItem(key, '1')
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const composerLauncherService = service<{
+  takeIntro(): boolean
   attach(open: () => void): () => void
 }>('zookeeper.composer-launcher')
 
 export const composerLauncher = factory({
   dependencies: { tabs: observeService(workspaceTabsService) },
   create: ({ tabs }) => {
+    let introAvailable = false
     let pendingFocus = false
     let current: (() => void) | undefined
     return {
       items: [
         provide(composerLauncherService, {
+          takeIntro() {
+            const available = introAvailable
+            introAvailable = false
+            return available
+          },
           attach(open) {
             current = open
             if (pendingFocus) {
@@ -61,6 +82,19 @@ export const composerLauncher = factory({
           },
         }),
       ],
+      start() {
+        introAvailable = isColdLaunch()
+        if (!introAvailable) return
+        // Only a composer visible in the initial workspace can play the intro.
+        return effect(() => {
+          if (!introAvailable) return
+          const initial = tabs.current.value?.library.active.value
+          if (!initial) return
+          introAvailable = leaves(initial.get()).some(
+            (area) => area.areaId === 'home.composer' && !area.collapsed
+          )
+        })
+      },
     }
   },
 })

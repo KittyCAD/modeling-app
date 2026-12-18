@@ -4,9 +4,11 @@ import styles from './Composer.module.css'
 
 export function ComposerLogo({
   column,
+  onSettle,
   onFinish,
 }: {
   column: RefObject<HTMLDivElement | null>
+  onSettle: () => void
   onFinish: () => void
 }) {
   const host = useRef<HTMLSpanElement>(null)
@@ -15,6 +17,7 @@ export function ComposerLogo({
     if (!container) return
     let disposed = false
     let player: AnimationItem | undefined
+    let settleTimer: number | undefined
     let exit: Animation | undefined
     let entrance: Animation | undefined
     const timeout = window.setTimeout(onFinish, 5000)
@@ -55,6 +58,7 @@ export function ComposerLogo({
           fill: 'both',
         }
       )
+      settleTimer = window.setTimeout(onSettle, duration - 140)
       entrance.onfinish = onFinish
     }
 
@@ -82,11 +86,12 @@ export function ComposerLogo({
     return () => {
       disposed = true
       window.clearTimeout(timeout)
+      window.clearTimeout(settleTimer)
       exit?.cancel()
       entrance?.cancel()
       player?.destroy()
     }
-  }, [column, onFinish])
+  }, [column, onFinish, onSettle])
 
   return (
     <span

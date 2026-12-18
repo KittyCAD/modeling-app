@@ -68,21 +68,24 @@ export function HomeComposer() {
   return preference === null ? null : <HomeComposerContent />
 }
 
-const introduced = new WeakSet<object>()
-
 function HomeComposerContent() {
   useSignals()
   const app = useApp()
   const reducedMotion = useReducedMotion()
   const area = useHomeChatTransition('welcome')
-  const [intro, setIntro] = useState(
-    () => !introduced.has(app.registry) && !reducedMotion
-  )
+  const launcher = app.registry.optional(composerLauncherService)
+  const [intro, setIntro] = useState(false)
+  const [sweep, setSweep] = useState(false)
+  const settle = useCallback(() => setSweep(true), [])
   const finishIntro = useCallback(() => setIntro(false), [])
-  useEffect(() => {
-    introduced.add(app.registry)
-    if (reducedMotion) finishIntro()
-  }, [app.registry, reducedMotion, finishIntro])
+  const skipIntro = useCallback(() => {
+    setIntro(false)
+    setSweep(false)
+  }, [])
+  useLayoutEffect(() => {
+    if (launcher?.takeIntro() && !reducedMotion) setIntro(true)
+    if (reducedMotion) skipIntro()
+  }, [launcher, reducedMotion, skipIntro])
   const navigation = useRecentChatNavigation()
   const sessions = app.registry.optional(homeComposerPrompts)
   useLayoutEffect(() => {
@@ -124,7 +127,6 @@ function HomeComposerContent() {
     })
     return () => cancelAnimationFrame(frame)
   }, [sessions, homeChat, collapsed, signedIn, busy])
-  const launcher = app.registry.optional(composerLauncherService)
   useLayoutEffect(
     () =>
       launcher?.attach(() =>
@@ -345,11 +347,15 @@ function HomeComposerContent() {
       ref={area}
       data-zookeeper-home="welcome"
       className={styles.area}
-      onFocusCapture={finishIntro}
-      onPointerDownCapture={finishIntro}
+      onFocusCapture={skipIntro}
+      onPointerDownCapture={skipIntro}
     >
       {intro && !activity && !reducedMotion && (
-        <ComposerLogo column={column} onFinish={finishIntro} />
+        <ComposerLogo
+          column={column}
+          onSettle={settle}
+          onFinish={finishIntro}
+        />
       )}
       <div
         ref={column}
@@ -388,6 +394,7 @@ function HomeComposerContent() {
             autoFocus: false,
             onNewChat: navigation.newChat,
             home: true,
+            onIntroSweepEnd: sweep ? skipIntro : undefined,
             projectPicker: <HomeProjectPicker />,
           }}
           disabled={!signedIn || busy}

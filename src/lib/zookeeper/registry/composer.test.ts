@@ -1,0 +1,32 @@
+import { Registry } from 'plankton'
+import { afterEach, expect, it, vi } from 'vitest'
+import {
+  composerLauncher,
+  composerLauncherService,
+} from '@src/lib/zookeeper/registry/composer'
+
+afterEach(() => vi.unstubAllGlobals())
+
+it('offers one intro in the first Electron window across mounts and renderer reloads', async () => {
+  const sessionStorage = new Map<string, string>()
+  vi.stubGlobal('electron', { isFirstWindow: true })
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => sessionStorage.get(key),
+    setItem: (key: string, value: string) => sessionStorage.set(key, value),
+  })
+  await using first = new Registry()
+  await first.configure([composerLauncher])
+  const launcher = first.required(composerLauncherService)
+  expect(launcher.takeIntro()).toBe(true)
+  expect(launcher.takeIntro()).toBe(false)
+
+  await using reload = new Registry()
+  await reload.configure([composerLauncher])
+  expect(reload.required(composerLauncherService).takeIntro()).toBe(false)
+
+  sessionStorage.clear()
+  vi.stubGlobal('electron', { isFirstWindow: false })
+  await using second = new Registry()
+  await second.configure([composerLauncher])
+  expect(second.required(composerLauncherService).takeIntro()).toBe(false)
+})
