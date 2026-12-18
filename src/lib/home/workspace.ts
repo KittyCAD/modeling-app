@@ -1,3 +1,4 @@
+import type { AreaKeys } from '@src/lib/workspaces/areaKeys'
 import type { Companion } from '@src/lib/workspaces/registry/companions'
 import {
   computed,
@@ -20,12 +21,14 @@ import type { RouterRegistryService } from '@src/registry/contracts/router'
 
 /** Home and API share a global Tab. Library and sort parameters survive a picker change. */
 export function createHomeWorkspace({
+  areaKeys,
   tabs,
   router,
   definitions,
   areas,
   companions,
 }: {
+  areaKeys?: ReadonlySignal<AreaKeys | undefined>
   tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs>>
   router: ReadonlySignal<Pick<RouterRegistryService, 'location' | 'navigate'>>
   definitions: ReadonlySignal<readonly WorkspaceCandidate[]>
@@ -127,6 +130,7 @@ export function createHomeWorkspace({
     screen,
     areas,
     companions,
+    areaKeys,
     tabs,
     get query() {
       return search.value.value

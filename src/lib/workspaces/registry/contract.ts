@@ -34,6 +34,7 @@ export type AreaContribution =
       scope: 'project'
       id: string
       label: string
+      mnemonic?: string
       icon: CustomIconName
       Component: ComponentType<ProjectAreaProps>
     }
@@ -41,6 +42,7 @@ export type AreaContribution =
       scope: 'global'
       id: string
       label: string
+      mnemonic?: string
       icon: CustomIconName
       Component: ComponentType<GlobalAreaProps>
     }

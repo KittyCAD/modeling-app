@@ -74,6 +74,7 @@ export default factory({
           id: 'files',
           scope: 'project' as const,
           label: 'Project Files',
+          mnemonic: 'f',
           icon: 'folder' as const,
           Component: ProjectFiles,
         })),

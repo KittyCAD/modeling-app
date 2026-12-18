@@ -29,6 +29,7 @@ export const activityItems = factory({
             id: 'activity',
             scope: 'global',
             label: 'Activity',
+            mnemonic: 'a',
             icon: 'logs',
             Component: ActivityArea,
           })

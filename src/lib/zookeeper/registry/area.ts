@@ -8,6 +8,7 @@ export const zookeeperArea = {
   id: 'ttc',
   scope: 'project',
   label: 'Zookeeper',
+  mnemonic: 'z',
   icon: 'sparkles',
   Component: Zookeeper,
 } satisfies AreaContribution

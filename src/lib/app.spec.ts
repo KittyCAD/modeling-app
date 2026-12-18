@@ -1,3 +1,4 @@
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { executorsService } from '@src/lib/executors/registry/contract'
 import type { Feature } from '@kittycad/lib'
@@ -193,6 +194,25 @@ function expectedRuntimeFlags() {
     use_new_parser: 'Off',
   })
 }
+it('gives every bundled Area a mnemonic that can be entered unambiguously', async () => {
+  const app = createAppForTest()
+  try {
+    await waitForSettingsIdle(app)
+    const areas = app.registry.get(workspaceAreasFacet)
+    expect(areas.some((area) => area.id === 'kcl.modeling')).toBe(true)
+    for (const { id, mnemonic } of areas) {
+      expect(mnemonic, id).toMatch(/^[a-z]+$/)
+      expect(
+        areas
+          .filter((other) => other.mnemonic?.startsWith(mnemonic ?? ''))
+          .map((other) => other.id)
+      ).toEqual([id])
+    }
+  } finally {
+    await app.disposeAsync()
+  }
+})
+
 describe('project system', () => {
   it('closes project editor and executor resources through the Home navigation boundary', async () => {
     const app = createAppForTest()

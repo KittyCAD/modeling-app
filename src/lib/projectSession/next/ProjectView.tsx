@@ -125,6 +125,7 @@ export function ProjectView({
             editors={editors}
             settings={settings}
             opening={session}
+            areaKeys={inputs.areaKeys.value}
             visibility={inputs.visibility.value}
             areas={inputs.areas.value}
             companions={inputs.companions.value}
