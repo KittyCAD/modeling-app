@@ -1,3 +1,13 @@
+.start [data-status-popover] {
+  left: 0;
+  right: auto;
+}
+
+.end [data-status-popover] {
+  left: auto;
+  right: 0;
+}
+
 .arrange {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);

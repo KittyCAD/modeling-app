@@ -265,12 +265,14 @@ export function WorkspaceStatus({
   }
   function group(side: Side) {
     const entries = layout[side]
+    const alignment = side === 'start' ? styles.start : styles.end
     return (
       <menu
         ref={side === 'start' ? left : right}
         id={side === 'start' ? 'statusbar-globals' : 'statusbar-locals'}
         className={
-          'm-0 flex min-w-0 items-stretch p-0 ' + (editing ? styles.group : '')
+          'm-0 flex min-w-0 items-stretch p-0 ' +
+          (editing ? styles.group : alignment)
         }
       >
         {entries.map((p, i) => {
