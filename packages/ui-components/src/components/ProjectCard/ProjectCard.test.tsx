@@ -38,7 +38,7 @@ describe('ProjectCard', () => {
     )
   })
 
-  test('lets callers render the open link and intercept opens', () => {
+  test('lets callers render the draggable open link and intercept opens', () => {
     const onOpen = vi.fn((event: React.MouseEvent<HTMLAnchorElement>) => {
       event.preventDefault()
     })
@@ -47,6 +47,7 @@ describe('ProjectCard', () => {
       <ProjectCard
         title="Cloud-only project"
         href="/projects/cloud-only"
+        draggable
         onOpen={onOpen}
         renderOpenLink={({ href, children, ...props }) => (
           <a {...props} href={href} data-testid="custom-link">
@@ -56,7 +57,10 @@ describe('ProjectCard', () => {
       />
     )
 
-    fireEvent.click(screen.getByTestId('custom-link'))
+    const link = screen.getByTestId('custom-link')
+    expect(link).toHaveAttribute('draggable', 'true')
+    expect(screen.getByRole('listitem')).not.toHaveAttribute('draggable')
+    fireEvent.click(link)
 
     expect(onOpen).toHaveBeenCalledTimes(1)
   })

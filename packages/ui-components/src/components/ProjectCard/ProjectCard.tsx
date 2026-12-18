@@ -119,6 +119,7 @@ export function ProjectCard({
   openLinkTestId = 'project-link',
   classNames,
   className,
+  draggable,
   onOpen,
   renderOpenLink = defaultRenderOpenLink,
   ...props
@@ -133,6 +134,7 @@ export function ProjectCard({
 
   const openLink = renderOpenLink({
     href,
+    draggable: isEditing ? false : draggable,
     className: openLinkClassName,
     'data-testid': openLinkTestId,
     onClick: (event) => {
