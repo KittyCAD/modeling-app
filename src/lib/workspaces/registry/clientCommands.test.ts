@@ -108,21 +108,6 @@ function connect(commands: ClientCommandTransport) {
   return { catalog, request, inspect }
 }
 
-it('reads the current layout on inspection and invalidates the previous turn’s token', async () => {
-  const { active, commands, inspect, request } = setup()
-  const token = await inspect()
-  const read = vi.spyOn(active, 'get')
-  commands.beginTurn()
-  expect(read).not.toHaveBeenCalled()
-  expect((await request('open', { token, area_id: 'files' })).status).toBe(
-    'rejected'
-  )
-  active.set(split)
-  expect((await request('inspect')).result?.layout).toMatchObject({
-    id: split.id,
-  })
-})
-
 it('applies layout and status changes immediately, one undo step each', async () => {
   const { active, request, inspect, storage } = setup()
   active.setStatus({

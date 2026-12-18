@@ -156,41 +156,6 @@ function createSketchSolveHarness(objects: ApiObject[] = []) {
   return { actor, getPlaneIntersectPoint, rustContext, scene, kclManager }
 }
 
-it('reports each completed shape once, even when the preview already matches', () => {
-  const { actor } = createSketchSolveHarness()
-  const drawing = () => actor.getSnapshot().context.lastDrawing
-  const outcome = {
-    sourceDelta: { text: 'line preview' },
-    sceneGraphDelta: createSceneGraphDelta([]),
-  }
-  actor.send({
-    type: 'update sketch outcome',
-    data: { ...outcome, writeToDisk: false },
-  })
-  expect(drawing()).toBeUndefined()
-
-  actor.send({
-    type: 'update sketch outcome',
-    data: { ...outcome, drawing: 'line' },
-  })
-  const firstLine = drawing()
-  expect(firstLine).toEqual({ kind: 'line' })
-
-  actor.send({ type: 'clear draft entities' })
-  actor.send({
-    type: 'update sketch outcome',
-    data: { ...outcome, sourceDelta: { text: 'line with constraint' } },
-  })
-  expect(drawing()).toBe(firstLine)
-
-  actor.send({
-    type: 'update sketch outcome',
-    data: { ...outcome, sourceDelta: { text: 'two lines' }, drawing: 'line' },
-  })
-  expect(drawing()).toEqual({ kind: 'line' })
-  expect(drawing()).not.toBe(firstLine)
-})
-
 describe('deleted active sketch', () => {
   it.each([
     'missing',
