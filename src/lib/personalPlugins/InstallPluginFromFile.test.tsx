@@ -138,7 +138,9 @@ it('reviews access and installs the selected snapshot from legacy Settings', asy
       'apiVersion: 1, requires: ["fasteners/catalog@1"]'
     )
   )
-  expect(await screen.findByText(/Missing fasteners\/catalog@1/)).toBeVisible()
+  expect(
+    await screen.findByText(/Install the “fasteners” plugin first/)
+  ).toBeVisible()
   expect(
     review().getByRole('button', { name: 'Approve and install snapshot' })
   ).toBeDisabled()

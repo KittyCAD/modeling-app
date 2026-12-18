@@ -8,7 +8,11 @@ import {
   readPluginMetadata,
 } from '@src/lib/personalPlugins/metadata'
 
-export type PluginManifest = PluginMetadata
+import {
+  extractInterfaces,
+  type TypedContracts,
+} from '@src/lib/personalPlugins/interfaces'
+export type PluginManifest = PluginMetadata & TypedContracts
 
 export interface PluginSource {
   manifest: PluginManifest
@@ -25,7 +29,11 @@ export function parsePluginManifest(source: string): PluginManifest | Error {
     return new Error('Plugin source exceeds 128 KB.')
   const object = findPluginMetadata(source)
   if (isErr(object)) return object
-  return readManifestFields(readPluginMetadata(source, object))
+  const manifest = readManifestFields(readPluginMetadata(source, object))
+  if (isErr(manifest)) return manifest
+  const interfaces = extractInterfaces(source, manifest)
+  if (isErr(interfaces)) return interfaces
+  return interfaces ? { ...manifest, interfaces } : manifest
 }
 
 /** Local releases use three decimal components. A digest still identifies the reviewed bytes. */

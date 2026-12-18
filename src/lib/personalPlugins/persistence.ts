@@ -1,3 +1,7 @@
+import {
+  extractInterfaces,
+  type TypedContracts,
+} from '@src/lib/personalPlugins/interfaces'
 import { readContracts } from '@src/lib/personalPlugins/capabilities'
 import {
   isReleaseVersion,
@@ -9,7 +13,7 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 import { isErr, reportRejection } from '@src/lib/trap'
 import { isArray, isRecord } from '@src/lib/utils'
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml'
-import type { PluginMetadata, SettingValue } from '@zoo/zds-plugin'
+import type { SettingValue } from '@zoo/zds-plugin'
 import {
   isSettingKey,
   isSettingValue,
@@ -47,8 +51,7 @@ export const pluginPermissionLabels: Record<
 }
 
 /** Installation identity is host-assigned; source identity and activation preference carry no grants. */
-export interface PluginInstallation
-  extends Pick<PluginMetadata, 'requires' | 'provides'> {
+export interface PluginInstallation extends TypedContracts {
   id: string
   pluginId: string
   name: string
@@ -192,6 +195,14 @@ export function parsePluginPreferences(
       ids.add(item.id)
       const contracts = readContracts(item.plugin_id, item)
       if (isErr(contracts)) return contracts
+      if (item.signature !== undefined) {
+        if (typeof item.signature !== 'string' || item.signature.length > 16000)
+          return new Error('Invalid saved plugin interface.')
+        const parsed = extractInterfaces(item.signature, contracts)
+        if (!parsed || isErr(parsed) || parsed.signature !== item.signature)
+          return new Error('Invalid saved plugin interface.')
+        contracts.interfaces = parsed
+      }
       installations.push({
         ...contracts,
         id: item.id,
@@ -263,10 +274,13 @@ export function serializePluginPreferences(
 ): string {
   return stringifyToml({
     version: preferences.version,
-    installations: preferences.installations.map(({ pluginId, ...item }) => ({
-      ...item,
-      plugin_id: pluginId,
-    })),
+    installations: preferences.installations.map(
+      ({ pluginId, interfaces, ...item }) => ({
+        ...(interfaces ? { signature: interfaces.signature } : {}),
+        ...item,
+        plugin_id: pluginId,
+      })
+    ),
     grants: preferences.grants.map(({ installationId, permissions }) => ({
       installation_id: installationId,
       permissions: [...permissions],

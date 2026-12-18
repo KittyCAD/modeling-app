@@ -3,7 +3,20 @@ import type { PluginInstallation } from '@src/lib/personalPlugins/persistence'
 import { isArray } from '@src/lib/utils'
 import { isErr } from '@src/lib/trap'
 
-type Contracts = Pick<PluginMetadata, 'provides' | 'requires'>
+import {
+  incompatibleField,
+  type TypedContracts as Contracts,
+} from '@src/lib/personalPlugins/interfaces'
+
+export class InterfaceConflict extends Error {
+  constructor(
+    message: string,
+    readonly contract: string,
+    readonly field: string
+  ) {
+    super(message)
+  }
+}
 
 function isContract(value: unknown): value is CapabilityId {
   return (
@@ -40,6 +53,7 @@ export function readContracts(
 }
 
 export function sameContracts(a: Contracts, b: Contracts) {
+  if (a.interfaces?.signature !== b.interfaces?.signature) return false
   return (['provides', 'requires'] as const).every(
     (key) => (a[key] ?? []).join(',') === (b[key] ?? []).join(',')
   )
@@ -56,25 +70,38 @@ export function requirementsError(
   providers: readonly Provider[]
 ): Error | undefined {
   for (const contract of consumer.requires ?? []) {
+    const id = contract.slice(0, contract.indexOf('/'))
+    const installed = providers.find((p) => p.installation.pluginId === id)
     const matches = providers.filter((p) =>
       p.installation.provides?.includes(contract)
     )
     if (matches.length > 1)
       return new Error(
-        `Multiple installations provide ${contract}. Keep one provider.`
+        `More than one copy of ${id} is installed. Keep one copy.`
       )
     if (!matches.length)
-      return new Error(`Missing ${contract}. Install a compatible provider.`)
+      return new Error(
+        installed
+          ? `This plugin needs a different version of ${installed.installation.name}.`
+          : `Install the “${id}” plugin first.`
+      )
+    const field = incompatibleField(consumer, matches[0].installation, contract)
+    if (field)
+      return new InterfaceConflict(
+        `This plugin needs a different version of ${matches[0].installation.name}.`,
+        contract,
+        field
+      )
     if (!matches[0].running)
       return new Error(
-        `Waiting for ${contract}. Enable its provider and resolve any errors.`
+        `Waiting for ${matches[0].installation.name}. Check that it’s enabled and running.`
       )
   }
 }
 
 /** Preflight the proposed replacement before writing either the snapshot or preferences. */
 export function installationError(
-  candidate: PluginMetadata,
+  candidate: PluginMetadata & Contracts,
   providers: readonly Provider[]
 ): Error | undefined {
   const others = providers.filter(
@@ -84,12 +111,18 @@ export function installationError(
     if (!installation.enabled) continue
     for (const required of installation.requires ?? []) {
       if (
-        required.startsWith(candidate.id + '/') &&
-        !candidate.provides?.includes(required) &&
-        providers.some((p) => p.installation.provides?.includes(required))
+        !required.startsWith(candidate.id + '/') ||
+        !providers.some((p) => p.installation.provides?.includes(required))
       )
-        return new Error(
-          `${installation.name} requires ${required}. Keep the installed version or disable ${installation.name} first.`
+        continue
+      const field = candidate.provides?.includes(required)
+        ? incompatibleField(installation, candidate, required)
+        : 'removed'
+      if (field)
+        return new InterfaceConflict(
+          `Updating ${candidate.name} would stop ${installation.name} from working. Your installed copy is unchanged.`,
+          required,
+          field
         )
     }
   }
@@ -98,7 +131,9 @@ export function installationError(
     for (const required of contracts.requires ?? []) {
       const id = required.slice(0, required.indexOf('/'))
       if (id === candidate.id)
-        return new Error(`Circular requirement through ${required}.`)
+        return new Error(
+          `${candidate.name} and its required plugins would wait for each other to start.`
+        )
       if (seen.has(id)) continue
       seen.add(id)
       const provider = others.find((p) => p.installation.pluginId === id)
