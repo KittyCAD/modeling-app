@@ -4,7 +4,7 @@
 @no_std
 @settings(defaultLengthUnit = mm, experimentalFeatures = allow)
 
-import Axis3d, BoundedEdge, Edge, Face, Plane, Point3d, Solid, TaggedEdge, TaggedFace from "std::types"
+import Axis3d, BoundedEdge, Edge, Face, Plane, Point3d, Segment, Sketch, Solid, TaggedEdge, TaggedFace from "std::types"
 
 /// Blend a transitional edge along a tagged path, smoothing the sharp edge.
 ///
@@ -2413,3 +2413,56 @@ export fn joinSurfaces(
   /// Defines the smallest distance below which two entities are considered coincident, intersecting, coplanar, or similar. For most use cases, it should not be changed from its default value of 10^-7 millimeters.
   tolerance?: number(Length),
 ): Solid {}
+
+/// A zero-based region index within the live sources of a body.
+@(experimental = true)
+export fn regionIndex(@index: number(Count)): number(Count) {
+  return index
+}
+
+/// A zero-based extrusion index within the live sources of a body.
+@(experimental = true)
+export fn extrudeIndex(@index: number(Count)): number(Count) {
+  return index
+}
+
+/// Find the live wall faces contributed by a region on this body.
+/// A query can find multiple walls or no walls. A body with unavailable face
+/// history raises an error.
+///
+/// ```kcl,sketchSolve
+/// @settings(kclVersion = 3.0, experimentalFeatures = allow)
+/// profile = sketch(on = XY) {
+///   bottom = line(start = [0mm, 0mm], end = [20mm, 0mm])
+///   right = line(start = [20mm, 0mm], end = [20mm, 10mm])
+///   top = line(start = [20mm, 10mm], end = [0mm, 10mm])
+///   left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+/// }
+/// section = region(point = [10mm, 5mm], sketch = profile)
+/// body = extrude(section, length = 5mm)
+/// walls = wallsOf(body, from = section, segment = profile.bottom)
+/// ```
+@(impl = std_rust, experimental = true, feature_tree = false)
+export fn wallsOf(
+  @solid: Solid,
+  from: Sketch | number(Count),
+  segment?: Segment,
+): [Face] {}
+
+/// Find the live start or end cap faces contributed by an extrusion.
+/// A missing cap produces an empty array when the body has known face history.
+///
+/// ```kcl,sketchSolve
+/// @settings(kclVersion = 3.0, experimentalFeatures = allow)
+/// profile = sketch(on = XY) {
+///   outline = circle(start = [10mm, 0mm], center = [0mm, 0mm])
+/// }
+/// body = extrude(region(point = [0mm, 0mm], sketch = profile), length = 5mm)
+/// caps = capsOf(body, from = extrudeIndex(0), side = END)
+/// ```
+@(impl = std_rust, experimental = true, feature_tree = false)
+export fn capsOf(
+  @solid: Solid,
+  from: number(Count),
+  side: TaggedFace,
+): [Face] {}

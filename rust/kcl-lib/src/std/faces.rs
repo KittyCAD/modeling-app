@@ -80,6 +80,16 @@ pub(super) async fn make_face(
         )));
     };
     let extrude_plane_id = face.face_id(&solid, exec_state, args, true).await?;
+    face_for_id(&solid, extrude_plane_id, tag_name, exec_state, args)
+}
+
+pub(super) fn face_for_id(
+    solid: &Solid,
+    face_id: Uuid,
+    name: String,
+    exec_state: &mut ExecState,
+    args: &Args,
+) -> Result<Box<Face>, KclError> {
     let sketch = solid.sketch().ok_or_else(|| {
         KclError::new_type(crate::errors::KclErrorDetails::new(
             "This solid was created without a sketch, so its face axes are unavailable.".to_owned(),
@@ -93,21 +103,21 @@ pub(super) async fn make_face(
         kind: kcl_api::ObjectKind::Face(kcl_api::Face { id: object_id }),
         label: Default::default(),
         comments: Default::default(),
-        artifact_id: extrude_plane_id.into(),
+        artifact_id: face_id.into(),
         source: SourceRef::new(args.source_range, args.node_path.clone()),
     };
     exec_state.add_scene_object(face_object, args.source_range);
 
     Ok(Box::new(Face {
-        id: extrude_plane_id,
-        artifact_id: extrude_plane_id.into(),
+        id: face_id,
+        artifact_id: face_id.into(),
         object_id,
-        value: tag_name,
+        value: name,
         // TODO: get this from the extrude plane data.
         x_axis: sketch.on.x_axis(),
         y_axis: sketch.on.y_axis(),
         units: solid.units,
-        parent_solid: FaceParentSolid::from(&*solid),
+        parent_solid: FaceParentSolid::from(solid),
         meta: vec![args.source_range.into()],
     }))
 }

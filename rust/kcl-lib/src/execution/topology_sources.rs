@@ -66,7 +66,12 @@ impl BodyFaceSources {
         }
     }
 
-    // The runtime-lineage reader will use this pair of lookups.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&ExtrusionFaceSource, &[Uuid])> {
+        self.faces_by_source
+            .iter()
+            .map(|(source, faces)| (source, faces.as_slice()))
+    }
+
     #[allow(dead_code)]
     pub(crate) fn faces(&self, source: ExtrusionFaceSource) -> Option<&[Uuid]> {
         self.faces_by_source.get(&source).map(Vec::as_slice)
