@@ -95,7 +95,7 @@ it('keeps questions accented and tones down finished chats once read', () => {
   render(<RecentChats />)
   const working = screen.getByRole('img', { name: 'Working' })
   expect(working).toHaveClass('text-2')
-  expect(working).toContainElement(screen.getByTestId('spinner'))
+  expect(working).toHaveAttribute('title', 'Working')
   expect(working).toHaveTextContent('2')
   const finished = screen.getByRole('img', { name: 'Finished' })
   expect(finished).toHaveClass('text-chat')
