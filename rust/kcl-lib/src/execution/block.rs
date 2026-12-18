@@ -1,5 +1,7 @@
 //! Lexical scope for consumers that open a standard library module in a block.
 
+use indexmap::IndexMap;
+
 use super::EnvironmentRef;
 use super::ExecState;
 use super::ExecutorContext;
@@ -56,6 +58,14 @@ impl BlockScope {
             previous_restriction,
             previous_pipe_value,
         })
+    }
+
+    pub fn finish(self, exec_state: &mut ExecState) -> Result<IndexMap<String, KclValue>, KclError> {
+        let locals = exec_state.stack().find_all_in_current_env();
+        let restored = self.restore(exec_state);
+        let locals = locals?;
+        restored?;
+        Ok(locals.into_iter().collect())
     }
 
     pub fn restore(self, exec_state: &mut ExecState) -> Result<(), KclError> {

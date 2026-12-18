@@ -1501,17 +1501,13 @@ async fn step_apply(
             })
             .await
         }
-        Kont::BlockScope(scope) => {
-            // Evaluate the trailing expression for its effects. Only bindings
-            // from the local frame are passed on to the consumer.
-            let locals = applied
-                .expect_block()
-                .and_then(|_| exec_state.stack().find_all_in_current_env());
-            let restored = scope.restore(exec_state);
-            let locals = locals?;
-            restored?;
-            Ok(Control::Apply(Applied::Bindings(locals.into_iter().collect())))
-        }
+        Kont::BlockScope(scope) => apply_sync(|| {
+            if let Err(err) = applied.expect_block() {
+                let _ = scope.restore(exec_state);
+                return Err(err);
+            }
+            Ok(Control::Apply(Applied::Bindings(scope.finish(exec_state)?)))
+        }),
         Kont::SketchArgs(state) => {
             apply_async(|| async move { sketch_args_step(*state, applied, konts, exec_state, ctx).await }).await
         }
