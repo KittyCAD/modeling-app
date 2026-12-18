@@ -24,7 +24,7 @@
     linear-gradient(black 0 0) content-box,
     linear-gradient(black 0 0);
   mask-composite: exclude;
-  @apply text-ml-green;
+  @apply text-chat;
 }
 
 :global(.dark) .focusOutline {

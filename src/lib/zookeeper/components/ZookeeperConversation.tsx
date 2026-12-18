@@ -811,15 +811,15 @@ export const ZookeeperConversationInput = (
       )}
       <ZookeeperPromptField
         ref={composerBox}
-        className={`flex min-h-0 flex-col px-1.5 pb-1.5 ${isDraggingOver ? 'outline outline-1 -outline-offset-1 outline-dashed outline-ml-green' : ''}`}
+        className={`flex min-h-0 flex-col px-1.5 pb-1.5 ${isDraggingOver ? 'outline outline-1 -outline-offset-1 outline-dashed outline-chat' : ''}`}
         onDragOver={handleDragOver}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
         {isDraggingOver && (
-          <div className="absolute inset-0 bg-ml-green/10 flex items-center justify-center pointer-events-none z-10 rounded">
-            <span className="text-sm text-ml-green font-medium">
+          <div className="absolute inset-0 bg-chat/10 flex items-center justify-center pointer-events-none z-10 rounded">
+            <span className="text-sm text-chat font-medium">
               Drop files to attach
             </span>
           </div>
@@ -887,7 +887,7 @@ export const ZookeeperConversationInput = (
               >
                 <ZookeeperAttachment
                   file={file}
-                  className="m-0 flex min-w-0 items-center gap-1 border-0 bg-transparent p-0 text-left text-xs focus-visible:ring-2 focus-visible:ring-ml-green"
+                  className="m-0 flex min-w-0 items-center gap-1 border-0 bg-transparent p-0 text-left text-xs focus-visible:ring-2 focus-visible:ring-chat"
                 >
                   <ZookeeperAttachmentPreview
                     file={file}
@@ -1446,7 +1446,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                       !isEndOfStream &&
                       props.interruptedTurnAwaitingResume ? (
                         <div
-                          className="m-4 flex flex-col gap-2 rounded-md border border-ml-green bg-ml-green/10 p-4 text-left dark:border-ml-green dark:bg-ml-green/10"
+                          className="m-4 flex flex-col gap-2 rounded-md border border-chat bg-chat/10 p-4 text-left"
                           role="status"
                         >
                           <p className="font-semibold">
@@ -1482,7 +1482,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                 </>
               ) : (
                 <div className="text-center p-4">
-                  <Loading isDummy={true} className="!text-ml-green">
+                  <Loading isDummy={true} className="!text-chat">
                     {props.loadingMessage && (
                       <span className="text-chalkboard-100 dark:text-chalkboard-10">
                         {props.loadingMessage}

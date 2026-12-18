@@ -1,5 +1,15 @@
 /* Semantic roles resolve the palette once, so component utilities work in either theme. */
+:root[data-chat-color-scheme="green"] {
+  --chat-accent: #29ffa4;
+  --chat-on-accent: black;
+  --chat-activity: #34d399;
+}
+
 :root {
+  --chat-accent: var(--primary);
+  --chat-on-accent: white;
+  --chat-activity: var(--chat-accent);
+
   --_surface-default: var(--_chalkboard-10);
   --_surface-2: var(--_chalkboard-20);
   --_surface-3: var(--_chalkboard-30);

@@ -590,18 +590,24 @@ code,
   position: relative;
 }
 
-.zk-activity-card-running::before {
+.zk-activity-card-running::before,
+.zk-activity-card-running::after {
   content: "";
   position: absolute;
   inset: -1px;
   border-radius: inherit;
-  padding: 1px;
-  background: conic-gradient(
+  pointer-events: none;
+  --activity-trail: conic-gradient(
     from var(--zk-activity-border-angle),
     transparent 0deg 300deg,
-    #34d399 330deg,
+    var(--chat-activity) 330deg,
     transparent 360deg
   );
+}
+
+.zk-activity-card-running::before {
+  padding: 1px;
+  background: var(--activity-trail);
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
@@ -610,7 +616,20 @@ code,
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
-  pointer-events: none;
+}
+
+.zk-activity-card-running::after {
+  mask:
+    var(--activity-trail) center / calc(100% + 16px) calc(100% + 16px) no-repeat
+    no-clip;
+  box-shadow:
+    0 0 6px var(--chat-activity),
+    inset 0 0 5px var(--chat-activity);
+  opacity: 0.42;
+}
+
+:root[data-chat-color-scheme="green"] .zk-activity-card-running::after {
+  content: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -623,7 +642,8 @@ code,
     animation: zk-activity-pulse 1.6s ease-in-out infinite;
   }
 
-  :root:not([data-reduce-motion]) .zk-activity-card-running::before {
+  :root:not([data-reduce-motion]) .zk-activity-card-running::before,
+  :root:not([data-reduce-motion]) .zk-activity-card-running::after {
     animation: zk-activity-border-chase 3s linear infinite;
   }
 }

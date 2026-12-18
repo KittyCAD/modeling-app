@@ -33,6 +33,23 @@ it('shows the inherited theme and sends the same user setting from a radio', () 
   })
 })
 
+it('defaults to Zoo blue and saves Zookeeper Green as a user preference', () => {
+  render(
+    <SettingsFieldInput
+      category="app"
+      settingName="chatColorScheme"
+      settingsLevel="user"
+      setting={context.app.chatColorScheme as Setting<unknown>}
+    />
+  )
+  expect(screen.getByRole('radio', { name: /zoo blue/i })).toBeChecked()
+  fireEvent.click(screen.getByRole('radio', { name: 'Zookeeper Green' }))
+  expect(send).toHaveBeenCalledWith({
+    type: 'set.app.chatColorScheme',
+    data: { level: 'user', value: 'green' },
+  })
+})
+
 it('disables the radios when the setting is disabled', () => {
   context.modeling.useLocalRenderer.user = true
   render(

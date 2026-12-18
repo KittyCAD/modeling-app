@@ -1120,7 +1120,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           shortcut: 'Ctrl + T',
           cssClassOverrides: {
             button:
-              'bg-ml-green pressed:bg-transparent dark:!text-chalkboard-100 hover:dark:!text-inherit dark:pressed:!text-inherit',
+              'bg-chat !text-on-chat pressed:bg-transparent hover:!text-inherit pressed:!text-inherit',
           },
           icon:
             !isPaneOpen.value && zookeeperPromptRunningSignal.value

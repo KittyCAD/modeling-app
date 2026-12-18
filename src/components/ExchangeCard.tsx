@@ -240,7 +240,7 @@ export const ChatBubble = (props: {
   const surface = props.plain
     ? ''
     : props.side === 'right'
-      ? 'rounded-xl rounded-br-sm bg-ml-green/10 px-3'
+      ? 'rounded-xl rounded-br-sm bg-chat/10 px-3'
       : 'rounded-t-md rounded-br-md bg-2 px-4'
   const cssRequest = `${props.wfull ? 'w-full' : ''} min-w-0 max-w-full select-text whitespace-pre-line hyphens-auto text-default ${surface} ${props.className ?? ''}`
 
