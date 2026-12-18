@@ -513,7 +513,7 @@ profile = sketch(on = XY) {
   }
 )
 
-function circlePlacement(owner: MachineModelingOwner) {
+function circlePlacement(owner: MachineModelingOwner, onPreview?: () => void) {
   const attached = vi.spyOn(owner.scene.sceneInfra, 'setCallbacks')
   return async function placeCircle() {
     for (const x of [10, 20]) {
@@ -538,6 +538,7 @@ function circlePlacement(owner: MachineModelingOwner) {
           owner.sketchSnapshot.peek()?.context.childTool?.getSnapshot().value
         ).toBe(x === 10 ? 'Showing radius preview' : 'ready for center click')
       })
+      if (x === 10) onPreview?.()
     }
   }
 }
@@ -573,6 +574,11 @@ it.each(['streamed', 'local'] as const)(
         )
       )
       expect(view.view.editor.contents.peek()).toContain(`var 10${unit}`)
+      const activity = owner.sketchActivity.peek()
+      expect(activity.recent).toMatchObject([
+        { event: 'entered' },
+        { event: 'drew', shape: 'circle' },
+      ])
       owner.model.undo()
       await vi.waitFor(() =>
         expect(view.view.context.executor.editor.contents.peek()).toBe(before)
@@ -583,6 +589,7 @@ it.each(['streamed', 'local'] as const)(
           'circle('
         )
       )
+      expect(owner.sketchActivity.peek().recent).toEqual(activity.recent)
       await owner.dispose()
       expect(view.view.editor.undo()).toBe(true)
       expect(view.view.editor.contents.peek()).toBe(before)
@@ -1991,13 +1998,24 @@ sketch001 = sketch(on = XY) {
         )
       })
       expect(screen.getByRole('button', { name: 'More' })).toBeEnabled()
-      const placeCircle = circlePlacement(owner)
+      const { sketchActivity } = zookeeperModel
+      const entered = { event: 'entered', sketch: 'sketch001' }
+      const drawn = { event: 'drew', sketch: 'sketch001', shape: 'circle' }
+      const placeCircle = circlePlacement(owner, () => {
+        expect(sketchActivity.peek().recent).toMatchObject([entered])
+      })
       await act(async () => {
         expect(
           await zookeeperModel.sketchToolbar('circleCenter', 'sketch001')
         ).toBeUndefined()
       })
       expect(view.preview.peek()).toBe(true)
+      expect(sketchActivity.peek()).toMatchObject({
+        mode: 'editing',
+        sketch: 'sketch001',
+        tool: 'circleTool',
+        recent: [entered],
+      })
       expect(owner.actor.getSnapshot().context.sketchSolveToolName).toBe(
         'circleTool'
       )
@@ -2020,12 +2038,18 @@ sketch001 = sketch(on = XY) {
         await screen.findByRole('button', { name: /Center Circle/i })
       ).toBeEnabled()
       await act(placeCircle)
+      expect(sketchActivity.peek().recent).toMatchObject([entered, drawn])
       const [other, edited] = view.editor.contents.peek().split('sketch001 =')
       expect(other.match(/circle\(/g)).toHaveLength(1)
       expect(edited.match(/circle\(/g)).toHaveLength(3)
       await act(async () => {
         await view.context.interactions.exit()
       })
+      expect(sketchActivity.peek()).toMatchObject({
+        mode: 'inactive',
+        recent: [entered, drawn, { event: 'exited', sketch: 'sketch001' }],
+      })
+      expect(sketchActivity.peek().tool).toBeUndefined()
       expect(screen.getByRole('button', { name: 'More' })).toBeEnabled()
       expect(
         screen.queryByRole('button', { name: /Center Circle/i })
@@ -2046,8 +2070,16 @@ it('lets Zookeeper start plane picking and cancel without creating geometry', as
     const before = view.editor.contents.peek()
     expect(await owner.sketchToolbar('start')).toBeUndefined()
     expect(owner.actor.getSnapshot().matches('Sketch no face')).toBe(true)
+    expect(owner.sketchActivity.peek()).toMatchObject({
+      mode: 'selectingPlane',
+      recent: [],
+    })
     expect(await owner.sketchToolbar('line')).toBeInstanceOf(Error)
     expect(await owner.sketchToolbar('cancel')).toBeUndefined()
+    expect(owner.sketchActivity.peek()).toMatchObject({
+      mode: 'inactive',
+      recent: [],
+    })
     expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
     expect(view.editor.contents.peek()).toBe(before)
   } finally {

@@ -447,6 +447,7 @@ describe('centerArcToolImpl', () => {
       expect(mockSelf._parent.send).toHaveBeenCalledWith({
         type: 'update sketch outcome',
         data: {
+          drawing: 'arc',
           sourceDelta: { text: 'test' },
           sceneGraphDelta,
           checkpointId: null,

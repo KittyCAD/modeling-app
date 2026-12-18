@@ -1217,6 +1217,47 @@ describe('Zookeeper session controller', () => {
     expect(controller.queue.value).toHaveLength(0)
   })
 
+  it('keeps the chat title and clears a guided step if the user switches views during file collection', async () => {
+    const collected = Promise.withResolvers<[]>()
+    projectFilesMocks.collect.mockReturnValueOnce(collected.promise)
+    const { actor, controller } = createHarness()
+    const conversationId = 'sketch-guide'
+    actor.emit('ready-await', {
+      conversationId,
+      conversation: {
+        exchanges: [
+          {
+            request: { type: 'user', content: 'Help me through this' },
+            responses: [
+              { end_of_stream: { whole_response: 'Start a sketch.' } },
+            ],
+            deltasAggregated: '',
+          },
+        ],
+      },
+    })
+    const details = () =>
+      controller.conversationDetails.peek().get(conversationId)
+    let current = true
+    controller.sendOrQueue('Entered sketch mode', undefined, [], () => current)
+    const preparing = details()
+    current = false
+    collected.resolve([])
+    await flushPromises()
+    expect(preparing).toMatchObject({
+      summary: 'Help me through this',
+      status: 'working',
+    })
+    expect(details()).toMatchObject({
+      summary: 'Help me through this',
+      status: 'complete',
+    })
+    expect(controller.queue.peek()).toHaveLength(0)
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+    ).toHaveLength(0)
+  })
+
   it('does not submit a queued prompt removed during project collection', async () => {
     const collectedFiles = Promise.withResolvers<[]>()
     projectFilesMocks.collect.mockReturnValueOnce(collectedFiles.promise)

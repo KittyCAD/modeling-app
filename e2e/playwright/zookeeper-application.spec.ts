@@ -8,78 +8,102 @@ import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { isArray, isRecord } from '@src/lib/utils'
 import { decode } from '@msgpack/msgpack'
-import type { Page, WebSocketRoute } from '@playwright/test'
+import type {
+  BrowserContext,
+  Page,
+  TestInfo,
+  WebSocketRoute,
+} from '@playwright/test'
 import { randomUUID } from 'node:crypto'
+
+async function mockApplicationChat(page: Page) {
+  const prompts: string[] = []
+  let catalog: unknown
+  const attachments: Map<string, string>[] = []
+  const replies = new Map<string, Record<string, unknown>>()
+  let peer: WebSocketRoute | undefined
+  await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
+    socket.onMessage((frame) => {
+      const message: unknown =
+        typeof frame === 'string' ? JSON.parse(frame) : decode(frame)
+      if (!isRecord(message)) return
+      if (message.type === 'update_client_command_schema')
+        catalog = message.commands
+      if (message.type === 'headers')
+        socket.send(
+          JSON.stringify({
+            conversation_id: { conversation_id: randomUUID() },
+          })
+        )
+      if (message.type === 'user' && typeof message.content === 'string') {
+        peer = socket
+        const files = new Map<string, string>()
+        for (const file of isArray(message.additional_files)
+          ? message.additional_files
+          : []) {
+          if (
+            !isRecord(file) ||
+            typeof file.name !== 'string' ||
+            !isArray(file.data) ||
+            !file.data.every((byte) => typeof byte === 'number')
+          )
+            throw new Error('Invalid attachment')
+          expect(file.metadata).toMatchObject({ zds_instruction: file.name })
+          expect(file.mimetype).toBe('text/markdown')
+          files.set(file.name, Buffer.from(file.data).toString('utf8'))
+        }
+        attachments.push(files)
+        prompts.push(message.content)
+      }
+      if (
+        message.type === 'client_command_response' &&
+        typeof message.request_id === 'string'
+      )
+        replies.set(message.request_id, message)
+    })
+  })
+  async function command(
+    command_id: string,
+    args: Record<string, unknown> = {}
+  ) {
+    const request_id = randomUUID()
+    if (!peer) throw new Error('No active conversation socket')
+    peer.send(
+      JSON.stringify({
+        client_command_request: {
+          command_id,
+          arguments: args,
+          request_id,
+          catalog_revision: 1,
+        },
+      })
+    )
+    await expect
+      .poll(() => replies.has(request_id), { timeout: 20_000 })
+      .toBe(true)
+    return replies.get(request_id)
+  }
+  return {
+    prompts,
+    attachments,
+    command,
+    get catalog() {
+      return catalog
+    },
+    finish(whole_response: string) {
+      if (!peer) throw new Error('No active conversation socket')
+      peer.send(JSON.stringify({ end_of_stream: { whole_response } }))
+    },
+  }
+}
 
 test(
   'Zookeeper applies personal instructions on the wire and opens a compatible Area with chat Undo',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
-    const prompts: string[] = []
-    let catalog: unknown
-    const attachments: Map<string, string>[] = []
-    const replies = new Map<string, Record<string, unknown>>()
-    let peer: WebSocketRoute | undefined
-    await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
-      socket.onMessage((frame) => {
-        const message: unknown =
-          typeof frame === 'string' ? JSON.parse(frame) : decode(frame)
-        if (!isRecord(message)) return
-        if (message.type === 'update_client_command_schema')
-          catalog = message.commands
-        if (message.type === 'headers')
-          socket.send(
-            JSON.stringify({
-              conversation_id: { conversation_id: randomUUID() },
-            })
-          )
-        if (message.type === 'user' && typeof message.content === 'string') {
-          peer = socket
-          const files = new Map<string, string>()
-          for (const file of isArray(message.additional_files)
-            ? message.additional_files
-            : []) {
-            if (
-              !isRecord(file) ||
-              typeof file.name !== 'string' ||
-              !isArray(file.data) ||
-              !file.data.every((byte) => typeof byte === 'number')
-            )
-              throw new Error('Invalid attachment')
-            expect(file.metadata).toMatchObject({ zds_instruction: file.name })
-            expect(file.mimetype).toBe('text/markdown')
-            files.set(file.name, Buffer.from(file.data).toString('utf8'))
-          }
-          attachments.push(files)
-          prompts.push(message.content)
-        }
-        if (
-          message.type === 'client_command_response' &&
-          typeof message.request_id === 'string'
-        )
-          replies.set(message.request_id, message)
-      })
-    })
-    async function command(
-      command_id: string,
-      args: Record<string, unknown> = {}
-    ) {
-      const request_id = randomUUID()
-      if (!peer) throw new Error('No active conversation socket')
-      peer.send(
-        JSON.stringify({
-          client_command_request: {
-            command_id,
-            arguments: args,
-            request_id,
-            catalog_revision: 1,
-          },
-        })
-      )
-      await expect.poll(() => replies.has(request_id)).toBe(true)
-      return replies.get(request_id)
-    }
+    const wire = await mockApplicationChat(page)
+    const { prompts, attachments, command } = wire
     await setup(context, page, info, [PROJECT_SHELL_FEATURE])
     await page.goto('/home')
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -100,7 +124,7 @@ test(
     const usage = attachments[0]?.get('APP_USAGE.md')
     expect(usage).toContain('workspaces.inspect')
     expect(usage).toContain('docs.search')
-    expect(catalog).toContainEqual(
+    expect(wire.catalog).toContainEqual(
       expect.objectContaining({ id: 'docs.search' })
     )
     const docs = page.getByRole('region', { name: 'Docs', exact: true })
@@ -253,7 +277,7 @@ test(
     await page.evaluate(() =>
       localStorage.setItem('zds.zookeeper.instructionMode', 'default')
     )
-    peer?.send(JSON.stringify({ end_of_stream: { whole_response: 'Done' } }))
+    wire.finish('Done')
     const fullPrompt = 'What do you see?'.padEnd(5000, 'x')
     await prompt.fill(fullPrompt)
     await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -290,7 +314,7 @@ test(
     await dialog.getByRole('button', { name: 'Save instructions' }).click()
     expect(await save).toMatchObject({ status: 'succeeded' })
     expect(await personal()).toBe('Use blue fasteners.\n\n' + proposal.text)
-    peer?.send(JSON.stringify({ end_of_stream: { whole_response: 'Done' } }))
+    wire.finish('Done')
     await expect(
       page.getByRole('button', { name: 'Send', exact: true })
     ).toBeVisible()
@@ -315,7 +339,7 @@ test(
     const resume = chat.getByRole('button', { name: 'Continue', exact: true })
     await expect(resume).toBeVisible()
     await expect(page).not.toHaveURL(/settings/)
-    peer?.send(JSON.stringify({ end_of_stream: { whole_response: 'Waiting' } }))
+    wire.finish('Waiting')
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('command-bar')).toBeHidden()
     await resume.click()
@@ -387,47 +411,184 @@ test(
   }
 )
 
+async function openSketchGuide(
+  page: Page,
+  context: BrowserContext,
+  info: TestInfo,
+  source?: string
+) {
+  const { project } = await mockCloudStorage(context, { mockModeling: false })
+  if (source) project.files['main.kcl'] = source
+  const wire = await mockApplicationChat(page)
+  async function inspectSketch() {
+    const result = (await wire.command('workspaces.inspect'))?.result
+    if (!isRecord(result) || !isArray(result.areaContext))
+      throw new Error('Missing Workspace inspection')
+    const area = result.areaContext.find(
+      (item) => isRecord(item) && item.areaId === 'kcl.modeling'
+    )
+    if (!isRecord(area) || !isRecord(area.state))
+      throw new Error('Missing Modeling state')
+    const sketch = area.state.sketch
+    if (!isRecord(sketch) || typeof sketch.revision !== 'number')
+      throw new Error('Missing sketch revision')
+    return { ...sketch, revision: sketch.revision }
+  }
+  function sketchActivity(turn: number): unknown {
+    const usage = wire.attachments[turn].get('APP_USAGE.md')
+    const activity = usage?.split('Sketch activity (JSON)\n')[1]?.split('\n')[0]
+    if (!activity) throw new Error('No sketch activity in the follow-up')
+    return JSON.parse(activity)
+  }
+  await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/home')
+  await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+  await page.getByRole('option', { name: project.title }).click()
+  const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
+  await expect(
+    viewer.getByRole('button', { name: 'Start Sketch' })
+  ).toBeVisible({ timeout: 30000 })
+  const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+  const send = page.getByRole('button', { name: 'Send', exact: true })
+  const stopGuiding = page.getByRole('button', { name: 'Stop guiding' })
+  const chat = page.getByTestId('zookeeper-conversation-scroll')
+  return {
+    wire,
+    inspectSketch,
+    sketchActivity,
+    viewer,
+    prompt,
+    send,
+    stopGuiding,
+    chat,
+  }
+}
+
 test(
-  'Zookeeper selects Corner Rectangle and switches tools in the same Home sketch',
+  'Zookeeper continues after the user enters a sketch and stops guiding on request',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
-    const { project } = await mockCloudStorage(context, { mockModeling: false })
-    project.files['main.kcl'] = `@settings(kclVersion = 3.0)
+    const {
+      wire,
+      inspectSketch,
+      sketchActivity,
+      viewer,
+      prompt,
+      send,
+      stopGuiding,
+      chat,
+    } = await openSketchGuide(page, context, info)
+    const request = 'Could you help me through starting a sketch?'
+    await prompt.fill(request)
+    await send.click()
+    await expect.poll(() => wire.prompts).toEqual([request])
+    const initial = await inspectSketch()
+    expect(initial).toMatchObject({ mode: 'inactive', recent: [] })
+    const instruction = 'Start a sketch and pick a plane.'
+    expect(
+      await wire.command('application.waitForSketch', {
+        event: 'entered',
+        after: initial.revision,
+        instruction,
+      })
+    ).toMatchObject({
+      status: 'succeeded',
+      result: { armed: true, event: 'entered' },
+    })
+    wire.finish('I’ll guide you through it.')
+    await expect(chat).toContainText('I’ll guide you through it.')
+    await viewer
+      .getByRole('button', { name: 'Start Sketch', exact: true })
+      .click()
+    await expect(
+      viewer.getByText('Select a plane or face to start sketching.')
+    ).toBeVisible()
+    await expect(chat.getByText(instruction, { exact: true })).toBeVisible()
+    expect(wire.prompts).toEqual([request])
+    const bounds = await viewer.boundingBox()
+    if (!bounds) throw new Error('Missing Modeling viewport')
+    await viewer.click({
+      position: { x: bounds.width * 0.54, y: bounds.height * 0.59 },
+    })
+    const exit = viewer.getByRole('button', {
+      name: 'Exit Sketch',
+      exact: true,
+    })
+    await expect(exit).toBeEnabled({ timeout: 15_000 })
+    await expect
+      .poll(() => wire.prompts)
+      .toEqual([request, 'Entered sketch mode'])
+    expect(sketchActivity(1)).toMatchObject({
+      mode: 'editing',
+      recent: [{ event: 'entered' }],
+    })
+    await expect(
+      chat.getByRole('status').filter({ hasText: 'Entered sketch mode' })
+    ).toBeVisible()
+
+    const editing = await inspectSketch()
+    expect(
+      await wire.command('application.waitForSketch', {
+        event: 'exited',
+        after: editing.revision,
+        instruction: 'Exit the sketch.',
+      })
+    ).toMatchObject({
+      status: 'succeeded',
+      result: { armed: true, event: 'exited' },
+    })
+    wire.finish('Let me know when you’re done.')
+    await expect(chat).toContainText('Let me know when you’re done.')
+    await stopGuiding.click()
+    await expect(stopGuiding).toBeHidden()
+    await exit.click()
+    await expect(
+      viewer.getByRole('button', { name: 'Start Sketch', exact: true })
+    ).toBeEnabled()
+    const next = 'What can I do next?'
+    await prompt.fill(next)
+    await send.click()
+    await expect
+      .poll(() => wire.prompts)
+      .toEqual([request, 'Entered sketch mode', next])
+    await expect(chat.getByTestId('ml-request-chat-bubble')).toHaveText([
+      request,
+      next,
+    ])
+  }
+)
+
+test(
+  'Zookeeper sees sketch entry and exit on Home and continues only after the user finishes a circle',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const {
+      wire,
+      inspectSketch,
+      sketchActivity,
+      viewer,
+      prompt,
+      send,
+      stopGuiding,
+      chat,
+    } = await openSketchGuide(
+      page,
+      context,
+      info,
+      `@settings(kclVersion = 3.0)
 sketch001 = sketch(on = XY) {
   circle(center = [0, 0], start = [10, 0])
   circle(center = [0, 0], start = [20, 0])
 }`
-    let peer: WebSocketRoute | undefined
-    function equip(value: string) {
-      if (!peer) throw new Error('No active chat')
-      peer.send(
-        JSON.stringify({
-          client_command_request: {
-            request_id: randomUUID(),
-            catalog_revision: 1,
-            command_id: 'application.area',
-            arguments: {
-              area_id: 'kcl.modeling',
-              action: 'sketchToolbar',
-              value,
-              intent: 'explicit',
-            },
-          },
-        })
-      )
-    }
-    await mockChat(page, (socket) => {
-      peer = socket
-      equip('cornerRectangle sketch001')
-    })
-    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
-    await page.goto('/home')
-    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
-    await page.getByRole('option', { name: project.title }).click()
-    const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
-    await expect(
-      viewer.getByRole('button', { name: 'Start Sketch' })
-    ).toBeVisible({ timeout: 30000 })
+    )
+    const equip = (value: string) =>
+      wire.command('application.area', {
+        area_id: 'kcl.modeling',
+        action: 'sketchToolbar',
+        value,
+        intent: 'explicit',
+      })
     const more = viewer.getByRole('button', { name: 'More', exact: true })
     const less = viewer.getByRole('button', { name: 'Less', exact: true })
     const extrude = viewer.getByRole('button', { name: 'Extrude', exact: true })
@@ -439,20 +600,89 @@ sketch001 = sketch(on = XY) {
     await less.click()
     await expect(extrude).toBeHidden()
     await expect(more).toHaveAttribute('aria-expanded', 'false')
-    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    await prompt.fill(
-      'Let me draw rectangles alongside the circles in sketch001.'
-    )
-    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    const request =
+      'Show me Corner Rectangle, then guide me through drawing a circle in sketch001.'
+    await prompt.fill(request)
+    await send.click()
+    await expect.poll(() => wire.prompts).toEqual([request])
+    expect(await equip('cornerRectangle sketch001')).toMatchObject({
+      status: 'succeeded',
+    })
     await expect(
       viewer.getByRole('button', { name: 'Corner Rectangle', pressed: true })
     ).toBeVisible({ timeout: 20000 })
-    equip('circleCenter')
+    const entered = { event: 'entered', sketch: 'sketch001' }
+    const drew = { event: 'drew', shape: 'circle', sketch: 'sketch001' }
+    const exited = { event: 'exited', sketch: 'sketch001' }
+    const editing = { mode: 'editing', recent: [entered] }
+    const state = await inspectSketch()
+    expect(state).toMatchObject(editing)
+    expect(await equip('circleCenter')).toMatchObject({
+      status: 'succeeded',
+      result: { sketch: { revision: state.revision } },
+    })
     await expect(
       viewer.getByRole('button', { name: 'Center Circle', pressed: true })
     ).toBeVisible({ timeout: 20000 })
     await expect(page).toHaveURL(/workspace=home\.preview/)
     await expect(prompt).toBeVisible()
+
+    const instruction = 'Draw a circle on this plane.'
+    const guidance = page.getByText(instruction, { exact: true })
+    const armed = await wire.command('application.waitForSketch', {
+      instruction,
+      event: 'drew',
+      after: state.revision,
+    })
+    expect(armed).toMatchObject({
+      status: 'succeeded',
+      result: { armed: true, event: 'drew' },
+    })
+    wire.finish('The circle tool is ready.')
+    await expect(chat).toContainText('The circle tool is ready.')
+    await expect(guidance).toBeVisible()
+    await expect(stopGuiding).toBeVisible()
+    const bounds = await viewer.boundingBox()
+    if (!bounds) throw new Error('Missing Modeling viewport')
+    const place = (x: number, y: number) =>
+      viewer.click({ position: { x: bounds.width * x, y: bounds.height * y } })
+    const handles = viewer.locator('[data-handle="sketch-point-handle"]')
+    const initialCount = await handles.count()
+    await place(0.72, 0.65)
+    await expect(handles).not.toHaveCount(initialCount)
+    await expect(guidance).toBeVisible()
+    expect(wire.prompts).toEqual([request])
+    await place(0.8, 0.73)
+    await expect.poll(() => wire.prompts).toEqual([request, 'Drew a circle'])
+    await expect(guidance).toBeHidden()
+    await expect(stopGuiding).toBeHidden()
+    await expect(
+      chat.getByRole('status').filter({ hasText: 'Drew a circle' })
+    ).toBeVisible()
+    const userMessages = chat.getByTestId('ml-request-chat-bubble')
+    await expect(userMessages).toHaveText([request])
+    const drawn = { mode: 'editing', recent: [entered, drew] }
+    expect(sketchActivity(1)).toMatchObject(drawn)
+    expect(await inspectSketch()).toMatchObject(drawn)
+    await viewer
+      .getByRole('button', { name: 'Exit Sketch', exact: true })
+      .click()
+    const finished = { mode: 'inactive', recent: [entered, drew, exited] }
+    await expect.poll(inspectSketch).toMatchObject(finished)
+
+    wire.finish('Done')
+    const question = 'What did I just draw?'
+    await prompt.fill(question)
+    await send.click()
+    await expect
+      .poll(() => wire.prompts)
+      .toEqual([request, 'Drew a circle', question])
+    expect(sketchActivity(2)).toMatchObject({
+      mode: 'inactive',
+      recent: [exited],
+    })
+    await expect(userMessages).toHaveText([request, question])
+    await expect(chat).not.toContainText('Sketch activity (JSON)')
   }
 )
 
