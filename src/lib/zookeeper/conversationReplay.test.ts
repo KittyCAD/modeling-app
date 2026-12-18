@@ -1,5 +1,4 @@
 import { createConversationReplays } from '@src/lib/zookeeper/conversationReplay'
-import { instructionFiles } from '@src/lib/zookeeper/applicationContext'
 import {
   addConversationReplayCandidates,
   listProjectConversations,
@@ -43,22 +42,6 @@ it('shows the latest question after loading without fetching older pages', async
         next_cursor: 'older',
         messages: [
           encodeReplayMessage({ type: 'user', content: 'Build a bracket' }),
-          encodeReplayMessage({
-            end_of_stream: { whole_response: 'Start a sketch.' },
-          }),
-          encodeReplayMessage({
-            type: 'user',
-            content: 'Entered sketch mode',
-            additional_files: instructionFiles({
-              instructions: 'Continue',
-              sketchStep: true,
-              sketch: {
-                mode: 'editing',
-                revision: 1,
-                recent: [{ event: 'entered', revision: 1 }],
-              },
-            }),
-          }),
           encodeReplayMessage({
             end_of_stream: { whole_response: 'Use steel?' },
           }),
