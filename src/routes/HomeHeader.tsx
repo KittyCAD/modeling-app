@@ -112,7 +112,7 @@ export function HomeHeader({
       >
         <div className={isOverview ? 'sr-only' : 'flex gap-8 items-center'}>
           <div className="flex flex-col gap-1">
-            {library && showLibraryBackLink && (
+            {showLibraryBackLink && (
               <Link
                 to={allLibrariesHref}
                 onClick={showAll}
