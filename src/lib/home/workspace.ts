@@ -39,11 +39,17 @@ export function createHomeWorkspace({
   })
   const route = computed(() => {
     const location = router.value.location.value
-    const requested = new URLSearchParams(location.search).get('workspace')
+    const requested =
+      new URLSearchParams(location.search).get('workspace') ?? undefined
+    const store = tabs.value
     const choices = workspaceChoices(
       definitions.value,
       { tab: { scope: 'global' } },
-      requested ?? undefined
+      requested,
+      store?.retainedDefinition(
+        workspaceTabId(location.state, location.key) ?? store.activeId.peek(),
+        requested
+      )
     )
     return {
       location,
@@ -52,7 +58,19 @@ export function createHomeWorkspace({
     }
   })
   function connect() {
-    return effect(() => {
+    const disconnect = effect(() =>
+      tabs.value?.connectSelection(() => {
+        const view = screen.value
+        if (view?.kind !== 'workspace' || !view.tabId || !view.arrangement)
+          return
+        return {
+          ...view.selection,
+          tabId: view.tabId,
+          arrangement: view.arrangement,
+        }
+      })
+    )
+    const stop = effect(() => {
       const store = tabs.value
       if (!store) return
       const { location, workspace, empty } = route.value
@@ -66,6 +84,10 @@ export function createHomeWorkspace({
           workspace?.label
         )
     })
+    return () => {
+      stop()
+      disconnect()
+    }
   }
   const screen = computed(() => {
     const store = tabs.value
@@ -92,7 +114,11 @@ export function createHomeWorkspace({
       kind: 'workspace' as const,
       tabId,
       arrangement,
-      selection: { workspace, options, select },
+      selection: {
+        workspace,
+        options,
+        select,
+      },
     }
   })
   return {

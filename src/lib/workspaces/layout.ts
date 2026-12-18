@@ -256,8 +256,10 @@ export function createArrangement(
   const bindings = () => (typeof areas === 'function' ? areas() : areas)
   let writable = true
   try {
-    storage ??= window.localStorage
-    const raw = storage.getItem(key)
+    // Personal defaults live in Settings. A Tab's unsaved edits must not
+    // become the starting layout for another Tab.
+    if (!workspace.id.startsWith('user.')) storage ??= window.localStorage
+    const raw = storage?.getItem(key) ?? null
     if (raw !== null) {
       const parsed = decodeDocument(JSON.parse(raw))
       const candidate =

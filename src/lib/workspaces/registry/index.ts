@@ -1,3 +1,9 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import {
+  settingsFacet,
+  settingsService,
+} from '@src/registry/contracts/settings'
+import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
 import { withUserFeature } from '@src/lib/projectSession/next/feature'
 import { workspaceShellFacet } from '@src/lib/workspaces/registry/contract'
@@ -16,16 +22,13 @@ import {
   GLOBAL_COMMAND_SCOPES,
 } from '@src/registry/contracts/commands'
 import { provideKeymapItem } from '@src/registry/contracts/keymap'
-import {
-  WorkspaceSelectionContext,
-  WorkspacePicker,
-} from '@src/lib/workspaces/WorkspacePicker'
+import { WorkspacePicker } from '@src/lib/workspaces/WorkspacePicker'
 import { contribute, factory, provide } from 'plankton'
 import {
   appHeaderStartItemsFacet,
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
-import { lazy, createElement, Suspense, useContext } from 'react'
+import { lazy, createElement, Suspense } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import {
@@ -122,18 +125,6 @@ export const workspaceItems = [
   contribute(navigationFacet, () => projectNavigation, {
     precedence: 'lowest',
   }),
-  contribute(appHeaderEndItemsFacet, () => ({
-    id: 'workspace.picker',
-    order: 900,
-    Component: function WorkspaceHeaderPicker() {
-      const selection = useContext(WorkspaceSelectionContext)
-      if (!selection?.workspace) return null
-      return createElement(WorkspacePicker, {
-        ...selection,
-        workspace: selection.workspace,
-      })
-    },
-  })),
   contribute(appHeaderStartItemsFacet, () => ({
     id: 'workspace.tabs',
     order: -100,
@@ -143,10 +134,11 @@ export const workspaceItems = [
   factory({
     dependencies: {
       router: observeService(routerService),
+      settings: observeService(settingsService),
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
     },
-    create: ({ router, editors, save }) => {
+    create: ({ router, editors, save, settings }) => {
       const store = createWorkspaceTabs()
       const actions = createTabActions(
         store,
@@ -194,14 +186,37 @@ export const workspaceItems = [
         ]
       })
       return {
-        items: [provide(workspaceTabsService, tabs), ...commands],
+        items: [
+          provide(workspaceTabsService, tabs),
+          contribute(appHeaderEndItemsFacet, () => ({
+            id: 'workspace.picker',
+            order: 900,
+            Component: function WorkspaceHeaderPicker() {
+              useSignals()
+              const selection = tabs.selection.value
+              const location = router.current.value?.location.value
+              return selection && location
+                ? createElement(WorkspacePicker, { ...selection, location })
+                : null
+            },
+          })),
+          contribute(workspaceDefinitionsFacet, () =>
+            (
+              settings.current.value?.current.value.layout.workspaces
+                ?.currentSignal.value ?? []
+            ).map((workspace) => ({
+              workspace,
+              priority: workspace.fileRules?.length ? 2 : -1,
+            }))
+          ),
+          ...commands,
+        ],
         dispose: tabs.dispose,
       }
     },
   }),
 ]
-export default withUserFeature(
-  workspaceItems,
-  'zds_project_shell_refactor',
-  'workspaces'
-)
+export default [
+  contribute(settingsFacet, () => workspaceSettings),
+  withUserFeature(workspaceItems, 'zds_project_shell_refactor', 'workspaces'),
+]
