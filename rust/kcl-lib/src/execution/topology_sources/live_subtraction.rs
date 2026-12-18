@@ -556,3 +556,5 @@ async fn send(ctx: &ExecutorContext, cmd: ModelingCmd) -> Result<OkModelingCmdRe
     assert!(change_report.is_none(), "geometry queries must not opt in");
     Ok(modeling_response)
 }
+#[path = "live_copies.rs"]
+mod live_copies;

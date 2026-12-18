@@ -1,6 +1,7 @@
 //! Construction sources captured while a body is being created.
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
@@ -176,6 +177,72 @@ pub(super) fn subtraction_sources(
         }
     }
     Some(bodies)
+}
+
+/// Apply a copy report without changing the input revision.
+pub(super) fn copied_face_sources(
+    report: &ChangeReport,
+    input_owner: Uuid,
+    input_sources: &BodyFaceSources,
+    output_owners: &[Uuid],
+) -> Option<IndexMap<Uuid, BodyFaceSources>> {
+    if !report.face_owner_moves.is_empty() {
+        return None;
+    }
+    let mut face_copies: HashMap<_, HashMap<_, _>> =
+        output_owners.iter().map(|&owner| (owner, HashMap::new())).collect();
+    let mut body_copies = HashSet::new();
+    let mut copied_face_ids = HashSet::new();
+    for change in &report.changes {
+        let TopologyChange::Copied { input, output } = change else {
+            return None;
+        };
+        if input.entity_type != output.entity_type || input.id == output.id {
+            return None;
+        }
+        match input.entity_type {
+            EntityType::Solid3D => {
+                if input.id != input_owner
+                    || input.owner.is_some()
+                    || output.owner.is_some()
+                    || !face_copies.contains_key(&output.id)
+                    || !body_copies.insert(output.id)
+                {
+                    return None;
+                }
+            }
+            EntityType::Face | EntityType::Edge => {
+                if input.owner != Some(input_owner) {
+                    return None;
+                }
+                let by_face = face_copies.get_mut(&output.owner?)?;
+                if input.entity_type == EntityType::Face
+                    && (!copied_face_ids.insert(output.id) || by_face.insert(input.id, output.id).is_some())
+                {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+    }
+    if body_copies.len() != output_owners.len() {
+        return None;
+    }
+
+    output_owners
+        .iter()
+        .map(|&owner| {
+            let faces = &face_copies[&owner];
+            let mut output = BodyFaceSources::default();
+            for (&source, input_faces) in input_sources.iter() {
+                output.faces_by_source.entry(source).or_default();
+                for face in input_faces {
+                    output.record(*faces.get(face)?, source);
+                }
+            }
+            Some((owner, output))
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
