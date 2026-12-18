@@ -44,8 +44,16 @@ pub(crate) enum ExtrusionFaceRole {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum SweepKind {
+    Extrude,
+    Revolve,
+    Sweep,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct ExtrusionFaceSource {
     pub occurrence: ArtifactId,
+    pub kind: SweepKind,
     pub operation_range: SourceRange,
     /// The region or sketch occurrence before extrusion.
     pub profile: ArtifactId,
@@ -126,9 +134,9 @@ impl BodyFaceSources {
             .flatten()
     }
 
-    pub(crate) fn live_extrusions(&self) -> indexmap::IndexSet<ArtifactId> {
+    pub(crate) fn live_sweeps(&self, kind: SweepKind) -> indexmap::IndexSet<ArtifactId> {
         self.iter()
-            .filter(|(_, faces)| !faces.is_empty())
+            .filter(|(source, faces)| source.kind == kind && !faces.is_empty())
             .map(|(source, _)| source.occurrence)
             .collect()
     }
@@ -382,9 +390,10 @@ impl TopologySources {
         self.region_segments.get(&region).cloned()
     }
 
-    pub(crate) fn record_extrusion(
+    pub(crate) fn record_sweep(
         &mut self,
         solid: &Solid,
+        kind: SweepKind,
         operation_range: SourceRange,
         region_segments: Option<&HashMap<Uuid, Uuid>>,
     ) {
@@ -393,6 +402,7 @@ impl TopologySources {
         };
         let source = |role| ExtrusionFaceSource {
             occurrence: solid.artifact_id,
+            kind,
             operation_range,
             profile: profile.artifact_id,
             role,
@@ -569,6 +579,7 @@ second = makeBody(5mm)
         let (base, tool, first_result, second_result, right) = (id(1), id(2), id(3), id(4), id(5));
         let source = |occurrence| ExtrusionFaceSource {
             occurrence: id(occurrence).into(),
+            kind: SweepKind::Extrude,
             operation_range: SourceRange::default(),
             profile: id(occurrence + 20).into(),
             role: ExtrusionFaceRole::EndCap,
@@ -581,6 +592,7 @@ second = makeBody(5mm)
         tool_sources.record(id(102), tool_wall);
         let cut = ChangeReport {
             visibility_changes: vec![],
+            extrusion: None,
             changes: vec![
                 TopologyChange::Split {
                     input: face(base, id(100)),
@@ -607,6 +619,7 @@ second = makeBody(5mm)
 
         let split_again = ChangeReport {
             visibility_changes: vec![],
+            extrusion: None,
             changes: vec![TopologyChange::Split {
                 input: face(first_result, id(103)),
                 outputs: vec![face(second_result, id(104)), face(right, id(105))],
@@ -629,6 +642,7 @@ second = makeBody(5mm)
 
         let empty = ChangeReport {
             visibility_changes: vec![],
+            extrusion: None,
             changes: vec![],
             face_owner_moves: vec![],
         };
@@ -664,6 +678,7 @@ second = makeBody(5mm)
         output.value_id = Uuid::new_v4();
         let report = ChangeReport {
             visibility_changes: vec![],
+            extrusion: None,
             changes: vec![TopologyChange::Modified {
                 input: face(second.id, cap),
                 output: face(output.id, cap_replacement),
@@ -825,7 +840,7 @@ bossRegion = region(segments = [boss.inner])
 
         let mapping = HashMap::from([(first_curve, original_segment), (second_curve, original_segment)]);
         let mut store = TopologySources::default();
-        store.record_extrusion(&solid, SourceRange::default(), Some(&mapping));
+        store.record_sweep(&solid, SweepKind::Extrude, SourceRange::default(), Some(&mapping));
         let sources = store.body(solid.as_ref().into()).unwrap().known().unwrap();
         let source = sources.sources(first_face)[0];
         assert!(matches!(source.role, ExtrusionFaceRole::Wall { segment, .. } if segment == original_segment));

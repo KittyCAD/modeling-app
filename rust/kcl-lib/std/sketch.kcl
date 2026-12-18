@@ -1285,6 +1285,8 @@ export fn revolve(
   tagStart?: TagDecl,
   /// A named tag for the face at the end of the revolve.
   tagEnd?: TagDecl,
+  /// A scoped tag for this revolve operation.
+  @(experimental = true) tag?: TagDecl,
   /// What type of body to produce (solid or surface).
   /// Defaults to "solid".
   bodyType?: string = "solid",

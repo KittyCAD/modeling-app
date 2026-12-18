@@ -82,6 +82,9 @@ pub enum KclObjectKind {
     FilletIndex {
         index: usize,
     },
+    RevolveIndex {
+        index: usize,
+    },
 }
 
 impl KclObjectKind {
@@ -91,6 +94,7 @@ impl KclObjectKind {
             Self::SketchTags { .. }
             | Self::OperationTag { .. }
             | Self::ChamferIndex { .. }
+            | Self::RevolveIndex { .. }
             | Self::FilletIndex { .. } => false,
         }
     }
@@ -101,6 +105,7 @@ impl KclObjectKind {
             | Self::SketchWithoutPath(_)
             | Self::OperationTag { .. }
             | Self::ChamferIndex { .. }
+            | Self::RevolveIndex { .. }
             | Self::FilletIndex { .. } => &[],
             Self::SketchTags {
                 deprecated_solid_tag_names,

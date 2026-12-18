@@ -598,6 +598,7 @@ mod tests {
         let ordinary_id = Uuid::new_v4();
         let batch_id = Uuid::new_v4();
         let report = kcmc::websocket::ChangeReport {
+            extrusion: None,
             changes: vec![],
             face_owner_moves: vec![],
             visibility_changes: vec![],

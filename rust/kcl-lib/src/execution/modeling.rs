@@ -402,6 +402,20 @@ impl ExecState {
             .await
     }
 
+    pub(crate) async fn flush_batch_for_command(
+        &mut self,
+        meta: ModelingCmdMeta<'_>,
+        id: kcmc::id::ModelingCmdId,
+    ) -> Result<OkWebSocketResponseData, KclError> {
+        if self.is_in_sketch_block() {
+            return Err(no_modeling_in_sketch_block_error(meta.source_range));
+        }
+        meta.ctx
+            .engine
+            .flush_batch_for_command(&meta.ctx.engine_batch, meta.source_range, id)
+            .await
+    }
+
     /// Flush just the fillets and chamfers for this specific SolidSet.
     pub(crate) async fn flush_batch_for_solids(
         &mut self,

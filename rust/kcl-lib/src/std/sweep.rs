@@ -28,6 +28,7 @@ use crate::execution::Sketch;
 use crate::execution::SketchSurface;
 use crate::execution::Solid;
 use crate::execution::annotations;
+use crate::execution::topology_sources::SweepKind;
 use crate::execution::types::ArrayLen;
 use crate::execution::types::RuntimeType;
 use crate::parsing::ast::types::TagNode;
@@ -307,9 +308,16 @@ async fn inner_sweep(
     for sketch in &sketches {
         let sweep_cmd_id = exec_state.next_uuid();
         let sketch_or_face_id = sketch.id_to_extrude(exec_state, &args, false).await?;
+        let profile_edge = match sketch.as_sketch() {
+            Some(profile) if !sectional.unwrap_or(false) => {
+                super::extrude::report_profile_edge(&profile, exec_state, &args, body_type).await
+            }
+            _ => None,
+        };
         let cmd = ModelingCmd::from(
             mcmd::Sweep::builder()
                 .target(sketch_or_face_id.into())
+                .maybe_report_profile_edge(profile_edge)
                 .trajectory(trajectory)
                 .sectional(sectional.unwrap_or(false))
                 .tolerance(LengthUnit(
@@ -353,7 +361,7 @@ async fn inner_sweep(
             let cmds = post_extr_sketch.build_sketch_mode_cmds(
                 exec_state,
                 ModelingCmdReq {
-                    report_changes: false,
+                    report_changes: profile_edge.is_some(),
                     cmd_id: sweep_cmd_id.into(),
                     cmd,
                 },
@@ -361,25 +369,28 @@ async fn inner_sweep(
             exec_state
                 .batch_modeling_cmds(ModelingCmdMeta::from_args_id(exec_state, &args, sweep_cmd_id), &cmds)
                 .await?;
-            solids.push(
-                do_post_extrude(
-                    &post_extr_sketch,
-                    sweep_cmd_id.into(),
-                    sectional.unwrap_or(false),
-                    &super::extrude::NamedCapTags {
-                        start: tag_start.as_ref(),
-                        end: tag_end.as_ref(),
-                    },
-                    kittycad_modeling_cmds::shared::ExtrudeMethod::New,
-                    exec_state,
-                    &args,
-                    None,
-                    None,
-                    body_type,
-                    being_extruded,
-                )
-                .await?,
-            );
+            let solid = do_post_extrude(
+                &post_extr_sketch,
+                sweep_cmd_id.into(),
+                sectional.unwrap_or(false),
+                &super::extrude::NamedCapTags {
+                    start: tag_start.as_ref(),
+                    end: tag_end.as_ref(),
+                },
+                kittycad_modeling_cmds::shared::ExtrudeMethod::New,
+                exec_state,
+                &args,
+                None,
+                None,
+                body_type,
+                being_extruded,
+                profile_edge.is_some(),
+            )
+            .await?;
+            if !sectional.unwrap_or(false) {
+                exec_state.record_swept_topology(&solid, SweepKind::Sweep, args.source_range);
+            }
+            solids.push(solid);
         } else {
             return Err(KclError::new_type(KclErrorDetails::new(
                 "Expected a sketch for sweeping".to_owned(),

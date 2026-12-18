@@ -472,7 +472,7 @@ pub(super) fn build_artifact_graph(
     let mut path_to_plane_id_map = AHashMap::default();
     let mut current_plane_id = None;
     let import_code_refs = import_statement_code_refs(ast, module_infos, programs, item_count);
-    let flattened_responses = flatten_modeling_command_responses(responses);
+    let (flattened_responses, swept_faces) = flatten_modeling_command_responses(responses);
     let entity_clone_id_maps = build_entity_clone_id_maps(artifact_commands, &flattened_responses);
 
     // Fill in NodePaths for artifacts that were added directly to the map
@@ -528,6 +528,21 @@ pub(super) fn build_artifact_graph(
             // Merge with existing artifacts.
             merge_artifact_into_map(&mut map, artifact);
         }
+        if let Some(report) = swept_faces.get(&artifact_command.cmd_id) {
+            let caps = [(report.start, CapSubType::Start), (report.end, CapSubType::End)]
+                .into_iter()
+                .filter_map(|(face, kind)| Some((face?, kind)))
+                .filter(|_| report.start != report.end);
+            for artifact in project_swept_faces(
+                &map,
+                exec_artifacts,
+                artifact_command,
+                report.walls.iter().copied(),
+                caps,
+            )? {
+                merge_artifact_into_map(&mut map, artifact);
+            }
+        }
     }
 
     for exec_artifact in exec_artifacts.values() {
@@ -535,6 +550,129 @@ pub(super) fn build_artifact_graph(
     }
 
     Ok(ArtifactGraph::from_parts(map, item_count + ast.body.len()))
+}
+
+fn project_swept_faces(
+    artifacts: &IndexMap<ArtifactId, Artifact>,
+    exec_artifacts: &IndexMap<ArtifactId, Artifact>,
+    artifact_command: &ArtifactCommand,
+    walls: impl Iterator<Item = (Uuid, Uuid)>,
+    caps: impl Iterator<Item = (Uuid, CapSubType)>,
+) -> Result<Vec<Artifact>, KclError> {
+    let id = ArtifactId::new(artifact_command.cmd_id);
+    let range = artifact_command.range;
+    let mut return_arr = Vec::new();
+    let mut last_path = None;
+    for (curve, face) in walls {
+        let curve_id = ArtifactId::new(curve);
+        let face_id = ArtifactId::new(face);
+        let Some(Artifact::Segment(seg)) = artifacts.get(&curve_id) else {
+            continue;
+        };
+        let Some(Artifact::Path(path)) = artifacts.get(&seg.path_id) else {
+            continue;
+        };
+        last_path = Some(path);
+        let Some(path_sweep_id) = path.sweep_id else {
+            // If the path doesn't have a sweep ID, check if it's a
+            // hole.
+            if path.outer_path_id.is_some() {
+                continue; // hole not handled
+            }
+            return Err(KclError::new_internal(KclErrorDetails::new(
+                format!(
+                    "Expected a sweep ID on the path when projecting swept faces, but we have none:\n{id:#?}\n{path:#?}"
+                ),
+                vec![range],
+            )));
+        };
+        let extra_artifact = exec_artifacts.values().find(|a| {
+            if let Artifact::StartSketchOnFace(s) = a {
+                s.face_id == face_id
+            } else if let Artifact::StartSketchOnPlane(s) = a {
+                s.plane_id == face_id
+            } else {
+                false
+            }
+        });
+        let sketch_on_face_code_ref = extra_artifact
+            .and_then(|a| match a {
+                Artifact::StartSketchOnFace(s) => Some(s.code_ref.clone()),
+                Artifact::StartSketchOnPlane(s) => Some(s.code_ref.clone()),
+                _ => None,
+            })
+            // TODO: If we didn't find it, it's probably a bug.
+            .unwrap_or_default();
+
+        return_arr.push(Artifact::Wall(Wall {
+            id: face_id,
+            seg_id: curve_id,
+            edge_cut_edge_ids: Vec::new(),
+            sweep_id: path_sweep_id,
+            path_ids: Vec::new(),
+            face_code_ref: sketch_on_face_code_ref,
+            cmd_id: artifact_command.cmd_id,
+        }));
+        let mut new_seg = seg.clone();
+        new_seg.surface_id = Some(face_id);
+        return_arr.push(Artifact::Segment(new_seg));
+        if let Some(Artifact::Sweep(sweep)) = path.sweep_id.and_then(|id| artifacts.get(&id)) {
+            let mut new_sweep = sweep.clone();
+            new_sweep.surface_ids = vec![face_id];
+            return_arr.push(Artifact::Sweep(new_sweep));
+        }
+    }
+    if let Some(path) = last_path {
+        for (face, sub_type) in caps {
+            let face_id = ArtifactId::new(face);
+            let Some(path_sweep_id) = path.sweep_id else {
+                // If the path doesn't have a sweep ID, check if it's a
+                // hole.
+                if path.outer_path_id.is_some() {
+                    continue; // hole not handled
+                }
+                return Err(KclError::new_internal(KclErrorDetails::new(
+                    format!(
+                        "Expected a sweep ID on the path when projecting the cap, but we have none:\n{id:#?}\n{path:#?}"
+                    ),
+                    vec![range],
+                )));
+            };
+            let extra_artifact = exec_artifacts.values().find(|a| {
+                if let Artifact::StartSketchOnFace(s) = a {
+                    s.face_id == face_id
+                } else if let Artifact::StartSketchOnPlane(s) = a {
+                    s.plane_id == face_id
+                } else {
+                    false
+                }
+            });
+            let sketch_on_face_code_ref = extra_artifact
+                .and_then(|a| match a {
+                    Artifact::StartSketchOnFace(s) => Some(s.code_ref.clone()),
+                    Artifact::StartSketchOnPlane(s) => Some(s.code_ref.clone()),
+                    _ => None,
+                })
+                // TODO: If we didn't find it, it's probably a bug.
+                .unwrap_or_default();
+            return_arr.push(Artifact::Cap(Cap {
+                id: face_id,
+                sub_type,
+                edge_cut_edge_ids: Vec::new(),
+                sweep_id: path_sweep_id,
+                path_ids: Vec::new(),
+                face_code_ref: sketch_on_face_code_ref,
+                cmd_id: artifact_command.cmd_id,
+            }));
+            let Some(Artifact::Sweep(sweep)) = artifacts.get(&path_sweep_id) else {
+                continue;
+            };
+            let mut new_sweep = sweep.clone();
+            new_sweep.surface_ids = vec![face_id];
+            return_arr.push(Artifact::Sweep(new_sweep));
+        }
+    }
+    Ok(return_arr)
 }
 
 /// These may have been created with placeholder `CodeRef`s because we didn't
@@ -586,18 +724,28 @@ fn fill_in_node_paths(
 
 /// Flatten the responses into a map of command IDs to modeling command
 /// responses.  The raw responses from the engine contain batches.
-fn flatten_modeling_command_responses(
-    responses: &IndexMap<Uuid, WebSocketResponse>,
-) -> AHashMap<Uuid, OkModelingCmdResponse> {
+type FlattenedResponses<'a> = (
+    AHashMap<Uuid, OkModelingCmdResponse>,
+    AHashMap<Uuid, &'a kittycad_modeling_cmds::websocket::ExtrusionChange>,
+);
+
+fn flatten_modeling_command_responses(responses: &IndexMap<Uuid, WebSocketResponse>) -> FlattenedResponses<'_> {
     let mut map = AHashMap::default();
+    let mut swept_faces = AHashMap::default();
     for (cmd_id, ws_response) in responses {
         let WebSocketResponse::Success(response) = ws_response else {
             // Response not successful.
             continue;
         };
         match &response.resp {
-            OkWebSocketResponseData::Modeling { modeling_response, .. } => {
+            OkWebSocketResponseData::Modeling {
+                modeling_response,
+                change_report,
+            } => {
                 map.insert(*cmd_id, modeling_response.clone());
+                if let Some(report) = change_report.as_ref().and_then(|report| report.extrusion.as_ref()) {
+                    swept_faces.insert(*cmd_id, report);
+                }
             }
             OkWebSocketResponseData::ModelingBatch { responses } =>
             {
@@ -608,10 +756,13 @@ fn flatten_modeling_command_responses(
                 for (cmd_id, batch_response) in responses {
                     if let BatchResponse::Success {
                         response: modeling_response,
-                        ..
+                        change_report,
                     } = batch_response
                     {
                         map.insert(*cmd_id.as_ref(), modeling_response.clone());
+                        if let Some(report) = change_report.as_ref().and_then(|report| report.extrusion.as_ref()) {
+                            swept_faces.insert(*cmd_id.as_ref(), report);
+                        }
                     }
                 }
             }
@@ -627,7 +778,7 @@ fn flatten_modeling_command_responses(
         }
     }
 
-    map
+    (map, swept_faces)
 }
 
 #[derive(Debug, Clone)]
@@ -2264,136 +2415,21 @@ fn artifacts_to_update(
             let Some(OkModelingCmdResponse::Solid3dGetExtrusionFaceInfo(face_info)) = response else {
                 return Ok(Vec::new());
             };
-            let mut return_arr = Vec::new();
-            let mut last_path = None;
-            for face in &face_info.faces {
+            let walls = face_info.faces.iter().filter_map(|face| {
                 if face.cap != ExtrusionFaceCapType::None {
-                    continue;
+                    return None;
                 }
-                let Some(curve_id) = face.curve_id.map(ArtifactId::new) else {
-                    continue;
+                Some((face.curve_id?, face.face_id?))
+            });
+            let caps = face_info.faces.iter().filter_map(|face| {
+                let kind = match face.cap {
+                    ExtrusionFaceCapType::Top => CapSubType::End,
+                    ExtrusionFaceCapType::Bottom => CapSubType::Start,
+                    _ => return None,
                 };
-                let Some(face_id) = face.face_id.map(ArtifactId::new) else {
-                    continue;
-                };
-                let Some(Artifact::Segment(seg)) = artifacts.get(&curve_id) else {
-                    continue;
-                };
-                let Some(Artifact::Path(path)) = artifacts.get(&seg.path_id) else {
-                    continue;
-                };
-                last_path = Some(path);
-                let Some(path_sweep_id) = path.sweep_id else {
-                    // If the path doesn't have a sweep ID, check if it's a
-                    // hole.
-                    if path.outer_path_id.is_some() {
-                        continue; // hole not handled
-                    }
-                    return Err(KclError::new_internal(KclErrorDetails::new(
-                        format!(
-                            "Expected a sweep ID on the path when processing Solid3dGetExtrusionFaceInfo command, but we have none:\n{id:#?}\n{path:#?}"
-                        ),
-                        vec![range],
-                    )));
-                };
-                let extra_artifact = exec_artifacts.values().find(|a| {
-                    if let Artifact::StartSketchOnFace(s) = a {
-                        s.face_id == face_id
-                    } else if let Artifact::StartSketchOnPlane(s) = a {
-                        s.plane_id == face_id
-                    } else {
-                        false
-                    }
-                });
-                let sketch_on_face_code_ref = extra_artifact
-                    .and_then(|a| match a {
-                        Artifact::StartSketchOnFace(s) => Some(s.code_ref.clone()),
-                        Artifact::StartSketchOnPlane(s) => Some(s.code_ref.clone()),
-                        _ => None,
-                    })
-                    // TODO: If we didn't find it, it's probably a bug.
-                    .unwrap_or_default();
-
-                return_arr.push(Artifact::Wall(Wall {
-                    id: face_id,
-                    seg_id: curve_id,
-                    edge_cut_edge_ids: Vec::new(),
-                    sweep_id: path_sweep_id,
-                    path_ids: Vec::new(),
-                    face_code_ref: sketch_on_face_code_ref,
-                    cmd_id: artifact_command.cmd_id,
-                }));
-                let mut new_seg = seg.clone();
-                new_seg.surface_id = Some(face_id);
-                return_arr.push(Artifact::Segment(new_seg));
-                if let Some(Artifact::Sweep(sweep)) = path.sweep_id.and_then(|id| artifacts.get(&id)) {
-                    let mut new_sweep = sweep.clone();
-                    new_sweep.surface_ids = vec![face_id];
-                    return_arr.push(Artifact::Sweep(new_sweep));
-                }
-            }
-            if let Some(path) = last_path {
-                for face in &face_info.faces {
-                    let sub_type = match face.cap {
-                        ExtrusionFaceCapType::Top => CapSubType::End,
-                        ExtrusionFaceCapType::Bottom => CapSubType::Start,
-                        ExtrusionFaceCapType::None | ExtrusionFaceCapType::Both => continue,
-                        _other => {
-                            // Modeling API has added something we're not aware of.
-                            continue;
-                        }
-                    };
-                    let Some(face_id) = face.face_id.map(ArtifactId::new) else {
-                        continue;
-                    };
-                    let Some(path_sweep_id) = path.sweep_id else {
-                        // If the path doesn't have a sweep ID, check if it's a
-                        // hole.
-                        if path.outer_path_id.is_some() {
-                            continue; // hole not handled
-                        }
-                        return Err(KclError::new_internal(KclErrorDetails::new(
-                            format!(
-                                "Expected a sweep ID on the path when processing last path's Solid3dGetExtrusionFaceInfo command, but we have none:\n{id:#?}\n{path:#?}"
-                            ),
-                            vec![range],
-                        )));
-                    };
-                    let extra_artifact = exec_artifacts.values().find(|a| {
-                        if let Artifact::StartSketchOnFace(s) = a {
-                            s.face_id == face_id
-                        } else if let Artifact::StartSketchOnPlane(s) = a {
-                            s.plane_id == face_id
-                        } else {
-                            false
-                        }
-                    });
-                    let sketch_on_face_code_ref = extra_artifact
-                        .and_then(|a| match a {
-                            Artifact::StartSketchOnFace(s) => Some(s.code_ref.clone()),
-                            Artifact::StartSketchOnPlane(s) => Some(s.code_ref.clone()),
-                            _ => None,
-                        })
-                        // TODO: If we didn't find it, it's probably a bug.
-                        .unwrap_or_default();
-                    return_arr.push(Artifact::Cap(Cap {
-                        id: face_id,
-                        sub_type,
-                        edge_cut_edge_ids: Vec::new(),
-                        sweep_id: path_sweep_id,
-                        path_ids: Vec::new(),
-                        face_code_ref: sketch_on_face_code_ref,
-                        cmd_id: artifact_command.cmd_id,
-                    }));
-                    let Some(Artifact::Sweep(sweep)) = artifacts.get(&path_sweep_id) else {
-                        continue;
-                    };
-                    let mut new_sweep = sweep.clone();
-                    new_sweep.surface_ids = vec![face_id];
-                    return_arr.push(Artifact::Sweep(new_sweep));
-                }
-            }
-            return Ok(return_arr);
+                Some((face.face_id?, kind))
+            });
+            return project_swept_faces(artifacts, exec_artifacts, artifact_command, walls, caps);
         }
         ModelingCmd::Solid3dGetAdjacencyInfo(kcmc::Solid3dGetAdjacencyInfo { .. }) => {
             let Some(OkModelingCmdResponse::Solid3dGetAdjacencyInfo(info)) = response else {

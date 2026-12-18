@@ -867,7 +867,7 @@ export default {
     "moduleName": "solid",
     "returnType": "[Face]",
     "addedIn": null,
-    "summary": "Find the live start or end cap faces contributed by an extrusion. A missing cap produces an empty array when the body has known face history.",
+    "summary": "Find the live start or end cap faces contributed by an extrusion or revolve. A missing cap produces an empty array when the body has known face history.",
     "deprecated": false,
     "deprecatedSince": null,
     "experimental": true,
@@ -888,7 +888,7 @@ export default {
       {
         "name": "from",
         "ty": "any",
-        "docs": "A scoped extrusion tag from the body or an extrusion index.",
+        "docs": "A scoped operation tag from the body, an extrusion index, or a revolve index.",
         "required": true,
         "special": false,
         "experimental": false,
@@ -8659,11 +8659,50 @@ export default {
         "removedIn": null
       },
       {
+        "name": "tag",
+        "ty": "TagDecl",
+        "docs": "A scoped tag for this revolve operation.",
+        "required": false,
+        "special": false,
+        "experimental": true,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
         "name": "bodyType",
         "ty": "string",
         "docs": "What type of body to produce (solid or surface). Defaults to \"solid\".",
         "required": false,
         "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
+  "revolveIndex": {
+    "name": "revolveIndex",
+    "preferredName": "revolveIndex",
+    "qualName": "std::solid::revolveIndex",
+    "moduleName": "solid",
+    "returnType": "any",
+    "addedIn": null,
+    "summary": "A zero-based revolve index within the live sources of a body.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": true,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "index",
+        "ty": "number(_)",
+        "docs": null,
+        "required": true,
+        "special": true,
         "experimental": false,
         "addedIn": null,
         "deprecated": false,

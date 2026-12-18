@@ -635,6 +635,10 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
             |e, a| Box::pin(async move { face_queries::edge_cut_faces_of(e, a).map(KclValue::normal) }),
             StdFnProps::default("std::solid::edgeCutFacesOf"),
         ),
+        ("solid", "revolveIndex") => (
+            |e, a| Box::pin(async move { face_queries::revolve_index(e, a).map(KclValue::normal) }),
+            StdFnProps::default("std::solid::revolveIndex"),
+        ),
         ("solid", "capsOf") => (
             |e, a| Box::pin(async move { face_queries::caps_of(e, a).map(KclValue::normal) }),
             StdFnProps::default("std::solid::capsOf"),

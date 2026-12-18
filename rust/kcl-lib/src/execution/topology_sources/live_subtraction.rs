@@ -21,6 +21,9 @@ use crate::frontend::api::ProjectId;
 use crate::frontend::api::Version;
 use crate::frontend::sketch::SketchApi;
 
+#[path = "live_sweeps.rs"]
+mod live_sweeps;
+
 #[tokio::test]
 #[ignore = "requires a local Engine with subtraction change reports"]
 async fn local_engine_two_cuts_keep_exact_wall_faces_and_owners() {

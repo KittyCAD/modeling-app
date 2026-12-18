@@ -56,6 +56,7 @@ use crate::execution::TagEngineInfo;
 use crate::execution::TagIdentifier;
 use crate::execution::annotations;
 use crate::execution::gdt_transforms;
+use crate::execution::topology_sources::SweepKind;
 use crate::execution::types::ArrayLen;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
@@ -603,7 +604,7 @@ async fn inner_extrude(
                 ))
             })
         };
-        let cmd = match (
+        let mut cmd = match (
             &twist_angle,
             &twist_angle_step,
             &twist_center,
@@ -916,10 +917,26 @@ async fn inner_extrude(
             Extrudable::EdgeSpecifier(_) => BeingExtruded::Edge,
         };
         if let Some(post_extr_sketch) = extrudable.as_sketch() {
+            let profile_edge = if matches!(being_extruded, BeingExtruded::Sketch) {
+                report_profile_edge(&post_extr_sketch, exec_state, &args, body_type).await
+            } else {
+                None
+            };
+            let report_changes = if let ModelingCmd::Extrude(ref mut params) = cmd
+                && params.target_reference.is_none()
+                && matches!(params.opposite, Opposite::None)
+                && params.direction.is_none()
+                && params.direction_reference.is_none()
+            {
+                params.report_profile_edge = profile_edge;
+                profile_edge.is_some()
+            } else {
+                false
+            };
             let cmds = post_extr_sketch.build_sketch_mode_cmds(
                 exec_state,
                 ModelingCmdReq {
-                    report_changes: false,
+                    report_changes,
                     cmd_id: extrude_cmd_id.into(),
                     cmd,
                 },
@@ -942,13 +959,14 @@ async fn inner_extrude(
                 None,
                 body_type,
                 being_extruded,
+                report_changes,
             )
             .await?;
             if extrude_method == ExtrudeMethod::Merge && matches!(post_extr_sketch.on, SketchSurface::Face(_)) {
                 exec_state.invalidate_body_topology(solid.id);
                 exec_state.record_unreported_replacement(&[], std::slice::from_ref(&solid));
             } else {
-                exec_state.record_extrusion_topology(&solid, args.source_range);
+                exec_state.record_swept_topology(&solid, SweepKind::Extrude, args.source_range);
             }
             solids.push(solid);
         } else if is_edge {
@@ -985,7 +1003,7 @@ async fn inner_extrude(
                 Extrudable::EdgeSpecifier(_) => None,
             };
             let solid = after_surface_creation(extrude_cmd_id.into(), edge_tag, exec_state, &args).await?;
-            exec_state.record_extrusion_topology(&solid, args.source_range);
+            exec_state.record_swept_topology(&solid, SweepKind::Extrude, args.source_range);
             solids.push(solid);
         } else {
             return Err(KclError::new_type(KclErrorDetails::new(
@@ -1142,6 +1160,28 @@ pub(crate) async fn after_surface_creation(
 }
 
 #[allow(clippy::too_many_arguments)]
+pub(crate) async fn report_profile_edge(
+    sketch: &Sketch,
+    exec_state: &ExecState,
+    args: &Args,
+    body_type: BodyType,
+) -> Option<Uuid> {
+    if !exec_state.experimental_features_allowed()
+        || !matches!(sketch.on, SketchSurface::Plane(_))
+        || sketch.clone.is_some()
+        || sketch.mirror.is_some()
+        || body_type != BodyType::Solid
+        || args.ctx.no_engine_commands().await
+    {
+        return None;
+    }
+    sketch
+        .paths
+        .iter()
+        .find(|path| !sketch.synthetic_jump_path_ids.contains(&path.get_id()))
+        .map(|path| path.get_id())
+}
+
 pub(crate) async fn do_post_extrude<'a>(
     sketch: &Sketch,
     extrude_cmd_id: ArtifactId,
@@ -1154,6 +1194,7 @@ pub(crate) async fn do_post_extrude<'a>(
     clone_id_map: Option<&HashMap<Uuid, Uuid>>, // old sketch id -> new sketch id
     body_type: BodyType,
     being_extruded: BeingExtruded,
+    report_changes: bool,
 ) -> Result<Solid, KclError> {
     // Bring the object to the front of the scene.
     // See: https://github.com/KittyCAD/modeling-app/issues/806
@@ -1241,26 +1282,53 @@ pub(crate) async fn do_post_extrude<'a>(
         sketch.id
     };
 
-    let solid3d_info = exec_state
-        .send_modeling_cmd(
-            ModelingCmdMeta::from_args(exec_state, args),
-            ModelingCmd::from(
-                mcmd::Solid3dGetExtrusionFaceInfo::builder()
-                    .maybe_edge_id(extrusion_info_edge_id)
-                    .object_id(sketch_id)
-                    .build(),
-            ),
-        )
-        .await?;
-
-    let face_infos = if let OkWebSocketResponseData::Modeling {
-        modeling_response: OkModelingCmdResponse::Solid3dGetExtrusionFaceInfo(data),
-        ..
-    } = solid3d_info
-    {
-        data.faces
+    let report = if report_changes {
+        match exec_state
+            .flush_batch_for_command(
+                ModelingCmdMeta::from_args(exec_state, args),
+                Uuid::from(extrude_cmd_id).into(),
+            )
+            .await?
+        {
+            OkWebSocketResponseData::Modeling { change_report, .. } => {
+                change_report.and_then(|report| report.extrusion)
+            }
+            _ => None,
+        }
     } else {
-        vec![]
+        None
+    };
+    let faces = if let Some(report) = &report {
+        // Keep the subsequent KCL ID sequence identical to the face-query path.
+        let _ = exec_state.next_uuid();
+        Faces {
+            sides: report.walls.iter().map(|&(curve, face)| (curve, Some(face))).collect(),
+            start_cap_id: report.start,
+            end_cap_id: report.end,
+        }
+    } else {
+        let solid3d_info = exec_state
+            .send_modeling_cmd(
+                ModelingCmdMeta::from_args(exec_state, args),
+                ModelingCmd::from(
+                    mcmd::Solid3dGetExtrusionFaceInfo::builder()
+                        .maybe_edge_id(extrusion_info_edge_id)
+                        .object_id(sketch_id)
+                        .build(),
+                ),
+            )
+            .await?;
+
+        let face_infos = if let OkWebSocketResponseData::Modeling {
+            modeling_response: OkModelingCmdResponse::Solid3dGetExtrusionFaceInfo(data),
+            ..
+        } = solid3d_info
+        {
+            data.faces
+        } else {
+            vec![]
+        };
+        analyze_faces(exec_state, args, face_infos).await
     };
 
     // Only do this if we need the artifact graph.
@@ -1286,7 +1354,7 @@ pub(crate) async fn do_post_extrude<'a>(
         sides: mut face_id_map,
         mut start_cap_id,
         mut end_cap_id,
-    } = analyze_faces(exec_state, args, face_infos).await;
+    } = faces;
 
     // If this is a clone, we will use the clone_id_map to map the face info from the original sketch to the clone sketch.
     if sketch.clone.is_some()
@@ -1368,6 +1436,22 @@ pub(crate) async fn do_post_extrude<'a>(
         }
     });
     new_value.extend(inner_surfaces);
+
+    if let Some(report) = report {
+        // The legacy per-segment map retains the last wall. Keep the remaining walls
+        // so KCL queries can resolve every face represented by the same segment.
+        for (curve, face) in report.walls {
+            if face_id_map.get(&curve) == Some(&Some(face)) {
+                continue;
+            }
+            let path = sketch
+                .paths
+                .iter()
+                .chain(&sketch.inner_paths)
+                .find(|path| path.get_base().geo_meta.id == curve);
+            new_value.extend(path.and_then(|path| surface_of(path, face)));
+        }
+    }
 
     // Add the tags for the start or end caps. A CSG can split or remove a
     // canonical cap before a body is cloned or mirrored, so reconstruction

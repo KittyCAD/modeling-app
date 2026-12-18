@@ -18,6 +18,7 @@ use crate::execution::topology_sources::BodyFaceSources;
 use crate::execution::topology_sources::ExtrusionFaceRole;
 use crate::execution::topology_sources::GeneratedFaceKind;
 use crate::execution::topology_sources::GeneratedFrom;
+use crate::execution::topology_sources::SweepKind;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
 
@@ -79,6 +80,18 @@ pub(super) fn walls_of(exec: &mut ExecState, args: Args) -> Result<KclValue, Kcl
     face_values(ids, &solid, exec, &args)
 }
 
+pub(super) fn revolve_index(exec: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let index: super::args::TyF64 = args.get_unlabeled_kw_arg("index", &RuntimeType::count(), exec)?;
+    Ok(KclValue::Object {
+        value: Default::default(),
+        meta: vec![args.source_range.into()],
+        constrainable: false,
+        object_kind: KclObjectKind::RevolveIndex {
+            index: occurrence_index(index.n, &args)?,
+        },
+    })
+}
+
 pub(super) fn caps_of(exec: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let solid: Box<Solid> = args.get_unlabeled_kw_arg("solid", &RuntimeType::solid(), exec)?;
     let from: KclValue = args.get_kw_arg("from", &RuntimeType::any(), exec)?;
@@ -88,22 +101,29 @@ pub(super) fn caps_of(exec: &mut ExecState, args: Args) -> Result<KclValue, KclE
         FaceTag::StartOrEnd(StartOrEnd::End) => ExtrusionFaceRole::EndCap,
         FaceTag::Tag(_) => return Err(query_error(&args, "Expected START or END for the cap side.")),
     };
-    let occurrences = if let KclValue::Object {
-        object_kind: KclObjectKind::OperationTag { operations },
-        ..
-    } = from
-    {
-        operations
-    } else {
-        let index = source_index(exec, &args)?;
-        live_sources(exec, &solid, &args)?
-            .live_extrusions()
-            .get_index(index)
-            .copied()
-            .into_iter()
-            .collect()
+    let occurrences = match from {
+        KclValue::Object {
+            object_kind: KclObjectKind::OperationTag { operations },
+            ..
+        } => operations,
+        from => {
+            let (kind, index) = match from {
+                KclValue::Object {
+                    object_kind: KclObjectKind::RevolveIndex { index },
+                    ..
+                } => (SweepKind::Revolve, index),
+                _ => (SweepKind::Extrude, source_index(exec, &args)?),
+            };
+            live_sources(exec, &solid, &args)?
+                .live_sweeps(kind)
+                .get_index(index)
+                .copied()
+                .into_iter()
+                .collect()
+        }
     };
-    let ids = live_sources(exec, &solid, &args)?
+    let sources = live_sources(exec, &solid, &args)?;
+    let ids = sources
         .iter()
         .filter(|(source, _)| occurrences.contains(&source.occurrence) && source.role == role)
         .flat_map(|(_, faces)| faces.iter().copied())

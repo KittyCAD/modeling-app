@@ -551,6 +551,10 @@ export type BodyType = "solid" | "surface";
 
 /**
  * Create a new non-manifold body by intersecting all the input bodies, cutting and splitting all the faces at the intersection boundaries.
+ * With change reporting requested, the non-legacy algorithm can report face lineage
+ * for one target and one explicit tool, with or without body separation.
+ * The report is omitted if lineage cannot be established, including when a retained
+ * tool gains or loses faces.
  */
 export type BooleanImprint = { 
 /**
@@ -622,6 +626,11 @@ tolerance: LengthUnit, };
  * Unlike `boolean_union`, if one tool in the set overlaps, any OTHER tool in the set
  * that doesn't WILL NOT signal a non-overlap warning.
  *
+ * With change reporting requested, the non-legacy algorithm can report face lineage
+ * for one target and one or more tools, with or without body separation.
+ * For multiple tools, the report describes the changes from the original input
+ * faces to the final result, including any detached bodies from earlier cuts.
+ * The report is omitted if the operation cannot establish that lineage.
  */
 export type BooleanSubtract = { 
 /**
@@ -662,6 +671,9 @@ tolerance: LengthUnit, };
  * * Elements' top or bottom faces may not combine into one new face, which can seem like the union failed. You can tell they succeeded from side faces not extending into the original solids.
  * * When exporting to STEP, if the above behavior is observed, will merged the faces.
  *
+ * With change reporting requested, the non-legacy algorithm can report face lineage
+ * for two distinct inputs, including coplanar faces that merge into one face.
+ * The report is omitted if the operation cannot establish that lineage.
  */
 export type BooleanUnion = { 
 /**
@@ -1348,6 +1360,9 @@ t: number, };
 
 /**
  * Create a circular pattern using this entity.
+ * With change reporting requested, ordinary solid copies can report their source
+ * body, face and edge identities. The report is omitted when that correspondence
+ * cannot be established.
  */
 export type EntityCircularPattern = { 
 /**
@@ -1380,6 +1395,9 @@ rotate_duplicates: boolean, };
 /**
  * Create a pattern using this entity by specifying the transform for each desired repetition.
  * Transformations are performed in the following order (first applied to last applied): scale, rotate, translate.
+ * With change reporting requested, ordinary solid copies can report their source
+ * body, face and edge identities. The report is omitted when that correspondence
+ * cannot be established.
  */
 export type EntityClone = { 
 /**
@@ -1504,6 +1522,9 @@ entity_id: string, };
 
 /**
  * Create a linear pattern using this entity.
+ * With change reporting requested, ordinary solid copies can report their source
+ * body, face and edge identities. The report is omitted when that correspondence
+ * cannot be established.
  */
 export type EntityLinearPattern = { 
 /**
@@ -1527,6 +1548,9 @@ spacing: LengthUnit, };
 /**
  * Create a pattern using this entity by specifying the transform for each desired repetition.
  * Transformations are performed in the following order (first applied to last applied): scale, rotate, translate.
+ * With change reporting requested, ordinary solid copies can report their source
+ * body, face and edge identities. The report is omitted when that correspondence
+ * cannot be established.
  */
 export type EntityLinearPatternTransform = { 
 /**
@@ -1894,8 +1918,14 @@ label?: string | null, };
 
 /**
  * Command for extruding a solid 2d.
+ * With change reporting requested, a new solid from a regular planar profile can report its walls and caps.
+ * Engine omits it if full wall or cap identity is unavailable.
  */
 export type Extrude = { 
+/**
+ * Optional source-profile edge used to resolve wall IDs when requesting a change report.
+ */
+report_profile_edge?: string | null, 
 /**
  * Which sketch to extrude (legacy API).
  * Must be a closed 2D solid. If `target_reference` is provided, the reference takes precedence.
@@ -3443,8 +3473,13 @@ object_ids: Array<string>, };
 
 /**
  * Command for revolving a solid 2d.
+ * A solid revolve can report walls and caps. A closed revolution can report walls with no caps.
  */
 export type Revolve = { 
+/**
+ * Optional source-profile edge used to resolve wall IDs when requesting a change report.
+ */
+report_profile_edge?: string | null, 
 /**
  * Which sketch to revolve.
  * Must be a closed 2D solid.
@@ -3944,6 +3979,10 @@ hole_id: string, };
 
 /**
  * Cut the list of edge references with the given cut parameters
+ * With change reporting requested, a modern rolling-ball chamfer or fillet can
+ * report surviving and generated faces. Each generated face cites the actual
+ * source edge, including edges reached by tangent chaining. The report is omitted
+ * when correspondence is unavailable, including on legacy or CSG fallback paths.
  */
 export type Solid3dCutEdgeReferences = { 
 /**
@@ -3992,6 +4031,10 @@ tangent_chain?: boolean, };
 
 /**
  * Cut the list of given edges with the given cut parameters.
+ * With change reporting requested, a modern rolling-ball chamfer or fillet can
+ * report surviving and generated faces. Each generated face cites the actual
+ * source edge, including edges reached by tangent chaining. The report is omitted
+ * when correspondence is unavailable, including on legacy or CSG fallback paths.
  */
 export type Solid3dCutEdges = { 
 /**
@@ -4298,7 +4341,7 @@ object_ids: Array<string>,
 tolerance: LengthUnit, };
 
 /**
- * Selects a closed rim or a single edge from face groups without changing the scene.
+ * Selects face boundary edges, a closed rim or a single edge without changing the scene.
  */
 export type Solid3dResolveEdgeSelection = { 
 /**
@@ -4306,7 +4349,8 @@ export type Solid3dResolveEdgeSelection = {
  */
 object_id: string, 
 /**
- * Exactly two groups. Each edge must join a distinct face from each group.
+ * For rim or point selection, two groups of distinct adjacent faces.
+ * For a boundary selection, one group of faces with no end groups.
  */
 side_faces: Array<Array<string>>, 
 /**
@@ -4327,7 +4371,8 @@ export type Solid3dResolveEdges = {
  */
 object_id: string, 
 /**
- * Exactly two side groups. A matching edge is shared by a distinct face from each group.
+ * Two groups select shared edges between distinct faces in each group.
+ * One group selects edges with exactly one trim on its faces and requires empty end groups.
  */
 side_faces: Array<Array<string>>, 
 /**
@@ -4338,6 +4383,9 @@ end_faces?: Array<Array<string>>, };
 
 /**
  * Command for shelling a solid3d face
+ * With change reporting requested, an inward offset for a single opening or
+ * a closed hollow can report each new inside face and its source outside face.
+ * A retained opening cap keeps its UUID as the rim when the report is present.
  */
 export type Solid3dShellFace = { 
 /**
@@ -4536,8 +4584,13 @@ edges: Array<FractionOfEdge>, };
 
 /**
  * Extrude the object along a path.
+ * A regular solid sweep can report walls and caps for its profile. Sectional sweeps omit the report.
  */
 export type Sweep = { 
+/**
+ * Optional source-profile edge used to resolve wall IDs when requesting a change report.
+ */
+report_profile_edge?: string | null, 
 /**
  * Which sketch to sweep.
  * Must be a closed 2D solid.

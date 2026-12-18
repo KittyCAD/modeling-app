@@ -58,6 +58,7 @@ use crate::execution::sketch_solve::Solved;
 use crate::execution::topology_sources::BodyFaceSources;
 use crate::execution::topology_sources::BodySources;
 use crate::execution::topology_sources::GeneratedFaceKind;
+use crate::execution::topology_sources::SweepKind;
 use crate::execution::topology_sources::TopologySources;
 use crate::execution::topology_sources::copied_face_sources;
 use crate::execution::topology_sources::generated_face_sources;
@@ -592,7 +593,7 @@ impl ExecState {
             .record_region(region, segments);
     }
 
-    pub(crate) fn record_extrusion_topology(&mut self, solid: &super::Solid, source_range: SourceRange) {
+    pub(crate) fn record_swept_topology(&mut self, solid: &super::Solid, kind: SweepKind, source_range: SourceRange) {
         let region_segments = solid.sketch().and_then(|profile| {
             self.topology_sources()
                 .find_map(|sources| sources.region_segments(profile.artifact_id))
@@ -600,7 +601,7 @@ impl ExecState {
         self.mod_local
             .artifacts
             .topology_sources
-            .record_extrusion(solid, source_range, region_segments.as_deref());
+            .record_sweep(solid, kind, source_range, region_segments.as_deref());
     }
 
     fn topology_sources(&self) -> impl Iterator<Item = &TopologySources> {
