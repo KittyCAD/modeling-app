@@ -1,5 +1,5 @@
 import type { Exchange } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import type { MlCopilotFile } from '@kittycad/lib'
+import type { MlCopilotFile, UserOrgInfo } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import {
   act,
@@ -10,7 +10,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { provide, Registry, slot } from 'plankton'
+import { Registry, slot } from 'plankton'
 import type { ContextType } from 'react'
 import { Mesh, WebGLRenderer } from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -23,7 +23,6 @@ import * as pdf from '@src/lib/analysis/pdf'
 import * as browser from '@src/lib/browserSaveFile'
 import { deliveredResults, reportPlots } from '@src/lib/analysis/reports'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
-import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { leaves } from '@src/lib/workspaces/layout'
 import {
@@ -35,11 +34,19 @@ import {
 } from '@src/lib/workspaces/presets'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
-import {
-  fileOperationsService,
-  type FileOperationsRegistryService,
-} from '@src/registry/contracts/fileOperations'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import { EmptyAnalysis } from '@src/lib/analysis/EmptyAnalysis'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
+
+const subscription = vi.hoisted(() => vi.fn())
+vi.mock(import('@kittycad/lib'), async (original) => {
+  const sdk = await original()
+  return {
+    ...sdk,
+    payments: { ...sdk.payments, get_user_subscription: subscription },
+  }
+})
+vi.mock('@src/lib/kcClient', () => ({ createKCClient: () => ({}) }))
 
 vi.mock('@src/lib/boot', () => ({}))
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
@@ -49,12 +56,13 @@ vi.mock('@src/lib/fs-zds', async () => ({
 
 afterEach(() => {
   cleanup()
+  subscription.mockReset()
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
-it('installs a project area and opens it once beside Zookeeper, retaining the Design panes', async () => {
+it('reveals saved results without adding a chat pane or changing other Design panes', async () => {
   const registry = new Registry()
   const extensions = slot([])
   await registry.configure([extensions])
@@ -97,24 +105,13 @@ it('installs a project area and opens it once beside Zookeeper, retaining the De
     children: [{ areaId: 'analysis' }, chat],
   })
   const stack = designTools()
-  expect(showAnalysis(stack)).toMatchObject({
-    direction: 'horizontal',
-    children: [
-      {
-        children: [
-          { areaId: 'analysis', collapsed: false },
-          { areaId: 'factory.make', collapsed: true },
-        ],
-      },
-      { areaId: 'ttc' },
-    ],
-  })
+  expect(leaves(showAnalysis(stack))).toEqual([
+    area('analysis', 'project'),
+    area('factory.make', 'project', 'factory.make', true),
+  ])
   expect(showAnalysis(make)).toMatchObject({
-    direction: 'horizontal',
-    children: [
-      { direction: 'vertical', children: [{ areaId: 'analysis' }, make] },
-      { areaId: 'ttc' },
-    ],
+    direction: 'vertical',
+    children: [{ areaId: 'analysis' }, make],
   })
   const layout = showAnalysis(modeling)
   expect(showAnalysis(layout)).toBe(layout)
@@ -217,8 +214,7 @@ function setup(cloudProject?: string) {
   const createFile = vi.fn(async () => {})
   const operations = {
     stat: async (path: string) => ({
-      kind:
-        path.endsWith('.md') || path.endsWith('.png') ? 'file' : 'directory',
+      kind: /\.(md|png|obj|vtu|json)$/.test(path) ? 'file' : 'directory',
     }),
     exists: async () => true,
     readDirectory,
@@ -239,10 +235,6 @@ function setup(cloudProject?: string) {
     contents: { name: 'Bracket', path: '/Bracket', children: [] },
     metadata: { title: 'Bracket', readWriteAccess: true },
   })
-  const active = {
-    editor: { opening, src: signal('/Bracket/body/main.kcl') },
-  } as unknown as EditorAreaGroup
-  const sendOrQueue = vi.fn()
   const exchanges: Exchange[] = conversation(plot)
   const snapshot = {
     context: {
@@ -251,24 +243,15 @@ function setup(cloudProject?: string) {
     },
   }
   const controller = {
-    sendOrQueue,
+    sendOrQueue: vi.fn(),
     actor: {
       getSnapshot: () => snapshot,
       subscribe: () => ({ unsubscribe: vi.fn() }),
     },
-    queue: signal([]),
-    isClearingChat: signal(false),
-    showManualConnect: signal(false),
-    conversationDetails: signal(new Map()),
-    currentConversationId: signal('example'),
   }
   const chat = {
     opening,
     controller: signal(controller),
-    editor: signal(active.editor),
-    settings: signal({
-      current: signal({ app: { zookeeperMode: { user: 'mode' } } }),
-    }),
   } as unknown as ContextType<typeof ProjectZookeeperContext>
   const lifetime = new AbortController()
   const historyFor = createRunHistory(lifetime.signal)
@@ -276,7 +259,6 @@ function setup(cloudProject?: string) {
     <AnalysisArea
       history={historyFor(opening)}
       opening={opening}
-      active={active}
       operations={operations}
       cloud={{ checkForUpdates }}
       projects={projects}
@@ -291,7 +273,6 @@ function setup(cloudProject?: string) {
   return {
     opening,
     chat,
-    active,
     operations,
     lifetime,
     projects,
@@ -302,7 +283,6 @@ function setup(cloudProject?: string) {
     readFile,
     readDirectory,
     checkForUpdates,
-    sendOrQueue,
     controller,
   }
 }
@@ -332,6 +312,7 @@ it('keeps the active 3D field and colored wireframe when switching between resul
     })
   })
   const mesh = await screen.findByRole('button', { name: 'Mesh' })
+  expect(screen.getByText(/3D results are in chat only/)).toBeVisible()
   const faces = screen.getByRole('button', { name: 'Faces' })
   const expectMode = (wireframe: boolean) => {
     const meshes: Mesh[] = []
@@ -377,6 +358,10 @@ it('keeps the active 3D field and colored wireframe when switching between resul
   expectMode(true)
   fireEvent.click(faces)
   expectMode(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Expand' }))
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(screen.getByRole('button', { name: 'Expand' })).toBeVisible()
 })
 
 it('carries mesh preferences across runs without forcing a missing field', async () => {
@@ -434,21 +419,6 @@ it('carries mesh preferences across runs without forcing a missing field', async
   }
 })
 
-it('shows elapsed request time while browsing without sending a second request', () => {
-  vi.useFakeTimers()
-  const { sendOrQueue } = setup()
-  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
-  const runs = within(screen.getByRole('region', { name: 'Analysis runs' }))
-  expect(runs.getByText('Requested just now')).toBeVisible()
-  fireEvent.click(runs.getByRole('button', { name: 'New run' }))
-  expect(screen.getByRole('textbox')).toBeVisible()
-  act(() => {
-    vi.advanceTimersByTime(180000)
-  })
-  expect(runs.getByText('Requested 3 min ago')).toBeVisible()
-  expect(sendOrQueue).toHaveBeenCalledTimes(1)
-})
-
 it('finds only the overall stress in a results table, including after the headline rows', () => {
   const report = [
     '# Clevis',
@@ -469,424 +439,525 @@ it('finds only the overall stress in a results table, including after the headli
   expect(summary.metrics).toHaveLength(2)
 })
 
-function requestFolder(prompt: string) {
-  const match = prompt.match(
-    /(analysis\/run-\d{13}-[a-f0-9-]{36}\/)<job_id>\/report\.md/
-  )
-  if (!match) throw new Error('Missing analysis output directory')
-  return match[1]
-}
+const run = 'run-1797616184172-12345678-1234-4123-8123-123456789abc'
+const result = '/Bracket/analysis/' + run + '/' + job + '/'
+const refreshButton = () =>
+  screen.getByRole('button', { name: 'Refresh analysis runs' })
+const add = (fixture: ReturnType<typeof setup>, paths: string[]) =>
+  act(() => {
+    for (const path of paths) {
+      fixture.projects.applyFileMutation(fixture.opening, {
+        type: 'created',
+        path,
+      })
+    }
+  })
 
-it('keeps a pending run across remounts and saves the matching plot once across panes', async ({
-  onTestFinished,
-}) => {
-  const {
-    mounted,
-    opening,
-    projects,
-    exchanges,
-    sendOrQueue,
-    createFile,
-    chat,
-    active,
-    operations,
-  } = setup()
-  mounted.unmount()
-  const registry = new Registry()
-  onTestFinished(() => registry.dispose())
-  const plugin = slot([analysis])
-  await registry.configure([
-    plugin,
-    provide(fileOperationsService, operations),
-    provide(projectSessionService, projects),
-  ])
-  const pane = () => {
-    const area = registry
-      .get(workspaceAreasFacet)
-      .find((item) => item.id === 'analysis')
-    if (area?.scope !== 'project') throw new Error('Analysis is missing')
-    return (
-      <ProjectZookeeperContext.Provider value={chat}>
-        <area.Component opening={opening} active={active} />
-      </ProjectZookeeperContext.Provider>
-    )
-  }
-  const first = render(pane())
-  fireEvent.change(await screen.findByRole('textbox'), {
-    target: { value: 'Pull 100 N' },
-  })
-  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
-  const [prompt, , [brief]] = sendOrQueue.mock.calls[0]
-  const target = '/Bracket/' + requestFolder(prompt) + job + '/'
-  first.unmount()
-  const reopened = render(pane())
+it('points to Zookeeper without a prompt or hidden submission in either empty state', async () => {
+  const fixture = setup()
+  await screen.findByText('No saved simulations yet')
+  expect(screen.getByText(/Run simulations in Zookeeper/)).toBeVisible()
   expect(
-    screen.getByRole('button', { name: 'Requested · Pull 100 N' })
-  ).toHaveAttribute('aria-pressed', 'true')
-  expect(screen.getByText('Continue in Zookeeper')).toBeVisible()
-  reopened.unmount()
-  exchanges.unshift({
-    request: {
-      type: 'user',
-      content: prompt,
-      additional_files: [
-        { name: brief.name, mimetype: 'text/plain', data: [] },
-      ],
-    },
-    responses: [],
-    deltasAggregated: '',
-  })
-  projects.applyFileMutation(opening, {
-    type: 'created',
-    path: target + 'report.md',
-  })
-  const both = render(
-    <>
-      {pane()}
-      {pane()}
-    </>
+    screen.getByText(/New simulations require Pro or higher/)
+  ).toBeVisible()
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.getAllByRole('button')).toEqual([refreshButton()])
+  expect(fixture.controller.sendOrQueue).not.toHaveBeenCalled()
+  expect(fixture.createFile).not.toHaveBeenCalled()
+  expect(subscription).not.toHaveBeenCalled()
+  fixture.mounted.unmount()
+  render(<EmptyAnalysis />)
+  expect(screen.getByText(/Open a project/)).toBeVisible()
+  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.queryByRole('textbox')).toBeNull()
+})
+
+it('discovers new and changed reports without chat, retaining the selected historical run', async () => {
+  const q = setup()
+  q.mounted.unmount()
+  render(q.area)
+  await screen.findByText('No saved simulations yet')
+  let title = 'First'
+  q.readFile.mockImplementation(async (path) =>
+    new TextEncoder().encode(
+      path === folder + 'report.md' ? '# ' + title : '# Second'
+    )
   )
+  add(q, [folder + 'report.md'])
+  await screen.findByRole('heading', { name: 'First' })
+  add(q, [result + 'report.md'])
+  await screen.findByRole('heading', { name: 'Second' })
+  fireEvent.click(screen.getByRole('button', { name: /^Run 1/ }))
+  await screen.findByRole('heading', { name: 'First' })
+  title = 'Changed by project'
+  act(() => {
+    const current = q.opening.project.peek()
+    q.projects.updateProject(q.opening, {
+      ...current,
+      contents: { ...current.contents },
+    })
+  })
+  await screen.findByRole('heading', { name: title })
+  title = 'Changed on disk'
+  fireEvent.click(refreshButton())
+  await screen.findByRole('heading', { name: title })
+  expect(screen.getByRole('button', { name: /^Run 1/ })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  expect(screen.getByRole('button', { name: /^Run 2/ })).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  )
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(
+    screen.queryByRole('button', { name: /New run|Ask Zookeeper/ })
+  ).toBeNull()
+  expect(q.createFile).not.toHaveBeenCalled()
+})
+
+it('reads saved heatmaps, both local surfaces and solver ranges with no editor or chat', async () => {
+  const q = setup()
+  q.mounted.unmount()
+  const original = q.opening.project.peek()
+  q.projects.updateProject(q.opening, {
+    ...original,
+    metadata: { ...original.metadata, readWriteAccess: false },
+  })
+  q.readDirectory.mockImplementation(async (path) => {
+    if (path === '/Bracket/analysis') return [run]
+    if (path.endsWith(run)) return [job]
+    return [
+      'report.md',
+      'stress.png',
+      'disp.png',
+      'von_mises.obj',
+      'displacement.obj',
+      'summary.json',
+    ]
+  })
+  const mesh = 'v 0 0 0 1 0 0\nv 1 0 0 0 1 0\nv 0 1 0 0 0 1\nf 1 2 3'
+  q.readFile.mockImplementation(async (path) => {
+    if (path.endsWith('.png')) return Uint8Array.from(png)
+    const text = path.endsWith('.obj')
+      ? mesh
+      : path.endsWith('.json')
+        ? JSON.stringify({
+            job_id: job,
+            report: { von_mises: { min: 0, max: 77.2, units: 'MPa' } },
+          })
+        : '# Link: 200 N pull\n\n![Stress](stress.png)\n![Displacement](disp.png)'
+    return new TextEncoder().encode(text)
+  })
+  render(q.area)
+  expect(await screen.findByRole('button', { name: 'Mesh' })).toBeVisible()
+  expect(await screen.findByText('77.2')).toBeVisible()
+  expect(q.readFile).toHaveBeenCalledWith(result + 'von_mises.obj')
+  fireEvent.click(screen.getByRole('button', { name: 'Displacement' }))
   await waitFor(() =>
-    expect(createFile).toHaveBeenCalledWith(
-      target + 'stress.png',
-      Uint8Array.from(png)
-    )
+    expect(q.readFile).toHaveBeenCalledWith(result + 'displacement.obj')
   )
-  expect(createFile).toHaveBeenCalledOnce()
-  expect(sendOrQueue).toHaveBeenCalledOnce()
-  expect(screen.queryByText('Requested just now')).toBeNull()
-  both.unmount()
-  await registry.replace(plugin, [])
-  await registry.replace(plugin, [analysis])
-  render(pane())
-  expect(await screen.findByRole('heading', { name: 'Tip load' })).toBeVisible()
-  expect(createFile).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('button', { name: 'Solver plots' }))
+  await screen.findByRole('button', { name: 'Enlarge Stress' })
+  await screen.findByRole('button', { name: 'Enlarge Displacement' })
+  expect(screen.queryByText(/chat only/)).toBeNull()
+  expect(q.createFile).not.toHaveBeenCalled()
+  expect(q.projects.listFiles()).toHaveLength(6)
+  const pdfSpy = vi
+    .spyOn(pdf, 'analysisPdf')
+    .mockResolvedValue({ name: 'fixture.pdf', contents: new Uint8Array() })
+  vi.spyOn(browser, 'saveWithDownloadLink').mockImplementation(() => {})
+  fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
+  await waitFor(() => expect(pdfSpy).toHaveBeenCalledOnce())
+  expect(pdfSpy.mock.calls[0][0]).toMatchObject({
+    id: job,
+    run,
+    plots: [{ caption: 'Stress' }, { caption: 'Displacement' }],
+  })
 })
 
-it('keeps both reports when consecutive prompts reuse a solve, even after reopening', async () => {
-  const { projects, opening, exchanges, sendOrQueue, readFile, mounted, area } =
-    setup()
-  exchanges.length = 0
-  const ask = () => {
-    fireEvent.change(screen.getByRole('textbox'), {
-      target: { value: 'Repeat this case' },
+const flowSummary = JSON.stringify({
+  job_id: job,
+  report: {
+    pressure: { min: -12.3, max: 425, units: 'Pa' },
+    velocity: { min: 0, max: 5.67, units: 'm/s' },
+  },
+})
+const surface = 'v 0 0 0 1 0 0\nv 1 0 0 0 1 0\nv 0 1 0 0 0 1\nf 1 2 3'
+
+it('opens both saved flow surfaces without treating velocity as displacement and restores each run’s field', async () => {
+  const q = setup()
+  q.mounted.unmount()
+  const worker = vi.fn()
+  vi.stubGlobal('Worker', worker)
+  const flowAssets = [
+    'pressure.obj',
+    'velocity.obj',
+    'fields.vtu',
+    'summary.json',
+    'pressure.png',
+    'velocity.png',
+    'report.md',
+  ]
+  q.readDirectory.mockImplementation(async (path) => {
+    if (path === '/Bracket/analysis') return [job, run]
+    if (path.endsWith(run)) return [job]
+    return path.startsWith(result) || path === result.slice(0, -1)
+      ? flowAssets
+      : ['von_mises.obj', 'displacement.obj', 'report.md']
+  })
+  q.readFile.mockImplementation(async (path) => {
+    if (path.endsWith('.png')) return Uint8Array.from(png)
+    const value = path.endsWith('.obj')
+      ? surface
+      : path.endsWith('.json')
+        ? flowSummary
+        : path.startsWith(result)
+          ? '# Duct\n\n![Pressure plot](pressure.png)\n![Velocity plot](velocity.png)'
+          : '# Bracket'
+    return new TextEncoder().encode(value)
+  })
+  render(q.area)
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  await screen.findByText('Pressure (Pa)')
+  expect(button('Pressure')).toHaveAttribute('aria-pressed', 'true')
+  expect(await screen.findByText('-12.3')).toBeVisible()
+  expect(screen.getByText('425')).toBeVisible()
+  expect(q.readFile).toHaveBeenCalledWith(result + 'pressure.obj')
+  fireEvent.click(button('Velocity'))
+  expect(await screen.findByText('Velocity (m/s)')).toBeVisible()
+  expect(screen.getByText('5.67')).toBeVisible()
+  await waitFor(() =>
+    expect(q.readFile).toHaveBeenCalledWith(result + 'velocity.obj')
+  )
+  fireEvent.click(button('Expand'))
+  const modal = within(screen.getByRole('dialog'))
+  expect(modal.getByRole('button', { name: 'Velocity' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  expect(
+    modal.queryByRole('button', { name: /Stress|Displacement/ })
+  ).toBeNull()
+  expect(modal.queryByRole('checkbox', { name: 'Section' })).toBeNull()
+  expect(modal.queryByRole('slider', { name: 'Deformation scale' })).toBeNull()
+  expect(modal.queryByText(/Click to probe/)).toBeNull()
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(button('Solver plots'))
+  expect(
+    await screen.findByRole('button', { name: 'Enlarge Pressure plot' })
+  ).toBeVisible()
+  expect(button('Enlarge Velocity plot')).toBeVisible()
+  fireEvent.click(button('3D'))
+  fireEvent.click(button(/^Run 1/))
+  await screen.findByRole('button', { name: 'Stress' })
+  expect(screen.queryByRole('button', { name: 'Velocity' })).toBeNull()
+  fireEvent.click(button('Displacement'))
+  fireEvent.click(button(/^Run 2/))
+  expect(
+    await screen.findByRole('button', { name: 'Velocity' })
+  ).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(button(/^Run 1/))
+  expect(
+    await screen.findByRole('button', { name: 'Displacement' })
+  ).toHaveAttribute('aria-pressed', 'true')
+  expect(q.readFile).not.toHaveBeenCalledWith(result + 'fields.vtu')
+  expect(worker).not.toHaveBeenCalled()
+  expect(q.createFile).not.toHaveBeenCalled()
+})
+
+it.each(['missing', 'invalid'])(
+  'falls back to plots with %s flow surfaces and a flow VTU',
+  async (kind) => {
+    const q = setup()
+    q.mounted.unmount()
+    q.readFile.mockImplementation(async (path) => {
+      if (path.endsWith('.png')) return Uint8Array.from(png)
+      return new TextEncoder().encode(
+        path.endsWith('.json')
+          ? flowSummary
+          : '# Duct\n\n![Speed](velocity.png)'
+      )
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
-    return (
-      '/Bracket/' +
-      requestFolder(sendOrQueue.mock.lastCall?.[0]) +
-      job +
-      '/report.md'
+    add(
+      q,
+      [
+        'report.md',
+        'fields.vtu',
+        'summary.json',
+        'velocity.png',
+        ...(kind === 'invalid' ? ['pressure.obj'] : []),
+      ].map((name) => result + name)
     )
+    render(q.area)
+    expect(
+      await screen.findByRole('button', { name: 'Enlarge Speed' })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: /^3D$|Stress|Displacement/ })
+    ).toBeNull()
+    expect(q.readFile).not.toHaveBeenCalledWith(result + 'fields.vtu')
   }
-  const first = ask()
-  readFile.mockImplementation(async (path: string) =>
-    new TextEncoder().encode(
-      path === first ? '# Original load' : '# Revised load'
-    )
+)
+
+it('does not use a flow VTU to enable a missing pressure surface', async () => {
+  const q = setup()
+  q.mounted.unmount()
+  q.readFile.mockImplementation(async (path) =>
+    new TextEncoder().encode(path.endsWith('.obj') ? surface : '# Duct')
   )
-  const add = (path: string) =>
-    act(() => {
-      projects.applyFileMutation(opening, { type: 'created', path })
-    })
-  add(first)
-  const runs = () =>
-    within(screen.getByRole('region', { name: 'Analysis runs' }))
-  const firstRun = () =>
-    runs().getByRole('button', { name: 'Run 1 · Original load' })
-  await screen.findByRole('heading', { name: 'Original load' })
-  fireEvent.click(screen.getByRole('button', { name: 'New run' }))
-  const second = ask()
-  expect(second).not.toBe(first)
-  const waiting = runs().getByRole('button', {
-    name: 'Requested · Repeat this case',
-  })
-  expect(waiting).toHaveAttribute('aria-pressed', 'true')
-  fireEvent.click(firstRun())
-  await screen.findByRole('heading', { name: 'Original load' })
-  expect(waiting).toHaveAttribute('aria-pressed', 'false')
-  fireEvent.click(waiting)
-  expect(screen.getByText('Continue in Zookeeper')).toBeVisible()
-  add(second)
-  await screen.findByRole('heading', { name: 'Revised load' })
-  expect(runs().queryByText(/^Requested/)).toBeNull()
-  expect(projects.listFiles().map((entry) => entry.path)).toEqual([
-    first,
-    second,
-  ])
-  mounted.unmount()
-  render(area)
-  await screen.findByRole('heading', { name: 'Revised load' })
-  expect(screen.queryByRole('combobox', { name: 'Analysis report' })).toBeNull()
-  const items = runs().getAllByRole('listitem')
-  expect(items).toHaveLength(2)
-  const latest = within(items[0]).getByRole('button', {
-    name: 'Run 2 · Revised load',
-  })
-  expect(latest).toHaveAttribute('aria-pressed', 'true')
-  expect(items[1]).toContainElement(firstRun())
-  fireEvent.click(firstRun())
-  await screen.findByRole('heading', { name: 'Original load' })
-  expect(firstRun()).toHaveAttribute('aria-pressed', 'true')
-  expect(latest).toHaveAttribute('aria-pressed', 'false')
+  add(
+    q,
+    ['report.md', 'fields.vtu', 'velocity.obj'].map((name) => result + name)
+  )
+  render(q.area)
+  expect(
+    await screen.findByRole('button', { name: 'Velocity' })
+  ).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: 'Pressure' })).toBeDisabled()
+  expect(screen.getByText('Low')).toBeVisible()
+  expect(q.readFile).not.toHaveBeenCalledWith(result + 'fields.vtu')
 })
 
-it('refreshes a stale cloud run list when the turn ends and ignores unrelated reports while waiting', async () => {
-  const {
-    projects,
-    opening,
-    exchanges,
-    controller,
-    sendOrQueue,
-    readFile,
-    readDirectory,
-    checkForUpdates,
-    createFile,
-  } = setup('cloud-id')
-  exchanges.length = 0
-  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
-  const target = requestFolder(sendOrQueue.mock.calls[0][0])
-  const run = target.slice('analysis/'.length, -1)
-  const analysis = '/Bracket/analysis'
-  readDirectory.mockImplementation(async (path) => {
-    if (path === analysis) return [run, job]
-    if (path === analysis + '/' + run) return [job]
-    return ['report.md']
-  })
-  readFile.mockImplementation(async (path) =>
-    new TextEncoder().encode(
-      path === folder + 'report.md'
-        ? '# Link: static pull'
-        : '# Link: vertical load'
-    )
+it('reloads a known report when a newer cloud revision arrives during opening', async () => {
+  const q = setup('cloud-id')
+  await screen.findByText('No saved simulations yet')
+  q.mounted.unmount()
+  const pending = Promise.withResolvers<{
+    changed: boolean
+    refreshed: boolean
+  }>()
+  q.checkForUpdates.mockReturnValueOnce(pending.promise)
+  q.readFile.mockResolvedValue(new TextEncoder().encode('# Cached'))
+  add(q, [result + 'report.md'])
+  render(q.area)
+  await screen.findByRole('heading', { name: 'Cached' })
+  q.readFile.mockResolvedValue(new TextEncoder().encode('# Updated'))
+  await act(async () => pending.resolve({ changed: true, refreshed: true }))
+  await screen.findByRole('heading', { name: 'Updated' })
+  expect(q.createFile).not.toHaveBeenCalled()
+})
+
+it('keeps the report available when stored solver fields cannot start the worker', async () => {
+  const q = setup()
+  q.mounted.unmount()
+  vi.stubGlobal(
+    'Worker',
+    class {
+      constructor() {
+        throw new Error('Worker unavailable')
+      }
+    }
   )
-  act(() => {
-    controller.conversationDetails.value = new Map([
-      ['example', { status: 'working' }],
+  q.readFile.mockResolvedValue(new TextEncoder().encode('# Report'))
+  add(q, [result + 'report.md', result + 'fields.vtu'])
+  render(q.area)
+  expect(await screen.findByText(/Could not load solver fields/)).toBeVisible()
+  expect(q.readFile).toHaveBeenCalledWith(result + 'fields.vtu')
+  fireEvent.click(screen.getByRole('button', { name: 'Full report' }))
+  expect(await screen.findByRole('heading', { name: 'Report' })).toBeVisible()
+  expect(q.createFile).not.toHaveBeenCalled()
+})
+
+it('uses only each run’s own saved plots when the solver ID is reused', async () => {
+  const q = setup()
+  const secondRun = 'run-1797616184173-12345678-1234-4123-8123-123456789abd'
+  const second = result.replace(run, secondRun)
+  q.exchanges.push(...conversation({ ...plot, name: 'extra.png' }))
+  q.readFile.mockImplementation(async (path) => {
+    if (path.endsWith('.png')) {
+      return Uint8Array.from([...png, path.startsWith(second) ? 2 : 1])
+    }
+    return new TextEncoder().encode('# Link\n\n![Stress](stress.png)')
+  })
+  add(q, [
+    result + 'report.md',
+    result + 'stress.png',
+    second + 'report.md',
+    second + 'stress.png',
+  ])
+  const generate = vi
+    .spyOn(pdf, 'analysisPdf')
+    .mockResolvedValue({ name: 'fixture.pdf', contents: new Uint8Array() })
+  vi.spyOn(browser, 'saveWithDownloadLink').mockImplementation(() => {})
+  for (const number of [2, 1]) {
+    fireEvent.click(
+      await screen.findByRole('button', { name: new RegExp('^Run ' + number) })
+    )
+    await screen.findByRole('button', { name: 'Enlarge Stress' })
+    expect(screen.queryByText(/chat only/)).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'Save plots to project' })
+    ).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(3 - number))
+    const { plots, run: source } = generate.mock.calls[2 - number][0]
+    expect(source).toBe(number === 2 ? secondRun : run)
+    expect(plots).toHaveLength(1)
+    expect([...new Uint8Array(await plots[0].blob.arrayBuffer())]).toEqual([
+      ...png,
+      number,
     ])
-    projects.applyFileMutation(opening, {
-      type: 'created',
-      path: folder + 'report.md',
-    })
-  })
-  expect(screen.getByText('Continue in Zookeeper')).toBeVisible()
-  expect(checkForUpdates).not.toHaveBeenCalled()
-  act(() => {
-    controller.conversationDetails.value = new Map()
-  })
-  await screen.findByText('Link: vertical load')
-  expect(checkForUpdates).toHaveBeenCalledWith('cloud-id', expect.any(Function))
-  expect(
-    screen.getByRole('button', { name: 'Run 2 · vertical load · Link' })
-  ).toBeInTheDocument()
-  expect(
-    screen.getByRole('button', { name: 'Run 1 · static pull · Link' })
-  ).toBeInTheDocument()
-  expect(createFile).not.toHaveBeenCalled()
-  const refresh = screen.getByRole('button', { name: 'Refresh analysis runs' })
-  checkForUpdates.mockRejectedValueOnce(new Error('Offline'))
-  fireEvent.click(refresh)
+  }
+  expect(q.createFile).not.toHaveBeenCalled()
+})
+
+it('refreshes empty cloud projects, handles a failed lookup and discovers later files', async () => {
+  const q = setup('cloud-id')
+  await screen.findByText('No saved simulations yet')
+  expect(q.checkForUpdates).toHaveBeenCalledWith(
+    'cloud-id',
+    expect.any(Function)
+  )
+  q.checkForUpdates.mockRejectedValueOnce(new Error('Offline'))
+  fireEvent.click(refreshButton())
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Could not refresh'
   )
-  expect(projects.listFiles()).toHaveLength(2)
-  fireEvent.click(refresh)
-  await waitFor(() => expect(refresh).toBeEnabled())
+  q.readDirectory.mockImplementation(async (path) =>
+    path.endsWith('analysis') ? [job] : ['report.md']
+  )
+  fireEvent.click(refreshButton())
+  await screen.findByRole('heading', { name: 'Tip load' })
   expect(screen.queryByRole('alert')).toBeNull()
-  expect(projects.listFiles()).toHaveLength(2)
+  expect(q.createFile).not.toHaveBeenCalled()
 })
 
-it('does not import reports from a late refresh after the project changes', async () => {
-  const { projects, opening, checkForUpdates, readDirectory } =
-    setup('cloud-id')
-  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
-  const refresh = screen.getByRole('button', { name: 'Refresh analysis runs' })
-  await act(async () => {
-    fireEvent.click(refresh)
-    expect(checkForUpdates).toHaveBeenCalledTimes(1)
-    projects.openProject({
-      contents: { name: 'Other', path: '/Other', children: [] },
-      metadata: { title: 'Other', readWriteAccess: true },
+it.each(['switch project', 'remove plugin'])(
+  'ignores a stale refresh on %s',
+  async (change) => {
+    const q = setup('cloud-id')
+    await screen.findByText('No saved simulations yet')
+    q.readDirectory.mockClear()
+    await act(async () => {
+      fireEvent.click(refreshButton())
+      if (change === 'switch project') {
+        q.projects.openProject({
+          contents: { name: 'Other', path: '/Other', children: [] },
+          metadata: { title: 'Other', readWriteAccess: true },
+        })
+      } else {
+        q.lifetime.abort()
+      }
     })
-  })
-  expect(opening.signal.aborted).toBe(true)
-  expect(readDirectory).not.toHaveBeenCalled()
-  expect(projects.listFiles()).toHaveLength(0)
-})
+    expect(q.readDirectory).not.toHaveBeenCalled()
+    expect(q.projects.listFiles()).toHaveLength(0)
+  }
+)
 
-it('stops refreshing when Analysis is disabled without closing the project', async () => {
-  const { lifetime, opening, checkForUpdates, readDirectory } =
-    setup('cloud-id')
-  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
-  await act(async () => {
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Refresh analysis runs' })
-    )
-    expect(checkForUpdates).toHaveBeenCalledOnce()
-    lifetime.abort()
-  })
-  expect(opening.signal.aborted).toBe(false)
-  expect(readDirectory).not.toHaveBeenCalled()
-})
-
-it('lets you switch starters without sending or losing your own details', () => {
-  const { sendOrQueue } = setup()
-  const draft = screen.getByRole('textbox')
-  const bending = screen.getByRole('button', { name: 'How far will it bend?' })
-  const pressure = screen.getByRole('button', {
-    name: 'What’s the pressure drop?',
-  })
-  const drag = screen.getByRole('button', {
-    name: 'How much drag will it create?',
-  })
-  const details = 'Use the dimensions in main.kcl.'
-  fireEvent.change(draft, { target: { value: details } })
-  fireEvent.click(bending)
-  expect(draft).toHaveFocus()
-  expect(screen.getByDisplayValue(/static load/)).toBe(draft)
-  fireEvent.click(pressure)
-  expect(screen.getByDisplayValue(/inlet and outlet/)).toBe(draft)
-  expect(bending).toHaveAttribute('aria-pressed', 'false')
-  fireEvent.click(pressure)
-  expect(draft).toHaveValue(details)
-  fireEvent.click(drag)
-  expect(drag).toHaveAttribute('aria-pressed', 'true')
-  expect(sendOrQueue).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
-  expect(sendOrQueue).toHaveBeenCalledTimes(1)
-  const [prompt] = sendOrQueue.mock.calls[0]
-  expect(prompt).toContain('drag force')
-  expect(prompt).toContain(details)
-  expect(prompt).not.toContain('pressure drop')
-})
-
-it('keeps an edited starter as custom text when choosing another question', () => {
-  setup()
-  const draft = screen.getByRole('textbox')
-  const bending = screen.getByRole('button', { name: 'How far will it bend?' })
-  fireEvent.click(bending)
-  const edited = 'How far will this bracket bend under a 10 N load?'
-  fireEvent.change(draft, { target: { value: edited } })
-  expect(bending).toHaveAttribute('aria-pressed', 'false')
-  fireEvent.click(bending)
-  fireEvent.click(bending)
-  expect(draft).toHaveValue(edited)
-})
-
-it('attaches a brief, follows a new project report, and saves only matching images for use without chat', async () => {
-  const objectURL = vi.fn(() => 'blob:test')
-  vi.stubGlobal(
-    'URL',
-    class extends URL {
-      static createObjectURL = objectURL
-      static revokeObjectURL = vi.fn()
-    }
-  )
-  const {
-    projects,
-    opening,
-    mounted,
-    area,
-    exchanges,
-    createFile,
-    readFile,
-    sendOrQueue,
-  } = setup()
-  fireEvent.change(screen.getByRole('textbox'), {
-    target: { value: 'Check a tip load' },
-  })
-  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
-  expect(sendOrQueue).toHaveBeenCalledTimes(1)
-  const [prompt, mode, [brief]] = sendOrQueue.mock.calls[0]
-  expect(mode).toBe('mode')
-  expect(prompt).toContain('body/main.kcl')
-  expect(prompt).toContain('Check a tip load')
-  const reader = new FileReader()
-  const text = await new Promise<string>((resolve) => {
-    reader.onload = () => resolve(String(reader.result))
-    reader.readAsText(brief)
-  })
-  const output = requestFolder(prompt)
-  expect(text).toContain(output + '<job_id>/report.md')
-  expect(text).toContain('Never edit, rename, delete or replace previous runs')
-  const target = '/Bracket/' + output + job + '/'
-  expect(text).toContain('![Caption](filename.png)')
-  expect(text).toContain('Wait for answers')
-  expect(text).toContain('von_mises.obj')
-  expect(text).toContain('displacement.obj')
-  expect(text).toContain('fields.vtu')
-  expect(text).toContain('use_job_execution_artifact')
-  expect(text).toContain('Never rerun')
-  expect(text).toContain('| Quantity | Result | Location |')
-  expect(text).toContain('## Takeaway')
-  expect(text.indexOf('## Plots')).toBeLessThan(text.indexOf('## Details'))
-  expect(screen.getByText('Continue in Zookeeper')).toBeTruthy()
-  exchanges.unshift(
-    {
-      request: {
-        type: 'user',
-        content: prompt,
-        additional_files: [
-          { name: brief.name, mimetype: 'text/plain', data: [] },
-        ],
-      },
-      responses: [],
-      deltasAggregated: '',
+function account(id: string) {
+  return {
+    isLoggedIn: signal(true),
+    token: signal('fixture'),
+    user: signal({
+      id,
+      image: '',
+      username: 'fixture',
+      created_at: '',
+      updated_at: '',
+    }),
+    organization: {
+      current: signal<UserOrgInfo>(),
+      loading: signal(false),
+      error: signal<Error>(),
+      refresh: vi.fn(),
     },
-    {
-      request: { type: 'user', content: 'Use 100 N' },
-      responses: [],
-      deltasAggregated: '',
-    }
-  )
-  act(() => {
-    projects.applyFileMutation(opening, {
-      type: 'created',
-      path: target + 'report.md',
-    })
-  })
-  expect(await screen.findByRole('heading', { name: 'Tip load' })).toBeTruthy()
-  expect(
-    await screen.findByRole('button', { name: 'Enlarge Stress (MPa)' })
-  ).toBeTruthy()
-  expect(document.querySelector('img[src^="https:"]')).toBeNull()
-  await waitFor(() =>
-    expect(createFile).toHaveBeenCalledWith(
-      target + 'stress.png',
-      Uint8Array.from(png)
+  }
+}
+it.each(['free', 'plus'])(
+  'offers an upgrade on %s while leaving saved reports readable',
+  async (tier) => {
+    const q = setup()
+    q.mounted.unmount()
+    const auth = account('a')
+    subscription.mockResolvedValue({ modeling_app: { name: tier } })
+    add(q, [folder + 'report.md'])
+    render(<AnalysisArea {...q.area.props} auth={auth} />)
+    await screen.findByRole('heading', { name: 'Tip load' })
+    const link = await screen.findByRole('link', { name: 'Upgrade to Pro' })
+    expect(link).toHaveAttribute(
+      'href',
+      withSiteBaseURL('/account?updatePlan=true')
     )
-  )
-  expect(createFile).toHaveBeenCalledTimes(1)
-  expect(projects.listFiles().map((entry) => entry.name)).toContain(
-    'stress.png'
-  )
-  mounted.unmount()
-  readFile.mockClear()
-  render(area)
-  await screen.findByRole('button', { name: 'Enlarge Stress (MPa)' })
-  expect(readFile).toHaveBeenCalledWith(target + 'stress.png')
-  expect(screen.queryByText('Save plots to project')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Export PDF' })).toBeVisible()
+    expect(q.createFile).not.toHaveBeenCalled()
+  }
+)
+it('hides stale plans when switching user, refreshing after upgrade or losing the lookup', async () => {
+  const auth = account('a')
+  const stale = Promise.withResolvers<{ modeling_app: { name: string } }>()
+  subscription
+    .mockReturnValueOnce(stale.promise)
+    .mockResolvedValueOnce({ modeling_app: { name: 'team' } })
+  render(<EmptyAnalysis auth={auth} />)
+  act(() => {
+    auth.user.value = { ...auth.user.peek(), id: 'b' }
+  })
+  await act(async () => stale.resolve({ modeling_app: { name: 'free' } }))
+  expect(screen.queryByRole('link')).toBeNull()
+  for (const name of [
+    'free',
+    'pro',
+    'plus',
+    'enterprise',
+    'enterprise-free',
+    'unknown',
+    undefined,
+  ]) {
+    subscription.mockResolvedValueOnce({ modeling_app: { name } })
+    await act(async () => {
+      fireEvent.focus(window)
+    })
+    expect(!!screen.queryByRole('link')).toBe(
+      name === 'free' || name === 'plus'
+    )
+  }
+  subscription.mockResolvedValueOnce({ modeling_app: { name: 'free' } })
+  act(() => {
+    auth.token.value = 'renewed-fixture'
+  })
+  await screen.findByRole('link', { name: 'Upgrade to Pro' })
+  subscription.mockRejectedValueOnce(new Error('Unavailable'))
+  await act(async () => {
+    fireEvent.focus(window)
+  })
+  expect(screen.queryByRole('link')).toBeNull()
+  expect(screen.getByText(/require Pro or higher/)).toBeVisible()
+  expect(subscription).toHaveBeenCalledTimes(11)
 })
 
-it('does not send requests for a read-only project or during an active turn', () => {
-  const { controller, projects, opening, sendOrQueue } = setup()
-  const ask = screen.getByRole('button', { name: 'Ask Zookeeper' })
+it('directs lower-tier organization members to their admin', async () => {
+  const auth = account('a')
+  auth.organization.current.value = {
+    id: 'org',
+    role: 'member',
+    created_at: '',
+    updated_at: '',
+  }
+  subscription.mockResolvedValue({ modeling_app: { name: 'plus' } })
+  render(<EmptyAnalysis auth={auth} />)
+  await screen.findByText(/Ask your organization admin/)
+  expect(screen.queryByRole('link')).toBeNull()
+})
+
+it('offers the account upgrade to an organization admin and clears it on sign-out', async () => {
+  const auth = account('admin')
+  auth.organization.current.value = {
+    id: 'org',
+    role: 'admin',
+    created_at: '',
+    updated_at: '',
+  }
+  subscription.mockResolvedValue({ modeling_app: { name: 'free' } })
+  render(<EmptyAnalysis auth={auth} />)
+  await screen.findByRole('link', { name: 'Upgrade to Pro' })
   act(() => {
-    controller.conversationDetails.value = new Map([
-      ['example', { status: 'working' }],
-    ])
+    auth.isLoggedIn.value = false
   })
-  fireEvent.click(ask)
-  act(() => {
-    controller.conversationDetails.value = new Map()
-    const current = opening.project.peek()
-    projects.updateProject(opening, {
-      ...current,
-      metadata: { ...current.metadata, readWriteAccess: false },
-    })
-  })
-  fireEvent.click(ask)
-  expect(sendOrQueue).not.toHaveBeenCalled()
+  expect(screen.queryByRole('link')).toBeNull()
+  fireEvent.focus(window)
+  expect(subscription).toHaveBeenCalledOnce()
 })
 
 it('shows how to load a missing plot instead of exporting an incomplete report', async () => {
@@ -906,7 +977,41 @@ it('shows how to load a missing plot instead of exporting an incomplete report',
     'aria-pressed',
     'true'
   )
-  expect(screen.getByText(/Waiting for stress.png/)).toBeVisible()
+  expect(screen.getByText(/stress.png is missing/)).toBeVisible()
+})
+
+it('retries a blank report after the file is filled', async () => {
+  const q = setup()
+  q.readFile.mockResolvedValue(new TextEncoder().encode(' \n '))
+  add(q, [folder + 'report.md'])
+  expect(await screen.findByRole('alert')).toHaveTextContent('report is empty')
+  q.readFile.mockResolvedValue(new TextEncoder().encode('# Ready'))
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(await screen.findByRole('heading', { name: 'Ready' })).toBeVisible()
+  expect(q.createFile).not.toHaveBeenCalled()
+})
+
+it('closes enlarged plots with Escape before the app can consume the key', async () => {
+  const { projects, opening } = setup()
+  act(() => {
+    projects.applyFileMutation(opening, {
+      type: 'created',
+      path: folder + 'report.md',
+    })
+  })
+  fireEvent.click(await screen.findByRole('button', { name: /Enlarge/ }))
+  const dialog = screen.getByRole('dialog')
+  const globalEscape = vi.fn((event: KeyboardEvent) => event.preventDefault())
+  document.addEventListener('keydown', globalEscape)
+  try {
+    fireEvent.keyDown(within(dialog).getByRole('button', { name: 'Close' }), {
+      key: 'Escape',
+    })
+    expect(globalEscape).not.toHaveBeenCalled()
+    expect(dialog).not.toHaveAttribute('open')
+  } finally {
+    document.removeEventListener('keydown', globalEscape)
+  }
 })
 
 it('leaves old plots in chat until requested and recovers from missing report files', async () => {
@@ -1033,19 +1138,7 @@ it('shows only the headline results, warnings and plots ahead of the full legacy
   fireEvent.click(screen.getByRole('button', { name: 'Solver plots' }))
   expect(screen.queryByText(/0123456789abcdef/)).toBeNull()
   expect(createFile).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'New run' }))
-  const draft = screen.getByRole('textbox')
-  fireEvent.change(draft, { target: { value: 'Compare the other bore' } })
-  const run = screen.getByRole('button', {
-    name: 'Run 1 · 4.905 kN static pull · Clevis link · Peak von Mises stress 106.7 MPa',
-  })
-  expect(run).toHaveAttribute('aria-pressed', 'false')
-  fireEvent.click(run)
-  expect(
-    await screen.findByRole('heading', { name: 'Clevis link' })
-  ).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'New run' }))
-  expect(screen.getByRole('textbox')).toHaveValue('Compare the other bore')
+  expect(screen.queryByRole('textbox')).toBeNull()
 })
 
 it('keeps the answer and limits visible without treating inputs or a failed solve as results', () => {

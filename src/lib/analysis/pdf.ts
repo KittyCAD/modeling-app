@@ -13,6 +13,7 @@ pdfMake.setUrlAccessPolicy(() => false)
 
 type PdfReport = {
   id: string
+  run?: string
   summary: ReturnType<typeof reportSummary>
   plots: { caption: string; blob: Blob }[]
   details?: string
@@ -67,6 +68,7 @@ function detailBlocks(markdown: string): Content[] {
 
 export async function analysisPdf({
   id,
+  run,
   summary,
   plots,
   details,
@@ -199,6 +201,7 @@ export async function analysisPdf({
       (name || 'Analysis') +
       ' - ' +
       id.slice(0, 8) +
+      (run ? ' - ' + run.slice(-8) : '') +
       (appendix ? ' - full.pdf' : '.pdf'),
     contents: Uint8Array.from(contents),
   }

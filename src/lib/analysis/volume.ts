@@ -1,5 +1,5 @@
 import { unzlibSync } from 'three/examples/jsm/libs/fflate.module.js'
-import type { Field, Range } from '@src/lib/analysis/mesh'
+import type { StructuralField, Range } from '@src/lib/analysis/mesh'
 
 type Triple = [number, number, number]
 type Frame = { center: Triple; radius: number }
@@ -14,8 +14,8 @@ export type Volume = {
   motion: Float64Array
   cells: Uint32Array
   boundary: Uint32Array
-  fields: Record<Field, Float32Array>
-  ranges: Record<Field, Range>
+  fields: Record<StructuralField, Float32Array>
+  ranges: Record<StructuralField, Range>
   frame: Frame
 }
 export type Cut = { axis: number; percent: number }
@@ -92,6 +92,10 @@ function decodeVolume(input: Uint8Array): Volume | Error {
     const type = match[1].match(/\btype="([^"]+)"/)?.[1]
     if (name && type && match[1].includes('format="binary"'))
       arrays.set(name, { type, data: match[2].trim() })
+  }
+  // OpenFOAM also exports a vector named U, but it represents velocity.
+  if (!arrays.has('S_Mises') || !arrays.has('U')) {
+    return new Error('Missing structural solver fields.')
   }
   const get = (name: string, type: string, length: number) => {
     const a = arrays.get(name)
@@ -232,7 +236,7 @@ const subcells = [
 
 export function surfaceFor(
   volume: Volume,
-  field: Field,
+  field: StructuralField,
   scale: number,
   cut?: Cut
 ): Surface {

@@ -21,10 +21,12 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { palette, type Range } from '@src/lib/analysis/mesh'
 import type { Surface } from '@src/lib/analysis/volume'
 
-export function coloredSurface(data: number[]) {
+export function coloredSurface(data: number[] | Uint8Array) {
   if (!data.length || data.length > 32 * 1024 * 1024)
     return new Error('Unsupported mesh size')
-  const text = new TextDecoder().decode(Uint8Array.from(data))
+  const text = new TextDecoder().decode(
+    data instanceof Uint8Array ? data : Uint8Array.from(data)
+  )
   if (!/^v\s/m.test(text) || !/^f\s/m.test(text))
     return new Error('No surface faces')
   const group = new OBJLoader().parse(text)
@@ -160,7 +162,7 @@ export function createResultView(
   canvas.addEventListener('pointerdown', start)
   canvas.addEventListener('pointerup', pick)
   return {
-    show(source: number[] | Surface, range?: Range) {
+    show(source: number[] | Uint8Array | Surface, range?: Range) {
       if ('xyz' in source && !range) return new Error('Missing field range')
       const shape =
         'xyz' in source

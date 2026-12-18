@@ -25,7 +25,7 @@ function array(name: string, type: string, values: ArrayBufferView) {
   )
 }
 
-function example(last = 9n) {
+function example(last = 9n, scalar = 'S_Mises') {
   const text = [
     '<VTKFile type="UnstructuredGrid" byte_order="LittleEndian" compressor="vtkZLibDataCompressor">',
     '<UnstructuredGrid><Piece NumberOfPoints="10" NumberOfCells="1">',
@@ -35,7 +35,7 @@ function example(last = 9n) {
       new Float64Array(vertices).map((x, i) => (i % 3 === 0 ? x * 0.1 : 0))
     ),
     array(
-      'S_Mises',
+      scalar,
       'Float64',
       Float64Array.from({ length: 10 }, (_, i) => vertices[i * 3 + 2] * 100)
     ),
@@ -81,6 +81,9 @@ it('removes a shared tetrahedron face and rejects an out-of-bounds node', () => 
   ])
   expect(boundary(indices)).toHaveLength(6 * 4 * 3)
   expect(example(10n)).toBeInstanceOf(Error)
+  expect(example(9n, 'p')).toEqual(
+    new Error('Missing structural solver fields.')
+  )
   expect(readVolume(new Uint8Array())).toBeInstanceOf(Error)
 })
 
@@ -108,4 +111,23 @@ it('uses only matching job ranges with the expected units', () => {
   })
   expect(readRanges(text, 'run')).toEqual({ von_mises: range })
   expect(readRanges(text, 'other')).toBeUndefined()
+})
+
+it('checks flow ranges against the job ID and exact field units', () => {
+  const valid = { min: -50, max: 81.2 }
+  const report = {
+    pressure: { ...valid, units: 'Pa' },
+    velocity: { min: 0, max: 12, units: 'm/s' },
+  }
+  const text = JSON.stringify({ job_id: 'flow', report })
+  expect(readRanges(text, 'flow')).toEqual({
+    pressure: valid,
+    velocity: { min: 0, max: 12 },
+  })
+  expect(readRanges(text, 'other')).toBeUndefined()
+  report.pressure.units = 'kPa'
+  report.velocity.max = -1
+  expect(
+    readRanges(JSON.stringify({ job_id: 'flow', report }), 'flow')
+  ).toEqual({})
 })

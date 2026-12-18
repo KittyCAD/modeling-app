@@ -1,4 +1,5 @@
 import type { MlCopilotFile } from '@kittycad/lib'
+import { fields } from '@src/lib/analysis/mesh'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
@@ -12,7 +13,25 @@ import {
 const jobId = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i
 const isPlot = (name: string) => /^[a-z\d_-][a-z\d._ -]*\.png$/i.test(name)
 
+const meshNames = new Set([
+  ...Object.keys(fields).map((field) => field + '.obj'),
+  'fields.vtu',
+])
+const stored = (file: FileEntry) =>
+  !file.children && file.metadata?.type !== 'symlink'
+
 const runFolder = /^run-(\d{13})-([a-f\d-]{36})$/i
+
+export function savedRunId(path: string) {
+  const match = /^analysis\/(run-[^/]+)\/([^/]+)\/report\.md$/.exec(path)
+  if (!match) {
+    return
+  }
+  const run = runFolder.exec(match[1])
+  if (run && jobId.test(run[2]) && jobId.test(match[2])) {
+    return match[1] + '/' + match[2]
+  }
+}
 
 // The request owns its directory. The solver ID only identifies the returned files.
 // Older projects use the solver ID directly below analysis/.
@@ -22,7 +41,7 @@ export function findReports(entries: FileEntry[]) {
   function add(folder: FileEntry, run?: string, time?: number) {
     const { name, children } = folder
     if (!jobId.test(name) || !children) return
-    const report = children.find((f) => f.name === 'report.md' && !f.children)
+    const report = children.find((f) => f.name === 'report.md' && stored(f))
     if (!report) return
     reports.push({
       id: run ? run + '/' + name : name,
@@ -30,7 +49,10 @@ export function findReports(entries: FileEntry[]) {
       run,
       time: time ?? report.metadata?.created ?? 0,
       report,
-      plots: children.filter((f) => !f.children && isPlot(f.name)),
+      plots: children.filter((f) => stored(f) && isPlot(f.name)),
+      assets: children.filter(
+        (f) => stored(f) && (meshNames.has(f.name) || f.name === 'summary.json')
+      ),
     })
   }
   for (const folder of folders ?? []) {
@@ -54,12 +76,14 @@ export interface AnalysisReport {
   time: number
   report: FileEntry
   plots: FileEntry[]
+  assets: FileEntry[]
 }
 
 export function projectReports(
   opening: OpenProjectSession,
   operations: FileOperationsRegistryService,
-  entries: FileEntry[]
+  entries: FileEntry[],
+  revision = 0
 ) {
   return findReports(entries).map((item) => {
     // Share an in-flight read without retaining the contents of every historical run.
@@ -76,7 +100,25 @@ export function projectReports(
         })
       return pending
     }
-    return { ...item, read }
+    async function readAsset(name: string) {
+      const file = item.assets.find((entry) => entry.name === name)
+      if (!file) {
+        return Promise.reject(new Error('Missing analysis asset.'))
+      }
+      const limit = name === 'fields.vtu' ? 64 * 1024 * 1024 : 32 * 1024 * 1024
+      await assertProjectPathWithoutSymlinks(
+        operations,
+        opening.project.peek().contents.path,
+        file.path
+      )
+      const stat = await operations.stat(file.path, { followSymlinks: false })
+      if (stat.kind !== 'file' || stat.size > limit) {
+        return Promise.reject(new Error('Invalid or oversized analysis asset.'))
+      }
+      opening.signal.throwIfAborted()
+      return opening.files.readBytes('analysis/' + item.id + '/' + name)
+    }
+    return { ...item, read, readAsset, revision }
   })
 }
 export type ProjectReport = ReturnType<typeof projectReports>[number]
@@ -86,35 +128,23 @@ export type ProjectReport = ReturnType<typeof projectReports>[number]
 export function deliveredResults(
   id: string,
   exchanges: readonly Exchange[],
-  fetches: Record<string, ZookeeperAttachmentFetchState>,
-  brief?: string
+  fetches: Record<string, ZookeeperAttachmentFetchState>
 ) {
   const files = new Map<
     string,
     {
       file: MlCopilotFile
       fetch?: ZookeeperAttachmentFetchState
-      requested: boolean
     }
   >()
-  // A unique brief anchors the request even when the solver runs several turns later.
-  let requested = false
   for (const exchange of exchanges) {
-    if (
-      brief &&
-      exchange.request?.type === 'user' &&
-      exchange.request.additional_files?.some((file) => file.name === brief)
-    )
-      requested = true
     for (const response of exchange.responses) {
       if (!('files' in response)) continue
       for (const file of response.files.files) {
         if (
           file.metadata?.execution_job_id?.toLowerCase() !== id.toLowerCase() ||
           (!(isPlot(file.name) && file.mimetype === 'image/png') &&
-            file.name !== 'von_mises.obj' &&
-            file.name !== 'displacement.obj' &&
-            file.name !== 'fields.vtu')
+            !meshNames.has(file.name))
         )
           continue
         const ref = file.attachment_ref
@@ -129,7 +159,7 @@ export function deliveredResults(
         )
           continue
         if (resolved.data.length || !files.has(file.name)) {
-          files.set(file.name, { file: resolved, fetch, requested })
+          files.set(file.name, { file: resolved, fetch })
         }
       }
     }

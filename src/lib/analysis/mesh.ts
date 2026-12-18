@@ -4,6 +4,11 @@ import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPat
 import { getRelativePathIfContained, toWebSafePath } from '@src/lib/paths'
 import { listProjectFileEntries } from '@src/lib/projectSession/listProjectFileEntries'
 
+export const structuralFields = ['von_mises', 'displacement'] as const
+export const flowFields = ['pressure', 'velocity'] as const
+export type StructuralField = (typeof structuralFields)[number]
+export type FlowField = (typeof flowFields)[number]
+
 export const fields = {
   von_mises: { label: 'Stress', title: 'von Mises stress', unit: 'MPa' },
   displacement: {
@@ -11,9 +16,18 @@ export const fields = {
     title: 'Total displacement',
     unit: 'mm',
   },
+  pressure: { label: 'Pressure', title: 'Pressure', unit: 'Pa' },
+  velocity: { label: 'Velocity', title: 'Velocity', unit: 'm/s' },
 }
 export type Field = keyof typeof fields
-export type MeshSettings = { field?: Field; wireframe: boolean }
+export function isFlowField(field: Field): field is FlowField {
+  return field === 'pressure' || field === 'velocity'
+}
+export type MeshSettings = {
+  field?: StructuralField
+  flowField?: FlowField
+  wireframe: boolean
+}
 export type MeshControls = {
   settings: MeshSettings
   onSettingsChange: (settings: MeshSettings) => void
@@ -41,7 +55,7 @@ export function readRanges(text: string, job: string) {
   const ranges: Ranges = {}
   const data = JSON.parse(text)
   if (data?.job_id !== job) return
-  for (const field of ['von_mises', 'displacement'] as const) {
+  for (const field of [...structuralFields, ...flowFields]) {
     const range = data.report?.[field]
     if (
       range?.units === fields[field].unit &&

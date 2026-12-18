@@ -58,3 +58,17 @@ it('preserves the text of unstructured reports and creates a safe filename', asy
   expect(file.name).toBe('Analysis - c9b30733.pdf')
   expect(new TextDecoder().decode(file.contents)).toContain('/Count 1')
 })
+
+it('distinguishes two requests that reuse the same solver job', async () => {
+  const input = { id, summary: reportSummary('# Link'), plots: [] }
+  const first = await analysisPdf({
+    ...input,
+    run: 'run-1797562000000-12121212-cdcd-4646-aaba-123456789abc',
+  })
+  const second = await analysisPdf({
+    ...input,
+    run: 'run-1797562000000-23232323-abab-4567-aaba-abcdef123456',
+  })
+  expect(first.name).not.toBe(second.name)
+  expect(first.name).toContain('c9b30733')
+})

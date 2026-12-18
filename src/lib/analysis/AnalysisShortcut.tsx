@@ -7,48 +7,58 @@ import {
   leaves,
   revealArea,
   updateLayout,
+  type Arrangement,
   type Layout,
 } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
+import { currentTabArea } from '@src/lib/workspaces/tabArea'
 
 // Only add a pane when requested. Preserve custom layouts and existing placement IDs.
 export function showAnalysis(root: Layout): Layout {
   const items = leaves(root)
   const chat = items.find((item) => item.areaId === 'ttc')
   const existing = items.find((item) => item.areaId === 'analysis')
-  const visible = revealArea(revealArea(root, 'ttc'), 'analysis')
-  if (existing && chat) return visible
+  if (existing) {
+    return revealArea(root, 'analysis')
+  }
   const make = items.find((item) => item.areaId === 'factory.make')
   const pane = area(crypto.randomUUID(), 'project', 'analysis')
-  if (chat && !make)
-    return updateLayout(visible, chat.id, (node) => ({
-      kind: 'split',
-      id: crypto.randomUUID(),
-      direction: 'horizontal',
-      sizes: [46, 54],
-      children: [pane, node],
-    }))
-
-  const layout =
-    make && !existing
-      ? updateLayout(visible, make.id, (node) => ({
-          kind: 'split',
-          id: crypto.randomUUID(),
-          direction: 'vertical',
-          sizes: [44, 14],
-          children: [pane, node],
-        }))
-      : visible
-  if (chat) return layout
-
-  const conversation = area(crypto.randomUUID(), 'project', 'ttc')
-  return {
+  const target = make ?? chat ?? root
+  return updateLayout(root, target.id, (node) => ({
     kind: 'split',
     id: crypto.randomUUID(),
-    direction: 'horizontal',
-    sizes: existing || make ? [76, 24] : [55, 21, 24],
-    children:
-      existing || make ? [layout, conversation] : [layout, pane, conversation],
+    direction: make ? 'vertical' : 'horizontal',
+    sizes: make ? [44, 14] : [46, 54],
+    children: [pane, node],
+  }))
+}
+
+export function revealAnalysis(current: Arrangement) {
+  if (current.arranging.peek()) {
+    return
+  }
+  const temporary = currentTabArea(current)
+  if (temporary?.areaId === 'analysis') {
+    return temporary.id
+  }
+  const root = current.get()
+  const layout = showAnalysis(root)
+  const pane = leaves(layout).find(
+    (item) => item.areaId === 'analysis' && !item.collapsed
+  )
+  if (pane) {
+    if (layout !== root) {
+      current.set(layout)
+      if (
+        !leaves(current.get()).some(
+          (item) => item.id === pane.id && !item.collapsed
+        )
+      ) {
+        return
+      }
+    }
+    current.revealPlacement(pane.id)
+    return pane.id
   }
 }
 
@@ -65,10 +75,7 @@ export function AnalysisShortcut({ className }: AppHeaderItemProps) {
       aria-label="Open Analysis"
       disabled={current.arranging.value}
       onClick={() => {
-        const layout = showAnalysis(current.get())
-        current.set(layout)
-        const pane = leaves(layout).find((item) => item.areaId === 'analysis')
-        if (pane) current.revealPlacement(pane.id)
+        revealAnalysis(current)
       }}
     >
       <CustomIcon name="ruler" className="h-4 w-4" aria-hidden />

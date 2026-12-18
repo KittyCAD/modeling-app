@@ -4,6 +4,7 @@ import {
   lazy,
   Suspense,
   type RefObject,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -15,9 +16,12 @@ import { saveWithDownloadLink } from '@src/lib/browserSaveFile'
 import { exportSave } from '@src/lib/exportSave'
 import { plotLabel, reportSummary } from '@src/lib/analysis/summary'
 import { MarkdownText } from '@src/components/MarkdownText'
+import { closeOnEscape } from '@src/lib/analysis/closeOnEscape'
+import { isPng, savePlots, unsavedPlots } from '@src/lib/analysis/plots'
 import type { RunHistory } from '@src/lib/analysis/runs'
 import type { Services } from '@src/lib/analysis/AnalysisArea'
 import {
+  type MeshFiles,
   type ProjectReport,
   deliveredResults,
   reportPlots,
@@ -44,11 +48,7 @@ type Props = Services &
     report: ProjectReport
     actor?: ZookeeperManagerActor
     history: RunHistory
-    brief?: string
   }
-
-const isPng = (data: Uint8Array | number[]) =>
-  [137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => data[i] === byte)
 
 export function Report({
   preferredView,
@@ -59,14 +59,12 @@ export function Report({
   report,
   actor,
   history,
-  brief,
   operations,
   projects,
   editors,
 }: Props) {
   useSignals()
   const project = opening.project.value
-  const root = project.contents.path
   const folder = 'analysis/' + report.id + '/'
   const buffer = editors?.editors.value.find(
     (editor) =>
@@ -74,12 +72,14 @@ export function Report({
       editor.src.value === report.report.path
   )?.contents.value
   const [stored, setStored] = useState<string | Error>()
-  const [revision, retry] = useState(0)
+  const [unavailable, setUnavailable] = useState<ProjectReport>()
+  const skipMesh = useCallback(() => setUnavailable(report), [report])
+  const { save, revision } = history.reportState(report.id)
+  const version = revision.value
   const content = useRef<HTMLDivElement>(null)
   const [exporting, setExporting] = useState(false)
   const images = useRef(new Map<string, Blob>())
-  const saveState = history.plotSave(report.id)
-  const { saving, error } = saveState.value
+  const { saving, error } = save.value
   const exchanges = useSelector(
     actor,
     (state) => state?.context.conversation?.exchanges
@@ -88,118 +88,83 @@ export function Report({
     actor,
     (state) => state?.context.attachmentFetches
   )
-  const { plots: deliveries, meshes } = useMemo(
-    () => deliveredResults(report.job, exchanges ?? [], fetches ?? {}, brief),
-    [exchanges, fetches, report.job, brief]
+  const results = useMemo(
+    () => deliveredResults(report.job, exchanges ?? [], fetches ?? {}),
+    [exchanges, fetches, report.job]
   )
-  const unsaved = Array.from(deliveries.values())
-    .map((item) => item.file)
-    .filter(
-      (file) =>
-        isPng(file.data) &&
-        !report.plots.some((plot) => plot.name === file.name)
-    )
   useEffect(() => {
-    if (!operations || buffer !== undefined) return
+    if (!operations || buffer !== undefined) {
+      return
+    }
+    setStored(undefined)
     let cancelled = false
+    const current = () => !cancelled && revision.peek() === version
     void report
       .read()
       .then((text) => {
-        if (!cancelled) setStored(text)
+        if (current()) {
+          setStored(text)
+        }
       })
       .catch(() => {
-        if (!cancelled)
+        if (current()) {
           setStored(new Error('Could not read the analysis report.'))
+        }
       })
     return () => {
       cancelled = true
     }
-  }, [operations, report, revision, buffer])
+  }, [operations, report, revision, version, buffer])
 
-  async function save(files = unsaved) {
-    if (!operations || !projects || saveState.peek().saving) return
-    const current = () =>
-      !history.lifetime.aborted &&
-      projects.currentSession.peek() === opening &&
-      opening.project.peek().metadata.readWriteAccess
-    if (!current()) return
-    saveState.value = { saving: true }
-    let failure: string | undefined
-    try {
-      for (const file of files) {
-        const path = fsZds.join(root, folder, file.name)
-        if (!current()) return
-        history.attempted.add(folder + file.name)
-        await assertProjectPathWithoutSymlinks(operations, root, path)
-        if (!current()) {
-          history.attempted.delete(folder + file.name)
-          return
-        }
-        await operations.createFile(path, Uint8Array.from(file.data))
-        if (history.lifetime.aborted) return
-        const problem = projects.applyFileMutation(opening, {
-          type: 'created',
-          path,
-        })
-        if (problem) {
-          failure = problem.message
-          return
-        }
-      }
-    } catch (cause) {
-      failure =
-        cause instanceof Error ? cause.message : 'Could not save the plots.'
-    } finally {
-      saveState.value = { saving: false, error: failure }
-    }
-  }
-
-  // Save new replies once. Opening historical reports never writes to the project.
-  // Leave failed or replayed attachments available for an explicit retry.
   const text = buffer ?? stored
   const summary = useMemo(
     () =>
       typeof text === 'string' && text.trim() ? reportSummary(text) : undefined,
     [text]
   )
-  useEffect(() => {
-    if (
-      !brief ||
-      typeof text !== 'string' ||
-      !text.trim() ||
-      saveState.peek().saving ||
-      history.lifetime.aborted ||
-      !operations ||
-      !projects ||
-      !project.metadata.readWriteAccess
-    )
-      return
-    const fresh = unsaved.filter(
-      (file) =>
-        deliveries.get(file.name)?.requested &&
-        !history.attempted.has(folder + file.name)
-    )
-    if (fresh.length) void save(fresh)
-  })
-  if (text instanceof Error)
+  if (text === undefined) {
+    return <output className="p-3">Reading report…</output>
+  }
+  if (text instanceof Error || !summary) {
     return (
       <p role="alert" className="p-3">
-        {text.message}{' '}
-        <button type="button" onClick={() => retry(revision + 1)}>
-          Retry
-        </button>
+        {text instanceof Error ? text.message : 'The analysis report is empty.'}{' '}
+        {buffer === undefined && (
+          <button
+            type="button"
+            onClick={() => {
+              setStored(undefined)
+              revision.value++
+            }}
+          >
+            Retry
+          </button>
+        )}
       </p>
     )
-  if (text === undefined || !summary)
-    return (
-      <p role="status" className="p-3">
-        Reading report…
-      </p>
-    )
+  }
+  const storedMesh = report.assets.some(
+    (entry) => entry.name !== 'summary.json'
+  )
+  const meshes: MeshFiles = storedMesh ? new Map() : results.meshes
   const saved = new Set(report.plots.map((entry) => entry.name))
-  const plots = reportPlots(text, [...saved, ...deliveries.keys()])
+  // Legacy reports sometimes omitted image references. For named runs the
+  // report and its own folder determine which plots belong in the PDF.
+  const plots = reportPlots(
+    text,
+    report.run ? saved : [...saved, ...results.plots.keys()]
+  )
+  const deliveries = new Map(
+    [...results.plots].filter(
+      ([name]) => !saved.has(name) && plots.some((plot) => plot.name === name)
+    )
+  )
+  const unsaved = unsavedPlots(report, deliveries)
   const views: ReportView[] = []
-  if (meshes.size) views.push('3D')
+  const showMesh = unavailable !== report && (storedMesh || meshes.size > 0)
+  if (showMesh) {
+    views.push('3D')
+  }
   if (plots.length) views.push('Solver plots')
   views.push('Full report')
   const view = views.includes(preferredView) ? preferredView : views[0]
@@ -232,6 +197,7 @@ export function Report({
       const { analysisPdf } = await import('@src/lib/analysis/pdf')
       const file = await analysisPdf({
         id: report.job,
+        run: report.run,
         summary,
         plots: snapshots,
         details: fullReport ? text : undefined,
@@ -324,11 +290,18 @@ export function Report({
           </>
         )}
         {/* Keep the camera state and PDF image sources when switching views. */}
-        {meshes.size > 0 && (
+        {showMesh && (
           <div className={styles.visual} hidden={view !== '3D'}>
+            {!storedMesh && (
+              <p className="text-xs text-2">
+                3D results are in chat only. They are not saved in this project.
+              </p>
+            )}
             <Suspense fallback={<p role="status">Opening 3D results…</p>}>
               <MeshViewer
                 files={meshes}
+                onUnavailable={skipMesh}
+                report={report}
                 settings={settings}
                 onSettingsChange={onSettingsChange}
                 actor={actor}
@@ -347,15 +320,21 @@ export function Report({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-2 p-2 text-xs">
                 <span>
                   {unsaved.length === 1
-                    ? '1 plot in chat'
-                    : unsaved.length + ' plots in chat'}
+                    ? '1 plot in chat only'
+                    : unsaved.length + ' plots in chat only'}
                 </span>
                 {project.metadata.readWriteAccess && operations && projects && (
                   <button
                     type="button"
                     className="rounded border b-4 bg-default px-2 py-1 text-default hover:bg-3"
                     disabled={saving}
-                    onClick={() => void save()}
+                    onClick={() =>
+                      void savePlots(
+                        { opening, history, projects, operations },
+                        report,
+                        unsaved
+                      )
+                    }
                   >
                     {saving ? 'Saving…' : 'Save plots to project'}
                   </button>
@@ -403,9 +382,14 @@ export function Report({
                       </button>
                     ) : (
                       <p className="rounded bg-2 p-2 text-xs">
-                        Waiting for {block.name}. Open the Zookeeper chat for
-                        this run to load the plot.
+                        {block.name} is missing from this project. Refresh after
+                        the plot is saved.
                       </p>
+                    )}
+                    {!local && delivery && !delivery.file.data.length && (
+                      <span className="text-xs text-2">
+                        Chat attachment only
+                      </span>
                     )}
                     <figcaption
                       className="text-xs text-2"
@@ -492,7 +476,12 @@ function Plot({
       if (source) URL.revokeObjectURL(source)
     }
   }, [data, folder, images, name, opening, operations])
-  if (failed) return <p role="alert">Could not display {name}.</p>
+  if (failed)
+    return (
+      <p role="alert">
+        Could not display {name}. Refresh after the plot is saved.
+      </p>
+    )
   if (!url) return <p role="status">Loading plot…</p>
   return (
     <>
@@ -516,6 +505,7 @@ function Plot({
         aria-label={caption}
         className="m-auto rounded-lg bg-default p-3 text-default backdrop:bg-black/60"
         ref={dialog}
+        onKeyDown={closeOnEscape}
       >
         <img
           alt={caption}

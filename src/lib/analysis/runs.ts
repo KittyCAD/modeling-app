@@ -1,13 +1,6 @@
 import { signal, type Signal } from '@preact/signals-core'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 
-export type RunRequest = {
-  run: string
-  brief: string
-  question: string
-  requestedAt: number
-}
-
 type PlotSave = {
   saving: boolean
   error?: string
@@ -16,19 +9,31 @@ type PlotSave = {
 function createHistory(
   key: number,
   opening: OpenProjectSession,
-  lifetime: AbortSignal
+  plugin: AbortSignal
 ) {
-  const saves = new Map<string, Signal<PlotSave>>()
+  const reports = new Map<
+    string,
+    { save: Signal<PlotSave>; revision: Signal<number> }
+  >()
+  const lifetime = AbortSignal.any([opening.signal, plugin])
   return {
     key,
-    lifetime: AbortSignal.any([opening.signal, lifetime]),
-    requests: signal<RunRequest[]>([]),
-    attempted: new Set<string>(),
-    plotSave(id: string) {
-      const existing = saves.get(id)
-      if (existing) return existing
-      const state = signal<PlotSave>({ saving: false })
-      saves.set(id, state)
+    lifetime,
+    // Address a single placement, including when its lazy viewer has yet to mount.
+    requested: signal<{ placement: string; id: string }>(),
+    attempt: 0,
+    revision: signal(0),
+    refresh: signal<{ busy: boolean; error?: string }>({ busy: false }),
+    reportState(id: string) {
+      const existing = reports.get(id)
+      if (existing) {
+        return existing
+      }
+      const state = {
+        save: signal<PlotSave>({ saving: false }),
+        revision: signal(0),
+      }
+      reports.set(id, state)
       return state
     },
   }
@@ -36,8 +41,7 @@ function createHistory(
 
 export type RunHistory = ReturnType<typeof createHistory>
 
-// A project can outlive every copy of its Analysis pane. Keep request identity
-// and plot writes with the opening, but leave view choices with each pane.
+// Multiple panes share the opening's file refresh and save state, not the selection.
 export function createRunHistory(lifetime: AbortSignal) {
   const histories = new WeakMap<OpenProjectSession, RunHistory>()
   let key = 0
