@@ -1,6 +1,7 @@
 import { useContext } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { ActionButton } from '@src/components/ActionButton'
+import Tooltip from '@src/components/Tooltip'
 import { reportRejection } from '@src/lib/trap'
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 
@@ -18,7 +19,6 @@ export function FactoryShortcut() {
       size="sm"
       type="button"
       className="shrink-0 self-center max-lg:w-7"
-      title="Request a Factory quote"
       aria-label="Request a Factory quote"
       onClick={() =>
         void Promise.resolve(selection.select(target.id)).catch(reportRejection)
@@ -26,6 +26,7 @@ export function FactoryShortcut() {
     >
       <CustomIcon name="clipboardCheckmark" aria-hidden />
       <span className="hidden lg:inline">Request quote</span>
+      <Tooltip position="top-right">Request manufacturing quote</Tooltip>
     </ActionButton>
   )
 }
