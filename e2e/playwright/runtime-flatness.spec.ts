@@ -224,6 +224,7 @@ hide([outline, hole])
           annotationTargets.includes((await findFaceAt(page, center)) ?? '')
         )
         .toBe(true)
+      await scene.waitForSavedCode('length = 31mm')
       annotationTargets.length = 0
       await page.reload()
       await scene.settled()
