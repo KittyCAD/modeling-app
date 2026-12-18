@@ -3,8 +3,6 @@ import { ListSearch } from '@src/lib/homeProjects/ListSearch'
 import { listStyles as styles } from '@src/lib/homeProjects/listStyles'
 import { useEffect, useRef, useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
-import { Spinner } from '@src/components/Spinner'
-import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
@@ -25,16 +23,6 @@ const statusLabels = {
   interrupted: 'Interrupted',
   idle: 'Idle',
   unknown: 'Status unavailable',
-}
-
-function WorkingIndicator() {
-  const reduced = useReducedMotion()
-  return (
-    <Spinner
-      aria-hidden="true"
-      className={`size-4 ${reduced ? '[&>circle]:animate-none' : ''}`}
-    />
-  )
 }
 
 function ChatRow({
@@ -60,7 +48,7 @@ function ChatRow({
       type="button"
       onClick={onOpen}
       aria-current={active ? 'true' : undefined}
-      className={`m-0 flex w-full items-center gap-2 rounded-md border-none px-2 py-2 text-left text-default hover:bg-2 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${active ? 'bg-primary/10' : 'bg-transparent'}`}
+      className={`m-0 flex w-full items-center gap-2 rounded-md border-none px-2 py-2 text-left text-default hover:bg-2 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${active ? 'bg-chat/10' : 'bg-transparent'}`}
     >
       {row.id && (
         <span
@@ -71,7 +59,9 @@ function ChatRow({
         >
           <ConversationStatusMark
             status={row.status}
-            workingIndicator={<WorkingIndicator />}
+            workingIndicator={
+              <span aria-hidden="true" className={styles.workingChase} />
+            }
             queuedPromptCount={row.queuedPromptCount}
           />
         </span>
@@ -105,7 +95,7 @@ function ChatRow({
         <span
           role="img"
           aria-label="Unread"
-          className="size-2 shrink-0 rounded-full bg-primary"
+          className="size-2 shrink-0 rounded-full bg-chat"
         />
       )}
     </button>
