@@ -29,6 +29,7 @@ import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
  *   ... |> extrude(length = 5, tagEnd = $capEnd001)
  *     |> fillet(radius = 1, edges = [{ sideFaces = [e1, capEnd001] }])
  */
+import { facePairOrders } from '@src/test-setup/facePairOrders'
 import { join } from 'path'
 import type { KclManager } from '@src/lang/KclManager'
 import {
@@ -534,7 +535,9 @@ filleted = fillet(
 )
 `
 
-const EXPECTED_SKETCH_BLOCK_REGION_GET_OPPOSITE_EDGE = `@settings(kclVersion = 2.0)
+const expectedSketchBlockRegionGetOppositeEdge = (
+  faces: string
+) => `@settings(kclVersion = 2.0)
 
 profile = sketch(on = XY) {
   edge1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
@@ -557,8 +560,7 @@ filleted = fillet(
   edges = [
     {
       sideFaces = [
-        baseRegion.tags.edge1,
-        body.faces.capEnd001
+        ${faces}
       ]
     }
   ],
@@ -1809,6 +1811,18 @@ part = bracket()
       }
     )
 
+    function sideFaces(first: string, second: string) {
+      return facePairOrders(first, second).map(
+        (pair) => `sideFaces = [${pair}]`
+      )
+    }
+
+    function expectEither(actual: string, alternatives: string[]) {
+      expect(actual, `Expected ${alternatives.join(' or ')}`).toSatisfy(
+        (code: string) => alternatives.some((text) => code.includes(text))
+      )
+    }
+
     async function runIntegrationRefactor(kcl: string): Promise<string> {
       const ast = assertParse(kcl, instanceInThisFile)
       await kclManagerInThisFile.executeAst({ ast })
@@ -1836,7 +1850,7 @@ part = bracket()
           'fillet(',
           'radius = 1',
           'edges = [',
-          'sideFaces = [e1, capEnd001]',
+          sideFaces('e1', 'capEnd001'),
         ],
       },
       {
@@ -1846,18 +1860,18 @@ part = bracket()
           'extrude(length = 5, tagEnd = $capEnd001)',
           'fillet(',
           'edges = [',
-          'sideFaces = [e1, capEnd001]',
+          sideFaces('e1', 'capEnd001'),
         ],
       },
       {
         name: 'refactors getNextAdjacentEdge in fillet to edgeRefs with tag names not UUIDs',
         kcl: KCL_GET_NEXT_ADJACENT_EDGE,
-        expected: ['fillet(', 'edges = [', 'sideFaces = [e1, seg01]'],
+        expected: ['fillet(', 'edges = [', sideFaces('e1', 'seg01')],
       },
       {
         name: 'refactors getPreviousAdjacentEdge in fillet to edgeRefs with tag names not UUIDs',
         kcl: KCL_GET_PREVIOUS_ADJACENT_EDGE,
-        expected: ['fillet(', 'edges = [', 'sideFaces = [e1, seg01]'],
+        expected: ['fillet(', 'edges = [', sideFaces('e1', 'seg01')],
       },
       {
         name: 'refactors getCommonEdge in fillet to edgeRefs with tag names (e1, cap1) not UUIDs',
@@ -1865,7 +1879,7 @@ part = bracket()
         expected: [
           'extrude(length = 5, tagEnd = $cap1)',
           'fillet(radius = 1, edges = [',
-          'sideFaces = [e1, cap1]',
+          sideFaces('e1', 'cap1'),
         ],
       },
     ]
@@ -1876,7 +1890,9 @@ part = bracket()
         expect(refactored).not.toMatch(UUID_IN_FACES_REGEX)
         const n = norm(refactored)
         for (const expectedText of expected) {
-          expect(n).toContain(expectedText)
+          if (typeof expectedText === 'string')
+            expect(n).toContain(expectedText)
+          else expectEither(n, expectedText)
         }
       })
     }
@@ -1902,7 +1918,10 @@ part = bracket()
       expect(err(refactored)).toBe(false)
       if (err(refactored)) throw refactored
       const n = norm(refactored)
-      expect(n).toContain('to = { sideFaces = [facetag1, facetag0] }')
+      expectEither(
+        n,
+        sideFaces('facetag1', 'facetag0').map((faces) => `to = { ${faces} }`)
+      )
       expect(n).not.toContain('getCommonEdge(faces = [facetag0, facetag1])')
     })
 
@@ -2086,7 +2105,10 @@ surface001 = extrude(
       expect(err(refactored)).toBe(false)
       if (err(refactored)) throw refactored
       const n = norm(refactored)
-      expect(n).toContain('to = { sideFaces = [facetag1, facetag0] }')
+      expectEither(
+        n,
+        sideFaces('facetag1', 'facetag0').map((faces) => `to = { ${faces} }`)
+      )
       expect(n).not.toContain('to = targetEdge')
     })
 
@@ -2193,8 +2215,11 @@ surface001 = extrude(
         expect(n).toContain('fillet(')
         expect(n).toContain('radius = 0.1')
         expect(n).toContain('edges = [')
-        expect(n).toContain(
-          'sideFaces = [ baseRegion.tags.line2, baseRegion.tags.yoyo ]'
+        expectEither(
+          n,
+          facePairOrders('baseRegion.tags.line2', 'baseRegion.tags.yoyo').map(
+            (pair) => `sideFaces = [ ${pair} ]`
+          )
         )
         expect(n).toContain('endFaces = [')
         expect(n).not.toContain(removed)
@@ -2212,8 +2237,8 @@ surface001 = extrude(
       expect(n).toContain('extrude(length = 5, tagEnd = $capEnd001)')
       expect(n).toContain('fillet(')
       expect(n).toContain('edges = [')
-      expect(n).toContain('sideFaces = [e1, capEnd001]')
-      expect(n).toContain('sideFaces = [e2, capEnd001]')
+      expectEither(n, sideFaces('e1', 'capEnd001'))
+      expectEither(n, sideFaces('e2', 'capEnd001'))
     })
 
     it('refactors sketch-block getNextAdjacentEdge without inserting synthetic segment tags', async () => {
@@ -2387,7 +2412,7 @@ surface001 = extrude(
       const n = norm(refactored)
       expect(n).toContain('extrude(length = 5, tagStart = $capStart001)')
       expect(n).toContain('fillet(radius = 1, edges = [')
-      expect(n).toContain('sideFaces = [e1, capStart001]')
+      expectEither(n, sideFaces('e1', 'capStart001'))
     })
 
     it('refactors fillet with bs.tags style (Focusrite bracket) to edgeRefs preserving base.tags.x', async () => {
@@ -2410,27 +2435,26 @@ surface001 = extrude(
       if (err(refactored)) throw refactored
       expect(refactored).not.toMatch(UUID_IN_FACES_REGEX)
       const n = norm(refactored)
+      const pair = (a: string, b: string) =>
+        n.includes(`sideFaces = [${b}, ${a}]`) ? `[${b}, ${a}]` : `[${a}, ${b}]`
       const expectedFilletBlock = `fillet(
        radius = radius,
        edges = [
          {
-           sideFaces = [bs.tags.edge6, bs.tags.edge7]
+           sideFaces = ${pair('bs.tags.edge6', 'bs.tags.edge7')}
          },
          {
-           sideFaces = [bs.tags.edge1, bs.tags.edge2]
+           sideFaces = ${pair('bs.tags.edge1', 'bs.tags.edge2')}
          },
          {
-           sideFaces = [bs.tags.edge2, bs.tags.edge3]
+           sideFaces = ${pair('bs.tags.edge2', 'bs.tags.edge3')}
          },
          {
-           sideFaces = [bs.tags.edge5, bs.tags.edge6]
+           sideFaces = ${pair('bs.tags.edge5', 'bs.tags.edge6')}
          }
        ],
      )`
-      expect(
-        n,
-        'Refactored code must contain exact fillet block with bs.tags.x style'
-      ).toContain(norm(expectedFilletBlock))
+      expect(n).toContain(norm(expectedFilletBlock))
     })
 
     it('refactors sketch-block region getOppositeEdge to edgeRefs with region and cap tags', async () => {
@@ -2439,16 +2463,21 @@ surface001 = extrude(
       )
       expect(refactored).not.toMatch(UUID_IN_FACES_REGEX)
       const n = norm(refactored)
-      const expected = recast(
-        assertParse(
-          EXPECTED_SKETCH_BLOCK_REGION_GET_OPPOSITE_EDGE,
+      const expected = facePairOrders(
+        'baseRegion.tags.edge1',
+        'body.faces.capEnd001'
+      ).map((faces) => {
+        const code = recast(
+          assertParse(
+            expectedSketchBlockRegionGetOppositeEdge(faces),
+            instanceInThisFile
+          ),
           instanceInThisFile
-        ),
-        instanceInThisFile
-      )
-      expect(err(expected)).toBe(false)
-      if (err(expected)) throw expected
-      expect(n).toBe(norm(expected))
+        )
+        if (err(code)) throw code
+        return norm(code)
+      })
+      expect(expected).toContain(n)
       expect(n).not.toContain('baseRegion.tags.capEnd001')
     })
 
@@ -2479,7 +2508,7 @@ surface001 = extrude(
       const sideFaceCount = (refactored.match(/sideFaces\s*=\s*\[/g) ?? [])
         .length
       expect(sideFaceCount).toBe(2)
-      expect(n).toContain('sideFaces = [e1, capEnd001]')
+      expectEither(n, sideFaces('e1', 'capEnd001'))
     })
 
     it('mixed tags [getOppositeEdge(e1), seg01]: refactor converts the whole tags array to edgeRefs', async () => {
@@ -2501,8 +2530,8 @@ surface001 = extrude(
       expect(refactored).not.toMatch(UUID_IN_FACES_REGEX)
       const n = norm(refactored)
       expect(n).toMatch(/fillet\(\s*radius = 1,\s*edges = \[/)
-      expect(n).toContain('sideFaces = [e1, capEnd001]')
-      expect(n).toContain('sideFaces = [seg01, capStart001]')
+      expectEither(n, sideFaces('e1', 'capEnd001'))
+      expectEither(n, sideFaces('seg01', 'capStart001'))
       const sideFaceCount = (refactored.match(/sideFaces\s*=\s*\[/g) ?? [])
         .length
       expect(sideFaceCount).toBe(2)

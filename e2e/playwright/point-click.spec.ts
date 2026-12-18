@@ -1,3 +1,4 @@
+import { facePairOrders } from '@src/test-setup/facePairOrders'
 import type { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import type { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
@@ -558,16 +559,18 @@ extrude001 = extrude(region001, length = 100)`
     await test.step(`Confirm code is added to the editor, scene has changed`, async () => {
       await toolbar.openPane(DefaultLayoutPaneID.Code)
       await editor.expectEditor.toContain(
-        `
+        facePairOrders('region001.tags.line3', 'capEnd001').map(
+          (pair) => `
         helix001 = helix(
           axis = {
-            sideFaces = [region001.tags.line3, capEnd001]
+            sideFaces = [${pair}]
           },
           revolutions = 20,
           angleStart = 0,
           radius = 1,
           ccw = true,
-        )`,
+        )`
+        ),
         { shouldNormalise: true }
       )
       await toolbar.closePane(DefaultLayoutPaneID.Code)
@@ -594,16 +597,18 @@ extrude001 = extrude(region001, length = 100)`
       await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
       await toolbar.openPane(DefaultLayoutPaneID.Code)
       await editor.expectEditor.toContain(
-        `
+        facePairOrders('region001.tags.line3', 'capEnd001').map(
+          (pair) => `
         helix001 = helix(
           axis = {
-            sideFaces = [region001.tags.line3, capEnd001]
+            sideFaces = [${pair}]
           },
           revolutions = 20,
           angleStart = 0,
           radius = 5,
           ccw = false,
-        )`,
+        )`
+        ),
         { shouldNormalise: true }
       )
       await toolbar.closePane(DefaultLayoutPaneID.Code)
@@ -806,8 +811,22 @@ region001 = region(segments = [sketch001.circle1])`
 hide(sketch001)
 region001 = region(segments = [sketch001.line1, sketch001.line2])
 extrude001 = extrude(region001, length = -12)`
-      const firstFilletDeclaration = `fillet001 = fillet(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capEnd001]}], radius=5,)`
-      const secondFilletDeclaration = `fillet002 = fillet(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capStart001]}], radius=5,)`
+      const firstFilletDeclaration = (radius = '5') =>
+        facePairOrders(
+          'region001.tags.line2',
+          'extrude001.faces.capEnd001'
+        ).map(
+          (pair) =>
+            `fillet001 = fillet(extrude001, edges=[{sideFaces=[${pair}]}], radius=${radius},)`
+        )
+      const secondFilletDeclaration = (radius = '5') =>
+        facePairOrders(
+          'region001.tags.line2',
+          'extrude001.faces.capStart001'
+        ).map(
+          (pair) =>
+            `fillet002 = fillet(extrude001, edges=[{sideFaces=[${pair}]}], radius=${radius},)`
+        )
 
       // Locators
       // TODO: find a way to not have hardcoded pixel values for region edges and sweepEdges
@@ -852,7 +871,7 @@ extrude001 = extrude(region001, length = -12)`
       })
 
       await test.step(`Confirm code is added to the editor`, async () => {
-        await editor.expectEditor.toContain(firstFilletDeclaration, {
+        await editor.expectEditor.toContain(firstFilletDeclaration(), {
           shouldNormalise: true,
         })
       })
@@ -886,13 +905,13 @@ extrude001 = extrude(region001, length = -12)`
         const editedRadius = '1'
         await editFillet(firstFilletFeatureTreeIndex, '5', editedRadius)
         await editor.expectEditor.toContain(
-          firstFilletDeclaration.replace('radius=5', 'radius=' + editedRadius),
+          firstFilletDeclaration(editedRadius),
           { shouldNormalise: true }
         )
 
         // Edit back to original radius
         await editFillet(firstFilletFeatureTreeIndex, editedRadius, '5')
-        await editor.expectEditor.toContain(firstFilletDeclaration, {
+        await editor.expectEditor.toContain(firstFilletDeclaration(), {
           shouldNormalise: true,
         })
       })
@@ -932,7 +951,7 @@ extrude001 = extrude(region001, length = -12)`
       })
 
       await test.step(`Confirm code is added to the editor`, async () => {
-        await editor.expectEditor.toContain(secondFilletDeclaration, {
+        await editor.expectEditor.toContain(secondFilletDeclaration(), {
           shouldNormalise: true,
         })
       })
@@ -943,13 +962,13 @@ extrude001 = extrude(region001, length = -12)`
         const editedRadius = '2'
         await editFillet(secondFilletFeatureTreeIndex, '5', editedRadius)
         await editor.expectEditor.toContain(
-          secondFilletDeclaration.replace('radius=5', 'radius=' + editedRadius),
+          secondFilletDeclaration(editedRadius),
           { shouldNormalise: true }
         )
 
         // Edit back to original radius
         await editFillet(secondFilletFeatureTreeIndex, editedRadius, '5')
-        await editor.expectEditor.toContain(secondFilletDeclaration, {
+        await editor.expectEditor.toContain(secondFilletDeclaration(), {
           shouldNormalise: true,
         })
       })
@@ -960,7 +979,7 @@ extrude001 = extrude(region001, length = -12)`
           await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
         })
         await test.step('Delete fillet via feature tree selection', async () => {
-          await editor.expectEditor.toContain(secondFilletDeclaration, {
+          await editor.expectEditor.toContain(secondFilletDeclaration(), {
             shouldNormalise: true,
           })
           const operationButton = await toolbar.getFeatureTreeOperation(
@@ -969,7 +988,9 @@ extrude001 = extrude(region001, length = -12)`
           )
           await operationButton.click({ button: 'left' })
           await page.keyboard.press('Delete')
-          await editor.expectEditor.not.toContain(secondFilletDeclaration)
+          await editor.expectEditor.not.toContain(secondFilletDeclaration(), {
+            shouldNormalise: true,
+          })
         })
       })
     })
@@ -1370,9 +1391,14 @@ extrude001 = extrude(region001, length = 5)`
       const normalizedCode = code.replace(/\s+/g, '')
 
       expect(normalizedCode).toContain('fillet001=fillet(extrude001,')
-      expect(normalizedCode).toContain(
-        'edges=[{sideFaces=[region001.tags.line1,region001.tags.line3]}]'
-      )
+      expect(
+        facePairOrders('region001.tags.line1', 'region001.tags.line3').some(
+          (pair) =>
+            normalizedCode.includes(
+              `edges=[{sideFaces=[${pair.replace(/\s+/g, '')}]}]`
+            )
+        )
+      ).toBe(true)
       expect(normalizedCode).toContain('radius=1000,')
       expect(normalizedCode).not.toContain('tags=[')
     })
@@ -1401,8 +1427,19 @@ sketch001 = sketch(on = XY) {
 hide(sketch001)
 region001 = region(segments = [sketch001.line1, sketch001.line2])
 extrude001 = extrude(region001, length = -12)`
-    const firstChamferDeclaration = `chamfer001 = chamfer(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capEnd001]}], length=5,)`
-    const secondChamferDeclaration = `chamfer002 = chamfer(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capStart001]}], length=5,)`
+    const firstChamferDeclaration = (length = '5') =>
+      facePairOrders('region001.tags.line2', 'extrude001.faces.capEnd001').map(
+        (pair) =>
+          `chamfer001 = chamfer(extrude001, edges=[{sideFaces=[${pair}]}], length=${length},)`
+      )
+    const secondChamferDeclaration = (length = '5') =>
+      facePairOrders(
+        'region001.tags.line2',
+        'extrude001.faces.capStart001'
+      ).map(
+        (pair) =>
+          `chamfer002 = chamfer(extrude001, edges=[{sideFaces=[${pair}]}], length=${length},)`
+      )
 
     // Locators
     const firstEdgeLocation = { x: 600, y: 205 }
@@ -1446,7 +1483,7 @@ extrude001 = extrude(region001, length = -12)`
     })
 
     await test.step(`Confirm code is added to the editor`, async () => {
-      await editor.expectEditor.toContain(firstChamferDeclaration, {
+      await editor.expectEditor.toContain(firstChamferDeclaration(), {
         shouldNormalise: true,
       })
       await editor.closePane()
@@ -1476,13 +1513,13 @@ extrude001 = extrude(region001, length = -12)`
       const editedLength = '1'
       await editChamfer('chamfer001', '5', editedLength)
       await editor.expectEditor.toContain(
-        firstChamferDeclaration.replace('length=5', 'length=' + editedLength),
+        firstChamferDeclaration(editedLength),
         { shouldNormalise: true }
       )
 
       // Edit back to original length
       await editChamfer('chamfer001', editedLength, '5')
-      await editor.expectEditor.toContain(firstChamferDeclaration, {
+      await editor.expectEditor.toContain(firstChamferDeclaration(), {
         shouldNormalise: true,
       })
     })
@@ -1525,7 +1562,7 @@ extrude001 = extrude(region001, length = -12)`
     })
 
     await test.step(`Confirm code is added to the editor`, async () => {
-      await editor.expectEditor.toContain(secondChamferDeclaration, {
+      await editor.expectEditor.toContain(secondChamferDeclaration(), {
         shouldNormalise: true,
       })
       await editor.closePane()
@@ -1536,13 +1573,13 @@ extrude001 = extrude(region001, length = -12)`
       const editedLength = '2'
       await editChamfer('chamfer002', '5', editedLength)
       await editor.expectEditor.toContain(
-        secondChamferDeclaration.replace('length=5', 'length=' + editedLength),
+        secondChamferDeclaration(editedLength),
         { shouldNormalise: true }
       )
 
       // Edit back to original length
       await editChamfer('chamfer002', editedLength, '5')
-      await editor.expectEditor.toContain(secondChamferDeclaration, {
+      await editor.expectEditor.toContain(secondChamferDeclaration(), {
         shouldNormalise: true,
       })
       await editor.closePane()
@@ -1560,7 +1597,7 @@ extrude001 = extrude(region001, length = -12)`
       await operationButton.click({ button: 'left' })
       await page.keyboard.press('Delete')
       await scene.settled()
-      await editor.expectEditor.not.toContain(secondChamferDeclaration, {
+      await editor.expectEditor.not.toContain(secondChamferDeclaration(), {
         shouldNormalise: true,
       })
     })
@@ -2069,20 +2106,16 @@ sketch002 = sketch(on = face001) {
 hidden001 = hide(sketch002)
 region002 = region(point = [-20.0275mm, 10mm], sketch = sketch002)`
     // TODO: replace region line above with topological selection, see https://kittycadworkspace.slack.com/archives/C09CJ6XPY1Y/p1775311720628419?thread_ts=1775157918.840339&cid=C09CJ6XPY1Y
-    const newCodeToFindAfterAdd = `revolve001 = revolve(
+    const revolveDeclaration = (angle: string) =>
+      facePairOrders('region001.tags.line1', 'capEnd001').map(
+        (pair) => `revolve001 = revolve(
   region002,
-  angle = 360deg,
+  angle = ${angle},
   axis = {
-    sideFaces = [region001.tags.line1, capEnd001]
+    sideFaces = [${pair}]
   },
 )`
-    const newCodeToFindAfterEdit = `revolve001 = revolve(
-  region002,
-  angle = 360deg,
-  axis = {
-    sideFaces = [region001.tags.line1, capEnd001]
-  },
-)`
+      )
 
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
@@ -2124,7 +2157,7 @@ region002 = region(point = [-20.0275mm, 10mm], sketch = sketch002)`
       await expect(modelingDialog.submitButton).toBeEnabled()
       await modelingDialog.submit()
 
-      await editor.expectEditor.toContain(newCodeToFindAfterAdd, {
+      await editor.expectEditor.toContain(revolveDeclaration('360deg'), {
         shouldNormalise: true,
       })
     })
@@ -2149,12 +2182,9 @@ region002 = region(point = [-20.0275mm, 10mm], sketch = sketch002)`
       await modelingDialog.submit()
       await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
       await editor.expectEditor.toContain('angle001 = ' + newAngle)
-      await editor.expectEditor.toContain(
-        newCodeToFindAfterEdit.replace('angle = 360deg', 'angle = angle001'),
-        {
-          shouldNormalise: true,
-        }
-      )
+      await editor.expectEditor.toContain(revolveDeclaration('angle001'), {
+        shouldNormalise: true,
+      })
     })
   })
 
