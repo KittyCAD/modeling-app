@@ -1314,6 +1314,7 @@ describe('local GLB loading', () => {
     )
     expect(notifyFit).toHaveBeenCalledOnce()
     expect(framingCamera.peek()).toBe(false)
+    expect(resetCameraPosition).not.toHaveBeenCalled()
     expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
     expect(f.state.executionPreviewModel).not.toBeNull()
     expect(f.state.nativePreviewNotice?.textContent).toBe(
