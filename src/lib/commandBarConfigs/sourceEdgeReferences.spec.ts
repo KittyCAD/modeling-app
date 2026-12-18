@@ -649,6 +649,132 @@ hide(sketch001)`
   30_000
 )
 
+it('rejects function-scoped selections and accepts the top-level union', async () => {
+  const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+fn block(@x) {
+  profile = sketch(on = XY) {
+    bottom = line(start = [x, 0mm], end = [x + 20mm, 0mm])
+    right = line(start = [x + 20mm, 0mm], end = [x + 20mm, 12mm])
+    top = line(start = [x + 20mm, 12mm], end = [x, 12mm])
+    left = line(start = [x, 12mm], end = [x, 0mm])
+  }
+  section = region(segments = [profile.bottom, profile.right, profile.top, profile.left])
+  localSolid = extrude(section, length = 8mm + x / 5)
+  return localSolid
+}
+
+blocks = map([0mm, 10mm], f = block)
+joined = union(blocks)
+unjoined = block(100mm)`
+  const { ast, artifactGraph, variables } = await getAstAndArtifactGraph(
+    code,
+    world.instance,
+    world.kclManager
+  )
+  const { joined, blocks, unjoined } = variables
+  const second = blocks?.type === 'HomArray' ? blocks.value[1] : undefined
+  if (
+    joined?.type !== 'Solid' ||
+    second?.type !== 'Solid' ||
+    unjoined?.type !== 'Solid'
+  ) {
+    throw new Error('Missing test solids')
+  }
+  const wall = [...artifactGraph.values()].find(
+    (a) => a.type === 'wall' && a.sweepId === second.value.artifactId
+  )
+  const cap = [...artifactGraph.values()].find(
+    (a) =>
+      a.type === 'cap' &&
+      a.sweepId === second.value.artifactId &&
+      a.subType === 'end'
+  )
+  if (!wall || !cap) throw new Error('Missing function-scoped faces')
+
+  const edgeReference = { type: 'edge' as const, side_faces: [wall.id, cap.id] }
+  const size = await stringToKclExpression('1mm', world.rustContext)
+  if (isErr(size) || 'errors' in size) throw new Error('Could not parse size')
+  const context = {
+    ast,
+    kclManager: world.kclManager,
+    wasmInstance: world.instance,
+  }
+  const originalCode = recast(ast, world.instance)
+  const error = new Error(
+    'One or more selections refer to geometry defined inside a KCL function. Move that geometry outside the function and try again.'
+  )
+  const fillet = await modelingCommandCodemods.Fillet.run({
+    ...context,
+    args: {
+      radius: size,
+      selection: {
+        graphSelections: [{ entityRef: edgeReference }],
+        otherSelections: [],
+      },
+    },
+  })
+  const chamfer = await modelingCommandCodemods.Chamfer.run({
+    ...context,
+    args: {
+      length: size,
+      selection: {
+        graphSelections: [],
+        otherSelections: [
+          {
+            type: 'enginePrimitive',
+            primitiveType: 'edge',
+            entityId: 'picked-edge',
+            parentEntityId: joined.value.artifactId,
+            primitiveIndex: 0,
+            edgeReference,
+          },
+        ],
+      },
+    },
+  })
+  expect(fillet).toEqual(error)
+  expect(chamfer).toEqual(error)
+
+  const solids: Selections = {
+    graphSelections: [
+      { entityRef: { type: 'solid3d', solid3d_id: joined.value.artifactId } },
+    ],
+    otherSelections: [],
+  }
+  const subtract = modelingCommandCodemods['Boolean Subtract'].transform({
+    ast,
+    artifactGraph,
+    wasmInstance: world.instance,
+    args: {
+      solids,
+      tools: {
+        graphSelections: [
+          {
+            entityRef: {
+              type: 'solid3d',
+              solid3d_id: unjoined.value.artifactId,
+            },
+          },
+        ],
+        otherSelections: [],
+      },
+    },
+  })
+  expect(subtract).toEqual(error)
+
+  const translate = await modelingCommandCodemods.Translate.run({
+    ...context,
+    args: { objects: solids, x: size },
+  })
+  if (isErr(translate)) throw translate
+  const output = recast(translate.modifiedAst, world.instance)
+  if (isErr(output)) throw output
+  expect(output).toContain('translate(joined, x = 1mm)')
+  expect(recast(ast, world.instance)).toBe(originalCode)
+  await getAstAndArtifactGraph(output, world.instance, world.kclManager)
+  expect(world.kclManager.errors).toEqual([])
+})
+
 const chainedTreatmentCode = `@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
   bottom = line(start = [0mm, 0mm], end = [30mm, 0mm])
