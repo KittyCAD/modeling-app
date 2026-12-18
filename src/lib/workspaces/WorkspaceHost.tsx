@@ -496,9 +496,7 @@ function Rail({
                   ? 'code-pane-button'
                   : `area-toggle-${item.areaId}`
               }
-              aria-pressed={
-                item.areaId === 'editors.code' ? false : undefined
-              }
+              aria-pressed={item.areaId === 'editors.code' ? false : undefined}
               data-area-instance={item.id}
               data-rail-id={item.id}
               onPointerDown={(e) => {
