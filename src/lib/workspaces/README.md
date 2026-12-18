@@ -97,7 +97,12 @@ You can change **Reasoning effort** inside the prompt as you type. In a
 full-size Area, the focused prompt starts at two lines, grows to three,
 then scrolls.
 
-When the conversation starts on Home, the composer slides to the bottom.
+When the conversation starts on Home, Design, Manufacturing and Interface
+collapse into a horizontal strip to give the chat and preview more room.
+Select a tab to expand that Area. Starting a new chat brings back the
+dashboard with its saved layout.
+
+The composer slides to the bottom when the conversation starts.
 Messages and reasoning stay within the same column above it. With **Reduce
 motion** enabled, the composer moves into place immediately.
 
