@@ -220,7 +220,7 @@ test(
       page.getByRole('img', { name: 'Zookeeper', exact: true })
     ).toBeVisible()
     await expect(
-      page.getByRole('heading', { level: 3, name: 'Analyze geometry' })
+      page.getByRole('heading', { level: 3, name: "Here's what's new in Zoo:" })
     ).toBeVisible()
     await expect(field).toHaveAttribute(
       'placeholder',
@@ -238,6 +238,72 @@ test(
     await expect(outline).toBeHidden()
   }
 )
+test(
+  'Dismissing announcements centers the greeting without moving the prompt',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const welcome = page.locator('[data-zookeeper-welcome]')
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const panel = welcome.getByRole('region', {
+      name: "Here's what's new in Zoo:",
+    })
+    await expect(panel).toBeVisible()
+    const before = await welcome.boundingBox()
+    const field = await prompt.boundingBox()
+    if (!before || !field) throw new Error('Missing welcome or prompt')
+    await panel.getByRole('button', { name: 'Dismiss announcements' }).click()
+    await expect(panel).toBeHidden()
+    await expect(welcome.getByRole('heading', { level: 3 })).toBeHidden()
+    await expect(welcome.getByRole('heading', { level: 2 })).toBeFocused()
+    await expect
+      .poll(async () => {
+        const greeting = await welcome.locator(':scope > div').boundingBox()
+        return greeting && greeting.y + greeting.height / 2
+      })
+      .toBeCloseTo(before.y + before.height / 2, 0)
+    expect((await prompt.boundingBox())?.y).toBeCloseTo(field.y, 0)
+  }
+)
+
+test(
+  'Simulations on Pro fills the prompt without sending or losing draft details',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page }) => {
+    const panel = page.getByRole('region', {
+      name: "Here's what's new in Zoo:",
+    })
+    const field = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await expect(
+      panel.getByRole('heading', { level: 4, name: 'NEW Simulations on Pro' })
+    ).toBeVisible()
+    await expect(
+      page.getByRole('img', { name: 'Zookeeper', exact: true })
+    ).toBeInViewport({ ratio: 1 })
+    await expect(
+      panel.getByRole('button', { name: 'How far will it bend?' })
+    ).toBeInViewport({ ratio: 1 })
+    const details = 'Use aluminum.'
+    await field.fill(details)
+    await panel.getByRole('button', { name: 'How far will it bend?' }).click()
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue(/static load.*\nUse aluminum\./)
+    const drag = panel.getByRole('button', {
+      name: 'How much drag will it create?',
+    })
+    await drag.click()
+    await expect(field).toHaveValue(/^How much drag.*\nUse aluminum\./)
+    await expect(drag).toHaveAttribute('aria-pressed', 'true')
+    await drag.click()
+    await expect(field).toHaveValue(details)
+    await page.setViewportSize({ width: 540, height: 850 })
+    await panel
+      .getByRole('button', { name: 'What’s the pressure drop?' })
+      .click()
+    await expect(field).toHaveValue(/inlet and outlet.*\nUse aluminum\./)
+  }
+)
+
 test(
   'Typing during the intro immediately enables the controls and preserves the draft',
   { tag: ['@web', '@zookeeper', '@cold-start'] },

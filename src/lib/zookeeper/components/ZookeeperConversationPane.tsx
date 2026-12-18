@@ -257,7 +257,9 @@ export const ZookeeperConversationPane = (props: {
             attachmentRef,
           })
         }}
-        welcomeMessage={<ZookeeperConversationWelcome />}
+        welcomeMessage={(prompt) => (
+          <ZookeeperConversationWelcome prompt={prompt} />
+        )}
         onProcess={(prompt, mode, attachments) => {
           controller.sendOrQueue(prompt, mode, attachments)
         }}
