@@ -16,7 +16,8 @@ export function createAreaPlacement() {
     focus(id: string) {
       const region = areas.get(id)?.querySelector<HTMLElement>('section')
       if (!region?.isConnected) return false
-      region.focus({ preventScroll: true })
+      if (!region.contains(document.activeElement))
+        region.focus({ preventScroll: true })
       if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
         region.animate?.(
           [
