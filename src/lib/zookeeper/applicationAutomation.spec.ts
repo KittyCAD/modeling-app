@@ -77,11 +77,12 @@ async function startChat() {
       resume,
     }
   )
-  const execute = connect.mock.calls[0][0].automation?.execute
-  if (!execute || !transport.prepareTurn) throw new Error('Missing automation')
+  const { automation } = connect.mock.calls[0][0]
+  if (!automation || !transport.prepareTurn)
+    throw new Error('Missing automation')
   await transport.prepareTurn('first', 'chat')
   const startSketch = () =>
-    execute(
+    automation.execute(
       {
         command_id: 'application.area',
         arguments: {
