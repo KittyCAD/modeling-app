@@ -1,10 +1,9 @@
+import type { StatusDrop, StatusTarget } from '@src/lib/workspaces/statusDrag'
 import {
   emptyStatus,
   pruneStatus,
   statusSchema,
   type StatusLayout,
-  type StatusPlacement,
-  type Destination,
 } from '@src/lib/workspaces/status'
 import { batch, computed, signal } from '@preact/signals-core'
 import * as Schema from 'effect/Schema'
@@ -284,9 +283,7 @@ export function createArrangement(
     statusBar: pruneStatus(statusBar, layout),
   })
   const reveal = signal<{ placementId: string } | undefined>()
-  const dropPreview = signal<
-    { placement: StatusPlacement; to: Destination } | undefined
-  >()
+  const dropPreview = signal<StatusDrop>()
   const history = () => ({ undo: [] as Snapshot[], redo: [] as Snapshot[] })
   const committed = history()
   // A draft belongs to this Tab. Other Tabs only inherit the last submitted layout.
@@ -368,7 +365,7 @@ export function createArrangement(
         statusBar: pruneStatus(statusBar, current.peek().root),
       })
     },
-    statusTarget: signal<{ element: HTMLElement; layout: StatusLayout }>(),
+    statusTarget: signal<StatusTarget>(),
     dropPreview,
     reveal,
     revealPlacement(placementId: string) {

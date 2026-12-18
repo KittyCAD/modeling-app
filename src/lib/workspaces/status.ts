@@ -1,6 +1,5 @@
 import * as Schema from 'effect/Schema'
 import type { Layout, LayoutLeaf } from '@src/lib/workspaces/layout'
-import type { Point } from '@src/lib/dragging/gesture'
 import { Scope } from '@src/lib/workspaces/scope'
 
 const id = Schema.NonEmptyTrimmedString
@@ -117,40 +116,4 @@ export function placeStatus(
   const index = group.findIndex((item) => statusKey(item) === to.before)
   group.splice(index < 0 ? group.length : index, 0, p)
   return next
-}
-
-export function statusDestination(
-  point: Point,
-  bar: HTMLElement
-): Destination | undefined {
-  const bounds = bar.getBoundingClientRect()
-  if (
-    point.y < bounds.top ||
-    point.y > bounds.bottom ||
-    point.x < bounds.left ||
-    point.x > bounds.right
-  )
-    return
-  const side = point.x < bounds.left + bounds.width / 2 ? 'start' : 'end'
-  for (const el of bar.querySelectorAll<HTMLElement>('[data-status-key]')) {
-    const box = el.getBoundingClientRect()
-    if (point.x >= box.left && point.x <= box.right) {
-      const group = el.dataset.side === 'start' ? 'start' : 'end'
-      return {
-        side: group,
-        before:
-          point.x < box.left + box.width / 2
-            ? el.dataset.statusKey
-            : (el.nextElementSibling?.getAttribute('data-status-key') ??
-              undefined),
-      }
-    }
-  }
-  return {
-    side,
-    before:
-      side === 'end'
-        ? bar.querySelector<HTMLElement>('[data-side=end]')?.dataset.statusKey
-        : undefined,
-  }
 }

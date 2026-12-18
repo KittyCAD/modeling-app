@@ -450,6 +450,7 @@ const Home = () => {
         )
   const home = useMemo(() => homeWorkspaceFor(registry), [registry])
   const tabs = home.tabs.value
+  const workspaceSelection = tabs?.selection.value
   const { query, setQuery } = home
   const searchResults = useProjectSearch(scopedHomeProjectEntries, query)
   const projectSearchKeybinding = keymapKeystrokesDisplay(
@@ -920,6 +921,16 @@ const Home = () => {
         </div>
       </HomeWorkspace>
       <StatusBar
+        workspace={
+          workspaceSelection?.arrangement
+            ? {
+                tabId: workspaceSelection.tabId,
+                arrangement: workspaceSelection.arrangement,
+                areas: home.areas.value,
+                companions: home.companions.value,
+              }
+            : undefined
+        }
         globalItems={[
           ...defaultGlobalStatusBarItems({
             autoUpdateDownloadProgress,

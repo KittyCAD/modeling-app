@@ -71,7 +71,6 @@ type Host = {
   areas: readonly AreaContribution[]
   update: (layout: Layout) => void
   companions?: readonly Companion[]
-  revealHeaders?: boolean
   arrangement?: Arrangement
 }
 
@@ -288,7 +287,6 @@ function AreaHeader({
         label={label}
       />
       <button
-        data-collapse
         type="button"
         title={action}
         aria-label={action}
@@ -349,7 +347,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
     <section
       aria-label={label}
       tabIndex={-1}
-      className={`${styles.area} ${styles.tile} bg-default ${host.edit.reveal && !host.edit.arranging ? styles.reveal : ''}`}
+      className={`${styles.area} ${styles.tile} bg-default`}
     >
       <AreaHeader host={host} layout={layout} menu={setTarget} />
       {host.edit.arranging && !host.edit.source && (
@@ -616,7 +614,6 @@ export function WorkspaceHost({
   update,
   companions = [],
   arrangement,
-  revealHeaders,
 }: Host & { layout: Layout }) {
   useSignals()
   const available =
@@ -694,7 +691,6 @@ export function WorkspaceHost({
     source,
     pick,
     arranging: arranging || !!source,
-    reveal: revealHeaders ?? false,
     drop(target, edge) {
       if (source) update(moveArea(layout, source, target, edge))
       pick(undefined)

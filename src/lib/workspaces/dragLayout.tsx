@@ -1,10 +1,5 @@
-import {
-  linked,
-  placeStatus,
-  statusDestination,
-  type Destination as StatusDestination,
-  type StatusPlacement,
-} from '@src/lib/workspaces/status'
+import { linked } from '@src/lib/workspaces/status'
+import type { StatusDrop } from '@src/lib/workspaces/statusDrag'
 import {
   companionsFor,
   type Companion,
@@ -41,8 +36,7 @@ export function useLayoutDrag(
     source: string
     point: Point
   }>()
-  type Pin = { placement: StatusPlacement; to: StatusDestination }
-  const begin = useGesture<Preview | Pin>(layout)
+  const begin = useGesture<Preview | StatusDrop>(layout)
   const pointer = useSignal<Point>()
   const track = (point?: Point) => {
     pointer.value = point
@@ -82,21 +76,13 @@ export function useLayoutDrag(
       !resize && !adding && arrangement?.arranging.peek()
         ? companionsFor(companions, item)[0]
         : undefined
+    const pins =
+      companion &&
+      arrangement?.statusTarget.peek()?.(linked(item, companion.id))
     begin(event, {
-      candidates: (p) => {
-        const target = arrangement?.statusTarget.peek()
-        if (companion && target) {
-          const to = statusDestination(p, target.element)
-          if (to)
-            return [
-              {
-                key: 'pin',
-                distance: 0,
-                value: { placement: linked(item, companion.id), to },
-              },
-            ]
-        }
-        return candidates(local(p))
+      candidates: (point) => {
+        const options = pins?.(point)
+        return options?.length ? options : candidates(local(point))
       },
       preview: (result, p) => {
         track(p)
@@ -110,11 +96,7 @@ export function useLayoutDrag(
       },
       commit: (result) => {
         if ('placement' in result) {
-          const target = arrangement?.statusTarget.peek()
-          if (target)
-            arrangement?.setStatus(
-              placeStatus(target.layout, result.placement, result.to)
-            )
+          if (arrangement?.arranging.peek()) arrangement.setStatus(result.next)
         } else if (result.layout !== layout) update(result.layout)
       },
       clear: () => {

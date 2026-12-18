@@ -4,6 +4,10 @@ import type { Location } from 'react-router-dom'
 
 export type StatusBarItemType = {
   id: string
+  arrangement?: {
+    label: string
+    icon: CustomIconName
+  }
   'data-testid'?: string
   order?: number
   scopes?: readonly string[]
