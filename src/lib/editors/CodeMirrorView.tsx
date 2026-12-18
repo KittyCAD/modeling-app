@@ -65,7 +65,7 @@ export function CodeArea({
   const preview = candidate?.owner === owner ? candidate : undefined
   return (
     <>
-      {header && (
+      {header && !loading && !preview?.message && (
         <AreaMenu>
           <Suspense fallback={null}>
             <CodeHeaderMenu editor={editor} view={surface.view} />

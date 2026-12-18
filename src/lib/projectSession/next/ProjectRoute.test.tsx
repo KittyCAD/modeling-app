@@ -908,6 +908,8 @@ describe('project screen', () => {
     )
     editors.revealArea(group.id, 'editors.code')
     await renderFilesPane(session)
+    const codeMenu = { name: 'Code Editor menu' }
+    expect(await screen.findByRole('button', codeMenu)).toBeVisible()
     readFile.mockResolvedValueOnce(
       new Uint8Array(MAX_EDITOR_TEXT_FILE_BYTES + 1)
     )
@@ -916,6 +918,7 @@ describe('project screen', () => {
     expect(
       screen.getByText('This file is too large to open automatically.')
     ).toBeVisible()
+    expect(screen.queryByRole('button', codeMenu)).toBeNull()
     expect(editor.contents.peek()).toBe('draft')
     fireEvent.click(approve)
     await vi.waitFor(() =>
@@ -926,6 +929,7 @@ describe('project screen', () => {
       ).toBe(true)
     )
     expect(screen.queryByRole('button', { name: 'Open anyway' })).toBeNull()
+    expect(await screen.findByRole('button', codeMenu)).toBeVisible()
   })
 
   async function renderFilesPane(

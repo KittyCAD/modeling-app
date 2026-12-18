@@ -944,7 +944,7 @@ const conversationDirectory = defineFactory({
     )
     const drawerCount = signal(0)
     const includeDrawer = computed(
-      () => drawerCount.value > 0 || runtime.currentProject.value !== undefined
+      () => drawerCount.value > 0 || currentProject.value !== undefined
     )
     const setPaneOpen = (open: boolean) => {
       if (shellProject.peek()) {
@@ -1364,7 +1364,11 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           }}
           home={home}
           open={isPaneOpen}
-          openProject={inWorkspace ? openWorkspaceProject : openLegacyProject}
+          openProject={(project, conversationId) =>
+            inWorkspace || shellProject.peek()
+              ? openWorkspaceProject(project, conversationId)
+              : openLegacyProject(project, conversationId)
+          }
           selectedKey={selection.selectedKey}
         />
       </Suspense>

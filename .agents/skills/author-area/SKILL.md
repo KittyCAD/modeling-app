@@ -22,7 +22,7 @@ Identify the task a user should be able to finish, the data it needs, and what s
 - Keep the body, styles, and tests under `src/lib/<concern>/`. Extend the default export of its `registry/index.ts` with a binding to [workspaceAreasFacet](../../../src/lib/workspaces/registry/contract.ts).
 - Choose a stable type ID, a short label, and a recognizable rail icon. Saved layouts refer to the type ID. Each placed copy has its own node ID. Preserve both when polishing an existing type.
 - Verify discovery through the Area picker before considering a default placement. Keep preset edits and shared host changes separate unless requested. If a type is missing, check installation, scope, classification, and availability in [areaChoices](../../../src/lib/workspaces/matching.ts).
-- Keep buffers, undo, and saves with the Editor. Keep presentation state local to each copy. A File Area that needs a distinct bound surface per copy can set `independentSurface`. Check [WorkspaceHost](../../../src/lib/workspaces/WorkspaceHost.tsx) and the Code contribution before opting in.
+- Keep buffers, undo, and saves with the Editor. Keep presentation state local to each copy. A File Area that needs a distinct bound surface per copy can set `independentSurface`. Check the Code contribution before opting in.
 - Capture the binding before async work. Cancel or ignore stale results. Release observers and presentation resources on React cleanup or the binding's `onDispose`. A disappearing Area must leave its project and shared buffer intact.
 
 ## Design the body
