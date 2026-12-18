@@ -850,6 +850,10 @@ pub struct Face {
 pub struct FaceParentSolid {
     /// Which solid does this face belong to?
     pub solid_id: Uuid,
+    /// KCL revision whose topology was used to resolve this face.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub(crate) value_id: Uuid,
     /// ID of the sketch which created this solid, if any.
     pub creator_sketch_id: Option<Uuid>,
     /// Has the creator sketch been closed? This is only relevant if `creator_sketch_id` is Some, and we cannot infer the closed status otherwise.
@@ -1454,6 +1458,7 @@ impl From<&Solid> for FaceParentSolid {
     fn from(solid: &Solid) -> Self {
         Self {
             solid_id: solid.id,
+            value_id: solid.value_id,
             creator_sketch_id: solid.sketch_id(),
             creator_sketch_is_closed: solid.sketch().map(|sketch| sketch.is_closed),
             edge_cut_ids: solid.get_all_edge_cut_ids().collect(),

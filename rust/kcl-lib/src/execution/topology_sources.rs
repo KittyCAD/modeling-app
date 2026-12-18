@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use super::ArtifactId;
 use super::ExtrudeSurface;
+use super::FaceParentSolid;
 use super::Solid;
 use crate::SourceRange;
 
@@ -28,6 +29,15 @@ impl From<&Solid> for BodyRevision {
         Self {
             owner: solid.id,
             revision: solid.value_id,
+        }
+    }
+}
+
+impl From<&FaceParentSolid> for BodyRevision {
+    fn from(parent: &FaceParentSolid) -> Self {
+        Self {
+            owner: parent.solid_id,
+            revision: parent.value_id,
         }
     }
 }
@@ -87,7 +97,7 @@ enum FaceSource {
     Generated(GeneratedFaceSource),
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct BodyFaceSources {
     faces_by_source: IndexMap<FaceSource, Vec<Uuid>>,
     sources_by_face: IndexMap<Uuid, Vec<ExtrusionFaceSource>>,
@@ -396,6 +406,7 @@ impl TopologySources {
         kind: SweepKind,
         operation_range: SourceRange,
         region_segments: Option<&HashMap<Uuid, Uuid>>,
+        mut body: BodyFaceSources,
     ) {
         let Some(profile) = solid.sketch() else {
             return;
@@ -407,7 +418,6 @@ impl TopologySources {
             profile: profile.artifact_id,
             role,
         };
-        let mut body = BodyFaceSources::default();
         for wall in &solid.value {
             let (face, curve) = match wall {
                 ExtrudeSurface::ExtrudePlane(wall) => (wall.face_id, &wall.geo_meta),
@@ -840,7 +850,13 @@ bossRegion = region(segments = [boss.inner])
 
         let mapping = HashMap::from([(first_curve, original_segment), (second_curve, original_segment)]);
         let mut store = TopologySources::default();
-        store.record_sweep(&solid, SweepKind::Extrude, SourceRange::default(), Some(&mapping));
+        store.record_sweep(
+            &solid,
+            SweepKind::Extrude,
+            SourceRange::default(),
+            Some(&mapping),
+            BodyFaceSources::default(),
+        );
         let sources = store.body(solid.as_ref().into()).unwrap().known().unwrap();
         let source = sources.sources(first_face)[0];
         assert!(matches!(source.role, ExtrusionFaceRole::Wall { segment, .. } if segment == original_segment));
