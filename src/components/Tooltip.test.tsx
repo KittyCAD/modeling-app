@@ -33,3 +33,34 @@ it('opens from its trigger, dismisses on mouse leave and activation, and release
   expect(show).toHaveBeenCalledTimes(2)
   expect(hide).toHaveBeenCalledTimes(2)
 })
+
+it.each([
+  ['right', 4, 32],
+  ['right', 368, 208],
+  ['left', 4, 32],
+  ['left', 368, 208],
+] as const)(
+  'places a %s tooltip beside the trigger at x=%i',
+  (position, x, expected) => {
+    const view = render(
+      <button type="button">
+        Expand
+        <Tooltip position={position} keepInViewport>
+          Project Files
+        </Tooltip>
+      </button>
+    )
+    const trigger = view.getByRole('button')
+    const tooltip = view.getByRole('tooltip')
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(400)
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(x, 80, 28, 28)
+    )
+    vi.spyOn(tooltip, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(parseFloat(tooltip.style.left) || 0, 76, 160, 36)
+    )
+    fireEvent.mouseEnter(trigger)
+    expect(tooltip.style.left).toBe(expected + 'px')
+    view.unmount()
+  }
+)

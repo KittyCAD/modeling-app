@@ -71,6 +71,35 @@
   background: #263251;
   color: #baceff;
 }
+/* Cover the whole placement, including the header, without resizing it. */
+.keyHint {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  border-width: 2px;
+  border-style: solid;
+  border-radius: inherit;
+  line-height: 1;
+}
+.keyHint > kbd {
+  font-size: 1rem;
+}
+@container workspaceArea (min-width: 6rem) and (min-height: 6rem) {
+  .area > .keyHint > kbd {
+    display: grid;
+    place-items: center;
+    min-width: 1.6em;
+    min-height: 1.6em;
+    padding-inline: 0.25em;
+    border: 1px solid;
+    border-radius: 0.3em;
+    box-shadow: 0 2px currentColor;
+    font-size: clamp(1.5rem, 12cqmin, 2.5rem);
+  }
+}
 .divider {
   position: relative;
   background: var(--canvas);

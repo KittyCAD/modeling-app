@@ -546,15 +546,17 @@ function Rail({
                 </>
               )}
               <AreaKey hints={host.hints} id={item.id} />
-              <Tooltip position={vertical ? 'right' : 'top'} keepInViewport>
-                {label}
-                {host.hints.shortcut && (
-                  <kbd className="hotkey">
-                    {host.hints.shortcut}{' '}
-                    {host.hints.keys.get(item.id)?.toUpperCase()}
-                  </kbd>
-                )}
-              </Tooltip>
+              {host.hints.prefix === undefined && (
+                <Tooltip position={vertical ? 'right' : 'top'} keepInViewport>
+                  {label}
+                  {host.hints.shortcut && (
+                    <kbd className="hotkey">
+                      {host.hints.shortcut}{' '}
+                      {host.hints.keys.get(item.id)?.toUpperCase()}
+                    </kbd>
+                  )}
+                </Tooltip>
+              )}
             </button>
             <AreaIndicator host={host} layout={item} />
           </div>

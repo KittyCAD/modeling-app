@@ -1,3 +1,4 @@
+import styles from './AreaHeader.module.css'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { useLayoutEffect, useState } from 'react'
 import {
@@ -85,11 +86,8 @@ export function AreaKey({
   const key = hints.keys.get(id)
   if (hints.prefix === undefined || !key?.startsWith(hints.prefix)) return null
   return (
-    <span
-      aria-hidden
-      className="pointer-events-none absolute inset-0 z-40 grid place-items-center rounded-[inherit] bg-primary/10"
-    >
-      <kbd className="rounded border border-primary bg-default px-1 font-mono text-sm font-bold uppercase text-primary shadow-md">
+    <span aria-hidden className={`${styles.keyHint} ${styles.destination}`}>
+      <kbd className="font-mono font-bold uppercase">
         {key.slice(hints.prefix.length)}
       </kbd>
     </span>

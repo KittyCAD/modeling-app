@@ -197,6 +197,7 @@ it('keeps toggle keys stable from expanded Areas through a fully collapsed rail'
     const rail = screen.getByRole('toolbar', { name: 'Collapsed areas' })
     expect(rail).toHaveTextContent(controls.shortcut.peek() + ' F')
     await begin()
+    expect(within(rail).queryByRole('tooltip', { hidden: true })).toBeNull()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByText('f')).toBeNull()
     expect(rail).toBeVisible()
