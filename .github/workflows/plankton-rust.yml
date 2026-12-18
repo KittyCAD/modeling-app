@@ -1,0 +1,44 @@
+name: Plankton Rust
+
+on:
+  pull_request:
+    paths:
+      - 'packages/plankton-rust/**'
+      - '.github/workflows/plankton-rust.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'packages/plankton-rust/**'
+      - '.github/workflows/plankton-rust.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Plankton Rust tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/plankton-rust
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        with:
+          toolchain: '1.88.0'
+          cache-workspaces: packages/plankton-rust
+          rustflags: ''
+      - uses: taiki-e/install-action@nextest
+      - name: Run tests, including Proptest
+        run: cargo nextest run --locked --no-fail-fast
+      - name: Run compile-fail doctests
+        run: cargo test --locked --doc
