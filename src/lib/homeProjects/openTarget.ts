@@ -5,14 +5,17 @@ import type {
 } from '@src/registry/contracts/homeProjects'
 
 export function recentProjectHref(
-  entry: Pick<HomeProjectEntry, 'localProjectPath' | 'remoteProjectId'>
+  entry: Pick<HomeProjectEntry, 'localProjectPath' | 'remoteProjectId'>,
+  workspace?: string
 ) {
   const project = entry.localProjectPath
     ? { kind: 'local' as const, path: entry.localProjectPath }
     : entry.remoteProjectId
       ? { kind: 'cloud' as const, id: entry.remoteProjectId }
       : undefined
-  return project && projectWorkspaceHref({ scope: 'project', project })
+  return (
+    project && projectWorkspaceHref({ scope: 'project', project }, workspace)
+  )
 }
 
 /** A Workspace can show an empty local project. The library handoff needs

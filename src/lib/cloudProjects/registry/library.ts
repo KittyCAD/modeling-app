@@ -1,3 +1,4 @@
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { importedProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
 import type {
   ProjectLibraryResponse,
@@ -108,6 +109,7 @@ export default defineFactory({
     wasm: wasmObservations,
     auth: authObservations,
     router: routerObservations,
+    tabs: observeService(workspaceTabsService),
     runtime: observeService(runtimeService),
     commands: commandsObservations,
   },
@@ -118,6 +120,7 @@ export default defineFactory({
     wasm: wasmInputs,
     auth: authInputs,
     router: routerInputs,
+    tabs,
     runtime: runtimeInput,
     commands: commandsInputs,
   }) => {
@@ -170,6 +173,8 @@ export default defineFactory({
     const projectListingRoute = computed(() => {
       const path = pathname.value
       if (path?.startsWith(`${PATHS.PROJECT}/`)) return PATHS.PROJECT
+      if (path?.startsWith(`${PATHS.LOCAL}/`) && tabs.current.value)
+        return PATHS.LOCAL
       if (path === PATHS.HOME || path?.startsWith(`${PATHS.LIBRARY}/`))
         return path
     })

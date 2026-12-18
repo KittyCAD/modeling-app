@@ -1,3 +1,16 @@
+import {
+  libraryListStyles,
+  listProjectCardClassNames,
+} from '@src/lib/designAreas/libraryListStyles'
+import {
+  editedLabel,
+  projectDetails,
+} from '@src/lib/designAreas/projectDetails'
+import {
+  LibraryListContext,
+  LibraryNavigation,
+} from '@src/lib/home/LibraryNavigation'
+import { CustomIcon } from '@src/components/CustomIcon'
 import { projectRoute } from '@src/lib/routePaths'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -42,10 +55,10 @@ import type {
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
 import type { FormEvent, HTMLAttributes } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project-card opening and creation (useNavigate).
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 
 type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   project: HomeProjectEntry
@@ -224,13 +237,22 @@ function AppProjectCard({
   const projectName = getHomeProjectDisplayName(displayedProject)
   const canRename = projectActions.canRename(project)
   const canDelete = projectActions.canDelete(project)
-  const tabId = app.registry.optional(workspaceTabsService)?.activeId.value
+  const list = useContext(LibraryListContext)
+  const navigation = useContext(LibraryNavigation)
+  const ProjectLink = navigation ? NavLink : Link
+  const tabs = app.registry.optional(workspaceTabsService)
+  const tabId = tabs?.activeId.value
   const libraryTarget = homeProjectOpenTarget(project, projectActions)
   const destination = tabId
     ? homeProjectOpenTarget(project, projectActions, (href, newTab) =>
-        navigate(href, {
-          state: newTab ? newWorkspaceTabHistory : workspaceTabHistory(tabId),
-        })
+        navigation?.projectWorkspace && !newTab && tabs
+          ? tabs.openProject(project, navigation.projectWorkspace)
+          : navigate(href, {
+              state:
+                newTab || navigation
+                  ? newWorkspaceTabHistory
+                  : workspaceTabHistory(tabId),
+            })
       )
     : libraryTarget
   const canOpen = !!destination
@@ -341,10 +363,15 @@ function AppProjectCard({
     </>
   )
 
+  const summary = list ? projectDetails(displayedProject) : undefined
   const details = (
     <>
       {project.kclFileCount !== undefined && (
-        <span className="px-2 text-chalkboard-60 text-xs">
+        <span
+          className={
+            list ? libraryListStyles.count : 'px-2 text-chalkboard-60 text-xs'
+          }
+        >
           {project.source === 'local' &&
           project.status === 'local' &&
           !remoteProjectId &&
@@ -373,14 +400,30 @@ function AppProjectCard({
           )}
         </span>
       )}
-      <span className="px-2 text-chalkboard-60 text-xs">
-        Edited{' '}
-        <span data-testid="project-edit-date">
-          {displayedProject.modified
-            ? getDisplayedTime(displayedProject.modified)
-            : 'never'}
+      {summary ? (
+        <span className={libraryListStyles.edited}>
+          <span className="block text-2">{editedLabel}</span>
+          <span
+            data-testid="project-edit-date"
+            title={
+              displayedProject.modified
+                ? new Date(displayedProject.modified).toLocaleString()
+                : undefined
+            }
+          >
+            {summary.edited}
+          </span>
         </span>
-      </span>
+      ) : (
+        <span className="px-2 text-chalkboard-60 text-xs">
+          Edited{' '}
+          <span data-testid="project-edit-date">
+            {displayedProject.modified
+              ? getDisplayedTime(displayedProject.modified)
+              : 'never'}
+          </span>
+        </span>
+      )}
     </>
   )
 
@@ -510,7 +553,11 @@ function AppProjectCard({
         setIsOpening(false)
         return
       }
-      if (target.kind === 'workspace') return target.open(newTab)
+      if (target.kind === 'workspace') {
+        await target.open(newTab)
+        if (navigation) setIsOpening(false)
+        return
+      }
       const result = await projectActions.open(project)
       if (result?.defaultFile) {
         // Navigation can finish before React commits the next view. Keep
@@ -553,20 +600,26 @@ function AppProjectCard({
       {...props}
       rootRef={cardRef}
       title={
-        <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate">{projectName}</span>
-          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-chalkboard-60 dark:text-chalkboard-30">
-            {pendingAction && (
-              <span
-                role="status"
-                aria-label={`${pendingAction} project ${projectName}`}
-              >
-                <Spinner aria-hidden="true" className="h-4 w-4" />
-                <span className="sr-only">{pendingAction} project...</span>
-              </span>
-            )}
+        <>
+          {' '}
+          <span className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate">{projectName}</span>
+            <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-chalkboard-60 dark:text-chalkboard-30">
+              {pendingAction && (
+                <span
+                  role="status"
+                  aria-label={`${pendingAction} project ${projectName}`}
+                >
+                  <Spinner aria-hidden="true" className="h-4 w-4" />
+                  <span className="sr-only">{pendingAction} project...</span>
+                </span>
+              )}
+            </span>
           </span>
-        </span>
+          {list && badges && (
+            <span className="mt-1 flex flex-wrap gap-1">{badges}</span>
+          )}
+        </>
       }
       titleText={projectName}
       canOpen={canOpen && !isBusy}
@@ -574,9 +627,15 @@ function AppProjectCard({
       isEditing={isEditing}
       thumbnailUrl={imageUrl}
       thumbnailOverlay={<ProjectThumbnailProgress path={projectPath} />}
-      badges={badges}
+      thumbnailFallback={
+        list ? (
+          <CustomIcon name="model" aria-hidden="true" className="w-6" />
+        ) : undefined
+      }
+      badges={list ? undefined : badges}
       details={details}
       footer={
+        !list &&
         app.auth.isLoggedIn.value &&
         homeConversations && (
           <HomeProjectConversations
@@ -698,12 +757,18 @@ function AppProjectCard({
         />
       )}
       classNames={
-        density === 'compact' ? compactProjectCardClassNames : undefined
+        list
+          ? listProjectCardClassNames
+          : density === 'compact'
+            ? compactProjectCardClassNames
+            : undefined
       }
       renameForm={
         <ProjectCardRenameForm
           onSubmit={handleSave}
-          className="flex items-center gap-2 p-2"
+          className={
+            list ? libraryListStyles.rename : 'flex items-center gap-2 p-2'
+          }
           onClick={(e) => e.stopPropagation()}
           projectName={projectName}
           onDismiss={() => setIsEditing(false)}
@@ -716,7 +781,7 @@ function AppProjectCard({
         openProject({ newTab: event.metaKey || event.ctrlKey })
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
-        <Link
+        <ProjectLink
           {...linkProps}
           to={openHref}
           aria-description={openDisabledReason ?? readOnlyProjectDescription}
@@ -728,7 +793,7 @@ function AppProjectCard({
               {openDisabledReason}
             </Tooltip>
           )}
-        </Link>
+        </ProjectLink>
       )}
     />
   )

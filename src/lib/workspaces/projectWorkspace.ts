@@ -143,6 +143,7 @@ export function createProjectWorkspace(
         active.file === filePath
           ? active.id
           : undefined)
+      const replaceProject = location.state?.replaceProject === true
       tabs.visitProject(
         binding,
         opening,
@@ -150,7 +151,8 @@ export function createProjectWorkspace(
         workspace.id,
         current,
         publish,
-        requested
+        requested,
+        replaceProject
       )
       const id = tabs.activeId.peek()
       if (!id) return
@@ -166,7 +168,7 @@ export function createProjectWorkspace(
         else merged.delete(key)
       }
       // Replacing only history state makes React Router reload the same URL on dialog close.
-      if (merged.toString() === location.search.slice(1)) {
+      if (!replaceProject && merged.toString() === location.search.slice(1)) {
         published = undefined
         return
       }
@@ -180,6 +182,7 @@ export function createProjectWorkspace(
             replace: true,
             state: {
               ...location.state,
+              ...(replaceProject ? { replaceProject: undefined } : {}),
               ...workspaceHistory(id, workspace.id, requested),
             },
           }

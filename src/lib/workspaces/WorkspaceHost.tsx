@@ -346,6 +346,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
   return (
     <section
       aria-label={label}
+      data-area-id={layout.id}
       tabIndex={-1}
       className={`${styles.area} ${styles.tile} bg-default`}
     >
