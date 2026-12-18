@@ -1,7 +1,7 @@
 # Cloud projects
 
 This subsystem owns account-backed projects: remote identity, revision-checked
-persistence, thumbnails, polling, reconnection, and cloud library workflows.
+persistence, thumbnails, live updates, reconnection, and cloud library workflows.
 `runtime/` owns the project snapshots, account and revision state, save queues,
 cloud API access, and recovery lifecycle. It uses `fs-zds/memory` for file bytes.
 
@@ -25,9 +25,10 @@ cloud API access, and recovery lifecycle. It uses `fs-zds/memory` for file bytes
   the project tree, and Rust, including guards against superseded work. It also
   owns save retry and editor readback; the save badge only displays status and
   invokes the session action.
-- `polling.ts` and `registry/polling.ts` own remote revision checks for the current
-  project opening. Descriptive tree refreshes do not restart the poller; closing
-  or replacing the opening disposes it. Dirty buffers postpone adoption.
+- `watchProjectUpdates.ts` checks for changes when the app regains focus or
+  the event stream reports a change to the open project.
+  Each project shell owns its subscription and cancels outstanding checks
+  when the user leaves the project.
 - `runtime/events.ts` reads one authenticated `GET /user/events` stream per
   signed-in app session. The registry closes it on logout or token replacement.
 - `cloneOpenedProjectToCloudLibrary.ts` owns the explicit workflow of cloning an
@@ -37,7 +38,7 @@ cloud API access, and recovery lifecycle. It uses `fs-zds/memory` for file bytes
 The generic file-operations service routes paths to contributed mounts and asks
 those mounts to batch edits when required. Each provider owns its runtime's
 lifetime. Project sessions release their watch subscriptions; the cloud registry
-items release their listeners, pollers, and runtime on disposal.
+items release their listeners and runtime on disposal.
 The project-session storage watcher owns backing-change refreshes independently
 of React, and ignores callbacks from replaced or disposed project openings.
 
@@ -61,25 +62,29 @@ Share opens the same **Move project** picker for the current cloud project.
 
 ## Live project updates
 
-Both project shells check the visible project when the stream sends `ready`
-and when a notification names that project. Notifications received during
-a check trigger one more check when it finishes. Polling continues because
-the stream can miss events and has no replay after a disconnect.
+The app checks for missed saves when you open a project, return to it, or
+switch back to its Tab or window. It also checks when the event stream
+reports a change to the visible project. Several notifications during a
+check cause one more check when it finishes.
+
+There is no periodic check. Reconnecting the stream, typing, or finishing
+a Zookeeper prompt alone does not trigger a check. The stream has no replay,
+so a missed save may stay out of view until you return to the project or
+another change arrives.
 
 When the Zookeeper worker supports cloud saves and the project is saved,
 the app sends the project ID and its saved revision with the prompt. The
-event stream and polling pick up the worker's saves just like any other
-cloud change. The app reads the current manifest and downloads changed
-files from that revision. An explicit historical download still uses the
-requested revision.
+event stream reports the worker's saves just like any other cloud change.
+The app reads the current manifest and downloads changed files from that
+revision. An explicit historical download still uses the requested revision.
 
 Tool results in chat never trigger a cloud refresh or write. Only local
 projects apply patches from successful live `edit_kcl_code` results.
 
 A cloud project can change while its editor is detached. The mount may
-already match the server when the editor returns.
-The project shell checks clean documents against saved text on attachment
-and after project activity. It skips dirty documents and pending or failed saves.
+already match the server when the editor returns. The project shell checks
+clean documents against saved text when they attach and when it checks
+for remote changes. It skips dirty documents and pending or failed saves.
 
 ## Autosave and concurrent writes
 
@@ -93,7 +98,7 @@ with HTTP 409, the runtime downloads and adopts the remote project, replacing
 local working files and open buffers. This follows the existing editor's policy:
 concurrent edits are not merged or preserved in a recovery dialog. The Save
 baseline follows the adopted snapshot, rather than the discarded submission.
-Background polling still leaves dirty or saving buffers alone.
+Remote updates leave dirty or saving buffers alone.
 
 While offline, cloud documents are read-only in every mode. Both CodeMirror and
 the backing document enforce that policy, including undo and redo. Pending edits
@@ -123,11 +128,12 @@ reads the project, and opens its initial editor
 through the same helper as `/local/:path`. Failed or cancelled discovery leaves
 the previous session selected. No local copy or default file is created.
 
-`next/session.ts` binds polling to the captured session's abort signal. Accepted
+`next/session.ts` watches the active cloud project and its selected Tab. Accepted
 snapshots update the file tree, editor contents, and Save baselines together.
 Editor adoption replaces only the changed text range, preserving cursor mapping
 through unchanged text; identical contents do not dispatch a document change.
-Returning Home releases that opening's editors and poller.
+Returning Home stops checks for that project. A retained Tab can keep its
+editors open until you return.
 
 ### Smoke test
 
