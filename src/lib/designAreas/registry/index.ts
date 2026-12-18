@@ -13,7 +13,7 @@ import {
 import { destinationFor } from '@src/lib/home/openWorkspace'
 import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { showsWorkspaceTabs } from '@src/lib/workspaces/tabActions'
-import { Manufacturing, Interface } from '@src/lib/designAreas/DesignAreas'
+import { ManufacturingArea, Interface } from '@src/lib/designAreas/DesignAreas'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
   type AreaContribution,
@@ -37,7 +37,7 @@ const areas: AreaContribution[] = [
     scope: 'global',
     label: 'Manufacturing',
     icon: 'factory',
-    Component: Manufacturing,
+    Component: ManufacturingArea,
   },
   {
     id: 'interface',
