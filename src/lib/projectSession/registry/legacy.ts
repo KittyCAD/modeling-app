@@ -15,7 +15,6 @@ import {
 } from '@src/lib/constants'
 import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths'
 import { PATHS, projectRoute } from '@src/lib/routePaths'
-import { shouldNavigateToRequestedPath } from '@src/routes/Onboarding/navigation'
 import { observations as routerObservations } from '@src/registry/contracts/router'
 import { observations as settingsObservations } from '@src/registry/contracts/settings'
 
@@ -261,16 +260,6 @@ export const projectSessionExtension = defineFactory({
         const target =
           projectRoute(addressForProjectDirectory(root)) +
           (options.subRoute ?? '')
-        const settings = settingsInputs.settingsService.current.value?.get()
-        const isStaleOnboardingNavigation = Boolean(
-          settings &&
-            !shouldNavigateToRequestedPath({
-              currentPathname: location.pathname,
-              onboardingStatus: settings.app.onboardingStatus.current,
-              requestedPath: target,
-            })
-        )
-        if (isStaleOnboardingNavigation) return
         // TODO: Move share-link query consumption into route navigation and remove
         // clearProjectId from ProjectSessionService. These parameters trigger the
         // desktop-open prompt and shared-project import, not session behavior.
@@ -287,9 +276,7 @@ export const projectSessionExtension = defineFactory({
         params.delete(ASK_TO_OPEN_QUERY_PARAM)
         if (options.clearProjectId) params.delete(PROJECT_ID_QUERY_PARAM)
         const search = params.toString()
-        await router.navigate(target + (search ? `?${search}` : ''), {
-          replace: target.includes(String(PATHS.ONBOARDING)),
-        })
+        await router.navigate(target + (search ? `?${search}` : ''))
       },
       rename: async (source, destination) => {
         if (source === destination) return

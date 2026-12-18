@@ -6,8 +6,6 @@ import type {
   LayoutsWithMetadata,
   PaneOpenBehavior,
 } from '@src/lib/layout/types'
-import type { OnboardingStatus } from '@src/lib/onboardingPaths'
-
 import { NIL as uuidNIL } from 'uuid'
 
 import type { CameraSystem } from '@src/lib/cameraControls'
@@ -164,13 +162,6 @@ function createCoreSettings() {
         defaultValue: false,
         description: 'Toggle free camera while in sketch mode.',
         validate: (v) => typeof v === 'boolean',
-      }),
-      onboardingStatus: new Setting<OnboardingStatus>({
-        defaultValue: '',
-        // TODO: this could be better but we don't have a TS side real enum
-        // for this yet
-        validate: (v) => typeof v === 'string',
-        hideOnPlatform: 'both',
       }),
       projectDirectory: new Setting<string>({
         defaultValue: '', // gets set async in settingsUtils.ts

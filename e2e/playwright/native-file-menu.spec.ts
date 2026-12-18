@@ -285,12 +285,6 @@ test.describe(
           await externalLinks.dispose()
         }
       })
-      await test.step('Home.Help.Replay onboarding tutorial', async () => {
-        await page.reload()
-        await homePage.projectsLoaded()
-        await homePage.isNativeFileMenuCreated()
-        await nativeMenu.find('Help.Replay onboarding tutorial')
-      })
       await test.step('Home.File.Preferences.Sign out', async () => {
         await page.reload()
         await homePage.projectsLoaded()

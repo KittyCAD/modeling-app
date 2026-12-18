@@ -76,12 +76,6 @@ export const helpRole = (
       },
       { type: 'separator' },
       {
-        id: 'Help.Replay onboarding tutorial',
-        label: 'Replay Onboarding Tutorial',
-        click: sendMenuAction(mainWindow, 'Help.Replay onboarding tutorial'),
-      },
-      { type: 'separator' },
-      {
         label: 'Show Release Notes',
         click: () => {
           shell

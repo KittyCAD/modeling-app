@@ -712,7 +712,6 @@ const fixturesForWeb = {
         // Persist the same defaults before tests create projects or reload.
         await page.evaluate((theme) => {
           const settings = window.app.settings.get()
-          settings.app.onboardingStatus.user = 'dismissed'
           settings.debug.showPanel.user = true
           settings.debug.showModelingMachineState.user = true
           settings.modeling.defaultUnit.user = 'in'
