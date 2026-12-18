@@ -230,9 +230,12 @@ async fn inner_fillet(
     exec_state: &mut ExecState,
     args: Args,
 ) -> Result<Box<Solid>, KclError> {
-    // If you try and tag multiple edges with a tagged fillet, we want to return an
-    // error to the user that they can only tag one edge at a time.
-    if tag.is_some() && tags.len() > 1 {
+    // Multiple edges can share an experimental operation tag, but no singular face alias.
+    let allows_operation_tag = exec_state.experimental_features_allowed()
+        && exec_state.edge_cuts_are_immediate()
+        && edge_cut_version == EdgeCutVersion::V2
+        && !csg_algorithm.is_legacy();
+    if tag.is_some() && tags.len() > 1 && !allows_operation_tag {
         return Err(KclError::new_type(KclErrorDetails {
             message: "You can only tag one edge at a time with a tagged fillet. Either delete the tag for the fillet fn if you don't need it OR separate into individual fillet functions for each tag.".to_string(),
             source_ranges: vec![args.source_range],
@@ -258,7 +261,8 @@ async fn inner_fillet(
             EdgeReference::Uuid(_) => String::new(),
         };
         for edge_id in ids {
-            if let Ok(face_ids) = super::edge::get_face_ids_for_edge(exec_state, solid.id, edge_id, &args).await
+            if (!tag_identifier.is_empty() || exec_state.pending_edge_refactor_meta(edge_id, *source_range).is_some())
+                && let Ok(face_ids) = super::edge::get_face_ids_for_edge(exec_state, solid.id, edge_id, &args).await
                 && let [a, b] = face_ids.as_slice()
             {
                 if !tag_identifier.is_empty() {
@@ -315,15 +319,16 @@ async fn inner_fillet(
         )
         .await?;
 
+    let face_tag = tag.as_ref().filter(|_| !allows_operation_tag || edge_ids.len() == 1);
     let new_edge_cuts = edge_ids.into_iter().map(|edge_id| EdgeCut::Fillet {
         id,
         edge_id,
         radius: radius.clone(),
-        tag: Box::new(tag.clone()),
+        tag: Box::new(face_tag.cloned()),
     });
     solid.edge_cuts.extend(new_edge_cuts);
 
-    if let Some(ref tag) = tag {
+    if let Some(tag) = face_tag {
         solid.value.push(ExtrudeSurface::Fillet(FilletSurface {
             face_id: id,
             tag: Some(tag.clone()),
@@ -361,7 +366,13 @@ async fn inner_fillet_with_engine_refs(
         }));
     }
 
-    if params.tag.is_some() && edge_references.len() > 1 {
+    if params.tag.is_some()
+        && edge_references.len() > 1
+        && !(exec_state.experimental_features_allowed()
+            && exec_state.edge_cuts_are_immediate()
+            && params.edge_cut_version == EdgeCutVersion::V2
+            && !params.csg_algorithm.is_legacy())
+    {
         return Err(KclError::new_type(KclErrorDetails {
             message: "You can only tag one edge at a time with a tagged fillet. Either delete the tag for the fillet fn if you don't need it OR separate into individual fillet functions for each edge.".to_string(),
             source_ranges: vec![args.source_range],
@@ -410,7 +421,7 @@ async fn inner_fillet_with_engine_refs(
 
     solid.pending_edge_cut_ids.push(id);
 
-    if let Some(ref tag) = params.tag {
+    if let Some(tag) = params.tag.as_ref().filter(|_| edge_references.len() == 1) {
         solid.value.push(ExtrudeSurface::Fillet(FilletSurface {
             face_id: id,
             tag: Some(tag.clone()),

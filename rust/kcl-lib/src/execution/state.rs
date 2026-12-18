@@ -669,6 +669,32 @@ impl ExecState {
         })
     }
 
+    pub(super) fn body_operation_tags(
+        &self,
+        solid: &super::Solid,
+    ) -> Option<Vec<super::kcl_value::OperationTagTarget>> {
+        Some(match self.body_topology(solid)? {
+            BodySources::Known(sources) => sources
+                .taggable_operations()
+                .filter(|target| self.topology_tag(target.operation).is_some())
+                .collect(),
+            BodySources::Consumed(tags) => tags.to_vec(),
+            BodySources::Unavailable => return None,
+        })
+    }
+
+    pub(crate) fn record_output_name(&mut self, body: &super::Solid, name: String) {
+        self.mod_local
+            .artifacts
+            .topology_sources
+            .record_output_name(body.into(), name);
+    }
+
+    pub(crate) fn has_output_name(&self, body: &super::Solid, name: &str) -> bool {
+        self.topology_sources()
+            .any(|sources| sources.has_output_name(body.into(), name))
+    }
+
     pub(super) fn body_topology(&self, solid: &super::Solid) -> Option<&BodySources> {
         let revision = solid.into();
         self.topology_sources().find_map(|sources| sources.body(revision))
@@ -681,10 +707,11 @@ impl ExecState {
         report: Option<&ChangeReport>,
     ) {
         let mut composed = report.and_then(|report| {
-            let known_inputs: Vec<_> = inputs
+            // A partial source map would make queries treat unknown faces as missing.
+            let known_inputs = inputs
                 .iter()
-                .filter_map(|input| self.body_face_sources(input).map(|sources| (input.id, sources)))
-                .collect();
+                .map(|input| self.body_face_sources(input).map(|sources| (input.id, sources)))
+                .collect::<Option<Vec<_>>>()?;
             if known_inputs.is_empty() {
                 return None;
             }
@@ -692,10 +719,16 @@ impl ExecState {
             boolean_face_sources(report, &known_inputs, &owners)
         });
 
-        let store = &mut self.mod_local.artifacts.topology_sources;
         for input in inputs {
-            store.invalidate(input.into());
+            // A consumed input can still name operations that contributed to a live result.
+            let tags = composed.as_ref().and_then(|_| self.body_operation_tags(input));
+            let store = &mut self.mod_local.artifacts.topology_sources;
+            match tags {
+                Some(tags) if !tags.is_empty() => store.consume(input.into(), tags),
+                _ => store.invalidate(input.into()),
+            }
         }
+        let store = &mut self.mod_local.artifacts.topology_sources;
         for output in outputs {
             match composed.as_mut().and_then(|bodies| bodies.shift_remove(&output.id)) {
                 Some(sources) => store.publish_body(output.into(), sources),

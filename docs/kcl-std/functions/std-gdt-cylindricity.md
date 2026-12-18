@@ -10,7 +10,7 @@ GD&T annotation specifying how closely a feature must conform to a perfect cylin
 ```kcl
 gdt::cylindricity(
   tolerance: number(Length),
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   edges?: [Edge | any; 1+],
   precision?: number(_),
   framePosition?: Point2d,
@@ -38,7 +38,7 @@ Cylindricity is a form tolerance, so it does not reference datums.
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
 | `tolerance` | [`number(Length)`](/docs/kcl-std/types/std-types-number) | The amount of deviation from a perfect cylinder that is acceptable. | Yes |
-| `faces` | [[`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace); 1+] | The faces to be annotated. | No |
+| `faces` | [[`Face`](/docs/kcl-std/types/std-types-Face) or [`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace); 1+] | The faces to be annotated. | No |
 | `edges` | [[`Edge`](/docs/kcl-std/types/std-types-Edge) or [`any`](/docs/kcl-std/types/std-types-any); 1+] | The edges to be annotated. | No |
 | `precision` | [`number(_)`](/docs/kcl-std/types/std-types-number) | The number of decimal places to display. The default is `3`. Must be greater than or equal to `0` and less than or equal to `9`. | No |
 | `framePosition` | [`Point2d`](/docs/kcl-std/types/std-types-Point2d) | The position of the feature control frame relative to the leader arrow. The default is `[100mm, 100mm]`. | No |

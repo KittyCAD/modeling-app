@@ -4165,14 +4165,17 @@ impl Node<MemberExpression> {
                 if prop == "tags"
                     && exec_state.mod_local.settings.experimental_features != annotations::WarningLevel::Deny =>
             {
-                let sources = exec_state.body_face_sources(&solid).ok_or_else(|| {
+                let targets = exec_state.body_operation_tags(&solid).ok_or_else(|| {
+                    if ctx.is_mock() {
+                        return KclError::topology_query_requires_live_engine(self.into());
+                    }
                     KclError::new_semantic(KclErrorDetails::new(
                         "Face history is unavailable for this body revision.".to_owned(),
                         vec![self.clone().into()],
                     ))
                 })?;
                 let mut operations_by_tag: HashMap<_, indexmap::IndexSet<_>> = HashMap::new();
-                for operation in sources.taggable_operations() {
+                for operation in targets {
                     if let Some(name) = exec_state.topology_tag(operation.operation) {
                         operations_by_tag.entry(name).or_default().insert(operation);
                     }

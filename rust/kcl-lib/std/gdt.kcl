@@ -60,7 +60,7 @@ import Edge, Face, GdtAnnotation, Plane, Point2d, TaggedFace from "std::types"
 export fn datum(
   /// The face to be annotated.
   @(includeInSnippet = true)
-  face: TaggedFace,
+  face: Face | TaggedFace,
   /// The name of the datum.
   @(includeInSnippet = true)
   name: string,
@@ -146,7 +146,7 @@ export fn datum(
 export fn flatness(
   /// The faces to be annotated.
   @(includeInSnippet = true)
-  faces: [TaggedFace; 1+],
+  faces: [Face | TaggedFace; 1+],
   /// The amount of deviation from a perfect plane that is acceptable.
   @(includeInSnippet = true)
   tolerance: number(Length),
@@ -255,7 +255,7 @@ export fn straightness(
   tolerance: number(Length),
   /// The faces to be annotated.
   @(includeInSnippet = true)
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   /// The edges to be annotated. 
   @(includeInSnippet = true)
   edges?: [Edge | any; 1+],
@@ -332,7 +332,7 @@ export fn circularity(
   tolerance: number(Length),
   /// The faces to be annotated.
   @(includeInSnippet = true)
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   /// The edges to be annotated. 
   @(includeInSnippet = true)
   edges?: [Edge | any; 1+],
@@ -410,7 +410,7 @@ export fn cylindricity(
   tolerance: number(Length),
   /// The faces to be annotated.
   @(includeInSnippet = true)
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   /// The edges to be annotated. 
   @(includeInSnippet = true)
   edges?: [Edge | any; 1+],
@@ -501,7 +501,7 @@ export fn concentricity(
   datums: [string; 1+],
   /// The faces to be annotated.
   @(includeInSnippet = true)
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   /// The edges to be annotated. 
   @(includeInSnippet = true)
   edges?: [Edge | any; 1+],
@@ -626,7 +626,7 @@ export fn symmetry(
   datums: [string; 1+],
   /// The faces to be annotated.
   @(includeInSnippet = true)
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   /// The edges to be annotated. 
   @(includeInSnippet = true)
   edges?: [Edge | any; 1+],
@@ -722,7 +722,7 @@ export fn runout(
   datums: [string; 1+],
   /// The faces to be annotated.
   @(includeInSnippet = true)
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   /// The edges to be annotated. 
   @(includeInSnippet = true)
   edges?: [Edge | any; 1+],
@@ -862,7 +862,7 @@ export fn angularity(
   tolerance: number(Length),
   /// The faces to be annotated. At least one of `faces` or `edges` must be supplied.
   @(includeInSnippet = true)
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   /// The edges to be annotated. At least one of `faces` or `edges` must be supplied. 
   @(includeInSnippet = true)
   edges?: [Edge | any; 1+],
@@ -934,7 +934,7 @@ export fn perpendicularity(
   tolerance: number(Length),
   /// The faces to be annotated.
   @(includeInSnippet = true)
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   /// The edges to be annotated. 
   @(includeInSnippet = true)
   edges?: [Edge | any; 1+],
@@ -1006,7 +1006,7 @@ export fn parallelism(
   tolerance: number(Length),
   /// The faces to be annotated.
   @(includeInSnippet = true)
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   /// The edges to be annotated. 
   @(includeInSnippet = true)
   edges?: [Edge | any; 1+],
@@ -1078,7 +1078,7 @@ export fn position(
   tolerance: number(Length),
   /// The faces to be annotated.
   @(includeInSnippet = true)
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   /// The edges to be annotated. 
   @(includeInSnippet = true)
   edges?: [Edge | any; 1+],
@@ -1149,7 +1149,7 @@ export fn annotation(
   annotation: string,
   /// The faces to be annotated.
   @(includeInSnippet = true)
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   /// The edges to be annotated. 
   @(includeInSnippet = true)
   edges?: [Edge | any; 1+],
@@ -1399,7 +1399,7 @@ export fn profile(
   @(includeInSnippet = true)
   edges?: [Edge | any; 1+],
   /// The faces to be annotated with profile of a surface. Provide either `edges` or `faces`, but not both.
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   /// The datum references to display in the feature control frame. Supports up to primary, secondary, and tertiary datums.
   @(includeInSnippet = true)
   datums?: [string; 1+],
@@ -1518,7 +1518,7 @@ export fn profileLine(
 export fn profileSurface(
   /// The faces to be annotated.
   @(includeInSnippet = true)
-  faces: [TaggedFace; 1+],
+  faces: [Face | TaggedFace; 1+],
   /// The amount of deviation from an ideal profile that is acceptable.
   @(includeInSnippet = true)
   tolerance: number(Length),

@@ -10,7 +10,7 @@ From the hole's parts (bottom, middle, top), cut the hole into the given solid, 
 ```kcl
 hole::hole(
   @solid: Solid,
-  face: TaggedFace,
+  face: TaggedFace | Face,
   holeBottom,
   holeBody,
   holeType,
@@ -25,7 +25,7 @@ hole::hole(
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
 | `solid` | [`Solid`](/docs/kcl-std/types/std-types-Solid) | Which solid to add a hole to. | Yes |
-| `face` | [`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace) | Which face of the solid to add the hole to. Controls the orientation of the hole. | Yes |
+| `face` | [`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace) or [`Face`](/docs/kcl-std/types/std-types-Face) | Which face of the solid to add the hole to. Controls the orientation of the hole. | Yes |
 | `holeBottom` |  | Define bottom feature of the hole. E.g. drilled or flat. | Yes |
 | `holeBody` |  | Define the main length of the hole. E.g. a blind distance. | Yes |
 | `holeType` |  | Define the top feature of the hole. E.g. countersink, counterbore, simple. | Yes |

@@ -293,6 +293,10 @@ impl RuntimeType {
         RuntimeType::Primitive(PrimitiveType::TaggedFace)
     }
 
+    pub fn face_or_tagged_face() -> Self {
+        RuntimeType::Union(vec![Self::face(), Self::tagged_face()])
+    }
+
     pub fn tagged_face_or_segment() -> Self {
         RuntimeType::Union(vec![
             RuntimeType::Primitive(PrimitiveType::TaggedFace),

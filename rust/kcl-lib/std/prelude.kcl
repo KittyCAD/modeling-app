@@ -80,6 +80,12 @@ export START = 'start': TaggedFace
 /// Identifies the ending face of an extrusion. I.e., the new face created by an extrusion.
 export END = 'end': TaggedFace
 
+/// Select the outer boundary of each face.
+export OUTER = "outer": string
+
+/// Select the hole boundaries of each face.
+export INNER = "inner": string
+
 /// Specifies that a new object is created during extrusion.
 export NEW = "new": string
 

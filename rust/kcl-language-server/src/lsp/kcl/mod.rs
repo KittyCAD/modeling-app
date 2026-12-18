@@ -636,7 +636,11 @@ impl crate::lsp::backend::Backend for Backend {
                 // Its own diagnostic renders only the message and source ranges.
                 let issues = issues_in_top_level_module(std::mem::take(&mut err.non_fatal));
                 items.extend(convert_diagnostics(&params, &issues));
-                items.extend(convert_diagnostics(&params, &[err]));
+                // This mock reports only that it cannot verify live topology.
+                // Design Studio's live execution publishes the actual errors.
+                if !err.error.requires_live_topology() {
+                    items.extend(convert_diagnostics(&params, &[err]));
+                }
             }
         }
 

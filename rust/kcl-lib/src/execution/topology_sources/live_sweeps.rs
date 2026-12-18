@@ -27,6 +27,10 @@ async fn local_engine_closing_revolve_keeps_wall_and_removes_caps() {
                     check_face_owner(&ctx, ring.id, face).await;
                 }
             }
+            assert_eq!(
+                outcome.test_program_memory["endEdge"].as_slice().unwrap().len(),
+                cap_count
+            );
         }
     })
     .await
@@ -206,6 +210,101 @@ async fn check_face_owner(ctx: &ExecutorContext, owner: Uuid, face: Uuid) {
 }
 
 #[tokio::test]
+#[ignore = "requires a local Engine with extrusion face and edge queries"]
+async fn local_engine_accepts_queried_extrude_direction_and_stop() {
+    let base = include_str!("two_cut.kcl").split_once("toolSketch").unwrap().0.replace(
+        "defaultLengthUnit = mm)",
+        "defaultLengthUnit = mm, experimentalFeatures = allow)",
+    );
+    let program = format!(
+        "{base}\n{}",
+        r#"
+top = capsOf(base, from = extrudeIndex(0), side = END, expectCount = 1)
+side0 = wallsOf(base, from = baseRegion, segment = baseSketch.side0, expectCount = 1)
+side3 = wallsOf(base, from = baseRegion, segment = baseSketch.side3, expectCount = 1)
+direction = edgesOf(base, sideFaces = [side0, side3], expectCount = 1)[0]
+
+profiles = sketch(on = XY) {
+  stopCircle = circle(start = [var 12mm, var 10mm], center = [var 10mm, var 10mm])
+  directionCircle = circle(start = [var 20mm, var 10mm], center = [var 18mm, var 10mm])
+}
+stopRegion = region(segments = [profiles.stopCircle])
+directionRegion = region(segments = [profiles.directionCircle])
+stopped = extrude(stopRegion, to = top[0], method = NEW)
+directed = extrude(directionRegion, direction = direction, length = 6mm, method = NEW)
+"#
+    );
+
+    let ctx = connect_probe_engine(false).await;
+    let (outcome, _) = tokio::time::timeout(Duration::from_secs(30), execute(&ctx, &program))
+        .await
+        .expect("timed out extruding with queried direction and stop");
+    for (name, expected_z, use_absolute_z) in [("stopped", 10.0, false), ("directed", 6.0, true)] {
+        let solid = outcome.test_program_memory[name].as_solid().unwrap();
+        let end = solid.end_cap_id.expect("expected an end cap");
+        let OkModelingCmdResponse::FaceGetCenter(center) =
+            send(&ctx, mcmd::FaceGetCenter::builder().object_id(end).build().into())
+                .await
+                .unwrap()
+        else {
+            panic!("expected an end cap center for {name}");
+        };
+        let z = if use_absolute_z {
+            center.pos.z.0.abs()
+        } else {
+            center.pos.z.0
+        };
+        assert!((z - expected_z).abs() < 1e-6, "{name}: {center:?}");
+    }
+    ctx.engine.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires a local Engine with Sweep and face queries"]
+async fn local_engine_sweeps_a_queried_face_and_keeps_the_original_body() {
+    let base = include_str!("two_cut.kcl").split_once("toolSketch").unwrap().0.replace(
+        "defaultLengthUnit = mm)",
+        "defaultLengthUnit = mm, experimentalFeatures = allow)",
+    );
+    let program = format!(
+        "{base}\n{}",
+        r#"
+profile = capsOf(base, from = extrudeIndex(0), side = END, expectCount = 1)[0]
+rail = sketch(on = XZ) {
+  rise = line(start = [var 20mm, var 10mm], end = [var 20mm, var 22mm])
+}
+swept = sweep(profile, path = [rail.rise], tagEnd = $sweptEnd)
+"#
+    );
+    let ctx = connect_probe_engine(false).await;
+    let (outcome, _) = tokio::time::timeout(Duration::from_secs(30), execute(&ctx, &program))
+        .await
+        .expect("timed out sweeping a queried face");
+    let original = outcome.test_program_memory["base"].as_solid().unwrap();
+    let swept = outcome.test_program_memory["swept"].as_solid().unwrap();
+    assert_ne!(original.id, swept.id);
+    for (owner, height) in [(original, 10.0), (swept, 22.0)] {
+        let end = owner.end_cap_id.expect("expected an end cap");
+        check_face_owner(&ctx, owner.id, end).await;
+        let OkModelingCmdResponse::FaceGetCenter(center) =
+            send(&ctx, mcmd::FaceGetCenter::builder().object_id(end).build().into())
+                .await
+                .unwrap()
+        else {
+            panic!("expected an end cap center");
+        };
+        assert!((center.pos.z.0 - height).abs() < 1e-6, "{center:?}");
+    }
+    let tag = swept.faces["sweptEnd"].get_cur_info().unwrap();
+    assert_eq!(Some(tag.id), swept.end_cap_id);
+    let Some(kcl_api::artifact::Artifact::Cap(cap)) = outcome.artifact_graph.get(&tag.id.into()) else {
+        panic!("expected a cap artifact for the swept end face");
+    };
+    assert_eq!(cap.sweep_id, swept.artifact_id);
+    ctx.engine.close().await;
+}
+
+#[tokio::test]
 #[ignore = "requires a local Engine with sketch-on-face merge reports"]
 async fn local_engine_merged_boss_keeps_base_and_boss_face_selectors() {
     let ctx = connect_probe_engine(false).await;
@@ -241,22 +340,13 @@ async fn local_engine_merged_boss_keeps_base_and_boss_face_selectors() {
                     assert!((center.pos.z.0 - expected_z).abs() < 1e-5, "{center:?}");
                 }
 
-                let OkModelingCmdResponse::Solid3dGetCommonEdge(common) = send(
-                    &ctx,
-                    mcmd::Solid3dGetCommonEdge::builder()
-                        .object_id(owner)
-                        .face_ids([boss_wall, boss_top])
-                        .build()
-                        .into(),
-                )
-                .await
-                .unwrap() else {
-                    panic!("expected a common-edge response");
+                let [KclValue::Uuid { value: edge, .. }] = outcome.test_program_memory["bossEdge"].as_slice().unwrap()
+                else {
+                    panic!("expected one edge");
                 };
-                let edge = common.edge.expect("edge between the boss wall and cap");
-                check_face_owner(&ctx, owner, edge).await;
+                check_face_owner(&ctx, owner, *edge).await;
                 let OkModelingCmdResponse::CurveGetEndPoints(ends) =
-                    send(&ctx, mcmd::CurveGetEndPoints::builder().curve_id(edge).build().into())
+                    send(&ctx, mcmd::CurveGetEndPoints::builder().curve_id(*edge).build().into())
                         .await
                         .unwrap()
                 else {

@@ -82,13 +82,13 @@ pub enum KclObjectKind {
     OperationTag {
         operations: Vec<OperationTagTarget>,
     },
+    RevolveIndex {
+        index: usize,
+    },
     ChamferIndex {
         index: usize,
     },
     FilletIndex {
-        index: usize,
-    },
-    RevolveIndex {
         index: usize,
     },
 }
@@ -99,8 +99,8 @@ impl KclObjectKind {
             KclObjectKind::Default | KclObjectKind::SketchWithoutPath(_) => true,
             Self::SketchTags { .. }
             | Self::OperationTag { .. }
-            | Self::ChamferIndex { .. }
             | Self::RevolveIndex { .. }
+            | Self::ChamferIndex { .. }
             | Self::FilletIndex { .. } => false,
         }
     }
@@ -110,8 +110,8 @@ impl KclObjectKind {
             Self::Default
             | Self::SketchWithoutPath(_)
             | Self::OperationTag { .. }
-            | Self::ChamferIndex { .. }
             | Self::RevolveIndex { .. }
+            | Self::ChamferIndex { .. }
             | Self::FilletIndex { .. } => &[],
             Self::SketchTags {
                 deprecated_solid_tag_names,

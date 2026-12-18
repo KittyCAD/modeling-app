@@ -19,10 +19,9 @@ profile = sketch(on = XY) {
   coincident([line8.end, line1.start])
 }
 bridgeRegion = region(segments = [profile.line1, profile.line2, profile.line3, profile.line4, profile.line5, profile.line6, profile.line7, profile.line8], tag = $outline)
-body = extrude(bridgeRegion, length = 2mm, tagEnd = $bridgeTop)
+body = extrude(bridgeRegion, length = 2mm)
 hide(profile)
-// This cut extends through the narrow bridge and forces the Boolean fallback.
-bridgeEdge = getCommonEdge(faces = [bridgeRegion.tags.line1, body.faces.bridgeTop])
-beveled = chamfer(body, edges = [bridgeEdge], length = 4mm, tangentChain = false, tag = $bridgeBevel)
-tops = capsOf(beveled, from = extrudeIndex(0), side = END)
-bevels = edgeCutFacesOf(beveled, from = beveled.tags.bridgeBevel)
+front = wallsOf(body, from = body.tags.outline, segment = profile.line1)
+top = capsOf(body, from = extrudeIndex(0), side = END)
+bridgeEdge = edgesOf(body, sideFaces = [front, top], expectCount = 1)
+beveled = chamfer(body, edges = bridgeEdge, length = 4mm, tangentChain = false, tag = $bridgeBevel)

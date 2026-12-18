@@ -9,7 +9,7 @@ GD&T profile-of-a-surface annotation specifying how much faces may deviate from 
 
 ```kcl
 gdt::profileSurface(
-  faces: [TaggedFace; 1+],
+  faces: [Face | TaggedFace; 1+],
   tolerance: number(Length),
   datums?: [string; 1+],
   precision?: number(_),
@@ -29,7 +29,7 @@ Profile of a surface is a three-dimensional tolerance zone that applies across t
 
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
-| `faces` | [[`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace); 1+] | The faces to be annotated. | Yes |
+| `faces` | [[`Face`](/docs/kcl-std/types/std-types-Face) or [`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace); 1+] | The faces to be annotated. | Yes |
 | `tolerance` | [`number(Length)`](/docs/kcl-std/types/std-types-number) | The amount of deviation from an ideal profile that is acceptable. | Yes |
 | `datums` | [[`string`](/docs/kcl-std/types/std-types-string); 1+] | The datum references to display in the feature control frame. Supports up to primary, secondary, and tertiary datums. | No |
 | `precision` | [`number(_)`](/docs/kcl-std/types/std-types-number) | The number of decimal places to display. The default is `3`. Must be greater than or equal to `0` and less than or equal to `9`. | No |

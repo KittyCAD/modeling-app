@@ -14,6 +14,7 @@ use crate::SourceRange;
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::execution::ExecState;
+use crate::execution::FaceParentSolid;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
 use crate::execution::Solid;
@@ -22,19 +23,69 @@ use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
 
 pub(super) async fn edges_of(exec: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let solid: Box<Solid> = args.get_unlabeled_kw_arg("solid", &RuntimeType::solid(), exec)?;
+    let solid: Option<Box<Solid>> = args
+        .unlabeled_kw_arg_unconverted()
+        .filter(|arg| !matches!(arg.value, KclValue::KclNone { .. }))
+        .map(|_| args.get_unlabeled_kw_arg("solid", &RuntimeType::solid(), exec))
+        .transpose()?;
     let face_set = RuntimeType::Array(Box::new(RuntimeType::Primitive(PrimitiveType::Face)), ArrayLen::None);
     let sides = RuntimeType::Array(Box::new(face_set.clone()), ArrayLen::Known(2));
-    let ends = RuntimeType::Array(Box::new(face_set), ArrayLen::None);
-    let sides: Vec<KclValue> = args.get_kw_arg("sideFaces", &sides, exec)?;
+    let ends = RuntimeType::Array(Box::new(face_set.clone()), ArrayLen::None);
+    let sides: Option<Vec<KclValue>> = args.get_kw_arg_opt("sideFaces", &sides, exec)?;
+    let boundary: Option<KclValue> = args.get_kw_arg_opt("boundaryOf", &face_set, exec)?;
     let ends: Option<Vec<KclValue>> = args.get_kw_arg_opt("endFaces", &ends, exec)?;
-    let side_faces = face_groups(sides, solid.id, args.source_range)?;
-    let end_faces = face_groups(ends.unwrap_or_default(), solid.id, args.source_range)?;
+    let is_boundary = boundary.is_some();
+    let mut boundary_parents: Vec<FaceParentSolid> = Vec::new();
+    let (owner, side_faces, end_faces) = match (sides, boundary) {
+        (Some(sides), None) => {
+            let owner = solid
+                .as_ref()
+                .ok_or_else(|| query_error(args.source_range, "sideFaces requires a solid."))?
+                .id;
+            (
+                Some(owner),
+                face_groups(sides, owner, args.source_range)?,
+                face_groups(ends.unwrap_or_default(), owner, args.source_range)?,
+            )
+        }
+        (None, Some(boundary)) if ends.is_none() => {
+            let mut owner = solid.as_ref().map(|solid| solid.id);
+            let mut ids = Vec::new();
+            for face in boundary.into_array() {
+                let KclValue::Face { value } = face else {
+                    return Err(query_error(args.source_range, "Expected a set of faces."));
+                };
+                let face_owner = value.parent_solid.solid_id;
+                if *owner.get_or_insert(face_owner) != face_owner {
+                    return Err(query_error(
+                        args.source_range,
+                        "Boundary query faces must belong to one body.",
+                    ));
+                }
+                ids.push(value.id);
+                boundary_parents.push(value.parent_solid);
+            }
+            (owner, vec![ids], Vec::new())
+        }
+        (None, Some(_)) => return Err(query_error(args.source_range, "A boundary query cannot use endFaces.")),
+        _ => {
+            return Err(query_error(
+                args.source_range,
+                "Provide either sideFaces or boundaryOf.",
+            ));
+        }
+    };
     let index = optional_count("index", exec, &args)?;
     let expect_candidate_count = optional_count("expectCandidateCount", exec, &args)?;
     let expect_count = optional_count("expectCount", exec, &args)?;
 
     let selection = spatial_selection(exec, &args, index)?;
+    if is_boundary && selection.is_some() {
+        return Err(query_error(
+            args.source_range,
+            "A boundary query supports the body's edge order only.",
+        ));
+    }
     if selection.is_some() && expect_candidate_count.is_some() {
         return Err(query_error(
             args.source_range,
@@ -43,24 +94,38 @@ pub(super) async fn edges_of(exec: &mut ExecState, args: Args) -> Result<KclValu
     }
 
     let spatial = selection.is_some();
-    let edge_ids = if side_faces.iter().chain(&end_faces).any(Vec::is_empty) {
-        Vec::new()
-    } else {
-        if args.ctx.no_engine_commands().await {
-            return Err(KclError::new_engine(KclErrorDetails::new(
-                "Edge topology is unavailable without a live Engine connection.".to_owned(),
-                vec![args.source_range],
-            )));
+    let loop_filter: Option<String> = args.get_kw_arg_opt("boundaryLoop", &RuntimeType::string(), exec)?;
+    let loop_filter = match loop_filter.as_deref() {
+        None => None,
+        Some(_) if !is_boundary => return Err(query_error(args.source_range, "boundaryLoop requires boundaryOf.")),
+        Some("outer") => Some(FilteredEdgeSelection::OuterBoundary),
+        Some("inner") => Some(FilteredEdgeSelection::InnerBoundary),
+        Some(_) => {
+            return Err(query_error(
+                args.source_range,
+                "Expected OUTER or INNER for boundaryLoop.",
+            ));
         }
-        exec.flush_batch_for_solids(
-            ModelingCmdMeta::from_args(exec, &args),
-            std::slice::from_ref(solid.as_ref()),
-        )
-        .await?;
+    };
+    let selection = selection.or(loop_filter);
+    let filtered = selection.is_some();
+    let edge_ids = if let Some(owner) = owner
+        && !side_faces.iter().chain(&end_faces).any(Vec::is_empty)
+    {
+        if args.ctx.no_engine_commands().await {
+            return Err(KclError::topology_query_requires_live_engine(args.source_range));
+        }
+        let meta = ModelingCmdMeta::from_args(exec, &args);
+        if let Some(solid) = &solid {
+            exec.flush_batch_for_solids(meta, std::slice::from_ref(solid.as_ref()))
+                .await?;
+        } else {
+            exec.flush_batch_for_face_parent_solids(meta, &boundary_parents).await?;
+        }
         let command = match selection {
             Some(selection) => ModelingCmd::from(
                 mcmd::Solid3dResolveEdgeSelection::builder()
-                    .object_id(solid.id)
+                    .object_id(owner)
                     .side_faces(side_faces)
                     .end_faces(end_faces)
                     .selection(selection)
@@ -68,7 +133,7 @@ pub(super) async fn edges_of(exec: &mut ExecState, args: Args) -> Result<KclValu
             ),
             None => ModelingCmd::from(
                 mcmd::Solid3dResolveEdges::builder()
-                    .object_id(solid.id)
+                    .object_id(owner)
                     .side_faces(side_faces)
                     .end_faces(end_faces)
                     .build(),
@@ -81,11 +146,11 @@ pub(super) async fn edges_of(exec: &mut ExecState, args: Args) -> Result<KclValu
             OkWebSocketResponseData::Modeling {
                 modeling_response: OkModelingCmdResponse::Solid3dResolveEdges(edges),
                 ..
-            } if !spatial => edges.edge_ids,
+            } if !filtered => edges.edge_ids,
             OkWebSocketResponseData::Modeling {
                 modeling_response: OkModelingCmdResponse::Solid3dResolveEdgeSelection(edges),
                 ..
-            } if spatial => edges.edge_ids,
+            } if filtered => edges.edge_ids,
             _ => {
                 return Err(KclError::new_engine(KclErrorDetails::new(
                     format!("Unexpected response to an edge query: {response:?}"),
@@ -93,6 +158,8 @@ pub(super) async fn edges_of(exec: &mut ExecState, args: Args) -> Result<KclValu
                 )));
             }
         }
+    } else {
+        Vec::new()
     };
 
     finish_query(

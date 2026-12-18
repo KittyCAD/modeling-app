@@ -117,8 +117,8 @@ debug = "line-tables-only"
 [patch.crates-io]
 kcl-api = { path = "kcl-api" }
 kcl-error = { path = "kcl-error" }
-# Use the same compact swept-face wire contract as the Engine sweep review branch.
-kittycad-modeling-cmds = { git = "https://github.com/KittyCAD/modeling-api.git", rev = "aa5f5c246ea83b337d69b4789d9a429243bd7444" }
+# Use the same unpublished wire contract as Engine #5606.
+kittycad-modeling-cmds = { git = "https://github.com/KittyCAD/modeling-api.git", rev = "dd531849baca90b60009f1bfb6fc6b23d63fa2dd" }
 
 #Example: how to point modeling-app at a different repo (e.g. a branch or a local clone)
 # [patch.crates-io]

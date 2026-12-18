@@ -1,6 +1,10 @@
 //! Experimental queries over the current body revision.
 
+use indexmap::IndexMap;
 use indexmap::IndexSet;
+use kittycad_modeling_cmds::each_cmd as mcmd;
+use kittycad_modeling_cmds::ok_response::OkModelingCmdResponse;
+use kittycad_modeling_cmds::websocket::OkWebSocketResponseData;
 use uuid::Uuid;
 
 use super::Args;
@@ -12,6 +16,7 @@ use crate::errors::KclErrorDetails;
 use crate::execution::ArtifactId;
 use crate::execution::ExecState;
 use crate::execution::KclValue;
+use crate::execution::ModelingCmdMeta;
 use crate::execution::Segment;
 use crate::execution::Solid;
 use crate::execution::kcl_value::KclObjectKind;
@@ -19,8 +24,8 @@ use crate::execution::kcl_value::OperationTagTarget;
 use crate::execution::topology_sources::BodyFaceSources;
 use crate::execution::topology_sources::ExtrusionFaceRole;
 use crate::execution::topology_sources::GeneratedFaceKind;
-use crate::execution::topology_sources::GeneratedFrom;
 use crate::execution::topology_sources::SweepKind;
+use crate::execution::types::ArrayLen;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
 
@@ -29,8 +34,13 @@ fn query_error(args: &Args, message: &str) -> KclError {
 }
 
 fn live_sources<'a>(exec: &'a ExecState, body: &Solid, args: &Args) -> Result<&'a BodyFaceSources, KclError> {
-    exec.body_face_sources(body)
-        .ok_or_else(|| query_error(args, "Face history is unavailable for this body revision."))
+    exec.body_face_sources(body).ok_or_else(|| {
+        if args.ctx.is_mock() {
+            KclError::topology_query_requires_live_engine(args.source_range)
+        } else {
+            query_error(args, "Face history is unavailable for this body revision.")
+        }
+    })
 }
 
 fn occurrence_index(index: f64, args: &Args) -> Result<usize, KclError> {
@@ -39,7 +49,30 @@ fn occurrence_index(index: f64, args: &Args) -> Result<usize, KclError> {
         .ok_or_else(|| query_error(args, "Expected a nonnegative whole operation index."))
 }
 
+fn expect_face_count(exec: &mut ExecState, args: &Args) -> Result<Option<u32>, KclError> {
+    let count: Option<super::args::TyF64> = args.get_kw_arg_opt("expectCount", &RuntimeType::count(), exec)?;
+    count
+        .map(|count| {
+            crate::try_f64_to_u32(count.n).ok_or_else(|| query_error(args, "Expected a nonnegative whole face count."))
+        })
+        .transpose()
+}
+
+fn check_face_count(args: &Args, expected: Option<u32>, actual: usize, kind: &str) -> Result<(), KclError> {
+    if let Some(expected) = expected
+        && actual != expected as usize
+    {
+        return Err(query_error(
+            args,
+            &format!("Expected {expected} {kind}, but the query returned {actual}."),
+        ));
+    }
+    Ok(())
+}
+
 fn face_values(ids: IndexSet<Uuid>, solid: &Solid, exec: &mut ExecState, args: &Args) -> Result<KclValue, KclError> {
+    let expected = expect_face_count(exec, args)?;
+    check_face_count(args, expected, ids.len(), "face(s)")?;
     let value = ids
         .into_iter()
         .map(|id| face_for_id(solid, id, id.to_string(), exec, args).map(|value| KclValue::Face { value }))
@@ -82,10 +115,7 @@ pub(super) fn walls_of(exec: &mut ExecState, args: Args) -> Result<KclValue, Kcl
     } else {
         let index = source_index(exec, &args)?;
         let profiles = live_sources(exec, &solid, &args)?
-            .iter()
-            .filter(|(source, faces)| !faces.is_empty() && matches!(source.role, ExtrusionFaceRole::Wall { .. }))
-            .map(|(source, _)| source.profile)
-            .collect::<IndexSet<_>>()
+            .live_wall_profiles()
             .get_index(index)
             .copied()
             .into_iter()
@@ -97,7 +127,8 @@ pub(super) fn walls_of(exec: &mut ExecState, args: Args) -> Result<KclValue, Kcl
         .iter()
         .filter(|(source, _)| {
             (profiles.matches(source.profile, source.copy_occurrence)
-                || profiles.matches(source.occurrence, source.copy_occurrence))
+                || (matches!(profiles, OperationFilter::Scoped(_))
+                    && profiles.matches(source.occurrence, source.copy_occurrence)))
                 && matches!(source.role, ExtrusionFaceRole::Wall { segment: id, .. } if segment.is_none_or(|segment| segment == id))
         })
         .flat_map(|(_, faces)| faces.iter().copied())
@@ -225,6 +256,85 @@ pub(super) fn edge_cut_faces_of(exec: &mut ExecState, args: Args) -> Result<KclV
     face_values(ids, &solid, exec, &args)
 }
 
+pub(super) async fn adjacent_faces(exec: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let face_set = RuntimeType::Array(Box::new(RuntimeType::face()), ArrayLen::None);
+    let candidates: Vec<KclValue> = args.get_unlabeled_kw_arg("faces", &face_set, exec)?;
+    let neighbours: Vec<KclValue> = args.get_kw_arg("to", &face_set, exec)?;
+    let expect_count = expect_face_count(exec, &args)?;
+    let faces = |values: Vec<KclValue>| {
+        values
+            .into_iter()
+            .map(|value| match value {
+                KclValue::Face { value } => Ok(value),
+                _ => Err(query_error(&args, "Expected a set of faces.")),
+            })
+            .collect::<Result<Vec<_>, _>>()
+    };
+    let candidates = faces(candidates)?;
+    let mut neighbours_by_owner = IndexMap::<_, IndexSet<_>>::new();
+    let mut parents = Vec::new();
+    for face in faces(neighbours)? {
+        neighbours_by_owner
+            .entry(face.parent_solid.solid_id)
+            .or_default()
+            .insert(face.id);
+        parents.push(face.parent_solid);
+    }
+
+    let mut seen = IndexSet::new();
+    let mut queries = Vec::new();
+    for face in candidates {
+        let owner = face.parent_solid.solid_id;
+        let Some(neighbours) = neighbours_by_owner.get(&owner) else {
+            continue;
+        };
+        if !seen.insert((owner, face.id)) {
+            continue;
+        }
+        let neighbours: Vec<_> = neighbours.iter().copied().filter(|id| *id != face.id).collect();
+        if !neighbours.is_empty() {
+            parents.push(face.parent_solid.clone());
+            queries.push((face, neighbours));
+        }
+    }
+
+    let mut value = Vec::new();
+    if !queries.is_empty() {
+        if args.ctx.no_engine_commands().await {
+            return Err(KclError::topology_query_requires_live_engine(args.source_range));
+        }
+        exec.flush_batch_for_face_parent_solids(ModelingCmdMeta::from_args(exec, &args), &parents)
+            .await?;
+        for (face, neighbours) in queries {
+            let command = mcmd::Solid3dResolveEdges::builder()
+                .object_id(face.parent_solid.solid_id)
+                .side_faces(vec![vec![face.id], neighbours])
+                .build();
+            let response = exec
+                .send_untracked_modeling_cmd(ModelingCmdMeta::from_args(exec, &args), command.into())
+                .await?;
+            let OkWebSocketResponseData::Modeling {
+                modeling_response: OkModelingCmdResponse::Solid3dResolveEdges(edges),
+                ..
+            } = response
+            else {
+                return Err(KclError::new_engine(KclErrorDetails::new(
+                    format!("Unexpected response to a face adjacency query: {response:?}"),
+                    vec![args.source_range],
+                )));
+            };
+            if !edges.edge_ids.is_empty() {
+                value.push(KclValue::Face { value: face });
+            }
+        }
+    }
+    check_face_count(&args, expect_count, value.len(), "adjacent face(s)")?;
+    Ok(KclValue::HomArray {
+        value,
+        ty: RuntimeType::face(),
+    })
+}
+
 fn source_index(exec: &mut ExecState, args: &Args) -> Result<usize, KclError> {
     let index: super::args::TyF64 = args.get_kw_arg("from", &RuntimeType::count(), exec)?;
     occurrence_index(index.n, args)
@@ -247,14 +357,7 @@ pub(super) fn inner_faces_of(exec: &mut ExecState, args: Args) -> Result<KclValu
             _ => Err(query_error(&args, "Expected a set of outside faces.")),
         })
         .collect::<Result<_, _>>()?;
-    let ids = live_sources(exec, &solid, &args)?
-        .generated_faces()
-        .filter(|(source, _)| {
-            source.kind == GeneratedFaceKind::ShellInner
-                && matches!(source.source, GeneratedFrom::Face { owner, id } if sources.contains(&(owner, id)))
-        })
-        .flat_map(|(_, faces)| faces.iter().copied())
-        .collect();
+    let ids = live_sources(exec, &solid, &args)?.shell_inner_faces(&sources);
     face_values(ids, &solid, exec, &args)
 }
 
@@ -303,6 +406,20 @@ sketch(on = caps[0]) {}
         let base = result.variable("base");
         assert_eq!(face_ids("caps"), [base.as_solid().unwrap().end_cap_id.unwrap()]);
         assert!(face_ids("missing").is_empty());
+    }
+
+    #[tokio::test]
+    async fn face_query_count_rejects_a_widened_flatness_selection() {
+        let program = format!(
+            "{}\nselection = wallsOf(base, from = baseRegion, expectCount = 1)",
+            cube(),
+        );
+        let error = parse_execute(&program).await.unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("Expected 1 face(s), but the query returned 4.")
+        );
     }
 
     #[tokio::test]
@@ -405,13 +522,11 @@ sketch(on = caps) {}
     }
 
     #[tokio::test]
-    async fn face_queries_distinguish_unavailable_history_from_an_empty_set() {
-        let error = parse_execute(&format!(
-            "{}\nresult = hollow(base, thickness = 1mm)\ncaps = capsOf(result, from = extrudeIndex(0), side = END)",
-            cube(),
-        ))
-        .await
-        .unwrap_err();
-        assert!(error.to_string().contains("Face history is unavailable"));
+    async fn mock_defers_face_queries_when_history_is_unavailable() {
+        let program = format!("{}\nresult = hollow(base, thickness = 1mm)", cube());
+        for query in ["capsOf(result, from = extrudeIndex(0), side = END)", "result.tags"] {
+            let error = parse_execute(&format!("{program}\nprobe = {query}")).await.unwrap_err();
+            assert!(error.requires_live_topology());
+        }
     }
 }

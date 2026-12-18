@@ -56,6 +56,57 @@ export default {
       }
     ]
   },
+  "adjacentFaces": {
+    "name": "adjacentFaces",
+    "preferredName": "adjacentFaces",
+    "qualName": "std::solid::adjacentFaces",
+    "moduleName": "solid",
+    "returnType": "[Face]",
+    "addedIn": null,
+    "summary": "Keep faces that share an edge with at least one face in the second set. Faces must share a body to be adjacent, and a face is never adjacent to itself.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": true,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "faces",
+        "ty": "[Face]",
+        "docs": null,
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "to",
+        "ty": "[Face]",
+        "docs": null,
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "expectCount",
+        "ty": "number(_)",
+        "docs": "Require this number of faces after filtering.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "angledLine": {
     "name": "angledLine",
     "preferredName": "angledLine",
@@ -860,6 +911,45 @@ export default {
       }
     ]
   },
+  "bodyOf": {
+    "name": "bodyOf",
+    "preferredName": "bodyOf",
+    "qualName": "std::solid::bodyOf",
+    "moduleName": "solid",
+    "returnType": "Solid",
+    "addedIn": null,
+    "summary": "Find the body with this name among the supplied results.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": true,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "bodies",
+        "ty": "[Solid]",
+        "docs": null,
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "name",
+        "ty": "string",
+        "docs": null,
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "capsOf": {
     "name": "capsOf",
     "preferredName": "capsOf",
@@ -902,6 +992,18 @@ export default {
         "ty": "TaggedFace",
         "docs": null,
         "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "expectCount",
+        "ty": "number(_)",
+        "docs": "Require this number of faces after filtering.",
+        "required": false,
         "special": false,
         "experimental": false,
         "addedIn": null,
@@ -1586,7 +1688,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "Face to delete. This is the usual face representation, e.g. a tagged face.",
         "required": false,
         "special": false,
@@ -1748,6 +1850,18 @@ export default {
         "deprecated": false,
         "deprecatedSince": null,
         "removedIn": null
+      },
+      {
+        "name": "expectCount",
+        "ty": "number(_)",
+        "docs": "Require this number of faces after filtering.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
       }
     ]
   },
@@ -1809,7 +1923,7 @@ export default {
     "moduleName": "solid",
     "returnType": "[Edge]",
     "addedIn": null,
-    "summary": "Find the edges shared by a distinct face from each side set. Each end set must contain a face incident to an endpoint of the edge. An empty face set yields no matches.",
+    "summary": "Find shared edges between two face sets or open boundary edges of a face set. Each end set must contain a face incident to an endpoint of the edge. An empty face set yields no matches.",
     "deprecated": false,
     "deprecatedSince": null,
     "experimental": true,
@@ -1818,7 +1932,7 @@ export default {
       {
         "name": "solid",
         "ty": "Solid",
-        "docs": null,
+        "docs": "Required for sideFaces. A boundary query can infer the solid from its face set.",
         "required": true,
         "special": true,
         "experimental": false,
@@ -1831,7 +1945,7 @@ export default {
         "name": "sideFaces",
         "ty": "[[Face]; 2]",
         "docs": null,
-        "required": true,
+        "required": false,
         "special": false,
         "experimental": false,
         "addedIn": null,
@@ -1852,9 +1966,33 @@ export default {
         "removedIn": null
       },
       {
+        "name": "boundaryOf",
+        "ty": "[Face]",
+        "docs": "Match edges with exactly one trim among the supplied faces. Use in place of sideFaces and endFaces.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "boundaryLoop",
+        "ty": "string",
+        "docs": "Restrict boundaryOf to OUTER or INNER loops.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
         "name": "index",
         "ty": "number(_)",
-        "docs": "Zero-based position in the body's edge order, or rim rank when rimAlong is provided.",
+        "docs": "Zero-based position among matching edges in the body's edge order, or rim rank with rimAlong.",
         "required": false,
         "special": false,
         "experimental": false,
@@ -2615,7 +2753,7 @@ export default {
       {
         "name": "tag",
         "ty": "TagDecl",
-        "docs": "Create a new tag which refers to this fillet. For multiple edges, omit `tag` or tag each edge in a separate call.",
+        "docs": "Create a tag for this fillet. With experimental topology queries enabled, a single operation tag can address the faces generated by multiple edges. A legacy face tag still requires a single edge.",
         "required": false,
         "special": false,
         "experimental": false,
@@ -2797,7 +2935,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated. At least one of `faces` or `edges` must be supplied.",
         "required": false,
         "special": false,
@@ -2932,7 +3070,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated.",
         "required": false,
         "special": false,
@@ -3043,7 +3181,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated.",
         "required": false,
         "special": false,
@@ -3178,7 +3316,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated.",
         "required": false,
         "special": false,
@@ -3301,7 +3439,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated.",
         "required": false,
         "special": false,
@@ -3412,7 +3550,7 @@ export default {
     "args": [
       {
         "name": "face",
-        "ty": "TaggedFace",
+        "ty": "Face | TaggedFace",
         "docs": "The face to be annotated.",
         "required": true,
         "special": false,
@@ -3646,7 +3784,7 @@ export default {
     "args": [
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated.",
         "required": true,
         "special": false,
@@ -3844,7 +3982,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated.",
         "required": false,
         "special": false,
@@ -3979,7 +4117,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated.",
         "required": false,
         "special": false,
@@ -4114,7 +4252,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated.",
         "required": false,
         "special": false,
@@ -4261,7 +4399,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated with profile of a surface. Provide either `edges` or `faces`, but not both.",
         "required": false,
         "special": false,
@@ -4495,7 +4633,7 @@ export default {
     "args": [
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated.",
         "required": true,
         "special": false,
@@ -4642,7 +4780,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated.",
         "required": false,
         "special": false,
@@ -4765,7 +4903,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated.",
         "required": false,
         "special": false,
@@ -4900,7 +5038,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces to be annotated.",
         "required": false,
         "special": false,
@@ -5778,7 +5916,7 @@ export default {
       },
       {
         "name": "face",
-        "ty": "TaggedFace",
+        "ty": "TaggedFace | Face",
         "docs": "Which face of the solid to add the hole to. Controls the orientation of the hole.",
         "required": true,
         "special": false,
@@ -7958,7 +8096,7 @@ export default {
       },
       {
         "name": "face",
-        "ty": "TaggedFace | Segment",
+        "ty": "TaggedFace | Segment | Face",
         "docs": "Find the plane which this face lies on.",
         "required": true,
         "special": false,
@@ -9179,7 +9317,7 @@ export default {
       },
       {
         "name": "faces",
-        "ty": "[TaggedFace; 1+]",
+        "ty": "[Face | TaggedFace; 1+]",
         "docs": "The faces you want removed",
         "required": true,
         "special": false,
@@ -10241,6 +10379,18 @@ export default {
         "deprecated": false,
         "deprecatedSince": "2.0",
         "removedIn": "3.0"
+      },
+      {
+        "name": "outputNames",
+        "ty": "any",
+        "docs": "Names for separated bodies, each identified by a surviving face tag.",
+        "required": false,
+        "special": false,
+        "experimental": true,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
       }
     ]
   },
@@ -10361,7 +10511,7 @@ export default {
       },
       {
         "name": "normalToFace",
-        "ty": "TaggedFace | Segment",
+        "ty": "TaggedFace | Segment | Face",
         "docs": "Identify a face of a solid if a solid is specified as the input argument. Starts a sketch on the plane orthogonal to this specified face. Incompatible with `face`, requires `alignAxis`.",
         "required": false,
         "special": false,
@@ -10670,6 +10820,30 @@ export default {
         "deprecated": false,
         "deprecatedSince": "2.0",
         "removedIn": "3.0"
+      },
+      {
+        "name": "separateBodies",
+        "ty": "bool",
+        "docs": "Return disconnected pieces as separate bodies. Defaults to false.",
+        "required": false,
+        "special": false,
+        "experimental": true,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "outputNames",
+        "ty": "any",
+        "docs": "Names for separated bodies, each identified by a surviving face tag.",
+        "required": false,
+        "special": false,
+        "experimental": true,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
       }
     ]
   },
@@ -10728,7 +10902,7 @@ export default {
       {
         "name": "sketches",
         "ty": "[Sketch | Face | TaggedFace | Segment; 1+]",
-        "docs": "The sketch or set of sketches that should be swept in space.",
+        "docs": "Profiles to sweep along the path. A face profile must be planar.",
         "required": true,
         "special": true,
         "experimental": false,
@@ -11896,6 +12070,18 @@ export default {
         "name": "segment",
         "ty": "Segment",
         "docs": null,
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "expectCount",
+        "ty": "number(_)",
+        "docs": "Require this number of faces after filtering.",
         "required": false,
         "special": false,
         "experimental": false,

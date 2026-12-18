@@ -10,7 +10,7 @@ GD&T position annotation specifying how much faces or edges may deviate from the
 ```kcl
 gdt::position(
   tolerance: number(Length),
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   edges?: [Edge | any; 1+],
   datums?: [string; 1+],
   precision?: number(_),
@@ -29,7 +29,7 @@ This is part of model-based definition (MBD).
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
 | `tolerance` | [`number(Length)`](/docs/kcl-std/types/std-types-number) | The positional tolerance that is acceptable. | Yes |
-| `faces` | [[`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace); 1+] | The faces to be annotated. | No |
+| `faces` | [[`Face`](/docs/kcl-std/types/std-types-Face) or [`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace); 1+] | The faces to be annotated. | No |
 | `edges` | [[`Edge`](/docs/kcl-std/types/std-types-Edge) or [`any`](/docs/kcl-std/types/std-types-any); 1+] | The edges to be annotated. | No |
 | `datums` | [[`string`](/docs/kcl-std/types/std-types-string); 1+] | The datum references to display in the feature control frame. Supports up to primary, secondary, and tertiary datums. | No |
 | `precision` | [`number(_)`](/docs/kcl-std/types/std-types-number) | The number of decimal places to display. The default is `3`. Must be greater than or equal to `0` and less than or equal to `9`. | No |

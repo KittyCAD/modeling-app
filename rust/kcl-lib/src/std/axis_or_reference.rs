@@ -241,6 +241,8 @@ pub enum Point3dAxis3dOrGeometryReference {
     Edge(EdgeReference),
     /// Face.
     Face(FaceTag),
+    /// Face selected by a topology query.
+    ResolvedFace(Box<crate::execution::Face>),
     /// Sketch.
     Sketch(Box<Sketch>),
     /// Solid.

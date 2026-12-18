@@ -464,7 +464,7 @@ export fn hole(
   @solid: Solid,
   /// Which face of the solid to add the hole to.
   /// Controls the orientation of the hole.
-  face: TaggedFace,
+  face: TaggedFace | Face,
   /// Define bottom feature of the hole. E.g. drilled or flat.
   holeBottom,
   /// Define the main length of the hole. E.g. a blind distance.

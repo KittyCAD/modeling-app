@@ -31,7 +31,7 @@ use crate::std::DEFAULT_TOLERANCE_MM;
 use crate::std::args::TyF64;
 use crate::std::args::coerce_geometry_array;
 use crate::std::edge;
-use crate::std::sketch::FaceTag;
+use crate::std::faces::FaceSpecifier;
 use crate::std::solid_consumption::record_consumed_solids;
 
 /// Flips the orientation of a surface, swapping which side is the front and which is the reverse.
@@ -130,9 +130,9 @@ pub(crate) async fn query_body_type(
 
 pub async fn delete_face(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let body = args.get_unlabeled_kw_arg("body", &RuntimeType::solid(), exec_state)?;
-    let faces: Option<Vec<FaceTag>> = args.get_kw_arg_opt(
+    let faces: Option<Vec<FaceSpecifier>> = args.get_kw_arg_opt(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let face_indices: Option<Vec<TyF64>> = args.get_kw_arg_opt(
@@ -164,7 +164,7 @@ pub async fn delete_face(exec_state: &mut ExecState, args: Args) -> Result<KclVa
 
 async fn inner_delete_face(
     mut body: Solid,
-    tagged_faces: Option<Vec<FaceTag>>,
+    tagged_faces: Option<Vec<FaceSpecifier>>,
     face_indices: Option<Vec<u32>>,
     exec_state: &mut ExecState,
     args: Args,
@@ -203,7 +203,7 @@ async fn inner_delete_face(
     let mut face_ids = HashSet::with_capacity(face_indices.len() + tagged_faces.len());
 
     for tagged_face in tagged_faces {
-        let face_id = tagged_face.get_face_id(&body, exec_state, &args, false).await?;
+        let face_id = tagged_face.face_id(&body, exec_state, &args, false).await?;
         face_ids.insert(face_id);
     }
 

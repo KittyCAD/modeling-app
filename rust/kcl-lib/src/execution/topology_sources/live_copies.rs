@@ -1,4 +1,6 @@
 use super::*;
+use crate::execution::FaceQuerySource;
+use crate::execution::SketchFaceReference;
 
 #[tokio::test]
 #[ignore = "requires a local Engine with clone and pattern change reports"]
@@ -20,7 +22,8 @@ copyFront = wallsOf(copy, from = copy.tags.baseRegionSource, segment = baseSketc
 lastFront = wallsOf(last, from = last.tags.baseRegionSource, segment = baseSketch.side0)
 "
     );
-    let ctx = connect_probe_engine(false).await;
+    let program = crate::Program::parse_no_errs(&code).unwrap();
+    let ctx = connect_local_engine(None).await;
     let (outcome, _) = execute(&ctx, &code).await;
     let memory = &outcome.test_program_memory;
     let mut owners = HashSet::new();
@@ -66,6 +69,23 @@ lastFront = wallsOf(last, from = last.tags.baseRegionSource, segment = baseSketc
         }
         assert_eq!(expected, [value.id], "incorrect front wall on {body}");
 
+        let (binding, index) = if body == "last" {
+            ("copies", Some(2))
+        } else {
+            (body, None)
+        };
+        let references = ctx
+            .cached_fillet_face_queries(&program, binding, index, owner, &expected)
+            .await
+            .unwrap();
+        assert!(matches!(
+            references.as_slice(),
+            [Some((SketchFaceReference::WallQuery {
+                from: FaceQuerySource::ScopedTag(tag), segment: Some((sketch, segment)),
+            }, matches))]
+                if tag == "baseRegionSource" && sketch == "baseSketch" && segment == "side0"
+                    && matches == &expected
+        ));
     }
     ctx.engine.close().await;
 }
@@ -73,7 +93,7 @@ lastFront = wallsOf(last, from = last.tags.baseRegionSource, segment = baseSketc
 #[tokio::test]
 #[ignore = "requires local Engine with copy and multi-tool subtraction reports"]
 async fn local_engine_captured_tag_keeps_its_bore_after_patterned_cutters_are_consumed() {
-    let ctx = connect_probe_engine(false).await;
+    let ctx = connect_local_engine(None).await;
     let fixture = include_str!("patterned_cutters.kcl");
     for (pattern, index, bore_count, picked_slot) in [
         ("row", 2, 5, (2, 0)),
@@ -92,8 +112,10 @@ plate = subtract([base], tools = cutters)[0]
 allWalls = wallsOf(plate, from = holeRegion, segment = hole.circle1)
 pickedWalls = wallsOf(plate, from = pickedBore, segment = hole.circle1)
 plateTagWalls = wallsOf(plate, from = plate.tags.holeRegion, segment = hole.circle1)
+lateWalls = wallsOf(plate, from = cutters[{index}].tags.holeRegion, segment = hole.circle1)
 "
         );
+        let program = crate::Program::parse_no_errs(&code).unwrap();
         let (outcome, _) = execute(&ctx, &code).await;
         let memory = &outcome.test_program_memory;
         let owner = memory["plate"].as_solid().unwrap().id;
@@ -137,6 +159,20 @@ plateTagWalls = wallsOf(plate, from = plate.tags.holeRegion, segment = hole.circ
                 .collect::<HashSet<_>>()
         };
         assert_eq!(face_ids("plateTagWalls"), face_ids("allWalls"));
+        assert_eq!(face_ids("lateWalls"), expected_picked);
+        let selected = *expected_picked.iter().next().unwrap();
+        let queries = ctx
+            .cached_fillet_face_queries(&program, "plate", None, owner, &[selected])
+            .await
+            .unwrap();
+        assert!(matches!(
+            queries.as_slice(),
+            [Some((SketchFaceReference::WallQuery {
+                from: FaceQuerySource::CapturedTag { output_index: Some(picked), tag, .. },
+                segment: Some(_),
+            }, faces))] if *picked == index && tag == "holeRegion"
+                && faces.iter().copied().collect::<HashSet<_>>() == expected_picked
+        ));
         assert_eq!(
             face_ids("pickedWalls"),
             expected_picked,

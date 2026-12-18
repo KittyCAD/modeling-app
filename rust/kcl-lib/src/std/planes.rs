@@ -29,7 +29,11 @@ use crate::std::faces::FaceSpecifier;
 /// Find the plane of a given face.
 pub async fn plane_of(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let solid = args.get_unlabeled_kw_arg("solid", &RuntimeType::solid(), exec_state)?;
-    let face = args.get_kw_arg("face", &RuntimeType::tagged_face_or_segment(), exec_state)?;
+    let face = args.get_kw_arg(
+        "face",
+        &RuntimeType::Union(vec![RuntimeType::tagged_face_or_segment(), RuntimeType::face()]),
+        exec_state,
+    )?;
 
     inner_plane_of(solid, face, exec_state, &args)
         .await

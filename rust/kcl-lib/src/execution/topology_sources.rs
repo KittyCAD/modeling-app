@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
+use indexmap::IndexSet;
 use kittycad_modeling_cmds::shared::EntityType;
 use kittycad_modeling_cmds::websocket::ChangeReport;
 use kittycad_modeling_cmds::websocket::TopologyChange;
@@ -157,6 +158,16 @@ impl BodyFaceSources {
         })
     }
 
+    pub(crate) fn shell_inner_faces(&self, outer_faces: &IndexSet<OwnedFace>) -> IndexSet<Uuid> {
+        self.generated_faces()
+            .filter(|(source, _)| {
+                source.kind == GeneratedFaceKind::ShellInner
+                    && matches!(source.source, GeneratedFrom::Face { owner, id } if outer_faces.contains(&(owner, id)))
+            })
+            .flat_map(|(_, faces)| faces.iter().copied())
+            .collect()
+    }
+
     pub(crate) fn taggable_operations(&self) -> impl Iterator<Item = OperationTagTarget> + '_ {
         self.faces_by_source
             .keys()
@@ -178,6 +189,13 @@ impl BodyFaceSources {
             .flatten()
     }
 
+    pub(crate) fn live_wall_profiles(&self) -> indexmap::IndexSet<ArtifactId> {
+        self.iter()
+            .filter(|(source, faces)| !faces.is_empty() && matches!(source.role, ExtrusionFaceRole::Wall { .. }))
+            .map(|(source, _)| source.profile)
+            .collect()
+    }
+
     pub(crate) fn live_sweeps(&self, kind: SweepKind) -> indexmap::IndexSet<ArtifactId> {
         self.iter()
             .filter(|(source, faces)| source.kind == kind && !faces.is_empty())
@@ -185,10 +203,16 @@ impl BodyFaceSources {
             .collect()
     }
 
-    pub(crate) fn wall_faces(&self, profile: ArtifactId, segment: Option<Uuid>) -> impl Iterator<Item = Uuid> + '_ {
+    pub(crate) fn wall_faces(
+        &self,
+        profile: ArtifactId,
+        segment: Option<Uuid>,
+        copy_occurrence: Option<Uuid>,
+    ) -> impl Iterator<Item = Uuid> + '_ {
         self.iter()
             .filter(move |(source, _)| {
-                (source.profile == profile || source.occurrence == profile)
+                source.profile == profile
+                    && copy_occurrence.is_none_or(|copy| source.copy_occurrence == Some(copy))
                     && matches!(source.role, ExtrusionFaceRole::Wall { segment: id, .. } if segment.is_none_or(|segment| segment == id))
             })
             .flat_map(|(_, faces)| faces.iter().copied())
@@ -208,6 +232,7 @@ impl BodyFaceSources {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum BodySources {
     Known(Arc<BodyFaceSources>),
+    Consumed(Arc<[OperationTagTarget]>),
     Unavailable,
 }
 
@@ -215,7 +240,7 @@ impl BodySources {
     pub(super) fn known(&self) -> Option<&BodyFaceSources> {
         match self {
             Self::Known(body) => Some(body),
-            Self::Unavailable => None,
+            Self::Consumed(_) | Self::Unavailable => None,
         }
     }
 }
@@ -229,7 +254,7 @@ fn owned_face(face: &TopologyEntity) -> Option<OwnedFace> {
     Some((face.owner?, face.id))
 }
 
-/// Apply the face-identity report for a Boolean operation. No output is published
+/// Apply a Boolean face-identity report. No output is published
 /// if the report cannot account for a known input face.
 pub(super) fn boolean_face_sources(
     report: &ChangeReport,
@@ -291,7 +316,7 @@ fn remap_face_sources(
             }
             continue;
         }
-        let (inputs, outputs) = match change {
+        let (change_inputs, change_outputs) = match change {
             TopologyChange::Split { input, outputs } if outputs.len() > 1 => {
                 (std::slice::from_ref(input), outputs.as_slice())
             }
@@ -302,8 +327,8 @@ fn remap_face_sources(
             TopologyChange::Removed { input } => (std::slice::from_ref(input), &[][..]),
             _ => return None,
         };
-        let outputs: Vec<_> = outputs.iter().map(owned_face).collect::<Option<_>>()?;
-        let (last, others) = inputs.split_last()?;
+        let outputs: Vec<_> = change_outputs.iter().map(owned_face).collect::<Option<_>>()?;
+        let (last, others) = change_inputs.split_last()?;
         for input in others {
             if successors.insert(owned_face(input)?, outputs.clone()).is_some() {
                 return None;
@@ -343,7 +368,35 @@ fn remap_face_sources(
                     if generated.contains_key(&(output_owner, output_face)) {
                         return None;
                     }
-                    bodies.get_mut(&output_owner)?.record_source(output_face, source);
+                    let body = bodies.get_mut(&output_owner)?;
+                    body.record_source(output_face, source);
+
+                    // Keep captured references to the original outer wall and let
+                    // its live descendants on this body name the same inner wall.
+                    if let FaceSource::Generated(shell) = source
+                        && shell.kind == GeneratedFaceKind::ShellInner
+                        && let GeneratedFrom::Face {
+                            owner: outer_owner,
+                            id: outer,
+                        } = shell.source
+                        && outer_owner == owner
+                        && let Some(outer_outputs) = successors.get(&(outer_owner, outer))
+                    {
+                        for &(alias_owner, alias) in outer_outputs {
+                            if alias_owner == output_owner {
+                                body.record_source(
+                                    output_face,
+                                    FaceSource::Generated(GeneratedFaceSource {
+                                        source: GeneratedFrom::Face {
+                                            owner: alias_owner,
+                                            id: alias,
+                                        },
+                                        ..shell
+                                    }),
+                                );
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -415,7 +468,24 @@ pub(super) fn copied_face_sources(
                 let source = source.for_copy(owner);
                 output.faces_by_source.entry(source).or_default();
                 for face in input_faces {
-                    output.record_source(*faces.get(face)?, source);
+                    let copied_face = *faces.get(face)?;
+                    output.record_source(copied_face, source);
+                    // The original outside face can still name the copied inside
+                    // wall. Also allow a query using the copy's own outside face.
+                    if let FaceSource::Generated(shell) = source
+                        && shell.kind == GeneratedFaceKind::ShellInner
+                        && let GeneratedFrom::Face { owner: outer_owner, id } = shell.source
+                        && outer_owner == input_owner
+                        && let Some(&outer_copy) = faces.get(&id)
+                    {
+                        output.record_source(
+                            copied_face,
+                            FaceSource::Generated(GeneratedFaceSource {
+                                source: GeneratedFrom::Face { owner, id: outer_copy },
+                                ..shell
+                            }),
+                        );
+                    }
                 }
             }
             Some((owner, output))
@@ -429,11 +499,20 @@ pub(crate) struct TopologySources {
     region_segments: imbl::HashMap<ArtifactId, Arc<HashMap<Uuid, Uuid>>>,
     operation_tags: imbl::HashMap<ArtifactId, String>,
     sweep_reference_axes: imbl::HashMap<ArtifactId, [Point3d; 2]>,
+    output_names: imbl::HashMap<BodyRevision, imbl::HashSet<String>>,
 }
 
 impl TopologySources {
     pub(super) fn sweep_reference_axes(&self, occurrence: ArtifactId) -> Option<[Point3d; 2]> {
         self.sweep_reference_axes.get(&occurrence).copied()
+    }
+
+    pub(super) fn record_output_name(&mut self, body: BodyRevision, name: String) {
+        self.output_names.entry(body).or_default().insert(name);
+    }
+
+    pub(super) fn has_output_name(&self, body: BodyRevision, name: &str) -> bool {
+        self.output_names.get(&body).is_some_and(|names| names.contains(name))
     }
 
     pub(super) fn record_operation_tag(&mut self, operation: ArtifactId, name: String) {
@@ -510,8 +589,14 @@ impl TopologySources {
         self.bodies.insert(revision, BodySources::Known(Arc::new(sources)));
     }
 
+    pub(super) fn consume(&mut self, revision: BodyRevision, tags: Vec<OperationTagTarget>) {
+        self.bodies.insert(revision, BodySources::Consumed(tags.into()));
+    }
+
     pub(super) fn invalidate(&mut self, revision: BodyRevision) {
-        self.bodies.insert(revision, BodySources::Unavailable);
+        if !matches!(self.bodies.get(&revision), Some(BodySources::Consumed(_))) {
+            self.bodies.insert(revision, BodySources::Unavailable);
+        }
     }
 
     pub(super) fn revisions(&self, owner: Uuid) -> impl Iterator<Item = BodyRevision> + '_ {
@@ -530,6 +615,7 @@ impl TopologySources {
         self.region_segments.extend(other.region_segments);
         self.operation_tags.extend(other.operation_tags);
         self.sweep_reference_axes.extend(other.sweep_reference_axes);
+        self.output_names.extend(other.output_names);
     }
 }
 
@@ -721,7 +807,7 @@ second = makeBody(5mm)
     }
 
     #[tokio::test]
-    async fn missing_report_and_in_place_hollow_leave_body_sources_unavailable() {
+    async fn missing_report_or_input_sources_leave_body_sources_unavailable() {
         let program = format!("{SHARED_SKETCH}\nhollowed = hollow(first, thickness = 0.5mm)\n");
         let mut result = parse_execute(&program).await.unwrap();
         let KclValue::Solid { value: first } = get_var(&result, "first") else {
@@ -771,6 +857,22 @@ second = makeBody(5mm)
             result.exec_state.body_face_sources(&output).unwrap().faces(cap_source),
             Some([cap_replacement].as_slice()),
         );
+
+        let mut after_partial_cut = output.clone();
+        after_partial_cut.value_id = Uuid::new_v4();
+        let mut partial = result.exec_state.clone();
+        partial.apply_boolean_face_report(
+            &[output.clone(), *hollowed],
+            std::slice::from_ref(&after_partial_cut),
+            Some(&ChangeReport {
+                extrusion: None,
+                visibility_changes: vec![],
+                changes: vec![],
+                face_owner_moves: vec![],
+            }),
+        );
+        assert!(partial.body_face_sources(&output).is_none());
+        assert!(partial.body_face_sources(&after_partial_cut).is_none());
 
         let mut after_unreported_cut = output.clone();
         after_unreported_cut.value_id = Uuid::new_v4();

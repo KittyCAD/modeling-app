@@ -849,6 +849,9 @@ impl<'a> FromKclValue<'a> for FaceTag {
 
 impl<'a> FromKclValue<'a> for super::faces::FaceSpecifier {
     fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
+        if let KclValue::Face { value } = arg {
+            return Some(super::faces::FaceSpecifier::Resolved(value.clone()));
+        }
         FaceTag::from_kcl_val(arg)
             .map(super::faces::FaceSpecifier::FaceTag)
             .or_else(|| {
@@ -1059,6 +1062,7 @@ macro_rules! impl_from_kcl_for_vec {
 }
 
 impl_from_kcl_for_vec!(FaceTag);
+impl_from_kcl_for_vec!(super::faces::FaceSpecifier);
 impl_from_kcl_for_vec!(crate::execution::EdgeCut);
 impl_from_kcl_for_vec!(crate::execution::Metadata);
 impl_from_kcl_for_vec!(super::fillet::EdgeReference);
@@ -1384,6 +1388,7 @@ impl<'a> FromKclValue<'a> for super::axis_or_reference::Point3dAxis3dOrGeometryR
             .or_else(|| case6(arg).map(Self::TaggedEdgeOrFace))
             .or_else(|| case7(arg).map(Self::Plane))
             .or_else(|| case8(arg).map(Self::Sketch))
+            .or_else(|| Box::<Face>::from_kcl_val(arg).map(Self::ResolvedFace))
     }
 }
 

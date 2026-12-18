@@ -310,7 +310,7 @@ export fn startSketchOn(
   /// Identify a face of a solid if a solid is specified as the input argument (`planeOrSolid`). Incompatible with `normalToFace`.
   face?: TaggedFace | Segment,
   /// Identify a face of a solid if a solid is specified as the input argument. Starts a sketch on the plane orthogonal to this specified face. Incompatible with `face`, requires `alignAxis`.
-  normalToFace?: TaggedFace | Segment,
+  normalToFace?: TaggedFace | Segment | Face,
   /// If sketching normal to face, this axis will be the new local x axis of the sketch plane. The selected face's normal will be the local y axis. Incompatible with `face`, requires `normalToFace`.
   alignAxis?: Axis2d,
   /// Offset the sketch plane along its normal by the given amount. Incompatible with `face`, requires `normalToFace`.
@@ -1868,7 +1868,7 @@ export fn polygon(
 /// ```
 @(impl = std_rust, feature_tree = true)
 export fn sweep(
-  /// The sketch or set of sketches that should be swept in space.
+  /// Profiles to sweep along the path. A face profile must be planar.
   @sketches: [Sketch | Face | TaggedFace | Segment; 1+],
   /// The path to sweep the sketch along.
   path: Sketch | Helix | [Segment; 1+],
@@ -3431,7 +3431,7 @@ export fn planeOf(
   /// The solid whose face is being queried.
   @solid: Solid,
   /// Find the plane which this face lies on.
-  face: TaggedFace | Segment,
+  face: TaggedFace | Segment | Face,
 ): Plane {}
 
 /// Get the face of a solid.

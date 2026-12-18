@@ -11,6 +11,8 @@ const RETRYABLE_ENGINE_MESSAGE_MARKER_SETS: &[&[&str]] = &[
     &["modeling connection", "heartbeats", "please reconnect"],
 ];
 
+const TOPOLOGY_QUERY_REQUIRES_LIVE_ENGINE: &str = "Topology query requires live Engine execution.";
+
 pub trait IsRetryable {
     /// Returns true if the error is transient and the operation that caused it
     /// should be retried.
@@ -106,6 +108,17 @@ impl KclErrorDetails {
 }
 
 impl KclError {
+    pub fn topology_query_requires_live_engine(source_range: SourceRange) -> Self {
+        Self::new_engine(KclErrorDetails::new(
+            TOPOLOGY_QUERY_REQUIRES_LIVE_ENGINE.to_owned(),
+            vec![source_range],
+        ))
+    }
+
+    pub fn requires_live_topology(&self) -> bool {
+        matches!(self, Self::Engine { details } if details.message == TOPOLOGY_QUERY_REQUIRES_LIVE_ENGINE)
+    }
+
     pub fn internal(message: String) -> KclError {
         KclError::Internal {
             details: KclErrorDetails {

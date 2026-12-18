@@ -11,6 +11,7 @@ use kittycad_modeling_cmds::{self as kcmc};
 
 use super::DEFAULT_TOLERANCE_MM;
 use super::args::TyF64;
+use super::body_queries::{name_outputs, resolve_output_anchors};
 use super::solid_consumption::record_consumed_solids;
 use super::solid_consumption::record_unreported_replacement;
 use super::solid_consumption::validate_solids_not_consumed;
@@ -131,8 +132,12 @@ pub(crate) async fn inner_union(
         .flush_batch_for_solids(ModelingCmdMeta::from_args(exec_state, &args), &solids)
         .await?;
 
+    let report_changes = exec_state.experimental_features_allowed()
+        && !csg_algorithm.is_legacy()
+        && solids.len() == 2
+        && solids[0].id != solids[1].id;
     let result = exec_state
-        .send_modeling_cmd(
+        .send_modeling_cmd_with_report(
             ModelingCmdMeta::from_args_id(exec_state, &args, solid_out_id),
             ModelingCmd::from(
                 mcmd::BooleanUnion::builder()
@@ -143,12 +148,13 @@ pub(crate) async fn inner_union(
                     ))
                     .build(),
             ),
+            report_changes,
         )
         .await?;
 
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::BooleanUnion(boolean_resp),
-        ..
+        change_report,
     } = result
     else {
         return Err(KclError::new_internal(KclErrorDetails::new(
@@ -179,7 +185,8 @@ pub(crate) async fn inner_union(
         new_solids.push(new_solid);
     }
 
-    record_unreported_replacement(exec_state, &solids, ConsumedSolidOperation::Union, &new_solids);
+    exec_state.apply_boolean_face_report(&solids, &new_solids, change_report.as_ref());
+    record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Union, &new_solids);
 
     Ok(new_solids)
 }
@@ -309,6 +316,26 @@ pub(crate) async fn inner_subtract(
     exec_state: &mut ExecState,
     args: Args,
 ) -> Result<Vec<Solid>, KclError> {
+    let separate_bodies = args
+        .get_kw_arg_opt("separateBodies", &RuntimeType::bool(), exec_state)?
+        .unwrap_or(false);
+    let output_names: Option<KclValue> = args.get_kw_arg_opt("outputNames", &RuntimeType::any(), exec_state)?;
+    let report_changes = exec_state.experimental_features_allowed()
+        && !csg_algorithm.is_legacy()
+        && solids.len() == 1
+        && !tools.is_empty();
+    if output_names.is_some() {
+        if !separate_bodies || !report_changes {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                "Named subtraction outputs require separateBodies = true, one target, and at least one tool using the current algorithm.".to_owned(),
+                vec![args.source_range],
+            )));
+        }
+        if args.ctx.no_engine_commands().await {
+            return Err(KclError::topology_query_requires_live_engine(args.source_range));
+        }
+    }
+
     let combined_solids = solids.iter().chain(tools.iter()).cloned().collect::<Vec<Solid>>();
     validate_solids_not_consumed(&combined_solids, exec_state, args.source_range)?;
 
@@ -348,10 +375,10 @@ pub(crate) async fn inner_subtract(
         .flush_batch_for_solids(ModelingCmdMeta::from_args(exec_state, &args), &combined_solids)
         .await?;
 
-    let report_changes = exec_state.experimental_features_allowed()
-        && !csg_algorithm.is_legacy()
-        && target_ids.len() == 1
-        && tool_ids.len() == 1;
+    let names = match &output_names {
+        Some(names) => resolve_output_anchors(exec_state, &args, &combined_solids, names).await?,
+        None => Vec::new(),
+    };
     let result = exec_state
         .send_modeling_cmd_with_report(
             ModelingCmdMeta::from_args_id(exec_state, &args, solid_out_id),
@@ -360,6 +387,7 @@ pub(crate) async fn inner_subtract(
                     .use_legacy(csg_algorithm.is_legacy())
                     .target_ids(target_ids.clone())
                     .tool_ids(tool_ids.clone())
+                    .separate_bodies(separate_bodies)
                     .tolerance(LengthUnit(
                         tolerance.map(|t| t.unwrap_to_mm()).unwrap_or(DEFAULT_TOLERANCE_MM),
                     ))
@@ -405,6 +433,7 @@ pub(crate) async fn inner_subtract(
         .collect::<Vec<_>>();
 
     exec_state.apply_boolean_face_report(&combined_solids, &new_solids, change_report.as_ref());
+    name_outputs(exec_state, &args, &new_solids, names)?;
     record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Subtract, &new_solids);
     record_consumed_solids(exec_state, &tools, ConsumedSolidOperation::Subtract, &[]);
 
@@ -462,6 +491,24 @@ pub(crate) async fn inner_imprint(
         validate_solids_not_consumed(tools, exec_state, args.source_range)?;
     }
 
+    let output_names: Option<KclValue> = args.get_kw_arg_opt("outputNames", &RuntimeType::any(), exec_state)?;
+    let report_changes = exec_state.experimental_features_allowed()
+        && !csg_algorithm.is_legacy()
+        && targets.len() == 1
+        && tools.as_ref().is_some_and(|tools| tools.len() == 1);
+    if output_names.is_some() {
+        if merge || !report_changes {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                "Named split outputs require merge = false and one target and tool using the current algorithm."
+                    .to_owned(),
+                vec![args.source_range],
+            )));
+        }
+        if args.ctx.no_engine_commands().await {
+            return Err(KclError::topology_query_requires_live_engine(args.source_range));
+        }
+    }
+
     let body_out_id = exec_state.next_uuid();
 
     let mut body = targets[0].clone();
@@ -495,6 +542,10 @@ pub(crate) async fn inner_imprint(
         .flush_batch_for_solids(ModelingCmdMeta::from_args(exec_state, &args), &imprint_solids)
         .await?;
 
+    let names = match &output_names {
+        Some(names) => resolve_output_anchors(exec_state, &args, &targets, names).await?,
+        None => Vec::new(),
+    };
     let body_ids = targets.iter().map(|body| body.id).collect();
     let tool_ids = tools.as_ref().map(|tools| tools.iter().map(|tool| tool.id).collect());
     let tolerance = LengthUnit(tolerance.map(|t| t.unwrap_to_mm()).unwrap_or(DEFAULT_TOLERANCE_MM));
@@ -507,15 +558,16 @@ pub(crate) async fn inner_imprint(
         .maybe_tool_ids(tool_ids)
         .build();
     let result = exec_state
-        .send_modeling_cmd(
+        .send_modeling_cmd_with_report(
             ModelingCmdMeta::from_args_id(exec_state, &args, body_out_id),
             ModelingCmd::from(imprint_cmd),
+            report_changes,
         )
         .await?;
 
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::BooleanImprint(boolean_resp),
-        ..
+        change_report,
     } = result
     else {
         return Err(KclError::new_internal(KclErrorDetails::new(
@@ -545,9 +597,20 @@ pub(crate) async fn inner_imprint(
         new_solids.push(new_solid);
     }
 
-    record_unreported_replacement(exec_state, &targets, ConsumedSolidOperation::Split, &new_solids);
-    if !keep_tools && let Some(tools) = tools.as_ref() {
-        record_unreported_replacement(exec_state, tools, ConsumedSolidOperation::Split, &[]);
+    // Imprint reports descendants of the target only.
+    exec_state.apply_boolean_face_report(&targets, &new_solids, change_report.as_ref());
+    name_outputs(exec_state, &args, &new_solids, names)?;
+    record_consumed_solids(exec_state, &targets, ConsumedSolidOperation::Split, &new_solids);
+    if let Some(tools) = tools.as_ref() {
+        if keep_tools {
+            // Engine can split closed faces during imprint preprocessing even
+            // when the cutter itself is retained.
+            for tool in tools {
+                exec_state.invalidate_body_topology(tool.id);
+            }
+        } else {
+            record_unreported_replacement(exec_state, tools, ConsumedSolidOperation::Split, &[]);
+        }
     }
 
     Ok(new_solids)

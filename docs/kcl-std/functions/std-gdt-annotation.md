@@ -10,7 +10,7 @@ GD&T annotation for attaching manufacturing text to faces or edges.
 ```kcl
 gdt::annotation(
   annotation: string,
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   edges?: [Edge | any; 1+],
   framePosition?: Point2d,
   framePlane?: Plane,
@@ -27,7 +27,7 @@ This is part of model-based definition (MBD).
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
 | `annotation` | [`string`](/docs/kcl-std/types/std-types-string) | The annotation text to display. | Yes |
-| `faces` | [[`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace); 1+] | The faces to be annotated. | No |
+| `faces` | [[`Face`](/docs/kcl-std/types/std-types-Face) or [`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace); 1+] | The faces to be annotated. | No |
 | `edges` | [[`Edge`](/docs/kcl-std/types/std-types-Edge) or [`any`](/docs/kcl-std/types/std-types-any); 1+] | The edges to be annotated. | No |
 | `framePosition` | [`Point2d`](/docs/kcl-std/types/std-types-Point2d) | The position of the annotation relative to the leader arrow. The default is `[100mm, 100mm]`. | No |
 | `framePlane` | [`Plane`](/docs/kcl-std/types/std-types-Plane) | The plane in which to display the annotation. The default is `XY`. Other standard planes like `XZ` and `YZ` can also be used. The annotation may be displayed in a plane parallel to the given plane. | No |

@@ -129,6 +129,48 @@ enum DistanceEntity {
     Specifier(Box<kcmc::shared::EdgeSpecifier>, Option<uuid::Uuid>),
 }
 
+enum GdtFaceReference {
+    Face(Box<Face>),
+    Tag(Box<TagIdentifier>),
+}
+
+impl GdtFaceReference {
+    async fn target(
+        &self,
+        exec_state: &mut ExecState,
+        args: &Args,
+    ) -> Result<(uuid::Uuid, Option<uuid::Uuid>), KclError> {
+        match self {
+            Self::Face(face) => Ok((face.id, Some(face.parent_solid.solid_id))),
+            Self::Tag(tag) => Ok((
+                args.get_adjacent_face_to_tag(exec_state, tag, false).await?,
+                gdt_transforms::face_owner(exec_state, args, tag),
+            )),
+        }
+    }
+}
+
+impl<'a> FromKclValue<'a> for GdtFaceReference {
+    fn from_kcl_val(value: &'a KclValue) -> Option<Self> {
+        match value {
+            KclValue::Face { value } => Some(Self::Face(value.clone())),
+            KclValue::TagIdentifier(value) => Some(Self::Tag(value.clone())),
+            _ => None,
+        }
+    }
+}
+
+impl<'a> FromKclValue<'a> for Vec<GdtFaceReference> {
+    fn from_kcl_val(value: &'a KclValue) -> Option<Self> {
+        value
+            .clone()
+            .into_array()
+            .iter()
+            .map(GdtFaceReference::from_kcl_val)
+            .collect()
+    }
+}
+
 #[derive(Debug, Clone)]
 enum GdtEdgeReference {
     Entity(EdgeReference),
@@ -172,7 +214,7 @@ enum GdtFeatureControlKind {
 }
 
 struct GdtFeatureControlParams {
-    faces: Vec<TagIdentifier>,
+    faces: Vec<GdtFaceReference>,
     edges: Vec<GdtEdgeReference>,
     datums: Option<Vec<String>>,
     tolerance: TyF64,
@@ -452,7 +494,7 @@ async fn parse_gdt_edges_arg(exec_state: &mut ExecState, args: &Args) -> Result<
 }
 
 pub async fn datum(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let face: TagIdentifier = args.get_kw_arg("face", &RuntimeType::tagged_face(), exec_state)?;
+    let face = args.get_kw_arg("face", &RuntimeType::face_or_tagged_face(), exec_state)?;
     let name: String = args.get_kw_arg("name", &RuntimeType::string(), exec_state)?;
     let frame_position: Option<[TyF64; 2]> =
         args.get_kw_arg_opt("framePosition", &RuntimeType::point2d(), exec_state)?;
@@ -478,7 +520,7 @@ pub async fn datum(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
 
 #[allow(clippy::too_many_arguments)]
 async fn inner_datum(
-    face: TagIdentifier,
+    face: GdtFaceReference,
     name: String,
     frame_position: Option<[TyF64; 2]>,
     frame_plane: Option<Plane>,
@@ -514,7 +556,7 @@ async fn inner_datum(
         args.node_path.clone(),
     )
     .await?;
-    let face_id = args.get_adjacent_face_to_tag(exec_state, &face, false).await?;
+    let (face_id, owner) = face.target(exec_state, args).await?;
     let meta = vec![Metadata::from(args.source_range)];
     let annotation_id = exec_state.next_uuid();
     let offset = gdt_frame_offset(frame_position.as_ref());
@@ -569,7 +611,9 @@ async fn inner_datum(
         )
         .await?;
     add_gdt_annotation_artifact(exec_state, args, annotation_id, definition);
-    gdt_transforms::follow_face(exec_state, args, &face, annotation_id);
+    if let Some(owner) = owner {
+        gdt_transforms::add_annotation_owner(exec_state, annotation_id, owner);
+    }
     Ok(GdtAnnotation {
         id: annotation_id,
         meta,
@@ -672,9 +716,9 @@ async fn inner_note(
 }
 
 pub async fn flatness(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let faces: Vec<TagIdentifier> = args.get_kw_arg(
+    let faces: Vec<GdtFaceReference> = args.get_kw_arg(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let tolerance = args.get_kw_arg("tolerance", &RuntimeType::length(), exec_state)?;
@@ -706,9 +750,9 @@ pub async fn flatness(exec_state: &mut ExecState, args: Args) -> Result<KclValue
 }
 
 pub async fn straightness(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let faces: Option<Vec<TagIdentifier>> = args.get_kw_arg_opt(
+    let faces: Option<Vec<GdtFaceReference>> = args.get_kw_arg_opt(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let edges = parse_gdt_edges_arg(exec_state, &args).await?;
@@ -741,9 +785,9 @@ pub async fn straightness(exec_state: &mut ExecState, args: Args) -> Result<KclV
 }
 
 pub async fn circularity(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let faces: Option<Vec<TagIdentifier>> = args.get_kw_arg_opt(
+    let faces: Option<Vec<GdtFaceReference>> = args.get_kw_arg_opt(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let edges = parse_gdt_edges_arg(exec_state, &args).await?;
@@ -776,9 +820,9 @@ pub async fn circularity(exec_state: &mut ExecState, args: Args) -> Result<KclVa
 }
 
 pub async fn cylindricity(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let faces: Option<Vec<TagIdentifier>> = args.get_kw_arg_opt(
+    let faces: Option<Vec<GdtFaceReference>> = args.get_kw_arg_opt(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let edges = parse_gdt_edges_arg(exec_state, &args).await?;
@@ -811,9 +855,9 @@ pub async fn cylindricity(exec_state: &mut ExecState, args: Args) -> Result<KclV
 }
 
 pub async fn concentricity(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let faces: Option<Vec<TagIdentifier>> = args.get_kw_arg_opt(
+    let faces: Option<Vec<GdtFaceReference>> = args.get_kw_arg_opt(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let edges = parse_gdt_edges_arg(exec_state, &args).await?;
@@ -851,9 +895,9 @@ pub async fn concentricity(exec_state: &mut ExecState, args: Args) -> Result<Kcl
 }
 
 pub async fn symmetry(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let faces: Option<Vec<TagIdentifier>> = args.get_kw_arg_opt(
+    let faces: Option<Vec<GdtFaceReference>> = args.get_kw_arg_opt(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let edges = parse_gdt_edges_arg(exec_state, &args).await?;
@@ -891,9 +935,9 @@ pub async fn symmetry(exec_state: &mut ExecState, args: Args) -> Result<KclValue
 }
 
 pub async fn runout(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let faces: Option<Vec<TagIdentifier>> = args.get_kw_arg_opt(
+    let faces: Option<Vec<GdtFaceReference>> = args.get_kw_arg_opt(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let edges = parse_gdt_edges_arg(exec_state, &args).await?;
@@ -939,9 +983,9 @@ pub async fn profile_line(exec_state: &mut ExecState, args: Args) -> Result<KclV
 }
 
 pub async fn profile_surface(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let faces: Vec<TagIdentifier> = args.get_kw_arg(
+    let faces: Vec<GdtFaceReference> = args.get_kw_arg(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let params = profile_common_params(&args, exec_state)?;
@@ -956,9 +1000,9 @@ pub async fn profile_surface(exec_state: &mut ExecState, args: Args) -> Result<K
 /// Keep the dispatch explicit so invalid combinations produce semantic KCL errors
 /// instead of silently choosing one entity type.
 pub async fn profile(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let faces: Option<Vec<TagIdentifier>> = args.get_kw_arg_opt(
+    let faces: Option<Vec<GdtFaceReference>> = args.get_kw_arg_opt(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let edges = parse_gdt_edges_arg(exec_state, &args).await?;
@@ -1041,7 +1085,7 @@ async fn inner_profile_line(
 }
 
 async fn inner_profile_surface(
-    faces: Vec<TagIdentifier>,
+    faces: Vec<GdtFaceReference>,
     params: GdtProfileCommonParams,
     exec_state: &mut ExecState,
     args: &Args,
@@ -1066,9 +1110,9 @@ async fn inner_profile_surface(
 }
 
 pub async fn position(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let faces: Option<Vec<TagIdentifier>> = args.get_kw_arg_opt(
+    let faces: Option<Vec<GdtFaceReference>> = args.get_kw_arg_opt(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let edges = parse_gdt_edges_arg(exec_state, &args).await?;
@@ -1404,9 +1448,9 @@ async fn create_basic_distance_annotation(
 }
 
 pub async fn angularity(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let faces: Option<Vec<TagIdentifier>> = args.get_kw_arg_opt(
+    let faces: Option<Vec<GdtFaceReference>> = args.get_kw_arg_opt(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let edges = parse_gdt_edges_arg(exec_state, &args).await?;
@@ -1444,9 +1488,9 @@ pub async fn angularity(exec_state: &mut ExecState, args: Args) -> Result<KclVal
 }
 
 pub async fn perpendicularity(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let faces: Option<Vec<TagIdentifier>> = args.get_kw_arg_opt(
+    let faces: Option<Vec<GdtFaceReference>> = args.get_kw_arg_opt(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let edges = parse_gdt_edges_arg(exec_state, &args).await?;
@@ -1484,9 +1528,9 @@ pub async fn perpendicularity(exec_state: &mut ExecState, args: Args) -> Result<
 }
 
 pub async fn parallelism(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let faces: Option<Vec<TagIdentifier>> = args.get_kw_arg_opt(
+    let faces: Option<Vec<GdtFaceReference>> = args.get_kw_arg_opt(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let edges = parse_gdt_edges_arg(exec_state, &args).await?;
@@ -1525,9 +1569,9 @@ pub async fn parallelism(exec_state: &mut ExecState, args: Args) -> Result<KclVa
 
 pub async fn annotation(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let annotation: String = args.get_kw_arg("annotation", &RuntimeType::string(), exec_state)?;
-    let faces: Option<Vec<TagIdentifier>> = args.get_kw_arg_opt(
+    let faces: Option<Vec<GdtFaceReference>> = args.get_kw_arg_opt(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
     let edges = parse_gdt_edges_arg(exec_state, &args).await?;
@@ -1555,7 +1599,7 @@ pub async fn annotation(exec_state: &mut ExecState, args: Args) -> Result<KclVal
 #[allow(clippy::too_many_arguments)]
 async fn inner_annotation(
     annotation: String,
-    faces: Vec<TagIdentifier>,
+    faces: Vec<GdtFaceReference>,
     edges: Vec<GdtEdgeReference>,
     frame_position: Option<[TyF64; 2]>,
     frame_plane: Option<Plane>,
@@ -1593,7 +1637,7 @@ async fn inner_annotation(
 
     let mut annotations = Vec::with_capacity(faces.len() + edges.len());
     for face in &faces {
-        let face_id = args.get_adjacent_face_to_tag(exec_state, face, false).await?;
+        let (face_id, owner) = face.target(exec_state, args).await?;
         create_annotation(
             Some(face_id),
             None,
@@ -1607,8 +1651,8 @@ async fn inner_annotation(
             &mut annotations,
         )
         .await?;
-        if let Some(annotation) = annotations.last() {
-            gdt_transforms::follow_face(exec_state, args, face, annotation.id);
+        if let (Some(owner), Some(annotation)) = (owner, annotations.last()) {
+            gdt_transforms::add_annotation_owner(exec_state, annotation.id, owner);
         }
     }
     for edge in &edges {
@@ -1727,8 +1771,8 @@ async fn create_feature_control_annotations(
     let frame_plane = resolve_gdt_frame_plane(frame_plane, exec_state, args).await?;
 
     let mut annotations = Vec::with_capacity(faces.len() + edges.len());
-    for face in &faces {
-        let face_id = args.get_adjacent_face_to_tag(exec_state, face, false).await?;
+    for face in faces {
+        let (face_id, owner) = face.target(exec_state, args).await?;
         create_feature_control_annotation(
             Some(face_id),
             None,
@@ -1745,8 +1789,8 @@ async fn create_feature_control_annotations(
             &mut annotations,
         )
         .await?;
-        if let Some(annotation) = annotations.last() {
-            gdt_transforms::follow_face(exec_state, args, face, annotation.id);
+        if let (Some(owner), Some(annotation)) = (owner, annotations.last()) {
+            gdt_transforms::add_annotation_owner(exec_state, annotation.id, owner);
         }
     }
     for edge in &edges {

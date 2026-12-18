@@ -1987,7 +1987,14 @@ impl FrontendState {
         let mut needs_index = false;
         for face in side_faces {
             match ctx
-                .cached_sketch_face_reference(program, &reference.variable_name, reference.output_index, owner, face)
+                .cached_sketch_face_reference(
+                    program,
+                    &reference.variable_name,
+                    reference.output_index,
+                    owner,
+                    face,
+                    false,
+                )
                 .await?
             {
                 SketchFaceReference::RegionWall { region, tag } => faces.push(create_member_expression(
@@ -1995,7 +2002,7 @@ impl FrontendState {
                     &tag,
                 )),
                 SketchFaceReference::IndexedFace | SketchFaceReference::Untracked => needs_index = true,
-                SketchFaceReference::StartCap | SketchFaceReference::EndCap => (),
+                _ => (),
             }
         }
         let body = solid_expr_for_engine_id(&self.solid_references, owner)?;
@@ -2005,12 +2012,43 @@ impl FrontendState {
         Some((body, Some(faces.try_into().ok()?)))
     }
 
+    pub async fn runtime_fillet_face_queries(
+        &self,
+        ctx: &ExecutorContext,
+        program: &Program,
+        owner: Uuid,
+        faces: &[Uuid],
+    ) -> Option<(ast::Expr, Vec<Option<(ast::Expr, Vec<Uuid>)>>)> {
+        if program.meta_settings().ok().flatten()?.experimental_features != WarningLevel::Allow {
+            return None;
+        }
+
+        let reference = self.solid_references.get(&owner)?;
+        let body = solid_expr_for_engine_id(&self.solid_references, owner)?;
+        let faces = ctx
+            .cached_fillet_face_queries(program, &reference.variable_name, reference.output_index, owner, faces)
+            .await?
+            .into_iter()
+            .map(|entry| {
+                let (reference, matches) = entry?;
+                Some((experimental_face_query_ast(body.clone(), &reference)?, matches))
+            })
+            .collect();
+        Some((body, faces))
+    }
+
     async fn runtime_sketch_face(&self, ctx: &ExecutorContext, on: &Plane) -> Option<ast::Expr> {
         let Plane::PrimitiveFace(face) = on else {
             return None;
         };
         let face_id = face.face_id?;
         let reference = self.solid_references.get(&face.solid_id)?;
+        let experimental_queries = self
+            .program
+            .meta_settings()
+            .ok()
+            .flatten()
+            .is_some_and(|settings| settings.experimental_features == WarningLevel::Allow);
         let face_reference = ctx
             .cached_sketch_face_reference(
                 &self.program,
@@ -2018,6 +2056,7 @@ impl FrontendState {
                 reference.output_index,
                 face.solid_id,
                 face_id,
+                experimental_queries,
             )
             .await?;
         let solid_expr = solid_expr_for_engine_id(&self.solid_references, face.solid_id)?;
@@ -2031,6 +2070,12 @@ impl FrontendState {
             }
             SketchFaceReference::IndexedFace => create_face_id_ast(solid_expr.clone(), face.index),
             SketchFaceReference::Untracked => return None,
+            reference @ (SketchFaceReference::CapQuery { .. }
+            | SketchFaceReference::WallQuery { .. }
+            | SketchFaceReference::EdgeCutQuery { .. }
+            | SketchFaceReference::InnerQuery { .. }) => {
+                return experimental_face_query_ast(solid_expr, &reference);
+            }
         };
         Some(create_face_of_ast(solid_expr, face_expr))
     }
@@ -5336,15 +5381,9 @@ fn solid_references_from_variables(
 ) -> HashMap<Uuid, SolidAstReference> {
     let mut references = HashMap::new();
 
-    // In-place operations such as shell reuse their input solid's engine ID.
-    // Later variables overwrite earlier references so mutations target the result.
-    for item in &ast.body {
-        let ast::BodyItem::VariableDeclaration(declaration) = item else {
-            continue;
-        };
-        let name = &declaration.declaration.id.name;
+    let mut record = |name: &str| {
         let Some(value) = variables.get(name) else {
-            continue;
+            return;
         };
 
         match value {
@@ -5352,7 +5391,7 @@ fn solid_references_from_variables(
                 references.insert(
                     value.id,
                     SolidAstReference {
-                        variable_name: name.clone(),
+                        variable_name: name.to_owned(),
                         output_index: None,
                     },
                 );
@@ -5363,7 +5402,7 @@ fn solid_references_from_variables(
                         references.insert(
                             value.id,
                             SolidAstReference {
-                                variable_name: name.clone(),
+                                variable_name: name.to_owned(),
                                 output_index: Some(output_index),
                             },
                         );
@@ -5371,6 +5410,26 @@ fn solid_references_from_variables(
                 }
             }
             _ => {}
+        }
+    };
+
+    // Imported values can be referenced by a locally bound name even though
+    // their producing declaration belongs to a different module.
+    for item in &ast.body {
+        if let ast::BodyItem::ImportStatement(import) = item
+            && let ast::ImportSelector::List { items } = &import.selector
+        {
+            for item in items {
+                record(&item.alias.as_ref().unwrap_or(&item.name).name);
+            }
+        }
+    }
+
+    // In-place operations such as shell reuse their input solid's engine ID.
+    // Prefer local declarations, and let later variables target the result.
+    for item in &ast.body {
+        if let ast::BodyItem::VariableDeclaration(declaration) = item {
+            record(&declaration.declaration.id.name);
         }
     }
 
@@ -5749,6 +5808,108 @@ fn negated_plane_ast_expr(name: &str) -> ast::Expr {
         ast::UnaryOperator::Neg,
         ast::BinaryPart::Name(BoxNode::new(ast_name(name.to_owned()))),
     )))
+}
+
+fn face_query_source_ast(solid: &ast::Expr, from: &crate::execution::FaceQuerySource) -> ast::Expr {
+    use crate::execution::FaceQuerySource;
+
+    match from {
+        FaceQuerySource::ScopedTag(tag) => {
+            create_member_expression(create_member_expression(solid.clone(), "tags"), tag)
+        }
+        FaceQuerySource::CapturedTag {
+            binding,
+            output_index,
+            tag,
+        } => {
+            let source = ast_name_expr(binding.clone());
+            let source = output_index.map_or_else(
+                || source.clone(),
+                |index| create_index_expression(source.clone(), index),
+            );
+            create_member_expression(create_member_expression(source, "tags"), tag)
+        }
+        FaceQuerySource::RegionBinding(region) => ast_name_expr(region.clone()),
+        FaceQuerySource::OperationIndex { helper, index } => {
+            let index = ast::Expr::Literal(BoxNode::new(ast::Node::no_src(ast::Literal::from(
+                ast::NumericLiteral {
+                    value: *index as f64,
+                    suffix: NumericSuffix::None,
+                    raw: index.to_string(),
+                    digest: None,
+                },
+            ))));
+            ast::Expr::CallExpressionKw(BoxNode::new(CallExpressionKw::new(helper, Some(index), vec![])))
+        }
+    }
+}
+
+fn experimental_face_query_ast(
+    solid_expr: ast::Expr,
+    reference: &crate::execution::SketchFaceReference,
+) -> Option<ast::Expr> {
+    use crate::execution::SketchFaceReference;
+
+    match reference {
+        SketchFaceReference::CapQuery { from, end } => {
+            let from = face_query_source_ast(&solid_expr, from);
+            Some(ast::Expr::CallExpressionKw(BoxNode::new(CallExpressionKw::new(
+                "capsOf",
+                Some(solid_expr),
+                vec![
+                    ast::LabeledArg {
+                        label: Some(ast::Identifier::new("from")),
+                        arg: from,
+                    },
+                    ast::LabeledArg {
+                        label: Some(ast::Identifier::new("side")),
+                        arg: ast_name_expr(if *end { "END" } else { "START" }.to_owned()),
+                    },
+                ],
+            ))))
+        }
+        SketchFaceReference::WallQuery { from, segment } => {
+            let from = face_query_source_ast(&solid_expr, from);
+            let mut arguments = vec![ast::LabeledArg {
+                label: Some(ast::Identifier::new("from")),
+                arg: from,
+            }];
+            if let Some((sketch, segment)) = segment {
+                arguments.push(ast::LabeledArg {
+                    label: Some(ast::Identifier::new("segment")),
+                    arg: create_member_expression(ast_name_expr(sketch.clone()), segment),
+                });
+            }
+            Some(ast::Expr::CallExpressionKw(BoxNode::new(CallExpressionKw::new(
+                "wallsOf",
+                Some(solid_expr),
+                arguments,
+            ))))
+        }
+        SketchFaceReference::EdgeCutQuery { from } => {
+            let from = face_query_source_ast(&solid_expr, from);
+            Some(ast::Expr::CallExpressionKw(BoxNode::new(CallExpressionKw::new(
+                "edgeCutFacesOf",
+                Some(solid_expr),
+                vec![ast::LabeledArg {
+                    label: Some(ast::Identifier::new("from")),
+                    arg: from,
+                }],
+            ))))
+        }
+        SketchFaceReference::InnerQuery { outer } => {
+            let outer = experimental_face_query_ast(solid_expr.clone(), outer)?;
+            Some(ast::Expr::CallExpressionKw(BoxNode::new(CallExpressionKw::new(
+                "innerFacesOf",
+                Some(solid_expr),
+                vec![ast::LabeledArg {
+                    label: Some(ast::Identifier::new("correspondingTo")),
+                    arg: outer,
+                }],
+            ))))
+        }
+        _ => None,
+    }
 }
 
 fn create_face_of_ast(solid_expr: ast::Expr, face_expr: ast::Expr) -> ast::Expr {
