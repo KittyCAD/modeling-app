@@ -134,7 +134,10 @@ it('sends only new sketch events and leaves same-named user uploads alone on rep
     ),
   ])
   expect(exchanges[0].sketchStep).toBe(true)
-  expect(exchanges[0].request?.additional_files).toEqual([upload])
+  expect(exchanges[0].request).toMatchObject({
+    type: 'user',
+    additional_files: [upload],
+  })
 })
 
 it('keeps instruction text and Workspace data off replayed cards and chat titles', () => {
