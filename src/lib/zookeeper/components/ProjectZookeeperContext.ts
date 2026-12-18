@@ -2,13 +2,16 @@ import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/proj
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
-import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
+import type { KclManager } from '@src/lang/KclManager'
+import type { SketchActivity } from '@src/lib/kcl/machine/sketchActivity'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { createContext } from 'react'
 
 /** The project conversation may borrow selection and editing from the current Modeling view. */
 export interface ZookeeperModel {
   model: KclManager
+  sketchActivity?: ReadonlySignal<SketchActivity>
   sketchToolbar?: (
     tool: string,
     sketchName?: string,

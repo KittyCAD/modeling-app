@@ -104,6 +104,7 @@ export function machinePresentation(
     zookeeperModel: {
       model: owner.model,
       sketchToolbar: owner.sketchToolbar,
+      sketchActivity: owner.sketchActivity,
       signal: owner.signal,
       selection: computed(
         () => owner.modelingSnapshot.value.context.selectionRanges

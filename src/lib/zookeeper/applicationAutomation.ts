@@ -1,6 +1,11 @@
 import { docsCommand, searchDocumentation } from '@src/lib/docs/command'
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
 import { isRecord } from '@src/lib/utils'
+import { createSketchTurnContext } from '@src/lib/zookeeper/applicationContext'
+import {
+  armSketchStep,
+  sketchGuidanceCommand,
+} from '@src/lib/zookeeper/sketchGuidance'
 import type { Registry } from 'plankton'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -47,10 +52,13 @@ type Options = Parameters<Provider['connect']>[0] & {
   conversationId: () => string | undefined
   isResponding: () => boolean
   resume: () => void
+  resumeSketch: (description: string, isCurrent: () => boolean) => void
+  hasQueuedPrompt: () => boolean
 }
 
 const commands: ClientCommandDefinition[] = [
   ...applicationCommands,
+  sketchGuidanceCommand,
   docsCommand,
   {
     id: 'application.area',
@@ -128,6 +136,9 @@ export function connectApplication(
 ): ClientCommandTransport {
   const { registry, activity, files } = deps
   const tabs = registry.optional(workspaceTabsService)
+  const prepareSketch = createSketchTurnContext()
+  let initialSketch: ReturnType<typeof activeSketch>
+  let initialRevision = 0
   let origin: string | undefined
   let conversation = ''
   let turn: ActivityTurn | undefined
@@ -137,7 +148,33 @@ export function connectApplication(
     deps.isCurrent() &&
     !!conversation &&
     conversation === deps.conversationId() &&
-    origin === tabs?.activeId.peek()
+    origin === tabs?.activeId.value
+  function activeSketch() {
+    const group = deps.activeGroup()
+    const tab = tabs?.items.value.find(
+      (item) => item.id === tabs.activeId.value
+    )
+    if (
+      !group ||
+      !current() ||
+      !tab ||
+      tab.scope === 'global' ||
+      tab.opening !== deps.opening
+    )
+      return
+    const layout = tabs?.library.active.value?.get()
+    if (
+      !layout ||
+      !leaves(layout).some(
+        (leaf) => leaf.areaId === 'kcl.modeling' && !leaf.collapsed
+      )
+    )
+      return
+    const model = registry
+      .optional(modelingViewContextsService)
+      ?.value.get(group)?.zookeeperModel?.value
+    if (model && !model.signal.aborted) return model.sketchActivity
+  }
   function available() {
     const group = deps.activeGroup()
     const tab = tabs?.items.peek().find((t) => t.id === tabs.activeId.peek())
@@ -202,6 +239,26 @@ export function connectApplication(
           'The originating response or tab is no longer active. Discard this action.'
         )
       const { command_id: id, arguments: args } = request
+      if (id === sketchGuidanceCommand.id) {
+        const view = activeSketch()
+        if (!view || deps.hasQueuedPrompt())
+          return new ClientCommandError(
+            'Open Modeling in the active conversation before guiding a sketch.'
+          )
+        const originalTab = origin
+        const originalConversation = conversation
+        const ownsView = () =>
+          connected() &&
+          originalTab === origin &&
+          originalConversation === conversation &&
+          view === activeSketch()
+        return armSketchStep(args, view, actionTurn, {
+          minimumRevision: view === initialSketch ? initialRevision : 0,
+          isCurrent: () =>
+            actionTurn === turn && !deps.hasQueuedPrompt() && ownsView(),
+          resume: (description) => deps.resumeSketch(description, ownsView),
+        })
+      }
       if (args.intent === 'standing' && !personal)
         return new ClientCommandError(
           'There are no active personal instructions granting permission.'
@@ -216,6 +273,10 @@ export function connectApplication(
         args.action === 'sketchToolbar' &&
         args.intent === 'explicit'
       if (!canRunDuringInteraction) {
+        if (actionTurn.sketchStep.peek())
+          return new ClientCommandError(
+            'A sketch step is pending. End this reply.'
+          )
         const tool = activeInteraction(deps, sketchRequest)
         if (tool || actionTurn.pending.peek()) {
           if (tool && !actionTurn.pending.peek()) {
@@ -322,6 +383,8 @@ export function connectApplication(
         )
         if (result) return new ClientCommandError(result.message)
         actionTurn.record({ label: action.label })
+        if (sketchRequest && isCurrent() && group === deps.activeGroup())
+          return { completed: true, sketch: activeSketch()?.peek() }
         return { completed: true }
       }
       if (id === 'application.area') return runArea(args)
@@ -377,14 +440,32 @@ export function connectApplication(
   const transport = provider.connect({ ...deps, automation })
   return {
     ...transport,
+    endTurn(completedRequestId) {
+      const step = turn?.sketchStep.peek()
+      if (!step) return
+      if (
+        completedRequestId &&
+        turn === activity.lookup(conversation, completedRequestId)
+      )
+        step.finish()
+      else step.cancel()
+    },
     async prepareTurn(requestId, conversationId) {
+      turn?.sketchStep.peek()?.cancel()
       origin = tabs?.activeId.peek()
       conversation = conversationId
       turn = activity.turn(conversationId, requestId)
+      const requestTurn = turn
+      const group = deps.activeGroup()
       transport.beginTurn?.()
       const settings = await getApplicationInstructions(files)
+      if (turn !== requestTurn) return settings
       personal = !!settings.personalText
-      return settings
+      initialSketch = group === deps.activeGroup() ? activeSketch() : undefined
+      initialRevision = initialSketch?.peek().revision ?? 0
+      return initialSketch
+        ? { ...settings, ...prepareSketch(initialSketch) }
+        : settings
     },
   }
 }

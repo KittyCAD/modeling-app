@@ -534,6 +534,7 @@ export const machine = setup({
       self._parent?.send({
         type: 'update sketch outcome',
         data: {
+          drawing: 'rectangle',
           sourceDelta: sketchExecOutcome.sourceDelta,
           sceneGraphDelta: sketchExecOutcome.sceneGraphDelta,
         },

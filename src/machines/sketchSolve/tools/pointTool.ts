@@ -158,6 +158,7 @@ export const machine = setup({
       const sendData: SketchSolveMachineEvent = {
         type: 'update sketch outcome',
         data: {
+          drawing: 'point',
           sourceDelta: output.kclSource,
           sceneGraphDelta: output.sceneGraphDelta,
         },
