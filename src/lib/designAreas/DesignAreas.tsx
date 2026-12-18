@@ -1,3 +1,16 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import { useApp } from '@src/lib/boot'
+import { useOpenWorkspace, destinationFor } from '@src/lib/home/openWorkspace'
+import { useInterfaceShortcuts } from '@src/lib/home/interfaceShortcuts'
+import {
+  factoryJobsFacet,
+  factoryJobsNoticeFacet,
+  type FactoryJob,
+} from '@src/lib/home/registry/contract'
+import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
+import openWindow from '@src/lib/openWindow'
+import { reportRejection } from '@src/lib/trap'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import { ActionButton } from '@src/components/ActionButton'
@@ -249,6 +262,7 @@ export function Manufacturing() {
 }
 
 export function Interface() {
+  const shortcuts = useInterfaceShortcuts()
   return (
     <section
       aria-label="Interface"
@@ -256,8 +270,14 @@ export function Interface() {
     >
       <div className={styles.shortcutScroll}>
         <div className={`${styles.content} ${styles.shortcuts}`}>
-          {shortcuts.map(([label, icon]) => (
-            <PreviewButton size="lg" key={label} label={label} icon={icon} />
+          {shortcuts.map(({ label, icon, onClick }) => (
+            <DashboardButton
+              size="lg"
+              key={label}
+              label={label}
+              icon={icon}
+              onClick={onClick}
+            />
           ))}
         </div>
       </div>

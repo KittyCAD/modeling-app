@@ -47,14 +47,15 @@ export function ApiTokens() {
 }
 
 function TokenPanel({ token }: { token: string }) {
+  useSignals()
   const { registry } = useApp()
-  const params = new URLSearchParams(
-    registry.required(routerService).location.peek().search
-  )
+  const { search, state, key } = registry.required(routerService).location.value
+  const params = new URLSearchParams(search)
   return (
     <TokenList
       token={token}
       startCreating={params.get('action') === 'new-token'}
+      requestKey={state?.revealArea?.areaId === 'api.tokens' ? key : undefined}
     />
   )
 }
@@ -128,9 +129,11 @@ function TokenDiagram() {
 export function TokenList({
   token,
   startCreating = false,
+  requestKey,
 }: {
   token: string
   startCreating?: boolean
+  requestKey?: string
 }) {
   const [items, setItems] = useState<ApiToken[]>()
   const [label, setLabel] = useState('')
@@ -145,6 +148,12 @@ export function TokenList({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
+  useEffect(() => {
+    if (requestKey) {
+      setConfirm(undefined)
+      setCreating(startCreating)
+    }
+  }, [requestKey, startCreating])
   useEffect(() => {
     if (creating) nameInput.current?.focus()
     else if (secret) copyButton.current?.focus()

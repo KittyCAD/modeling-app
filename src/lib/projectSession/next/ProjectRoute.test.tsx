@@ -1822,6 +1822,10 @@ describe('project screen', () => {
     const session = openProject('Bracket', [
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
     ])
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor('/projects/Bracket/main.kcl', 'width = 4')
+    )
     const router = createMemoryRouter(
       [
         {
@@ -1862,6 +1866,9 @@ describe('project screen', () => {
     }
     const tabs = services.required(workspaceTabsService)
     const tabId = tabs.activeId.peek()
+    act(() => {
+      editor.dispatch({ changes: { from: 8, to: 9, insert: '6' } })
+    })
     fireEvent.click(strip.getByRole('button', { name: 'Show workspaces' }))
     const option = await screen.findByRole('option', { name: 'Interface' })
     expect(screen.queryByRole('option', { name: 'Code' })).toBeNull()
@@ -1877,6 +1884,8 @@ describe('project screen', () => {
     expect(await strip.findByPlaceholderText('Design')).toBeVisible()
     expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
     expect(tabs.activeId.peek()).toBe(tabId)
+    expect(editors.editors.peek()).toContain(editor)
+    expect(editor.contents.peek()).toBe('width = 6')
     router.dispose()
   })
   it('resolves a shared Project Workspace link after its definition arrives', async () => {

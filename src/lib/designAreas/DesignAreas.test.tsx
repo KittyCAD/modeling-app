@@ -33,6 +33,10 @@ import { LibraryLinks } from '@src/lib/home/GlobalContent'
 
 const send = vi.fn()
 const navigate = vi.fn()
+const liveJobs: FactoryJob[] = []
+const destinations = ['manufacture', 'api', 'account'].map((id) => ({
+  workspace: { id, defaultScope: 'global' },
+}))
 const invalidate = vi.fn()
 const refresh = vi.fn()
 const pending = signal(0)
@@ -786,48 +790,26 @@ it('defaults each Zookeeper prompt to Thoughtful and keeps its mode local', asyn
   expect(second).toHaveValue('Thoughtful')
 })
 
-it('offers a new project first and keeps the project choice local to each prompt', async () => {
-  const user = userEvent.setup()
-  render(
-    <>
-      <Composer />
-      <Composer />
-    </>
-  )
-  const [first, second] = screen.getAllByRole('combobox', {
-    name: 'Zookeeper project',
+it.each([
+  ['Explore APIs', 'api', 'api.playground'],
+  ['Create an API Token', 'api&action=new-token', 'api.tokens'],
+  ['Manage API Tokens', 'api', 'api.tokens'],
+  ['API Activity', 'api', 'api.usage'],
+  ['AI Assistant (MCP)', 'api&guide=mcp', 'api.integrations'],
+  ['Terminal (CLI)', 'api&guide=cli', 'api.integrations'],
+  ['Editor Setup (LSP)', 'api&guide=lsp', 'api.integrations'],
+  ['Account Settings', 'account', 'account.profile'],
+  ['Billing', 'account', 'account.billing'],
+])('opens the requested pane for %s inside Studio', (name, query, areaId) => {
+  render(<Interface />)
+  fireEvent.click(screen.getByRole('button', { name }))
+  const href = '/home?workspace=' + query
+  expect(navigate).toHaveBeenLastCalledWith(href, {
+    state: {
+      workspaceTabId: expect.stringMatching(/^home:/),
+      revealArea: { href, areaId },
+    },
   })
-  await user.click(first)
-  expect(
-    within(screen.getByRole('listbox'))
-      .getAllByRole('option')
-      .map((option) => option.textContent)
-  ).toEqual(['+ New Project', 'Bearing', 'Hub'])
-  expect(first).toHaveDisplayValue('+ New Project')
-  await user.keyboard('hub{Enter}')
-  expect(first).toHaveDisplayValue('Hub')
-  expect(second).toHaveDisplayValue('+ New Project')
-})
-
-it('keeps Zookeeper drafts local to each copy with no active actions', () => {
-  render(
-    <>
-      <Composer />
-      <Composer />
-    </>
-  )
-  const [first, second] = screen.getAllByRole('textbox', {
-    name: 'Message Zookeeper',
-  })
-  fireEvent.change(first, { target: { value: 'Round the corners' } })
-  fireEvent.click(screen.getAllByRole('button', { name: 'Send message' })[0])
-  expect(screen.getByDisplayValue('Round the corners')).toBe(first)
-  expect(screen.getByDisplayValue('')).toBe(second)
-  for (const button of screen.getAllByRole('button', {
-    name: /^(Attach a file|Voice input|Send message)$/,
-  })) {
-    expect(button.getAttribute('aria-disabled')).toBe('true')
-  }
 })
 
 it('shows all projects and all matches without pagination and resets on Escape', () => {

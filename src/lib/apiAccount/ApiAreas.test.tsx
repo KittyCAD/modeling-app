@@ -76,6 +76,18 @@ it('masks existing tokens, shows a new secret once and confirms revocation by ID
   expect(screen.getByText('****5678')).toBeVisible()
 })
 
+it('switches token shortcuts in place without creating a key or refetching', async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ items: [] }))
+  vi.stubGlobal('fetch', request)
+  const list = render(<TokenList token="test" />)
+  await screen.findByRole('heading', { name: 'Active keys 0' })
+  list.rerender(<TokenList token="test" startCreating requestKey="1" />)
+  expect(screen.getByLabelText('Token label')).toHaveFocus()
+  list.rerender(<TokenList token="test" requestKey="2" />)
+  expect(screen.queryByLabelText('Token label')).toBeNull()
+  expect(request).toHaveBeenCalledTimes(1)
+})
+
 it('keeps new keys unavailable until the list loads and handles an empty account', async () => {
   const request = vi
     .fn<typeof fetch>()

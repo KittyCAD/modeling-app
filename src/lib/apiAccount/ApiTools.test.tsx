@@ -172,6 +172,19 @@ it('cancels stale ranges and recovers after an error or empty result', async () 
   expect(screen.getByRole('button', { name: 'Spend $1.00' })).toBeVisible()
 })
 
+it('selects the requested guide and falls back for an unknown guide', () => {
+  const cli = render(<IntegrationsArea requestedGuide="cli" requestKey="1" />)
+  const other = within(
+    render(<IntegrationsArea requestedGuide="other" />).container
+  )
+  const pane = within(cli.container)
+  expect(pane.getByText('Zoo CLI')).toBeVisible()
+  fireEvent.click(pane.getByText('Editor'))
+  cli.rerender(<IntegrationsArea requestedGuide="cli" requestKey="2" />)
+  expect(pane.getByText('Zoo CLI')).toBeVisible()
+  expect(other.getByText('Zoo MCP')).toBeVisible()
+})
+
 it('keeps setup choices local to each copy and only copies the selected command', async () => {
   const writeText = vi
     .fn()
