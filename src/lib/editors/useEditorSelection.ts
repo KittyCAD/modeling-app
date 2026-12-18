@@ -12,7 +12,17 @@ export function useEditorSelection(
   const views = useMemo(
     () =>
       opening
-        ? computed(() => editors.areaGroupsForProject(opening))
+        ? computed(() => {
+            // Duplicating an Area adds a presentation of the same document.
+            // Only its first group participates in project document selection.
+            const groups = editors.areaGroupsForProject(opening)
+            return groups.filter(
+              (group, index) =>
+                groups.findIndex(
+                  (candidate) => candidate.editor === group.editor
+                ) === index
+            )
+          })
         : editors.areaGroups,
     [editors, opening]
   )

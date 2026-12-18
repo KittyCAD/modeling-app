@@ -14,6 +14,7 @@ export function EditorArea({
   presentationLifetime,
   areaId,
   primary = true,
+  workspaceRole,
 }: {
   instance: EditorAreaGroup
   editors: EditorsService
@@ -21,6 +22,7 @@ export function EditorArea({
   presentationLifetime?: AbortSignal
   areaId?: string
   primary?: boolean
+  workspaceRole?: 'primary' | 'additional'
 }) {
   useSignals()
   const root = useRef<HTMLDivElement>(null)
@@ -72,6 +74,7 @@ export function EditorArea({
           editor={instance.editor}
           instance={instance}
           active={active}
+          workspaceRole={workspaceRole}
           presentationLifetime={presentationLifetime}
         />
       ) : (

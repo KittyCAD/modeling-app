@@ -367,7 +367,6 @@ it('applies a named view from a separate pane to the last active Modeling camera
   const navigation = {
     selectArea: vi.fn(),
     revealArea: vi.fn(),
-    docked: signal(false),
   }
   const mode = createNamedViewsArea(target, () => navigation)
   const stop = target.start()
@@ -415,18 +414,19 @@ it('applies a named view from a separate pane to the last active Modeling camera
     await flush()
     expect(left.controls.setCameraToAxis).toHaveBeenCalledOnce()
     expect(right.controls.setCameraToAxis).toHaveBeenCalledOnce()
-    // Docking beside the right file must override the last focus on the left.
-    act(() => {
-      navigation.docked.value = true
-    })
-    const Docked = mode.contribution.bind({
+    const BoundToRight = mode.contribution.bind({
       instance: b,
       editor: b.editor,
       onDispose: () => {},
     })
-    if (Docked instanceof Error) throw Docked
-    const { unmount: unmountDock } = render(
-      createElement(Docked, { instance: b, editor: b.editor, active: true })
+    if (BoundToRight instanceof Error) throw BoundToRight
+    const { unmount: unmountRight } = render(
+      createElement(BoundToRight, {
+        instance: b,
+        editor: b.editor,
+        active: true,
+        workspaceRole: 'primary',
+      })
     )
     try {
       fireEvent.click(
@@ -435,10 +435,13 @@ it('applies a named view from a separate pane to the last active Modeling camera
         })
       )
       await flush()
-      expect(navigation.revealArea).toHaveBeenLastCalledWith(b.id)
+      expect(navigation.revealArea).toHaveBeenLastCalledWith(
+        b.id,
+        'kcl.modeling'
+      )
       expect(right.controls.setCameraToAxis).toHaveBeenCalledTimes(2)
     } finally {
-      unmountDock()
+      unmountRight()
     }
   } finally {
     unmount()

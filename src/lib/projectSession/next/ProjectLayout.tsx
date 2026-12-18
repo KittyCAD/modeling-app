@@ -90,7 +90,6 @@ export function ProjectLayout({
   files: React.ComponentType<AreaTypeComponentProps & ProjectPaneContext>
 }) {
   useSignals()
-  useEffect(() => editors.attachDockedHost?.(), [editors])
   const values = settings.current.value
   const configs = values.layout.configs.currentSignal.value
   const paneOpenBehavior = values.layout.paneOpenBehavior.currentSignal.value
@@ -244,6 +243,7 @@ export function ProjectLayout({
                 {active && !preview?.message && (
                   <DockedHeaderActions.Provider value={actions}>
                     <EditorArea
+                      workspaceRole="primary"
                       editors={editors}
                       instance={active}
                       areaId={areaId}
@@ -271,6 +271,7 @@ export function ProjectLayout({
           return (
             <Suspense fallback={null}>
               <EditorArea
+                workspaceRole="primary"
                 editors={editors}
                 instance={active}
                 presentationLifetime={projectLifetime}
