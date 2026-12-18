@@ -17,7 +17,7 @@ import type {
 } from '@src/registry/contracts/homeProjects'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import type { ProjectLibraryTypeContribution } from '@src/registry/contracts/projectLibraries'
-import type { HTMLProps } from 'react'
+import { type HTMLProps, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 
 const PROJECT_LIBRARY_PREVIEW_LIMIT = 6
@@ -193,6 +193,7 @@ export function ProjectLibraryPreviewRow({
 }
 
 interface ProjectCardListProps {
+  focusProjectId?: string
   projects: HomeProjectEntry[]
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
@@ -204,6 +205,7 @@ interface ProjectCardListProps {
 }
 
 export function ProjectCardList({
+  focusProjectId,
   projects,
   projectStatuses,
   projectActions,
@@ -213,8 +215,20 @@ export function ProjectCardList({
   density = 'default',
   className = 'grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
 }: ProjectCardListProps) {
+  const list = useRef<HTMLUListElement>(null)
+  const focused = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!focusProjectId || focused.current === focusProjectId) return
+    const link = list.current?.querySelector<HTMLAnchorElement>(
+      '[data-focus-project] > a'
+    )
+    if (!link) return
+    focused.current = focusProjectId
+    link.focus({ preventScroll: true })
+    link.scrollIntoView({ block: 'center' })
+  }, [focusProjectId, projects])
   return (
-    <ul data-project-cards className={className}>
+    <ul ref={list} data-project-cards className={className}>
       {projects.map((project) => {
         const projectDragProps =
           projectLibraryDrag?.getProjectCardDragProps(project)
@@ -222,6 +236,7 @@ export function ProjectCardList({
         return (
           <AppProjectCard
             key={project.id}
+            data-focus-project={project.id === focusProjectId || undefined}
             project={project}
             projectActions={projectActions}
             fileOperations={fileOperations}
