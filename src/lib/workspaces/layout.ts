@@ -14,7 +14,7 @@ import * as Schema from 'effect/Schema'
 import {
   area as presetArea,
   designToolbar,
-  designTools,
+  designAnalysis,
   modeling,
   stackDesignFiles,
   withFiles,
@@ -301,19 +301,16 @@ function upgradeDesignTools(root: Layout, version: number): Layout {
   const items = leaves(root)
   const addAnalysis =
     version < 3 && !items.some((item) => item.areaId === 'analysis')
-  const addMake =
-    version < 4 && !items.some((item) => item.areaId === 'factory.make')
 
   function columns(node: Layout): Layout[] | undefined {
     if (node.kind === 'area') {
-      if (addAnalysis && addMake && node.id === 'ttc' && node.areaId === 'ttc')
-        return [designTools(), node]
+      if (addAnalysis && node.id === 'ttc' && node.areaId === 'ttc')
+        return [designAnalysis(), node]
       return
     }
     if (node.direction !== 'vertical') return
     if (
       addAnalysis &&
-      addMake &&
       node.id === 'right-toolbar' &&
       node.children.length === 2 &&
       node.children[0].kind === 'area' &&
@@ -321,43 +318,26 @@ function upgradeDesignTools(root: Layout, version: number): Layout {
       node.children[1].kind === 'area' &&
       node.children[1].areaId === 'ttc'
     )
-      return [designTools(), node]
+      return [designAnalysis(), node]
     if (node.id === 'right-toolbar' && node.children.length === 1)
       return columns(node.children[0])
 
-    const [analysis, make, chat] = node.children
+    const [analysis, second, third] = node.children
     if (
       analysis?.kind !== 'area' ||
       analysis.areaId !== 'analysis' ||
-      make?.kind !== 'area'
+      second?.kind !== 'area'
     )
       return
-    if (node.children.length === 2 && addMake && make.areaId === 'ttc') {
-      return [
-        {
-          ...node,
-          sizes: [44, 14],
-          children: [analysis, presetArea('factory.make', 'project')],
-        },
-        make,
-      ]
-    }
+    if (node.children.length === 2 && version < 4 && second.areaId === 'ttc')
+      return [analysis, second]
     if (
-      node.children.length !== 3 ||
-      make.areaId !== 'factory.make' ||
-      chat?.kind !== 'area' ||
-      chat.areaId !== 'ttc'
+      node.children.length === 3 &&
+      second.areaId === 'factory.make' &&
+      third?.kind === 'area' &&
+      third.areaId === 'ttc'
     )
-      return
-    const sizes = node.sizes.slice(0, 2)
-    return [
-      {
-        ...node,
-        children: [analysis, make],
-        sizes: sizes.some(Boolean) ? sizes : [44, 14],
-      },
-      chat,
-    ]
+      return [analysis, third]
   }
 
   function visit(node: Layout): Layout {
@@ -478,21 +458,29 @@ function upgradeInterfaceLayout(root: Layout, preset: Layout): Layout {
     : { ...preset, sizes: [main, sidebar] }
 }
 
-// The reference map reuses the Playground placement. Keep just one copy
-// when a saved layout also includes the old Recipes pane.
-function mergeApiPanes(root: Layout): Layout {
+const retiredAreas = new Map<string, string | null>([
+  ['api.recipes', 'api.playground'],
+  ['factory.history', 'manufacturing'],
+  ['factory.make', null],
+  ['home.manufacture', null],
+  ['home.widgets', null],
+  ['home.chat', 'home.composer'],
+  ['zookeeper.projectDrawer', null],
+])
+
+// Preserve split weights and reuse a placement only if its replacement is absent.
+function migrateRetiredAreas(root: Layout): Layout {
   const items = leaves(root)
-  const legacy = items.filter((item) => item.areaId === 'api.recipes')
-  if (!legacy.length) return root
-  const reuse = items.some((item) => item.areaId === 'api.playground')
-    ? undefined
-    : legacy[0]
+  if (!items.some((item) => retiredAreas.has(item.areaId))) return root
+  const ids = new Set(items.map((item) => item.areaId))
   function visit(node: Layout): Layout | undefined {
     if (node.kind === 'area') {
-      if (node.areaId !== 'api.recipes') return node
-      return node === reuse
-        ? { ...node, areaId: 'api.playground', scope: 'global' }
-        : undefined
+      const areaId = retiredAreas.get(node.areaId)
+      if (areaId === undefined) return node
+      if (node.areaId === 'home.chat' && ids.has('ttc')) return
+      if (areaId === null || ids.has(areaId)) return
+      ids.add(areaId)
+      return { ...node, areaId, scope: 'global' }
     }
     const children: Layout[] = []
     const sizes: number[] = []
@@ -511,7 +499,17 @@ function mergeApiPanes(root: Layout): Layout {
       sizes: sizes.some(Boolean) ? sizes : sizes.map(() => 1),
     }
   }
-  return visit(root) ?? root
+  const remaining = visit(root)
+  if (remaining) return remaining
+  // A custom workspace can consist entirely of retired shortcuts.
+  const first = items[0]
+  if (first.areaId === 'zookeeper.projectDrawer')
+    return presetArea(first.id, 'global', 'cad')
+  return presetArea(
+    first.id,
+    'global',
+    first.areaId === 'home.widgets' ? 'home.welcome' : 'manufacturing'
+  )
 }
 
 export type Arrangement = ReturnType<typeof createArrangement>
@@ -639,7 +637,7 @@ export function createArrangement(
   } catch {
     writable = false
   }
-  layout = mergeApiPanes(layout)
+  layout = migrateRetiredAreas(layout)
   let saved = layout
 
   const current = signal<Snapshot>({
@@ -920,7 +918,7 @@ export function createArrangement(
     },
     reset: (definition: Workspace) =>
       record({
-        root: mergeApiPanes(structuredClone(definition.layout)),
+        root: migrateRetiredAreas(structuredClone(definition.layout)),
         statusBar: definition.statusBar ?? emptyStatus,
       }),
   }

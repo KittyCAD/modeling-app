@@ -27,7 +27,7 @@ interface PickerProps {
   select: (part: Part, projectRoot?: string) => void
 }
 
-export function usePartPicker({ binding, select }: PickerProps) {
+function usePartPicker({ binding, select }: PickerProps) {
   useSignals()
   const app = useApp()
   const [error, setError] = useState('')
@@ -199,22 +199,20 @@ export function PartPicker({ binding, select }: PickerProps) {
   )
 }
 
-export function PartDropzone({
+function PartDropzone({
   chooseFile,
   busy,
   secondary,
-  compact,
 }: {
   chooseFile: (files: FileList | null) => void
   busy: boolean
   secondary?: boolean
-  compact?: boolean
 }) {
   const [dragging, setDragging] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   return (
     <div
-      className={compact ? styles.quickDrop : styles.drop}
+      className={styles.drop}
       data-dragging={dragging}
       onDragOver={(event) => {
         event.preventDefault()
@@ -238,24 +236,15 @@ export function PartDropzone({
         chooseFile(event.dataTransfer.files)
       }}
     >
-      {compact ? (
-        <span>
-          <strong>Drop a model</strong>
-          <span className="block text-xs text-2">STEP or standalone KCL</span>
-        </span>
-      ) : (
-        <>
-          <CustomIcon name="import" className="size-10 text-2" aria-hidden />
-          <div>
-            <h3 className={styles.caption}>Drop a part or assembly here</h3>
-            <div className="mt-1 text-xs text-2">
-              STEP, STP or standalone KCL.
-              <br />
-              For KCL with imports, open the project.
-            </div>
-          </div>
-        </>
-      )}
+      <CustomIcon name="import" className="size-10 text-2" aria-hidden />
+      <div>
+        <h3 className={styles.caption}>Drop a part or assembly here</h3>
+        <div className="mt-1 text-xs text-2">
+          STEP, STP or standalone KCL.
+          <br />
+          For KCL with imports, open the project.
+        </div>
+      </div>
       <input
         hidden
         ref={input}
@@ -268,13 +257,9 @@ export function PartDropzone({
         }}
       />
       <button
-        className={
-          compact
-            ? styles.secondary
-            : getActionButtonClasses({
-                variant: secondary ? 'secondary' : 'primary',
-              })
-        }
+        className={getActionButtonClasses({
+          variant: secondary ? 'secondary' : 'primary',
+        })}
         type="button"
         disabled={busy}
         onClick={() => input.current?.click()}

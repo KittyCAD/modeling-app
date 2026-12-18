@@ -32,7 +32,6 @@ export interface WorkspaceCandidate {
 
 const globalOrder = [
   'home.dashboard',
-  'homebase',
   'design',
   'manufacture',
   'api',
@@ -136,7 +135,6 @@ export function workspaceAreas(
           'zookeeper.recent',
           'kcl.modeling',
           'analysis',
-          'factory.make',
           'cad',
           'manufacturing',
           'interface',

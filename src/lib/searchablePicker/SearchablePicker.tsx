@@ -5,7 +5,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type ReactNode,
   type PointerEventHandler,
   type RefObject,
   type CSSProperties,
@@ -27,30 +26,38 @@ export interface PickerOption {
   scope?: string
 }
 
+export interface PickerGroup {
+  label: string
+  options: readonly PickerOption[]
+}
+
+type GroupOptions = (options: readonly PickerOption[]) => PickerGroup[]
+
 /** The caller owns the selection. Search text lasts only while the list is open. */
 export function SearchablePicker({
   label,
   buttonLabel,
   value,
   options,
+  groupOptions,
   onChange,
   onLabelPointerDown,
   placement = 'header',
   fallbackLabel = '',
-  footer,
 }: {
   label: string
   buttonLabel: string
   value: string
   options: readonly PickerOption[]
+  groupOptions?: GroupOptions
   placement?: PickerPlacement
   fallbackLabel?: string
-  footer?: ReactNode
   onChange: (id: string) => void
   onLabelPointerDown?: PointerEventHandler<HTMLInputElement>
 }) {
   const input = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+  const openingMenu = useRef(false)
   const [query, setQuery] = useState<string>()
   const selected = options.find((option) => option.id === value)
   const compact = placement !== 'header'
@@ -67,6 +74,8 @@ export function SearchablePicker({
       className={`relative text-sm text-default ${compact ? 'min-w-14 max-w-44' : 'w-28 shrink-0'}`}
       value={value}
       onChange={(id) => {
+        // Headless UI selects the highlighted row on blur, even when opening the Area menu.
+        if (openingMenu.current) return
         setQuery('')
         onChange(id)
       }}
@@ -117,65 +126,31 @@ export function SearchablePicker({
               onClick={() => {
                 if (!open) trigger.current?.click()
               }}
-              onFocus={() => setQuery('')}
+              onFocus={() => {
+                openingMenu.current = false
+                setQuery('')
+              }}
               onChange={(event) => setQuery(event.currentTarget.value)}
-              onBlur={() => setQuery(undefined)}
+              onBlur={(event) => {
+                openingMenu.current =
+                  placement === 'area' &&
+                  !!event.relatedTarget?.closest('[role="menu"]')
+                setQuery(undefined)
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') setQuery('')
               }}
             />
           </div>
           {open && (
-            <Options trigger={trigger} placement={placement} footer={footer}>
-              {filtered.map((option) => (
-                <Combobox.Option
-                  key={option.id}
-                  value={option.id}
-                  className={({ active }) =>
-                    `flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 ${active ? 'bg-3' : ''}`
-                  }
-                >
-                  {({ selected }) => (
-                    <>
-                      {option.icon && (
-                        <CustomIcon
-                          name={option.icon}
-                          className="h-5 w-5 shrink-0 text-2"
-                          aria-hidden
-                        />
-                      )}
-                      <span
-                        className={`flex-1 truncate ${selected ? 'font-semibold' : ''}`}
-                      >
-                        {option.label}
-                      </span>
-                      {option.scope &&
-                        options.some(
-                          (other) =>
-                            other.label === option.label &&
-                            other.scope !== option.scope
-                        ) && (
-                          <span className="text-xs text-2 capitalize">
-                            {option.scope}
-                          </span>
-                        )}
-                      {selected && (
-                        <CustomIcon
-                          name="checkmark"
-                          className="h-4 w-4 shrink-0 text-primary"
-                          aria-hidden
-                        />
-                      )}
-                    </>
-                  )}
-                </Combobox.Option>
-              ))}
-              {!filtered.length && (
-                <li role="status" className="px-2 py-2 text-2">
-                  No matches
-                </li>
-              )}
-            </Options>
+            <Options
+              trigger={trigger}
+              input={input}
+              placement={placement}
+              options={options}
+              filtered={filtered}
+              groups={groupOptions?.(filtered)}
+            />
           )}
         </>
       )}
@@ -187,22 +162,36 @@ export function SearchablePicker({
 function Options({
   trigger,
   placement,
-  children,
-  footer,
+  input,
+  options,
+  filtered,
+  groups,
 }: {
   trigger: RefObject<HTMLButtonElement | null>
   placement: PickerPlacement
-  children: ReactNode
-  footer?: ReactNode
+  input: RefObject<HTMLInputElement | null>
+  options: readonly PickerOption[]
+  filtered: readonly PickerOption[]
+  groups?: PickerGroup[]
 }) {
+  const panel = useRef<HTMLDivElement>(null)
+  const wheeling = useRef(false)
+  const grouped = Boolean(groups)
+  const columns = groups?.length ?? 0
   const [position, setPosition] = useState<CSSProperties>({})
   useLayoutEffect(() => {
     const place = () => {
       const box = trigger.current?.getBoundingClientRect()
       if (!box) return
-      const width = Math.min(208, window.innerWidth - 16)
+      const available = window.innerWidth - 16
+      const visible = Math.min(
+        columns,
+        Math.max(1, Math.floor((available - 18) / 224))
+      )
+      const width = Math.min(visible ? visible * 224 + 18 : 208, available)
+      const height = grouped ? 464 : 256
       const below = window.innerHeight - box.bottom
-      const above = below < 270 && box.top > below
+      const above = below < height + 14 && box.top > below
       setPosition({
         width,
         left: Math.max(
@@ -215,7 +204,7 @@ function Options({
         ...(above
           ? { bottom: window.innerHeight - box.top + 6 }
           : { top: box.bottom + 6 }),
-        maxHeight: Math.min(256, (above ? box.top : below) - 14),
+        maxHeight: Math.min(height, (above ? box.top : below) - 14),
       })
     }
     place()
@@ -225,18 +214,152 @@ function Options({
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
     }
-  }, [trigger, placement])
+  }, [trigger, placement, columns, grouped])
+
+  useLayoutEffect(() => {
+    const node = panel.current
+    if (!node || !grouped) return
+    let travel = 0
+    let last = 0
+    function wheel(event: WheelEvent) {
+      if (
+        event.ctrlKey ||
+        event.shiftKey ||
+        Math.abs(event.deltaX) >= Math.abs(event.deltaY)
+      )
+        return
+      event.preventDefault()
+      const delta = event.deltaY
+      if (event.timeStamp - last > 180 || travel * delta < 0) travel = 0
+      last = event.timeStamp
+      travel += delta
+      if (
+        event.deltaMode === WheelEvent.DOM_DELTA_PIXEL &&
+        Math.abs(travel) < 32
+      )
+        return
+      travel = 0
+      wheeling.current = true
+      // Keep Headless UI's active descendant, scrolling and Enter behavior in sync.
+      input.current?.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: delta > 0 ? 'ArrowDown' : 'ArrowUp',
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+    }
+    node.addEventListener('wheel', wheel, { passive: false })
+    return () => node.removeEventListener('wheel', wheel)
+  }, [grouped, input])
+
+  function renderOption(option: PickerOption) {
+    return (
+      <Combobox.Option
+        key={option.id}
+        as="div"
+        value={option.id}
+        className={({ active }) =>
+          `flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 ${groups ? 'scroll-mt-9 text-[13px] leading-5' : ''} ${active ? 'bg-3' : ''}`
+        }
+      >
+        {({ selected }) => (
+          <>
+            {option.icon && (
+              <CustomIcon
+                name={option.icon}
+                className="h-5 w-5 shrink-0 text-2"
+                aria-hidden
+              />
+            )}
+            <span
+              className={`flex-1 truncate ${selected ? 'font-semibold' : ''}`}
+            >
+              {option.label}
+            </span>
+            {option.scope &&
+              options.some(
+                (other) =>
+                  other.label === option.label && other.scope !== option.scope
+              ) && (
+                <span className="text-xs text-2 capitalize">
+                  {option.scope}
+                </span>
+              )}
+            {selected && (
+              <CustomIcon
+                name="checkmark"
+                className="h-4 w-4 shrink-0 text-primary"
+                aria-hidden
+              />
+            )}
+          </>
+        )}
+      </Combobox.Option>
+    )
+  }
+
   return createPortal(
     <div
+      ref={panel}
       style={position}
-      className="workspaceDropdown fixed z-50 flex flex-col rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
+      className={`workspaceDropdown fixed z-50 flex flex-col border b-4 bg-default text-sm text-default shadow-lg ${groups ? 'rounded-xl p-2' : 'rounded-lg p-1'}`}
     >
-      <Combobox.Options className="min-h-0 overflow-y-auto">
-        {children}
+      <Combobox.Options
+        as="div"
+        onMouseDown={(event) => {
+          if (wheeling.current) event.preventDefault()
+        }}
+        onPointerMove={() => {
+          wheeling.current = false
+        }}
+        onClickCapture={(event) => {
+          if (!wheeling.current || !event.detail) return
+          wheeling.current = false
+          const id = input.current?.getAttribute('aria-activedescendant')
+          const active = id && document.getElementById(id)
+          if (
+            !active ||
+            !(event.target instanceof Element) ||
+            active.contains(event.target)
+          )
+            return
+          // The wheel moves the highlight while the pointer stays over its original row.
+          if (event.target.closest('[role="option"]')) {
+            event.stopPropagation()
+            active.click()
+          }
+        }}
+        className={
+          columns
+            ? 'grid grid-flow-col auto-cols-[min(14rem,100%)] min-h-0 overflow-auto overscroll-contain'
+            : 'min-h-0 overflow-y-auto'
+        }
+      >
+        {groups
+          ? groups.map((group) => (
+              <div
+                key={group.label}
+                role="group"
+                aria-label={group.label}
+                className="min-w-0 px-1"
+              >
+                <div
+                  aria-hidden
+                  className="sticky top-0 z-10 mb-1 border-b b-4 bg-default px-2 py-1.5 text-xs font-medium text-2"
+                >
+                  {group.label}
+                </div>
+                {group.options.map(renderOption)}
+              </div>
+            ))
+          : filtered.map(renderOption)}
+        {!filtered.length && (
+          <div role="status" className="px-2 py-2 text-2">
+            No matches
+          </div>
+        )}
       </Combobox.Options>
-      {footer && (
-        <div className="mt-1 shrink-0 border-t b-4 pt-1">{footer}</div>
-      )}
     </div>,
     document.body
   )

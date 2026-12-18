@@ -11,13 +11,12 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import { contribute, provide, Registry, slot } from 'plankton'
+import { provide, Registry, slot } from 'plankton'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { createFactoryAccount } from '@src/lib/manufacturing/account'
 import { libraryProjectWorkspaceFacet } from '@src/lib/home/registry/contract'
 import { recentProjectHref } from '@src/lib/workspaces/tabs'
-import { RecentJobs } from '@src/lib/manufacturing/RecentJobs'
 import { ManufacturingArea } from '@src/lib/designAreas/DesignAreas'
 import { GlobalFactoryArea } from '@src/lib/manufacturing/FactoryArea'
 import manufacture from '@src/lib/manufacturing/registry'
@@ -68,11 +67,8 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
   for (let i = 0; i < 2; i++) {
     await registry.replace(extensions, manufacture)
     expect(areas.value.map((area) => area.id)).toEqual([
-      'factory.history',
       'factory.jobs',
       'factory.part',
-      'factory.make',
-      'home.manufacture',
     ])
     const home = resolveWorkspace(definitions.value, {
       tab: { scope: 'global' },
@@ -274,7 +270,7 @@ it('upgrades the previous Manufacture layout once without resetting custom arran
     'kcl.modeling',
     'assembly-guide',
     'factory.part',
-    'factory.history',
+    'manufacturing',
   ])
   expect(
     leaves(restored).find((item) => item.areaId === 'files')?.collapsed
@@ -519,12 +515,18 @@ const job = {
 it('pages through org jobs, keeps the list on refresh failure and loads only the selected job', async () => {
   registry = new Registry()
   const account = createFactoryAccount('test', true, 'Workshop')
+  const router = createRouterRegistryService()
+  router.setLocation({
+    ...router.location.peek(),
+    search: '?workspace=manufacture&job=' + jobId,
+  })
   await registry.configure([
     provide(factoryService, signal({ account, generation: 1 })),
-    provide(routerService, createRouterRegistryService()),
+    provide(routerService, router),
   ])
   const request = vi
     .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ job }))
     .mockResolvedValueOnce(
       Response.json({ items: [job], next_page: 'next-token' })
     )
@@ -551,24 +553,26 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(Response.json({ items: [] }))
   vi.stubGlobal('fetch', request)
-  await account.refresh()
-  render(<RecentJobs />)
+  render(<ManufacturingArea />)
+  await screen.findByText('In production')
   const click = (name: string | RegExp) =>
     fireEvent.click(screen.getByRole('button', { name }))
+  click('All jobs')
+  click('Refresh jobs')
+  await screen.findByText('In production')
   expect(screen.getByText('Workshop')).toBeVisible()
-  expect(screen.getByText('In production')).toBeVisible()
-  expect(request).toHaveBeenCalledTimes(1)
+  expect(request).toHaveBeenCalledTimes(2)
   click('Load more')
   expect(await screen.findByText('Archived')).toBeVisible()
   expect(screen.getAllByText('Job c2965d7f')).toHaveLength(1)
   expect(account.jobs.value.map((item) => item.id)).toEqual([jobId])
-  expect(String(request.mock.calls[1][0])).toContain('page_token=next-token')
+  expect(String(request.mock.calls[2][0])).toContain('page_token=next-token')
   click(/Job c2965d7f/)
   expect(await screen.findByText('bracket.step')).toBeVisible()
   expect(screen.getByText('Aluminum')).toBeVisible()
   expect(screen.getByText('Quote expires')).toBeVisible()
   expect(screen.queryByText('irrelevant')).toBeNull()
-  expect(String(request.mock.calls[2][0])).toContain(
+  expect(String(request.mock.calls[3][0])).toContain(
     '/org/factory/jobs/' + jobId
   )
   click('All jobs')
@@ -588,7 +592,7 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
   account.dispose()
 })
 
-it('opens a personal job from Homebase even if it is not on the first page, and can retry a failed detail', async () => {
+it('opens a linked personal job even if it is not on the first page, and can retry a failed detail', async () => {
   registry = new Registry()
   const account = createFactoryAccount('test', false, 'Personal account')
   const router = createRouterRegistryService()
@@ -599,20 +603,13 @@ it('opens a personal job from Homebase even if it is not on the first page, and 
   await registry.configure([
     provide(factoryService, signal({ account, generation: 1 })),
     provide(routerService, router),
-    contribute(workspaceAreasFacet, () => ({
-      id: 'factory.history',
-      scope: 'global' as const,
-      label: 'Recent Jobs',
-      icon: 'clipboardCheckmark' as const,
-      Component: RecentJobs,
-    })),
   ])
   const request = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(Response.json({ job }))
   vi.stubGlobal('fetch', request)
-  render(<ManufacturingArea welcome={null} libraries={null} />)
+  render(<ManufacturingArea />)
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
   expect(await screen.findByText('In production')).toBeVisible()
   expect(String(request.mock.calls[0][0])).toContain(

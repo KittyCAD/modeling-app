@@ -7,16 +7,14 @@ import {
   factoryJobsNoticeFacet,
   type FactoryJob,
 } from '@src/lib/home/registry/contract'
-import {
-  type GlobalAreaProps,
-  workspaceAreasFacet,
-  workspaceDefinitionsFacet,
-} from '@src/lib/workspaces/registry/contract'
+import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
+import { factoryService } from '@src/lib/manufacturing/registry/contract'
+import { validate } from 'uuid'
 import { routerService } from '@src/registry/contracts/router'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import { ActionButton } from '@src/components/ActionButton'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, useEffect, useRef, useState } from 'react'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { isDesktop } from '@src/lib/isDesktop'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
@@ -127,18 +125,18 @@ function liveJob(job: FactoryJob) {
   }
 }
 
-export function ManufacturingArea(props: GlobalAreaProps) {
+const JobHistory = lazy(() => import('@src/lib/manufacturing/JobHistory'))
+
+export function ManufacturingArea() {
   useSignals()
   const { registry } = useApp()
   const params = new URLSearchParams(
     registry.optional(routerService)?.location.value.search
   )
-  // Job links still need the detail reader when Recent Jobs is outside the preset.
-  if (params.get('workspace') === 'manufacture' && params.get('job')) {
-    const history = registry
-      .observe(workspaceAreasFacet)
-      .value.find((area) => area.id === 'factory.history')
-    if (history?.scope === 'global') return <history.Component {...props} />
+  const job = params.get('job')
+  if (params.get('workspace') === 'manufacture' && job && validate(job)) {
+    const state = registry.optional(factoryService)?.value
+    if (state) return <JobHistory state={state} job={job} />
   }
   return <Manufacturing />
 }

@@ -1698,19 +1698,15 @@ describe('project screen', () => {
     ]) {
       expect(screen.getByRole('region', { name })).toBeVisible()
     }
-    for (const name of ['Analysis', 'Manufacture']) {
-      expect(
-        screen.getByRole('button', { name: 'Expand ' + name })
-      ).toHaveAttribute('aria-expanded', 'false')
-    }
+    expect(
+      screen.queryByRole('button', { name: 'Expand Manufacture' })
+    ).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Expand Analysis' })
+    ).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(screen.getByRole('button', { name: 'Expand Analysis' }))
     expect(await screen.findByText('What do you want to test?')).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: 'Expand Manufacture' }))
     expect(screen.queryByText(/is unavailable/)).toBeNull()
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Manufacture your design' })
-    )
-    expect(router.state.location.search).toBe('?workspace=manufacture')
     router.dispose()
   })
   it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
@@ -1755,14 +1751,7 @@ describe('project screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
     expect(
       (await screen.findAllByRole('option')).map((item) => item.textContent)
-    ).toEqual([
-      'Home',
-      'Homebase',
-      'Design',
-      'Manufacture',
-      'Interface',
-      'Account',
-    ])
+    ).toEqual(['Home', 'Design', 'Manufacture', 'Interface', 'Account'])
     router.dispose()
   })
   it('opens the standalone Libraries area from Design and returns to Home on Back', async () => {

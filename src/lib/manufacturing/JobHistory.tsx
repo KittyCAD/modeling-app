@@ -1,18 +1,15 @@
 import type { FactoryCustomerJobDetail } from '@kittycad/lib'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useEffect, useState } from 'react'
-import { validate } from 'uuid'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { useApp } from '@src/lib/boot'
 import {
   type FactoryAccount,
   type RecentJob,
   summary,
 } from '@src/lib/manufacturing/account'
 import { Portal } from '@src/lib/manufacturing/Portal'
-import { factoryService } from '@src/lib/manufacturing/registry/contract'
+import type { FactoryState } from '@src/lib/manufacturing/registry/contract'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
-import { routerService } from '@src/registry/contracts/router'
 import styles from './Factory.module.css'
 
 function JobDate({ value }: { value?: string }) {
@@ -154,10 +151,10 @@ function History({
   initial,
 }: {
   account: FactoryAccount
-  initial?: string
+  initial: string
 }) {
   useSignals()
-  const [selected, select] = useState(initial)
+  const [selected, select] = useState<string | undefined>(initial)
   const jobs = account.history.value
   const loading = account.loading.value
   const next = account.nextPage.value
@@ -253,18 +250,18 @@ function History({
   )
 }
 
-export function RecentJobs() {
-  useSignals()
-  const { registry } = useApp()
-  const state = registry.required(factoryService).value
-  const location = registry.required(routerService).location.value
-  const job = new URLSearchParams(location.search).get('job')
-  const initial = job && validate(job) ? job : undefined
+export default function JobHistory({
+  state,
+  job,
+}: {
+  state: FactoryState
+  job: string
+}) {
   return 'account' in state ? (
     <History
-      key={JSON.stringify([state.generation, initial])}
+      key={JSON.stringify([state.generation, job])}
       account={state.account}
-      initial={initial}
+      initial={job}
     />
   ) : (
     <div role="status" className={styles.empty}>

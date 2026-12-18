@@ -83,15 +83,6 @@ const account = factory({
 
 const areas: AreaContribution[] = [
   {
-    id: 'factory.history',
-    scope: 'global',
-    label: 'Recent Jobs',
-    icon: 'clipboardCheckmark',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/manufacturing/RecentJobs')).RecentJobs,
-    })),
-  },
-  {
     id: 'factory.jobs',
     fallbackFor: 'factory.part',
     scope: 'global',
@@ -110,27 +101,6 @@ const areas: AreaContribution[] = [
     Component: lazy(async () => ({
       default: (await import('@src/lib/manufacturing/FactoryArea'))
         .ProjectFactoryArea,
-    })),
-  },
-  {
-    id: 'factory.make',
-    label: 'Manufacture',
-    scope: 'project',
-    icon: 'clipboardCheckmark',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/manufacturing/FactoryArea'))
-        .ProjectMakePartArea,
-    })),
-  },
-  {
-    id: 'home.manufacture',
-    fallbackFor: 'factory.make',
-    scope: 'global',
-    label: 'Manufacture',
-    icon: 'clipboardCheckmark',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/manufacturing/FactoryArea'))
-        .GlobalMakePartArea,
     })),
   },
 ]

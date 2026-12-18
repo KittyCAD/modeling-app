@@ -37,7 +37,7 @@ import {
 import type { Workspace } from '@src/lib/workspaces/layout'
 import {
   designLayout,
-  designToolAreas,
+  designAnalysis,
   home,
   homePreview,
   statusBar,
@@ -71,7 +71,7 @@ function design(scope: Workspace['defaultScope']): WorkspaceCandidate {
       defaultScope: scope,
       defaultVersion: { global: 2, project: 7, file: 9 }[scope],
       layout: designLayout(scope),
-      optionalAreas: designToolAreas(scope !== 'global'),
+      optionalAreas: [designAnalysis(scope !== 'global')],
       fileRules:
         scope === 'file'
           ? [
@@ -154,7 +154,7 @@ export const presets: WorkspaceCandidate[] = [
       defaultScope: 'file',
       defaultVersion: 1,
       layout: designLayout('code'),
-      optionalAreas: designToolAreas(true),
+      optionalAreas: [designAnalysis()],
     },
   },
   {

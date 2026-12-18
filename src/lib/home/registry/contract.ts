@@ -9,17 +9,11 @@ export interface FactoryJob {
   tone?: 'active' | 'pending' | 'complete'
 }
 
-export interface PersonalPlugin {
-  id: string
-  title: string
-}
-
-// Providers own the account, order and lifetime of the items shown on Homebase.
+// Providers own the account, order and lifetime of the jobs shown in Manufacturing.
 export const {
   libraryProjectWorkspaceFacet,
   factoryJobsFacet,
   factoryJobsNoticeFacet,
-  personalPluginsFacet,
 } = contract({
   // A workspace can keep project opens in its own layout while browsing Libraries.
   libraryProjectWorkspaceFacet: new Facet<
@@ -34,8 +28,4 @@ export const {
     'home.factoryJobs',
     (items) => items.flat()
   ),
-  personalPluginsFacet: new Facet<
-    readonly PersonalPlugin[],
-    readonly PersonalPlugin[]
-  >('home.personalPlugins', (items) => items.flat()),
 })

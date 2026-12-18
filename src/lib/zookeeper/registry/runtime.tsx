@@ -8,7 +8,6 @@ import { editorSaveService } from '@src/lib/save/registry/contract'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { observations as shellObservations } from '@src/lib/projectSession/next/contract'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
 import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
@@ -111,7 +110,7 @@ import {
   type ConversationAction,
   type ZookeeperHomeService,
 } from '@src/lib/zookeeper/registry/contract'
-import { useLayoutEffect, lazy, type PropsWithChildren, Suspense } from 'react'
+import { lazy, type PropsWithChildren, Suspense } from 'react'
 import { v4 as uuidv4 } from 'uuid'
 import { observations as billingObservations } from '@src/lib/billing/registry/contract'
 const ZookeeperConversationPaneWrapper = lazy(async () => {
@@ -944,7 +943,6 @@ const conversationDirectory = defineFactory({
     const currentProject = computed(
       () => shellProject.value ?? runtime.currentProject.value
     )
-    const drawerCount = signal(0)
     const setPaneOpen = (open: boolean) => {
       if (shellProject.peek()) {
         visibility.current.peek()?.setOpen(zookeeperArea, open)
@@ -1052,7 +1050,6 @@ const conversationDirectory = defineFactory({
         projectController,
         currentProject,
         shellProject,
-        drawerCount,
         isPaneOpen,
       },
       start: () => {
@@ -1159,7 +1156,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       projectController,
       currentProject,
       shellProject,
-      drawerCount,
       isPaneOpen,
     } = directory
     const PaneOutlet = (props: AreaTypeComponentProps) => (
@@ -1312,13 +1308,9 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         ? controller?.currentConversationId.value
         : undefined
     })
-    const ProjectDrawer = ({
-      children,
-      inWorkspace = false,
-    }: PropsWithChildren<{ inWorkspace?: boolean }>) => (
+    const ProjectDrawer = ({ children }: PropsWithChildren) => (
       <Suspense fallback={children}>
         <ZookeeperProjectDrawer
-          inWorkspace={inWorkspace}
           paneToggle={children}
           activeId={activeId}
           currentProject={currentProject}
@@ -1331,7 +1323,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           home={home}
           open={isPaneOpen}
           openProject={(project, conversationId) =>
-            inWorkspace || shellProject.peek()
+            shellProject.peek()
               ? openWorkspaceProject(project, conversationId)
               : openLegacyProject(project, conversationId)
           }
@@ -1339,15 +1331,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         />
       </Suspense>
     )
-    function ProjectDrawerArea() {
-      useLayoutEffect(() => {
-        drawerCount.value++
-        return () => {
-          drawerCount.value--
-        }
-      }, [])
-      return <ProjectDrawer inWorkspace />
-    }
     type Intent =
       | { type: 'select'; conversationId?: string }
       | { type: 'prompt'; prompt: string }
@@ -1475,13 +1458,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         contribute(engineSceneViewExtensionsFacet, () => projectSwitchOverlay, {
           key: projectSwitchOverlay.id,
         }),
-        contribute(workspaceAreasFacet, () => ({
-          id: ZOOKEEPER_PROJECT_DRAWER,
-          scope: 'global' as const,
-          label: 'Project Drawer',
-          icon: 'sidebarRight' as const,
-          Component: ProjectDrawerArea,
-        })),
         contribute(layoutPaneToolbarsFacet, () => ({
           id: ZOOKEEPER_PROJECT_DRAWER,
           Component: ProjectDrawer,

@@ -1,12 +1,9 @@
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type * as Browser from '@src/lib/home/Browser'
 import { createElement, lazy, type ReactNode } from 'react'
-import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
-import { area, designToolAreas } from '@src/lib/workspaces/presets'
 import { contribute } from 'plankton'
 import {
   workspaceAreasFacet,
-  workspaceDefinitionsFacet,
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 
@@ -93,49 +90,8 @@ const homeAreas: AreaContribution[] = [
     'EmptyViews'
   ),
   starter('home.code', 'editors.code', 'Code', 'code', 'EmptyCode'),
-  {
-    id: 'home.chat',
-    scope: 'global',
-    label: 'Zookeeper Chat',
-    icon: 'elephant',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/home/ChatPreview')).ChatPreview,
-    })),
-  },
-  {
-    id: 'home.widgets',
-    scope: 'global',
-    label: 'Welcome Area',
-    icon: 'layout',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/home/Widgets')).WelcomeArea,
-    })),
-  },
 ]
 
-export default [
-  ...homeAreas.map((item) => contribute(workspaceAreasFacet, () => item)),
-  contribute(
-    workspaceDefinitionsFacet,
-    (): WorkspaceCandidate => ({
-      priority: -1,
-      workspace: {
-        id: 'homebase',
-        label: 'Homebase',
-        defaultScope: 'global',
-        defaultVersion: 1,
-        optionalAreas: designToolAreas(false),
-        layout: {
-          kind: 'split',
-          id: 'homebase',
-          direction: 'vertical',
-          sizes: [70, 30],
-          children: [
-            area('home.composer', 'global'),
-            area('home.widgets', 'global'),
-          ],
-        },
-      },
-    })
-  ),
-]
+export default homeAreas.map((item) =>
+  contribute(workspaceAreasFacet, () => item)
+)

@@ -175,13 +175,12 @@ function summary(id: string, label: string) {
   } as const
 }
 
-it('shows saved chats without an active project or a second sidebar toggle in the Global Area', () => {
+it('opens saved chats from the sidebar without an active project', () => {
   registry.required.mockReturnValue({})
   registry.observe.mockReturnValue(signal([historyProject]))
   const openProject = vi.fn(async () => {})
   render(
     <ZookeeperProjectDrawer
-      inWorkspace
       paneToggle={null}
       activeId={signal(undefined)}
       currentProject={signal(undefined)}
@@ -198,8 +197,9 @@ it('shows saved chats without an active project or a second sidebar toggle in th
     />
   )
   expect(
-    screen.queryByRole('button', { name: 'Hide project chats' })
-  ).toBeNull()
+    screen.getByRole('button', { name: 'Hide project chats' })
+  ).toBeVisible()
+  fireEvent.focus(screen.getByRole('button', { name: 'Open History' }))
   fireEvent.click(screen.getByRole('button', { name: /History: Saved prompt/ }))
   expect(openProject).toHaveBeenCalledExactlyOnceWith(historyProject, 'saved')
 })

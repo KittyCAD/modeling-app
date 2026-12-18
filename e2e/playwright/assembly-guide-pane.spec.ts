@@ -2,6 +2,8 @@ import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { decode } from '@msgpack/msgpack'
 import type { Page, WebSocketRoute } from '@playwright/test'
+import type * as Workspaces from '@src/lib/workspaces/registry/contract'
+import type * as LayoutEdits from '@src/lib/workspaces/layoutEdits'
 
 const ready = expect.configure({ timeout: 60_000 })
 const stepFile = 'instructions/steps/seat-bearing.md'
@@ -309,11 +311,38 @@ test.describe('Workspace Assembly Guide Area', () => {
     await ready(picker).toBeVisible()
     await picker.focus()
     await picker.press('ArrowDown')
-    await picker.fill('Assembly Guide')
+    await expect(page.getByRole('listbox')).toBeVisible()
     await expect(
-      page.getByRole('option', { name: 'Assembly Guide', exact: true })
-    ).toBeVisible()
-    await picker.press('Enter')
+      page.getByRole('option', { name: /^Assembly (Guide|Instructions)/ })
+    ).toHaveCount(0)
+    await picker.press('Escape')
+
+    // Exercise an existing guide placement without relying on a picker entry.
+    await picker.evaluate(
+      async (element, { registryModule, editsModule }) => {
+        const { workspaceTabsService }: typeof Workspaces = await import(
+          registryModule
+        )
+        const { changeType }: typeof LayoutEdits = await import(editsModule)
+        const arrangement = window.app.registry
+          .required(workspaceTabsService)
+          .library.active.peek()
+        const id = element
+          .closest('[data-area-id]')
+          ?.getAttribute('data-area-id')
+        if (!arrangement || !id) throw new Error('Missing workspace placement')
+        arrangement.set(
+          changeType(arrangement.get(), id, {
+            areaId: 'assembly-guide',
+            scope: 'project',
+          })
+        )
+      },
+      {
+        registryModule: '/src/lib/workspaces/registry/contract.ts',
+        editsModule: '/src/lib/workspaces/layoutEdits.ts',
+      }
+    )
 
     return guide
   }

@@ -169,22 +169,20 @@ function DeliveryFields({ catalog, input }: DetailProps) {
   )
 }
 
-export function Specifications({
+function Specifications({
   catalog,
   input,
-  optional = false,
 }: {
   catalog: FactoryOptions
   input: DetailProps['input']
-  optional?: boolean
 }) {
   return (
     <>
       <label>
         Material
-        <select required={!optional} {...input('material')}>
-          <option disabled={!optional} value="">
-            {optional ? 'Choose…' : 'Select material'}
+        <select required {...input('material')}>
+          <option disabled value="">
+            Select material
           </option>
           {catalog.materials.map((name) => (
             <option key={name}>{name}</option>
@@ -193,9 +191,9 @@ export function Specifications({
       </label>
       <label>
         Finish
-        <select required={!optional} {...input('finish')}>
-          <option disabled={!optional} value="">
-            {optional ? 'Choose…' : 'Select finish'}
+        <select required {...input('finish')}>
+          <option disabled value="">
+            Select finish
           </option>
           {catalog.finishes.map((name) => (
             <option key={name}>{name}</option>
