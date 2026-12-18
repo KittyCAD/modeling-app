@@ -1,3 +1,4 @@
+import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import type { KclMigrationRequest } from '@kittycad/lib'
 import {
   computed,
@@ -119,6 +120,7 @@ export type ZookeeperSessionControllerDependencies =
       'kclManager' | 'project' | 'session' | 'background'
     > & {
       background?: never
+      clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
       refreshCloudStorage: (
         isCurrent: () => boolean,
@@ -376,13 +378,16 @@ class SessionController implements ZookeeperSessionController {
         fileNames: {},
       }
     }
-    const clientCommands = deps.libraryProjects
-      ? createProjectReferenceCommands({
-          entries: deps.libraryProjects,
-          fileOperations: deps.fileOperations,
-          getApiToken: () => this.apiToken,
-        })
-      : undefined
+    const clientCommands =
+      'projectHost' in deps
+        ? deps.clientCommands
+        : deps.libraryProjects
+          ? createProjectReferenceCommands({
+              entries: deps.libraryProjects,
+              fileOperations: deps.fileOperations,
+              getApiToken: () => this.apiToken,
+            })
+          : undefined
     this.actor = createZookeeperManagerActor(
       deps.apiToken,
       clientCommands,

@@ -130,6 +130,10 @@ const reportTheme = factory({
 
 `start` runs after publication, when the observation can be read. The effect handles an absent provider because live inputs can disappear. Its returned cleanup stops the effect when the Factory is removed. A lazy `computed` can also be created during construction, provided its first read happens after publication. This keeps graph construction separate from computations that depend on the assembled graph.
 
+## Send notifications
+
+Extensions and plugins use [`notificationsService`](../../src/lib/notifications/registry/contract.ts) to report outcomes and progress. The [notification guide](../../src/lib/notifications/README.md) covers service lookup, message wording, and cancellation. Activity reads the shared history, so publishers can send notifications without mounting a view.
+
 ## Replacement and resource lifetime
 
 Changing a source Signal changes a contributed value. Changing which Extensions are installed is a separate operation. `configure` replaces the Registry's roots; `replace` changes a mounted Factory's children while retaining its instance and dependencies. A `slot` is a Factory that owns replaceable children without other resources:

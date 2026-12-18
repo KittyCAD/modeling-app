@@ -247,6 +247,7 @@ describe('project screen', () => {
       ),
       provide(routerService, createRouterRegistryService()),
       provide(authService, {
+        user: signal(undefined),
         useUser: () => undefined,
         hasMultipleSignedInEnvironments: async () => false,
         isLoggedIn: signal(false),
@@ -1666,6 +1667,10 @@ describe('project screen', () => {
     )
     expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
     expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
+    const signedOut = await screen.findAllByText(
+      'Sign in to manage your Zoo API account.'
+    )
+    expect(signedOut[0]).toBeVisible()
     expect(screen.queryByText('Project browser')).toBeNull()
     await act(() => router.navigate(-1))
     expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(

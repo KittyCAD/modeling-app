@@ -1,3 +1,6 @@
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import type { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
@@ -59,3 +62,13 @@ export const zookeeperQuickPromptService = service<{
   ) => Promise<void>
   attach: (controller: ZookeeperSessionController) => () => void
 }>('zookeeper.quickPrompt')
+
+export const projectClientCommandsService = service<{
+  connect: (context: {
+    opening: OpenProjectSession
+    activeGroup: () => EditorAreaGroup | undefined
+    isCurrent: () => boolean
+    getApiToken: () => string
+    confirm: (message: string) => boolean
+  }) => ClientCommandTransport
+}>('zookeeper.projectClientCommands')
