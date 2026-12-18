@@ -27,9 +27,13 @@ export const LayoutPanelHeader = ({
   title,
   Menu,
   onClose,
-}: Pick<LayoutPanelProps, 'id' | 'icon' | 'title' | 'Menu' | 'onClose'>) => {
+  className,
+}: Pick<
+  LayoutPanelProps,
+  'id' | 'icon' | 'title' | 'Menu' | 'onClose' | 'className'
+>) => {
   return (
-    <div className={styles.header}>
+    <div className={`${styles.header} ${className ?? ''}`}>
       <div className="flex gap-2 items-center flex-1">
         {icon && (
           <ActionIcon

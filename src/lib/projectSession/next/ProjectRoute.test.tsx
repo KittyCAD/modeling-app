@@ -1,3 +1,4 @@
+import '@src/lib/projectSession/next/testFeature'
 import {
   defaultLayoutConfig,
   DefaultLayoutPaneID,
@@ -32,6 +33,8 @@ import type {
   ProjectStorage,
   ProjectWriteAvailability,
 } from '@src/lib/projectSession/storage'
+import { layoutPaneToolbarsFacet } from '@src/registry/contracts/layout'
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
 import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
@@ -49,7 +52,6 @@ import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
 // eslint-disable-next-line zds/no-react-router-hooks -- The dialog stub exercises real route-close navigation.
 import { useNavigate, useLocation } from 'react-router-dom'
 import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
-import '@src/lib/projectSession/next/testFeature'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
 import appLogoExtension from '@src/lib/appLogo/registry'
@@ -82,6 +84,7 @@ import type { Project } from '@src/lib/projectSession/next/types'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { projectHistoryService } from '@src/lib/projectSession/next/history'
+import { createEditorSave } from '@src/lib/save/save'
 import { saveExtension } from '@src/lib/save/registry'
 import {
   editorOnSaveFacet,
@@ -129,6 +132,9 @@ vi.mock('@src/lib/boot', () => ({
     registry,
     commands,
   }),
+}))
+vi.mock('@src/hooks/useQueryParamEffects', () => ({
+  useQueryParamEffects: () => {},
 }))
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
@@ -202,6 +208,14 @@ describe('project screen', () => {
     services = new Registry()
     menuEntries = slot([])
     await services.configure([
+      contribute(layoutPaneToolbarsFacet, () => ({
+        id: ZOOKEEPER_PROJECT_DRAWER,
+        Component: ({ children }) => (
+          <div aria-label="Conversation drawer" role="toolbar">
+            {children}
+          </div>
+        ),
+      })),
       menuEntries,
       editorsExtension,
       accountMenu,
@@ -589,6 +603,50 @@ describe('project screen', () => {
         })
       )
       expect(appRestart).toHaveBeenCalledOnce()
+    } finally {
+      window.electron = original
+    }
+  })
+  it('opens Code on repeated native menu requests and ignores a replaced opening', () => {
+    persistLayouts()
+    const original = window.electron
+    const listeners = new Set<
+      (data: { menuLabel: 'View.Panes.KCL code' }) => void
+    >()
+    const openCode = () =>
+      act(() => {
+        for (const listener of listeners)
+          listener({ menuLabel: 'View.Panes.KCL code' })
+      })
+    window.electron = {
+      os: { isMac: true },
+      menuOn: (
+        listener: (data: { menuLabel: 'View.Panes.KCL code' }) => void
+      ) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    } as unknown as Window['electron']
+    try {
+      const session = openProject('Bracket')
+      render(
+        <MemoryRouter>
+          <ProjectView inputs={inputs()} session={session} />
+        </MemoryRouter>
+      )
+      const code = screen.getByRole('switch', { name: 'Code Editor' })
+      if (code.getAttribute('aria-checked') === 'true') fireEvent.click(code)
+      expect(code).not.toBeChecked()
+      openCode()
+      expect(code).toBeChecked()
+      openCode()
+      expect(code).toBeChecked()
+      fireEvent.click(code)
+      act(() => {
+        openProject('Other')
+      })
+      openCode()
+      expect(code).not.toBeChecked()
     } finally {
       window.electron = original
     }
@@ -1264,6 +1322,47 @@ describe('project screen', () => {
     expect(file).toHaveAttribute('draggable', 'true')
   })
 
+  it('moves the configured entrypoint with its containing directory', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'sidebar-entrypoint-'))
+    try {
+      const settings = join(root, 'project.toml')
+      await mkdir(join(root, 'parts'))
+      await writeFile(join(root, 'parts', 'part.kcl'), 'x = 1')
+      await writeFile(
+        settings,
+        'title = "Bracket"\ndefault_file = "parts/part.kcl"\n'
+      )
+      const projects = services.required(projectSessionService)
+      const session = projects.openProject({
+        contents: await getProjectContents(testFileOperations, root),
+        metadata: {
+          title: 'Bracket',
+          defaultFile: 'parts/part.kcl',
+          readWriteAccess: true,
+        },
+      })
+      const pane = createProjectPaneFiles(
+        session,
+        projects,
+        services.required(editorsService),
+        testFileOperations,
+        createEditorSave(() => []).service
+      )
+      await pane.rename(join(root, 'parts'), join(root, 'components'))
+      expect(session.project.peek().metadata.defaultFile).toBe(
+        'components/part.kcl'
+      )
+      expect(await readDisk(settings, 'utf8')).toContain(
+        'default_file = "components/part.kcl"'
+      )
+      expect(await readDisk(join(root, 'components', 'part.kcl'), 'utf8')).toBe(
+        'x = 1'
+      )
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('keeps a newly created folder when an earlier sidebar refresh finishes last', async () => {
     const root = await mkdtemp(join(tmpdir(), 'sidebar-refresh-'))
     try {
@@ -1361,7 +1460,7 @@ describe('project screen', () => {
         name: 'Bracket',
       })
     ).toBeInTheDocument()
-    expect(screen.getByRole('contentinfo')).toHaveTextContent(
+    expect(screen.getByRole('contentinfo')).not.toHaveTextContent(
       '/projects/Bracket'
     )
     expect(screen.getByText('View-only')).toBeInTheDocument()
@@ -1410,14 +1509,20 @@ describe('project screen', () => {
       { initialEntries: ['/project/cloud-id'] }
     )
     render(<RouterProvider router={router} />)
-    expect(screen.getByTestId('app-header')).toHaveClass('bg-2')
+    expect(screen.getByTestId('app-header')).toHaveClass(
+      'bg-chalkboard-10',
+      'dark:bg-chalkboard-90'
+    )
     await act(async () => {
       fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
     })
     expect(projects.currentSession.value).toBeUndefined()
     expect(router.state.navigation.state).toBe('loading')
     expect(screen.getByTestId('app-header')).toBeVisible()
-    expect(screen.getByTestId('app-header')).toHaveClass('bg-2')
+    expect(screen.getByTestId('app-header')).toHaveClass(
+      'bg-chalkboard-10',
+      'dark:bg-chalkboard-90'
+    )
     expect(screen.getByRole('status')).toHaveTextContent(
       'Loading Design Studio...'
     )
@@ -1469,6 +1574,20 @@ describe('project screen', () => {
       })
     ).not.toBeInTheDocument()
   })
+  it('renders the contributed conversation drawer in the project sidebar', () => {
+    const session = services
+      .required(projectSessionService)
+      .openProject(createSession('Bracket').project.value)
+    render(
+      <MemoryRouter>
+        <ProjectView inputs={inputs()} session={session} />
+      </MemoryRouter>
+    )
+    expect(
+      screen.getByRole('toolbar', { name: 'Conversation drawer' })
+    ).toBeVisible()
+  })
+
   it('follows the active file in the project header', async () => {
     const project = createSession('Bracket').project.value
     const session = services.required(projectSessionService).openProject({
