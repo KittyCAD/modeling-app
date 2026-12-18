@@ -601,6 +601,43 @@ describe('project command config', () => {
     }
   )
 
+  it('opens a project without a default file through the workspace router', async () => {
+    const project = {
+      ...createHomeProject({
+        id: 'local:/projects/empty',
+        title: 'Empty',
+        localProjectName: 'empty',
+        localProjectPath: '/projects/empty',
+        libraryIds: ['projects'],
+      }),
+      defaultFile: undefined,
+    }
+    const actions = createHomeProjectActions()
+    const navigate = vi.fn()
+    const deps = createCommandDependencies()
+    let enabled = true
+    const commands = createProjectCommands({
+      ...deps,
+      getHomeProjectActions: () => actions,
+      getHomeProjectEntries: () => [project],
+      workspaceNavigation: () => (enabled ? navigate : undefined),
+    })
+    const command = commands.find((command) => command.name === 'Open project')
+    if (!command) throw new Error('Open project command missing')
+    expect(
+      projectOptions(command, 'name').map((option) => option.value)
+    ).toEqual([project.id])
+    await command.onSubmit({ name: project.id })
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(
+      '/local/%2Fprojects%2Fempty'
+    )
+    enabled = false
+    expect(projectOptions(command, 'name')).toEqual([])
+    await command.onSubmit({ name: project.id })
+    expect(deps.projectSession.openFile).not.toHaveBeenCalled()
+    expect(navigate).toHaveBeenCalledOnce()
+    expect(actions.open).not.toHaveBeenCalled()
+  })
   it('opens, renames, and deletes home project entries through project actions', async () => {
     const dependencies = createCommandDependencies()
     const homeProject = createHomeProject({

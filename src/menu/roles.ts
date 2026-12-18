@@ -21,6 +21,7 @@ type FileRoleLabel =
   | 'Import Project'
   | 'Duplicate Project'
   | 'New Window'
+  | 'Close Window'
   | 'Import File from URL'
   | 'Preferences'
   | 'User Settings'

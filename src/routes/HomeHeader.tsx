@@ -27,6 +27,7 @@ interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
   library?: ProjectLibrary
   isOverview?: boolean
   showLibraryBackLink?: boolean
+  query?: string
   setQuery: (query: string) => void
   sort: string
   setSearchParams: (params: Record<string, string>) => void
@@ -43,6 +44,7 @@ export function HomeHeader({
   library,
   isOverview = false,
   showLibraryBackLink = false,
+  query,
   setQuery,
   sort,
   setSearchParams,
@@ -107,6 +109,7 @@ export function HomeHeader({
           }`}
         >
           <ProjectSearchBar
+            query={query}
             setQuery={setQuery}
             keybinding={projectSearchKeybinding}
           />

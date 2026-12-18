@@ -60,21 +60,33 @@ export function matchesWorkspace(
 }
 
 /** Keep a compatible choice before considering a default by priority. */
-export function resolveWorkspace(
+export function workspaceChoices(
   candidates: readonly WorkspaceCandidate[],
   context: WorkspaceMatchContext,
   preferredId?: string
-): Workspace | undefined {
+) {
+  const options: Workspace[] = []
+  let preferred: Workspace | undefined
   let best: WorkspaceCandidate | undefined
   for (const candidate of candidates) {
     if (!matchesWorkspace(candidate, context)) continue
-    if (candidate.workspace.id === preferredId) return candidate.workspace
+    options.push(candidate.workspace)
+    if (candidate.workspace.id === preferredId)
+      preferred ??= candidate.workspace
     const priority =
       candidate.priority ?? (candidate.workspace.fileRules ? 1 : 0)
     const bestPriority = best?.priority ?? (best?.workspace.fileRules ? 1 : 0)
     if (!best || priority > bestPriority) best = candidate
   }
-  return best?.workspace
+  return { workspace: preferred ?? best?.workspace, options }
+}
+
+export function resolveWorkspace(
+  candidates: readonly WorkspaceCandidate[],
+  context: WorkspaceMatchContext,
+  preferredId?: string
+) {
+  return workspaceChoices(candidates, context, preferredId).workspace
 }
 
 const scopeOrder = { file: 0, project: 1, global: 2 }

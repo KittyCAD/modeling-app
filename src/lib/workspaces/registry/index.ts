@@ -2,9 +2,31 @@ import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
 import { withUserFeature } from '@src/lib/projectSession/next/feature'
 import { workspaceShellFacet } from '@src/lib/workspaces/registry/contract'
 import { projectNavigation } from '@src/lib/workspaces/navigation'
-import { navigationFacet } from '@src/lib/workspaces/registry/contract'
+import { isDesktop } from '@src/lib/isDesktop'
+import {
+  createTabActions,
+  showsWorkspaceTabs,
+} from '@src/lib/workspaces/tabActions'
+import { observeService } from '@src/registry/inputs'
+import { routerService } from '@src/registry/contracts/router'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
+import {
+  commandsFacet,
+  GLOBAL_COMMAND_SCOPES,
+} from '@src/registry/contracts/commands'
+import { provideKeymapItem } from '@src/registry/contracts/keymap'
+import {
+  WorkspaceSelectionContext,
+  WorkspacePicker,
+} from '@src/lib/workspaces/WorkspacePicker'
+import { contribute, factory, provide } from 'plankton'
+import {
+  appHeaderStartItemsFacet,
+  appHeaderEndItemsFacet,
+} from '@src/lib/appHeader/registry/contract'
+import { lazy, createElement, Suspense, useContext } from 'react'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import {
   area,
@@ -15,13 +37,47 @@ import {
 import {
   workspaceDefinitionsFacet,
   workspaceTabsService,
+  navigationFacet,
 } from '@src/lib/workspaces/registry/contract'
-import { createTabActions } from '@src/lib/workspaces/tabActions'
-import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
-import { routerService } from '@src/registry/contracts/router'
-import { observeService } from '@src/registry/inputs'
-import { contribute, factory, provide } from 'plankton'
-export const presets: readonly WorkspaceCandidate[] = [
+
+const Tabs = lazy(async () => ({
+  default: (await import('@src/lib/workspaces/WorkspaceTabs')).WorkspaceTabs,
+}))
+
+export const presets: WorkspaceCandidate[] = [
+  {
+    workspace: {
+      id: 'home',
+      label: 'Home',
+      defaultScope: 'global',
+      defaultVersion: 2,
+      layout: {
+        kind: 'split',
+        id: 'home',
+        direction: 'horizontal',
+        sizes: [26, 74],
+        children: [
+          area('home.welcome', 'global'),
+          area('home.libraries', 'global'),
+        ],
+      },
+    },
+  },
+  {
+    workspace: {
+      id: 'api',
+      label: 'API',
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout: {
+        kind: 'split',
+        id: 'api',
+        direction: 'horizontal',
+        sizes: [45, 55],
+        children: [area('api.tokens', 'global'), area('api.usage', 'global')],
+      },
+    },
+  },
   {
     workspace: {
       id: 'project',
@@ -57,37 +113,92 @@ export const presets: readonly WorkspaceCandidate[] = [
   },
 ]
 
-const tabLifetime = factory({
-  dependencies: {
-    router: observeService(routerService),
-    editors: observeService(editorsService),
-    save: observeService(editorSaveService),
-  },
-  create: ({ router, editors, save }) => {
-    const store = createWorkspaceTabs()
-    const actions = createTabActions(
-      store,
-      () => router.current.value,
-      () => editors.current.value,
-      () => save.current.value
-    )
-    const tabs = Object.assign(store, actions)
-    return {
-      items: [provide(workspaceTabsService, tabs)],
-      dispose: tabs.dispose,
-    }
-  },
-})
 export const workspaceItems = [
   workspaceVisibility,
   contribute(workspaceShellFacet, () => true),
-  contribute(navigationFacet, () => projectNavigation, {
-    precedence: 'lowest',
-  }),
   ...presets.map((candidate) =>
     contribute(workspaceDefinitionsFacet, () => candidate)
   ),
-  tabLifetime,
+  contribute(navigationFacet, () => projectNavigation, {
+    precedence: 'lowest',
+  }),
+  contribute(appHeaderEndItemsFacet, () => ({
+    id: 'workspace.picker',
+    order: 900,
+    Component: function WorkspaceHeaderPicker() {
+      const selection = useContext(WorkspaceSelectionContext)
+      if (!selection?.workspace) return null
+      return createElement(WorkspacePicker, {
+        ...selection,
+        workspace: selection.workspace,
+      })
+    },
+  })),
+  contribute(appHeaderStartItemsFacet, () => ({
+    id: 'workspace.tabs',
+    order: -100,
+    Component: () =>
+      createElement(Suspense, { fallback: null }, createElement(Tabs)),
+  })),
+  factory({
+    dependencies: {
+      router: observeService(routerService),
+      editors: observeService(editorsService),
+      save: observeService(editorSaveService),
+    },
+    create: ({ router, editors, save }) => {
+      const store = createWorkspaceTabs()
+      const actions = createTabActions(
+        store,
+        () => router.current.value,
+        () => editors.current.value,
+        () => save.current.value
+      )
+      const tabs = Object.assign(store, actions)
+      const commands = (
+        [
+          ['newTab', 'New Tab', 'mod+t'],
+          ['closeTab', 'Close Tab', 'mod+w'],
+          ['closeAll', 'Close All Tabs', 'mod+shift+w'],
+        ] as const
+      ).flatMap(([action, title, chord]) => {
+        const id = 'workspaces.' + action
+        const command = contribute(commandsFacet, () => {
+          if (
+            !showsWorkspaceTabs(router.current.value?.location.value.pathname)
+          )
+            return undefined
+          return {
+            id,
+            name: action,
+            displayName: title,
+            groupId: 'workspaces',
+            description: title,
+            scopes: GLOBAL_COMMAND_SCOPES,
+            needsReview: false,
+            disabled: action !== 'newTab' && !tabs.items.value.length,
+            onSubmit: () => actions[action](),
+          }
+        })
+        // Browsers reserve these chords for their own tabs and windows.
+        if (!isDesktop()) return [command]
+        return [
+          command,
+          provideKeymapItem({
+            id,
+            command: id,
+            title,
+            source: 'Tabs',
+            keystrokes: [chord],
+          }),
+        ]
+      })
+      return {
+        items: [provide(workspaceTabsService, tabs), ...commands],
+        dispose: tabs.dispose,
+      }
+    },
+  }),
 ]
 export default withUserFeature(
   workspaceItems,

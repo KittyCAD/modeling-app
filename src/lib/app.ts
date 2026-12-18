@@ -1,3 +1,5 @@
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { routerService } from '@src/registry/contracts/router'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { computed, effect, type Signal, signal } from '@preact/signals-core'
 import { buildFSHistoryExtension } from '@src/editor/plugins/fs'
@@ -547,6 +549,10 @@ export class App implements AppSubsystems {
                 this.registry.get(projectLibraryTypesFacet)
               ),
             getCreateProjectLibraryTargets: this.getCreateProjectLibraryTargets,
+            workspaceNavigation: () =>
+              this.registry.optional(workspaceTabsService)
+                ? this.registry.optional(routerService)?.navigate
+                : undefined,
             getHomeProjectActions: () =>
               this.registry.required(homeProjectActionsService),
             getHomeProjectEntries: () =>

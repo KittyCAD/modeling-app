@@ -8,6 +8,10 @@ import { isPlaywright } from '@src/lib/isPlaywright'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
 import { computed } from '@preact/signals-core'
+import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
+import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
+import { useSignal } from '@preact/signals-react'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
 import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
@@ -31,7 +35,7 @@ import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
 
 import { reportRejection } from '@src/lib/trap'
 
-import { useEffect, useMemo, useState, Suspense } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, Suspense } from 'react'
 
 /** Show the captured project without legacy modeling providers. */
 export function ProjectView({
@@ -52,7 +56,17 @@ export function ProjectView({
   }, [])
   const editors = inputs.editors.value
   const selection = useEditorSelection(editors, session)
-  const active = selection.active.value
+  const controller = useMemo(
+    () => createProjectWorkspace(inputs, session),
+    [inputs, session]
+  )
+  useLayoutEffect(() => controller.connect(), [controller])
+  const selected = controller.selection.value
+  const active = selected.tabs ? selected.view : selection.active.value
+  const activeChatView = useSignal<EditorAreaGroup>()
+  useEffect(() => {
+    activeChatView.value = active
+  }, [active, activeChatView])
   const model = active && inputs.modelingContexts.value?.value.get(active)
   const hasValidModel = useMemo(
     () =>
@@ -118,12 +132,14 @@ export function ProjectView({
       <ProjectHeaderSessionContext.Provider
         value={{ session, activeEditor: active?.editor, hasValidModel }}
       >
-        <AppHeader items={inputs.header} appearance="project-shell" />
+        <WorkspaceSelectionContext.Provider value={selected}>
+          <AppHeader items={inputs.header} appearance="project-shell" />
+        </WorkspaceSelectionContext.Provider>
       </ProjectHeaderSessionContext.Provider>
       <ProjectConversationProvider
         opening={session}
         inputs={inputs.conversation}
-        active={selection.active}
+        active={activeChatView}
       >
         <main
           aria-label="Editor views"
@@ -131,6 +147,8 @@ export function ProjectView({
         >
           {inputs.workspaceShell.value ? (
             <ProjectLayout
+              key={selected.tabId}
+              selected={selected}
               active={active}
               editors={editors}
               settings={settings}
