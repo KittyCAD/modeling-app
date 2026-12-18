@@ -56,7 +56,7 @@ export function createProjectWorkspace(
       'https://app.zoo.dev'
     )
     const { target, publish } = resolveNavigation(url, inputs.navigation.value)
-    const file = tabs ? projectRouteFile(target, project) : undefined
+    const file = tabs ? projectRouteFile(target, project, 'refresh') : undefined
     const resolved = file instanceof Error ? undefined : file
     const filePath = resolved?.relative
     const binding: Exclude<TabBinding, { scope: 'global' }> = filePath

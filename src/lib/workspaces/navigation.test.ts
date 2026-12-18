@@ -23,6 +23,25 @@ it('opens the only KCL file for a bare project link without a configured entrypo
   ).toEqual({ path: '/root/part.kcl', relative: 'part.kcl' })
 })
 
+it('recovers an open Tab after deletion but rejects a missing file link', () => {
+  const target = { file: 'deleted.kcl', workspace: 'modeling' }
+  const snapshot = {
+    contents: {
+      path: '/root',
+      name: 'root',
+      children: [{ name: 'main.kcl', path: '/root/main.kcl', children: null }],
+    },
+    metadata: { title: 'Gear', readWriteAccess: true },
+  }
+  expect(projectRouteFile(target, snapshot)).toBeInstanceOf(Error)
+  expect(projectRouteFile(target, snapshot, 'refresh')).toEqual({
+    path: '/root/main.kcl',
+    relative: 'main.kcl',
+  })
+  snapshot.contents.children = []
+  expect(projectRouteFile(target, snapshot, 'refresh')).toBeUndefined()
+})
+
 it('shares only the active file and Workspace and distinguishes explicit Project from entrypoint discovery', () => {
   const path = 'parts/gear #2.kcl'
   const snapshot = {
