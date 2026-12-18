@@ -1,9 +1,4 @@
-import {
-  PaneLayout,
-  type ProjectPaneContext,
-} from '@src/lib/projectSession/next/PaneLayout'
 import type { Editor } from '@src/lib/editors/registry/contract'
-import { useProjectLayoutActions } from '@src/lib/projectSession/next/useProjectLayoutActions'
 import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
@@ -35,7 +30,7 @@ import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
 
 import { reportRejection } from '@src/lib/trap'
 
-import { useEffect, useLayoutEffect, useMemo, useState, Suspense } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 
 /** Show the captured project without legacy modeling providers. */
 export function ProjectView({
@@ -47,7 +42,6 @@ export function ProjectView({
 }) {
   useSignals()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
-  const commands = inputs.commands.value
   useEffect(() => {
     void window.electron
       ?.createEditorPageMenu?.()
@@ -82,27 +76,8 @@ export function ProjectView({
   )
   const modelingStatus = modelingStatusBarItems(model)
   const settings = inputs.settings.value
-  const actionLibrary = useProjectLayoutActions(
-    commands,
-    settings,
-    model?.modelExportTarget?.value
-  )
-  useProjectNativeMenu(inputs, session, active, actionLibrary)
+  useProjectNativeMenu(inputs, session, active, model?.modelExportTarget?.value)
   useProjectRemoval(session, inputs.router.value)
-  const Files = useMemo(
-    () =>
-      function Files({ active }: ProjectPaneContext) {
-        useSignals()
-        const area = inputs.areas.value.find((item) => item.id === 'files')
-        if (area?.scope !== 'project') return null
-        return (
-          <Suspense fallback={null}>
-            <area.Component opening={session} active={active} />
-          </Suspense>
-        )
-      },
-    [inputs, session]
-  )
   return (
     <div
       className="flex h-screen flex-col bg-default text-default"
@@ -143,31 +118,18 @@ export function ProjectView({
           aria-label="Editor views"
           className="isolate flex min-h-0 flex-1 flex-col"
         >
-          {inputs.workspaceShell.value ? (
-            <ProjectLayout
-              key={selected.tabId}
-              selected={selected}
-              active={active}
-              editors={editors}
-              settings={settings}
-              opening={session}
-              visibility={inputs.visibility.value}
-              areas={inputs.areas.value}
-              companions={inputs.companions.value}
-              definitions={inputs.definitions.value}
-            />
-          ) : (
-            <PaneLayout
-              files={Files}
-              active={active}
-              editors={editors}
-              settings={settings}
-              paneToolbars={inputs.paneToolbars.value}
-              panes={inputs.panes.value}
-              projectLifetime={session.signal}
-              actionLibrary={actionLibrary}
-            />
-          )}
+          <ProjectLayout
+            key={selected.tabId}
+            selected={selected}
+            active={active}
+            editors={editors}
+            settings={settings}
+            opening={session}
+            visibility={inputs.visibility.value}
+            areas={inputs.areas.value}
+            companions={inputs.companions.value}
+            definitions={inputs.definitions.value}
+          />
         </main>
       </ProjectConversationProvider>
       <ProjectStatusBar

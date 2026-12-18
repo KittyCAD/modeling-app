@@ -2,7 +2,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { createElement } from 'react'
 import { factory, contribute } from 'plankton'
 import { observeService } from '@src/registry/inputs'
-import { withUserFeature } from '@src/lib/projectSession/next/feature'
 import {
   workspaceAreasFacet,
   type AreaContribution,
@@ -59,8 +58,4 @@ export const activityItems = factory({
   },
 })
 
-export default withUserFeature(
-  activityItems,
-  'zds_project_shell_refactor',
-  'activity'
-)
+export default activityItems

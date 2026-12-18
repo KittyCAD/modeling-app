@@ -12,7 +12,6 @@ export const workspaceSettings = {
           defaultValue: [],
           title: 'Manage Workspaces',
           hideOnLevel: 'project',
-          hideWithoutFeature: 'zds_project_shell_refactor',
           validate: isWorkspaceLibrary,
           Component: WorkspaceSettings,
         }),

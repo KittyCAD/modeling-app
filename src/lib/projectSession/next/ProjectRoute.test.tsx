@@ -1,5 +1,4 @@
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
-import type { LayoutsWithMetadata } from '@src/lib/layout/types'
 import { MAX_EDITOR_TEXT_FILE_BYTES } from '@src/lib/constants'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
@@ -62,7 +61,7 @@ import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import userEvent from '@testing-library/user-event'
 import projectExplorer from '@src/lib/projectExplorer/registry'
-import { workspaceItems as workspaces } from '@src/lib/workspaces/registry'
+import workspaces from '@src/lib/workspaces/registry'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
 import appLogoExtension from '@src/lib/appLogo/registry'
@@ -625,70 +624,6 @@ describe('project screen', () => {
       expect(appRestart).toHaveBeenCalledOnce()
     } finally {
       window.electron = original
-    }
-  })
-  function persistLayouts() {
-    const settings = services.required(settingsService)
-    // The test settings actor has no persistence backend. Apply layout writes in memory.
-    vi.spyOn(settings.actor, 'send').mockImplementation((event) => {
-      if (event.type === 'set.layout.configs')
-        settings.current.peek().layout.configs.user = event.data
-          .value as LayoutsWithMetadata
-    })
-    return settings.current.peek().layout
-  }
-
-  it('opens Code on repeated native menu requests and ignores a replaced opening with Workspaces disabled', async () => {
-    await services.replace(tabRegistration, [])
-    persistLayouts()
-    const listeners = new Set<
-      (data: { menuLabel: 'View.Panes.KCL code' }) => void
-    >()
-    const openCode = () =>
-      act(() => {
-        for (const listener of listeners)
-          listener({ menuLabel: 'View.Panes.KCL code' })
-      })
-    vi.stubGlobal('electron', {
-      os: { isMac: true },
-      menuOn: (
-        listener: (data: { menuLabel: 'View.Panes.KCL code' }) => void
-      ) => {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
-      },
-    } satisfies Pick<NonNullable<Window['electron']>, 'menuOn'> & {
-      os: { isMac: boolean }
-    })
-    try {
-      const session = openProject('Bracket')
-      render(
-        <MemoryRouter>
-          <ProjectView inputs={inputs()} session={session} />
-        </MemoryRouter>
-      )
-      expect(screen.queryByRole('combobox', { name: 'Area type' })).toBeNull()
-      const code = screen.getByRole('switch', { name: 'Code Editor' })
-      const initial = code.getAttribute('aria-checked')
-      fireEvent.click(code)
-      expect(code).toHaveAttribute(
-        'aria-checked',
-        initial === 'true' ? 'false' : 'true'
-      )
-      if (code.getAttribute('aria-checked') === 'true') fireEvent.click(code)
-      expect(code).not.toBeChecked()
-      openCode()
-      expect(code).toBeChecked()
-      openCode()
-      expect(code).toBeChecked()
-      fireEvent.click(code)
-      act(() => {
-        openProject('Other')
-      })
-      openCode()
-      expect(code).not.toBeChecked()
-    } finally {
-      vi.unstubAllGlobals()
     }
   })
   it('opens Project Files on repeated native menu requests and ignores a replaced opening', () => {

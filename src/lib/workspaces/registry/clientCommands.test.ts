@@ -9,7 +9,7 @@ import { provide, Registry } from 'plankton'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { settingsService } from '@src/registry/contracts/settings'
-import { workspaceItems as workspaces } from '@src/lib/workspaces/registry'
+import workspaces from '@src/lib/workspaces/registry'
 import { isWorkspaceLibrary } from '@src/lib/workspaces/library'
 import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import {
