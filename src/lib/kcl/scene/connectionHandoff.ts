@@ -90,7 +90,7 @@ export function createSceneConnectionHandoff(
         }
         const ready = await prepareForHandoff(leased, cleanup)
         if (!ready || lifetime.aborted) return drop()
-        // Switching to a non-modeling file can leave the presentation alive without a successor.
+        // zds-performance-exception: resource-cleanup -- Close a warm connection if no modeling view claims it.
         expiry = setTimeout(drop, warmConnectionMs)
       } finally {
         done()
@@ -170,6 +170,7 @@ async function prepareForHandoff(
   cleanup: Promise<void>
 ) {
   const deadline = Promise.withResolvers<boolean>()
+  // zds-performance-exception: network-deadline -- Abandon a stalled engine handoff instead of blocking the next view.
   const timer = setTimeout(() => deadline.resolve(false), handoffDeadlineMs)
   const reset = async () => {
     await cleanup

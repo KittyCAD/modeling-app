@@ -552,6 +552,7 @@ export function createCloudProjectRuntime(
     const thumbnail = pendingThumbnails.get(id)
     if (!thumbnail) return
     clearTimeout(thumbnail.timer)
+    // zds-performance-exception: storage-batching -- Batch derived thumbnail writes after editing settles; model rendering and document saves start independently.
     thumbnail.timer = setTimeout(() => {
       thumbnail.timer = undefined
       // Failure stays visible in saves and retains the bytes for explicit retry.
@@ -849,6 +850,7 @@ export function createCloudProjectRuntime(
       const retryAfter =
         error.retryAfterMs ?? (error.status === 429 ? 1_000 : 0)
       if (retryAfter > 0)
+        // zds-performance-exception: connection-retry -- Respect the server retry interval after a failed project settings request.
         await new Promise((resolve) => setTimeout(resolve, retryAfter))
       if (projectSettingsAccountChanged(requestConfig))
         return Promise.reject(
@@ -1108,6 +1110,7 @@ export function createCloudProjectRuntime(
       const remote = await api.getRemoteProject(
         requestConfig,
         project.id,
+        // zds-performance-exception: network-deadline -- Abort a stalled thumbnail-status request without delaying its start or successful response.
         AbortSignal.timeout(10_000)
       )
       if (requestConfig.accountId !== config().accountId) return false
@@ -1233,6 +1236,7 @@ export function createCloudProjectRuntime(
       const startingRevision = project.remote.revision
       const changeCounter = projectChangeCounters.get(id)
       const controller = new AbortController()
+      // zds-performance-exception: network-deadline -- Abort a stalled cloud revision request without postponing its start or successful response.
       const timeout = setTimeout(() => controller.abort(), 60_000)
       const current = () =>
         config().accountId === requestConfig.accountId && opened.has(id)

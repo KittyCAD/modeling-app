@@ -60,6 +60,7 @@ export function connectProjectEvents({
         let idleTimer: ReturnType<typeof setTimeout> | undefined
         const watchForHeartbeat = () => {
           clearTimeout(idleTimer)
+          // zds-performance-exception: network-deadline -- Cancel a stalled event stream when heartbeats stop.
           idleTimer = setTimeout(() => {
             void reader.cancel().catch(() => {})
           }, STREAM_IDLE_TIMEOUT_MS)
@@ -100,6 +101,7 @@ export function connectProjectEvents({
       if (ready && !signal.aborted) onReady(false)
     }
     if (!signal.aborted) {
+      // zds-performance-exception: connection-retry -- Back off after the cloud event stream disconnects.
       retryTimer = setTimeout(() => void connect(), retryMs)
       retryMs = Math.min(retryMs * 2, MAX_RETRY_MS)
     }

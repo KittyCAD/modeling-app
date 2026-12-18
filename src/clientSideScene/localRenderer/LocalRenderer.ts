@@ -296,7 +296,7 @@ export class LocalRenderer {
   private currentModel: Object3D | null = null
   private previewCrossfade: {
     canvas: HTMLCanvasElement
-    animation: Animation
+    player: Animation
   } | null = null
   private fileOpenZoomRevision: number
   private pickingSuspendedForPreview = false
@@ -1673,8 +1673,8 @@ export class LocalRenderer {
     const fade = this.previewCrossfade
     this.previewCrossfade = null
     if (fade) {
-      fade.animation.onfinish = null
-      fade.animation.cancel()
+      fade.player.onfinish = null
+      fade.player.cancel()
       fade.canvas.remove()
       fade.canvas.width = 0
       fade.canvas.height = 0
@@ -1687,14 +1687,14 @@ export class LocalRenderer {
       'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1'
     canvas.setAttribute('aria-hidden', 'true')
     this.container.append(canvas)
-    const animation = canvas.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: 150,
+    const player = canvas.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 100,
       easing: 'ease-in-out',
       fill: 'forwards',
     })
-    const fade = { canvas, animation }
+    const fade = { canvas, player }
     this.previewCrossfade = fade
-    animation.onfinish = () => {
+    player.onfinish = () => {
       if (this.previewCrossfade === fade) this.clearPreviewCrossfade()
     }
   }
@@ -1729,6 +1729,7 @@ export class LocalRenderer {
   private deferExecutionPreview() {
     if (this.executionPreviewTimer !== undefined) return
     const version = this.executionVersion
+    // zds-performance-exception: render-observation -- Limit intermediate preview exports while the engine runs; the final model bypasses this timer.
     this.executionPreviewTimer = setTimeout(
       () => {
         this.executionPreviewTimer = undefined
@@ -1939,6 +1940,7 @@ export class LocalRenderer {
       this.failNativePreview(event.message, version)
     }
     clearTimeout(this.nativePreviewTimeout)
+    // zds-performance-exception: resource-cleanup -- Stop a stalled tessellation worker without holding up the final model.
     this.nativePreviewTimeout = setTimeout(() => {
       if (ownsPreview())
         this.failNativePreview('Tessellation timed out', version)

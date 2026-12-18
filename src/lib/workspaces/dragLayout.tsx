@@ -134,7 +134,7 @@ export function Grid({
                 key={item.id}
                 className={
                   styles.tile +
-                  ' absolute grid place-items-center overflow-hidden border text-sm font-medium motion-safe:transition-all motion-safe:duration-150 ' +
+                  ' absolute grid place-items-center overflow-hidden border text-sm font-medium motion-safe:transition-all motion-safe:duration-100 ' +
                   (item.id === preview.source ? styles.destination : 'b-4 bg-2')
                 }
                 style={{

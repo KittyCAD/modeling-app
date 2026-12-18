@@ -383,7 +383,8 @@ async function getUser(input: {
     token,
     undefined,
     getApiSubdomainOverride()
-      ? { signal: AbortSignal.timeout(10_000) }
+      ? // zds-performance-exception: network-deadline -- Bound authentication requests to an unresponsive API override.
+        { signal: AbortSignal.timeout(10_000) }
       : undefined
   )
 

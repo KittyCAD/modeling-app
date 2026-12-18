@@ -19,7 +19,7 @@
   border-radius: 17px;
   font-size: 13px;
   font-weight: 500;
-  transition: opacity 120ms ease;
+  transition: opacity 100ms ease;
 }
 :global(.dark) .bar {
   --glass: rgb(45 46 49 / 87%);

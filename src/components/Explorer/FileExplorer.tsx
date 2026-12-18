@@ -500,6 +500,7 @@ export const FileExplorerRowElement = ({
             openingRowRef.current !== row.key
           ) {
             openingRowRef.current = row.key
+            // zds-performance-exception: input-protocol -- Open a folder only when the drag dwells over it, not when crossing it on the way to a drop.
             openTimerRef.current = setTimeout(() => {
               openTimerRef.current = null
               row.onOpen()
