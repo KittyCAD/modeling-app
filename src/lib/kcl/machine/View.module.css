@@ -11,6 +11,10 @@
   margin-inline-start: auto;
 }
 
+.toolbarHost button[data-guided] {
+  @apply outline outline-2 outline-offset-2 outline-primary;
+}
+
 .toolbarOutline {
   @apply absolute inset-0 h-full w-full overflow-visible drop-shadow-md;
   fill: oklch(var(--_surface-2));

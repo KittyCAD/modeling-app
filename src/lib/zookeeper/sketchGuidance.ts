@@ -6,11 +6,35 @@ import {
   type ClientCommandDefinition,
 } from '@src/lib/zookeeper/clientCommands'
 
+export function guideEvent(target: unknown) {
+  if (target === 'kcl.modeling.startSketch') return 'entered'
+  if (target === 'kcl.modeling.exitSketch') return 'exited'
+}
+
+export const guideCommand: ClientCommandDefinition = {
+  id: 'application.guide',
+  title: 'Show a control for a hands-on lesson',
+  description:
+    'Before telling a learner to click Start Sketch or Exit Sketch, send the instruction here. Reveals Modeling for Start Sketch, checks and highlights the button, then continues after sketch entry or exit. If armed, end your reply. If rejected, address the blocker without repeating the instruction.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'string',
+        pattern: '^kcl[.]modeling[.](startSketch|exitSketch)$',
+      },
+      instruction: { type: 'string' },
+    },
+    required: ['target', 'instruction'],
+    additionalProperties: false,
+  },
+}
+
 export const sketchGuidanceCommand: ClientCommandDefinition = {
   id: 'application.waitForSketch',
   title: 'Guide the next manual sketch step',
   description:
-    'For hands-on modeling lessons, call this before telling the user to click Start Sketch. With event entered and after 0 it opens Modeling if closed and waits for Start Sketch. Otherwise pass the observed sketch revision as after. Displays your instruction and continues after sketch entry, one drawing, or exit. On armed, end your reply immediately.',
+    'For hands-on lessons, wait for one drawing with event drew and the observed sketch revision as after. Prefer application.guide for Start Sketch and Exit Sketch. On armed, end your reply immediately.',
   input_schema: {
     type: 'object',
     properties: {
@@ -40,10 +64,12 @@ export function armSketchStep(
   turn: ActivityTurn,
   {
     minimumRevision,
+    control,
     isCurrent,
     resume,
   }: {
     minimumRevision: number
+    control?: HTMLButtonElement
     isCurrent: () => boolean
     resume: (description: string) => void
   }
@@ -86,6 +112,10 @@ export function armSketchStep(
         item.revision > after &&
         (item.event === event || (event === 'drew' && item.event === 'exited'))
     )
+    if (!observed && control) {
+      control.setAttribute('data-guided', '')
+      return () => control.removeAttribute('data-guided')
+    }
     if (!finished.value || !observed) return
     const match = observed
     queueMicrotask(() => {

@@ -4,6 +4,8 @@ import { isRecord } from '@src/lib/utils'
 import { createSketchTurnContext } from '@src/lib/zookeeper/applicationContext'
 import {
   armSketchStep,
+  guideCommand,
+  guideEvent,
   sketchGuidanceCommand,
   validSketchInstruction,
 } from '@src/lib/zookeeper/sketchGuidance'
@@ -59,6 +61,7 @@ type Options = Parameters<Provider['connect']>[0] & {
 
 const commands: ClientCommandDefinition[] = [
   ...applicationCommands,
+  guideCommand,
   sketchGuidanceCommand,
   docsCommand,
   {
@@ -179,9 +182,14 @@ export function connectApplication(
   function activeSketch() {
     return activeModel()?.sketchActivity
   }
-  async function prepareSketchEntry(isCurrent: () => boolean) {
+  async function prepareSketchControl(
+    event: 'entered' | 'exited',
+    isCurrent: () => boolean
+  ) {
     const group = deps.activeGroup()
     if (!areaVisible('kcl.modeling')) {
+      if (event === 'exited')
+        return new ClientCommandError('There is no visible sketch to exit.')
       if (!transport.openArea || activeInteraction(deps))
         return new ClientCommandError(
           'Cannot show Modeling during this interaction.'
@@ -199,15 +207,22 @@ export function connectApplication(
     ) {
       const model = activeModel()
       const sketch = model?.sketchActivity?.peek()
-      if (
-        sketch &&
-        (sketch.mode !== 'inactive' || model?.startSketchAvailable?.())
-      )
-        return
+      if (sketch) {
+        if (event === 'entered' && sketch.mode !== 'inactive')
+          return new ClientCommandError(
+            'Sketch entry is already in progress or complete.'
+          )
+        if (event === 'exited' && sketch.mode !== 'editing')
+          return new ClientCommandError('There is no active sketch to exit.')
+        const control = model?.sketchControl?.(event)
+        if (control instanceof Error)
+          return new ClientCommandError(control.message)
+        if (control) return control
+      }
       await new Promise<void>((resolve) => setTimeout(resolve, 50))
     }
     return new ClientCommandError(
-      'Start Sketch is unavailable. Inspect Modeling before giving a step.'
+      'The requested button is not visible or is covered. Inspect Modeling before giving a step.'
     )
   }
   function available() {
@@ -276,7 +291,13 @@ export function connectApplication(
           'The originating response or tab is no longer active. Discard this action.'
         )
       const { command_id: id, arguments: args } = request
-      if (id === sketchGuidanceCommand.id) {
+      if (id === guideCommand.id || id === sketchGuidanceCommand.id) {
+        const targeted = id === guideCommand.id
+        const event = targeted ? guideEvent(args.target) : args.event
+        if (!event || !validSketchInstruction(args.instruction))
+          return new ClientCommandError(
+            'Choose a supported target and a short instruction.'
+          )
         const canGuide = () =>
           isCurrent() &&
           !deps.hasQueuedPrompt() &&
@@ -286,13 +307,23 @@ export function connectApplication(
           return new ClientCommandError(
             'Another step or prompt is pending. End this reply.'
           )
+        const before = activeSketch()?.peek()
+        const after = targeted ? (before?.revision ?? 0) : args.after
+        let control: HTMLButtonElement | undefined
+        // A fast learner may have already completed an older revision-based request.
+        const completed =
+          typeof after === 'number' &&
+          before?.recent.some(
+            (step) => step.event === event && step.revision > after
+          )
         if (
-          args.event === 'entered' &&
-          validSketchInstruction(args.instruction) &&
-          (activeSketch() || args.after === 0)
+          (event === 'entered' || event === 'exited') &&
+          !completed &&
+          (before || after === 0)
         ) {
-          const error = await prepareSketchEntry(canGuide)
-          if (error) return error
+          const result = await prepareSketchControl(event, canGuide)
+          if (result instanceof Error) return result
+          control = result
         }
         const view = activeSketch()
         if (!view || !canGuide())
@@ -306,12 +337,18 @@ export function connectApplication(
           originalTab === origin &&
           originalConversation === conversation &&
           view === activeSketch()
-        return armSketchStep(args, view, actionTurn, {
-          minimumRevision: view === initialSketch ? initialRevision : 0,
-          isCurrent: () =>
-            actionTurn === turn && !deps.hasQueuedPrompt() && ownsView(),
-          resume: (description) => deps.resumeSketch(description, ownsView),
-        })
+        return armSketchStep(
+          { event, after, instruction: args.instruction },
+          view,
+          actionTurn,
+          {
+            control,
+            minimumRevision: view === initialSketch ? initialRevision : 0,
+            isCurrent: () =>
+              actionTurn === turn && !deps.hasQueuedPrompt() && ownsView(),
+            resume: (description) => deps.resumeSketch(description, ownsView),
+          }
+        )
       }
       if (args.intent === 'standing' && !personal)
         return new ClientCommandError(
@@ -518,7 +555,7 @@ export function connectApplication(
           ...settings,
           instructions:
             settings.instructions +
-            '\n\nModeling is closed or collapsed. Its toolbar is not visible. For a hands-on modeling lesson, call application.waitForSketch with event "entered" and after 0 before giving the first sketch step.',
+            '\n\nModeling is closed or collapsed. Its toolbar is not visible. For a hands-on modeling lesson, use application.guide with target "kcl.modeling.startSketch" to present the first step.',
         }
       }
       return initialSketch
