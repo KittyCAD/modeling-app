@@ -2,8 +2,9 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 
 function getProfileFaceId(page: Page, profile: string) {
-  return page.evaluate((name) => {
-    const { variables, artifactGraph } = window.app.singletons.kclManager
+  return page.getByTestId('stream').evaluate((element, name) => {
+    const { variables, artifactGraph } =
+      element.playwrightScene!.runtime.state.value
     const sketch = variables[name]
     const path =
       sketch?.type === 'Sketch'
@@ -70,7 +71,6 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
     homePage,
   }) => {
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', testCode)
     )
@@ -219,7 +219,6 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
     homePage,
   }) => {
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', testCode)
     )
@@ -279,7 +278,6 @@ hide(sketch001)`
 
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await editor.expectEditor.toContain('surface001 = extrude')
     await editor.closePane()

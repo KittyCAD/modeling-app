@@ -49,7 +49,7 @@ async function readIfPresent(filename: string) {
   })
 }
 
-function visibilityBatchId(
+function planeVisibilityId(
   frame: Frame,
   isPlane: (id: string) => boolean
 ): string | undefined {
@@ -57,6 +57,13 @@ function visibilityBatchId(
     return undefined
   }
   const data = JSON.parse(frame.wire)
+  if (
+    data.type === 'modeling_cmd_req' &&
+    data.cmd?.type === 'object_visible' &&
+    isPlane(data.cmd.object_id)
+  ) {
+    return data.cmd_id
+  }
   if (
     data.type === 'modeling_cmd_batch_req' &&
     data.requests.length > 0 &&
@@ -76,7 +83,10 @@ function isSelectionCommand(frame: Frame) {
   }
   const type = JSON.parse(frame.wire).cmd?.type
   return (
-    type === 'select_clear' || type === 'select_add' || type === 'select_get'
+    type === 'select_clear' ||
+    type === 'select_add' ||
+    type === 'select_get' ||
+    type === 'set_selection_filter'
   )
 }
 
@@ -86,6 +96,20 @@ function commandName(frame: Frame): string {
 }
 
 type EmptySelectionCommand = 'select_clear' | 'select_add' | 'select_get'
+
+function filterRequest(frame: Frame) {
+  if (frame.from !== 'client' || frame.binary) return undefined
+  const { cmd_id: id, ...request } = JSON.parse(frame.wire)
+  if (
+    request.type !== 'modeling_cmd_req' ||
+    request.cmd?.type !== 'set_selection_filter' ||
+    !isArray(request.cmd.filter) ||
+    typeof id !== 'string' ||
+    !uuid.test(id)
+  )
+    return undefined
+  return { id, key: JSON.stringify(request) }
+}
 
 function emptySelectionRequest(frame: Frame) {
   if (frame.from !== 'client' || frame.binary) {
@@ -113,7 +137,10 @@ function emptySelectionRequest(frame: Frame) {
   return undefined
 }
 
-function emptySelectionReply(type: EmptySelectionCommand, id: string) {
+function selectionReply(
+  type: EmptySelectionCommand | 'set_selection_filter',
+  id: string
+) {
   return {
     success: true,
     request_id: id,
@@ -135,8 +162,11 @@ function emptySelectionReply(type: EmptySelectionCommand, id: string) {
 function emptyStartupSelection(frames: Session) {
   const requests = new Map<
     string,
-    { index: number; type: EmptySelectionCommand }
+    { index: number; type: EmptySelectionCommand | 'set_selection_filter' }
   >()
+  // The same filter sometimes arrives twice before the second execution. Keep the
+  // first exchange mandatory and only fold repeats with a successful reply.
+  let startupFilter: string | undefined
   let opened = false
   let finishedEmptyExecution = false
   let end = 0
@@ -167,8 +197,16 @@ function emptyStartupSelection(frames: Session) {
       case 'set_kcl_version':
       case 'set_default_system_properties':
       case 'object_visible':
-      case 'set_selection_filter':
         break
+      case 'set_selection_filter': {
+        if (!finishedEmptyExecution) break
+        const filter = filterRequest(frame)
+        if (!filter) return undefined
+        if (startupFilter === undefined) startupFilter = filter.key
+        else if (startupFilter !== filter.key) return undefined
+        else requests.set(filter.id, { index, type: 'set_selection_filter' })
+        break
+      }
       case 'modeling_cmd_batch_req':
         if (
           !message.requests.every(
@@ -207,17 +245,14 @@ function emptyStartupSelection(frames: Session) {
       continue
     }
     try {
-      deepStrictEqual(
-        reply,
-        emptySelectionReply(request.type, reply.request_id)
-      )
+      deepStrictEqual(reply, selectionReply(request.type, reply.request_id))
     } catch {
       return undefined
     }
     indices.add(index)
     requests.delete(reply.request_id)
   }
-  return requests.size === 0 ? { indices, end } : undefined
+  return requests.size === 0 ? { indices, end, startupFilter } : undefined
 }
 
 export function replaySession(
@@ -226,7 +261,7 @@ export function replaySession(
 ) {
   const ids = new Map<string, string>()
   const assigned = new Set<string>()
-  // Plane visibility updates can race with selection. Keep the batch and its
+  // Plane visibility updates can race with selection. Keep each request and its
   // acknowledgement together while preserving the order of selection commands.
   const planes = new Set<string>()
   const visibility = new Map<
@@ -235,6 +270,7 @@ export function replaySession(
   >()
   let boundary = 0
   const startup = emptyStartupSelection(frames)
+  let matchedStartupFilter = false
   let optionalSelectionStart = -1
   let optionalSelectionEnd = -1
   const ordered = frames.filter((frame, i) => {
@@ -244,7 +280,7 @@ export function replaySession(
     if (startup?.indices.has(i)) {
       return false
     }
-    const id = visibilityBatchId(frame, (id) => planes.has(id))
+    const id = planeVisibilityId(frame, (id) => planes.has(id))
     if (id) {
       visibility.set(id, { request: frame, boundary })
       return false
@@ -272,7 +308,12 @@ export function replaySession(
     if (frame.from === 'engine' && !frame.binary) {
       const reply = JSON.parse(frame.wire)
       const batch = visibility.get(reply.request_id)
-      if (batch && (!reply.success || reply.resp?.type === 'modeling_batch')) {
+      if (
+        batch &&
+        (!reply.success ||
+          reply.resp?.type === 'modeling_batch' ||
+          reply.resp?.data?.modeling_response?.type === 'object_visible')
+      ) {
         batch.reply = frame
         return false
       }
@@ -383,7 +424,7 @@ export function replaySession(
         return
       }
       if (
-        visibilityBatchId(frame, (id) =>
+        planeVisibilityId(frame, (id) =>
           [...planes].some((plane) => ids.get(plane) === id)
         )
       ) {
@@ -410,9 +451,20 @@ export function replaySession(
         optionalSelectionStart >= 0 &&
         boundary <= optionalSelectionEnd
       ) {
+        const filter = filterRequest(frame)
+        if (
+          matchedStartupFilter &&
+          filter &&
+          filter.key === startup?.startupFilter
+        ) {
+          send(
+            JSON.stringify(selectionReply('set_selection_filter', filter.id))
+          )
+          return
+        }
         const optional = emptySelectionRequest(frame)
         if (optional) {
-          send(JSON.stringify(emptySelectionReply(optional.type, optional.id)))
+          send(JSON.stringify(selectionReply(optional.type, optional.id)))
           return
         }
       }
@@ -424,6 +476,13 @@ export function replaySession(
       }
       try {
         match(unpack(expected), unpack(frame))
+        if (
+          startup?.startupFilter &&
+          boundary === optionalSelectionStart &&
+          filterRequest(frame)?.key === startup.startupFilter
+        ) {
+          matchedStartupFilter = true
+        }
       } catch (error) {
         throw new CassetteMismatch(
           `Engine cassette mismatch at frame ${index}: expected ${commandName(expected)}, received ${commandName(frame)}. Use run-live-engine to refresh the cassette.`,

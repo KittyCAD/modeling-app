@@ -57,7 +57,16 @@ function createTarget({
     type: id === PERSONAL_CLOUD_PROJECT_LIBRARY_ID ? 'cloud' : 'directory',
     order: 0,
   }
-  const run = vi.fn(() => result)
+  const run = vi.fn(async () => {
+    const project = await result
+    return {
+      ...project,
+      address:
+        library.type === 'cloud'
+          ? { type: 'cloud' as const, projectId: 'tutorial-id' }
+          : { type: 'local' as const, path: project.path },
+    }
+  })
   const target: CreateProjectLibraryTarget = {
     library,
     createProject: { run },
@@ -151,7 +160,9 @@ describe('Onboarding utility functions', () => {
         expect(unselected.run).not.toHaveBeenCalled()
       }
       expect(navigate).toHaveBeenCalledWith(
-        `/file/${encodeURIComponent(testCase.defaultFile)}/onboarding/desktop`
+        testCase.selectedId === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
+          ? '/project/tutorial-id/onboarding/desktop?file=main.kcl'
+          : `/local/${encodeURIComponent(testCase.defaultFile.slice(0, -9))}/onboarding/desktop?file=main.kcl`
       )
     })
 

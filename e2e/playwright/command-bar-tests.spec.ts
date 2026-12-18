@@ -9,12 +9,11 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     page,
     homePage,
     toolbar,
-    scene,
+
     cmdBar,
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
 
     const commandBarButton = page.getByRole('button', { name: 'Commands' })
     const cmdSearchBar = page.getByPlaceholder('Search commands')
@@ -98,13 +97,11 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
   test('Command bar keybinding works from code editor and can change a setting', async ({
     page,
     homePage,
-    toolbar,
-    scene,
+
     cmdBar,
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
 
     // Put the cursor in the code editor
     await page.locator('.cm-content').click()
@@ -499,11 +496,14 @@ export exported = 2`,
     homePage,
     scene,
     cmdBar,
+    folderSetupFn,
     modelingDialog,
   }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem(
-        'persistCode',
+    await folderSetupFn(async (dir) => {
+      const root = join(dir, 'export-model')
+      await fsp.mkdir(root, { recursive: true })
+      await fsp.writeFile(
+        join(root, 'main.kcl'),
         `@settings(kclVersion = 3.0)
 sketch001 = sketch(on = XY) {
   circle001 = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -512,7 +512,7 @@ region001 = region(segments = [sketch001.circle001])
 extrude001 = extrude(region001, length = 10mm)`
       )
     })
-    await homePage.goToModelingScene()
+    await homePage.openProject('export-model')
     await scene.settled()
     await cmdBar.openCmdBar()
     await cmdBar.cmdOptions

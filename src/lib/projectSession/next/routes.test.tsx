@@ -13,6 +13,10 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
+vi.mock('@src/routes/Onboarding', () => ({
+  OnboardingRootRoute: () => null,
+  onboardingRoutes: [],
+}))
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
 }))
@@ -80,7 +84,7 @@ it.each([
     const loader = vi.fn(() => null)
     router = createMemoryRouter(
       createProjectShellRoutes({
-        inputs: projectShellInputs(new Registry(), { send: vi.fn() }),
+        inputs: projectShellInputs(new Registry()),
         project: loader,
         local: loader,
       }),
@@ -132,7 +136,7 @@ it.each([
   const loader = vi.fn(() => null)
   router = createMemoryRouter(
     createProjectShellRoutes({
-      inputs: projectShellInputs(new Registry(), { send: vi.fn() }),
+      inputs: projectShellInputs(new Registry()),
       project: loader,
       local: loader,
     }),

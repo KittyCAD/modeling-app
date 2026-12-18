@@ -1,11 +1,15 @@
+import { codeCursor, sketchAtCursor } from '@src/lib/kcl/machine/codeSketch'
+import { useMenuListener } from '@src/hooks/useMenu'
 import { findKeymapItemForCommand } from '@src/registry/contracts/keymap'
 import {
   KCL_RENDER_COMMAND,
   KCL_RENDER_SCOPE,
 } from '@src/lib/kcl/registry/renderCommands'
+import { machineDialogPicking } from '@src/lib/kcl/machine/dialogPicking'
+import type { SelectionArgument } from '@src/components/ModelingDialog/arguments'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSelector } from '@xstate/react'
-import { useRef } from 'react'
+import { useRef, useCallback } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
 import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
@@ -28,6 +32,11 @@ export function MachineModelingView({
   context: ModelingBehaviorContext
 }) {
   useSignals()
+  useMenuListener(({ menuLabel }) => {
+    if (menuLabel === 'Design.Start sketch') {
+      owner.actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
+    }
+  })
   const modelingSnapshot = owner.modelingSnapshot.value
   const commands = useSelector(owner.commands.actor, (snapshot) => snapshot)
   const project = useRef<LegacyProjectMetadata | undefined>(undefined)
@@ -42,6 +51,24 @@ export function MachineModelingView({
     current &&
     isModelingDialogCommand(current)
   const settings = context.settings.current.value
+  const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
+  const cursorSketch =
+    !context.sourceRunning.value &&
+    !owner.model.isExecutingSignal.value &&
+    modelingSnapshot.matches('idle')
+      ? sketchAtCursor(owner.model.artifactGraph, cursor)
+      : undefined
+  const bindSelectionField = useCallback(
+    (field: { name: string; arg: SelectionArgument }) => {
+      const argument = machineDialogPicking(owner, field)
+      owner.pickingArgument.value = argument
+      return () => {
+        if (owner.pickingArgument.peek() === argument)
+          owner.pickingArgument.value = undefined
+      }
+    },
+    [owner]
+  )
   return (
     <ModelingMachineContext.Provider
       value={{
@@ -91,7 +118,8 @@ export function MachineModelingView({
             wasmInstance: modelingSnapshot.context.wasmInstance,
             ast: owner.model.ast,
             artifactGraph: owner.model.artifactGraph,
-            editorHasFocus: false,
+            editorHasFocus: cursor !== undefined,
+            cursorSketch,
             execute: {
               run: context.render,
               keystrokes: findKeymapItemForCommand(
@@ -108,10 +136,11 @@ export function MachineModelingView({
       {dialogOpen && (
         <div
           ref={container}
-          className="pointer-events-none absolute inset-x-2 top-20 bottom-2 z-50 flex items-start justify-end"
+          className="pointer-events-none absolute inset-2 z-50 flex items-start justify-end pt-[4.5rem]"
         >
           <ModelingDialog
             containerRef={container}
+            bindSelectionField={bindSelectionField}
             kclManager={owner.model}
             commands={owner.commands}
             settings={context.settings}

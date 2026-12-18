@@ -9,21 +9,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as XState from 'xstate'
 
 const mocks = vi.hoisted(() => ({
-  filePath: vi.fn<() => string | undefined>(
-    () => '/file/tutorial-project/main.kcl'
-  ),
+  filePath: vi.fn<() => string | undefined>(() => '/project/tutorial-project'),
   navigate: vi.fn(),
   settingsActor: {},
   settingsSend: vi.fn(),
   settingsWaitFor: vi.fn(() => Promise.resolve()),
 }))
 
-vi.mock('@src/hooks/useAbsoluteFilePath', () => ({
-  useAbsoluteFilePath: () => mocks.filePath(),
-}))
-
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
+    registry: {
+      required: () => ({
+        getLocation: () => ({ pathname: mocks.filePath() ?? '/home' }),
+      }),
+    },
     settings: {
       actor: mocks.settingsActor,
       send: mocks.settingsSend,
@@ -58,7 +57,7 @@ function createDeferred() {
 describe('onboarding navigation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.filePath.mockReturnValue('/file/tutorial-project/main.kcl')
+    mocks.filePath.mockReturnValue('/project/tutorial-project')
     mocks.settingsWaitFor.mockResolvedValue(undefined)
   })
 
@@ -117,6 +116,19 @@ describe('onboarding navigation', () => {
     await waitForAssertion(() => {
       expect(mocks.navigate).toHaveBeenCalledWith('/home', { replace: true })
     })
+  })
+
+  it('returns to the tutorial model in one navigation when going back from Scene', () => {
+    const { result } = renderHook(() => useNextClick('/desktop'))
+
+    act(() => {
+      result.current()
+    })
+
+    expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith(
+      `${mocks.filePath()}/onboarding/desktop?file=main.kcl`,
+      { replace: true }
+    )
   })
 
   it('replaces onboarding steps in browser history', () => {

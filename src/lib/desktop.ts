@@ -1,3 +1,4 @@
+import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import toast from 'react-hot-toast'
 import { markProjectThumbnailWritten } from '@src/lib/projectThumbnailRevision'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
@@ -26,6 +27,7 @@ import {
   ENVIRONMENT_FILE_NAME,
   PROJECT_ENTRYPOINT,
   PROJECT_FOLDER,
+  PROJECT_ARTIFACTS_DIRECTORY,
   PROJECT_IMAGE_NAME,
   PROJECT_SETTINGS_FILE_NAME,
   SETTINGS_FILE_NAME,
@@ -542,8 +544,11 @@ const collectAllFilesRecursiveFrom = async (
     }
     const isEDir = eStats.kind === 'directory'
     const relativePath = fsZds.relative(projectRoot, ePath).replace(/\\/g, '/')
-
-    if (isPathIgnoredByGitignore(gitignoreStack, relativePath, isEDir)) {
+    const isArtifacts = relativePath.startsWith(PROJECT_ARTIFACTS_DIRECTORY)
+    if (
+      !(showAllFiles && isArtifacts) &&
+      isPathIgnoredByGitignore(gitignoreStack, relativePath, isEDir)
+    ) {
       continue
     }
 
@@ -1406,17 +1411,23 @@ export const writeProjectThumbnailFile = async (
   fileOperations: FileOperationsRegistryService,
   pngBytes: Uint8Array,
   projectDirectoryPath: string
-) => {
-  const filePath = fsZds.join(projectDirectoryPath, PROJECT_IMAGE_NAME)
-
-  // Configure Git to ignore the generated thumbnail
-  const gitignorePath = fsZds.join(projectDirectoryPath, '.gitignore')
+): Promise<void> => {
+  const directory = fsZds.join(
+    projectDirectoryPath,
+    PROJECT_ARTIFACTS_DIRECTORY
+  )
+  const filePath = fsZds.join(directory, PROJECT_IMAGE_NAME)
+  await assertProjectPathWithoutSymlinks(
+    fileOperations,
+    projectDirectoryPath,
+    filePath
+  )
+  await ensureDirectory(fileOperations, directory)
   try {
-    await fileOperations.stat(gitignorePath)
-  } catch {
-    await fileOperations.writeFile(gitignorePath, `${PROJECT_IMAGE_NAME}\n`)
+    await fileOperations.createFile(fsZds.join(directory, '.gitignore'), '*\n')
+  } catch (error) {
+    if (!(error instanceof FileAlreadyExists)) return Promise.reject(error)
   }
-
   await fileOperations.writeFile(filePath, pngBytes)
   markProjectThumbnailWritten(projectDirectoryPath)
 }

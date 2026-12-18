@@ -1,6 +1,7 @@
+import { OnboardingRootRoute, onboardingRoutes } from '@src/routes/Onboarding'
 import { CommandBar } from '@src/components/CommandBar/CommandBar'
 import { ErrorPage } from '@src/components/ErrorPage'
-import { createFileRouteRevalidation } from '@src/lib/fileRouteRevalidation'
+import { createProjectRouteRevalidation } from '@src/lib/projectRouteRevalidation'
 import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
 import { PATHS } from '@src/lib/routePaths'
 import { ProjectRoute } from '@src/lib/projectSession/next/ProjectRoute'
@@ -26,7 +27,7 @@ export function createProjectShellRoutes({
     id,
     path: `${id}/:${parameter}`,
     loader,
-    shouldRevalidate: createFileRouteRevalidation(
+    shouldRevalidate: createProjectRouteRevalidation(
       `${id}/:${parameter}`,
       [PATHS.SETTINGS, PATHS.TELEMETRY],
       parameter
@@ -40,6 +41,11 @@ export function createProjectShellRoutes({
       </>
     ),
     children: [
+      {
+        path: makeUrlPathRelative(PATHS.ONBOARDING),
+        element: <OnboardingRootRoute />,
+        children: onboardingRoutes,
+      },
       {
         path: makeUrlPathRelative(PATHS.SETTINGS),
         element: <ProjectSettings currentSession={inputs.session} />,

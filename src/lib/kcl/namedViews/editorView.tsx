@@ -3,10 +3,10 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { reportRejection } from '@src/lib/trap'
 import type {
   EditorsService,
-  EditorViewInstance,
+  EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import type { createModelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { lazy, Suspense } from 'react'
@@ -24,21 +24,18 @@ interface NamedViewsOwner {
   behavior: Pick<ModelingBehavior, 'presentation'>
 }
 
-export function createNamedViewsEditorMode(
+export function createNamedViewsArea(
   target: Pick<
     ReturnType<typeof createModelingPaneTarget>,
     'projectViews' | 'modelingViews' | 'preferred'
   >,
-  editors: () => Pick<EditorsService, 'setView' | 'revealView'>
+  editors: () => Pick<EditorsService, 'selectArea' | 'revealArea'>
 ) {
-  const owners = new WeakMap<
-    EditorViewInstance,
-    ReturnType<typeof createSlot>
-  >()
+  const owners = new WeakMap<EditorAreaGroup, ReturnType<typeof createSlot>>()
   function createSlot() {
     return signal<NamedViewsOwner | undefined>()
   }
-  function slot(instance: EditorViewInstance) {
+  function slot(instance: EditorAreaGroup) {
     const previous = owners.get(instance)
     if (previous) return previous
     const owner = createSlot()
@@ -46,7 +43,7 @@ export function createNamedViewsEditorMode(
     return owner
   }
   return {
-    contribution: defineEditorView(({ instance }) => {
+    contribution: defineEditorArea(({ instance }) => {
       const modeling = computed(target.modelingViews)
       const destination = computed(() => {
         if (!target.projectViews().includes(instance)) return
@@ -57,17 +54,28 @@ export function createNamedViewsEditorMode(
         const view = destination.value
         return view && slot(view).value
       })
-      return { destination, owner, modeling }
+      return { destination, owner, modeling, local: slot(instance) }
     })({
       id: 'kcl.named-views',
       label: 'Named Views',
+      icon: 'namedView',
       priority: -145,
       matches: ({ languageId }) => languageId === 'kcl',
-      Component: function NamedViewsEditor({ context }) {
+      Component: function NamedViewsEditor({
+        context,
+        instance,
+        workspaceRole,
+      }) {
         useSignals()
-        const owner = context.owner.value
-        const destination = context.destination.value
+        const workspace = workspaceRole !== undefined
+        const owner = workspace ? context.local.value : context.owner.value
+        const destination = workspace ? instance : context.destination.value
         const showModeling = () => {
+          if (workspace) {
+            if (context.local.peek() !== owner) return false
+            editors().revealArea(instance.id, 'kcl.modeling')
+            return true
+          }
           if (
             !destination ||
             context.destination.peek() !== destination ||
@@ -76,11 +84,11 @@ export function createNamedViewsEditorMode(
             return false
           const service = editors()
           if (!context.modeling.peek().includes(destination)) {
-            const error = service.setView(destination.id, 'kcl.modeling')
+            const error = service.selectArea(destination.id, 'kcl.modeling')
             if (error) reportRejection(error)
             if (!target.modelingViews().includes(destination)) return false
           }
-          service.revealView(destination.id)
+          service.revealArea(destination.id)
           return true
         }
         const Pane = owner?.behavior.presentation.value?.NamedViews
@@ -98,7 +106,7 @@ export function createNamedViewsEditorMode(
               />
             </Suspense>
           )
-        if (context.modeling.value.length > 0) {
+        if (!workspace && context.modeling.value.length > 0) {
           return (
             <p className="p-2">
               {context.modeling.value.length === 1
@@ -116,7 +124,7 @@ export function createNamedViewsEditorMode(
         )
       },
     }),
-    attach(instance: EditorViewInstance, owner: NamedViewsOwner) {
+    attach(instance: EditorAreaGroup, owner: NamedViewsOwner) {
       const current = slot(instance)
       current.value = owner
       return () => {

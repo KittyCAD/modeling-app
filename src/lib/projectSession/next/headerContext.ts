@@ -1,7 +1,14 @@
+import type { ReadonlySignal } from '@preact/signals-core'
+import type { Editor } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { createContext } from 'react'
 
 /** The project opening rendered by the header and its contributions. */
 export const ProjectHeaderSessionContext = createContext<
-  OpenProjectSession | undefined
+  | {
+      session: OpenProjectSession
+      activeEditor?: Editor
+      hasValidModel: ReadonlySignal<boolean>
+    }
+  | undefined
 >(undefined)

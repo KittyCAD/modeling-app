@@ -1,3 +1,5 @@
+import type { SourceRange } from '@src/lang/wasm'
+import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
@@ -5,7 +7,7 @@ import type { ComponentType } from 'react'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import type {
   Editor,
-  EditorViewInstance,
+  EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
 import type { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
@@ -17,9 +19,10 @@ import { isErr, reportRejection } from '@src/lib/trap'
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
 export interface ModelingBehaviorContext {
   editor: Editor
-  view: EditorViewInstance
+  view: EditorAreaGroup
   sourceRunning: ReadonlySignal<boolean>
   scene: ReadonlySignal<KclSceneResource | undefined>
+  isSceneParked?: () => boolean
   settings: SettingsRegistryService
   wasm: Promise<ModuleType>
   render: () => Promise<void>
@@ -32,7 +35,10 @@ export interface ModelingBehaviorContext {
 
 /** A behavior supplies its controls and input policy without exposing its controller. */
 export interface ModelingBehaviorPresentation {
+  importFile?: (projectRelativePath: string) => void
+  selectSource?: (ranges: readonly SourceRange[]) => void
   Component: ComponentType
+  Bodies?: ComponentType
   NamedViews?: ComponentType<{
     views: ModelingNamedViews
     showModeling: () => boolean
@@ -40,6 +46,7 @@ export interface ModelingBehaviorPresentation {
   Debug?: ComponentType
   pickingEnabled: ReadonlySignal<boolean>
   modelExportActions?: ModelExportTarget
+  offerCommandsInPalette?: () => () => void
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
   FeatureTree?: ComponentType<ModelingFeatureTreeProps>
   attachCommands: (viewport: HTMLElement) => () => void
@@ -52,6 +59,7 @@ export interface ModelingSelectionActions {
 
 /** The view owns this lease. Extensions consume its presentation; selection comes from the current interaction context. */
 export interface ModelingBehavior {
+  document?: ReadonlySignal<ModelingDocument | undefined>
   presentation: ReadonlySignal<ModelingBehaviorPresentation | undefined>
   error: ReadonlySignal<Error | undefined>
   closeDialog: () => void
@@ -90,6 +98,7 @@ export function createModelingBehavior(
     })
     .catch(reportRejection)
   return {
+    document: computed(() => publishedBehavior.value?.document?.value),
     presentation: computed(() => publishedBehavior.value?.presentation.value),
     error: computed(
       () => setupError.value ?? publishedBehavior.value?.error.value

@@ -1,9 +1,26 @@
+import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
+import {
+  projectPaneCommands,
+  projectPaneService,
+} from '@src/lib/projectSession/registry/paneCommands'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import {
+  workspaceVisibility,
+  workspaceVisibilityService,
+} from '@src/lib/workspaces/registry/visibility'
+import { createArrangement } from '@src/lib/workspaces/layout'
+import { area } from '@src/lib/workspaces/presets'
+import {
+  projectSessionService as shellSession,
+  type ProjectSessionService as ShellSession,
+} from '@src/lib/projectSession/next/contract'
+
 import { signal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
 import type { BillingRegistryService } from '@src/lib/billing'
 import { billingService } from '@src/lib/billing/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
-import { getFileRoute } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -15,10 +32,15 @@ import {
 import type { ZDSProject } from '@src/lib/projectSession'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/ZookeeperProjectDrawer'
-import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
+import {
+  ZOOKEEPER_PROJECT_DRAWER,
+  zookeeperQuickPromptService,
+  projectConnectionsService,
+} from '@src/lib/zookeeper/registry/contract'
 import type {
   ZookeeperSessionController,
   ZookeeperSessionControllerDependencies,
+  LegacyZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
 import {
   createZookeeperRuntime,
@@ -176,7 +198,9 @@ function createController(
   const dispose = vi.fn(() => disposal)
   const updateAuthToken = vi.fn()
   const rebindEditor = vi.fn(async () => undefined)
+  const hasPendingWork = signal(false)
   const controller = {
+    hasPendingWork,
     currentConversationId: signal(undefined),
     dispose,
     projectPath,
@@ -184,7 +208,7 @@ function createController(
     updateAuthToken,
   } as unknown as ZookeeperSessionController
 
-  return { controller, dispose, rebindEditor, updateAuthToken }
+  return { controller, dispose, rebindEditor, updateAuthToken, hasPendingWork }
 }
 
 function createControllerLoader(
@@ -192,7 +216,7 @@ function createControllerLoader(
 ) {
   const controllers: ReturnType<typeof createController>[] = []
   const createZookeeperSessionController = vi.fn(
-    (deps: ZookeeperSessionControllerDependencies) => {
+    (deps: LegacyZookeeperSessionControllerDependencies) => {
       const controller = createController(
         deps.projectReference.path,
         getDisposal(controllers.length)
@@ -220,31 +244,498 @@ async function startRuntime(
   return { ...loader, runtime }
 }
 
+it.each([
+  [
+    '/projects/Bracket A',
+    { type: 'local', path: '/projects/Bracket A' },
+    '/local/%2Fprojects%2FBracket%20A',
+  ],
+  ['/memory/part', { type: 'cloud', projectId: 'bracket' }, '/project/bracket'],
+] as const)(
+  'delivers a Home prompt once to the matching opening at %s',
+  async (path, address, destination) => {
+    const router = createRouterRegistryService()
+    router.setLocation({
+      ...router.getLocation(),
+      pathname: '/home',
+      key: 'home',
+    })
+    const navigate = vi.fn(
+      async (to: To | number, options?: NavigateOptions) => {
+        if (typeof to !== 'string') throw new Error('Expected a project URL')
+        router.setLocation({
+          ...router.getLocation(),
+          pathname: to,
+          key: 'opened',
+          state: options?.state,
+        })
+      }
+    )
+    router.setNavigate(navigate)
+    const registry = new Registry()
+    try {
+      await registry.configure([
+        zookeeperRuntimeRegistryItem,
+        provide(routerService, router),
+      ])
+      const prompts = registry.required(zookeeperQuickPromptService)
+      const sendOrQueue = vi.fn()
+      const previous = prompts.attach({
+        ...createController('/other').controller,
+        sendOrQueue,
+      })
+      await prompts.openWithPrompt(path, 'Add a hole', address)
+      expect(router.getLocation().pathname).toBe(destination)
+      expect(sendOrQueue).not.toHaveBeenCalled()
+      const detach = prompts.attach({
+        ...createController(path).controller,
+        sendOrQueue,
+      })
+      previous()
+      expect(sendOrQueue).toHaveBeenCalledExactlyOnceWith(
+        'Add a hole',
+        undefined,
+        []
+      )
+      detach()
+      const close = prompts.attach({
+        ...createController(path).controller,
+        sendOrQueue,
+      })
+      expect(sendOrQueue).toHaveBeenCalledOnce()
+      expect(navigate).toHaveBeenCalledOnce()
+      close()
+    } finally {
+      await registry.dispose()
+    }
+  }
+)
+
+it.each([true, false])(
+  'hands the Home conversation lock back to a reopened project (busy: %s)',
+  async (busy) => {
+    const { services, currentProject } = createServices()
+    const shellPath = signal<string>()
+    const { runtime, controllers } = await startRuntime({
+      ...services,
+      shellPath,
+    })
+    const registry = new Registry()
+    const lifetime = new AbortController()
+    try {
+      currentProject.value = undefined
+      const home = controllers[0]
+      home.hasPendingWork.value = busy
+      await registry.configure([zookeeperRuntimeRegistryItem])
+      const sessions = registry.required(projectConnectionsService)
+      const projects = createProjectSessionService(testFileOperations)
+      const opening = projects.openProject(
+        {
+          contents: { name: 'project', path: '/project', children: [] },
+          metadata: { title: 'project', readWriteAccess: true },
+        },
+        { reuse: true }
+      )
+      const deps = {
+        projectReference: { path: '/project' },
+        projectHost: { identity: () => opening },
+      } as Extract<
+        ZookeeperSessionControllerDependencies,
+        { projectHost: unknown }
+      >
+      const shell = createController('/project')
+      const start = vi.fn(() => shell.controller)
+      shellPath.value = '/project'
+      const connecting = sessions.connect(deps, start, lifetime.signal, () =>
+        projects.retain(opening)
+      )
+      if (busy) {
+        await Promise.resolve()
+        expect(home.dispose).not.toHaveBeenCalled()
+        expect(start).not.toHaveBeenCalled()
+        home.hasPendingWork.value = false
+      }
+      expect(await connecting).toBe(shell.controller)
+      expect(home.dispose).toHaveBeenCalledOnce()
+      expect(start).toHaveBeenCalledOnce()
+    } finally {
+      lifetime.abort()
+      await runtime.dispose()
+      await registry.dispose()
+    }
+  }
+)
+
+it('keeps Home prompts running independently and reconnects the original project on return', async () => {
+  const registry = new Registry()
+  const router = createRouterRegistryService()
+  let navigation = 0
+  router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
+    router.setLocation({
+      ...router.getLocation(),
+      pathname: String(to),
+      key: String(++navigation),
+      state: options?.state,
+    })
+  })
+  try {
+    await registry.configure([
+      zookeeperRuntimeRegistryItem,
+      provide(routerService, router),
+    ])
+    const prompts = registry.required(zookeeperQuickPromptService)
+    const sessions = registry.required(projectConnectionsService)
+    function runningController(path: string) {
+      const hasPendingWork = signal(false)
+      const { controller, dispose } = createController(path)
+      return {
+        ...controller,
+        dispose,
+        hasPendingWork,
+        sendOrQueue: vi.fn(() => {
+          hasPendingWork.value = true
+        }),
+      }
+    }
+    const firstController = runningController('/A')
+    const secondController = runningController('/B')
+    const start = vi.fn((deps: ZookeeperSessionControllerDependencies) =>
+      deps.projectReference.path === '/A' ? firstController : secondController
+    )
+    const projects = createProjectSessionService(testFileOperations)
+    async function open(path: string, prompt?: string) {
+      if (prompt)
+        await prompts.openWithPrompt(path, prompt, { type: 'local', path })
+      const lifetime = new AbortController()
+      const opening = projects.openProject(
+        {
+          contents: { name: path, path, children: [] },
+          metadata: { title: path, readWriteAccess: true },
+        },
+        { reuse: true }
+      )
+      const deps = {
+        projectReference: { path },
+        projectHost: { identity: () => opening },
+      } as Extract<
+        ZookeeperSessionControllerDependencies,
+        { projectHost: unknown }
+      >
+      const controller = await sessions.connect(
+        deps,
+        start,
+        lifetime.signal,
+        () => projects.retain(opening)
+      )
+      if (!controller) throw new Error('Missing project conversation')
+      const detach = prompts.attach(controller)
+      return {
+        controller,
+        opening,
+        leave() {
+          projects.suspend()
+          detach()
+          lifetime.abort()
+        },
+      }
+    }
+    const a = await open('/A', 'Sketch a bracket')
+    const first = start.mock.calls[0][0]
+    if (!('projectHost' in first)) throw new Error('Expected shell host')
+    a.leave()
+    expect(a.opening.signal.aborted).toBe(false)
+    expect(first.projectHost.identity()).toBeUndefined()
+    const b = await open('/B', 'Make a hinge')
+    b.leave()
+    const returned = await open('/A')
+    expect(start).toHaveBeenCalledTimes(2)
+    expect(returned.opening).toBe(a.opening)
+    expect(returned.controller).toBe(a.controller)
+    expect(first.projectHost.identity()).toBe(returned.opening)
+    expect(firstController.sendOrQueue).toHaveBeenCalledExactlyOnceWith(
+      'Sketch a bracket',
+      undefined,
+      []
+    )
+    expect(secondController.sendOrQueue).toHaveBeenCalledExactlyOnceWith(
+      'Make a hinge',
+      undefined,
+      []
+    )
+    expect(firstController.dispose).not.toHaveBeenCalled()
+    expect(secondController.dispose).not.toHaveBeenCalled()
+    secondController.hasPendingWork.value = false
+    await vi.waitFor(() =>
+      expect(secondController.dispose).toHaveBeenCalledOnce()
+    )
+    expect(sessions.forPath('/B')).toBeUndefined()
+    expect(sessions.forPath('/A')).toBe(a.controller)
+    await registry.dispose()
+    expect(firstController.dispose).toHaveBeenCalledOnce()
+    expect(b.opening.signal.aborted).toBe(true)
+    expect(a.opening.signal.aborted).toBe(false)
+    projects.suspend()
+    expect(a.opening.signal.aborted).toBe(true)
+  } finally {
+    await registry.dispose()
+  }
+})
+
+const first: HomeProjectEntry = {
+  id: 'bracket',
+  name: 'Bracket',
+  source: 'local',
+  status: 'local',
+  localProjectPath: '/bracket',
+  thumbnail: { type: 'remote', url: 'https://example.com/bracket.png' },
+  readWriteAccess: true,
+}
+const second: HomeProjectEntry = {
+  ...first,
+  id: 'housing',
+  name: 'Housing',
+  localProjectPath: '/housing',
+  thumbnail: undefined,
+}
+vi.mock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
+  ZookeeperProjectDrawer: ({
+    openProject,
+  }: ComponentProps<typeof ZookeeperProjectDrawer>) =>
+    [first, second].map((project) =>
+      createElement(
+        'button',
+        {
+          key: project.id,
+          onClick: () => void openProject(project, project.id),
+        },
+        project.name
+      )
+    ),
+}))
+
+it.each(['project toolbar', 'Workspace drawer'])(
+  'reveals the current chat locally and waits for the destination controller when switching projects from the %s',
+  async (surface) => {
+    const registry = new Registry()
+    const router = createRouterRegistryService()
+    const navigate = vi.fn(
+      async (to: To | number, options?: NavigateOptions) => {
+        router.setLocation({
+          ...router.getLocation(),
+          pathname: String(to),
+          key: 'housing',
+          state: options?.state,
+        })
+      }
+    )
+    router.setNavigate(navigate)
+    const open = vi.fn(async () => ({
+      address: { type: 'local', path: '/housing' },
+      localProjectPath: '/housing',
+    }))
+    const currentProject = signal({
+      contents: { path: '/bracket' },
+      metadata: {},
+    })
+    const controllerFor = (path: string) => ({
+      ...createController(path).controller,
+      isClearingChat: signal(false),
+      conversationIds: signal(['bracket', 'housing']),
+      openConversation: vi.fn(async () => undefined),
+    })
+    try {
+      await registry.configure([
+        surface === 'Workspace drawer'
+          ? workspaceVisibility
+          : projectPaneCommands,
+        zookeeperRuntimeRegistryItem,
+        provide(shellSession, {
+          currentProject,
+          listFiles: () => [],
+        } as unknown as ShellSession),
+        provide(routerService, router),
+        provide(homeProjectActionsService, {
+          open,
+        } as unknown as HomeProjectActionsService),
+      ])
+      const prompts = registry.required(zookeeperQuickPromptService)
+      const bracket = controllerFor('/bracket')
+      prompts.attach(bracket)
+      const toggle = vi.fn()
+      let arrangement: ReturnType<typeof createArrangement> | undefined
+      if (surface === 'Workspace drawer') {
+        arrangement = createArrangement({
+          id: 'chat-test',
+          defaultScope: 'project',
+          defaultVersion: 1,
+          label: 'Chat',
+          layout: area('chat', 'project', 'ttc', true),
+        })
+        registry.required(workspaceVisibilityService).attach(arrangement)
+        const drawer = registry
+          .get(workspaceAreasFacet)
+          .find((area) => area.id === ZOOKEEPER_PROJECT_DRAWER)
+        if (drawer?.scope !== 'global') throw new Error('Missing global drawer')
+        render(createElement(drawer.Component))
+      } else {
+        registry
+          .required(projectPaneService)
+          .attach({ toggle, showDebugPanel: false, openPanes: [] })
+        const Drawer = registry
+          .get(layoutPaneToolbarsFacet)
+          .get(ZOOKEEPER_PROJECT_DRAWER)
+        if (!Drawer) throw new Error('Missing toolbar drawer')
+        render(createElement(Drawer))
+      }
+      fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
+      expect(bracket.openConversation).toHaveBeenCalledExactlyOnceWith(
+        'bracket'
+      )
+      if (arrangement) {
+        expect(arrangement.get()).toMatchObject({
+          id: 'chat',
+          collapsed: false,
+        })
+      } else {
+        expect(toggle).toHaveBeenCalledWith(DefaultLayoutPaneID.Zookeeper, true)
+      }
+      expect(open).not.toHaveBeenCalled()
+      expect(navigate).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Housing' }))
+      await waitFor(() =>
+        expect(router.getLocation().pathname).toBe('/local/%2Fhousing')
+      )
+      expect(bracket.openConversation).toHaveBeenCalledOnce()
+      const housing = controllerFor('/housing')
+      currentProject.value = { contents: { path: '/housing' }, metadata: {} }
+      prompts.attach(housing)
+      expect(housing.openConversation).toHaveBeenCalledExactlyOnceWith(
+        'housing'
+      )
+      expect(navigate).toHaveBeenCalledOnce()
+    } finally {
+      await registry.dispose()
+    }
+  }
+)
+
+it('reads saved chat metadata for other projects when the shell opens directly', async () => {
+  const { services } = createServices()
+  const readProjectSettings = vi.fn(async () => '')
+  const registry = new Registry()
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValue(Response.json({ items: [], next_page: null }))
+  try {
+    await registry.configure([
+      zookeeperRuntimeRegistryItem,
+      provide(shellSession, {
+        currentProject: signal({
+          contents: { path: '/bracket' },
+          metadata: {},
+        }),
+        listFiles: () => [],
+      } as unknown as ShellSession),
+      provide(authService, {
+        ...services.auth.value,
+        user: signal({ id: 'account' }),
+      } as AuthRegistryService),
+      provide(fileOperationsService, services.fileOperations.value),
+      contribute(homeProjectEntriesFacet, () => [
+        { ...second, readProjectSettings },
+      ]),
+    ])
+    expect(readProjectSettings).toHaveBeenCalledOnce()
+  } finally {
+    await registry.dispose()
+    fetch.mockRestore()
+  }
+})
+
+it('opens a project from the Global drawer and reveals a missing chat Area once', async () => {
+  const registry = new Registry()
+  const router = createRouterRegistryService()
+  router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
+    router.setLocation({
+      ...router.getLocation(),
+      pathname: String(to),
+      key: 'project',
+      state: options?.state,
+    })
+  })
+  const currentProject = signal<{
+    contents: { path: string }
+    metadata: object
+  }>()
+  try {
+    await registry.configure([
+      workspaceVisibility,
+      zookeeperRuntimeRegistryItem,
+      provide(shellSession, {
+        currentProject,
+        listFiles: () => [],
+      } as unknown as ShellSession),
+      provide(routerService, router),
+      provide(homeProjectActionsService, {
+        open: async () => ({
+          address: { type: 'local', path: '/bracket' },
+          localProjectPath: '/bracket',
+        }),
+      } as unknown as HomeProjectActionsService),
+    ])
+    const drawer = registry
+      .get(workspaceAreasFacet)
+      .find((area) => area.id === ZOOKEEPER_PROJECT_DRAWER)
+    if (drawer?.scope !== 'global') throw new Error('Missing global drawer')
+    render(createElement(drawer.Component))
+    fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
+    await waitFor(() =>
+      expect(router.getLocation().pathname).toBe('/local/%2Fbracket')
+    )
+    currentProject.value = { contents: { path: '/bracket' }, metadata: {} }
+    const arrangement = createArrangement(
+      {
+        id: 'drawer-only',
+        defaultScope: 'project',
+        defaultVersion: 1,
+        label: 'Drawer',
+        layout: area('drawer', 'global', ZOOKEEPER_PROJECT_DRAWER),
+      },
+      undefined,
+      { getItem: () => null, setItem: vi.fn() }
+    )
+    registry.required(workspaceVisibilityService).attach(arrangement)
+    const openConversation = vi.fn(async () => undefined)
+    registry.required(zookeeperQuickPromptService).attach({
+      ...createController('/bracket').controller,
+      isClearingChat: signal(false),
+      conversationIds: signal(['bracket']),
+      openConversation,
+    })
+    expect(openConversation).toHaveBeenCalledExactlyOnceWith('bracket')
+    fireEvent.click(screen.getByRole('button', { name: 'Bracket' }))
+    expect(arrangement.get()).toMatchObject({
+      children: [
+        { id: 'drawer' },
+        { areaId: 'ttc', scope: 'project', collapsed: false },
+      ],
+    })
+  } finally {
+    await registry.dispose()
+  }
+})
+
 it('keeps the latest drawer preview until that project is rendered', async () => {
   const { services, currentProject, projectFixture } = createServices()
   const stopExecution = vi.fn(async () => {})
   projectFixture.kclManager.stopExecutionForProjectSwitch = stopExecution
-  const first: HomeProjectEntry = {
-    id: 'bracket',
-    name: 'Bracket',
-    source: 'local',
-    status: 'local',
-    localProjectPath: '/bracket',
-    thumbnail: { type: 'remote', url: 'https://example.com/bracket.png' },
-    readWriteAccess: true,
-  }
-  const second: HomeProjectEntry = {
-    ...first,
-    id: 'housing',
-    name: 'Housing',
-    localProjectPath: '/housing',
-    thumbnail: undefined,
-  }
   const bracket = {
+    address: { type: 'local' as const, path: '/bracket' },
     localProjectPath: '/bracket',
     defaultFile: '/bracket/main.kcl',
   }
   const housing = {
+    address: { type: 'local' as const, path: '/housing' },
     localProjectPath: '/housing',
     defaultFile: '/housing/main.kcl',
   }
@@ -257,7 +748,7 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
   const router = createRouterRegistryService()
   const navigate = vi.fn(async (to: To | number, options?: NavigateOptions) => {
     if (typeof to !== 'string') throw new Error('Expected a file route')
-    const isBracket = to === getFileRoute(bracket.defaultFile)
+    const isBracket = to === '/local/%2Fbracket'
     if (isBracket) await finishBracketNavigation.promise
     const path = isBracket ? bracket.localProjectPath : housing.localProjectPath
     const opened = createProject(path)
@@ -278,21 +769,6 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
     })
   })
   router.setNavigate(navigate)
-  vi.doMock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
-    ZookeeperProjectDrawer: ({
-      openProject,
-    }: ComponentProps<typeof ZookeeperProjectDrawer>) =>
-      [first, second].map((project) =>
-        createElement(
-          'button',
-          {
-            key: project.id,
-            onClick: () => void openProject(project),
-          },
-          project.name
-        )
-      ),
-  }))
   const registry = new Registry()
   try {
     await registry.configure([
@@ -338,16 +814,13 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
     expect(preview()).toBeVisible()
 
     await act(async () => openHousing.resolve(housing))
-    expect(router.getLocation().pathname).toBe(
-      getFileRoute(housing.defaultFile)
-    )
+    expect(router.getLocation().pathname).toBe('/local/%2Fhousing')
     expect(preview()).toBeVisible()
     await act(async () => loadHousingModel.resolve(undefined))
     expect(
       screen.queryByRole('status', { name: 'Switching projects' })
     ).toBeNull()
   } finally {
-    vi.doUnmock('@src/lib/zookeeper/components/ZookeeperProjectDrawer')
     await registry.dispose()
   }
 })
@@ -846,11 +1319,11 @@ describe('Zookeeper runtime', () => {
     const { services } = createServices()
     const controllerModule = Promise.withResolvers<{
       createZookeeperSessionController: (
-        deps: ZookeeperSessionControllerDependencies
+        deps: LegacyZookeeperSessionControllerDependencies
       ) => ZookeeperSessionController
     }>()
     const createZookeeperSessionController = vi.fn(
-      (deps: ZookeeperSessionControllerDependencies) =>
+      (deps: LegacyZookeeperSessionControllerDependencies) =>
         createController(deps.projectReference.path).controller
     )
     const loadController = vi.fn(() => controllerModule.promise)

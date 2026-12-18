@@ -102,7 +102,7 @@ export function createSessionImportCommand(
         !session.signal.aborted &&
         deps.projects.currentSession.peek() === session
       ) {
-        const view = deps.editors.createView(editor)
+        const view = deps.editors.createAreaGroup(editor)
         if (view instanceof Error) return view
       }
     },

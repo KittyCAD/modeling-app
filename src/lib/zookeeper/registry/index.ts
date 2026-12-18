@@ -1,3 +1,5 @@
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
 import { computed } from '@preact/signals-core'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { getOpenPanes } from '@src/lib/layout/utils'
@@ -6,7 +8,7 @@ import { zookeeperRuntimeRegistryItem } from '@src/lib/zookeeper/registry/runtim
 import {
   nullableStatusBarItem,
   statusBarLocalItemsFacet,
-} from '@src/registry/contracts/statusBar'
+} from '@src/lib/statusBar/registry/contract'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { factory as defineFactory, contribute, type Factory } from 'plankton'
 import { createElement, lazy, Suspense } from 'react'
@@ -56,7 +58,11 @@ const zookeeper = createZdsPlugin({
   id: 'zookeeper',
   title: 'Zookeeper',
   description: 'AI-assisted modeling conversation and project editing tools.',
-  items: [zookeeperRuntimeRegistryItem, zookeeperCreditsStatusBarItem],
+  items: [
+    zookeeperRuntimeRegistryItem,
+    zookeeperCreditsStatusBarItem,
+    contribute(workspaceAreasFacet, () => zookeeperArea),
+  ],
   defaultSetting: 'core',
 })
 

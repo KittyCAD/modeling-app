@@ -97,10 +97,9 @@ test.describe(
     test(
       'Keybindings display the correct hotkey for Command Palette',
       { tag: ['@macos', '@windows'] },
-      async ({ page, homePage, scene: sceneFixture }) => {
+      async ({ page, homePage }) => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await sceneFixture.waitForSketchButtonEnabled()
 
         await test.step('Open keybindings settings', async () => {
           // Open the settings modal with the keyboard shortcut
@@ -475,7 +474,6 @@ test.describe(
       { tag: ['@macos', '@windows'] },
       async ({ page, homePage, scene }) => {
         await homePage.goToModelingScene()
-        await scene.settled()
         await page.evaluate(() => {
           window.engineCommandManager?.clearCommandLogs()
         })
@@ -664,39 +662,22 @@ test.describe(
         async ({ page, homePage, tronApp, scene: sceneFixture }) => {
           if (!tronApp) throwTronAppMissing()
 
-          await tronApp.cleanProjectDir({
-            // Override the settings so that the theme is set to `system`
-            ...TEST_SETTINGS_DEFAULT_THEME,
-          })
+          // Electron reuses the window, so establish the media preference before startup.
+          await page.emulateMedia({ colorScheme: 'light' })
+          await tronApp.cleanProjectDir(TEST_SETTINGS_DEFAULT_THEME)
 
           // Selectors and constants
           const darkBackgroundCss = 'oklch(0.3012 0 264.48)'
           const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
-          const darkBackgroundColor: [number, number, number] = [50, 40, 51] // planes are on
-          const lightBackgroundColor: [number, number, number] = [227, 222, 230] // planes are on
+          // Sample the clear canvas in both renderers. Plane coverage varies with pane width.
+          const backgroundPixelIsColor = (color: [number, number, number]) =>
+            sceneFixture.getGreatestPixDiff({ x: 1180, y: 20 }, color)
           const backgroundColorTolerance = 20
-          const backgroundPixelIsColor = async (
-            streamColor: [number, number, number],
-            localColor: [number, number, number]
-          ) => {
-            const local = await page.evaluate(
-              () => window.engineCommandManager.geometryOnly
-            )
-            // Probe clear canvas in local mode; the old point includes translucent
-            // stream planes whose colours differ between renderers.
-            return sceneFixture.getGreatestPixDiff(
-              local ? { x: 1180, y: 20 } : { x: 1000, y: 200 },
-              local ? localColor : streamColor
-            )
-          }
           const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
 
           await test.step(`Test setup`, async () => {
-            await page.emulateMedia({ colorScheme: 'light' })
             await page.setBodyDimensions({ width: 1200, height: 500 })
             await homePage.goToModelingScene()
-            await sceneFixture.waitForSketchButtonEnabled()
-            await page.waitForTimeout(1000)
             await expect(toolbar).toBeVisible()
           })
 
@@ -706,9 +687,7 @@ test.describe(
               lightBackgroundCss
             )
             await expect
-              .poll(() =>
-                backgroundPixelIsColor(lightBackgroundColor, [250, 250, 250])
-              )
+              .poll(() => backgroundPixelIsColor([250, 250, 250]))
               .toBeLessThanOrEqual(backgroundColorTolerance)
           })
 
@@ -722,9 +701,7 @@ test.describe(
               darkBackgroundCss
             )
             await expect
-              .poll(() =>
-                backgroundPixelIsColor(darkBackgroundColor, [30, 30, 30])
-              )
+              .poll(() => backgroundPixelIsColor([30, 30, 30]))
               .toBeLessThanOrEqual(backgroundColorTolerance)
           })
         }
@@ -777,7 +754,6 @@ test.describe(
           await page.emulateMedia({ colorScheme: 'light' })
           await page.setBodyDimensions({ width: 1200, height: 500 })
           await homePage.goToModelingScene()
-          await sceneFixture.waitForSketchButtonEnabled()
           await page.waitForTimeout(1000)
           await expect(toolbar).toBeVisible()
         })
@@ -848,7 +824,7 @@ test.describe(
         await waitForExecutedModel(page, code)
         await scene.moveCameraTo({ x: 45, y: -60, z: 45 })
         await scene.getCameraInfo()
-        await expect(page.locator('#video-stream')).toBeVisible()
+        await expect(page.getByTestId('stream').locator('video')).toBeVisible()
 
         const setGrid = async (visible: boolean) => {
           await page.waitForFunction(() =>
@@ -860,15 +836,16 @@ test.describe(
             .getByRole('option', { name: visible ? 'On' : 'Off', exact: true })
             .click()
           await page.waitForFunction((visible) => {
-            const editor = window.app.project?.executingEditor.value
+            const scene = document.querySelector(
+              '[data-testid="stream"]'
+            )?.playwrightScene
             return (
               window.app.settings.actor.getSnapshot().matches('idle') &&
               window.app.settings.get().modeling.showScaleGrid.current ===
                 visible &&
-              editor &&
-              !editor.isExecutingSignal.value &&
-              Object.keys(editor.engineCommandManager.pendingCommands)
-                .length === 0
+              scene &&
+              !scene.runtime.executing.value &&
+              Object.keys(scene.commands.pendingCommands).length === 0
             )
           }, visible)
           const notification = page.getByText(
@@ -891,8 +868,8 @@ test.describe(
         expect(before.bodyId).toBeTruthy()
         expect(before.engineBodyIds).toEqual([before.bodyId])
         expect(before.artifacts.length).toBeGreaterThan(0)
-        await page.evaluate(() =>
-          window.app.project?.executingEditor.value?.engineCommandManager.clearCommandLogs()
+        await scene.streamWrapper.evaluate((element) =>
+          element.playwrightScene!.machineInput!.manager.clearCommandLogs()
         )
 
         await setGrid(true)
@@ -957,7 +934,6 @@ test.describe(
       async ({ page, homePage, scene, editor, cmdBar }) => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
         await editor.openPane()
         await editor.replaceCode('', cacheModelCode)
         await waitForExecutedModel(page, cacheModelCode)
@@ -965,8 +941,8 @@ test.describe(
         expect(before.bodyId).toBeTruthy()
         expect(before.engineBodyIds).toEqual([before.bodyId])
         expect(before.engineSceneGeneration).toBeGreaterThan(0)
-        await page.evaluate(() =>
-          window.app.project?.executingEditor.value?.engineCommandManager.clearCommandLogs()
+        await scene.streamWrapper.evaluate((element) =>
+          element.playwrightScene!.machineInput!.manager.clearCommandLogs()
         )
         for (const color of [
           { hex: '#ff0000', rgba: { r: 1, g: 0, b: 0, a: 1 } },
@@ -987,10 +963,9 @@ test.describe(
             await expect
               .poll(
                 () =>
-                  page.evaluate(() => {
+                  scene.streamWrapper.evaluate((element) => {
                     const logs =
-                      window.app.project?.executingEditor.value
-                        ?.engineCommandManager.commandLogs ?? []
+                      element.playwrightScene!.machineInput!.manager.commandLogs
                     return (
                       logs
                         .flatMap((log) =>
@@ -1092,13 +1067,27 @@ fn cube`
     test(
       `Enable and disable inline experimental features`,
       { tag: ['@macos', '@windows'] },
-      async ({ page, homePage, context, editor, scene, cmdBar, toolbar }) => {
-        const initialCode = `startSketchOn(XY)`
+      async ({
+        page,
+        homePage,
+        folderSetupFn,
+        editor,
+        scene,
+        cmdBar,
+        toolbar,
+      }) => {
+        const initialCode = 'answer = 42'
         await test.step('Settle the scene', async () => {
-          await context.addInitScript((initialCode) => {
-            localStorage.setItem('persistCode', initialCode)
-          }, initialCode)
-          await homePage.goToModelingScene()
+          await folderSetupFn(async (dir) => {
+            const root = join(dir, 'experimental-settings')
+            await fsp.mkdir(root, { recursive: true })
+            await fsp.writeFile(
+              join(root, 'main.kcl'),
+              `@settings(kclVersion = 3.0)
+${initialCode}`
+            )
+          })
+          await homePage.openProject('experimental-settings')
           await scene.settled()
           await expect(toolbar.experimentalFeaturesMenu).not.toBeVisible()
         })
@@ -1112,7 +1101,7 @@ fn cube`
         await test.step('Check that they are enabled', async () => {
           await scene.settled()
           await editor.expectEditor.toContain(
-            `@settings(experimentalFeatures = allow)
+            `@settings(kclVersion = 3.0, experimentalFeatures = allow)
 ${initialCode}`,
             { shouldNormalise: true }
           )
@@ -1127,7 +1116,7 @@ ${initialCode}`,
         await test.step('Check that they are disabled', async () => {
           await scene.settled()
           await editor.expectEditor.toContain(
-            `@settings(experimentalFeatures = deny)
+            `@settings(kclVersion = 3.0, experimentalFeatures = deny)
 ${initialCode}`,
             { shouldNormalise: true }
           )

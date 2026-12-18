@@ -2,7 +2,7 @@ import { inputs, observeService } from '@src/registry/inputs'
 import { projectSessionService as nextProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
 import { createContextualCommands } from '@src/lib/commands/contextual'
-import { effect, untracked } from '@preact/signals-core'
+import { effect, signal, untracked } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import {
   type CommandBarMachineEvent,
@@ -52,7 +52,8 @@ export const createCommandsExtension = (
     key: 'commands-extension',
     create: ({ commands: commandsInputs, machines, wasm: wasmInputs }) => {
       const commandsSignal = commandsInputs.commandsFacet
-      const contextual = createContextualCommands()
+      const paletteOpen = signal(false)
+      const contextual = createContextualCommands(paletteOpen)
       let ownedScopes: readonly string[] = []
       let contextualScopeOwner: CommandScopeService | undefined
       let commandBarActor: CommandSystemService['actor'] | undefined
@@ -104,6 +105,7 @@ export const createCommandsExtension = (
         }).start()
 
         const syncCommandPaletteScope = () => {
+          paletteOpen.value = !commandBarActor?.getSnapshot().matches('Closed')
           const commandScopes = commandsInputs.commandScopeService.current.value
           if (!commandScopes || !commandBarActor) {
             return
@@ -115,7 +117,7 @@ export const createCommandsExtension = (
             commandPaletteScopeOwner = commandScopes
           }
 
-          if (commandBarActor.getSnapshot().matches('Closed')) {
+          if (!paletteOpen.peek()) {
             commandScopes.removeScope(COMMAND_PALETTE_OPEN_COMMAND_SCOPE)
           } else {
             commandScopes.applyScope(COMMAND_PALETTE_OPEN_COMMAND_SCOPE)
@@ -130,7 +132,7 @@ export const createCommandsExtension = (
           commandPaletteScopeSubscription.unsubscribe()
 
         stopCommandsEffect = effect(() => {
-          const source = contextual.active.value
+          const source = contextual.commandSource.value
           const nextCommands = [
             ...new Map(
               [...commandsSignal.value, ...(source?.commands.value ?? [])].map(

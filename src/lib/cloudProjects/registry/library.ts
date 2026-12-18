@@ -1,3 +1,4 @@
+import { importedProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
 import type {
   ProjectLibraryResponse,
   RenameProjectLibraryRequest,
@@ -53,6 +54,7 @@ import {
 } from '@src/lib/cloudProjects/runtime/api'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
+  PROJECT_ARTIFACTS_DIRECTORY,
   PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
 import { getProjectInfo, readAppSettingsFile } from '@src/lib/desktop'
@@ -167,7 +169,7 @@ export default defineFactory({
     const libraryIds = computed(() => libraries.value.map(({ id }) => id))
     const projectListingRoute = computed(() => {
       const path = pathname.value
-      if (path?.startsWith(`${PATHS.FILE}/`)) return PATHS.FILE
+      if (path?.startsWith(`${PATHS.PROJECT}/`)) return PATHS.PROJECT
       if (path === PATHS.HOME || path?.startsWith(`${PATHS.LIBRARY}/`))
         return path
     })
@@ -297,6 +299,7 @@ export default defineFactory({
       })
       return {
         ...project,
+        address: { type: 'cloud' as const, projectId: id },
         cloudProjectId: id,
         libraryPath: cloud().root,
         libraryType: CLOUD_PROJECT_LIBRARY_TYPE,
@@ -377,10 +380,7 @@ export default defineFactory({
               )
             if (isErr(code)) return Promise.reject(code)
             const archive = initialProject
-              ? initialProject.files.map((file) => ({
-                  relativePath: file.requestedFileName,
-                  data: file.requestedData,
-                }))
+              ? importedProjectArchive(initialProject)
               : [
                   {
                     relativePath:
@@ -401,6 +401,7 @@ export default defineFactory({
             if (!project.remoteProjectId) return undefined
             const info = await projectInfo(project.remoteProjectId)
             return {
+              address: info.address,
               localProjectPath: info.path,
               defaultFile: info.default_file,
             }
@@ -460,12 +461,16 @@ export default defineFactory({
               }))
             const created = await cloud().createProject(
               requestedProjectTitle ?? getHomeProjectDisplayName(project),
-              archive,
+              archive.filter(
+                ({ relativePath }) =>
+                  !relativePath.startsWith(`${PROJECT_ARTIFACTS_DIRECTORY}/`)
+              ),
               { libraryId: getApiProjectLibraryId(library) }
             )
             const info = await projectInfo(created.id)
             invalidateProjectLibraryRealizations()
             return {
+              address: info.address,
               localProjectPath: info.path,
               defaultFile: info.default_file,
             }

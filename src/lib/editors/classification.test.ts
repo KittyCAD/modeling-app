@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { language } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import editorsExtension from '@src/lib/editors/registry'
@@ -6,14 +5,14 @@ import {
   codeEditorsExtensionFacet,
   editorLanguagesFacet,
   editorsService,
-  editorViewsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
 import {
   codeSurface,
   presentation,
   requireSuccess,
 } from '@src/lib/editors/testViews'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import kclExtension from '@src/lib/kcl/registry'
 import markdownExtension from '@src/lib/markdown/registry'
@@ -38,7 +37,7 @@ it('lets an unnamed buffer choose Markdown, retaining that choice until source i
   await registry.configure([editorsExtension, markdownExtension, kclExtension])
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.createEditor('# Draft'))
-  requireSuccess(editors.createView(editor, 'editors.code'))
+  requireSuccess(editors.createAreaGroup(editor, 'editors.code'))
   expect(editor.classification.value).toBeUndefined()
   expect(editors.setLanguage(editor.id, 'markdown')).toBeUndefined()
   expect(editor.src.value).toBeUndefined()
@@ -108,13 +107,12 @@ it('reclassifies from live source/content contributions and makes media metadata
     matches: ({ mediaType }) => mediaType === 'text/csv',
     extensions: EditorState.tabSize.of(8),
   } satisfies InputOf<typeof codeEditorsExtensionFacet>
-  const _editorViewsContribution: InputOf<typeof editorViewsFacet> =
-    defineEditorView({
-      id: 'table',
-      label: 'Table',
-      matches: ({ mediaType }) => mediaType === 'text/csv',
-      Component: () => null,
-    })
+  const codeArea: InputOf<typeof workspaceAreasFacet> = defineEditorArea({
+    id: 'table',
+    label: 'Table',
+    matches: ({ mediaType }) => mediaType === 'text/csv',
+    Component: () => null,
+  })
   await registry.configure([
     editorsExtension,
     defineFactory({
@@ -128,13 +126,13 @@ it('reclassifies from live source/content contributions and makes media metadata
         codeEditorsExtensionFacet,
         () => _codeEditorsExtensionContribution
       ),
-      contribute(editorViewsFacet, () => _editorViewsContribution),
+      contribute(workspaceAreasFacet, () => codeArea),
     ],
   ])
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.openEditor('/data', 'a,b'))
   expect(
-    editors.viewState(presentation(registry.required(editorsService), editor))
+    editors.areaState(presentation(registry.required(editorsService), editor))
       .value.selected?.id
   ).toBe('table')
   expect(
@@ -154,7 +152,7 @@ it('reclassifies from live source/content contributions and makes media metadata
     codeSurface(registry.required(editorsService), editor).state.tabSize
   ).toBe(4)
   expect(
-    editors.viewState(presentation(registry.required(editorsService), editor))
+    editors.areaState(presentation(registry.required(editorsService), editor))
       .value.selected?.id
   ).toBe('editors.code')
   await registry.replace(descriptors, [])

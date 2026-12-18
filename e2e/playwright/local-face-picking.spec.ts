@@ -31,17 +31,16 @@ test(
   async ({ page, homePage, scene, editor }) => {
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', nose))
     await editor.closePane()
     await scene.waitForModelReady()
 
     // The artifact graph identifies the wall made by revolving the slope.
     // Its identity is independent of mesh ordering and of the GPU pick.
-    const slopeFace = await page.evaluate(
-      (offset) => {
+    const slopeFace = await page.getByTestId('stream').evaluate(
+      (element, offset) => {
         const artifacts = [
-          ...window.app.singletons.kclManager.artifactGraph.values(),
+          ...element.playwrightScene!.runtime.state.value.artifactGraph.values(),
         ]
         const original = artifacts.find(
           (a) =>
@@ -67,8 +66,8 @@ test(
     await clickSlope()
     await expect
       .poll(async () => {
-        const result = await page.evaluate(() =>
-          window.engineCommandManager.sendSceneCommand({
+        const result = await scene.streamWrapper.evaluate((element) =>
+          element.playwrightScene!.commands.sendSceneCommand({
             type: 'modeling_cmd_req',
             cmd_id: crypto.randomUUID(),
             cmd: { type: 'select_get' },

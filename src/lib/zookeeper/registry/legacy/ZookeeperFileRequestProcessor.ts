@@ -15,14 +15,15 @@ import {
 
 interface ZookeeperFileRequestProcessorDependencies {
   initialLastMessageId?: number
-  history: ZookeeperEditPatchHistory
+  history?: ZookeeperEditPatchHistory
   getProject: () => Project | undefined
   isEditorCurrent: () => boolean
   isBackground: () => boolean
   isSessionCurrent: () => boolean
-  kclManager: ZookeeperFileEditEditor
+  kclManager?: ZookeeperFileEditEditor
   projectOperations: Pick<ProjectOperationsService, 'applyEdits'>
-  session: Pick<ProjectSessionService, 'refreshProject' | 'openFile'>
+  session?: Pick<ProjectSessionService, 'refreshProject'> &
+    Partial<Pick<ProjectSessionService, 'openFile'>>
   onEditApplied: (response: MlCopilotServerMessage) => void
   onQueueIdle?: () => void
   onProjectFilesChanged?: () => void
@@ -42,22 +43,6 @@ type QueuedZookeeperFileRequest = {
   request: ZookeeperNewFileRequest
   run: () => Promise<void>
   completed: Promise<void>
-}
-
-const editorWriteCounts = new WeakMap<ZookeeperFileEditEditor, number>()
-
-function beginEditorWrite(editor: ZookeeperFileEditEditor) {
-  editorWriteCounts.set(editor, (editorWriteCounts.get(editor) ?? 0) + 1)
-  editor.zookeeperManagerMachineBulkManipulatingFileSystem = true
-}
-
-function endEditorWrite(editor: ZookeeperFileEditEditor) {
-  const remaining = (editorWriteCounts.get(editor) ?? 1) - 1
-  if (remaining > 0) editorWriteCounts.set(editor, remaining)
-  else {
-    editorWriteCounts.delete(editor)
-    editor.zookeeperManagerMachineBulkManipulatingFileSystem = false
-  }
 }
 
 /**
@@ -159,10 +144,7 @@ export class ZookeeperFileRequestProcessor {
     )
 
     if (this.deps.isEditorCurrent()) {
-      this.deps.kclManager.engineCommandManager.modelingSend({
-        type: 'Set selection',
-        data: { selection: {}, selectionType: 'singleCodeCursor' },
-      })
+      this.deps.kclManager?.clearModelSelection()
     }
   }
 
@@ -225,7 +207,10 @@ export class ZookeeperFileRequestProcessor {
       this.deps.isSessionCurrent() &&
       requestProjectIsCurrent()
     const activeFilePath =
-      request.fileFocusedOnInEditor?.path ?? kclManager.path
+      request.fileFocusedOnInEditor?.path ??
+      kclManager?.path ??
+      project?.default_file ??
+      ''
     const payload = prepareZookeeperNewFileRequest({
       ...request,
       fallbackFilePath: activeFilePath,
@@ -266,10 +251,10 @@ export class ZookeeperFileRequestProcessor {
       !activeFileDeleted &&
         activeFileOutput &&
         project?.name === payload.requestedProjectName &&
-        activeFilePath === kclManager.path
+        activeFilePath === kclManager?.path
     )
     if (shouldRecordHistory && requestProjectPath) {
-      this.deps.history.reserve({
+      this.deps.history?.reserve({
         activeFilePath,
         exchangeId: request.exchangeId,
         projectPath: requestProjectPath,
@@ -306,7 +291,7 @@ export class ZookeeperFileRequestProcessor {
       completed,
       run: async () => {
         let dispatched = false
-        let ownsEditorWrite = false
+        let releaseWrite: (() => void) | undefined
         const canFinish = () =>
           dispatched
             ? requestProjectIsCurrent() &&
@@ -314,15 +299,15 @@ export class ZookeeperFileRequestProcessor {
             : requestIsCurrent()
         const cancelHistory = () => {
           if (shouldRecordHistory)
-            this.deps.history.cancel({ exchangeId: request.exchangeId })
+            this.deps.history?.cancel({ exchangeId: request.exchangeId })
         }
         try {
           if (!requestIsCurrent() || !requestProjectPath) {
             cancelHistory()
             return
           }
-          if (shouldRecordHistory && payload.zookeeperEditPatch) {
-            await this.deps.history.begin({
+          if (kclManager && shouldRecordHistory && payload.zookeeperEditPatch) {
+            await this.deps.history?.begin({
               activeFilePath,
               exchangeId: request.exchangeId,
               patch: payload.zookeeperEditPatch,
@@ -335,9 +320,12 @@ export class ZookeeperFileRequestProcessor {
             return
           }
           dispatched = true
-          if (!this.deps.isBackground() && this.deps.isEditorCurrent()) {
-            beginEditorWrite(kclManager)
-            ownsEditorWrite = true
+          if (
+            kclManager &&
+            !this.deps.isBackground() &&
+            this.deps.isEditorCurrent()
+          ) {
+            releaseWrite = kclManager.deferFileReload('project-write')
           }
           await projectOperations.applyEdits(
             requestProjectPath,
@@ -359,7 +347,7 @@ export class ZookeeperFileRequestProcessor {
             cancelHistory()
             return
           }
-          if (shouldRecordHistory && payload.zookeeperEditPatch) {
+          if (kclManager && shouldRecordHistory && payload.zookeeperEditPatch) {
             const currentRelative = kclManager.path
               ? normalizeKCLFileDeletePath(
                   fsZds.relative(requestProjectPath, kclManager.path)
@@ -373,7 +361,7 @@ export class ZookeeperFileRequestProcessor {
             if (this.deps.isBackground()) {
               cancelHistory()
             } else {
-              await this.deps.history.complete({
+              await this.deps.history?.complete({
                 activeFileDeleted,
                 activeFilePath,
                 activeFileRequestedCode: activeFileOutput?.requestedCode,
@@ -387,29 +375,32 @@ export class ZookeeperFileRequestProcessor {
             }
           }
           if (!requestIsCurrent() || !canFinish()) return
+          if (!this.deps.isBackground()) {
+            await session?.refreshProject()
+            if (!requestIsCurrent() || !canFinish()) return
+          }
           if (this.deps.isBackground()) {
             this.deps.onDetachedThumbnailNeeded?.()
             onApplied()
             return
           }
-          await session.refreshProject()
-          if (!requestIsCurrent() || !canFinish()) return
+          if (!kclManager) {
+            onApplied()
+            return
+          }
           if (
             shouldRefreshActiveEditor &&
             activeFileOutput &&
             kclManager.path === activeFilePath &&
             kclManager.code !== activeFileOutput.requestedCode
           ) {
-            kclManager.updateCodeEditor(activeFileOutput.requestedCode, {
-              shouldAddToHistory: false,
-              shouldClearHistory: !shouldRecordHistory,
-              shouldExecute: false,
-              shouldResetCamera: true,
-              shouldWriteToDisk: !shouldRecordHistory,
-            })
+            kclManager.applyProjectCode(
+              activeFileOutput.requestedCode,
+              shouldRecordHistory ? 'grouped' : 'reset'
+            )
           }
           if (activeFileDeleted && kclManager.path === activeFilePath) {
-            await session.openFile(
+            await session?.openFile?.(
               fsZds.join(
                 requestProjectPath,
                 payload.requestedFileNameWithExtension || 'main.kcl'
@@ -418,26 +409,19 @@ export class ZookeeperFileRequestProcessor {
             )
           }
           if (requestIsCurrent() && canFinish()) {
-            const modeling = kclManager.modelingState
-            if (modeling?.matches('sketchSolveMode')) {
-              kclManager.engineCommandManager.modelingSend({
-                type: 'Exit sketch',
-              })
+            if (
+              this.deps.isBackground() ||
+              kclManager.refreshAfterEdit() === 'exited-sketch' ||
+              kclManager.path !== this.deps.getProject()?.default_file
+            )
               this.deps.onDetachedThumbnailNeeded?.()
-            } else {
-              kclManager.scheduleCurrentCodeExecution(true, {
-                updateThumbnail: true,
-              })
-              if (kclManager.path !== this.deps.getProject()?.default_file)
-                this.deps.onDetachedThumbnailNeeded?.()
-            }
             onApplied()
           }
         } catch (error) {
           cancelHistory()
           console.error('Failed to apply Zookeeper file edits.', error)
         } finally {
-          if (ownsEditorWrite) endEditorWrite(kclManager)
+          releaseWrite?.()
           finish(undefined)
         }
       },

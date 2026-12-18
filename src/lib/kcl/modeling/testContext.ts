@@ -67,6 +67,7 @@ export function modelingTestContext(
     element: globalThis.document.createElement('div'),
     resource: signal<KclSceneResource | undefined>(resource),
     state: signal<KclSession['state']['value']>({ type: 'ready' }),
+    isParked: () => false,
     replaceScene: vi.fn(),
     reconnect: vi.fn(),
     execute: vi.fn<KclSession['execute']>(
@@ -78,7 +79,7 @@ export function modelingTestContext(
     },
     dispose: vi.fn(),
   } satisfies KclSession
-  const viewState = signal<
+  const areaState = signal<
     ModelingViewContext['viewExecution']['state']['value']
   >({
     revision: undefined,
@@ -99,8 +100,10 @@ export function modelingTestContext(
     interactions: createModelingInteractions(() => context, signal([])),
     executor: execution.executor,
     session,
+    attachScene: session.attach,
     viewExecution: {
-      state: viewState,
+      state: areaState,
+      cancelPending: vi.fn(() => false),
       run: vi.fn(),
       refresh: vi.fn(),
       dispose: vi.fn(),
@@ -140,7 +143,7 @@ export function modelingTestContext(
     context,
     resource,
     editor,
-    viewState,
+    areaState,
     dispose: () => {
       stopContext()
       preferences.dispose()

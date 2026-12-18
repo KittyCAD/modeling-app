@@ -121,8 +121,9 @@ export const PublishButton = memo(function PublishButton({
       disabled={
         editor.isAstBodyEmpty(editor.astSignal.value) || editor.hasErrors()
       }
+      token={token}
+      username={username}
       isCheckingUser={isCheckingUser}
-      publishRequiresUsername={!isCheckingUser && !!token && !username?.trim()}
       willCloneProjectToCloud={willCloneProjectToCloud}
       accountUrl={withSiteBaseURL('/account')}
       projectStatus={status}

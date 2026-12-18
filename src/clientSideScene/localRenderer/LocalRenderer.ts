@@ -1989,15 +1989,30 @@ export class LocalRenderer {
     }
   }
 
-  /** Apply queued resets and consult the host only on this renderer's first successful scene load. */
-  private resetCameraIfPending() {
+  /** An empty execution settles the scene, but there is no model to frame yet. */
+  private async resetCameraIfPending() {
     const framing = this.cameraFraming
+    if (framing.phase === 'initial-load' && !this.currentModel) {
+      if (framing.reset === 'requested') {
+        this.cameraFraming = { phase: 'initial-load', reset: 'host-policy' }
+        await this.resetCamera()
+      }
+      return
+    }
     const frameInitialModel =
       framing.phase === 'initial-load' &&
       (this.host.claimInitialCameraFrame?.() ?? true)
     this.cameraFraming = { phase: 'subsequent-loads', reset: 'preserve' }
-    if (framing.reset === 'requested' || frameInitialModel) {
-      return this.resetCamera()
+    if (!frameInitialModel) {
+      if (framing.reset === 'requested') await this.resetCamera()
+      return
+    }
+    const framingCamera = this.host.framingCamera
+    if (framingCamera) framingCamera.value = true
+    try {
+      await this.resetCamera()
+    } finally {
+      if (framingCamera) framingCamera.value = false
     }
   }
 

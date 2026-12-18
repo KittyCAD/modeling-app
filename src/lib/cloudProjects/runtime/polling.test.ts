@@ -50,6 +50,29 @@ describe('cloud project polling', () => {
     poller.dispose()
   })
 
+  it('polls once a minute while events are healthy and speeds up on disconnect', async () => {
+    const { check, poller } = setup()
+    poller.setStreamReady(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(check).toHaveBeenCalledOnce()
+
+    poller.activity()
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(check).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(check).toHaveBeenCalledTimes(2)
+
+    poller.checkNow()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(check).toHaveBeenCalledTimes(3)
+    poller.setStreamReady(false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(check).toHaveBeenCalledTimes(4)
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(check).toHaveBeenCalledTimes(5)
+    poller.dispose()
+  })
+
   it.each([0, 0.999])(
     'jitters early intervals too (random=%s)',
     async (random) => {
@@ -106,14 +129,15 @@ describe('cloud project polling', () => {
     poller.dispose()
   })
 
-  it('never overlaps probes and remembers activity during an outstanding request', async () => {
+  it('coalesces immediate checks during an outstanding request', async () => {
     const { check, poller } = setup()
     const gate = Promise.withResolvers<boolean>()
     check.mockReturnValueOnce(gate.promise)
     await vi.advanceTimersByTimeAsync(0)
     poller.activity()
     poller.checkNow()
-    await vi.advanceTimersByTimeAsync(60_000)
+    poller.checkNow()
+    await vi.advanceTimersByTimeAsync(200)
     expect(check).toHaveBeenCalledOnce()
     gate.resolve(false)
     await vi.advanceTimersByTimeAsync(1)

@@ -1,6 +1,11 @@
+import { projectRoute } from '@src/lib/routePaths'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { PATHS } from '@src/lib/paths'
-import { getFileRoute } from '@src/lib/paths'
+import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
+import {
+  workspaceTabHistory,
+  newWorkspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
 import {
   type ProjectCardClassNames,
   ProjectCard as UiProjectCard,
@@ -48,7 +53,6 @@ type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
   projectStatus?: ProjectStatus
   density?: 'default' | 'compact'
-  projectShellEnabled?: boolean
   onDuplicateToLibrary?: (project: HomeProjectEntry) => void
 }
 
@@ -81,7 +85,6 @@ function AppProjectCard({
   fileOperations,
   projectStatus,
   density = 'default',
-  projectShellEnabled = false,
   onDuplicateToLibrary,
   ...props
 }: AppProjectCardProps) {
@@ -221,7 +224,16 @@ function AppProjectCard({
   const projectName = getHomeProjectDisplayName(displayedProject)
   const canRename = projectActions.canRename(project)
   const canDelete = projectActions.canDelete(project)
-  const canOpen = projectActions.canOpen(project)
+  const tabId = app.registry.optional(workspaceTabsService)?.activeId.value
+  const libraryTarget = homeProjectOpenTarget(project, projectActions)
+  const destination = tabId
+    ? homeProjectOpenTarget(project, projectActions, (href, newTab) =>
+        navigate(href, {
+          state: newTab ? newWorkspaceTabHistory : workspaceTabHistory(tabId),
+        })
+      )
+    : libraryTarget
+  const canOpen = !!destination
   const canReviewDuplicateRealizations =
     projectActions.canReviewDuplicateRealizations(project)
   const canSeparateProjectCopies =
@@ -245,10 +257,13 @@ function AppProjectCard({
   )
     ? `Are you sure you want to delete the local copy of "${deleteProjectDisplayName}"? This action cannot be undone.`
     : `Are you sure you want to delete "${deleteProjectDisplayName}"? This action cannot be undone.`
-  const openHref =
-    project.readWriteAccess && project.defaultFile
-      ? getFileRoute(project.defaultFile)
-      : ''
+  const openHref = project.localProjectPath
+    ? projectRoute({ type: 'local', path: project.localProjectPath })
+    : remoteProjectId
+      ? projectRoute({ type: 'cloud', projectId: remoteProjectId })
+      : projectPath
+        ? projectRoute({ type: 'local', path: projectPath })
+        : ''
   const readOnlyProjectDescription =
     project.source === 'remote' && !project.readWriteAccess
       ? 'You have view-only access to this project since you are not the author. Duplicate as your own to get edit access.'
@@ -479,43 +494,35 @@ function AppProjectCard({
   )
 
   function openProject({
-    shiftKey = false,
+    newTab,
     message,
     conversationId,
   }: {
-    shiftKey?: boolean
+    newTab?: boolean
     message?: string
     conversationId?: string
   }) {
     if (!canOpen || isBusy) return
     setIsOpening(true)
     void (async () => {
-      if (projectShellEnabled && shiftKey) {
-        if (project.localProjectPath) {
-          await navigate(
-            `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
-          )
-          return
-        }
-        if (project.remoteProjectId) {
-          await navigate(
-            `${PATHS.PROJECT}/${encodeURIComponent(project.remoteProjectId)}`
-          )
-          return
-        }
+      const target = message || conversationId ? libraryTarget : destination
+      if (!target) {
+        setIsOpening(false)
+        return
       }
+      if (target.kind === 'workspace') return target.open(newTab)
       const result = await projectActions.open(project)
       if (result?.defaultFile) {
         // Navigation can finish before React commits the next view. Keep
         // this card busy until it unmounts after a successful handoff.
-        if (quickPrompt && message) {
-          await quickPrompt.openWithPrompt(result.defaultFile, message)
+        const path = result.localProjectPath ?? projectPath
+        if (quickPrompt && message && path) {
+          await quickPrompt.openWithPrompt(path, message, result.address)
         } else {
-          const path = result.localProjectPath ?? projectPath
           if (conversationId && path) {
             homeConversations?.selectConversation(path, conversationId)
           }
-          await navigate(getFileRoute(result.defaultFile))
+          await navigate(projectRoute(result.address))
         }
       } else {
         setIsOpening(false)
@@ -575,10 +582,10 @@ function AppProjectCard({
           <HomeProjectConversations
             project={project}
             service={homeConversations}
-            editor={app.singletons.kclManager}
+            getEditor={() => app.singletons.kclManager}
             onOpen={(conversationId) => openProject({ conversationId })}
             onStart={
-              quickPrompt && project.readWriteAccess && canOpen
+              quickPrompt && project.readWriteAccess && libraryTarget
                 ? (message) => openProject({ message })
                 : undefined
             }
@@ -706,7 +713,7 @@ function AppProjectCard({
       dialogs={dialogs}
       onOpen={(event) => {
         event.preventDefault()
-        openProject({ shiftKey: event.shiftKey })
+        openProject({ newTab: event.metaKey || event.ctrlKey })
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
         <Link
@@ -714,14 +721,6 @@ function AppProjectCard({
           to={openHref}
           aria-description={openDisabledReason ?? readOnlyProjectDescription}
           aria-disabled={!canOpen || isBusy}
-          title={
-            !openDisabledReason &&
-            projectShellEnabled &&
-            canOpen &&
-            (project.localProjectPath || project.remoteProjectId)
-              ? 'Shift-click to open in the new project shell'
-              : undefined
-          }
         >
           {children}
           {openDisabledReason && (

@@ -1,11 +1,9 @@
+import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
-import '@src/lib/projectSession/next/testFeature'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
-import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
-import { commandsFacet } from '@src/registry/contracts/commands'
 import { codeSurface } from '@src/lib/editors/testViews'
 import { editorTabIndicatorsFacet } from '@src/lib/editors/registry/contract'
 import { LayoutType } from '@src/lib/layout/types'
@@ -21,7 +19,10 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
 import * as api from '@src/lib/cloudProjects/runtime/api'
 import { parseProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
-import { watchCloudEditorSession } from '@src/lib/cloudProjects/next/session'
+import {
+  isAdoptedCloudSource,
+  watchCloudEditorSession,
+} from '@src/lib/cloudProjects/next/session'
 import { createFileOperationsServices } from '@src/registry/extensions/fileOperations'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type * as ArchiveModule from '@src/lib/cloudProjects/runtime/archive'
@@ -30,6 +31,7 @@ import { readProject } from '@src/lib/projectSession/next/utils'
 import { createProjectSessionExtension } from '@src/lib/projectSession/registry'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import editorsExtension from '@src/lib/editors/registry'
+import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import {
   editorNamingService,
   editorsService,
@@ -140,11 +142,11 @@ async function setup(bridge = false) {
   })
   const editors = registry.required(editorsService)
   const editor = requireSuccess(
-    editors.openEditor(
+    await loadProjectEditor(
       `${root}/main.kcl`,
-      new TextDecoder().decode(
-        await fileServices.operations.readFile(`${root}/main.kcl`)
-      )
+      editors,
+      () => projects,
+      () => fileServices.operations
     )
   )
   const saving = registry.required(editorSaveService)
@@ -166,6 +168,49 @@ async function setup(bridge = false) {
     saving,
   }
 }
+it.each([
+  { outcome: 'clears the error for the saved document', editAgain: false },
+  { outcome: 'keeps newer edits dirty', editAgain: true },
+])('retrying a failed upload $outcome', async ({ editAgain }) => {
+  const { cloud, editor, saving } = await setup()
+  editor.dispatch({ changes: { from: 0, insert: 'saved ' } })
+  vi.mocked(api.updateRemoteProject).mockRejectedValueOnce(
+    new Error('Upload failed')
+  )
+  expect(await saving.save(editor)).toBeInstanceOf(Error)
+  expect(saving.state(editor).peek().dirty).toBe(true)
+  const retry = cloud.retry('one')
+  if (editAgain) editor.dispatch({ changes: { from: 0, insert: 'new ' } })
+  await retry
+  expect(editor.contents.peek()).toBe(
+    editAgain ? 'new saved original' : 'saved original'
+  )
+  expect(saving.state(editor).peek().dirty).toBe(editAgain)
+  if (!editAgain) expect(saving.state(editor).peek().error).toBeUndefined()
+})
+
+it('checks metadata during a prompt and downloads the new revision when it finishes', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { editor } = await setup()
+  const files = archive('finished turn')
+  vi.mocked(api.getRemoteProject)
+    .mockClear()
+    .mockResolvedValue(remoteSnapshot('2', files))
+  vi.mocked(api.downloadRemoteProjectArchive).mockClear()
+  vi.mocked(parseProjectArchive).mockResolvedValue(files)
+  try {
+    zookeeperPromptRunningSignal.value = true
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.getRemoteProject).toHaveBeenCalled()
+    expect(api.downloadRemoteProjectArchive).not.toHaveBeenCalled()
+    expect(editor.contents.peek()).toBe('original')
+  } finally {
+    zookeeperPromptRunningSignal.value = false
+  }
+  await vi.advanceTimersByTimeAsync(0)
+  expect(editor.contents.peek()).toBe('finished turn')
+})
 it('updates clean buffers, baselines, and the file list together after a remote change', async () => {
   const { cloud, projects, editor, saving } = await setup()
   const files = [...archive('remote edit'), file('nested/added.md', 'new file')]
@@ -176,6 +221,25 @@ it('updates clean buffers, baselines, and the file list together after a remote 
   expect(saving.state(editor).peek().dirty).toBe(false)
   expect(projects.listFiles().map((file) => file.name)).toContain('added.md')
   expect(api.updateRemoteProject).not.toHaveBeenCalled()
+})
+it('marks cloud loads and thumbnail-only adoptions until a local edit', async () => {
+  const { cloud, editor } = await setup()
+  const code = editor.contents.peek()
+  expect(isAdoptedCloudSource(editor)).toBe(true)
+  editor.dispatch({
+    changes: { from: 0, to: editor.state.doc.length, insert: 'local edit' },
+  })
+  expect(isAdoptedCloudSource(editor)).toBe(false)
+  editor.undo()
+  expect(editor.contents.peek()).toBe(code)
+  expect(isAdoptedCloudSource(editor)).toBe(false)
+
+  const files = [...archive(code), file('thumbnail.png', 'preview')]
+  vi.mocked(api.getRemoteProject).mockResolvedValue(remoteSnapshot('2', files))
+  vi.mocked(parseProjectArchive).mockResolvedValue(files)
+  await cloud.checkForUpdates('one', () => true)
+  expect(editor.contents.peek()).toBe(code)
+  expect(isAdoptedCloudSource(editor)).toBe(true)
 })
 it.each(['first save', 'rename'])(
   'persists a nested %s through the cloud backing and reopens its uploaded contents',
@@ -240,15 +304,7 @@ it.each(['first save', 'rename'])(
       expect(editor.contents.peek()).toBe('unsaved edits')
       expect(saving.state(editor).peek().dirty).toBe(true)
     } else expect(saving.state(editor).peek().dirty).toBe(false)
-    const arg = registry
-      .get(commandsFacet)
-      .find(({ id }) => id === OPEN_EDITOR_COMMAND.id)?.args?.src
-    if (arg?.inputType !== 'options' || typeof arg.options !== 'function')
-      throw new Error('Expected Open Editor source options')
-    expect(arg.options({ argumentsToSubmit: {} })).toContainEqual({
-      name: 'parts/drafts/notes.txt',
-      value: destination,
-    })
+    expect(projects.listFiles().map(({ path }) => path)).toContain(destination)
     expect(reads).not.toHaveBeenCalled()
     expect(api.getRemoteProject).not.toHaveBeenCalled()
     expect(api.downloadRemoteProjectArchive).not.toHaveBeenCalled()

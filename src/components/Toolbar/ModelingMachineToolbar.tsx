@@ -72,6 +72,7 @@ export interface ModelingMachineToolbarHost {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   editorHasFocus: boolean
+  cursorSketch?: string
   /** The host chooses the execution target and resolves its current keybinding. */
   execute:
     | {
@@ -195,6 +196,7 @@ export function ModelingMachineToolbar(
       modelingSend: props.send,
       sketchPathId,
       editorHasFocus: host.editorHasFocus,
+      cursorSketch: host.cursorSketch,
       isActive: false, // Default value - individual items will override this
       keepSelection: false,
     }),
@@ -205,6 +207,7 @@ export function ModelingMachineToolbar(
       sketchPathId,
 
       host.editorHasFocus,
+      host.cursorSketch,
     ]
   )
 

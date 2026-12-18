@@ -1,3 +1,8 @@
+import { selectCommand } from '@src/lib/commandUtils'
+import type { SourceRange } from '@src/lang/wasm'
+import { selectionFromCodeRanges } from '@src/lib/selections'
+import { isPlaywright } from '@src/lib/isPlaywright'
+import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import { computed } from '@preact/signals-core'
 import type {
   ModelingBehavior,
@@ -24,6 +29,11 @@ const ModelingFeatureTree = lazy(() =>
   )
 )
 import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
+const BodiesContents = lazy(() =>
+  import('@src/lib/kcl/featureTree/BodiesPane').then(({ BodiesContents }) => ({
+    default: BodiesContents,
+  }))
+)
 const ModelingNamedViewsPanel = lazy(() =>
   import('@src/lib/kcl/namedViews/ModelingNamedViewsPanel').then(
     ({ ModelingNamedViewsPanel }) => ({
@@ -36,7 +46,6 @@ const DebugContents = lazy(() =>
     default: DebugContents,
   }))
 )
-import { bindModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
 
 import { modelingSelectionActions } from '@src/lib/kcl/machine/selectionActions'
 
@@ -46,6 +55,38 @@ export function machinePresentation(
 ) {
   const { revealSource } = context
   return {
+    importFile: (path: string) => {
+      // Files owns focus when a user accepts a preview. Resolve Import against
+      // the Modeling view that will receive the new source statement.
+      owner.commandSource.activate()
+      selectCommand(owner.commands.actor, {
+        name: 'Import',
+        groupId: 'code',
+        argDefaultValues: { path },
+      })
+    },
+    selectSource: (ranges: readonly SourceRange[]) => {
+      const { model, actor } = owner
+      const { graphSelections } = selectionFromCodeRanges(
+        ranges.map(([from, to]) => ({ from, to })),
+        model.ast,
+        model.artifactGraph,
+        model.artifactIndex
+      )
+      actor.send({
+        type: 'Set selection',
+        data: {
+          selectionType: 'mirrorCodeMirrorSelections',
+          selection: {
+            graphSelections,
+            otherSelections: model.isShiftDown
+              ? actor.getSnapshot().context.selectionRanges.otherSelections
+              : [],
+          },
+        },
+      })
+    },
+    ...(isPlaywright() ? { playwrightModel: owner.model } : {}),
     FeatureTree: revealSource
       ? (props: ModelingFeatureTreeProps) => (
           <Suspense fallback={null}>
@@ -59,6 +100,20 @@ export function machinePresentation(
         )
       : undefined,
     Component: () => <MachineModelingView owner={owner} context={context} />,
+    Bodies: function ModelingBodies() {
+      useSignals()
+      return (
+        <BodiesContents
+          host={{
+            kclManager: owner.model,
+            actor: owner.actor,
+            context: owner.modelingSnapshot.value.context,
+            send: owner.scene.sceneInfra.modelingSend,
+            readOnly: context.editor.readOnly.value,
+          }}
+        />
+      )
+    },
     NamedViews: (props: {
       views: ModelingNamedViews
       showModeling: () => boolean
@@ -90,13 +145,9 @@ export function machinePresentation(
       () => !owner.modelingSnapshot.value.matches('sketchSolveMode')
     ),
     modelExportActions: owner.modelExportActions,
+    offerCommandsInPalette: owner.commandSource.offerInPalette,
     selectionActions: computed(() => modelingSelectionActions(owner, context)),
-    attachCommands: (viewport: HTMLElement) =>
-      bindModelingCommandFocus(
-        viewport,
-        owner.commandSource,
-        () => !owner.commands.actor.getSnapshot().matches('Closed')
-      ),
+    attachCommands: owner.attachCommandFocus,
   }
 }
 
@@ -107,6 +158,17 @@ export function machineBehavior(
 ): ModelingBehavior {
   return {
     error: host.error,
+    document: computed(() => {
+      const owner = host.owner.value
+      if (!owner) return
+      return {
+        editor: createModelingEditor(owner.model),
+        signal: owner.signal,
+        selectionRanges: computed(
+          () => owner.modelingSnapshot.value.context.selectionRanges
+        ),
+      }
+    }),
     presentation: computed(() => {
       const owner = host.owner.value
       return owner ? machinePresentation(owner, context) : undefined

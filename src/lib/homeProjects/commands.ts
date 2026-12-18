@@ -1,4 +1,6 @@
-import { getFileRoute } from '@src/lib/paths'
+import type { ProjectAddress } from '@src/lib/projectSession/address'
+import { projectRoute } from '@src/lib/routePaths'
+import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import fsZds from '@src/lib/fs-zds'
@@ -18,7 +20,6 @@ import {
 } from '@src/lib/homeProjects'
 import { isDesktop } from '@src/lib/isDesktop'
 import { PATHS } from '@src/lib/paths'
-import type { Project } from '@src/lib/project'
 import {
   getProjectDirectoryOptions,
   getProjectDisplayName,
@@ -40,8 +41,7 @@ import type {
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import type {
   ProjectLibrariesService,
-  ProjectLibraryCreateProjectInput,
-  ProjectLibraryOperation,
+  ProjectLibraryTypeOperations,
 } from '@src/registry/contracts/projectLibraries'
 import toast from 'react-hot-toast'
 import type { ContextFrom } from 'xstate'
@@ -65,10 +65,7 @@ export type ProjectsCommandSchema = {
 
 export interface CreateProjectLibraryTarget {
   library: ProjectLibrary
-  createProject: ProjectLibraryOperation<
-    ProjectLibraryCreateProjectInput,
-    Project | undefined
-  >
+  createProject: NonNullable<ProjectLibraryTypeOperations['createProject']>
 }
 
 function getLibraryDestinationLabel(library: ProjectLibrary) {
@@ -113,6 +110,7 @@ export function createProjectCommands({
   getDefaultProjectUnits,
   getProjectLibraries,
   getCreateProjectLibraryTargets,
+  workspaceNavigation,
   getHomeProjectActions,
   getHomeProjectEntries,
 }: {
@@ -132,6 +130,9 @@ export function createProjectCommands({
   getDefaultProjectUnits: () => BaseUnit
   getProjectLibraries?: () => readonly ProjectLibrary[]
   getCreateProjectLibraryTargets?: () => readonly CreateProjectLibraryTarget[]
+  workspaceNavigation?: () =>
+    | ((href: string) => void | Promise<void>)
+    | undefined
   getHomeProjectActions?: () => HomeProjectActionsService | undefined
   getHomeProjectEntries?: () => readonly HomeProjectEntry[] | undefined
 }) {
@@ -166,7 +167,11 @@ export function createProjectCommands({
   ) => {
     switch (action) {
       case 'open':
-        return actions.canOpen(project)
+        return !!homeProjectOpenTarget(
+          project,
+          actions,
+          workspaceNavigation?.()
+        )
       case 'rename':
         return actions.canRename(project)
       case 'delete':
@@ -247,12 +252,12 @@ export function createProjectCommands({
     })
   }
 
-  const navigateToProjectFile = (filePath: string) => {
+  const navigateToProject = (address: ProjectAddress) => {
     if (typeof window === 'undefined') {
       return
     }
 
-    const targetPath = getFileRoute(filePath)
+    const targetPath = projectRoute(address)
     if (window.location.hash) {
       window.location.hash = targetPath
       return
@@ -361,11 +366,23 @@ export function createProjectCommands({
     needsReview: false,
     onSubmit: (record) => {
       if (record) {
-        const target = selectedHomeProjectTarget(record.name, 'open')
-        if (target) {
+        const targets = homeProjectCommandTargets('open')
+        if (targets) {
+          // A stale library id is not a directory name.
+          const target = targets.find(
+            ({ project }) => project.id === record.name
+          )
+          if (!target) return
+          const destination = homeProjectOpenTarget(
+            target.project,
+            target.actions,
+            workspaceNavigation?.()
+          )
+          if (!destination) return
+          if (destination.kind === 'workspace') return destination.open()
           return target.actions.open(target.project).then((result) => {
             if (result?.defaultFile) {
-              navigateToProjectFile(result.defaultFile)
+              navigateToProject(result.address)
             }
           })
         }
@@ -440,7 +457,7 @@ export function createProjectCommands({
             })
           ).then((project) => {
             if (project?.default_file) {
-              navigateToProjectFile(project.default_file)
+              navigateToProject(project.address)
             }
           })
         }
@@ -519,7 +536,7 @@ export function createProjectCommands({
         .duplicateToLibrary(target.project, target.duplicateTarget.library.id)
         .then((result) => {
           if (isCurrentHomeProject(target.project) && result?.defaultFile) {
-            navigateToProjectFile(result.defaultFile)
+            navigateToProject(result.address)
           }
         })
     },

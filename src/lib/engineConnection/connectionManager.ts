@@ -85,7 +85,7 @@ import {
   promiseFactory,
   uuidv4,
 } from '@src/lib/utils'
-import { withKittycadWebSocketURL } from '@src/lib/withBaseURL'
+import { engineWebSocketURL } from '@src/lib/engineConnection/endpoint'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 
@@ -152,7 +152,9 @@ export class ConnectionManager extends EventTarget {
    * The pendingCommands object is a map of the commands that have been sent to the engine that are still waiting on a reply
    */
   pendingCommands: {
-    [commandId: string]: PendingMessage
+    [commandId: string]: PendingMessage & {
+      onResponse?: (bytes: Uint8Array) => Promise<void>
+    }
   } = {}
 
   /**
@@ -333,15 +335,21 @@ export class ConnectionManager extends EventTarget {
     this.activeRecoveries.clear()
   }
 
+  get hasPendingWork(): boolean {
+    return (
+      this.activeExecutions.size > 0 ||
+      this.activeRecoveries.size > 0 ||
+      Object.keys(this.pendingCommands).length > 0
+    )
+  }
+
   private tryReconnectWhenIdle() {
     const connection = this.reconnectingConnection
     if (
       !connection ||
       connection !== this.connection ||
       this.reconnectPreparation ||
-      this.activeExecutions.size > 0 ||
-      this.activeRecoveries.size > 0 ||
-      Object.keys(this.pendingCommands).length > 0
+      this.hasPendingWork
     ) {
       return
     }
@@ -694,29 +702,18 @@ export class ConnectionManager extends EventTarget {
     kclVersion?: KclVersion,
     receiveVideo = !geometryOnly
   ) {
-    const versionQuery =
-      kclVersion === undefined
-        ? ''
-        : `&kcl_version=${encodeURIComponent(kclVersion)}`
-    if (geometryOnly) {
-      // No video either, but the engine frames camera moves such as zoom to
-      // fit for this size.
-      const resolution = validateStreamDimensions(this.streamDimensions)
-        ? ''
-        : `&video_res_width=${this.streamDimensions.width}&video_res_height=${this.streamDimensions.height}`
-      return withKittycadWebSocketURL(
-        `?geometry_only=true&webrtc=false${resolution}${versionQuery}`
-      )
-    }
-    let additionalSettings = `&post_effect=${this.settings.viewportRendering}`
-    additionalSettings +=
-      '&show_grid=' + (this.settings.showScaleGrid ? 'true' : 'false')
-    if (!receiveVideo) additionalSettings += '&webrtc=false'
-    additionalSettings += versionQuery
-    const url = withKittycadWebSocketURL(
-      `?video_res_width=${this.streamDimensions.width}&video_res_height=${this.streamDimensions.height}${additionalSettings}`
-    )
-    return url
+    // Geometry-only sessions still use the viewport dimensions to frame camera moves.
+    const includeSize =
+      !geometryOnly || !validateStreamDimensions(this.streamDimensions)
+    return engineWebSocketURL({
+      geometry_only: geometryOnly ? true : undefined,
+      webrtc: geometryOnly || !receiveVideo ? false : undefined,
+      video_res_width: includeSize ? this.streamDimensions.width : undefined,
+      video_res_height: includeSize ? this.streamDimensions.height : undefined,
+      post_effect: geometryOnly ? undefined : this.settings.viewportRendering,
+      show_grid: geometryOnly ? undefined : this.settings.showScaleGrid,
+      kcl_version: kclVersion,
+    })
   }
 
   setViewportRendering(mode: PostEffectType) {
@@ -1193,6 +1190,7 @@ export class ConnectionManager extends EventTarget {
       command: PendingMessage['command']
       range: PendingMessage['range']
       idToRangeMap: PendingMessage['idToRangeMap']
+      onResponse?: (bytes: Uint8Array) => Promise<void>
     },
     isSceneCommand = false
   ): Promise<[WebSocketResponse]> {
@@ -1248,6 +1246,7 @@ export class ConnectionManager extends EventTarget {
       range: message.range,
       idToRangeMap: message.idToRangeMap,
       isSceneCommand,
+      onResponse: message.onResponse,
     }
 
     // For exports do not time out the command
@@ -1347,10 +1346,12 @@ export class ConnectionManager extends EventTarget {
         return
       }
 
-      // If the connection is started from WASM it doesn't need
-      // `sendResponse` at all, because the call is coming from
-      // inside the house, as it were, from WASM itself.
-      rustContext?.sendResponse(message).catch((error) => {
+      // A connection can outlive the scene that sent a command. Route each
+      // async reply to its original runtime, even during a scene handoff.
+      const delivery = pending?.onResponse
+        ? pending.onResponse(msgpackEncode(message))
+        : rustContext?.sendResponse(message)
+      delivery?.catch((error) => {
         console.warn('Error sending response to rust', error)
         EngineDebugger.addLog({
           label: 'rustContext.sendResponse',
@@ -1510,6 +1511,18 @@ export class ConnectionManager extends EventTarget {
   addCommandLog(message: CommandLog) {
     this.commandLogs = [...this.commandLogs.slice(-500), message]
     for (const listener of this.commandLogListeners) listener()
+  }
+
+  /** A scene handoff waits for both modeling and viewport commands. */
+  async drainPendingCommands() {
+    await Promise.allSettled(
+      Object.values(this.pendingCommands).map(({ promise }) => promise)
+    )
+  }
+
+  clearSceneHistory() {
+    this.clearCommandLogs()
+    this.responseMap = {}
   }
 
   clearCommandLogs() {
@@ -1916,7 +1929,8 @@ export class ConnectionManager extends EventTarget {
     id: string,
     rangeStr: string,
     commandStr: string,
-    idToRangeStr: string
+    idToRangeStr: string,
+    onResponse?: (bytes: Uint8Array) => Promise<void>
   ): undefined | Error {
     if (this.connection === undefined) {
       // wasm-bindgen's synchronous catch binding observes thrown exceptions.
@@ -1950,6 +1964,7 @@ export class ConnectionManager extends EventTarget {
       command,
       range,
       idToRangeMap,
+      onResponse,
     }).catch((e) => {
       if (!isExecutionInterruption(e)) {
         reportRejection(e)
