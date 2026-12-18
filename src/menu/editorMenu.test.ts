@@ -34,11 +34,11 @@ it.each([
 
 it('leaves the close shortcut to the tabbed renderer and keeps the window menu action', () => {
   const close = vi.fn()
-  const owner = { close } as unknown as BrowserWindow
+  const owner = { close }
   const item = closeWindowItem(owner, true)
   expect(item.role).toBeUndefined()
-  expect(item.accelerator).toBeUndefined()
-  item.click!({} as MenuItem, owner, {})
+  expect(item).not.toHaveProperty('accelerator')
+  item.click?.()
   expect(close).toHaveBeenCalledOnce()
   expect(closeWindowItem(owner, false).role).toBe('close')
 })

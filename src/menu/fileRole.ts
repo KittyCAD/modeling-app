@@ -32,12 +32,12 @@ const importProjectMenuItem = (
 // Electron's close role installs its own Cmd/Ctrl+W accelerator. In a
 // tabbed window the renderer needs that chord, even while editing code.
 export function closeWindowItem(
-  window: BrowserWindow,
+  window: Pick<BrowserWindow, 'close'>,
   tabbed: boolean
-): ZooMenuItemConstructorOptions {
+) {
   return tabbed
-    ? { label: 'Close Window', click: () => window.close() }
-    : { role: 'close' }
+    ? { label: 'Close Window' as const, click: () => window.close() }
+    : { role: 'close' as const }
 }
 
 export const projectFileRole = (
