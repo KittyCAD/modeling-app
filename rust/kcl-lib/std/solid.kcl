@@ -374,7 +374,7 @@ export fn fillet(
   @(includeInSnippet = true)
   tags?: [Edge; 1+],
   /// Preferred for KCL 3. Required unless legacy `tags` is provided. Do not provide both.
-  /// Array of edge references; each element is an object with:
+  /// Pass edges from `edgesOf` or an array of edge reference objects with:
   /// - `sideFaces`: array of one or more face tags or face UUIDs. Adjacent faces that share the edge(s) to fillet.
   /// - `endFaces?`: array of face tags or face UUIDs. Optional faces to disambiguate when multiple edges share the same two faces.
   /// - `index?`: number(Count). Optional index when multiple edges share the same faces (0-based).
@@ -2445,7 +2445,8 @@ export fn extrudeIndex(@index: number(Count)): number(Count) {
 @(impl = std_rust, experimental = true, feature_tree = false)
 export fn wallsOf(
   @solid: Solid,
-  from: Sketch | number(Count),
+  /// A region, a scoped region tag from the body, or a region index.
+  from: any,
   segment?: Segment,
 ): [Face] {}
 
@@ -2463,6 +2464,29 @@ export fn wallsOf(
 @(impl = std_rust, experimental = true, feature_tree = false)
 export fn capsOf(
   @solid: Solid,
-  from: number(Count),
+  /// A scoped extrusion tag from the body or an extrusion index.
+  from: any,
   side: TaggedFace,
 ): [Face] {}
+
+/// Find the edges shared by a distinct face from each side set.
+/// Each end set must contain a face incident to an endpoint of the edge.
+/// An empty face set yields no matches.
+@(impl = std_rust, experimental = true, feature_tree = false)
+export fn edgesOf(
+  @solid: Solid,
+  sideFaces: [[Face]; 2],
+  endFaces?: [[Face]],
+  /// Zero-based position in the body's edge order, or rim rank when rimAlong is provided.
+  index?: number(Count),
+  /// Order closed rims along a direction in scene coordinates and select one by index.
+  rimAlong?: [number(Count); 3],
+  /// Select the single matching edge within tolerance of this point in scene coordinates.
+  near?: [number(Length); 3],
+  /// Minimum gap between rim projections, or maximum distance to near. Defaults to 0.00001mm.
+  tolerance?: number(Length),
+  /// Require this number of matching edges before applying an index in the body's edge order.
+  expectCandidateCount?: number(Count),
+  /// Require this number of edges after applying the optional index.
+  expectCount?: number(Count),
+): [Edge] {}

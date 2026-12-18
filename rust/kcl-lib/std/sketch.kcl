@@ -955,6 +955,8 @@ export fn extrude(
   tagStart?: TagDecl,
   /// A named tag for the face at the end of the extrusion, i.e. the new face created by extruding the original sketch.
   tagEnd?: TagDecl,
+  /// A scoped name for this extrusion in topology queries.
+  @(experimental = true) tag?: TagDecl,
   /// Positive draft angle means the sketch gets smaller while extruding, i.e. inwards draft.
   /// Negative draft angle means the sketch gets bigger while extruding, i.e. outwards draft.
   /// Defaults to zero, i.e. no draft.
@@ -3568,4 +3570,6 @@ export fn region(
   direction?: string = "ccw",
   /// The sketch that the region is from. This is required when point is a `Point2d`.
   sketch?: any,
+  /// A scoped name for this region in topology queries.
+  @(experimental = true) tag?: TagDecl,
 ): Sketch {}

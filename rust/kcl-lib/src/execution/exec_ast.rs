@@ -88,6 +88,7 @@ use crate::execution::sketch_solve::substitute_sketch_var_in_segment;
 use crate::execution::sketch_solve::substitute_sketch_vars;
 use crate::execution::state::ModuleState;
 use crate::execution::state::SketchBlockState;
+use crate::execution::types::ArrayLen;
 use crate::execution::types::CoercionMode;
 use crate::execution::types::NumericTypeExt;
 use crate::execution::types::PrimitiveType;
@@ -2350,8 +2351,27 @@ impl Node<CallExpressionKw> {
         exec_state: &mut ExecState,
     ) -> Result<(ObjectId, SketchSurface), EarlyReturn> {
         let range = self.as_source_range();
-        let arg_on_value: KclValue =
-            args.get_kw_arg(SKETCH_BLOCK_PARAM_ON, &RuntimeType::sketch_or_surface(), exec_state)?;
+        let support_type = RuntimeType::Union(vec![
+            RuntimeType::sketch(),
+            RuntimeType::plane(),
+            RuntimeType::face(),
+            RuntimeType::Array(Box::new(RuntimeType::face()), ArrayLen::None),
+        ]);
+        let mut arg_on_value: KclValue = args.get_kw_arg(SKETCH_BLOCK_PARAM_ON, &support_type, exec_state)?;
+        if let Some(faces) = arg_on_value.as_slice() {
+            exec_state.warn_experimental("face arrays as sketch supports", range)?;
+            let [face] = faces else {
+                return Err(KclError::new_semantic(KclErrorDetails::new(
+                    format!(
+                        "Sketch on Face requires exactly one face, but the query returned {}.",
+                        faces.len()
+                    ),
+                    vec![range],
+                ))
+                .into());
+            };
+            arg_on_value = face.clone();
+        }
 
         let Some(arg_on) = SketchOrSurface::from_kcl_val(&arg_on_value) else {
             let message = "The `on` argument to a sketch block must be convertible to a sketch or surface.".to_owned();
@@ -4136,6 +4156,49 @@ impl Node<MemberExpression> {
                         .iter()
                         .map(|(k, tag)| (k.to_owned(), KclValue::TagIdentifier(Box::new(tag.to_owned()))))
                         .collect(),
+                    constrainable: false,
+                    object_kind: KclObjectKind::Default,
+                }
+                .normal())
+            }
+            (KclValue::Solid { value: solid }, Property::String(prop), false)
+                if prop == "tags"
+                    && exec_state.mod_local.settings.experimental_features != annotations::WarningLevel::Deny =>
+            {
+                let sources = exec_state.body_face_sources(&solid).ok_or_else(|| {
+                    KclError::new_semantic(KclErrorDetails::new(
+                        "Face history is unavailable for this body revision.".to_owned(),
+                        vec![self.clone().into()],
+                    ))
+                })?;
+                let mut operations_by_tag: HashMap<_, indexmap::IndexSet<_>> = HashMap::new();
+                for (source, _) in sources.iter() {
+                    for operation in [source.profile, source.occurrence] {
+                        if let Some(name) = exec_state.topology_tag(operation) {
+                            operations_by_tag.entry(name).or_default().insert(operation);
+                        }
+                    }
+                }
+                let value = operations_by_tag
+                    .into_iter()
+                    .map(|(name, operations)| {
+                        (
+                            name.to_owned(),
+                            KclValue::Object {
+                                value: Default::default(),
+                                meta: Default::default(),
+                                constrainable: false,
+                                object_kind: KclObjectKind::OperationTag {
+                                    operations: operations.into_iter().collect(),
+                                },
+                            },
+                        )
+                    })
+                    .collect();
+                exec_state.warn_experimental("scoped topology tags", SourceRange::from(self.clone()))?;
+                Ok(KclValue::Object {
+                    value,
+                    meta: vec![meta],
                     constrainable: false,
                     object_kind: KclObjectKind::Default,
                 }

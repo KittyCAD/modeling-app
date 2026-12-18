@@ -342,8 +342,12 @@ pub(crate) async fn inner_subtract(
         .flush_batch_for_solids(ModelingCmdMeta::from_args(exec_state, &args), &combined_solids)
         .await?;
 
+    let report_changes = exec_state.experimental_features_allowed()
+        && !csg_algorithm.is_legacy()
+        && target_ids.len() == 1
+        && tool_ids.len() == 1;
     let result = exec_state
-        .send_modeling_cmd(
+        .send_modeling_cmd_with_report(
             ModelingCmdMeta::from_args_id(exec_state, &args, solid_out_id),
             ModelingCmd::from(
                 mcmd::BooleanSubtract::builder()
@@ -355,6 +359,7 @@ pub(crate) async fn inner_subtract(
                     ))
                     .build(),
             ),
+            report_changes,
         )
         .await?;
 

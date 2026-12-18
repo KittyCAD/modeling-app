@@ -860,6 +860,57 @@ export default {
       }
     ]
   },
+  "capsOf": {
+    "name": "capsOf",
+    "preferredName": "capsOf",
+    "qualName": "std::solid::capsOf",
+    "moduleName": "solid",
+    "returnType": "[Face]",
+    "addedIn": null,
+    "summary": "Find the live start or end cap faces contributed by an extrusion. A missing cap produces an empty array when the body has known face history.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": true,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "solid",
+        "ty": "Solid",
+        "docs": null,
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "from",
+        "ty": "any",
+        "docs": "A scoped extrusion tag from the body or an extrusion index.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "side",
+        "ty": "TaggedFace",
+        "docs": null,
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "ceil": {
     "name": "ceil",
     "preferredName": "ceil",
@@ -1685,6 +1736,129 @@ export default {
       }
     ]
   },
+  "edgesOf": {
+    "name": "edgesOf",
+    "preferredName": "edgesOf",
+    "qualName": "std::solid::edgesOf",
+    "moduleName": "solid",
+    "returnType": "[Edge]",
+    "addedIn": null,
+    "summary": "Find the edges shared by a distinct face from each side set. Each end set must contain a face incident to an endpoint of the edge. An empty face set yields no matches.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": true,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "solid",
+        "ty": "Solid",
+        "docs": null,
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "sideFaces",
+        "ty": "[[Face]; 2]",
+        "docs": null,
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "endFaces",
+        "ty": "[[Face]]",
+        "docs": null,
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "index",
+        "ty": "number(_)",
+        "docs": "Zero-based position in the body's edge order, or rim rank when rimAlong is provided.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "rimAlong",
+        "ty": "[number(_); 3]",
+        "docs": "Order closed rims along a direction in scene coordinates and select one by index.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "near",
+        "ty": "[number(Length); 3]",
+        "docs": "Select the single matching edge within tolerance of this point in scene coordinates.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "tolerance",
+        "ty": "number(Length)",
+        "docs": "Minimum gap between rim projections, or maximum distance to near. Defaults to 0.00001mm.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "expectCandidateCount",
+        "ty": "number(_)",
+        "docs": "Require this number of matching edges before applying an index in the body's edge order.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "expectCount",
+        "ty": "number(_)",
+        "docs": "Require this number of edges after applying the optional index.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "ellipse": {
     "name": "ellipse",
     "preferredName": "ellipse",
@@ -2070,6 +2244,18 @@ export default {
         "removedIn": null
       },
       {
+        "name": "tag",
+        "ty": "TagDecl",
+        "docs": "A scoped name for this extrusion in topology queries.",
+        "required": false,
+        "special": false,
+        "experimental": true,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
         "name": "draftAngle",
         "ty": "number(Angle)",
         "docs": "Positive draft angle means the sketch gets smaller while extruding, i.e. inwards draft. Negative draft angle means the sketch gets bigger while extruding, i.e. outwards draft. Defaults to zero, i.e. no draft.",
@@ -2147,6 +2333,33 @@ export default {
         "docs": "What type of body to produce (solid or surface). Defaults to \"solid\".",
         "required": false,
         "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
+  "extrudeIndex": {
+    "name": "extrudeIndex",
+    "preferredName": "extrudeIndex",
+    "qualName": "std::solid::extrudeIndex",
+    "moduleName": "solid",
+    "returnType": "number(_)",
+    "addedIn": null,
+    "summary": "A zero-based extrusion index within the live sources of a body.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": true,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "index",
+        "ty": "number(_)",
+        "docs": null,
+        "required": true,
+        "special": true,
         "experimental": false,
         "addedIn": null,
         "deprecated": false,
@@ -2312,7 +2525,7 @@ export default {
       {
         "name": "edges",
         "ty": "[any]",
-        "docs": "Preferred for KCL 3. Required unless legacy `tags` is provided. Do not provide both. Array of edge references; each element is an object with: - `sideFaces`: array of one or more face tags or face UUIDs. Adjacent faces that share the edge(s) to fillet. - `endFaces?`: array of face tags or face UUIDs. Optional faces to disambiguate when multiple edges share the same two faces. - `index?`: number(Count). Optional index when multiple edges share the same faces (0-based).",
+        "docs": "Preferred for KCL 3. Required unless legacy `tags` is provided. Do not provide both. Pass edges from `edgesOf` or an array of edge reference objects with: - `sideFaces`: array of one or more face tags or face UUIDs. Adjacent faces that share the edge(s) to fillet. - `endFaces?`: array of face tags or face UUIDs. Optional faces to disambiguate when multiple edges share the same two faces. - `index?`: number(Count). Optional index when multiple edges share the same faces (0-based).",
         "required": false,
         "special": false,
         "experimental": false,
@@ -8123,6 +8336,45 @@ export default {
         "deprecated": false,
         "deprecatedSince": null,
         "removedIn": null
+      },
+      {
+        "name": "tag",
+        "ty": "TagDecl",
+        "docs": "A scoped name for this region in topology queries.",
+        "required": false,
+        "special": false,
+        "experimental": true,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
+  "regionIndex": {
+    "name": "regionIndex",
+    "preferredName": "regionIndex",
+    "qualName": "std::solid::regionIndex",
+    "moduleName": "solid",
+    "returnType": "number(_)",
+    "addedIn": null,
+    "summary": "A zero-based region index within the live sources of a body.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": true,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "index",
+        "ty": "number(_)",
+        "docs": null,
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
       }
     ]
   },
@@ -11422,6 +11674,57 @@ export default {
         "name": "projection",
         "ty": "Projection",
         "docs": "The camera projection. When omitted, the view is orthographic, so the same file renders identically in every consumer.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
+  "wallsOf": {
+    "name": "wallsOf",
+    "preferredName": "wallsOf",
+    "qualName": "std::solid::wallsOf",
+    "moduleName": "solid",
+    "returnType": "[Face]",
+    "addedIn": null,
+    "summary": "Find the live wall faces contributed by a region on this body. A query can find multiple walls or no walls. A body with unavailable face history raises an error.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": true,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "solid",
+        "ty": "Solid",
+        "docs": null,
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "from",
+        "ty": "any",
+        "docs": "A region, a scoped region tag from the body, or a region index.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "segment",
+        "ty": "Segment",
+        "docs": null,
         "required": false,
         "special": false,
         "experimental": false,

@@ -2945,7 +2945,12 @@ pub(super) async fn region(exec_state: &mut ExecState, args: Args) -> Result<Kcl
     let intersection_index = args.get_kw_arg_opt("intersectionIndex", &RuntimeType::count(), exec_state)?;
     let direction = args.get_kw_arg_opt("direction", &RuntimeType::string(), exec_state)?;
     let sketch = args.get_kw_arg_opt("sketch", &RuntimeType::any(), exec_state)?;
-    inner_region(point, segments, intersection_index, direction, sketch, exec_state, args).await
+    let tag: Option<TagNode> = args.get_kw_arg_opt("tag", &RuntimeType::tag_decl(), exec_state)?;
+    let result = inner_region(point, segments, intersection_index, direction, sketch, exec_state, args).await?;
+    if let (Some(tag), Some(region)) = (tag, result.as_sketch()) {
+        exec_state.record_topology_tag(region.artifact_id, &tag);
+    }
+    Ok(result)
 }
 
 /// Helper enum to reduce cloning of Sketch and Segment in the two branches of

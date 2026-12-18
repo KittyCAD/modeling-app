@@ -4,7 +4,6 @@ use indexmap::IndexSet;
 use uuid::Uuid;
 
 use super::Args;
-use super::args::TyF64;
 use super::faces::face_for_id;
 use super::sketch::FaceTag;
 use super::sketch::StartOrEnd;
@@ -14,6 +13,7 @@ use crate::execution::ExecState;
 use crate::execution::KclValue;
 use crate::execution::Segment;
 use crate::execution::Solid;
+use crate::execution::kcl_value::KclObjectKind;
 use crate::execution::topology_sources::BodyFaceSources;
 use crate::execution::topology_sources::ExtrusionFaceRole;
 use crate::execution::types::PrimitiveType;
@@ -47,65 +47,71 @@ fn face_values(ids: IndexSet<Uuid>, solid: &Solid, exec: &mut ExecState, args: &
 
 pub(super) fn walls_of(exec: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let solid: Box<Solid> = args.get_unlabeled_kw_arg("solid", &RuntimeType::solid(), exec)?;
-    let from: KclValue = args.get_kw_arg(
-        "from",
-        &RuntimeType::Union(vec![RuntimeType::sketch(), RuntimeType::count()]),
-        exec,
-    )?;
+    let from: KclValue = args.get_kw_arg("from", &RuntimeType::any(), exec)?;
     let segment: Option<Segment> = args.get_kw_arg_opt("segment", &RuntimeType::segment(), exec)?;
-    let sources = live_sources(exec, &solid, &args)?;
-    let profile = if let Some(region) = from.as_sketch() {
-        Some(region.artifact_id)
+    let profiles = if let Some(region) = from.as_sketch() {
+        vec![region.artifact_id]
+    } else if let KclValue::Object {
+        object_kind: KclObjectKind::OperationTag { operations },
+        ..
+    } = from
+    {
+        operations
     } else {
-        let index = occurrence_index(
-            from.as_ty_f64()
-                .ok_or_else(|| query_error(&args, "Expected a region or region index."))?
-                .n,
-            &args,
-        )?;
-        sources
+        let index = source_index(exec, &args)?;
+        live_sources(exec, &solid, &args)?
             .iter()
             .filter(|(source, faces)| !faces.is_empty() && matches!(source.role, ExtrusionFaceRole::Wall { .. }))
             .map(|(source, _)| source.profile)
             .collect::<IndexSet<_>>()
             .get_index(index)
             .copied()
+            .into_iter()
+            .collect()
     };
-    let ids = sources
-        .iter()
-        .filter(|(source, _)| {
-            Some(source.profile) == profile
-                && matches!(source.role, ExtrusionFaceRole::Wall { segment: id, .. } if segment.as_ref().is_none_or(|segment| segment.id == id))
-        })
-        .flat_map(|(_, faces)| faces.iter().copied())
+    let sources = live_sources(exec, &solid, &args)?;
+    let ids = profiles
+        .into_iter()
+        .flat_map(|profile| sources.wall_faces(profile, segment.as_ref().map(|segment| segment.id)))
         .collect();
     face_values(ids, &solid, exec, &args)
 }
 
 pub(super) fn caps_of(exec: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let solid: Box<Solid> = args.get_unlabeled_kw_arg("solid", &RuntimeType::solid(), exec)?;
-    let from: TyF64 = args.get_kw_arg("from", &RuntimeType::count(), exec)?;
+    let from: KclValue = args.get_kw_arg("from", &RuntimeType::any(), exec)?;
     let side: FaceTag = args.get_kw_arg("side", &RuntimeType::tagged_face(), exec)?;
     let role = match side {
         FaceTag::StartOrEnd(StartOrEnd::Start) => ExtrusionFaceRole::StartCap,
         FaceTag::StartOrEnd(StartOrEnd::End) => ExtrusionFaceRole::EndCap,
         FaceTag::Tag(_) => return Err(query_error(&args, "Expected START or END for the cap side.")),
     };
-    let index = occurrence_index(from.n, &args)?;
-    let sources = live_sources(exec, &solid, &args)?;
-    let occurrence = sources
+    let occurrences = if let KclValue::Object {
+        object_kind: KclObjectKind::OperationTag { operations },
+        ..
+    } = from
+    {
+        operations
+    } else {
+        let index = source_index(exec, &args)?;
+        live_sources(exec, &solid, &args)?
+            .live_extrusions()
+            .get_index(index)
+            .copied()
+            .into_iter()
+            .collect()
+    };
+    let ids = live_sources(exec, &solid, &args)?
         .iter()
-        .filter(|(_, faces)| !faces.is_empty())
-        .map(|(source, _)| source.occurrence)
-        .collect::<IndexSet<_>>()
-        .get_index(index)
-        .copied();
-    let ids = sources
-        .iter()
-        .filter(|(source, _)| Some(source.occurrence) == occurrence && source.role == role)
+        .filter(|(source, _)| occurrences.contains(&source.occurrence) && source.role == role)
         .flat_map(|(_, faces)| faces.iter().copied())
         .collect();
     face_values(ids, &solid, exec, &args)
+}
+
+fn source_index(exec: &mut ExecState, args: &Args) -> Result<usize, KclError> {
+    let index: super::args::TyF64 = args.get_kw_arg("from", &RuntimeType::count(), exec)?;
+    occurrence_index(index.n, args)
 }
 
 #[cfg(test)]
@@ -156,13 +162,50 @@ sketch(on = caps[0]) {}
     }
 
     #[tokio::test]
+    async fn face_queries_use_scoped_tags_on_hidden_bodies() {
+        let cube = cube()
+            .replace("baseRegion = region(", "baseRegion = region(tag = $baseRegion, ")
+            .replace("base = extrude(baseRegion,", "base = extrude(baseRegion, tag = $base,");
+        // Scoped tags can have the same names as their lexical bindings.
+        let result = parse_execute(&format!(
+            "{cube}\n{}",
+            r#"
+before = wallsOf(base, from = base.tags.baseRegion, segment = baseSketch.side0)
+hide(base)
+after = wallsOf(base, from = base.tags.baseRegion, segment = baseSketch.side0)
+cap = capsOf(base, from = base.tags.base, side = END)
+sketch(on = cap) {}
+"#,
+        ))
+        .await
+        .unwrap();
+        let id = |name| {
+            let values = result.variable(name).into_array();
+            let [KclValue::Face { value }] = values.as_slice() else {
+                panic!("expected one face");
+            };
+            value.id
+        };
+        assert_eq!(id("before"), id("after"));
+        assert_eq!(Some(id("cap")), result.variable("base").as_solid().unwrap().end_cap_id);
+    }
+
+    #[tokio::test]
     async fn face_queries_resolve_an_import_without_access_to_its_region() {
         let directory = tempfile::tempdir().unwrap();
         let library = CUBE
             .split_once("toolSketch")
             .unwrap()
             .0
-            .replace("base = extrude", "export base = extrude");
+            .replace(
+                "defaultLengthUnit = mm)",
+                "defaultLengthUnit = mm, experimentalFeatures = allow)",
+            )
+            .replace("baseRegion = region(", "baseRegion = region(tag = $section, ")
+            .replace(
+                "base = extrude(baseRegion,",
+                "export base = extrude(baseRegion, tag = $sweep,",
+            );
         tokio::fs::write(directory.path().join("library.kcl"), library)
             .await
             .unwrap();
@@ -171,13 +214,28 @@ import base from "library.kcl"
 
 walls = wallsOf(base, from = regionIndex(0))
 caps = capsOf(base, from = extrudeIndex(0), side = END)
-sketch(on = caps[0]) {}
+taggedWalls = wallsOf(base, from = base.tags.section)
+taggedCaps = capsOf(base, from = base.tags.sweep, side = END)
+sketch(on = caps) {}
 "#;
         let result =
             crate::execution::parse_execute_with_project_dir(program, Some(crate::TypedPath(directory.path().into())))
                 .await
                 .unwrap();
         assert_eq!(result.variable("walls").into_array().len(), 4);
+        let ids = |name| {
+            result
+                .variable(name)
+                .into_array()
+                .into_iter()
+                .map(|face| match face {
+                    KclValue::Face { value } => value.id,
+                    _ => panic!("expected a face"),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids("walls"), ids("taggedWalls"));
+        assert_eq!(ids("caps"), ids("taggedCaps"));
         let caps = result.variable("caps").into_array();
         let [KclValue::Face { value: cap }] = caps.as_slice() else {
             panic!("expected one cap");
@@ -186,6 +244,20 @@ sketch(on = caps[0]) {}
         let base = base.as_solid().unwrap();
         assert_eq!(Some(cap.id), base.end_cap_id);
         assert_eq!(cap.parent_solid.solid_id, base.id);
+    }
+
+    #[tokio::test]
+    async fn sketch_support_requires_exactly_one_live_face() {
+        let cube = cube();
+        for (query, count) in [
+            ("capsOf(base, from = extrudeIndex(1), side = END)", 0),
+            ("wallsOf(base, from = baseRegion)", 4),
+        ] {
+            let error = parse_execute(&format!("{cube}\nsketch(on = {query}) {{}}"))
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains(&format!("the query returned {count}")));
+        }
     }
 
     #[tokio::test]

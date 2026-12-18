@@ -2997,7 +2997,7 @@ dependencies = [
 [[package]]
 name = "kittycad-modeling-cmds"
 version = "0.2.274"
-source = "git+https://github.com/KittyCAD/modeling-api.git?rev=176bb6c0225bc148e32d134f2d05dc6c30bbde23#176bb6c0225bc148e32d134f2d05dc6c30bbde23"
+source = "git+https://github.com/KittyCAD/modeling-api.git?rev=0dc9e9a22cd8098f86f06fcaf3b0df1d9b280c01#0dc9e9a22cd8098f86f06fcaf3b0df1d9b280c01"
 dependencies = [
  "bon",
  "chrono",
@@ -3030,7 +3030,7 @@ dependencies = [
 [[package]]
 name = "kittycad-modeling-cmds-macros"
 version = "0.1.14"
-source = "git+https://github.com/KittyCAD/modeling-api.git?rev=176bb6c0225bc148e32d134f2d05dc6c30bbde23#176bb6c0225bc148e32d134f2d05dc6c30bbde23"
+source = "git+https://github.com/KittyCAD/modeling-api.git?rev=0dc9e9a22cd8098f86f06fcaf3b0df1d9b280c01#0dc9e9a22cd8098f86f06fcaf3b0df1d9b280c01"
 dependencies = [
  "kittycad-modeling-cmds-macros-impl",
  "proc-macro2",
@@ -3041,7 +3041,7 @@ dependencies = [
 [[package]]
 name = "kittycad-modeling-cmds-macros-impl"
 version = "0.1.15"
-source = "git+https://github.com/KittyCAD/modeling-api.git?rev=176bb6c0225bc148e32d134f2d05dc6c30bbde23#176bb6c0225bc148e32d134f2d05dc6c30bbde23"
+source = "git+https://github.com/KittyCAD/modeling-api.git?rev=0dc9e9a22cd8098f86f06fcaf3b0df1d9b280c01#0dc9e9a22cd8098f86f06fcaf3b0df1d9b280c01"
 dependencies = [
  "proc-macro2",
  "quote",

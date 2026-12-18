@@ -14,6 +14,7 @@ use crate::errors::KclError;
 use crate::execution::ExecOutcome;
 use crate::execution::ExecState;
 use crate::execution::ExecutorContext;
+use crate::execution::KclValue;
 use crate::frontend::FrontendState;
 use crate::frontend::api::FileId;
 use crate::frontend::api::ProjectId;
@@ -45,6 +46,104 @@ async fn local_engine_cross_drill_keeps_exact_wall_faces_and_owners() {
         tokio::time::timeout(Duration::from_secs(30), check_cross_drilled_cylinder(&ctx))
             .await
             .expect("timed out checking the cross-drilled cylinder");
+        ctx.engine.close().await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires a local Engine with explicit edge selection"]
+async fn local_engine_resolves_exact_edge_and_physical_rim_without_cutting() {
+    for (rebuild, rotate) in [(false, false), (true, false), (true, true)] {
+        let ctx = connect_probe_engine(false).await;
+        let fixture = if rebuild {
+            CROSS_DRILL.replace("baseSketch =", "unrelated = 42\nbaseSketch =")
+        } else {
+            CROSS_DRILL.to_owned()
+        };
+        let (body, axis, witness) = if rotate {
+            (
+                "rotate(cut[0], yaw = 90deg, global = true)[0]",
+                "[0, 1, 0]",
+                "[-2mm, 14.8660687473mm, 18.4641016151mm]",
+            )
+        } else {
+            ("cut[0]", "[1, 0, 0]", "[14.8660687473mm, 2mm, 18.4641016151mm]")
+        };
+        let base = format!(
+            "{fixture}
+cut = subtract([base], tools = [tool])
+body = {body}
+outside = wallsOf(body, from = baseRegion, segment = baseSketch.perimeter)
+bore = wallsOf(body, from = toolRegion, segment = toolSketch.perimeter)
+"
+        );
+        let program = format!(
+            "{base}
+rim = edgesOf(body, sideFaces = [outside, bore], rimAlong = {axis}, index = 1, expectCount = 4)
+fragment = edgesOf(body, sideFaces = [outside, bore], near = {witness}, expectCount = 1)
+"
+        );
+        let (outcome, _) = execute(&ctx, &program).await;
+        let edge_ids = |name: &str| {
+            outcome.test_program_memory[name]
+                .as_slice()
+                .unwrap()
+                .iter()
+                .map(|value| {
+                    let KclValue::Uuid { value, .. } = value else {
+                        panic!("expected an edge UUID")
+                    };
+                    *value
+                })
+                .collect::<Vec<_>>()
+        };
+        let rim = edge_ids("rim");
+        let fragment = edge_ids("fragment")[0];
+        assert_eq!(rim.len(), 4);
+        assert!(rim.contains(&fragment));
+        let mut expected_fragment = Vec::new();
+        let owner = outcome.test_program_memory["body"].as_solid().unwrap().id;
+        for id in rim {
+            let OkModelingCmdResponse::EntityGetParentId(parent) =
+                send(&ctx, mcmd::EntityGetParentId::builder().entity_id(id).build().into())
+                    .await
+                    .unwrap()
+            else {
+                panic!("expected an edge owner")
+            };
+            assert_eq!(parent.entity_id, owner);
+            let OkModelingCmdResponse::CurveGetEndPoints(ends) =
+                send(&ctx, mcmd::CurveGetEndPoints::builder().curve_id(id).build().into())
+                    .await
+                    .unwrap()
+            else {
+                panic!("expected edge endpoints")
+            };
+            let local = [ends.start, ends.end].map(|point| {
+                if rotate {
+                    [point.y.0, -point.x.0, point.z.0]
+                } else {
+                    [point.x.0, point.y.0, point.z.0]
+                }
+            });
+            assert!(
+                local.iter().all(|[x, _, _]| *x > 14.0),
+                "rim moved to the wrong physical side: {local:?}"
+            );
+            // The witness is on the upper +Y quarter of the positive-X rim.
+            if local.iter().all(|[_, y, z]| *y >= -1e-6 && *z >= 15.0 - 1e-6) {
+                expected_fragment.push(id);
+            }
+        }
+        assert_eq!(expected_fragment, [fragment]);
+        let overlap = crate::Program::parse_no_errs(&format!(
+            "{base}
+bad = edgesOf(body, sideFaces = [outside, bore], rimAlong = [0, 0, 1], index = 1)
+"
+        ))
+        .unwrap();
+        let error = ctx.run_with_caching(overlap).await.unwrap_err();
+        assert!(error.to_string().contains("Rim projection ranges overlap"), "{error:?}");
         ctx.engine.close().await;
     }
 }
@@ -85,12 +184,36 @@ async fn connect_probe_engine(separate_bodies: bool) -> ExecutorContext {
 }
 
 async fn check_wall(ctx: &ExecutorContext, separate_bodies: bool) {
-    let two_cuts = include_str!("two_cut.kcl");
+    let two_cuts = include_str!("two_cut.kcl").replace(
+        "defaultLengthUnit = mm)",
+        "defaultLengthUnit = mm, experimentalFeatures = allow)",
+    );
     let (one_cut, _) = two_cuts.split_once("export finished").unwrap();
     let (initial, initial_state) = execute(ctx, one_cut).await;
     check_outputs(ctx, &initial, &initial_state, "firstCut", 1, &[8.0, 32.0]).await;
 
-    let (extended, state) = execute(ctx, two_cuts).await;
+    let mut extended_code =
+        format!("{two_cuts}\nwall0 = wallsOf(finished[0], from = baseRegion, segment = baseSketch.side0)");
+    if separate_bodies {
+        extended_code.push_str("\nwall1 = wallsOf(finished[1], from = baseRegion, segment = baseSketch.side0)");
+    }
+    let (extended, state) = execute(ctx, &extended_code).await;
+    let result_bodies = extended.test_program_memory["finished"].clone().into_array();
+    let mut wall_count = 0;
+    for (index, body) in result_bodies.iter().enumerate() {
+        let solid = body.as_solid().unwrap();
+        let walls = extended.test_program_memory[&format!("wall{index}")]
+            .as_slice()
+            .unwrap();
+        wall_count += walls.len();
+        for wall in walls {
+            let KclValue::Face { value } = wall else {
+                panic!("expected a wall face");
+            };
+            assert_eq!(value.parent_solid.solid_id, solid.id);
+        }
+    }
+    assert_eq!(wall_count, 3);
     let first_cut = extended.test_program_memory["firstCut"].as_solid().unwrap();
     assert_eq!(
         first_cut.id,
@@ -114,8 +237,7 @@ async fn check_wall(ctx: &ExecutorContext, separate_bodies: bool) {
     check_outputs(ctx, &undone, &undone_state, "firstCut", 1, &[8.0, 32.0]).await;
 }
 
-async fn check_cross_drilled_cylinder(ctx: &ExecutorContext) {
-    let before = r#"@settings(kclVersion = 3.0, defaultLengthUnit = mm)
+const CROSS_DRILL: &str = r#"@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
 baseSketch = sketch(on = XY) {
   perimeter = circle(start = [15mm, 0mm], center = [0mm, 0mm])
 }
@@ -125,9 +247,12 @@ toolSketch = sketch(on = YZ) {
   perimeter = circle(start = [4mm, 15mm], center = [0mm, 15mm])
 }
 toolRegion = region(point = [0mm, 15mm], sketch = toolSketch)
-tool = extrude(toolRegion, length = 40mm)
+tool = extrude(toolRegion, length = 40mm, tag = $drill)
   |> translate(x = -20mm)
 "#;
+
+async fn check_cross_drilled_cylinder(ctx: &ExecutorContext) {
+    let before = CROSS_DRILL;
     let (initial, initial_state) = execute(ctx, before).await;
     let wall = |name: &str| {
         let solid = initial.test_program_memory[name].as_solid().unwrap();
@@ -151,7 +276,14 @@ tool = extrude(toolRegion, length = 40mm)
         .collect();
     assert_eq!(tool_caps.len(), 2);
 
-    let (cut, state) = execute(ctx, &format!("{before}result = subtract([base], tools = [tool])")).await;
+    let (cut, state) = execute(
+        ctx,
+        &format!(
+            "{before}result = subtract([base], tools = [tool])\nremoved = capsOf(result[0], from = result[0].tags.drill, side = END)"
+        ),
+    )
+    .await;
+    assert!(cut.test_program_memory["removed"].as_slice().unwrap().is_empty());
     let outputs = cut.test_program_memory["result"].clone().into_array();
     assert_eq!(outputs.len(), 1, "the drill leaves one connected body");
     let result = outputs[0].as_solid().unwrap();

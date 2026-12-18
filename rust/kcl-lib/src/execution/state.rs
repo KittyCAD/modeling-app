@@ -566,6 +566,18 @@ pub(crate) struct SketchBlockState {
 }
 
 impl ExecState {
+    pub(crate) fn record_topology_tag(&mut self, operation: ArtifactId, tag: &TagNode) {
+        self.mod_local
+            .artifacts
+            .topology_sources
+            .record_operation_tag(operation, tag.name.clone());
+    }
+
+    pub(super) fn topology_tag(&self, operation: ArtifactId) -> Option<&str> {
+        self.topology_sources()
+            .find_map(|sources| sources.operation_tag(operation))
+    }
+
     pub(crate) fn record_region_topology(
         &mut self,
         region: ArtifactId,
@@ -774,6 +786,10 @@ impl ExecState {
         }
 
         self.global.issues.push(e);
+    }
+
+    pub(crate) fn experimental_features_allowed(&self) -> bool {
+        self.mod_local.settings.experimental_features == annotations::WarningLevel::Allow
     }
 
     pub fn warn_experimental(&mut self, feature_name: &str, source_range: SourceRange) -> Result<(), KclError> {

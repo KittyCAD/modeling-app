@@ -568,6 +568,23 @@ struct CallArgsState {
     labeled: IndexMap<String, Arg>,
 }
 
+impl CallArgsState {
+    fn evaluate_labeled_argument(&self, index: usize) -> Control {
+        let argument = &self.node.arguments[index];
+        if let Expr::TagDeclarator(tag) = &argument.arg
+            && argument.label.as_ref().is_some_and(|label| label.name == "tag")
+            && self
+                .fn_src
+                .std_props
+                .as_ref()
+                .is_some_and(|props| matches!(props.name.as_str(), "std::sketch::extrude" | "std::sketch::region"))
+        {
+            return Control::Apply(Applied::Value(KclValue::TagDeclarator(tag.clone())));
+        }
+        Control::Eval(Box::new(EvalRequest::expr(&argument.arg)))
+    }
+}
+
 /// Everything a call boundary needs to finish the call and decorate errors.
 #[derive(Debug)]
 struct BoundaryState {
@@ -1901,9 +1918,9 @@ async fn start_call(
     } else if !state.node.arguments.is_empty() {
         let mut state = state;
         state.cursor = Some(0);
-        let req = EvalRequest::expr(&state.node.arguments[0].arg);
+        let control = state.evaluate_labeled_argument(0);
         konts.push(Kont::CallArgs(Box::new(state)));
-        Ok(Control::Eval(Box::new(req)))
+        Ok(control)
     } else {
         dispatch_call(state, konts, exec_state, ctx).await
     }
@@ -1954,9 +1971,9 @@ async fn call_args_step(
     };
     if next < state.node.arguments.len() {
         state.cursor = Some(next);
-        let req = EvalRequest::expr(&state.node.arguments[next].arg);
+        let control = state.evaluate_labeled_argument(next);
         konts.push(Kont::CallArgs(Box::new(state)));
-        Ok(Control::Eval(Box::new(req)))
+        Ok(control)
     } else {
         dispatch_call(state, konts, exec_state, ctx).await
     }
