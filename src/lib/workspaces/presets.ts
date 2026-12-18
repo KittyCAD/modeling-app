@@ -7,6 +7,87 @@ export function area(
 ): LayoutLeaf {
   return { kind: 'area', id, scope, areaId, collapsed }
 }
+export const statusBar = {
+  start: [],
+  end: [
+    { kind: 'launcher', areaType: 'activity', companionId: 'activity.unread' },
+  ],
+  hidden: [],
+} as const
+
+// Keep the original storage key and version for saved layouts and status bars.
+export const legacyHome: Workspace = {
+  id: 'home',
+  label: 'Legacy Home',
+  defaultScope: 'global',
+  defaultVersion: 2,
+  statusBar,
+  layout: {
+    kind: 'split',
+    id: 'home',
+    direction: 'horizontal',
+    sizes: [26, 74],
+    children: [
+      area('home.welcome', 'global'),
+      area('home.libraries', 'global'),
+    ],
+  },
+}
+
+export const libraryView: Workspace = {
+  id: 'home.library',
+  label: 'Libraries',
+  defaultScope: 'global',
+  defaultVersion: 1,
+  statusBar,
+  layout: area('home.libraries', 'global'),
+}
+
+function dashboard(top: Layout): Layout {
+  return {
+    kind: 'split',
+    id: 'home-dashboard',
+    direction: 'vertical',
+    sizes: [65.044, 34.956],
+    children: [
+      top,
+      {
+        kind: 'split',
+        id: 'home-tools',
+        direction: 'horizontal',
+        sizes: [36.366, 33.155, 30.479],
+        children: [
+          area('cad', 'global'),
+          area('manufacturing', 'global'),
+          area('interface', 'global'),
+        ],
+      },
+    ],
+  }
+}
+/** Only fold the original dashboard placements, leaving moved or replaced Areas alone. */
+export function homeTools(root: Layout): LayoutLeaf[] {
+  if (root.kind === 'area') return []
+  if (root.id !== 'home-tools') return root.children.flatMap(homeTools)
+  return root.children.filter(
+    (item): item is LayoutLeaf =>
+      item.kind === 'area' &&
+      item.id === item.areaId &&
+      ['cad', 'manufacturing', 'interface'].includes(item.areaId)
+  )
+}
+
+export const home = dashboard({
+  kind: 'split',
+  id: 'home-chat',
+  direction: 'horizontal',
+  sizes: [18.918, 81.082],
+  children: [
+    area('recent-chats', 'global', 'zookeeper.recent'),
+    area('composer', 'global', 'home.composer'),
+  ],
+})
+
 export const recentChats = {
   ...area('recent-chats', 'global', 'zookeeper.recent', true),
   autoCollapse: true,
