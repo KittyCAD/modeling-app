@@ -22,7 +22,6 @@ import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import { toolbarToastsSignal } from '@src/lib/toolbarToast'
 import type { LegacyProjectMetadata } from '@src/lib/project'
-import { fitToolbar } from '@src/lib/kcl/machine/fitToolbar'
 import styles from './View.module.css'
 
 /** Reuse the file route's machine-driven views with the manager, commands, and scene owned by this editor view. */
@@ -78,12 +77,8 @@ export function MachineModelingView({
       />
       {(!preview || !owner.sketchDisabledReason()) && (
         <div
-          ref={fitToolbar}
           className={`toolbar-container ${styles.toolbarHost} pointer-events-none absolute inset-x-0 top-0 z-[19]`}
         >
-          <svg aria-hidden="true" className={styles.toolbarOutline}>
-            <path />
-          </svg>
           <ModelingMachineToolbar
             state={modelingSnapshot}
             context={modelingSnapshot.context}
