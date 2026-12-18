@@ -16,18 +16,10 @@ patternTransform(
 ): [Solid | ImportedGeometry; 1+]
 ```
 
-Replicates the 3D solid or imported geometry, applying a transformation function to each replica.
-Transformation function could alter rotation, scale, visibility, position, etc.
-
-The `patternTransform` call itself takes a number for how many total instances of
-the shape should be. For example, if you use a circle with `patternTransform(instances = 4, transform = f)`
-then there will be 4 circles: the original, and 3 created by replicating the original and
-calling the transform function on each.
-
-The transform function takes a single parameter: an integer representing which
-number replication the transform is for. E.g. the first replica to be transformed
-will be passed the argument `1`. This simplifies your math: the transform function can
-rely on id `0` being the original instance passed into the `patternTransform`. See the examples.
+The required `instances` count includes the original. For example,
+`patternTransform(pin, instances = 4, transform = shift)` keeps the original
+pin and calls `shift` with indices 1, 2, and 3 to place the three copies.
+With `instances = 1`, the transform function never runs.
 
 The transform function returns a transform object. All properties of the object are optional,
 they each default to "no change". So the overall transform object defaults to "no change" too.
@@ -54,7 +46,7 @@ Its properties are:
 
    - `rotation.origin` (either "local" i.e. rotate around its own center, "global" i.e. rotate around the scene's center, or a 3D point, defaults to "local")
 
-**NOTE:** Currently,, revolved bodies don't support being scaled in a non-uniform
+**NOTE:** Currently, revolved bodies don't support being scaled in a non-uniform
 way (i.e. scaled differently along each axis).
 
 ### Arguments
@@ -74,16 +66,21 @@ way (i.e. scaled differently along each axis).
 ### Examples
 
 ```kcl
-// Each instance will be shifted along the X axis.
-fn transform(@id) {
-  return { translate = [4 * id, 0, 0] }
+@settings(kclVersion = 3.0)
+
+// Keep the original at x = 0 and place copies at 4, 8, and 12 mm.
+fn shift(@id) {
+  return { translate = [4mm * id, 0mm, 0mm] }
 }
 
-// Sketch 4 cylinders.
-sketch001 = startSketchOn(XZ)
-  |> circle(center = [0, 0], radius = 2)
-  |> extrude(length = 5)
-  |> patternTransform(instances = 4, transform = transform)
+profile = sketch(on = XZ) {
+  rim = circle(start = [var 2mm, var 0mm], center = [var 0mm, var 0mm])
+  coincident([rim.center, ORIGIN])
+  horizontal([rim.center, rim.start])
+  radius(rim) == 2mm
+}
+pin = extrude(region(segments = [profile.rim]), length = 5mm)
+pins = patternTransform(pin, instances = 4, transform = shift)
 
 ```
 
@@ -102,17 +99,23 @@ sketch001 = startSketchOn(XZ)
 </model-viewer>
 
 ```kcl
-// Each instance will be shifted along the X axis,
-// with a gap between the original (at x = 0) and the first replica
-// (at x = 8). This is because `id` starts at 1.
-fn transform(@id) {
-  return { translate = [4 * (1 + id), 0, 0] }
+@settings(kclVersion = 3.0)
+
+// The first copy has id = 1, so adding 1 leaves a gap at x = 4 mm.
+fn shift(@id) {
+  return {
+    translate = [4mm * (id + 1), 0mm, 0mm]
+  }
 }
 
-sketch001 = startSketchOn(XZ)
-  |> circle(center = [0, 0], radius = 2)
-  |> extrude(length = 5)
-  |> patternTransform(instances = 4, transform = transform)
+profile = sketch(on = XZ) {
+  rim = circle(start = [var 2mm, var 0mm], center = [var 0mm, var 0mm])
+  coincident([rim.center, ORIGIN])
+  horizontal([rim.center, rim.start])
+  radius(rim) == 2mm
+}
+pin = extrude(region(segments = [profile.rim]), length = 5mm)
+pins = patternTransform(pin, instances = 4, transform = shift)
 
 ```
 
@@ -131,26 +134,22 @@ sketch001 = startSketchOn(XZ)
 </model-viewer>
 
 ```kcl
-fn cube(length, center) {
-  l = length / 2
-  x = center[0]
-  y = center[1]
-  p0 = [-l + x, -l + y]
-  p1 = [-l + x, l + y]
-  p2 = [l + x, l + y]
-  p3 = [l + x, -l + y]
+@settings(kclVersion = 3.0)
 
-  return startSketchOn(XY)
-    |> startProfile(at = p0)
-    |> line(endAbsolute = p1)
-    |> line(endAbsolute = p2)
-    |> line(endAbsolute = p3)
-    |> line(endAbsolute = p0)
-    |> close()
-    |> extrude(length = length)
+width = 20mm
+half = width / 2
+p0 = [100mm - half, -half]
+p1 = [100mm - half, half]
+p2 = [100mm + half, half]
+p3 = [100mm + half, -half]
+profile = sketch(on = XY) {
+  left = line(start = p0, end = p1)
+  top = line(start = p1, end = p2)
+  right = line(start = p2, end = p3)
+  bottom = line(start = p3, end = p0)
 }
+cube = extrude(region(segments = [profile.left, profile.top]), length = width)
 
-width = 20
 fn transform(@i) {
   return {
     // Move down each time.
@@ -166,8 +165,7 @@ fn transform(@i) {
   }
 }
 
-myCubes = cube(length = width, center = [100, 0])
-  |> patternTransform(instances = 25, transform = transform)
+myCubes = patternTransform(cube, instances = 25, transform = transform)
 
 ```
 
