@@ -1,68 +1,23 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { signal } from '@preact/signals-core'
+import { provide, Registry } from 'plankton'
 import {
-  draftAccount,
-  firstPromptKey,
-  setComposerDraftUser,
-  useComposerDraft,
-} from '@src/lib/zookeeper/components/composerDraft'
+  authService,
+  type AuthRegistryService,
+} from '@src/lib/auth/registry/contract'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
+import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
+import { mockMicrophone } from '@src/lib/zookeeper/testUtils'
 import {
   ComposerDictation,
   discardDictation,
   finishDictation,
 } from '@src/lib/zookeeper/components/ComposerDictation'
 
-function mockMicrophone() {
-  const stopTrack = vi.fn()
-  const track = { stop: stopTrack }
-  const stream = { getTracks: () => [track], getAudioTracks: () => [track] }
-  const getUserMedia = vi
-    .fn<() => Promise<typeof stream>>()
-    .mockResolvedValue(stream)
-  const abort = vi.fn()
-  const finish = vi.fn()
-  const close = vi.fn(async () => {})
-  const context = {
-    close,
-    resume: vi.fn(async () => {}),
-    createAnalyser: () => ({ fftSize: 32 }),
-    createMediaStreamSource: () => ({ connect: vi.fn() }),
-  }
-  const recognition = {
-    start: vi.fn(),
-    stop: finish,
-    abort,
-    onresult: null as
-      | ((event: {
-          resultIndex: number
-          results: Array<{ isFinal: boolean; 0: { transcript: string } }>
-        }) => void)
-      | null,
-    onend: null as (() => void) | null,
-  }
-
-  vi.stubGlobal('AudioContext', function () {
-    return context
-  })
-  vi.stubGlobal('SpeechRecognition', function () {
-    return recognition
-  })
-  const originalMediaDevices = Object.getOwnPropertyDescriptor(
-    navigator,
-    'mediaDevices'
-  )
-  Object.defineProperty(navigator, 'mediaDevices', {
-    configurable: true,
-    value: { getUserMedia },
-  })
-  const restore = () => {
-    if (originalMediaDevices)
-      Object.defineProperty(navigator, 'mediaDevices', originalMediaDevices)
-    else Reflect.deleteProperty(navigator, 'mediaDevices')
-  }
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
-  return { restore, getUserMedia, stream, recognition, stopTrack, close }
-}
+let registry: Registry
+vi.mock('@src/lib/boot', () => ({ useApp: () => ({ registry }) }))
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -135,7 +90,6 @@ it('releases a microphone grant that arrives after the Composer has closed', asy
 it('keeps listening across Workspace remounts and discards speech when leaving the conversation', async () => {
   const audio = mockMicrophone()
   const owner = {}
-  const discard = vi.fn()
   const update = vi.fn()
   const composer = (
     <ComposerDictation
@@ -143,7 +97,6 @@ it('keeps listening across Workspace remounts and discards speech when leaving t
       owner={owner}
       disabled={false}
       onTranscript={update}
-      onDiscard={discard}
       onActiveChange={() => {}}
     />
   )
@@ -163,7 +116,6 @@ it('keeps listening across Workspace remounts and discards speech when leaving t
       results: [{ isFinal: true, 0: { transcript: 'late words' } }],
     })
     expect(update).not.toHaveBeenCalled()
-    expect(discard).toHaveBeenCalledOnce()
     expect(audio.stopTrack).toHaveBeenCalledOnce()
     expect(audio.recognition.abort).toHaveBeenCalledOnce()
   } finally {
@@ -212,24 +164,34 @@ it('waits for the final transcript before allowing a send', async () => {
 
 it('releases the microphone when a signed-in draft leaves a mounted Home Area', async () => {
   const audio = mockMicrophone()
+  const isLoggedIn = signal(true)
+  registry = new Registry()
+  await registry.configure([
+    composerDrafts,
+    provide(authService, {
+      isLoggedIn,
+      user: signal({ id: 'speaker' }),
+    } as unknown as AuthRegistryService),
+  ])
   function HomeInput() {
     const { draft } = useComposerDraft(firstPromptKey())
     return (
       <ComposerDictation
         persistent
         owner={draft}
-        disabled={!draftAccount()}
+        disabled={!isLoggedIn.value}
         onTranscript={(words, final) => draft.insertSpeech(words, final)}
         onActiveChange={() => {}}
       />
     )
   }
-  setComposerDraftUser('speaker')
   const ui = render(<HomeInput />)
   try {
     fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
     await screen.findByText('Listening for dictation')
-    act(() => setComposerDraftUser(undefined))
+    act(() => {
+      isLoggedIn.value = false
+    })
     expect(
       screen.getByRole('button', { name: 'Start dictation' })
     ).toBeDisabled()
@@ -239,7 +201,7 @@ it('releases the microphone when a signed-in draft leaves a mounted Home Area', 
   } finally {
     ui.unmount()
     discardDictation()
-    setComposerDraftUser(undefined)
+    await registry.dispose()
     audio.restore()
   }
 })

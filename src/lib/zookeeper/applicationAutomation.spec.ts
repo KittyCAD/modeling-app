@@ -1,0 +1,174 @@
+import { signal } from '@preact/signals-core'
+import { Registry } from 'plankton'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { createArrangement } from '@src/lib/workspaces/layout'
+import { area } from '@src/lib/workspaces/presets'
+import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
+import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
+import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
+import type { ProjectClientCommands } from '@src/lib/zookeeper/registry/contract'
+
+afterEach(() => {
+  vi.useRealTimers()
+  localStorage.clear()
+})
+
+async function startChat() {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  const projects = createProjectSessionService(testFileOperations)
+  const opening = projects.openProject({
+    contents: { name: 'Test', path: '/project', children: [] },
+    metadata: { title: 'Test', readWriteAccess: true },
+  })
+  onTestFinished(() => projects.closeProject())
+  const arrangement = createArrangement({
+    id: 'modeling',
+    label: 'Modeling',
+    defaultScope: 'file',
+    defaultVersion: 1,
+    layout: area('model', 'file', 'kcl.modeling'),
+  })
+  const tab = signal('original')
+  const loaded = signal(false)
+  const action = {
+    id: 'sketchToolbar',
+    label: 'Started sketch',
+    description: 'Start sketch',
+    ready: vi.fn(() => loaded.value),
+    run: vi.fn(() => undefined),
+  }
+  const activity = createApplicationActivity()
+  const resume = vi.fn()
+  const connect = vi.fn<ProjectClientCommands['connect']>(() => ({
+    advertise: vi.fn(),
+    handleRequest: vi.fn(),
+  }))
+  const transport = connectApplication(
+    { connect },
+    {
+      inputs: {
+        ...applicationInputs(registry),
+        tabId: () => tab.value,
+        arrangement: () => arrangement,
+        areas: () => [
+          {
+            id: 'kcl.modeling',
+            scope: 'file',
+            label: 'Modeling',
+            matches: '.kcl',
+            bind: () => () => null,
+            zookeeper: { actions: [action] },
+          },
+        ],
+      },
+      accountId: signal('test-account'),
+      activity,
+      opening,
+      files: testFileOperations,
+      activeGroup: () => undefined,
+      isCurrent: () => true,
+      isResponding: () => true,
+      getApiToken: () => '',
+      confirm: () => true,
+      conversationId: () => 'chat',
+      resume,
+    }
+  )
+  const execute = connect.mock.calls[0][0].automation?.execute
+  if (!execute || !transport.prepareTurn) throw new Error('Missing automation')
+  await transport.prepareTurn('first', 'chat')
+  const startSketch = () =>
+    execute(
+      {
+        command_id: 'application.area',
+        arguments: {
+          area_id: 'kcl.modeling',
+          action: 'sketchToolbar',
+          intent: 'explicit',
+        },
+      },
+      vi.fn(),
+      () => true
+    )
+  return {
+    startSketch,
+    tab,
+    loaded,
+    action,
+    arrangement,
+    activity,
+    resume,
+    transport,
+  }
+}
+
+it('starts a sketch as soon as the model loads without polling while it waits', async () => {
+  const { startSketch, loaded, action } = await startChat()
+  vi.useFakeTimers()
+  const request = startSketch()
+  action.ready.mockClear()
+  await vi.advanceTimersByTimeAsync(500)
+  expect(action.ready).not.toHaveBeenCalled()
+  expect(action.run).not.toHaveBeenCalled()
+  loaded.value = true
+  await vi.advanceTimersByTimeAsync(0)
+  expect(action.run).toHaveBeenCalledOnce()
+  expect(await request).toEqual({ completed: true })
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('cancels a waiting sketch as soon as its tab changes, even if the user switches back', async () => {
+  const { startSketch, tab, loaded, action } = await startChat()
+  vi.useFakeTimers()
+  const finished = vi.fn()
+  void startSketch().then(finished)
+  tab.value = 'another'
+  tab.value = 'original'
+  loaded.value = true
+  await vi.advanceTimersByTimeAsync(0)
+  expect(finished).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message: expect.stringContaining('view changed'),
+    })
+  )
+  expect(action.run).not.toHaveBeenCalled()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('stops waiting after 15 seconds and ignores a late model', async () => {
+  const { startSketch, loaded, action } = await startChat()
+  vi.useFakeTimers()
+  const finished = vi.fn()
+  void startSketch().then(finished)
+  await vi.advanceTimersByTimeAsync(14_999)
+  expect(finished).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(finished).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message: expect.stringContaining('still loading'),
+    })
+  )
+  action.ready.mockClear()
+  loaded.value = true
+  expect(action.ready).not.toHaveBeenCalled()
+  expect(action.run).not.toHaveBeenCalled()
+})
+
+it('rejects a paused action superseded by a new prompt in the same chat and tab', async () => {
+  const { startSketch, arrangement, activity, resume, transport } =
+    await startChat()
+  arrangement.begin()
+  await startSketch()
+  const first = activity.lookup('chat', 'first')
+  const pending = first?.pending.peek()
+  expect(pending?.tool).toBe('Arrange')
+  arrangement.cancel()
+  await transport.prepareTurn?.('second', 'chat')
+  expect(pending?.check()).toContain('no longer active')
+  expect(first?.pending.peek()).toBeUndefined()
+  first?.continue()
+  expect(resume).not.toHaveBeenCalled()
+})

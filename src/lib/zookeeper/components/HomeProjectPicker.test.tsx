@@ -5,12 +5,19 @@ import {
   renderHook,
   screen,
 } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { Registry } from 'plankton'
+import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
-import {
-  firstPromptKey,
-  useComposerDraft,
-} from '@src/lib/zookeeper/components/composerDraft'
+import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
+
+let registry: Registry
+beforeEach(async () => {
+  registry = new Registry()
+  await registry.configure([composerDrafts])
+})
+afterEach(() => registry.dispose())
 
 const { open, entries } = vi.hoisted(() => ({
   open: vi.fn(),
@@ -38,7 +45,8 @@ const { open, entries } = vi.hoisted(() => ({
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry: {
-      optional: () => undefined,
+      required: registry.required.bind(registry),
+      optional: registry.optional.bind(registry),
       observe: () => ({ value: entries }),
     },
   }),

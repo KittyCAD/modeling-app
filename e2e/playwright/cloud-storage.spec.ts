@@ -340,7 +340,7 @@ test(
       return route.fallback()
     })
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto('/home?workspace=home')
     await waitForAppLoad(page)
     await expect(
       page.getByTestId('project-status-badge').filter({ hasText: 'View-only' })
@@ -364,6 +364,10 @@ test(
     await expect(
       zookeeper.getByTestId('ml-ephant-conversation-input')
     ).toBeHidden()
+    await page.keyboard.press('ControlOrMeta+k')
+    await expect(page.getByTestId('command-bar-wrapper')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('command-bar-wrapper')).toBeHidden()
     await notice
       .getByRole('button', { name: 'Create an editable copy' })
       .click()

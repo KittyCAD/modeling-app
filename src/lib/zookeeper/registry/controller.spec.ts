@@ -1,4 +1,4 @@
-import { Registry } from 'plankton'
+import { provide, Registry } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
@@ -16,8 +16,11 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import nodefs from '@src/lib/fs-zds/nodefs'
 import type { ZDSProject } from '@src/lib/projectSession'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { createZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { ControllableSetupWebSocket } from '@src/lib/zookeeper/testUtils'
 import {
@@ -41,6 +44,9 @@ it('updates a clean document before a queued follow-up without a Modeling view',
 it('keeps a saved edit when the Modeling view closes during project refresh', () =>
   exerciseEdit('closing'))
 
+it('reads the project tree once when Modeling edits a non-entry file', () =>
+  exerciseEdit('non-entry'))
+
 it('keeps unsaved typing when a Zookeeper write completes', () =>
   exerciseEdit('typing'))
 
@@ -62,13 +68,17 @@ async function exerciseEdit(
     | 'source'
     | 'typing'
     | 'closing'
+    | 'non-entry'
     | 'model-typing'
 ) {
   const scoped = scenario !== 'projects' && scenario !== 'cloud'
   const cloud = scenario === 'cloud' || scenario === 'cloud-workspace'
   const background = scenario === 'projects' || scenario === 'detached'
   const typing = scenario === 'typing' || scenario === 'model-typing'
-  const bound = scenario === 'closing' || scenario === 'model-typing'
+  const bound =
+    scenario === 'closing' ||
+    scenario === 'model-typing' ||
+    scenario === 'non-entry'
 
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const fs = createMemoryFileSystem(nodefs.impl)
@@ -78,24 +88,41 @@ async function exerciseEdit(
     name: 'main.kcl',
     children: null,
   }
+  const entry =
+    scenario === 'non-entry'
+      ? { path: fs.join(path, 'index.kcl'), name: 'index.kcl', children: null }
+      : mainFile
+  const children = entry === mainFile ? [mainFile] : [mainFile, entry]
   const project = createProjectForTest(path, {
     name: 'bracket',
-    default_file: mainFile.path,
-    children: [mainFile],
-    kcl_file_count: 1,
+    default_file: entry.path,
+    children,
+    kcl_file_count: children.length,
     cloudProjectId: cloud ? '12902000-0000-4000-8000-000000000091' : undefined,
   })
   const initialCode = '@settings(kclVersion = 3.0)\ncubeCount = 0\n'
   const savedCode = '@settings(kclVersion = 3.0)\ncubeCount = 20\n'
   await fs.mkdir(path, { recursive: true })
   await fs.writeFile(mainFile.path, new TextEncoder().encode(initialCode))
+  if (entry !== mainFile) await fs.writeFile(entry.path, new Uint8Array())
 
   const { kclManager, wasmInstance } = await buildModelingMachineInput()
   kclManager.path = mainFile.path
   if (cloud) kclManager.adoptStorageSnapshot(path, initialCode)
   else kclManager.updateCodeEditor(initialCode, { shouldWriteToDisk: false })
+  const scheduler = createFileOperationsScheduler(fs)
+  const operations = scheduler.operations
+  const projects = createProjectSessionService(operations)
+  const opening = projects.openProject({
+    contents: { name: project.name, path, children },
+    metadata: { title: project.name, readWriteAccess: true },
+  })
   const registry = new Registry()
-  await registry.configure([editorsExtension, saveExtension])
+  await registry.configure([
+    provide(projectSessionService, projects),
+    editorsExtension,
+    saveExtension,
+  ])
   const editors = registry.required(editorsService)
   const saving = registry.required(editorSaveService)
   const document = requireSuccess(
@@ -129,8 +156,22 @@ async function exerciseEdit(
   const activeProject = signal<ZDSProject | undefined>(
     openProject as ZDSProject
   )
-  const scheduler = createFileOperationsScheduler(fs)
-  const operations = scheduler.operations
+  const typed = 'cubeCount = 7\n'
+  const projectOperations = createProjectOperations({
+    operations,
+    wasm: async () => wasmInstance,
+    batch: (_, write) => {
+      if (typing) {
+        document.dispatch({
+          changes: { from: 0, to: document.state.doc.length, insert: typed },
+        })
+        if (bound) {
+          kclManager.updateCodeEditor(typed, { shouldWriteToDisk: false })
+        }
+      }
+      return write(operations)
+    },
+  })
   const billing: Pick<BillingRegistryService, 'send'> = { send: vi.fn() }
   ControllableSetupWebSocket.instances = []
   vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
@@ -146,6 +187,13 @@ async function exerciseEdit(
     projectReference: project,
     ...(scoped
       ? {
+          projectOperations: openingEdits(
+            opening,
+            projectOperations,
+            editors,
+            saving
+          ),
+          refreshOpening: refreshProject,
           projectHost: {
             isDetached: () => !activeProject.value,
             identity: () => activeProject.value,
@@ -158,11 +206,11 @@ async function exerciseEdit(
                 file: mainFile,
                 code: document.contents.value,
               },
-            reloadFiles: refreshProject,
           },
           savedRevision,
         }
       : {
+          projectOperations,
           kclManager,
           project: activeProject,
           session: {
@@ -171,10 +219,6 @@ async function exerciseEdit(
             storageFor: vi.fn().mockReturnValue({ savedRevision, refresh }),
           },
         }),
-    projectOperations: createProjectOperations({
-      operations,
-      wasm: async () => wasmInstance,
-    }),
   })
 
   try {
@@ -217,15 +261,6 @@ async function exerciseEdit(
       controller.sendOrQueue('Add one more cube', undefined, [])
     if (background) activeProject.value = undefined
     if (scenario === 'opening') model.value = kclManager
-    const typed = 'cubeCount = 7\n'
-    if (typing) {
-      document.dispatch({
-        changes: { from: 0, to: document.state.doc.length, insert: typed },
-      })
-      if (bound) {
-        kclManager.updateCodeEditor(typed, { shouldWriteToDisk: false })
-      }
-    }
     const receiveEdit = (before: string, after: string) =>
       socket.receive({
         tool_output: {
@@ -326,6 +361,10 @@ async function exerciseEdit(
       timeout: 5_000,
     })
     await expect.poll(() => sentPrompts).toHaveLength(2)
+    if (scoped)
+      expect(refreshProject).toHaveBeenCalledTimes(
+        scenario === 'opening' ? 2 : 1
+      )
     if (scenario === 'opening') expect(kclManager.code).toBe(savedCode)
     const expected = typing ? typed : savedCode
     if (!background) {
@@ -339,6 +378,7 @@ async function exerciseEdit(
   } finally {
     await controller.dispose()
     vi.unstubAllGlobals()
+    projects.closeProject()
     await registry.dispose()
     await scheduler.dispose()
   }

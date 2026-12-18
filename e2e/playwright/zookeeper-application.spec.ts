@@ -15,7 +15,7 @@ test(
   'Zookeeper applies personal instructions on the wire and opens a compatible Area with chat Undo',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
-    await mockCloudStorage(context)
+    const { userId } = await mockCloudStorage(context)
     const prompts: string[] = []
     let catalog: unknown
     const attachments: Map<string, string>[] = []
@@ -85,10 +85,11 @@ test(
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.waitFor()
-    await page.evaluate(() => {
-      localStorage.setItem('zds.zookeeper.instructionMode', 'append')
-      localStorage.setItem('zds.zookeeper.zookeeper.md', 'Use blue fasteners.')
-    })
+    const prefix = `zds.zookeeper.user.${userId}.`
+    await page.evaluate((prefix) => {
+      localStorage.setItem(prefix + 'instructionMode', 'append')
+      localStorage.setItem(prefix + 'zookeeper.md', 'Use blue fasteners.')
+    }, prefix)
     await prompt.fill('Show me the project files')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     const title = page.getByTestId('cmd-bar-arg-value')
@@ -177,8 +178,9 @@ test(
       })
     ).toMatchObject({ status: 'rejected' })
     await expect(tree).toBeHidden()
-    await page.evaluate(() =>
-      localStorage.setItem('zds.zookeeper.instructionMode', 'default')
+    await page.evaluate(
+      (prefix) => localStorage.setItem(prefix + 'instructionMode', 'default'),
+      prefix
     )
     peer?.send(JSON.stringify({ end_of_stream: { whole_response: 'Done' } }))
     const fullPrompt = 'What do you see?'.padEnd(5000, 'x')
@@ -211,7 +213,10 @@ test(
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     expect(await cancel).toMatchObject({ status: 'rejected' })
     const personal = () =>
-      page.evaluate(() => localStorage.getItem('zds.zookeeper.zookeeper.md'))
+      page.evaluate(
+        (prefix) => localStorage.getItem(prefix + 'zookeeper.md'),
+        prefix
+      )
     expect(await personal()).toBe('Use blue fasteners.')
     const save = command('application.instructions', proposal)
     await dialog.getByRole('button', { name: 'Save instructions' }).click()

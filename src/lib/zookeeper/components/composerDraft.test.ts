@@ -1,18 +1,36 @@
 import { renderHook, act } from '@testing-library/react'
+import { computed, signal } from '@preact/signals-core'
+import { provide, Registry } from 'plankton'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import {
-  draftAccount,
-  setComposerDraftUser,
-  firstPromptKey,
-  firstPrompts,
-  moveFirstPrompt,
-  useComposerDraft,
-} from '@src/lib/zookeeper/components/composerDraft'
+  authService,
+  type AuthRegistryService,
+} from '@src/lib/auth/registry/contract'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
+import {
+  composerDrafts,
+  composerDraftService,
+} from '@src/lib/zookeeper/registry/drafts'
+
+let registry: Registry
+vi.mock('@src/lib/boot', () => ({ useApp: () => ({ registry }) }))
 
 const account = 'user-a'
-beforeEach(() => setComposerDraftUser(account))
-afterEach(() => {
-  act(() => setComposerDraftUser(undefined))
+const userId = signal<string>()
+const auth = {
+  isLoggedIn: computed(() => !!userId.value),
+  user: computed(() => ({ id: userId.value })),
+} as unknown as AuthRegistryService
+const drafts = () => registry.required(composerDraftService).current.value
+
+beforeEach(async () => {
+  userId.value = account
+  registry = new Registry()
+  await registry.configure([composerDrafts, provide(authService, auth)])
+})
+afterEach(async () => {
+  await registry.dispose()
   localStorage.clear()
 })
 
@@ -32,15 +50,17 @@ it('isolates first prompts, replies and files across sign-out and account switch
       { file: new File(['A'], 'A.kcl'), isPastedText: false },
     ])
   })
-  act(() => setComposerDraftUser(undefined))
-  expect(draftAccount()).toBeUndefined()
-  expect(firstPrompts.value).toEqual([])
+  act(() => {
+    userId.value = undefined
+  })
+  expect(drafts().firstPrompts.value).toEqual([])
   expect(result.current.home.text).toBe('')
   expect(result.current.reply.text).toBe('')
   expect(result.current.reply.attachments).toEqual([])
-  act(() => setComposerDraftUser('user-b'))
-  expect(draftAccount()).toBe('user-b')
-  expect(firstPrompts.value).toEqual([])
+  act(() => {
+    userId.value = 'user-b'
+  })
+  expect(drafts().firstPrompts.value).toEqual([])
   expect(result.current.home.text).toBe('')
   expect(result.current.project.text).toBe('')
   expect(result.current.reply.text).toBe('')
@@ -50,12 +70,16 @@ it('isolates first prompts, replies and files across sign-out and account switch
     oldReply.setText('Late update from A')
   })
   expect(result.current.reply.text).toBe('B reply')
-  expect(firstPrompts.value).toMatchObject([{ text: 'B draft' }])
-  act(() => setComposerDraftUser(account))
+  expect(drafts().firstPrompts.value).toMatchObject([{ text: 'B draft' }])
+  act(() => {
+    userId.value = account
+  })
   expect(result.current.home.text).toBe('A private new project')
   expect(result.current.project.text).toBe('A private first prompt')
   expect(result.current.reply.text).toBe('A private reply')
-  act(() => setComposerDraftUser('user-b'))
+  act(() => {
+    userId.value = 'user-b'
+  })
   expect(result.current.home.text).toBe('B draft')
   expect(result.current.reply.text).toBe('B reply')
 })
@@ -100,11 +124,11 @@ it('shares one unsent first prompt per project across Home, Design and Recent Ch
   act(() => result.current.design.draft.setText('Make a red cube'))
   expect(result.current.home.text).toBe('Make a red cube')
   expect(result.current.other.text).toBe('')
-  expect(firstPrompts.value).toMatchObject([
+  expect(drafts().firstPrompts.value).toMatchObject([
     { projectPath: projectA, text: 'Make a red cube' },
   ])
   act(() => result.current.home.draft.setText(''))
-  expect(firstPrompts.value).toHaveLength(0)
+  expect(drafts().firstPrompts.value).toHaveLength(0)
 })
 
 it('moves a prompt and its attachments both ways, preserving the destination when the source is empty', () => {
@@ -122,25 +146,25 @@ it('moves a prompt and its attachments both ways, preserving the destination whe
       { file: screenshot, isPastedText: false },
     ])
     result.current.gear.draft.setText('Replace me')
-    moveFirstPrompt(undefined, cube)
+    drafts().moveFirstPrompt(undefined, cube)
   })
   expect(result.current.newProject.text).toBe('')
   expect(result.current.cube.text).toBe('Trace this screenshot')
   expect(result.current.cube.attachments[0].file).toBe(screenshot)
-  act(() => moveFirstPrompt(cube, gear))
+  act(() => drafts().moveFirstPrompt(cube, gear))
   expect(result.current.cube.attachments).toHaveLength(0)
-  expect(firstPrompts.value).toMatchObject([
+  expect(drafts().firstPrompts.value).toMatchObject([
     { projectPath: gear, text: 'Trace this screenshot' },
   ])
-  act(() => moveFirstPrompt(cube, gear))
+  act(() => drafts().moveFirstPrompt(cube, gear))
   expect(result.current.gear.text).toBe('Trace this screenshot')
-  act(() => moveFirstPrompt(gear, undefined))
+  act(() => drafts().moveFirstPrompt(gear, undefined))
   expect(result.current.newProject.text).toBe('Trace this screenshot')
   expect(result.current.gear.text).toBe('')
   act(() => result.current.newProject.draft.setText(''))
-  expect(firstPrompts.value).toHaveLength(1)
+  expect(drafts().firstPrompts.value).toHaveLength(1)
   act(() => result.current.newProject.draft.setAttachments([]))
-  expect(firstPrompts.value).toHaveLength(0)
+  expect(drafts().firstPrompts.value).toHaveLength(0)
 })
 
 it('lists saved project drafts before their composers mount after a reload', async () => {
@@ -152,20 +176,26 @@ it('lists saved project drafts before their composers mount after a reload', asy
       { file: new File(['test'], 'part.kcl'), isPastedText: false },
     ])
   })
-  vi.resetModules()
-  const reloaded = await import('@src/lib/zookeeper/components/composerDraft')
-  expect(reloaded.firstPrompts.value).toEqual([])
-  reloaded.setComposerDraftUser(account)
-  expect(reloaded.firstPrompts.value).toMatchObject([
+  await using reloaded = new Registry()
+  await reloaded.configure([composerDrafts, provide(authService, auth)])
+  const restored = reloaded.required(composerDraftService).current.value
+  expect(restored.firstPrompts.value).toMatchObject([
     { projectPath: path, text: 'Sketch a bracket\nwith two holes' },
   ])
-  const { result: restored } = renderHook(() =>
-    reloaded.useComposerDraft(firstPromptKey(path))
+  const draft = restored.get(firstPromptKey(path))
+  expect(draft.text()).toBe('Sketch a bracket\nwith two holes')
+  expect(draft.attachments()).toEqual([])
+})
+
+it('detaches old drafts when the registry removes the service', async () => {
+  const { result } = renderHook(() => useComposerDraft('reply'))
+  const old = result.current.draft
+  act(() => old.setText('Before removal'))
+  await act(() => registry.configure([]))
+  expect(result.current.text).toBe('')
+  old.setText('Late result')
+  await act(() =>
+    registry.configure([composerDrafts, provide(authService, auth)])
   )
-  expect(restored.current.text).toBe('Sketch a bracket\nwith two holes')
-  expect(restored.current.attachments).toEqual([])
-  act(() => {
-    result.current.draft.setText('')
-    result.current.draft.setAttachments([])
-  })
+  expect(result.current.text).toBe('Before removal')
 })

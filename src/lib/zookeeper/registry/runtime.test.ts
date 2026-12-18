@@ -7,6 +7,11 @@ import {
   homeComposerPrompts,
 } from '@src/lib/zookeeper/registry/composer'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import {
+  composerDrafts,
+  composerDraftService,
+} from '@src/lib/zookeeper/registry/drafts'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import {
   workspaceVisibility,
@@ -37,9 +42,11 @@ import type { ProjectOperationsService } from '@src/lib/projectSession/projectOp
 import type { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/ZookeeperProjectDrawer'
 import {
   ZOOKEEPER_PROJECT_DRAWER,
+  zookeeperHomeService,
   zookeeperQuickPromptService,
   projectConnectionsService,
 } from '@src/lib/zookeeper/registry/contract'
+import { ControllableSetupWebSocket } from '@src/lib/zookeeper/testUtils'
 import type {
   ZookeeperSessionController,
   ZookeeperSessionControllerDependencies,
@@ -251,7 +258,7 @@ async function homePromptFixture(registry: Registry) {
   const router = createRouterRegistryService()
   const projects = createProjectSessionService(testFileOperations)
   const { services, isLoggedIn } = createServices()
-  const user = signal({ id: 'first' })
+  const user = signal<{ id: string }>({ id: crypto.randomUUID() })
   const auth = { ...services.auth.peek(), user } as AuthRegistryService
   router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
     router.setLocation({
@@ -264,6 +271,7 @@ async function homePromptFixture(registry: Registry) {
   await registry.configure([
     zookeeperRuntimeRegistryItem,
     homeComposerHandoff,
+    composerDrafts,
     provide(shellSession, projects),
     provide(routerService, router),
     provide(authService, auth),
@@ -312,6 +320,51 @@ async function homePromptFixture(registry: Registry) {
     user,
   }
 }
+
+it('only loads reasoning modes on demand and discards them on account changes and sign-out', async () => {
+  vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+  ControllableSetupWebSocket.instances = []
+  try {
+    await using registry = new Registry()
+    const { user, isLoggedIn } = await homePromptFixture(registry)
+    const modes = registry.required(zookeeperHomeService).reasoningModes
+    const sockets = ControllableSetupWebSocket.instances
+    const listModes = JSON.stringify({ type: 'list_modes' })
+    const response = {
+      modes_response: {
+        default_mode: 'deep',
+        modes: [
+          { id: 'deep', label: 'Deep', description: 'Thorough', icon: 'brain' },
+        ],
+      },
+    }
+    expect(sockets).toHaveLength(0)
+    modes?.value?.loadFromHome('token')
+    modes?.value?.loadFromHome('token')
+    expect(sockets).toHaveLength(1)
+    sockets[0].open()
+    await vi.waitFor(() => expect(sockets[0].sentPayloads).toContain(listModes))
+    user.value = { id: 'second' }
+    expect(sockets[0].close).toHaveBeenCalled()
+    sockets[0].receive(response)
+    expect(modes?.value?.current.value).toBeUndefined()
+
+    modes?.value?.loadFromHome('next')
+    sockets[1].open()
+    await vi.waitFor(() => expect(sockets[1].sentPayloads).toContain(listModes))
+    sockets[1].receive(response, 'msgpack')
+    expect(modes?.value?.current.value?.defaultMode).toBe('deep')
+    expect(sockets[1].close).toHaveBeenCalled()
+    modes?.value?.loadFromHome('next')
+    expect(sockets).toHaveLength(2)
+    isLoggedIn.value = false
+    expect(modes?.value).toBeUndefined()
+    isLoggedIn.value = true
+    expect(modes?.value?.current.value).toBeUndefined()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 it('discards an interrupted quick prompt on sign-out even if the same account returns', async () => {
   await using registry = new Registry()
@@ -369,6 +422,71 @@ it.each(['failed load', 'Back before chat connects'])(
     expect(await done).toBe(false)
   }
 )
+
+it.each(['timeout', 'failed connection'] as const)(
+  'keeps the first prompt in the created project after a %s without a late send',
+  async (reason) => {
+    await using registry = new Registry()
+    const {
+      open,
+      send,
+      prompts,
+      controller,
+      sendOrQueue,
+      attachment,
+      sessions,
+      project,
+      router,
+    } = await homePromptFixture(registry)
+    const drafts = registry.required(composerDraftService).current.peek()
+    const home = drafts.get(firstPromptKey())
+    home.setText('Private instructions')
+    home.setAttachments([{ file: attachment, isPastedText: false }])
+    const opening = open()
+    vi.useFakeTimers()
+    try {
+      const done = send()
+      const location = router.getLocation()
+      const selected = sessions.selection.peek()
+      if (reason === 'timeout') await vi.advanceTimersByTimeAsync(15_000)
+      else sessions.fail(selected)
+      expect(sessions.failed.value).toBe(selected)
+      expect(await done).toBe(false)
+      const draft = drafts.get(firstPromptKey(project.path))
+      expect(draft.text()).toBe('Private instructions')
+      expect(draft.attachments()[0].file).toBe(attachment)
+      expect(home.text()).toBe('')
+      sessions.retry(selected)
+      expect(sessions.selection.peek()).not.toBe(selected)
+      expect(sessions.selection.peek()?.project).toEqual(project)
+      expect(router.getLocation()).toBe(location)
+      prompts.attach(controller, opening)
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(sessions.failed.value).toBeUndefined()
+      expect(sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)
+
+it('keeps newer Home edits separate from a prompt the new project rejected', async () => {
+  await using registry = new Registry()
+  const { open, send, prompts, controller, sendOrQueue, attachment, project } =
+    await homePromptFixture(registry)
+  const drafts = registry.required(composerDraftService).current.peek()
+  const opening = open()
+  const done = send()
+  const home = drafts.get(firstPromptKey())
+  home.setText('A different design')
+  sendOrQueue.mockReturnValue(false)
+  prompts.attach(controller, opening)
+  expect(await done).toBe(false)
+  expect(home.text()).toBe('A different design')
+  const draft = drafts.get(firstPromptKey(project.path))
+  expect(draft.text()).toBe('Private instructions')
+  expect(draft.attachments()[0].file).toBe(attachment)
+})
 
 it.each([true, false])(
   'acknowledges a Home draft only after its controller answers (accepted: %s)',
@@ -1160,6 +1278,35 @@ describe('Zookeeper runtime', () => {
     )
 
     await runtime.dispose()
+  })
+
+  it('keeps project modes on token refresh and replaces them on account switch', async () => {
+    const { services, token } = createServices()
+    const user = signal({ id: 'first' })
+    services.auth.value = {
+      ...services.auth.value,
+      user,
+    } as AuthRegistryService
+    const { runtime, createZookeeperSessionController, controllers } =
+      await startRuntime(services)
+    try {
+      const first = createZookeeperSessionController.mock.calls[0][0]
+      expect(first.reasoningModes).toBeDefined()
+      token.value = 'refreshed'
+      expect(runtime.reasoningModes.value).toBe(first.reasoningModes)
+      expect(controllers[0].dispose).not.toHaveBeenCalled()
+
+      user.value = { id: 'second' }
+      expect(controllers[0].dispose).toHaveBeenCalledOnce()
+      await vi.waitFor(() =>
+        expect(createZookeeperSessionController).toHaveBeenCalledTimes(2)
+      )
+      const next = createZookeeperSessionController.mock.calls[1][0]
+      expect(next.reasoningModes).not.toBe(first.reasoningModes)
+      expect(next.reasoningModes).toBe(runtime.reasoningModes.value)
+    } finally {
+      await runtime.dispose()
+    }
   })
 
   it('starts a session only while the project is editable', async () => {

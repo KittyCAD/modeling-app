@@ -55,6 +55,23 @@ it('waits for explicit Continue, rechecking an active interaction even on a seco
   expect(resume).toHaveBeenCalledTimes(1)
 })
 
+it('only retires Continue for the chat that received a new prompt', () => {
+  const activity = createApplicationActivity()
+  const old = activity.turn('one', 'first')
+  const resume = vi.fn()
+  old.record({ label: 'Opened Code' })
+  old.pause('Sketch', () => undefined, resume)
+  const other = activity.turn('two', 'first')
+  other.pause('Measure', () => undefined, resume)
+  activity.turn('one', 'second')
+  expect(old.pending.value).toBeUndefined()
+  expect(old.actions.value).toEqual([{ label: 'Opened Code' }])
+  old.continue()
+  expect(resume).not.toHaveBeenCalled()
+  other.continue()
+  expect(resume).toHaveBeenCalledOnce()
+})
+
 it('restores the action labels on replay without keeping stale Undo or Continue actions', () => {
   const current = createApplicationActivity().turn('restore', 'approval')
   current.record({ label: 'Opened Code', undo: () => true })

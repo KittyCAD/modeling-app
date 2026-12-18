@@ -13,7 +13,10 @@ import { createActor, waitFor as waitForActor } from 'xstate'
 import {
   ControllableSetupWebSocket,
   encodeReplayMessage,
+  mockMicrophone,
 } from '@src/lib/zookeeper/testUtils'
+import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
+import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
 import {
   zookeeperManagerMachine,
   hasBeenInterruptedOnLast,
@@ -94,6 +97,7 @@ const captureViewportScreenshot = vi.fn<() => string>()
 const configureTestRegistry = async () => {
   const registry = new Registry()
   await registry.configure([
+    composerDrafts,
     provide(viewportScreenshotService, { capture: captureViewportScreenshot }),
     defineFactory({
       ...engineSceneRuntimeExtensionsSlot,
@@ -152,7 +156,8 @@ describe('ZookeeperConversation', () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    await bootMockState.registry?.dispose()
     bootMockState.commands?.actor.stop()
     bootMockState.commands = undefined
     vi.restoreAllMocks()
@@ -198,6 +203,38 @@ describe('ZookeeperConversation', () => {
       prompt: screen.getByRole('textbox', { name: 'Ask Zookeeper' }),
     }
   }
+
+  test('leaving dictation keeps the original chat’s prompt and screenshot and ignores late transcripts', async () => {
+    const audio = mockMicrophone()
+    try {
+      const { prompt } = renderComposer([], { draftKey: 'bracket' })
+      fireEvent.change(prompt, { target: { value: 'Trace this bracket' } })
+      const image = new File(['image'], 'bracket.png', { type: 'image/png' })
+      fireEvent.paste(prompt, { clipboardData: { files: [image] } })
+      const preview = await screen.findByRole('img', {
+        name: 'Attachment preview',
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+      await screen.findByText('Listening for dictation')
+      const lateResult = audio.recognition.onresult
+      act(() => discardDictation())
+      act(() =>
+        lateResult?.({
+          resultIndex: 0,
+          results: [{ isFinal: true, 0: { transcript: 'late words' } }],
+        })
+      )
+
+      expect(audio.stopTrack).toHaveBeenCalledOnce()
+      expect(prompt).toHaveValue('Trace this bracket')
+      expect(preview).toBeInTheDocument()
+    } finally {
+      discardDictation()
+      audio.restore()
+      vi.unstubAllGlobals()
+    }
+  })
 
   test('Home skips a brief queue flash but lets you remove a stalled first message', async () => {
     const onRemoveFromQueue = vi.fn()

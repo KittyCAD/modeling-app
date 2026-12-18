@@ -158,8 +158,7 @@ describe('editors extension', () => {
         },
       },
       editors,
-      saving.service,
-      async () => undefined
+      saving.service
     )
     const pending = edits.applyEdits('/one', [
       { path: '/one/main.kcl', contents: 'updated' },

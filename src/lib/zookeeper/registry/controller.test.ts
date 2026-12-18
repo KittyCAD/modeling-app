@@ -332,6 +332,7 @@ function createHarness({
           ...dependencies,
           background: undefined,
           initialConversationId,
+          refreshOpening: reloadFiles,
           projectHost: {
             isDetached: () => !projectSignal.value,
             identity: () => projectSignal.value,
@@ -344,7 +345,6 @@ function createHarness({
                 ...loaderFile,
                 path: executingEditor.value.path,
               },
-            reloadFiles,
           },
           savedRevision,
         }
