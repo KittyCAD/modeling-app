@@ -1370,7 +1370,7 @@ for (const kind of storageKinds) {
         await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         const item = (name: string) =>
           page.getByRole('treeitem', { name, exact: true })
-        await item('broken.kcl').click()
+        await scene.waitForExecutionDoneAfter(() => item('broken.kcl').click())
         await expectEditor(page, brokenCode)
         await expect(page.locator('.cm-lint-marker-error')).not.toHaveCount(0)
         await item('broken.kcl').click({ button: 'right' })
@@ -1379,7 +1379,7 @@ for (const kind of storageKinds) {
         await expect(item('broken.kcl')).not.toBeAttached()
         await expectEditor(page, blankCode)
         await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
-        await item('healthy.kcl').click()
+        await scene.waitForExecutionDoneAfter(() => item('healthy.kcl').click())
         await expectEditor(page, healthyCode)
         // The editor can switch files before the new scene has connected.
         await scene.settled()
