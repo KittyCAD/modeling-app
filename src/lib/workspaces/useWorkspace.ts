@@ -13,6 +13,7 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import fsZds from '@src/lib/fs-zds'
 import {
+  globalWorkspaceOptions,
   matchesWorkspace,
   resolveWorkspace,
 } from '@src/lib/workspaces/matching'
@@ -234,7 +235,10 @@ export function useWorkspace(
     tabId,
     view,
     workspace,
-    options: [...options, ...globals].map((item) => item.workspace),
+    options: [
+      ...options.map((item) => item.workspace),
+      ...globalWorkspaceOptions(globals),
+    ],
     openFile,
     select: (id: string) =>
       navigate(

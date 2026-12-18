@@ -208,7 +208,7 @@ function ProjectRow({
       state.readOnlyProjectDescription,
       project.syncFailure?.message,
       state.hasDuplicateProjectId &&
-        'Project copies share Zookeeper history. Use Legacy Home to separate copies.',
+        'Project copies share Zookeeper history. Use Libraries to separate copies.',
     ]
       .filter(Boolean)
       .join(' ') || undefined

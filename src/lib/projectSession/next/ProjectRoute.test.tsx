@@ -901,6 +901,7 @@ describe('project screen', () => {
   })
   it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
     await installHomeWorkspaces()
+    await services.replace(menuEntries, [workspaces, designAreas, manufacture])
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?sort_by=name'],
     })
@@ -935,16 +936,16 @@ describe('project screen', () => {
       await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
     ).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'Legacy Home' }))
-    expect(await screen.findByRole('region', { name: 'Welcome' })).toBeVisible()
-    expect(screen.getByRole('region', { name: 'Libraries' })).toHaveTextContent(
-      'Project browser'
-    )
-    expect(router.state.location.search).toBe('?sort_by=name&workspace=home')
-    await act(() => router.navigate(-1))
     expect(
-      await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
-    ).toBeVisible()
+      (await screen.findAllByRole('option')).map((item) => item.textContent)
+    ).toEqual([
+      'Home',
+      'Homebase',
+      'Design',
+      'Manufacture',
+      'Interface',
+      'Account',
+    ])
     router.dispose()
   })
   it('opens the standalone Libraries area from Design and returns to Home on Back', async () => {
@@ -972,71 +973,19 @@ describe('project screen', () => {
     expect(screen.queryByRole('region', { name: 'Libraries' })).toBeNull()
     router.dispose()
   })
-  it.for([
-    {
-      previousLayout: 'Libraries only',
-      root: area('home.libraries', 'global'),
-      sizes: [26, 74],
-    },
-    {
-      previousLayout: 'resized split with Welcome collapsed',
-      root: {
-        kind: 'split',
-        id: 'home',
-        direction: 'horizontal',
-        children: [
-          area('home.welcome', 'global', 'home.welcome', true),
-          area('home.libraries', 'global'),
-        ],
-        sizes: [40, 60],
-      },
-      sizes: [40, 60],
-    },
-  ])(
-    'opens Legacy Home with Welcome and Libraries after saving $previousLayout',
-    async ({ root, sizes }, { onTestFinished }) => {
-      const key = 'zds.workspace.home'
-      const previous = window.localStorage.getItem(key)
-      const original = JSON.stringify({
-        version: 4,
-        defaultVersion: 2,
-        workspace: 'home',
-        root,
-        statusBar: { start: [], end: [], hidden: ['settings'] },
-      })
-      window.localStorage.setItem(key, original)
-      onTestFinished(() => {
-        if (previous === null) window.localStorage.removeItem(key)
-        else window.localStorage.setItem(key, previous)
-      })
-      await installHomeWorkspaces()
-      const router = createMemoryRouter(
-        [{ path: '/library/:libraryId', element: <Home /> }],
-        {
-          initialEntries: ['/library/personal?workspace=home'],
-        }
-      )
-      render(<RouterProvider router={router} />)
-      expect(
-        await screen.findByRole('region', { name: 'Welcome' })
-      ).toHaveTextContent('Welcome')
-      expect(
-        screen.getByRole('region', { name: 'Libraries' })
-      ).toHaveTextContent('Project browser')
-      const current =
-        services.required(workspaceTabsService).library.active.value
-      expect(current?.get()).toMatchObject({
-        direction: 'horizontal',
-        sizes,
-      })
-      expect(current?.statusBar.value.hidden).toEqual(['settings'])
-      expect(window.localStorage.getItem(key)).toBe(original)
-      await act(() => router.navigate('/library/personal'))
-      expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
-      expect(screen.getByRole('region', { name: 'Libraries' })).toBeVisible()
-      router.dispose()
-    }
-  )
+  it('opens old library links in the standalone Libraries view', async () => {
+    await installHomeWorkspaces()
+    const router = createMemoryRouter(
+      [{ path: '/library/:libraryId', element: <Home /> }],
+      { initialEntries: ['/library/personal?workspace=home'] }
+    )
+    render(<RouterProvider router={router} />)
+    expect(
+      await screen.findByRole('region', { name: 'Libraries' })
+    ).toHaveTextContent('Project browser')
+    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
+    router.dispose()
+  })
   it('slides when opening, switching and closing the active tab in strip order', async ({
     onTestFinished,
   }) => {

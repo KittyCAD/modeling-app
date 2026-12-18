@@ -902,47 +902,10 @@ it('leaves a replacement Area and a manually collapsed Home tool alone', () => {
   expect(collapsed()).toEqual(before)
 })
 
-it('restores saved Home arrangements and status bars only in Legacy Home', () => {
+it('falls back to the current dashboard for retired Home links', () => {
   const context = { tab: { scope: 'global' as const } }
-  const legacy = resolveWorkspace(presets, context, 'home')
-  const dashboard = resolveWorkspace(presets, context)
-  if (!legacy || !dashboard) throw new Error('Missing Home presets')
-  expect(legacy).toMatchObject({
-    label: 'Legacy Home',
-    id: 'home',
-    defaultVersion: 2,
-    layout: {
-      id: 'home',
-      direction: 'horizontal',
-      sizes: [26, 74],
-      children: [
-        area('home.welcome', 'global'),
-        area('home.libraries', 'global'),
-      ],
-    },
-  })
-  const root = { ...legacy.layout, sizes: [40, 60] }
-  const statusBar = { start: [], end: [], hidden: ['settings'] }
-  const storage = {
-    getItem: (key: string) =>
-      key === 'zds.workspace.home'
-        ? JSON.stringify({
-            version: 4,
-            defaultVersion: 2,
-            workspace: 'home',
-            root,
-            statusBar,
-          })
-        : null,
-    setItem: vi.fn(),
-  }
-  const saved = createArrangement(legacy, undefined, storage)
-  expect(saved.get()).toEqual(root)
-  expect(saved.statusBar.value).toEqual(statusBar)
-  expect(createArrangement(dashboard, undefined, storage).get()).toEqual(
-    dashboard.layout
-  )
-  expect(storage.setItem).not.toHaveBeenCalled()
+  expect(presets.some(({ workspace }) => workspace.id === 'home')).toBe(false)
+  expect(resolveWorkspace(presets, context, 'home')?.id).toBe('home.dashboard')
 })
 
 it('keeps the dedicated library view out of the Home picker', () => {

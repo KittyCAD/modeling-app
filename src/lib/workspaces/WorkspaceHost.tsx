@@ -1,4 +1,4 @@
-import { legacyHome, libraryView } from '@src/lib/workspaces/presets'
+import { libraryView } from '@src/lib/workspaces/presets'
 import toast from 'react-hot-toast'
 import { openLayout } from '@src/lib/workspaces/automation'
 import { settingsService } from '@src/registry/contracts/settings'
@@ -80,6 +80,7 @@ import {
 } from '@src/lib/workspaces/layout'
 import {
   areaChoices,
+  globalWorkspaceOptions,
   matchesWorkspace,
   resolveWorkspace,
 } from '@src/lib/workspaces/matching'
@@ -914,36 +915,7 @@ function createHomeArrangement(
   workspace: Workspace,
   areas: () => readonly AreaContribution[]
 ) {
-  const saved = createArrangement(workspace, undefined, undefined, areas)
-  if (workspace.id !== legacyHome.id) return saved
-
-  // Inherit the original Home split and status bar without replacing a custom Home layout.
-  const root = saved.get()
-  const layout =
-    root.kind === 'split' &&
-    root.direction === 'horizontal' &&
-    root.children.length === 2 &&
-    root.children.every(
-      (child, index) =>
-        child.kind === 'area' &&
-        child.areaId === (index === 0 ? 'home.welcome' : 'home.libraries')
-    ) &&
-    root.sizes.every((size) => size > 0)
-      ? {
-          ...root,
-          children: root.children.map((child) => ({
-            ...child,
-            collapsed: false,
-          })),
-        }
-      : workspace.layout
-  return createArrangement(
-    { ...workspace, layout, statusBar: saved.statusBar.value },
-    undefined,
-    undefined,
-    areas,
-    'legacy'
-  )
+  return createArrangement(workspace, undefined, undefined, areas)
 }
 
 export function HomeWorkspace({
@@ -1100,7 +1072,7 @@ export function HomeWorkspace({
           workspace,
           settingsHref: workspaceSettingsHref(location),
           library: tabs.library,
-          options: candidates.map((candidate) => candidate.workspace),
+          options: globalWorkspaceOptions(candidates),
           select,
         }}
       >

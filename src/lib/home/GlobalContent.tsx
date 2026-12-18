@@ -8,7 +8,7 @@ import {
   recentProjectHref,
   newWorkspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
-import { legacyHome } from '@src/lib/workspaces/presets'
+import { libraryView } from '@src/lib/workspaces/presets'
 import { PATHS } from '@src/lib/routePaths'
 
 /** Opening a library item from inside a project keeps the working project in its Tab. */
@@ -20,7 +20,7 @@ export function LibraryLinks() {
   return (
     <div className="flex h-full flex-col gap-2 overflow-auto p-3 text-sm">
       <WorkspaceTabLink
-        to={`${PATHS.HOME}?workspace=${legacyHome.id}`}
+        to={`${PATHS.HOME}?workspace=${libraryView.id}`}
         state={newWorkspaceTabHistory}
       >
         Browse all libraries
