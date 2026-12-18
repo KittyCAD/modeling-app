@@ -1,4 +1,4 @@
-import type { useWorkspace } from '@src/lib/workspaces/useWorkspace'
+import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 
 import { createArrangement } from '@src/lib/workspaces/layout'
@@ -28,7 +28,7 @@ export function ProjectLayout({
   editors,
   settings,
 }: {
-  selected?: ReturnType<typeof useWorkspace>
+  selected?: ProjectWorkspaceSelection
   opening: OpenProjectSession
   visibility?: ProjectShellInputs['visibility']['value']
   areas: readonly AreaContribution[]

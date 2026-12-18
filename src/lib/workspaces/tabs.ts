@@ -56,12 +56,23 @@ export function workspaceTabHistory(tabId: string) {
   return { workspaceTabId: tabId }
 }
 
+/** A shared URL names the visible Workspace. Only this window remembers
+ * a different preference while a file cannot use it. */
+export function workspaceHistory(
+  id: string,
+  workspace: string | null,
+  preferred?: string
+) {
+  return {
+    ...workspaceTabHistory(id),
+    automaticWorkspace: preferred === workspace ? undefined : workspace,
+    preferredWorkspace: preferred,
+  }
+}
+
 export function historyForTab(tab: WorkspaceTab) {
   const workspace = new URLSearchParams(tab.href.split('?')[1]).get('workspace')
-  return {
-    ...workspaceTabHistory(tab.id),
-    automaticWorkspace: tab.preferred ? undefined : workspace,
-  }
+  return workspaceHistory(tab.id, workspace, tab.preferred)
 }
 export const newWorkspaceTabHistory = { newWorkspaceTab: true }
 

@@ -9,7 +9,7 @@ import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNat
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
 import { computed } from '@preact/signals-core'
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
-import { useWorkspace } from '@src/lib/workspaces/useWorkspace'
+import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
 import { useSignal } from '@preact/signals-react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
@@ -35,7 +35,7 @@ import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
 
 import { reportRejection } from '@src/lib/trap'
 
-import { useEffect, useMemo, useState, Suspense } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, Suspense } from 'react'
 
 /** Show the captured project without legacy modeling providers. */
 export function ProjectView({
@@ -56,7 +56,12 @@ export function ProjectView({
   }, [])
   const editors = inputs.editors.value
   const selection = useEditorSelection(editors, session)
-  const selected = useWorkspace(inputs, session)
+  const controller = useMemo(
+    () => createProjectWorkspace(inputs, session),
+    [inputs, session]
+  )
+  useLayoutEffect(() => controller.connect(), [controller])
+  const selected = controller.selection.value
   const active = selected.tabs ? selected.view : selection.active.value
   const activeChatView = useSignal<EditorAreaGroup>()
   useEffect(() => {

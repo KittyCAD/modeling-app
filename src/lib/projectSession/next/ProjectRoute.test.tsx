@@ -1898,12 +1898,22 @@ describe('project screen', () => {
           ],
         },
       ],
-      { initialEntries: ['/local/%2Fprojects%2FBracket?file=notes.md'] }
+      {
+        initialEntries: [
+          '/local/%2Fprojects%2FBracket?file=notes.md&workspace=modeling',
+        ],
+      }
     )
     render(<RouterProvider router={router} />)
     await screen.findByRole('link', { name: 'notes.md' })
     const original = editors.editors.peek()[0]
     expect(router.state.location.search).toContain('workspace=code')
+    const store = services.required(workspaceTabsService)
+    const current = store.items
+      .peek()
+      .find((item) => item.id === store.activeId.peek())
+    expect(current?.href).toContain('workspace=code')
+    expect(current?.preferred).toBe('modeling')
     act(() => {
       original.dispatch({ changes: { from: 0, insert: 'unsaved ' } })
     })
