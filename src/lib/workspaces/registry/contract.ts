@@ -1,15 +1,18 @@
 import type { CustomIconName } from '@src/components/CustomIcon'
+import type { createTabActions } from '@src/lib/workspaces/tabActions'
+import { contract, Facet, service } from 'plankton'
+import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
+import type {
+  createWorkspaceTabs,
+  projectWorkspaceHref,
+} from '@src/lib/workspaces/tabs'
+import type { ComponentType } from 'react'
 import type {
   EditorAreaContribution,
   EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
-import type { createTabActions } from '@src/lib/workspaces/tabActions'
-import type { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
-import { Facet, service } from 'plankton'
-import type { ComponentType } from 'react'
 export type ProjectAreaProps = {
   opening: OpenProjectSession
   active?: EditorAreaGroup
@@ -34,21 +37,36 @@ export type AreaContribution =
       icon: CustomIconName
       Component: ComponentType
     }
-
-export const workspaceAreasFacet = new Facet<
-  AreaContribution,
-  readonly AreaContribution[]
->('workspaces.areas', (values) => values)
-
-/** Definitions describe available presets. Each Tab owns its live arrangement. */
-export const workspaceDefinitionsFacet = new Facet<
-  WorkspaceCandidate | readonly WorkspaceCandidate[],
-  readonly WorkspaceCandidate[]
->('workspaces.definitions', (values) => values.flat())
-
-export const workspaceTabsService = service<
-  ReturnType<typeof createWorkspaceTabs> & ReturnType<typeof createTabActions>
->('workspaces.tabs')
+export type ProjectDestination = {
+  file: string | null
+  workspace: string | null
+}
+type Navigation = {
+  read: (url: URL) => ProjectDestination | undefined
+  publish: typeof projectWorkspaceHref
+}
+export const {
+  workspaceDefinitionsFacet,
+  workspaceAreasFacet,
+  workspaceTabsService,
+  navigationFacet,
+} = contract({
+  workspaceTabsService: service<
+    ReturnType<typeof createWorkspaceTabs> & ReturnType<typeof createTabActions>
+  >('workspaces.tabs'),
+  workspaceDefinitionsFacet: new Facet<
+    WorkspaceCandidate | readonly WorkspaceCandidate[],
+    readonly WorkspaceCandidate[]
+  >('workspaces.definitions', (values) => values.flat()),
+  workspaceAreasFacet: new Facet<AreaContribution, readonly AreaContribution[]>(
+    'workspaces.areas',
+    (values) => values
+  ),
+  navigationFacet: new Facet<Navigation, readonly Navigation[]>(
+    'workspaces.navigation',
+    (values) => values
+  ),
+})
 // Third-party presets can register before the application enables the renderer.
 export const workspaceShellFacet = new Facet(
   'workspaces.shell',

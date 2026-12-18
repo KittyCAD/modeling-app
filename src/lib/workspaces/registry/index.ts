@@ -1,6 +1,8 @@
 import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
 import { withUserFeature } from '@src/lib/projectSession/next/feature'
 import { workspaceShellFacet } from '@src/lib/workspaces/registry/contract'
+import { projectNavigation } from '@src/lib/workspaces/navigation'
+import { navigationFacet } from '@src/lib/workspaces/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
@@ -79,6 +81,9 @@ const tabLifetime = factory({
 export const workspaceItems = [
   workspaceVisibility,
   contribute(workspaceShellFacet, () => true),
+  contribute(navigationFacet, () => projectNavigation, {
+    precedence: 'lowest',
+  }),
   ...presets.map((candidate) =>
     contribute(workspaceDefinitionsFacet, () => candidate)
   ),
