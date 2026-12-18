@@ -62,10 +62,21 @@ function AreaContent({
 }) {
   useSignals()
   const { context } = host
-  if (area.scope === 'global') return <area.Component />
+  if (area.scope === 'global')
+    return (
+      <area.Component>
+        {context.scope === 'global' ? context.content?.get(area.id) : undefined}
+      </area.Component>
+    )
   if (context.scope === 'global') return null
   if (area.scope === 'project')
-    return <area.Component opening={context.opening} active={context.active} />
+    return (
+      <area.Component
+        opening={context.opening}
+        openFile={context.openFile}
+        active={context.active}
+      />
+    )
   if (!context.active) return null
   const workspaceRole = host.commandOwners.has(layout.id)
     ? 'primary'
@@ -83,7 +94,7 @@ function AreaContent({
       instance={context.active}
       workspaceRole={workspaceRole}
       areaId={area.id}
-      presentationLifetime={context.opening.signal}
+      presentationLifetime={context.sceneLifetime ?? context.opening.signal}
       primary={host.primary === layout.id}
     />
   )

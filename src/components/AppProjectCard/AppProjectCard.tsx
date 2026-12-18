@@ -1,5 +1,11 @@
 import { projectRoute } from '@src/lib/routePaths'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
+import {
+  recentProjectHref,
+  workspaceTabHistory,
+  newWorkspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
 import {
   type ProjectCardClassNames,
   ProjectCard as UiProjectCard,
@@ -218,7 +224,8 @@ function AppProjectCard({
   const projectName = getHomeProjectDisplayName(displayedProject)
   const canRename = projectActions.canRename(project)
   const canDelete = projectActions.canDelete(project)
-  const canOpen = projectActions.canOpen(project)
+  const workspaceHref = recentProjectHref(project)
+  const canOpen = projectActions.canOpen(project, !!workspaceHref)
   const canReviewDuplicateRealizations =
     projectActions.canReviewDuplicateRealizations(project)
   const canSeparateProjectCopies =
@@ -479,15 +486,28 @@ function AppProjectCard({
   )
 
   function openProject({
+    newTab,
     message,
     conversationId,
   }: {
+    newTab?: boolean
     message?: string
     conversationId?: string
   }) {
     if (!canOpen || isBusy) return
     setIsOpening(true)
     void (async () => {
+      const id = app.registry.optional(workspaceTabsService)?.activeId.peek()
+      if ((id || newTab) && workspaceHref && !message && !conversationId) {
+        await navigate(workspaceHref, {
+          state: newTab
+            ? newWorkspaceTabHistory
+            : id
+              ? workspaceTabHistory(id)
+              : undefined,
+        })
+        return
+      }
       const result = await projectActions.open(project)
       if (result?.defaultFile) {
         // Navigation can finish before React commits the next view. Keep
@@ -690,7 +710,7 @@ function AppProjectCard({
       dialogs={dialogs}
       onOpen={(event) => {
         event.preventDefault()
-        openProject({})
+        openProject({ newTab: event.metaKey || event.ctrlKey })
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
         <Link

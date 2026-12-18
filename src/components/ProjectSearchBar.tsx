@@ -1,3 +1,4 @@
+import type { Signal } from '@preact/signals-core'
 import { useSignalEffect } from '@preact/signals-react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { noAutofillInputProps } from '@src/lib/autofill'
@@ -11,9 +12,15 @@ type SearchableProject = {
 }
 
 export function useProjectSearch<T extends SearchableProject>(
-  projects: T[] | undefined
+  projects: T[] | undefined,
+  tabQuery?: Signal<string>
 ) {
-  const [query, setQuery] = useState('')
+  const [localQuery, setLocalQuery] = useState('')
+  const query = tabQuery?.value ?? localQuery
+  function setQuery(next: string) {
+    if (tabQuery) tabQuery.value = next
+    else setLocalQuery(next)
+  }
   const currentProjects = projects ?? []
   const searchableProjects = currentProjects.map(({ name, title }) => ({
     name,
@@ -54,9 +61,11 @@ export function useProjectSearch<T extends SearchableProject>(
 }
 
 export function ProjectSearchBar({
+  query,
   setQuery,
   keybinding,
 }: {
+  query?: string
   setQuery: (query: string) => void
   keybinding?: string
 }) {
@@ -81,6 +90,7 @@ export function ProjectSearchBar({
         <input
           {...noAutofillInputProps}
           ref={inputRef}
+          value={query}
           onChange={(event) => setQuery(event.target.value)}
           className="w-full text-sm bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
           placeholder={

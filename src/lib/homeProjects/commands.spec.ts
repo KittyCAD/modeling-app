@@ -601,6 +601,31 @@ describe('project command config', () => {
     }
   )
 
+  it('opens a project without a default file through the workspace router', async () => {
+    const project = {
+      ...createHomeProject({
+        id: 'local:/projects/empty',
+        title: 'Empty',
+        localProjectName: 'empty',
+        localProjectPath: '/projects/empty',
+        libraryIds: ['projects'],
+      }),
+      defaultFile: undefined,
+    }
+    const actions = createHomeProjectActions()
+    const navigate = vi.fn()
+    const commands = createProjectCommands({
+      ...createCommandDependencies(),
+      getHomeProjectActions: () => actions,
+      getHomeProjectEntries: () => [project],
+      workspaceNavigation: () => navigate,
+    })
+    await commands
+      .find((command) => command.name === 'Open project')
+      ?.onSubmit({ name: project.id })
+    expect(navigate).toHaveBeenCalledWith('/local/%2Fprojects%2Fempty')
+    expect(actions.open).not.toHaveBeenCalled()
+  })
   it('opens, renames, and deletes home project entries through project actions', async () => {
     const dependencies = createCommandDependencies()
     const homeProject = createHomeProject({

@@ -43,12 +43,13 @@ export default factory({
     }),
   },
   create: ({ observed }) => {
-    function ProjectFiles({ opening, active }: ProjectAreaProps) {
+    function ProjectFiles({ opening, active, openFile }: ProjectAreaProps) {
       useSignals()
       const wasm = observed.wasm.value
       if (!wasm) return null
       return createElement(Pane, {
         session: opening,
+        openFile,
         active,
         wasm,
         editors: observed.editors.required(),

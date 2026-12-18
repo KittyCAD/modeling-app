@@ -6,7 +6,7 @@ import type {
   createWorkspaceTabs,
   projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import type {
   EditorAreaContribution,
   EditorAreaGroup,
@@ -14,11 +14,13 @@ import type {
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 export type ProjectAreaProps = {
+  sceneLifetime?: AbortSignal
   opening: OpenProjectSession
+  openFile?: (path: string, newTab?: boolean) => void
   active?: EditorAreaGroup
 }
 export type AreaContext =
-  | { scope: 'global' }
+  | { scope: 'global'; content?: ReadonlyMap<string, ReactNode> }
   | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
@@ -35,7 +37,7 @@ export type AreaContribution =
       id: string
       label: string
       icon: CustomIconName
-      Component: ComponentType
+      Component: ComponentType<{ children?: ReactNode }>
     }
 export type ProjectDestination = {
   file: string | null

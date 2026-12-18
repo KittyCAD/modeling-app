@@ -292,6 +292,17 @@ export function createWorkspaceTabs() {
           release()
         })
       }
+      // Router updates can repeat a destination while a dialog opens or a link is normalized.
+      if (
+        existing &&
+        existing.scope !== 'global' &&
+        existing.opening === opening &&
+        existing.href === href &&
+        existing.preferred === preferred &&
+        existing.file === file &&
+        activeId.peek() === id
+      )
+        return
       activate({ id, href, opening, scope: binding.scope, file, preferred })
     },
     close,
