@@ -46,7 +46,7 @@ export default defineConfig((env) => {
     optimizeDeps: {
       include: [
         '@lezer/lr',
-        'fzstd',
+        '@paddor/zrip/decode',
         'node:path',
         'path',
         'vite-plugin-node-polyfills/shims/buffer',
