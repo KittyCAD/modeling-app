@@ -177,7 +177,7 @@ test(
 )
 
 test(
-  'Home draws Zoo, reveals the controls and settles on the elephant without moving the field',
+  'Home centers Zoo alone before sliding the full welcome up from below',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -186,12 +186,30 @@ test(
     const field = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
     await expect(intro.locator('svg')).toBeVisible()
-    await expect(send).toBeHidden()
-    await expect(
-      page.getByRole('button', { name: 'Attach files' })
-    ).toBeVisible()
-    await expect(send).toBeVisible()
-    const position = await field.boundingBox()
+    const area = page.locator('[data-zookeeper-home="welcome"]')
+    const column = area.locator('[data-zookeeper-column]')
+    const bounds = await area.boundingBox()
+    const logo = await intro.locator('svg').boundingBox()
+    if (!bounds || !logo) throw new Error('Missing composer or logo')
+    expect(logo.y + logo.height / 2).toBeCloseTo(
+      bounds.y + bounds.height / 2,
+      0
+    )
+    await expect(column).not.toBeInViewport()
+    // Catch the incoming column between the bottom edge and its resting place.
+    await page.waitForFunction(() => {
+      const home = document.querySelector('[data-zookeeper-home="welcome"]')
+      const content = home?.querySelector('[data-zookeeper-column]')
+      const mark = home?.querySelector('[data-testid="composer-intro"] svg')
+      if (!home || !content || !mark) return false
+      const pane = home.getBoundingClientRect()
+      const incoming = content.getBoundingClientRect()
+      return (
+        mark.getBoundingClientRect().bottom <= pane.top + 1 &&
+        incoming.top < pane.bottom &&
+        incoming.bottom > pane.bottom
+      )
+    })
     await expect(intro).toHaveCount(0)
     await expect(
       page.getByRole('img', { name: 'Zookeeper', exact: true })
@@ -203,7 +221,11 @@ test(
       'placeholder',
       'What would you like to do?'
     )
-    expect(await field.boundingBox()).toEqual(position)
+    await expect(send).toBeInViewport()
+    await expect(field).toBeInViewport()
+    await expect(
+      page.getByRole('button', { name: 'Attach files' })
+    ).toBeInViewport()
   }
 )
 test(
