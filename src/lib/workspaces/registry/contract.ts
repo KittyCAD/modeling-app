@@ -1,6 +1,7 @@
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { createTabActions } from '@src/lib/workspaces/tabActions'
 import { contract, Facet, service } from 'plankton'
+import type { Arrangement } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import type {
   createWorkspaceTabs,
@@ -18,6 +19,10 @@ export type ProjectAreaProps = {
   opening: OpenProjectSession
   openFile?: (path: string, newTab?: boolean) => void
   active?: EditorAreaGroup
+}
+export interface GlobalAreaProps {
+  children?: ReactNode
+  placement?: { id: string; arrangement: Pick<Arrangement, 'get'> }
 }
 export type AreaContext =
   | { scope: 'global'; content?: ReadonlyMap<string, ReactNode> }
@@ -37,7 +42,7 @@ export type AreaContribution =
       id: string
       label: string
       icon: CustomIconName
-      Component: ComponentType<{ children?: ReactNode }>
+      Component: ComponentType<GlobalAreaProps>
     }
 export type ProjectDestination = {
   file: string | null

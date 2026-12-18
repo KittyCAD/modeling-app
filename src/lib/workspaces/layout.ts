@@ -6,6 +6,7 @@ import {
 } from '@src/lib/workspaces/status'
 import { batch, computed, signal } from '@preact/signals-core'
 import * as Schema from 'effect/Schema'
+import isEqual from 'react-fast-compare'
 import { LayoutType, type Layout as LegacyLayout } from '@src/lib/layout/types'
 import type { WorkspaceFileRule } from '@src/lib/workspaces/matching'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
@@ -238,6 +239,116 @@ export function validLayout(root: Layout, scope: Scope): boolean {
   }
   return visit(root)
 }
+// Match only the original two-pane defaults. Resizing, replacing or
+// collapsing a pane is a choice to keep the saved arrangement.
+function previousPair(
+  workspace: Workspace,
+  version: number
+): Layout | undefined {
+  if (workspace.defaultVersion !== 3) return
+  const home = workspace.id === 'home' && version === 2
+  if (!home && !(workspace.id === 'api' && version === 1)) return
+  return {
+    kind: 'split',
+    id: workspace.id,
+    direction: 'horizontal',
+    sizes: home ? [26, 74] : [45, 55],
+    children: (home
+      ? ['home.welcome', 'home.libraries']
+      : ['api.tokens', 'api.usage']
+    ).map((id) => ({
+      kind: 'area',
+      id,
+      areaId: id,
+      scope: 'global',
+      collapsed: false,
+    })),
+  }
+}
+
+// Upgrade the two old Interface presets. Custom layouts can still include
+// Integrations. Preserve their order and the user's chosen placements.
+function upgradeInterfaceLayout(root: Layout, preset: Layout): Layout {
+  if (
+    root.kind !== 'split' ||
+    root.id !== 'api' ||
+    root.direction !== 'horizontal' ||
+    root.children.length !== 2 ||
+    preset.kind !== 'split'
+  )
+    return root
+  const [setup, activity] = root.children
+  function stack(node: Layout, id: string, ids: string[]) {
+    return (
+      node.kind === 'split' &&
+      node.id === id &&
+      node.direction === 'vertical' &&
+      node.children.length === ids.length &&
+      node.children.every(
+        (child, i) =>
+          child.kind === 'area' &&
+          child.id === ids[i] &&
+          child.areaId === ids[i] &&
+          child.collapsed ===
+            (ids[i] === 'api.integrations' && ids.length === 3)
+      )
+    )
+  }
+  if (
+    !stack(activity, 'api-activity', ['api.playground', 'api.usage']) ||
+    !(
+      stack(setup, 'api-setup', ['api.integrations', 'api.tokens']) ||
+      stack(setup, 'api-setup', ['api.tokens', 'api.integrations']) ||
+      stack(setup, 'api-setup', [
+        'api.recipes',
+        'api.tokens',
+        'api.integrations',
+      ])
+    )
+  )
+    return root
+  const [sidebar, main] = root.sizes
+  return sidebar === 34 && main === 66
+    ? preset
+    : { ...preset, sizes: [main, sidebar] }
+}
+
+// The reference map reuses the Playground placement. Keep just one copy
+// when a saved layout also includes the old Recipes pane.
+function mergeApiPanes(root: Layout): Layout {
+  const items = leaves(root)
+  const legacy = items.filter((item) => item.areaId === 'api.recipes')
+  if (!legacy.length) return root
+  const reuse = items.some((item) => item.areaId === 'api.playground')
+    ? undefined
+    : legacy[0]
+  function visit(node: Layout): Layout | undefined {
+    if (node.kind === 'area') {
+      if (node.areaId !== 'api.recipes') return node
+      return node === reuse
+        ? { ...node, areaId: 'api.playground', scope: 'global' }
+        : undefined
+    }
+    const children: Layout[] = []
+    const sizes: number[] = []
+    node.children.forEach((child, i) => {
+      const next = visit(child)
+      if (next) {
+        children.push(next)
+        sizes.push(node.sizes[i])
+      }
+    })
+    if (!children.length) return
+    if (children.length === 1 && node.children.length > 1) return children[0]
+    return {
+      ...node,
+      children,
+      sizes: sizes.some(Boolean) ? sizes : sizes.map(() => 1),
+    }
+  }
+  return visit(root) ?? root
+}
+
 export type Arrangement = ReturnType<typeof createArrangement>
 export function createArrangement(
   workspace: Workspace,
@@ -260,21 +371,35 @@ export function createArrangement(
     const raw = storage?.getItem(key) ?? null
     if (raw !== null) {
       const parsed = decodeDocument(JSON.parse(raw))
+      const previous = previousPair(workspace, parsed.defaultVersion)
+      const upgradeInterface =
+        ['api', 'interface-project', 'interface-file'].includes(workspace.id) &&
+        workspace.defaultVersion === 3 &&
+        [1, 2].includes(parsed.defaultVersion)
       const candidate =
-        parsed.version === 1 ? migrateV1(layout, parsed.root) : parsed.root
+        parsed.version === 1
+          ? migrateV1(previous ?? layout, parsed.root)
+          : parsed.root
       if (
         parsed.workspace === workspace.id &&
-        parsed.defaultVersion === workspace.defaultVersion &&
+        (previous ||
+          upgradeInterface ||
+          parsed.defaultVersion === workspace.defaultVersion) &&
         candidate &&
         validLayout(candidate, workspace.defaultScope)
       ) {
-        layout = candidate
+        if (!previous || !isEqual(candidate, previous)) {
+          layout = upgradeInterface
+            ? upgradeInterfaceLayout(candidate, layout)
+            : candidate
+        }
         if (parsed.version === 4) statusBar = parsed.statusBar
       } else writable = false
     } else if (legacy) layout = migrateV1(layout, migrateV6(legacy)) ?? layout
   } catch {
     writable = false
   }
+  layout = mergeApiPanes(layout)
   let saved = layout
   type Snapshot = { root: Layout; statusBar: StatusLayout }
   const current = signal<Snapshot>({
@@ -406,7 +531,7 @@ export function createArrangement(
     },
     reset: (definition: Workspace) =>
       record({
-        root: structuredClone(definition.layout),
+        root: mergeApiPanes(structuredClone(definition.layout)),
         statusBar: definition.statusBar ?? emptyStatus,
       }),
   }
