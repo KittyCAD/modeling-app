@@ -316,6 +316,8 @@ function AreaHeader({
       />
       <button
         type="button"
+        data-testid={`area-toggle-${layout.areaId}`}
+        data-area-instance={layout.id}
         title={action}
         aria-label={action}
         aria-expanded={!layout.collapsed}
@@ -373,6 +375,8 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
   const label = area?.label ?? layout.areaId
   return (
     <section
+      data-testid={`area-${layout.areaId}`}
+      data-area-instance={layout.id}
       aria-label={label}
       tabIndex={-1}
       className={`${styles.area} ${styles.tile} bg-default`}
@@ -480,6 +484,8 @@ function Rail({
             }
           >
             <button
+              data-testid={`area-toggle-${item.areaId}`}
+              data-area-instance={item.id}
               data-rail-id={item.id}
               onPointerDown={(e) => {
                 if (host.edit.arranging) host.edit.start(e, item)

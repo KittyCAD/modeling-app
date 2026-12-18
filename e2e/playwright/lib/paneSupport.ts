@@ -1,29 +1,27 @@
 import type { Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 
-const paneLabels = {
-  code: 'Code',
-  bodies: 'Bodies',
-  files: 'Project Files',
-  'feature-tree': 'Feature Tree',
-  variables: 'Variables',
-  logs: 'Logs',
-  debug: 'Debug',
-  ttc: 'Zookeeper',
-  'named-views': 'Named Views',
+const areaIds = {
+  code: 'editors.code',
+  bodies: 'kcl.bodies',
+  files: 'files',
+  'feature-tree': 'kcl.feature-tree',
+  variables: 'kcl.variables',
+  logs: 'kcl.logs',
+  debug: 'kcl.debug',
+  ttc: 'ttc',
+  'named-views': 'kcl.named-views',
 }
-export type PaneId = keyof typeof paneLabels
+export type PaneId = keyof typeof areaIds
 
+// Default presets have one placement per type. Keep strict matching so a test
+// with duplicate Areas must choose its placement explicitly.
 export function paneButton(page: Page, id: PaneId) {
-  return page.getByRole('button', {
-    name: new RegExp(`^(Expand|Collapse) ${paneLabels[id]}$`),
-  })
+  return page.getByTestId(`area-toggle-${areaIds[id]}`)
 }
 
 export function paneRegion(page: Page, id: PaneId) {
-  return page
-    .getByRole('region', { name: paneLabels[id], exact: true })
-    .filter({ has: paneButton(page, id) })
+  return page.getByTestId(`area-${areaIds[id]}`)
 }
 
 export async function checkIfPaneIsOpen(page: Page, id: PaneId) {

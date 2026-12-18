@@ -1,5 +1,9 @@
 import type { ElectronZoo } from '@e2e/playwright/fixtures/fixtureSetup'
-import { closePane, openPane } from '@e2e/playwright/lib/paneSupport'
+import {
+  closePane,
+  openPane,
+  paneRegion,
+} from '@e2e/playwright/lib/paneSupport'
 import type { Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
@@ -30,7 +34,9 @@ export async function openDebugPanel(page: Page) {
   await openPane(page, 'debug')
 
   // Wait for the lazy pane contents rather than imposing a fixed delay.
-  await expect(page.getByTestId('debug-panel')).toBeAttached()
+  await expect(
+    paneRegion(page, 'debug').getByTestId('debug-panel')
+  ).toBeAttached()
 }
 
 export async function closeDebugPanel(page: Page) {
