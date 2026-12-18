@@ -18,11 +18,13 @@ const UserSidebarMenu = ({
   onSignOut,
   onSignOutAll,
   onOpenSettings,
+  onOpenAccount,
 }: {
   user?: UserResponse
   hasMultipleEnvironments?: boolean
   onSignOut: () => void
   onSignOutAll: () => void
+  onOpenAccount?: () => void
   onOpenSettings: (section: AccountSettingsSection) => void
 }) => {
   const platform = usePlatform()
@@ -36,20 +38,27 @@ const UserSidebarMenu = ({
   const userMenuItems = useMemo<(ActionButtonProps | 'break')[]>(
     () =>
       [
-        {
-          id: 'account',
-          Element: 'externalLink',
-          to: withSiteBaseURL('/account'),
-          children: (
-            <>
-              <span className="flex-1">Manage Zoo account</span>
-              <CustomIcon
-                name="link"
-                className="w-3 h-3 text-chalkboard-70 dark:text-chalkboard-40"
-              />
-            </>
-          ),
-        },
+        onOpenAccount
+          ? {
+              id: 'account',
+              Element: 'button',
+              onClick: onOpenAccount,
+              children: 'Manage Zoo account',
+            }
+          : {
+              id: 'account',
+              Element: 'externalLink',
+              to: withSiteBaseURL('/account'),
+              children: (
+                <>
+                  <span className="flex-1">Manage Zoo account</span>
+                  <CustomIcon
+                    name="link"
+                    className="w-3 h-3 text-chalkboard-70 dark:text-chalkboard-40"
+                  />
+                </>
+              ),
+            },
         {
           id: 'settings',
           Element: 'button',
@@ -164,14 +173,20 @@ const UserSidebarMenu = ({
           (typeof props !== 'string' && !props.className?.includes('hidden'))
       ) as (ActionButtonProps | 'break')[],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-    [platform, onOpenSettings, onSignOut, onSignOutAll, hasMultipleEnvironments]
+    [
+      platform,
+      onOpenAccount,
+      onOpenSettings,
+      onSignOut,
+      onSignOutAll,
+      hasMultipleEnvironments,
+    ]
   )
 
   // This image host goes down sometimes. We will instead rewrite the
   // resource to be a local one.
-  if (user?.image === 'https://placekitten.com/200/200') {
-    user.image = '/cat.jpg'
-  }
+  const avatar =
+    user?.image === 'https://placekitten.com/200/200' ? '/cat.jpg' : user?.image
 
   // Fallback logic for displaying user's "name":
   // 1. user.name
@@ -196,9 +211,9 @@ const UserSidebarMenu = ({
       >
         <div className="flex items-center">
           <div className="avatar">
-            {user?.image && !imageLoadFailed ? (
+            {avatar && !imageLoadFailed ? (
               <img
-                src={user?.image || ''}
+                src={avatar}
                 alt={user?.name || ''}
                 className="h-6 w-6"
                 referrerPolicy="no-referrer"

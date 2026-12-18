@@ -1,0 +1,283 @@
+import { createKCClient } from '@src/lib/kcClient'
+import { type Client, type UserOrgInfo, users } from '@kittycad/lib'
+import { useState } from 'react'
+import { ActionButton } from '@src/components/ActionButton'
+import {
+  type AccountProps,
+  Link,
+  LoadStatus,
+  row,
+  saveUser,
+  Section,
+  useResource,
+} from '@src/lib/account/resources'
+import styles from './Account.module.css'
+
+const fields = [
+  ['first_name', 'First name', 1, 100],
+  ['last_name', 'Last name', 1, 100],
+  ['username', 'Username', 3, 32],
+  ['phone', 'Phone number', 1, 32],
+  ['github', 'GitHub', 1, 39],
+  ['discord', 'Discord', 2, 32],
+  ['company', 'Company', 1, 200],
+] as const
+
+const providers = (client: Client) =>
+  users.get_oauth2_providers_for_user({ client })
+const consent = (client: Client) =>
+  users.user_email_marketing_consent_get({ client })
+
+export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
+  const { user, org, token } = props
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+  const methods = useResource(token, providers)
+  const displayName =
+    [user.first_name, user.last_name].filter(Boolean).join(' ') ||
+    user.name ||
+    user.username ||
+    'Zoo user'
+  const fullName = user.name?.split(' ')
+  const values = {
+    ...user,
+    first_name: user.first_name || fullName?.[0],
+    last_name: user.last_name || fullName?.slice(1).join(' '),
+    company: org?.name || user.company,
+  }
+  async function submit(data: FormData) {
+    if (busy) return
+    const edits = Object.fromEntries(
+      fields
+        .filter(([key]) => data.has(key))
+        .map(([key]) => [key, String(data.get(key)).trim()])
+    )
+    if (!edits.first_name) {
+      setError(true)
+      return
+    }
+    setBusy(true)
+    setError(false)
+    try {
+      if (await saveUser(props, edits)) setEditing(false)
+      else setError(true)
+    } catch {
+      setError(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <Section
+        title="Account details"
+        action={
+          !editing && (
+            <ActionButton
+              Element="button"
+              variant="secondary"
+              onClick={() => setEditing(true)}
+            >
+              Edit details
+            </ActionButton>
+          )
+        }
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          {user.image ? (
+            <img
+              className="size-12 shrink-0 rounded-full object-cover"
+              src={user.image}
+              alt=""
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="grid size-12 shrink-0 place-items-center rounded-full bg-2 text-lg font-medium"
+            >
+              {displayName[0].toUpperCase()}
+            </span>
+          )}
+          <div className="min-w-0">
+            <p className="text-lg font-medium tracking-tight">{displayName}</p>
+            <p className="text-2">{user.email}</p>
+          </div>
+        </div>
+        {editing ? (
+          <form
+            aria-label="Account details"
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void submit(new FormData(event.currentTarget))
+            }}
+          >
+            <fieldset className={styles.fields} disabled={busy}>
+              {fields.map(([key, label, min, max]) => (
+                <label key={key}>
+                  {label}
+                  <input
+                    type={key === 'phone' ? 'tel' : 'text'}
+                    name={key}
+                    required={key === 'first_name'}
+                    minLength={min}
+                    maxLength={max}
+                    defaultValue={values[key]}
+                    disabled={key === 'company' && !!org}
+                  />
+                </label>
+              ))}
+            </fieldset>
+            {error && (
+              <p role="alert">
+                Could not save your profile. Check the fields and try again.
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <ActionButton
+                Element="button"
+                variant="primary"
+                type="submit"
+                disabled={busy}
+              >
+                {busy ? 'Saving…' : 'Save changes'}
+              </ActionButton>
+              <ActionButton
+                Element="button"
+                variant="secondary"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setEditing(false)
+                  setError(false)
+                }}
+              >
+                Cancel
+              </ActionButton>
+            </div>
+          </form>
+        ) : (
+          <dl className={styles.fields}>
+            {fields.map(([key, label]) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>{values[key] || '—'}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {org && (
+          <div className={row}>
+            <span>
+              {org.name} · {org.role === 'admin' ? 'Administrator' : 'Member'}
+            </span>
+            <Link to="/account/organization">Organization settings</Link>
+          </div>
+        )}
+        {methods.data ? (
+          <p className="text-2">
+            Sign-in methods ·{' '}
+            {[
+              'Email',
+              ...methods.data.map((method) =>
+                method === 'github'
+                  ? 'GitHub'
+                  : method === 'saml'
+                    ? 'SAML'
+                    : method.charAt(0).toUpperCase() +
+                      method.slice(1).replace('_', ' ')
+              ),
+            ].join(', ')}
+          </p>
+        ) : (
+          <LoadStatus {...methods} label="sign-in methods" />
+        )}
+      </Section>
+      <Preferences token={token} />
+      <Section title="Delete account">
+        <p className="text-2">
+          {user.deletion_scheduled
+            ? 'Your account is scheduled for deletion.'
+            : 'Review what will be removed before deleting your Zoo account.'}
+        </p>
+        <div>
+          <Link to="/account#delete-account" variant="secondary">
+            Review account deletion
+          </Link>
+        </div>
+      </Section>
+    </>
+  )
+}
+
+function Preferences({ token }: { token: string }) {
+  const preference = useResource(token, consent)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState(false)
+  const state = preference.data
+  const waiting = state?.status === 'pending'
+  const requested = Date.parse(state?.requested_at ?? '')
+  const expired =
+    waiting &&
+    (!Number.isFinite(requested) ||
+      Date.now() - requested >= 72 * 60 * 60 * 1000)
+  async function change(enable: boolean) {
+    setPending(true)
+    setError(false)
+    try {
+      const client = createKCClient(token)
+      if (enable)
+        await users.user_email_marketing_consent_request_post({ client })
+      else await users.user_email_marketing_consent_decline_post({ client })
+      preference.retry()
+    } catch {
+      setError(true)
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <Section title="Notification preferences">
+      {state ? (
+        <>
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-1"
+              disabled={pending}
+              checked={state.is_subscribed || waiting}
+              onChange={(event) => void change(event.target.checked)}
+            />
+            <span>Receive product updates and release notes by email</span>
+          </label>
+          {waiting && (
+            <div className={row}>
+              <p role="status" className="text-2">
+                {expired
+                  ? 'Confirmation expired.'
+                  : 'Confirmation pending. Check your inbox.'}
+              </p>
+              {expired && (
+                <ActionButton
+                  Element="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => void change(true)}
+                >
+                  Resend confirmation
+                </ActionButton>
+              )}
+            </div>
+          )}
+          {error && (
+            <p role="alert">Unable to update email preferences. Try again.</p>
+          )}
+        </>
+      ) : (
+        <LoadStatus {...preference} label="email preferences" />
+      )}
+    </Section>
+  )
+}

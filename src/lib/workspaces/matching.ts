@@ -93,6 +93,7 @@ export function workspaceAreas(
           'cad',
           'manufacturing',
           'interface',
+          'docs',
         ].includes(area.id)
       )
     : areas

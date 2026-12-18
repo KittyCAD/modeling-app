@@ -14,6 +14,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
 import { useApp } from '@src/lib/boot'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { homeTools, homePreview } from '@src/lib/workspaces/presets'
 import {
   homeComposerPrompts,
   type ChatView,
@@ -291,11 +292,14 @@ export function ProjectZookeeperConnection({
       controller.sendOrQueue(prompt.text, prompt.mode, prompt.attachments)
     }
     output.value = controller
+    const tabs = registry.optional(workspaceTabsService)
     const stopKey = effect(() => {
       if (!homePrompts) return
-      const id = hasStartedConversation(controller)
-        ? controller.currentConversationId.value
-        : undefined
+      const started = hasStartedConversation(controller)
+      const layout = tabs?.library.active.value
+      if (layout?.definition.id === homePreview.id && !layout.arranging.value)
+        layout.collapseTemporarily(started ? homeTools : undefined)
+      const id = started ? controller.currentConversationId.value : undefined
       homePrompts.setActiveKey(conversationKey(path, id))
     })
     return () => {

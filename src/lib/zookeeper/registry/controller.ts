@@ -503,10 +503,11 @@ class SessionController implements ZookeeperSessionController {
       kclManager: this.editor,
       session: deps.session,
       projectOperations: deps.projectOperations,
-      onProjectFilesChanged: (edits) => {
-        this.thumbnailRender?.abort()
-        if ('projectHost' in deps) this.syncSavedEdits(deps.projectHost, edits)
-      },
+      onProjectFilesChanged: () => this.thumbnailRender?.abort(),
+      syncSavedEdits:
+        'projectHost' in deps
+          ? (edits) => this.syncSavedEdits(deps.projectHost, edits)
+          : undefined,
       onDetachedThumbnailNeeded: () => {
         if ('projectHost' in deps) {
           void deps.session.refreshProject().catch(reportRejection)
@@ -538,14 +539,25 @@ class SessionController implements ZookeeperSessionController {
     batch(() => {
       for (const { path, contents } of edits) {
         if (typeof contents !== 'string') continue
-        // The bound editor is updated by the processor's history transaction.
-        if (model && model === this.editor && model.path === path) continue
         const editor = documents?.editors.find(
           (item) => item.src.peek() === path
         )
         if (editor && documents) {
           const state = documents.saving.state(editor).peek()
           if (editor.signal.aborted || state.dirty || state.saving) continue
+        }
+        // Apply through Modeling first so its runtime sees the text before
+        // the shared document publishes it. The processor schedules execution
+        // for the bound model when this batch is complete.
+        if (model?.path === path && model.code !== contents) {
+          model.updateCodeEditor(contents, {
+            shouldAddToHistory: false,
+            shouldWriteToDisk: false,
+            shouldExecute: model !== this.editor,
+            shouldResetCamera: true,
+          })
+        }
+        if (editor && documents) {
           const changes = buildMinimalDocumentChange(
             editor.contents.peek(),
             contents
@@ -556,15 +568,6 @@ class SessionController implements ZookeeperSessionController {
               annotations: Transaction.addToHistory.of(false),
             })
           documents.saving.adopt(editor, contents)
-        }
-        // A shared Modeling view already received the document transaction.
-        if (model?.path === path && model.code !== contents) {
-          model.updateCodeEditor(contents, {
-            shouldAddToHistory: false,
-            shouldWriteToDisk: false,
-            shouldExecute: true,
-            shouldResetCamera: true,
-          })
         }
       }
     })

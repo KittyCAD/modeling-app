@@ -65,6 +65,18 @@ function dashboard(top: Layout): Layout {
     ],
   }
 }
+/** Only fold the original dashboard placements, leaving moved or replaced Areas alone. */
+export function homeTools(root: Layout): LayoutLeaf[] {
+  if (root.kind === 'area') return []
+  if (root.id !== 'home-tools') return root.children.flatMap(homeTools)
+  return root.children.filter(
+    (item): item is LayoutLeaf =>
+      item.kind === 'area' &&
+      item.id === item.areaId &&
+      ['cad', 'manufacturing', 'interface'].includes(item.areaId)
+  )
+}
+
 export const home = dashboard({
   kind: 'split',
   id: 'home-chat',
