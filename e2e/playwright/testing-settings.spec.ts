@@ -217,7 +217,6 @@ test.describe(
     test('Project settings can be reset', async ({
       page,
       homePage,
-      scene,
       folderSetupFn,
     }) => {
       const settingValues = {
@@ -251,7 +250,9 @@ test.describe(
       })
       await test.step('Setup', async () => {
         await homePage.openProject('test')
-        await scene.connectionEstablished()
+        await expect(page.getByTestId('project-sidebar-toggle')).toContainText(
+          'test'
+        )
       })
 
       // Selectors and constants
@@ -1005,13 +1006,7 @@ test.describe(
     test(
       `Change inline units setting`,
       { tag: ['@macos', '@windows'] },
-      async ({
-        page,
-        homePage,
-        editor,
-        folderSetupFn,
-        debug: debugFixture,
-      }) => {
+      async ({ page, homePage, editor, folderSetupFn }) => {
         const initialInlineUnits = 'yd'
         const editedInlineUnits = { short: 'mm', long: 'Millimeters' }
         const inlineSettingsString = (s: string) =>
@@ -1038,21 +1033,13 @@ test.describe(
 
         await test.step(`Manually write inline settings`, async () => {
           await editor.openPane()
-          // Clear debug logs so expectCmdLog waits for executeAst from this edit, not a prior run.
-          await debugFixture.open()
-          await debugFixture.clearCommandLogs()
-          await debugFixture.close()
           await editor.replaceCode(
             `fn cube`,
             `${inlineSettingsString(initialInlineUnits)}
 fn cube`
           )
-          await debugFixture.open()
-          await debugFixture.expectCommandLog(
-            '[data-message-type="execution-done"]',
-            20_000
-          )
-          await debugFixture.close()
+          // The initial value is mm. Seeing yd confirms this edit reached the
+          // active document, whereas an execution log can belong to an earlier run.
           await expect(unitsIndicator).toContainText(initialInlineUnits)
         })
 
