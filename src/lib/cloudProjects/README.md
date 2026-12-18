@@ -29,8 +29,10 @@ cloud API access, and recovery lifecycle. It uses `fs-zds/memory` for file bytes
   the event stream reports a change to the open project.
   Each project shell owns its subscription and cancels outstanding checks
   when the user leaves the project.
-- `runtime/events.ts` reads one authenticated `GET /user/events` stream per
-  signed-in app session. The registry closes it on logout or token replacement.
+- `registry/extension.ts` uses `userEvents.ts` to share one authenticated
+  `GET /user/events` stream across both project shells. It closes the stream
+  on logout and replaces it when the token or API URL changes. The client
+  reconnects if it receives no events or heartbeats for 45 seconds.
 - `cloneOpenedProjectToCloudLibrary.ts` owns the explicit workflow of cloning an
   existing project into Cloud for publication. Publication itself lives in
   `lib/publishing`.
