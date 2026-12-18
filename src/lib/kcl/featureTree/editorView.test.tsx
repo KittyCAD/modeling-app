@@ -10,7 +10,7 @@ import {
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 
-it('keeps same-document Feature Tree tabs attached to their own Modeling executions', () => {
+it('keeps same-document Feature Tree tabs attached to their own Modeling executions', async () => {
   const first = modelingTestContext()
   const second = modelingTestContext()
   const instance = (): EditorAreaGroup => ({
@@ -78,7 +78,7 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
   try {
     const firstTab = within(screen.getByRole('region', { name: 'First tab' }))
     const secondTab = within(screen.getByRole('region', { name: 'Second tab' }))
-    expect(firstTab.getByText('first.kcl')).toBeVisible()
+    expect(await firstTab.findByText('first.kcl')).toBeVisible()
     expect(secondTab.getByText('second.kcl')).toBeVisible()
 
     act(() => publish(second, 'rerendered.kcl'))
