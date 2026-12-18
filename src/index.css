@@ -686,6 +686,7 @@ code,
 }
 
 .bg-img-mel {
-  background-image: url("/mleyphun.jpg");
+  @apply bg-chat;
+  background-image: url("/mleyphun.png");
   background-size: cover;
 }
