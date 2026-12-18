@@ -1,3 +1,4 @@
+import { PluginConflict } from '@src/lib/personalPlugins/CapabilitySummary'
 import type { InstallationTarget } from '@src/lib/personalPlugins/installations'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useId, useState } from 'react'
@@ -79,11 +80,7 @@ export function PluginBuilder({
     >
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-7 sm:px-8">
         <PluginAuthoring editor={editor} />
-        {conflict && (
-          <p role="alert" className="break-words text-sm">
-            {conflict.message}
-          </p>
-        )}
+        {conflict && <PluginConflict error={conflict} />}
         {(editor.contents.value.trim() || session.published.value) && (
           <PluginContributionSummary session={session} source={source} />
         )}

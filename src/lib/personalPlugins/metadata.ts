@@ -1,7 +1,7 @@
 import { typescriptLanguage } from '@codemirror/lang-javascript'
 import type { SyntaxNode } from '@lezer/common'
 
-function children(node: SyntaxNode): SyntaxNode[] {
+export function children(node: SyntaxNode): SyntaxNode[] {
   const result: SyntaxNode[] = []
   for (let child = node.firstChild; child; child = child.nextSibling) {
     if (child.name !== 'LineComment' && child.name !== 'BlockComment')
@@ -98,7 +98,7 @@ const escapes = new Map([
   ['0', '\0'],
 ])
 
-function readString(source: string, node: SyntaxNode) {
+export function readString(source: string, node: SyntaxNode) {
   const literal = source.slice(node.from, node.to)
   const quote = literal[0]
   if (

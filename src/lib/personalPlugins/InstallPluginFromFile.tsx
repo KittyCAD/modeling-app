@@ -1,4 +1,7 @@
-import { CapabilitySummary } from '@src/lib/personalPlugins/CapabilitySummary'
+import {
+  CapabilitySummary,
+  PluginConflict,
+} from '@src/lib/personalPlugins/CapabilitySummary'
 import { useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { PluginInstallations } from '@src/lib/personalPlugins/installations'
@@ -204,12 +207,14 @@ export function InstallPluginFromFile({
             )}
           </div>
           <CapabilitySummary contracts={manifest} />
-          {conflict && <p role="alert">{conflict.message}</p>}
-          <p className="text-2">
-            {replaces
-              ? 'ZDS will replace and enable the installed plugin, keeping its settings.'
-              : 'ZDS will save and enable this snapshot.'}
-          </p>
+          {conflict && <PluginConflict error={conflict} />}
+          {!conflict && (
+            <p className="text-2">
+              {replaces
+                ? 'ZDS will replace and enable the installed plugin, keeping its settings.'
+                : 'ZDS will save and enable this snapshot.'}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -227,7 +232,7 @@ export function InstallPluginFromFile({
               disabled={installing}
               onClick={() => setState({ kind: 'idle' })}
             >
-              Cancel
+              {conflict && replaces ? 'Keep current version' : 'Cancel'}
             </button>
           </div>
         </section>
