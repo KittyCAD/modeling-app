@@ -125,12 +125,6 @@ export const workspaceItems = [
   contribute(navigationFacet, () => projectNavigation, {
     precedence: 'lowest',
   }),
-  contribute(appHeaderStartItemsFacet, () => ({
-    id: 'workspace.tabs',
-    order: -100,
-    Component: () =>
-      createElement(Suspense, { fallback: null }, createElement(Tabs)),
-  })),
   factory({
     dependencies: {
       router: observeService(routerService),
@@ -188,6 +182,24 @@ export const workspaceItems = [
       return {
         items: [
           provide(workspaceTabsService, tabs),
+          contribute(appHeaderStartItemsFacet, () => ({
+            id: 'workspace.tabs',
+            order: -100,
+            Component: function WorkspaceHeaderTabs() {
+              useSignals()
+              if (
+                !showsWorkspaceTabs(
+                  router.current.value?.location.value.pathname
+                )
+              )
+                return null
+              return createElement(
+                Suspense,
+                { fallback: null },
+                createElement(Tabs, { store: tabs })
+              )
+            },
+          })),
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'workspace.picker',
             order: 900,

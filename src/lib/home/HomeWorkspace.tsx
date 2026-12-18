@@ -51,7 +51,7 @@ export function HomeWorkspace({
   return (
     <>
       {header}
-      <main className="isolate min-h-0 flex-1">
+      <main className="isolate flex min-h-0 flex-1 flex-col">
         <WorkspaceHost
           key={JSON.stringify([tabId, workspace.id])}
           context={{
@@ -59,6 +59,8 @@ export function HomeWorkspace({
             content: homeAreaContent(welcome, children),
           }}
           areas={controller.areas.value}
+          companions={controller.companions.value}
+          arrangement={arrangement}
           layout={layout}
           update={(next) => {
             arrangement?.set(next)

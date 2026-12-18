@@ -23,6 +23,7 @@ export function ProjectLayout({
   opening,
   visibility,
   areas,
+  companions,
   definitions,
   active,
   editors,
@@ -31,6 +32,7 @@ export function ProjectLayout({
   selected?: ProjectWorkspaceSelection
   opening: OpenProjectSession
   visibility?: ProjectShellInputs['visibility']['value']
+  companions?: ProjectShellInputs['companions']['value']
   areas: readonly AreaContribution[]
   definitions: readonly WorkspaceCandidate[]
   active?: EditorAreaGroup
@@ -105,6 +107,8 @@ export function ProjectLayout({
     <WorkspaceHost
       key={workspace?.id}
       layout={layout}
+      companions={companions}
+      arrangement={arrangement}
       areas={areas}
       context={{
         scope: active ? 'file' : 'project',

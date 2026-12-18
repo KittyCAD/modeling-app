@@ -41,6 +41,16 @@ export function WorkspacePicker({
             <button
               type="button"
               className="menuButton ui-active:bg-primary/15"
+              onClick={current.begin}
+            >
+              Arrange
+              <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
+            </button>
+          </Menu.Item>
+          <Menu.Item>
+            <button
+              type="button"
+              className="menuButton ui-active:bg-primary/15"
               onClick={() => current.reset(workspace)}
             >
               Reset layout

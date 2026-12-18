@@ -1,3 +1,4 @@
+import type { Companion } from '@src/lib/workspaces/registry/companions'
 import {
   computed,
   effect,
@@ -23,10 +24,12 @@ export function createHomeWorkspace({
   router,
   definitions,
   areas,
+  companions,
 }: {
   tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs> | undefined>
   router: ReadonlySignal<Pick<RouterRegistryService, 'location' | 'navigate'>>
   definitions: ReadonlySignal<readonly WorkspaceCandidate[]>
+  companions: ReadonlySignal<readonly Companion[]>
   areas: ReadonlySignal<readonly AreaContribution[]>
 }) {
   const localSearch = signal('')
@@ -125,6 +128,7 @@ export function createHomeWorkspace({
     connect,
     screen,
     areas,
+    companions,
     tabs,
     get query() {
       return search.value.value
