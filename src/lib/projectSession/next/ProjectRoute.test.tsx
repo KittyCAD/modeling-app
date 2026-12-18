@@ -10,7 +10,8 @@ import {
   keymapFacet,
   matchKeymapKeystrokes,
 } from '@src/registry/contracts/keymap'
-import { HomeWorkspace } from '@src/lib/workspaces/HomeWorkspace'
+import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
@@ -1642,7 +1643,7 @@ describe('project screen', () => {
         <HomeWorkspace
           header={<HomeAppHeader registry={services} />}
           welcome="Welcome"
-          registry={services}
+          controller={homeWorkspaceFor(services)}
         >
           Project browser
         </HomeWorkspace>
@@ -1706,12 +1707,18 @@ describe('project screen', () => {
         await command.onSubmit?.({})
       })
     }
+    const home = homeWorkspaceFor(services)
+    home.setQuery('bracket')
     await shortcut('mod+t')
+    expect(home.query).toBe('')
+    home.setQuery('gear')
     expect(homes()).toHaveLength(2)
     expect(homes()[1]).toHaveAttribute('aria-current', 'page')
     await act(() => router.navigate(-1))
+    expect(home.query).toBe('bracket')
     expect(homes()[0]).toHaveAttribute('aria-current', 'page')
     await act(() => router.navigate(1))
+    expect(home.query).toBe('gear')
     expect(homes()[1]).toHaveAttribute('aria-current', 'page')
     await act(async () => {
       fireEvent.click(

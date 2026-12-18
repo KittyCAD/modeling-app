@@ -1,5 +1,5 @@
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { HomeWorkspace } from '@src/lib/workspaces/HomeWorkspace'
+import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
@@ -448,14 +448,10 @@ const Home = () => {
             visibleLibraries.some((library) => library.id === id)
           )
         )
-  const tabs = registry.optional(workspaceTabsService)
-  const currentTab = tabs?.items.value.find(
-    (tab) => tab.id === tabs.activeId.value
-  )
-  const { searchResults, query, setQuery } = useProjectSearch(
-    scopedHomeProjectEntries,
-    currentTab?.scope === 'global' ? currentTab.query : undefined
-  )
+  const home = useMemo(() => homeWorkspaceFor(registry), [registry])
+  const tabs = home.tabs.value
+  const { query, setQuery } = home
+  const searchResults = useProjectSearch(scopedHomeProjectEntries, query)
   const projectSearchKeybinding = keymapKeystrokesDisplay(
     keymap
       ? findKeymapItemForCommand(
@@ -675,7 +671,7 @@ const Home = () => {
       data-native-file-menu={nativeFileMenuCreated}
     >
       <HomeWorkspace
-        registry={registry}
+        controller={home}
         header={<HomeAppHeader registry={registry} />}
         welcome={
           <aside

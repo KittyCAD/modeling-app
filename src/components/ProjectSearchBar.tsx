@@ -1,10 +1,9 @@
-import type { Signal } from '@preact/signals-core'
 import { useSignalEffect } from '@preact/signals-react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { projectSearchFocusRequest } from '@src/lib/searchFocusRequests'
 import Fuse from 'fuse.js'
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef } from 'react'
 
 type SearchableProject = {
   name?: string
@@ -13,14 +12,8 @@ type SearchableProject = {
 
 export function useProjectSearch<T extends SearchableProject>(
   projects: T[] | undefined,
-  tabQuery?: Signal<string>
+  query: string
 ) {
-  const [localQuery, setLocalQuery] = useState('')
-  const query = tabQuery?.value ?? localQuery
-  function setQuery(next: string) {
-    if (tabQuery) tabQuery.value = next
-    else setLocalQuery(next)
-  }
   const currentProjects = projects ?? []
   const searchableProjects = currentProjects.map(({ name, title }) => ({
     name,
@@ -53,11 +46,7 @@ export function useProjectSearch<T extends SearchableProject>(
       ? currentProjects
       : matchingIndices.map((index) => currentProjects[index])
 
-  return {
-    searchResults,
-    query,
-    setQuery,
-  }
+  return searchResults
 }
 
 export function ProjectSearchBar({
