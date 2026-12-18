@@ -134,6 +134,12 @@ pub struct PrimitiveFacePlane {
     /// Engine ID of the solid which owns the face.
     pub solid_id: uuid::Uuid,
     pub index: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub face_id: Option<uuid::Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fallback_object: Option<ObjectId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize, ts_rs::TS, JsonSchema)]

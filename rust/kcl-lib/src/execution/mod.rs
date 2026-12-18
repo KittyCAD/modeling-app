@@ -980,6 +980,13 @@ pub enum ContextType {
     MockCustomForwarded,
 }
 
+pub(crate) enum SketchFaceReference {
+    StartCap,
+    EndCap,
+    RegionWall { region: String, tag: String },
+    IndexedFace,
+}
+
 /// The executor context.
 /// Cloning will return another handle to the same engine connection/session,
 /// as this uses `Arc` under the hood.
@@ -1864,6 +1871,73 @@ impl ExecutorContext {
             default_planes,
             engine_scene_generation,
         })
+    }
+
+    /// Offer a named selector only when lineage and the current KCL selector
+    /// both identify the exact face on the selected revision.
+    pub(crate) async fn cached_sketch_face_reference(
+        &self,
+        program: &crate::Program,
+        solid_name: &str,
+        output_index: Option<usize>,
+        owner: uuid::Uuid,
+        face: uuid::Uuid,
+    ) -> Option<SketchFaceReference> {
+        use topology_sources::ExtrusionFaceRole;
+
+        let cached = self.cache.read_old_ast_for_scene(self).await?;
+        if cached.main.ast != program.ast || cached.kcl_version != program.kcl_version {
+            return None;
+        }
+        let state = cached.reconstitute_exec_state(self);
+        let value = state
+            .stack()
+            .memory
+            .get_from_owned(solid_name, cached.main.result_env, SourceRange::default(), 0)
+            .ok()?;
+        let solid = match output_index {
+            Some(index) => value.as_slice()?.get(index)?.as_solid()?,
+            None => value.as_solid()?,
+        };
+        if solid.id != owner {
+            return None;
+        }
+        let Some(sources) = state.body_topology(solid)?.known() else {
+            return Some(SketchFaceReference::IndexedFace);
+        };
+        let [source] = sources.sources(face) else {
+            return Some(SketchFaceReference::IndexedFace);
+        };
+        if sources.faces(*source)? != [face] {
+            return Some(SketchFaceReference::IndexedFace);
+        }
+        let named_reference = match source.role {
+            ExtrusionFaceRole::StartCap if solid.start_cap_id == Some(face) => Some(SketchFaceReference::StartCap),
+            ExtrusionFaceRole::EndCap if solid.end_cap_id == Some(face) => Some(SketchFaceReference::EndCap),
+            ExtrusionFaceRole::Wall { .. } => {
+                let variables = cached.main.exec_state.variables(cached.main.result_env).ok()?;
+                variables.iter().find_map(|(name, value)| {
+                    let region = value.as_sketch()?;
+                    if region.artifact_id != source.profile || region.origin_sketch_id.is_none() {
+                        return None;
+                    }
+                    let (tag_name, _) = region.tags.iter().find(|(_, tag)| {
+                        let infos = tag.get_all_cur_info();
+                        let [info] = infos.as_slice() else {
+                            return false;
+                        };
+                        matches!(&info.surface, Some(ExtrudeSurface::ExtrudePlane(wall))
+                            if wall.face_id == face && wall.tag.as_ref().is_some_and(|node| node.name == tag.value))
+                    })?;
+                    Some(SketchFaceReference::RegionWall {
+                        region: name.clone(),
+                        tag: tag_name.clone(),
+                    })
+                })
+            }
+            _ => None,
+        };
+        Some(named_reference.unwrap_or(SketchFaceReference::IndexedFace))
     }
 
     /// Plan, execute, and save in separate phases so cache-management stack

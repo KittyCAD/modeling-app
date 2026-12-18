@@ -2283,7 +2283,7 @@ extrude001 = extrude(profile001, length = 5)`
     })
   })
 
-  test('starts a sketch block on an extruded sketch-block wall', async ({
+  test('sketches on the picked tagged wall @localRenderer', async ({
     page,
     homePage,
     scene,
@@ -2291,7 +2291,7 @@ extrude001 = extrude(profile001, length = 5)`
     editor,
     toolbar,
   }) => {
-    const code = `@settings(defaultLengthUnit = mm)
+    const code = `@settings(kclVersion = 3.0, defaultLengthUnit = mm)
 
 sketch001 = sketch(on = XY) {
   bottom = line(start = [0, 0], end = [30, 0])
@@ -2327,6 +2327,24 @@ hide(sketch001)`
         .getDefaultPlaneVisibilityButton('XZ')
         .locator('[aria-label="eye crossed out"]')
     ).toBeVisible()
+    await page.evaluate(() => {
+      const rustContext = window.app.rustContext
+      const newSketch = rustContext.newSketch.bind(rustContext)
+      rustContext.newSketch = async (...args) => {
+        const result = await newSketch(...args)
+        const on = args[3].on
+        const faceId =
+          'primitiveFace' in on ? on.primitiveFace.faceId : undefined
+        const objects = result.sceneGraphDelta.new_graph.objects
+        const sketch = objects[result.sketchId]?.kind
+        document.documentElement.dataset.sketchSupportMatchesPick = String(
+          !!faceId &&
+            sketch?.type === 'Sketch' &&
+            objects[sketch.plane]?.artifact_id === faceId
+        )
+        return result
+      }
+    })
     await clickWall()
 
     await expect(toolbar.exitSketchBtn).toBeEnabled()
@@ -2334,6 +2352,10 @@ hide(sketch001)`
       'face001 = faceOf(body001, face = region001.tags.bottom)'
     )
     await editor.expectEditor.toContain('sketch002 = sketch(on = face001)')
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-sketch-support-matches-pick',
+      'true'
+    )
   })
 
   test(

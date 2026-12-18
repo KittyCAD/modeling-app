@@ -747,8 +747,12 @@ impl SketchApi for FrontendState {
 
         let mut new_ast = self.program.ast.clone();
         // Create updated KCL source from args.
-        let mut plane_ast = sketch_on_ast_expr(&mut new_ast, &self.scene_graph, &self.solid_references, &args.on)
-            .map_err(KclErrorWithOutputs::no_outputs)?;
+        let runtime_plane = self.runtime_sketch_face(ctx, &args.on).await;
+        let mut plane_ast = match runtime_plane {
+            Some(expr) => expr,
+            None => sketch_on_ast_expr(&mut new_ast, &self.scene_graph, &self.solid_references, &args.on)
+                .map_err(KclErrorWithOutputs::no_outputs)?,
+        };
         let mut defined_names = find_defined_names(&new_ast);
         let is_face_of_expr = matches!(
             &plane_ast,
@@ -1969,6 +1973,35 @@ impl SketchApi for FrontendState {
 }
 
 impl FrontendState {
+    async fn runtime_sketch_face(&self, ctx: &ExecutorContext, on: &Plane) -> Option<ast::Expr> {
+        let Plane::PrimitiveFace(face) = on else {
+            return None;
+        };
+        let face_id = face.face_id?;
+        let reference = self.solid_references.get(&face.solid_id)?;
+        let face_reference = ctx
+            .cached_sketch_face_reference(
+                &self.program,
+                &reference.variable_name,
+                reference.output_index,
+                face.solid_id,
+                face_id,
+            )
+            .await?;
+        let solid_expr = solid_expr_for_engine_id(&self.solid_references, face.solid_id)?;
+        use crate::execution::SketchFaceReference;
+
+        let face_expr = match face_reference {
+            SketchFaceReference::StartCap => ast_name_expr("START".to_owned()),
+            SketchFaceReference::EndCap => ast_name_expr("END".to_owned()),
+            SketchFaceReference::RegionWall { region, tag } => {
+                create_member_expression(create_member_expression(ast_name_expr(region), "tags"), &tag)
+            }
+            SketchFaceReference::IndexedFace => create_face_id_ast(solid_expr.clone(), face.index),
+        };
+        Some(create_face_of_ast(solid_expr, face_expr))
+    }
+
     /// Evaluate an input expression using the current model's settings and cached variables.
     pub async fn evaluate_expression(&self, ctx: &ExecutorContext, mut program: Program) -> ExecResult<ExecOutcome> {
         program.ast.inner_attrs.clone_from(&self.program.ast.inner_attrs);
@@ -5229,7 +5262,17 @@ fn sketch_on_ast_expr(
     solid_references: &HashMap<Uuid, SolidAstReference>,
     on: &Plane,
 ) -> Result<ast::Expr, KclError> {
-    match on {
+    let fallback = match on {
+        Plane::PrimitiveFace(face) => face.fallback_object.filter(|object_id| {
+            scene_graph
+                .objects
+                .get(object_id.0)
+                .is_some_and(|object| face.face_id.is_some_and(|id| object.artifact_id == id.into()))
+        }),
+        _ => None,
+    };
+    let fallback_plane = fallback.map(Plane::Object);
+    match fallback_plane.as_ref().unwrap_or(on) {
         Plane::Default(name) => Ok(default_plane_ast_expr(*name)),
         Plane::Object(object_id) => {
             let on_object = scene_graph
@@ -14599,7 +14642,12 @@ shell001 = shell(extrude001, faces = capEnd001, thickness = 1)";
             &mut ast,
             &scene_graph,
             &solid_references,
-            &Plane::PrimitiveFace(kcl_api::PrimitiveFacePlane { solid_id, index: 6 }),
+            &Plane::PrimitiveFace(kcl_api::PrimitiveFacePlane {
+                solid_id,
+                index: 6,
+                face_id: None,
+                fallback_object: None,
+            }),
         )
         .unwrap();
         let face_decl = ast::VariableDeclaration::new(
