@@ -31,7 +31,11 @@ export function projectRouteFile(
 ): { path: string; relative: string } | Error | undefined {
   let relative = target.file
   if (relative === null) {
-    if (target.workspace === 'project') return
+    if (
+      target.workspace === 'project' ||
+      target.workspace?.startsWith('user.project.')
+    )
+      return
     const entrypoint = resolveProjectEntrypoint(project)
     if (!entrypoint) return
     relative = toProjectRelativePath(project.contents.path, entrypoint.path)
