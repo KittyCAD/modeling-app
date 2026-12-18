@@ -1,5 +1,5 @@
 import {
-  instructionFiles,
+  prepareSessionContext,
   isInstructionFile,
   isSketchStep,
   visiblePrompt,
@@ -2335,17 +2335,18 @@ export const zookeeperManagerMachine = setup({
         )
         if (args.signal.aborted)
           return Promise.reject(new Error('Prompt cancelled'))
-        onSent = settings.onSent
-        wireRequest = {
-          ...request,
-          additional_files: [
-            ...(additionalFiles ?? []),
-            ...instructionFiles(
-              { ...settings, sketchStep: !!event.sketchStepCurrent },
-              additionalFiles
-            ),
-          ],
-        }
+        const session = prepareSessionContext(
+          context.ws,
+          context.conversationId ?? '',
+          { ...settings, sketchStep: !!event.sketchStepCurrent },
+          additionalFiles
+        )
+        onSent = session.onSent
+        if (session.files.length)
+          wireRequest = {
+            ...request,
+            additional_files: [...(additionalFiles ?? []), ...session.files],
+          }
       }
       if (event.migration) {
         if (!requestData.activeFile) {
