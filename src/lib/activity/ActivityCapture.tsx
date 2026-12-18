@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { createCapture } from '@src/lib/activity/capture'
+import { useEffect, useState } from 'react'
 import { useToasterStore } from 'react-hot-toast'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { Registry } from 'plankton'
@@ -13,27 +14,9 @@ export function ActivityCapture({ registry }: { registry: Registry }) {
 
 function Capture({ history }: { history: ActivityHistory }) {
   const { toasts } = useToasterStore()
-  const seen = useRef(new Set<string>())
+  const [capture] = useState(() => createCapture(toasts))
   useEffect(() => {
-    const active = new Set<string>()
-    for (const toast of [...toasts].reverse()) {
-      if (
-        toast.type === 'loading' ||
-        toast.type === 'custom' ||
-        typeof toast.message !== 'string'
-      )
-        continue
-      const id = JSON.stringify([toast.id, toast.createdAt])
-      active.add(id)
-      if (!toast.visible || seen.current.has(id)) continue
-      history.add({
-        id,
-        time: toast.createdAt,
-        message: toast.message,
-        kind: toast.type,
-      })
-    }
-    seen.current = active
-  }, [toasts, history])
+    capture(history, toasts)
+  }, [capture, history, toasts])
   return null
 }

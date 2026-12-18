@@ -12,36 +12,60 @@ export type ActivityEntry = typeof entry.Type
 const decode = Schema.decodeUnknownSync(Schema.Array(entry))
 const limit = 100
 
-/** Each account owns its local history independently of any open presentations. */
+/** User IDs are local to a Zoo environment. API overrides can share the same app origin. */
+type ActivityScope = {
+  userId: string
+  environment: string
+  apiOrigin?: string
+}
+
 export function createHistory(
-  account?: string,
+  scope?: ActivityScope,
   storage?: Pick<Storage, 'getItem' | 'setItem'>
 ) {
-  const key = 'zds.activity.v1.' + account
+  const key =
+    scope &&
+    'zds.activity.' +
+      JSON.stringify([scope.environment, scope.apiOrigin, scope.userId])
   const entries = signal<readonly ActivityEntry[]>([])
-  const temporary = signal(false)
-  if (account)
+  const temporary = signal(!key)
+  function refresh() {
+    if (!key || temporary.peek()) return
     try {
       storage ??= window.localStorage
       const raw = storage.getItem(key)
-      if (raw) entries.value = decode(JSON.parse(raw)).slice(0, limit)
-    } catch {
-      temporary.value = true
-    }
-  function set(next: readonly ActivityEntry[]) {
-    entries.value = next
-    if (!account || temporary.peek()) return
-    try {
-      storage?.setItem(key, JSON.stringify(next))
+      entries.value = raw ? decode(JSON.parse(raw)).slice(0, limit) : []
     } catch {
       temporary.value = true
     }
   }
+  refresh()
+  function set(next: readonly ActivityEntry[]) {
+    entries.value = next
+    if (!key || temporary.peek()) return
+    try {
+      storage ??= window.localStorage
+      storage.setItem(key, JSON.stringify(next))
+    } catch {
+      temporary.value = true
+    }
+  }
+  function listen() {
+    if (!key) return
+    const changed = (event: StorageEvent) => {
+      if (event.key === key || event.key === null) refresh()
+    }
+    window.addEventListener('storage', changed)
+    return () => window.removeEventListener('storage', changed)
+  }
   return {
     entries,
+    listen,
     temporary,
     unread: computed(() => entries.value.filter((e) => !e.read).length),
     add(event: Omit<ActivityEntry, 'read'>) {
+      // Another window may have written before its storage event arrived.
+      refresh()
       if (entries.peek().some((e) => e.id === event.id)) return
       set(
         [
@@ -51,6 +75,7 @@ export function createHistory(
       )
     },
     markRead(id?: string) {
+      refresh()
       set(
         entries
           .peek()
@@ -58,6 +83,8 @@ export function createHistory(
       )
     },
     clear() {
+      // Explicitly clearing a corrupt history allows persistence to resume.
+      if (key) temporary.value = false
       set([])
     },
   }

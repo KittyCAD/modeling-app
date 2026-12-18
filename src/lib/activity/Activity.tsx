@@ -56,7 +56,7 @@ export function Activity({ history }: { history: ActivityHistory }) {
               }
             >
               {item.kind === 'error' && (
-                <strong className="text-destroy">Error · </strong>
+                <strong className="text-destroy">Error: </strong>
               )}
               {item.message}
             </span>
