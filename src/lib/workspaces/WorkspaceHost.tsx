@@ -1,4 +1,6 @@
 import { legacyHome, libraryView } from '@src/lib/workspaces/presets'
+import toast from 'react-hot-toast'
+import { openLayout } from '@src/lib/workspaces/automation'
 import { settingsService } from '@src/registry/contracts/settings'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { linked, placeStatus, statusKey } from '@src/lib/workspaces/status'
@@ -982,6 +984,7 @@ export function HomeWorkspace({
   const empty = location.state?.emptyWorkspace === true
   const href = location.pathname + location.search
   const id = workspaceTabId(location.state, location.key)
+  const request = location.state?.revealArea
   useLayoutEffect(() => {
     if (!tabs) return
     if (empty) return tabs.visitEmpty()
@@ -993,7 +996,44 @@ export function HomeWorkspace({
     )
       return
     tabs.visitHome(href, id, location.key, workspace?.label)
-  }, [tabs, empty, href, id, location.pathname, location.key, workspace?.label])
+    if (
+      !workspace ||
+      request?.href !== href ||
+      !id ||
+      tabs.activeId.peek() !== id
+    )
+      return
+    const area = tabs.library.areas
+      .peek()
+      .find((item) => item.scope === 'global' && item.id === request.areaId)
+    if (!area) {
+      toast.error('This area isn’t available in the current workspace.')
+      return
+    }
+    const current = tabs.arrangement(id, workspace.id, () =>
+      createHomeArrangement(workspace, () => tabs.library.areas.value)
+    )
+    const root = current.get()
+    const next = openLayout(root, area)
+    if (next instanceof Error) {
+      toast.error(next.message)
+      return
+    }
+    if (next !== root) current.set(next)
+    const target = leaves(next).find(
+      (item) => item.areaId === area.id && !item.collapsed
+    )
+    if (target) current.revealPlacement(target.id)
+  }, [
+    tabs,
+    empty,
+    href,
+    id,
+    location.pathname,
+    location.key,
+    workspace,
+    request,
+  ])
   if (!tabs || !workspace)
     return (
       <>

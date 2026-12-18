@@ -1,6 +1,8 @@
 import type { NavigateFunction } from 'react-router-dom'
+import { PATHS } from '@src/lib/routePaths'
 import {
   newWorkspaceTabHistory,
+  workspaceTabHistory,
   type createWorkspaceTabs,
   type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
@@ -77,5 +79,34 @@ export function openNewTab(
 ) {
   return transitionTab(tabs, 'new', () =>
     navigate(href, { state: newWorkspaceTabHistory })
+  )
+}
+
+export function openHomeTab(
+  tabs: Tabs | undefined,
+  navigate: NavigateFunction,
+  workspace: string,
+  areaId?: string,
+  params?: Record<string, string>
+) {
+  const search = new URLSearchParams({ workspace, ...params })
+  const href = `${PATHS.HOME}?${search}`
+  const existing = areaId
+    ? tabs?.items.peek().find((tab) => {
+        if (tab.scope !== 'global') return false
+        const [path, query] = tab.href.split('?')
+        return (
+          path === PATHS.HOME &&
+          new URLSearchParams(query).get('workspace') === workspace
+        )
+      })
+    : undefined
+  const state = workspaceTabHistory(
+    existing?.id ?? 'home:' + crypto.randomUUID()
+  )
+  return transitionTab(tabs, existing ?? 'new', () =>
+    navigate(href, {
+      state: areaId ? { ...state, revealArea: { href, areaId } } : state,
+    })
   )
 }

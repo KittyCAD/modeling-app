@@ -32,7 +32,7 @@ const apiAreas: AreaContribution[] = [
     icon: 'link',
     Component: lazy(async () => ({
       default: (await import('@src/lib/apiAccount/Integrations'))
-        .IntegrationsArea,
+        .IntegrationsPanel,
     })),
   },
   {

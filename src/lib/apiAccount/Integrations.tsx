@@ -1,9 +1,15 @@
-import { useId, useState } from 'react'
+import { useSignals } from '@preact/signals-react/runtime'
+import { useEffect, useId, useState } from 'react'
+import { useApp } from '@src/lib/boot'
+import { routerService } from '@src/registry/contracts/router'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { External } from '@src/lib/apiAccount/External'
 import styles from './Integrations.module.css'
 
+export type SetupGuide = 'mcp' | 'cli' | 'lsp'
+
 interface Guide {
+  id: SetupGuide
   label: 'AI assistant' | 'Terminal' | 'Editor'
   icon: CustomIconName
   title: string
@@ -20,6 +26,7 @@ interface Guide {
 
 const guides: Guide[] = [
   {
+    id: 'mcp',
     label: 'AI assistant',
     icon: 'sparkles',
     title: 'Zoo MCP',
@@ -54,6 +61,7 @@ const guides: Guide[] = [
     ],
   },
   {
+    id: 'cli',
     label: 'Terminal',
     icon: 'command',
     title: 'Zoo CLI',
@@ -81,6 +89,7 @@ const guides: Guide[] = [
     ],
   },
   {
+    id: 'lsp',
     label: 'Editor',
     icon: 'code',
     title: 'KCL in VS Code',
@@ -257,22 +266,44 @@ function Snippet({ command }: { command: string }) {
   )
 }
 
-export function IntegrationsArea() {
-  const [selected, select] = useState(0)
-  const guide = guides[selected]
+export function IntegrationsPanel() {
+  useSignals()
+  const { registry } = useApp()
+  const { search, key } = registry.required(routerService).location.value
+  return (
+    <IntegrationsArea
+      requestedGuide={new URLSearchParams(search).get('guide')}
+      requestKey={key}
+    />
+  )
+}
+
+export function IntegrationsArea({
+  requestedGuide,
+  requestKey,
+}: {
+  requestedGuide?: string | null
+  requestKey?: string
+}) {
+  const requested = guides.find((item) => item.id === requestedGuide)
+  const [guide, select] = useState(requested ?? guides[0])
+  // A command can target this same tab again after a manual selection.
+  useEffect(() => {
+    if (requested) select(requested)
+  }, [requested, requestKey])
   const group = useId()
   return (
     <div className={styles.area} data-reading-surface>
       <div className={styles.content}>
         <div role="group" aria-label="Integration" className={styles.choices}>
-          {guides.map((item, index) => (
+          {guides.map((item) => (
             <button
               type="button"
               className={styles.choice}
               key={item.label}
-              aria-pressed={index === selected}
+              aria-pressed={item.id === guide.id}
               aria-label={item.label}
-              onClick={() => select(index)}
+              onClick={() => select(item)}
             >
               <CustomIcon
                 name={item.icon}

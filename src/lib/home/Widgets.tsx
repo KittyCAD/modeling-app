@@ -16,7 +16,7 @@ import {
   personalPluginsFacet,
 } from '@src/lib/home/registry/contract'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
-import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
+import { useInterfaceShortcuts } from '@src/lib/home/interfaceShortcuts'
 import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
 import {
   newWorkspaceTabHistory,
@@ -298,50 +298,20 @@ function ExtendWidget() {
   )
 }
 
-const guides = [
-  {
-    title: 'Connect an AI Assistant (MCP)',
-    url: 'https://zoo.dev/docs/developer-tools/mcp',
-  },
-  {
-    title: 'Use the Zoo CLI',
-    url: 'https://zoo.dev/docs/developer-tools/cli/manual',
-  },
-  {
-    title: 'Set Up an Editor (LSP)',
-    url: 'https://github.com/KittyCAD/modeling-app/tree/main/rust/kcl-language-server#vscode',
-  },
-]
-
 function InterfaceWidget() {
-  const open = useOpenWorkspace('Interface')
+  const shortcuts = useInterfaceShortcuts()
   return (
     <Widget section="Interface" icon="layout">
       <div className={styles.tiles}>
-        <button type="button" className={styles.action} onClick={() => open()}>
-          Explore APIs
-        </button>
-        <button
-          type="button"
-          className={styles.action}
-          onClick={() => open({ action: 'new-token' })}
-        >
-          Get API Token
-        </button>
-        <button type="button" className={styles.action} onClick={() => open()}>
-          Manage API Tokens
-        </button>
-        {guides.map(({ title, url }) => (
-          <a
-            key={url}
+        {shortcuts.map(({ label, target, onClick }) => (
+          <button
+            key={label}
             className={styles.action}
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={openExternalBrowserIfDesktop(url)}
+            type="button"
+            onClick={onClick}
           >
-            {title}
-          </a>
+            {target.action === 'new-token' ? 'Get API Token' : label}
+          </button>
         ))}
       </div>
     </Widget>

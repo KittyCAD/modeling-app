@@ -99,7 +99,9 @@ export function createAreaPlacement() {
     focus(id: string, reduceMotion: boolean) {
       const region = regionFor(id)
       if (!region?.isConnected) return false
-      region.focus({ preventScroll: true })
+      // Respect focus set by a form that opened with the Area.
+      if (!region.contains(document.activeElement))
+        region.focus({ preventScroll: true })
       if (!reduceMotion)
         region.animate?.(
           [

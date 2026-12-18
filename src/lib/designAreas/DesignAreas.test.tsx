@@ -39,7 +39,7 @@ import { LibraryLinks } from '@src/lib/home/GlobalContent'
 const send = vi.fn()
 const navigate = vi.fn()
 const liveJobs: FactoryJob[] = []
-const destinations = ['manufacture', 'api'].map((id) => ({
+const destinations = ['manufacture', 'api', 'account'].map((id) => ({
   workspace: { id, defaultScope: 'global' },
 }))
 const invalidate = vi.fn()
@@ -730,25 +730,26 @@ it('opens real jobs and new quotes from the dashboard, keeping previews separate
   )
 })
 
-it('opens the API map and token form in new tabs from Interface', () => {
+it.each([
+  ['Explore APIs', 'api', 'api.playground'],
+  ['Create an API Token', 'api&action=new-token', 'api.tokens'],
+  ['Manage API Tokens', 'api', 'api.tokens'],
+  ['API Activity', 'api', 'api.usage'],
+  ['AI Assistant (MCP)', 'api&guide=mcp', 'api.integrations'],
+  ['Terminal (CLI)', 'api&guide=cli', 'api.integrations'],
+  ['Editor Setup (LSP)', 'api&guide=lsp', 'api.integrations'],
+  ['Account Settings', 'account', 'account.profile'],
+  ['Billing', 'account', 'account.billing'],
+])('opens the requested pane for %s inside Studio', (name, query, areaId) => {
   render(<Interface />)
-  fireEvent.click(screen.getByText('Explore APIs'))
-  expect(navigate).toHaveBeenLastCalledWith('/home?workspace=api', {
-    state: { workspaceTabId: expect.stringMatching(/^home:/) },
+  fireEvent.click(screen.getByRole('button', { name }))
+  const href = '/home?workspace=' + query
+  expect(navigate).toHaveBeenLastCalledWith(href, {
+    state: {
+      workspaceTabId: expect.stringMatching(/^home:/),
+      revealArea: { href, areaId },
+    },
   })
-  fireEvent.click(screen.getByText('Create an API Token'))
-  expect(navigate).toHaveBeenLastCalledWith(
-    '/home?workspace=api&action=new-token',
-    { state: { workspaceTabId: expect.stringMatching(/^home:/) } }
-  )
-  for (const name of [
-    'Manage API Tokens',
-    'API Activity',
-    'Billing',
-    'Account Settings',
-    'MCP Integrations',
-  ])
-    expect(screen.getByRole('button', { name })).toBeEnabled()
 })
 
 it('shows all projects and all matches without pagination and resets on Escape', () => {

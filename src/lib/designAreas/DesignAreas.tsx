@@ -1,6 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
 import { useOpenWorkspace, destinationFor } from '@src/lib/home/openWorkspace'
+import { useInterfaceShortcuts } from '@src/lib/home/interfaceShortcuts'
 import {
   factoryJobsFacet,
   factoryJobsNoticeFacet,
@@ -345,20 +346,7 @@ export function Manufacturing() {
 }
 
 export function Interface() {
-  const open = useOpenWorkspace('Interface')
-  const shortcuts = [
-    ['Explore APIs', 'layout', () => open()],
-    ['Create an API Token', 'plus', () => open({ action: 'new-token' })],
-    ['Manage API Tokens', 'lockClosed', () => open()],
-    ['API Activity', 'logs', () => open()],
-    [
-      'MCP Integrations',
-      'network',
-      external('https://zoo.dev/docs/developer-tools/mcp'),
-    ],
-    ['Account Settings', 'person', external(withSiteBaseURL('/account'))],
-    ['Billing', 'note', external(withSiteBaseURL('/account/billing'))],
-  ] as const
+  const shortcuts = useInterfaceShortcuts()
   return (
     <section
       aria-label="Interface"
@@ -366,7 +354,7 @@ export function Interface() {
     >
       <div className={styles.shortcutScroll}>
         <div className={`${styles.content} ${styles.shortcuts}`}>
-          {shortcuts.map(([label, icon, onClick]) => (
+          {shortcuts.map(({ label, icon, onClick }) => (
             <DashboardButton
               size="lg"
               key={label}
