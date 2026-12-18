@@ -290,11 +290,12 @@ test.describe(
         'parts',
         'existing.kcl'
       )
-      const openingUrl = page.url()
+      const expectedUrl = new URL(page.url())
       await filePaneScroll
         .getByRole('treeitem', { name: 'existing.kcl', exact: true })
         .click()
-      await expect(page).toHaveURL(openingUrl)
+      expectedUrl.searchParams.set('file', 'parts/existing.kcl')
+      await expect(page).toHaveURL(expectedUrl.href)
       await page.evaluate(() => window.app.projectLibraries.refreshProjects())
 
       // Reusing a name allocates a sibling and leaves the original bytes intact.
@@ -308,7 +309,8 @@ test.describe(
           exact: true,
         })
       ).toBeEnabled({ timeout: 30_000 })
-      await expect(page).toHaveURL(openingUrl)
+      expectedUrl.searchParams.set('file', 'parts/existing-1.kcl')
+      await expect(page).toHaveURL(expectedUrl.href)
       expect(await fs.readFile(startingFilePath, 'utf8')).toBe(existingContents)
       await expect(
         filePaneScroll.getByRole('treeitem', {

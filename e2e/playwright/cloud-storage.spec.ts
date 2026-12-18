@@ -31,6 +31,7 @@ import { decode } from '@msgpack/msgpack'
 import type { Page } from '@playwright/test'
 
 const projectId = '12902000-0000-4000-8000-000000000091'
+const isProjectUrl = (url: URL) => url.pathname === `/project/${projectId}`
 
 test.describe(
   'Modeling project drawer',
@@ -984,7 +985,7 @@ test(
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
       .click()
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
-    await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`))
+    await expect(page).toHaveURL(isProjectUrl)
     await expectActiveFile(page, 'main.kcl')
     const root = `/__zoo_cloud__/${projectId}`
     await page.evaluate(async (root) => {
@@ -996,7 +997,7 @@ test(
     expect(remote.project.files['parts/note.md']).toBe('saved cloud edit')
     expect(remote.uploads).toContain('1')
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`))
+    await expect(page).toHaveURL(isProjectUrl)
     await expectActiveFile(page, 'main.kcl')
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await expect
@@ -1044,7 +1045,7 @@ test(
       .getByTestId('project-link')
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
       .click()
-    await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`))
+    await expect(page).toHaveURL(isProjectUrl)
     await expectActiveFile(page, 'main.kcl')
     await expect
       .poll(() => page.evaluate(() => window.app.fileOperations.pending()))
@@ -1250,7 +1251,7 @@ test(
       .getByTestId('project-link')
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
       .click()
-    await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`))
+    await expect(page).toHaveURL(isProjectUrl)
     await expectActiveFile(page, 'main.kcl')
     await expect.poll(() => connected, { timeout: 30_000 }).toBe(true)
     await expect
