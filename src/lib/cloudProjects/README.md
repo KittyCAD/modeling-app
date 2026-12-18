@@ -42,7 +42,7 @@ The project-session storage watcher owns backing-change refreshes independently
 of React, and ignores callbacks from replaced or disposed project openings.
 
 Cloud identity remains explicit where it is part of a user workflow or external
-protocol, such as library entries, routes, publishing, and Zookeeper tool results.
+protocol, such as library entries, routes, publishing, and Zookeeper prompts.
 Those boundaries can request operations on cloud projects without spreading
 cloud persistence policy into the editor or filesystem coordinator.
 
@@ -66,12 +66,18 @@ and when a notification names that project. Notifications received during
 a check trigger one more check when it finishes. Polling continues because
 the stream can miss events and has no replay after a disconnect.
 
-Events and Zookeeper tool results can arrive out of order. The app reads
-the current project manifest and downloads changed files from that revision.
-An explicit historical download still uses the requested revision.
+When the Zookeeper worker supports cloud saves and the project is saved,
+the app sends the project ID and its saved revision with the prompt. The
+event stream and polling pick up the worker's saves just like any other
+cloud change. The app reads the current manifest and downloads changed
+files from that revision. An explicit historical download still uses the
+requested revision.
 
-A background chat can save through the same cloud mount while its editor is
-detached. The mount may already match the server when that editor returns.
+Tool results in chat never trigger a cloud refresh or write. Only local
+projects apply patches from successful live `edit_kcl_code` results.
+
+A cloud project can change while its editor is detached. The mount may
+already match the server when the editor returns.
 The project shell checks clean documents against saved text on attachment
 and after project activity. It skips dirty documents and pending or failed saves.
 
