@@ -102,7 +102,9 @@ ${fixture.geometry}`
     const findTopEdge = (height: number) =>
       page.evaluate(
         async ({ height, bodyName, edgeY }) => {
-          const manager = window.app.singletons.kclManager
+          const manager = document.querySelector('[data-testid="stream"]')
+            ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
+          if (!manager) throw new Error('No active modeling view')
           const solid = manager.variables[bodyName]
           const body =
             solid?.type === 'Solid'
