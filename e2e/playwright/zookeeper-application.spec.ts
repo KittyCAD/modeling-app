@@ -350,6 +350,56 @@ async function mockChat(
 }
 
 test(
+  'Copy follows the hovered reply without moving the next message',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    await page.setViewportSize({ width: 1440, height: 1100 })
+    const { project } = await mockCloudStorage(context)
+    await mockChat(page, (socket) => {
+      socket.send(
+        JSON.stringify({
+          end_of_stream: { whole_response: 'Checks complete.' },
+        })
+      )
+    })
+    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto(`/project/${project.id}`)
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const transcript = page.getByTestId('zookeeper-conversation-scroll')
+    const copies = transcript.getByRole('button', { name: 'Copy to clipboard' })
+    for (const [index, question] of [
+      'Check the bracket',
+      'Check the plate',
+    ].entries()) {
+      await prompt.fill(question)
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      await expect(copies).toHaveCount(index + 1)
+    }
+
+    const answers = transcript.getByTestId('ml-response-chat-bubble')
+    await prompt.hover()
+    await expect(copies.first()).toHaveCSS('opacity', '0')
+    const before = await answers.last().boundingBox()
+    await answers.first().hover()
+    await expect(copies.first()).toHaveCSS('opacity', '1')
+    await expect(copies.last()).toHaveCSS('opacity', '0')
+    await copies.first().hover()
+    await expect(copies.first()).toHaveCSS('opacity', '1')
+    expect(await answers.last().boundingBox()).toEqual(before)
+    await answers.last().hover()
+    await expect(copies.first()).toHaveCSS('opacity', '0')
+    await expect(copies.last()).toHaveCSS('opacity', '1')
+
+    await prompt.hover()
+    await copies.first().focus()
+    await page.keyboard.press('Tab')
+    await expect(copies.last()).toBeFocused()
+    await expect(copies.last()).toHaveCSS('opacity', '1')
+  }
+)
+
+test(
   'switching between completed chats in Recent Chats shows the latest reply',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
@@ -555,7 +605,9 @@ test(
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
+    let peer: WebSocketRoute | undefined
     await mockChat(page, (socket) => {
+      peer = socket
       socket.send(
         JSON.stringify({
           activity: { kind: 'commentary', text: 'Checking the dimensions.' },
@@ -597,6 +649,18 @@ test(
       }
     }
     await checkColumn(1440)
+    const message = page
+      .getByTestId('ml-request-chat-bubble')
+      .getByText('Design a mounting plate')
+    await expect(message).toHaveCSS('box-shadow', /inset/)
+    const fill = await activity.evaluate(
+      (el) => getComputedStyle(el).backgroundColor
+    )
+    expect(fill).not.toBe('rgba(0, 0, 0, 0)')
+    await expect(message).not.toHaveCSS('background-color', fill)
+    await expect(activity).toHaveCSS('border-color', fill)
+    await activity.hover()
+    await expect(activity).toHaveCSS('border-color', fill)
     const reasoningMotion = () =>
       Promise.all([
         activity.evaluate(
@@ -622,6 +686,19 @@ test(
     await activity.click()
     await expect(activity.getByText('Hide activity')).toBeVisible()
     await checkColumn(500)
+    await expect(activity).toHaveCSS('border-color', fill)
+    peer?.send(
+      JSON.stringify({
+        end_of_stream: { whole_response: 'How thick is the plate?' },
+      })
+    )
+    await expect(activity.getByText('View activity')).toBeVisible()
+    await expect(activity).toHaveCSS('border-width', '0px')
+    await expect(activity).toHaveCSS('background-color', fill)
+    await activity.click()
+    await expect(activity.getByText('Hide activity')).toBeVisible()
+    await expect(activity).toHaveCSS('border-width', '0px')
+    await expect(activity).toHaveCSS('background-color', fill)
   }
 )
 

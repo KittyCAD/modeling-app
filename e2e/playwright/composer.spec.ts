@@ -619,7 +619,7 @@ test(
 )
 
 test(
-  'the composer grows smoothly on focus and respects reduced motion',
+  'prompt focus sweeps once, then pulses and fades without changing the field',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -643,10 +643,63 @@ test(
         return positions.size
       })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
-    expect(await samplePositions()).toBeGreaterThan(2)
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await prompt.blur()
-    expect(await samplePositions()).toBe(2)
+    const before = await send.boundingBox()
+    const field = page
+      .locator('[data-zookeeper-prompt]')
+      .filter({ has: prompt })
+    const outline = field.getByTestId('zookeeper-prompt-outline')
+    const background = await field.evaluate(
+      (el) => getComputedStyle(el).backgroundColor
+    )
+    const sweep = () =>
+      outline.locator('rect').evaluate((el) => el.getAnimations().length)
+    const expectSettled = async () => {
+      await expect(outline).toHaveCSS('opacity', '0')
+      await expect(prompt).toBeFocused()
+      await expect(field).toHaveCSS('background-color', background)
+      expect(await send.boundingBox()).toEqual(before)
+    }
+
+    await prompt.focus()
+    await expect.poll(sweep).toBeGreaterThan(0)
+    await expect(outline).toHaveCSS('opacity', '1')
+    await expectSettled()
+
+    for (let i = 0; i < 2; i++) {
+      await prompt.blur()
+      await prompt.focus()
+      expect(await sweep()).toBe(0)
+      await expect(outline).not.toHaveCSS('opacity', '0')
+      await expectSettled()
+    }
+  }
+)
+test(
+  'Home keeps Design, Manufacturing and Interface below the chat and preview',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const bounds = async (id: string) => {
+      const pane = page.locator('[data-area-type="' + id + '"]')
+      await expect(pane).toBeVisible()
+      const box = await pane.boundingBox()
+      if (!box) throw new Error('Missing Area ' + id)
+      return box
+    }
+    const tools = () =>
+      Promise.all(['cad', 'manufacturing', 'interface'].map(bounds))
+    const before = await tools()
+    const project = page.getByRole('combobox', { name: 'Project', exact: true })
+    await project.click()
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(project).toHaveValue('Cloud memory model')
+    const chat = await bounds('ttc')
+    const viewer = await bounds('kcl.modeling')
+    expect(viewer.x).toBeGreaterThanOrEqual(chat.x + chat.width)
+    for (const [index, box] of (await tools()).entries()) {
+      expect(box.y).toBeGreaterThanOrEqual(viewer.y + viewer.height)
+      expect(box.x).toBeCloseTo(before[index].x, 0)
+      expect(box.width).toBeCloseTo(before[index].width, 0)
+    }
   }
 )
 
