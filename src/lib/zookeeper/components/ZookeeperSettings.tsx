@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { revealInFileExplorer } from '@src/lib/revealInFileExplorer'
 import {
@@ -27,7 +27,8 @@ export function ZookeeperSettings({
   accountId: string | undefined
   files?: FileOperationsRegistryService
 }) {
-  if (!accountId) return null
+  if (!accountId)
+    return <p>Sign in to manage personal Zookeeper instructions.</p>
   return <AccountSettings key={accountId} accountId={accountId} files={files} />
 }
 
@@ -40,15 +41,24 @@ function AccountSettings({
 }) {
   const [latest, setLatest] = useState<InstructionSettings>()
   const [draft, setDraft] = useState<Draft>()
-  const [proactive, setProactive] = useState(proactiveWorkspaceChanges)
+  const [proactive, setProactive] = useState(() =>
+    proactiveWorkspaceChanges(accountId)
+  )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const active = useRef(false)
+  useLayoutEffect(() => {
+    active.current = true
+    return () => {
+      active.current = false
+    }
+  }, [])
   const path = latest?.path
   useEffect(() => {
     let generation = 0
     function refresh() {
       const request = ++generation
-      setProactive(proactiveWorkspaceChanges())
+      setProactive(proactiveWorkspaceChanges(accountId))
       void loadInstructionSettings(accountId, files).then((current) => {
         if (request === generation) setLatest(current)
       })
@@ -83,9 +93,13 @@ function AccountSettings({
       draft.original,
       mode,
       text,
-      files
+      files,
+      () => active.current
     )
-    setLatest(await loadInstructionSettings(accountId, files))
+    if (!active.current) return
+    const current = await loadInstructionSettings(accountId, files)
+    if (!active.current) return
+    setLatest(current)
     setSaving(false)
     setError(problem?.message ?? '')
     if (!problem) setDraft(undefined)
@@ -213,7 +227,7 @@ function AccountSettings({
             checked={proactive}
             onChange={(event) => {
               const enabled = event.target.checked
-              const problem = setProactiveWorkspaceChanges(enabled)
+              const problem = setProactiveWorkspaceChanges(accountId, enabled)
               setError(problem?.message ?? '')
               if (!problem) setProactive(enabled)
             }}

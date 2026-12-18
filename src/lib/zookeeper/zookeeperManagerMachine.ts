@@ -2145,6 +2145,7 @@ export const zookeeperManagerMachine = setup({
       args: XSInput<ZookeeperManagerTransitions.MessageSend>
     ) {
       const { context, event } = args.input
+      const accountId = context.clientCommands?.accountId?.peek()
       if (!isPresent<WebSocket>(context.ws))
         return Promise.reject(new Error('WebSocket not present'))
       if (!isPresent<Conversation>(context.conversation))
@@ -2219,7 +2220,10 @@ export const zookeeperManagerMachine = setup({
           request.correlation_id,
           context.conversationId ?? ''
         )
-        if (args.signal.aborted)
+        if (
+          args.signal.aborted ||
+          accountId !== context.clientCommands.accountId?.peek()
+        )
           return Promise.reject(new Error('Prompt cancelled'))
         wireRequest = {
           ...request,

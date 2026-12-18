@@ -16,7 +16,8 @@ type Files = Pick<
 const fileName = 'zookeeper.md'
 const modeKey = (id: string) => `zds.zookeeper.user.${id}.instructionMode`
 const textKey = (id: string) => `zds.zookeeper.user.${id}.${fileName}`
-const proactiveKey = 'zds.zookeeper.proactiveWorkspaces'
+const proactiveKey = (id: string) =>
+  `zds.zookeeper.user.${id}.proactiveWorkspaces`
 const missing = 'Could not read zookeeper.md. Using the default system prompt.'
 const unavailable =
   'Personal instruction storage is unavailable. Using the default system prompt.'
@@ -30,17 +31,23 @@ export interface InstructionSettings {
   error?: string
 }
 
-export function proactiveWorkspaceChanges(): boolean {
+export function proactiveWorkspaceChanges(
+  accountId: string | undefined
+): boolean {
+  if (!accountId) return false
   try {
-    return localStorage.getItem(proactiveKey) !== 'false'
+    return localStorage.getItem(proactiveKey(accountId)) !== 'false'
   } catch {
     return false
   }
 }
 
-export function setProactiveWorkspaceChanges(enabled: boolean) {
+export function setProactiveWorkspaceChanges(
+  accountId: string,
+  enabled: boolean
+) {
   try {
-    localStorage.setItem(proactiveKey, String(enabled))
+    localStorage.setItem(proactiveKey(accountId), String(enabled))
   } catch {
     return new Error('Could not save Workspace preferences.')
   }
@@ -104,15 +111,19 @@ export async function getApplicationInstructions(
   files?: Files
 ) {
   const accountId = account?.peek()
-  const proactive = proactiveWorkspaceChanges()
+  const proactive = proactiveWorkspaceChanges(accountId)
   let mode: InstructionMode = 'default'
   let personalText: string | undefined
   try {
     if (accountId && selectedMode(accountId) !== 'default') {
       const current = await loadInstructionSettings(accountId, files)
+      if (account?.peek() !== accountId)
+        return Promise.reject(
+          new Error('The signed-in account changed. Reload the instructions.')
+        )
       if (current.error || !current.text?.trim()) {
         toast.error(current.error ?? missing, { id: 'zookeeper-instructions' })
-      } else if (current.mode !== 'default' && account?.peek() === accountId) {
+      } else if (current.mode !== 'default') {
         const problem = instructionSizeError(current.text)
         if (problem) {
           toast.error(problem + ' Using the default system prompt.', {

@@ -15,7 +15,8 @@ test(
   'Zookeeper applies personal instructions on the wire and opens a compatible Area with chat Undo',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
-    const { userId } = await mockCloudStorage(context)
+    const { user } = await mockCloudStorage(context)
+    const prefix = `zds.zookeeper.user.${user.id}.`
     const prompts: string[] = []
     let catalog: unknown
     const attachments: Map<string, string>[] = []
@@ -85,7 +86,6 @@ test(
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.waitFor()
-    const prefix = `zds.zookeeper.user.${userId}.`
     await page.evaluate((prefix) => {
       localStorage.setItem(prefix + 'instructionMode', 'append')
       localStorage.setItem(prefix + 'zookeeper.md', 'Use blue fasteners.')
@@ -344,6 +344,55 @@ test(
   }
 )
 
+async function preserveStorageOnReload(page: Page, scope: string) {
+  await page.evaluate(
+    ({ keys, scope }) => {
+      for (const key of keys) sessionStorage.setItem(key, scope)
+    },
+    { keys: [PLAYWRIGHT_TEST_SCOPE_KEY, PLAYWRIGHT_STORAGE_SCOPE_KEY], scope }
+  )
+}
+
+test(
+  'Zookeeper keeps personal instructions separate across accounts in the same browser',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const { user } = await mockCloudStorage(context)
+    const firstAccount = user.id
+    await setup(context, page, info, [], { reload: false })
+    await page.goto('/home/settings?tab=user#zookeeperInstructions')
+    await preserveStorageOnReload(page, info.testId)
+    const mode = page.getByRole('combobox', { name: 'System prompt' })
+    const text = page.getByRole('textbox', { name: 'Personal instructions' })
+    const save = page.getByRole('button', { name: 'Save instructions' })
+    const proactive = page.getByRole('checkbox', {
+      name: 'Allow proactive Workspace changes',
+    })
+    await proactive.uncheck()
+    await mode.selectOption('append')
+    await text.fill('Use blue fasteners.')
+    await save.click()
+    await expect(save).toBeHidden()
+
+    user.id = randomUUID()
+    await page.reload()
+    await expect(mode).toBeEnabled()
+    await expect(mode).toHaveValue('default')
+    await expect(proactive).toBeChecked()
+    await mode.selectOption('replace')
+    await expect(text).toHaveValue('')
+    await text.fill('Use red fasteners.')
+    await save.click()
+    await expect(save).toBeHidden()
+
+    user.id = firstAccount
+    await page.reload()
+    await expect(mode).toHaveValue('append')
+    await expect(text).toHaveValue('Use blue fasteners.')
+    await expect(proactive).not.toBeChecked()
+  }
+)
+
 async function mockChat(
   page: Page,
   onPrompt?: (socket: WebSocketRoute) => void
@@ -578,16 +627,7 @@ test(
     await expect(
       page.getByRole('button', { name: 'Expand Modeling' })
     ).toBeVisible()
-    // Keep the saved layout when appSetup runs again in this browser tab.
-    await page.evaluate(
-      ({ keys, scope }) => {
-        for (const key of keys) sessionStorage.setItem(key, scope)
-      },
-      {
-        keys: [PLAYWRIGHT_TEST_SCOPE_KEY, PLAYWRIGHT_STORAGE_SCOPE_KEY],
-        scope: info.testId,
-      }
-    )
+    await preserveStorageOnReload(page, info.testId)
     await page.reload()
     await prompt.waitFor()
     await expect(

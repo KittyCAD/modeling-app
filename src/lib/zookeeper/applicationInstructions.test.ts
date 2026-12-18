@@ -1,11 +1,13 @@
 import { signal } from '@preact/signals-core'
 import { afterEach, expect, it, vi } from 'vitest'
+import { instructionFiles } from '@src/lib/zookeeper/applicationContext'
 import {
   defaultInstructions,
   getApplicationInstructions,
   loadInstructionSettings,
   proposePersonalInstructions,
   saveInstructionSettings,
+  setProactiveWorkspaceChanges,
 } from '@src/lib/zookeeper/applicationInstructions'
 
 const account = signal('alice')
@@ -14,35 +16,60 @@ afterEach(() => {
   localStorage.clear()
 })
 
-it('keeps personal text and mode with the signed-in Zoo account and ignores unowned settings', async () => {
+it('leaves settings without a known owner untouched and inactive', async () => {
   localStorage.setItem('zds.zookeeper.zookeeper.md', 'Old shared prompt')
   localStorage.setItem('zds.zookeeper.instructionMode', 'replace')
+  localStorage.setItem('zds.zookeeper.proactiveWorkspaces', 'false')
+  expect((await loadInstructionSettings('alice')).text).toBeUndefined()
+  expect(await getApplicationInstructions(account)).toMatchObject({
+    mode: 'default',
+    proactive: true,
+  })
+  expect(localStorage.getItem('zds.zookeeper.zookeeper.md')).toBe(
+    'Old shared prompt'
+  )
+})
+
+it('only attaches personal instructions for the account that enabled them', async () => {
   const active = signal<string | undefined>('alice')
   const alice = await loadInstructionSettings('alice')
-  expect(alice.text).toBeUndefined()
-  expect(alice.mode).toBe('default')
   await saveInstructionSettings(alice, 'replace', 'Use M4.')
+  setProactiveWorkspaceChanges('alice', false)
   active.value = undefined
-  expect(
-    (await getApplicationInstructions(active)).personalText
-  ).toBeUndefined()
+  expect(await getApplicationInstructions(active)).toMatchObject({
+    mode: 'default',
+    personalText: undefined,
+    proactive: false,
+  })
   active.value = 'bob'
   const bob = await loadInstructionSettings('bob')
   expect(bob.text).toBeUndefined()
   expect(bob.mode).toBe('default')
+  const defaults = await getApplicationInstructions(active)
+  expect(defaults.instructions).toContain(defaultInstructions)
+  expect(defaults.proactive).toBe(true)
+  expect(instructionFiles(defaults).map((file) => file.name)).toEqual([
+    'APP_USAGE.md',
+  ])
   await saveInstructionSettings(bob, 'append', 'Use M6.')
   expect(await getApplicationInstructions(active)).toMatchObject({
     mode: 'append',
     personalText: 'Use M6.',
   })
   active.value = 'alice'
-  expect(await getApplicationInstructions(active)).toMatchObject({
+  const restored = await getApplicationInstructions(active)
+  expect(restored).toMatchObject({
     mode: 'replace',
     personalText: 'Use M4.',
+    proactive: false,
   })
+  expect(instructionFiles(restored).map((file) => file.name)).toEqual([
+    'APP_USAGE.md',
+    'zookeeper.md',
+  ])
 })
 
-it('drops personal instructions if the account changes during a prompt or proposal', async () => {
+it('cancels a prompt or proposal if the account changes', async () => {
   const active = signal('alice')
   await saveInstructionSettings(
     await loadInstructionSettings('alice'),
@@ -51,7 +78,7 @@ it('drops personal instructions if the account changes during a prompt or propos
   )
   const pending = getApplicationInstructions(active)
   active.value = 'bob'
-  expect((await pending).personalText).toBeUndefined()
+  await expect(pending).rejects.toThrow(/account changed/)
   active.value = 'alice'
   const problem = await proposePersonalInstructions(
     active,

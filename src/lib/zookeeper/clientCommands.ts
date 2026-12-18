@@ -1,3 +1,4 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import type { TurnInstructions } from '@src/lib/zookeeper/applicationContext'
 import { isRecord } from '@src/lib/utils'
 
@@ -44,6 +45,7 @@ export interface ApplicationAutomation {
 }
 
 export interface ClientCommandTransport {
+  readonly accountId?: ReadonlySignal<string | undefined>
   snapshot?(): Record<string, unknown> | undefined
   beginTurn?(): void
   openArea?(

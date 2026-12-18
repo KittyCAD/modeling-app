@@ -193,9 +193,10 @@ personal instructions** to keep Zoo's defaults and add your preferences, or
 **Replace default system prompt** to write your own. Choose **Save instructions**.
 **Use default system prompt** keeps your text available for later.
 
-ZDS saves your text and prompt mode separately for each Zoo account on this
-device. On desktop, choose **Show zookeeper.md in folder** to edit your account's
-file. The browser keeps the text in local storage. ZDS leaves older instructions
+ZDS saves your text, prompt mode and proactive Workspace preference separately
+for each Zoo account on this device. Signing out discards unsaved edits.
+On desktop, choose **Show zookeeper.md in folder** to edit your account's file.
+The browser keeps the text in local storage. ZDS leaves older instructions
 without an account ID in place. To use them, copy them into your account's
 Settings.
 

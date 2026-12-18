@@ -132,12 +132,14 @@ export function connectApplication(
   deps: Options
 ): ClientCommandTransport {
   const { inputs, activity, files } = deps
+  const accountId = deps.accountId.peek()
   let origin: string | undefined
   let conversation = ''
   const turn = signal<ActivityTurn>()
   let personal = false
   const current = () =>
     !!turn.value &&
+    accountId === deps.accountId.value &&
     deps.isCurrent() &&
     !!conversation &&
     conversation === deps.conversationId() &&
@@ -175,7 +177,7 @@ export function connectApplication(
   const automation: ApplicationAutomation = {
     commands,
     conversation: () => conversation,
-    proactive: proactiveWorkspaceChanges,
+    proactive: () => proactiveWorkspaceChanges(accountId),
     acceptTab() {
       origin = inputs.tabId()
     },
@@ -328,7 +330,7 @@ export function connectApplication(
         if (
           activeInteraction(deps) ||
           actionTurn.pending.peek() ||
-          !proactiveWorkspaceChanges()
+          !automation.proactive()
         )
           return { ...result, displayed: false }
         const shown = await runArea({
@@ -369,6 +371,7 @@ export function connectApplication(
   const transport = provider.connect({ ...deps, automation })
   return {
     ...transport,
+    accountId: deps.accountId,
     async prepareTurn(requestId, conversationId) {
       origin = inputs.tabId()
       conversation = conversationId
