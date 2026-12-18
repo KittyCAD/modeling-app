@@ -12,6 +12,7 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   createSketchTurnContext,
+  prepareSessionContext,
   instructionFiles,
   visiblePrompt,
 } from '@src/lib/zookeeper/applicationContext'
@@ -41,11 +42,7 @@ it('reports new sketch steps only after the previous prompt was sent and keeps t
   const next = prepare(view)
   expect(next?.sketch.recent).toEqual([circle])
   next?.onSent()
-  expect(prepare(view)?.sketch).toMatchObject({
-    mode: 'editing',
-    tool: 'circleTool',
-    recent: [],
-  })
+  expect(prepare(view)).toBeUndefined()
   const exit = { event: 'exited', sketch: 'profile', revision: 3 } as const
   view.value = {
     mode: 'inactive',
@@ -56,6 +53,88 @@ it('reports new sketch steps only after the previous prompt was sent and keeps t
   expect(finished?.sketch.recent).toEqual([exit])
   finished?.onSent()
   expect(prepare(view)).toBeUndefined()
+})
+
+it('sends preferences once per connection and conversation, committing only after send', () => {
+  const socket = new EventTarget()
+  const settings = {
+    instructions: 'Use guided steps.',
+    personalText: 'Use mm.',
+  }
+  const prepare = (context = settings) =>
+    prepareSessionContext(socket, 'one', context)
+  const initial = prepare()
+  expect(initial.files.map((file) => file.name)).toEqual([
+    'APP_USAGE.md',
+    'zookeeper.md',
+  ])
+  expect(initial.files[0].metadata?.zds_scope).toBe('session')
+  expect(prepare().files).toEqual(initial.files)
+  initial.onSent()
+  expect(prepare().files).toEqual([])
+  const changed = prepare({ ...settings, personalText: 'Use inches.' })
+  expect(changed.files.some((f) => f.name === 'zookeeper.md')).toBe(true)
+  changed.onSent()
+  const reset = prepareSessionContext(socket, 'one', {
+    instructions: settings.instructions,
+  })
+  expect(reset.files.map((f) => f.name)).toEqual(['APP_USAGE.md'])
+  reset.onSent()
+  expect(
+    prepareSessionContext(socket, 'one', { instructions: 'New policy' }).files
+  ).toHaveLength(1)
+  expect(
+    prepareSessionContext(socket, 'two', {
+      instructions: settings.instructions,
+    }).files
+  ).toHaveLength(1)
+  expect(
+    prepareSessionContext(new EventTarget(), 'one', settings).files
+  ).toEqual(initial.files)
+})
+
+it('sends only new sketch events and leaves same-named user uploads alone on replay', () => {
+  const socket = new EventTarget()
+  const settings = { instructions: 'Teach me.' }
+  prepareSessionContext(socket, 'one', settings).onSent()
+  const sketch: SketchActivity = {
+    mode: 'editing',
+    revision: 2,
+    recent: [{ event: 'drew', shape: 'circle', revision: 2 }],
+  }
+  const upload = {
+    name: 'SKETCH_ACTIVITY.json',
+    mimetype: 'application/json',
+    data: [123, 125],
+  }
+  const update = prepareSessionContext(
+    socket,
+    'one',
+    { ...settings, sketch, sketchStep: true },
+    [upload]
+  )
+  expect(update.files).toHaveLength(1)
+  const [file] = update.files
+  expect(file).toMatchObject({
+    name: 'SKETCH_ACTIVITY (1).json',
+    mimetype: 'application/json',
+    metadata: { zds_event: 'sketch', zds_sketch_step: 'true' },
+  })
+  expect(
+    JSON.parse(new TextDecoder().decode(Uint8Array.from(file.data)))
+  ).toEqual(sketch)
+  const exchanges: Exchange[] = []
+  appendReplayMessages(exchanges, [
+    new TextEncoder().encode(
+      JSON.stringify({
+        type: 'user',
+        content: 'Drew a circle',
+        additional_files: [upload, { ...file, data: [] }],
+      })
+    ),
+  ])
+  expect(exchanges[0].sketchStep).toBe(true)
+  expect(exchanges[0].request?.additional_files).toEqual([upload])
 })
 
 it('keeps instruction text and Workspace data off replayed cards and chat titles', () => {
@@ -76,10 +155,14 @@ it('distinguishes a guided sketch update from identical user text on replay', ()
   const exchanges: Exchange[] = []
   const user = { type: 'user', content: 'Help me draw this' }
   const step = { type: 'user', content: 'Drew a circle' }
-  const files = instructionFiles({
-    instructions: 'Guide one step.',
-    sketchStep: true,
-  })
+  const files = [
+    {
+      name: 'APP_USAGE.md',
+      data: [],
+      mimetype: 'text/markdown',
+      metadata: { zds_instruction: 'APP_USAGE.md', zds_sketch_step: 'true' },
+    },
+  ]
   const frame = (message: unknown) =>
     new TextEncoder().encode(JSON.stringify(message))
   appendReplayMessages(exchanges, [

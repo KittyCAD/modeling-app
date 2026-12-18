@@ -48,8 +48,16 @@ async function mockApplicationChat(page: Page) {
             !file.data.every((byte) => typeof byte === 'number')
           )
             throw new Error('Invalid attachment')
-          expect(file.metadata).toMatchObject({ zds_instruction: file.name })
-          expect(file.mimetype).toBe('text/markdown')
+          if (file.name === 'SKETCH_ACTIVITY.json') {
+            expect(file.metadata).toMatchObject({ zds_event: 'sketch' })
+            expect(file.mimetype).toBe('application/json')
+          } else {
+            expect(file.metadata).toMatchObject({
+              zds_instruction: file.name,
+              zds_scope: 'session',
+            })
+            expect(file.mimetype).toBe('text/markdown')
+          }
           files.set(file.name, Buffer.from(file.data).toString('utf8'))
         }
         attachments.push(files)
@@ -430,7 +438,7 @@ test(
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
     await expect(viewer).toHaveCount(0)
     expect(wire.attachments[0].get('APP_USAGE.md')).toContain(
-      'Modeling is closed'
+      'workspaces.inspect'
     )
     const before = (await wire.command('workspaces.inspect'))?.result
     if (!isRecord(before)) throw new Error('Missing Workspace inspection')
@@ -519,9 +527,10 @@ async function openSketchGuide(
     return { ...sketch, revision: sketch.revision }
   }
   function sketchActivity(turn: number): unknown {
-    const usage = wire.attachments[turn].get('APP_USAGE.md')
-    const activity = usage?.split('Sketch activity (JSON)\n')[1]?.split('\n')[0]
+    expect([...wire.attachments[turn].keys()]).toEqual(['SKETCH_ACTIVITY.json'])
+    const activity = wire.attachments[turn].get('SKETCH_ACTIVITY.json')
     if (!activity) throw new Error('No sketch activity in the follow-up')
+    expect(activity.length).toBeLessThan(512)
     return JSON.parse(activity)
   }
   await setup(context, page, info, [PROJECT_SHELL_FEATURE])
