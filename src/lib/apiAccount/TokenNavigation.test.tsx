@@ -19,7 +19,7 @@ import {
 import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
 import { area } from '@src/lib/workspaces/presets'
-import { workspaceItems as workspaces } from '@src/lib/workspaces/registry'
+import workspaces from '@src/lib/workspaces/registry'
 import homeAreas from '@src/lib/home/registry'
 import {
   type AreaContribution,

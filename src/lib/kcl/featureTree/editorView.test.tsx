@@ -10,6 +10,13 @@ import {
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 
+vi.mock('@src/lib/kcl/featureTree/FeatureTreeMenu', () => ({
+  FeatureTreeMenu: () => null,
+}))
+vi.mock('@src/lib/kcl/featureTree/FeatureTreeRows', () => ({
+  FeatureTreeRows: () => null,
+}))
+
 it('keeps same-document Feature Tree tabs attached to their own Modeling executions', async () => {
   const first = modelingTestContext()
   const second = modelingTestContext()
