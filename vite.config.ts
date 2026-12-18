@@ -8,6 +8,7 @@ import viteTsconfigPaths from 'vite-tsconfig-paths'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { createCustomLogger, indexHtmlCsp } from './vite.base.config'
 import { wasmFactory } from './vite.wasm-factory'
+import { vercelDeploymentPinning } from './vite.deployment-pinning.mjs'
 
 export default defineConfig(({ command, mode }) => {
   return {
@@ -110,6 +111,7 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     plugins: [
+      vercelDeploymentPinning(),
       wasmFactory(),
       nodePolyfills({
         include: ['path'],
