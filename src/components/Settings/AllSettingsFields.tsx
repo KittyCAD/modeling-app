@@ -1,3 +1,4 @@
+import { ZookeeperSettings } from '@src/lib/zookeeper/components/ZookeeperSettings'
 import { ActionButton } from '@src/components/ActionButton'
 import type { Feature } from '@kittycad/lib'
 import { SettingsFieldInput } from '@src/components/Settings/SettingsFieldInput'
@@ -139,6 +140,9 @@ export const AllSettingsFields = forwardRef(
                   })}
               </Fragment>
             ))}
+          {searchParamTab === 'user' && (
+            <ZookeeperSettings files={app.fileOperations} />
+          )}
           <h2 id="settings-resets" className="text-2xl mt-6 font-bold">
             Resets
           </h2>

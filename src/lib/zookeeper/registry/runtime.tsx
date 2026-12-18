@@ -1,3 +1,5 @@
+import { setComposerDraftUser } from '@src/lib/zookeeper/components/composerDraft'
+import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { observeService } from '@src/registry/inputs'
 import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -851,6 +853,7 @@ export function ZookeeperPaneOutlet({
  * Their lifetime is independent of which pane is visible. */
 const conversationDirectory = defineFactory({
   dependencies: {
+    composer: observeService(homeComposerPrompts),
     auth: authObservations,
     layout: layoutObservations,
     shell: shellObservations,
@@ -866,6 +869,7 @@ const conversationDirectory = defineFactory({
   },
   key: 'zookeeper.conversationDirectory',
   create: ({
+    composer,
     auth: authInputs,
     layout: layoutInputs,
     shell,
@@ -941,7 +945,10 @@ const conversationDirectory = defineFactory({
     )
     const drawerCount = signal(0)
     const includeDrawer = computed(
-      () => drawerCount.value > 0 || currentProject.value !== undefined
+      () =>
+        !!composer.current.value ||
+        drawerCount.value > 0 ||
+        currentProject.value !== undefined
     )
     const setPaneOpen = (open: boolean) => {
       if (shellProject.peek()) {
@@ -959,6 +966,7 @@ const conversationDirectory = defineFactory({
       const auth = authInputs.authService.current.value
       return auth?.isLoggedIn.value ? auth.user.value?.id : undefined
     })
+    let stopDraftUser: (() => void) | undefined
     let stopCatalog: (() => void) | undefined
     let stopEnvironment: (() => void) | undefined
     const refreshCatalog = () => {
@@ -989,6 +997,7 @@ const conversationDirectory = defineFactory({
       preparingPrompts: runtime.preparingQuickPrompts.value,
     })
     const home: ZookeeperHomeService = {
+      history: catalog,
       watchProject: overviews.watchProject,
       conversationsFor(project) {
         const path = conversationProjectPath(project)
@@ -1071,6 +1080,7 @@ const conversationDirectory = defineFactory({
         isPaneOpen,
       },
       start: () => {
+        stopDraftUser = effect(() => setComposerDraftUser(accountId.value))
         runtime.start()
         let previousAccount: string | undefined
         stopConnections = effect(() => {
@@ -1112,6 +1122,7 @@ const conversationDirectory = defineFactory({
             replays.clear()
             return
           }
+          const recent = !!composer.current.value
           const visible = overviews.visibleProjects.value
           const discoverMissing = catalog.initialPageSettled.value
           const candidates = new Map<string, number>()
@@ -1120,8 +1131,9 @@ const conversationDirectory = defineFactory({
             addConversationReplayCandidates(
               candidates,
               projectConversationInputs(path),
-              includeDrawer.value ? 3 : 1,
-              discoverMissing
+              // Recent Chats lists every loaded summary. Don't discover unloaded history.
+              recent ? catalog.entries.value.size : includeDrawer.value ? 3 : 1,
+              !recent && discoverMissing
             )
           }
           replays.refresh(
@@ -1143,6 +1155,8 @@ const conversationDirectory = defineFactory({
       dispose: () => {
         stopCatalog?.()
         stopEnvironment?.()
+        stopDraftUser?.()
+        setComposerDraftUser(undefined)
         stopHomeCatalog?.()
         stopOverviews?.()
         stopReplays?.()

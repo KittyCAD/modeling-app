@@ -1,10 +1,38 @@
 import { createPortal } from 'react-dom'
 import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react'
+import { emptyId, type LayoutLeaf } from '@src/lib/workspaces/layout'
+import type { WorkspaceLibrary } from '@src/lib/workspaces/library'
+
+const easing = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
+
+// The host remounts on navigation. Only the library survives across routes.
+const lastLayout = new WeakMap<
+  WorkspaceLibrary | HTMLElement,
+  { workspace: string | undefined; visible: Map<string, string> }
+>()
+
+function isHome(id: string | undefined) {
+  return id === 'home.composer' || id === 'home.preview'
+}
+
+function slideDirection(library: WorkspaceLibrary, from: string, to: string) {
+  if (isHome(to)) return -1
+  if (isHome(from)) return 1
+  const options = library.management.peek()?.options ?? []
+  const start = options.findIndex((item) => item.id === from)
+  const end = options.findIndex((item) => item.id === to)
+  return end < start ? -1 : 1
+}
 
 /** React owns each Area in one portal. Slots move its existing DOM container. */
 export function createAreaPlacement() {
   const areas = new Map<string, HTMLElement>()
   const slots = new Map<string, HTMLElement>()
+  let slide: Animation | undefined
+
+  function regionFor(id: string) {
+    return areas.get(id)?.querySelector('section')
+  }
 
   function place(id: string) {
     const area = areas.get(id)
@@ -13,12 +41,65 @@ export function createAreaPlacement() {
   }
 
   return {
-    focus(id: string) {
-      const region = areas.get(id)?.querySelector<HTMLElement>('section')
+    animateChanges(
+      surface: HTMLElement,
+      items: readonly LayoutLeaf[],
+      reduceMotion: boolean,
+      library?: WorkspaceLibrary,
+      workspace?: string
+    ) {
+      const owner = library && workspace ? library : surface
+      const previous = lastLayout.get(owner)
+      const visible = new Map<string, string>()
+      for (const item of items) {
+        if (!item.collapsed && item.areaId !== emptyId)
+          visible.set(item.id, item.areaId)
+      }
+      lastLayout.set(owner, { workspace, visible })
+      if (!previous || reduceMotion) return
+      // Choosing a project adds a preview to Home and keeps its composer in place.
+      const changingPreview =
+        previous.workspace !== workspace &&
+        isHome(previous.workspace) &&
+        isHome(workspace)
+      if (
+        library &&
+        previous.workspace &&
+        workspace &&
+        previous.workspace !== workspace &&
+        !changingPreview
+      ) {
+        const direction = slideDirection(library, previous.workspace, workspace)
+        slide = surface.animate?.(
+          [
+            { transform: `translateX(${direction * 7}%)`, opacity: 0.35 },
+            { transform: 'translateX(0)', opacity: 1 },
+          ],
+          { duration: 240, easing }
+        )
+        return
+      }
+      // The composer can dock in a second commit during the same switch.
+      if (slide?.playState === 'running') return
+      for (const [id, type] of visible) {
+        if (previous.visible.get(id) === type) continue
+        if (changingPreview && (type === 'ttc' || type === 'home.composer'))
+          continue
+        regionFor(id)?.animate?.(
+          [
+            { opacity: 0, transform: 'translateY(8px) scale(0.985)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: 180, easing }
+        )
+      }
+    },
+    focus(id: string, reduceMotion: boolean) {
+      const region = regionFor(id)
       if (!region?.isConnected) return false
       if (!region.contains(document.activeElement))
         region.focus({ preventScroll: true })
-      if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+      if (!reduceMotion)
         region.animate?.(
           [
             { boxShadow: 'inset 0 0 0 2px #4070ff' },
@@ -42,7 +123,19 @@ export function createAreaPlacement() {
       return () => {
         if (slots.get(id) === element) {
           slots.delete(id)
-          areas.get(id)?.remove()
+          const area = areas.get(id)
+          const focused = document.activeElement
+          // A split can replace the slot while keeping the same mounted Area.
+          if (focused instanceof HTMLElement && area?.contains(focused)) {
+            queueMicrotask(() => {
+              if (
+                focused.isConnected &&
+                document.activeElement === document.body
+              )
+                focused.focus({ preventScroll: true })
+            })
+          }
+          area?.remove()
         }
       }
     },
@@ -64,7 +157,11 @@ export function AreaSlot({
     [id, placement]
   )
   return (
-    <div ref={slot} className="flex h-full w-full min-h-0 min-w-0 flex-1" />
+    <div
+      ref={slot}
+      data-workspace-placement={id}
+      className="flex h-full w-full min-h-0 min-w-0 flex-1"
+    />
   )
 }
 

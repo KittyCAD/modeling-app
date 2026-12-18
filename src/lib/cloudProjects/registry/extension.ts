@@ -1,6 +1,8 @@
 import { versionHistorySourcesFacet } from '@src/lib/versionControl/registry/contract'
 import { cloudVersionHistory } from '@src/lib/cloudProjects/registry/versionHistory'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { effect } from '@preact/signals-core'
+import { watchProjectEvents } from '@src/lib/cloudProjects/runtime/events'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
 import fsZds from '@src/lib/fs-zds'
 import { observations as authObservations } from '@src/lib/auth/registry/contract'
@@ -24,6 +26,15 @@ export const cloudProjectsExtension: Factory = defineFactory({
       accountId: auth.value?.user.value?.id || auth.value?.token.value,
     }))
     return {
+      start: () =>
+        effect(() => {
+          const session = auth.value
+          if (!session?.isLoggedIn.value) return
+          return watchProjectEvents(
+            session.token.value,
+            services.notifyRemoteChange
+          )
+        }),
       items: [
         contribute(versionHistorySourcesFacet, () =>
           cloudVersionHistory(services.cloud.versions)

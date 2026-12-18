@@ -1,8 +1,8 @@
+import { EditorView } from '@codemirror/view'
 import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
 import { inputs } from '@src/registry/inputs'
 import { matchesEditor } from '@src/lib/editors/matching'
 import { ReadOnlyIndicator } from '@src/lib/editors/ReadOnlyIndicator'
-import type { EditorView as NativeEditorView } from '@codemirror/view'
 import {
   computed,
   type ReadonlySignal,
@@ -167,7 +167,7 @@ const extension: Factory = defineFactory({
           id: Symbol('editor-area-group'),
           editor,
           element: signal<HTMLElement | undefined>(undefined),
-          codeView: signal<NativeEditorView | undefined>(undefined),
+          codeView: signal<EditorView | undefined>(undefined),
         }
         const bindings = createAreaBindings(
           instance,
@@ -352,9 +352,7 @@ const extension: Factory = defineFactory({
         const surface = createCodeSurface(host, codeExtensions, (callback) =>
           contextBoundary.run(callback)
         )
-        const signal = host.instance.codeView as Signal<
-          NativeEditorView | undefined
-        >
+        const signal = host.instance.codeView as Signal<EditorView | undefined>
         signal.value = surface.view
         host.onDispose(() => {
           signal.value = undefined
@@ -365,6 +363,46 @@ const extension: Factory = defineFactory({
       id: 'editors.code',
       Indicator: CodeErrorIndicator,
       icon: 'code',
+      zookeeper: {
+        placement: 'right',
+        state(group) {
+          const editor = group?.codeView.peek()
+          if (!editor) return
+          const { doc, selection } = editor.state
+          return {
+            line: doc.lineAt(selection.main.head).number,
+            lines: doc.lines,
+            hasSelection: !selection.main.empty,
+          }
+        },
+        actions: [
+          {
+            id: 'revealLine',
+            label: 'Revealed a line in Code',
+            description:
+              'Scroll the code editor to a one-based line number without changing the selection.',
+            run(group, value) {
+              const editor = group?.codeView.peek()
+              const line = Number(value)
+              if (
+                !editor ||
+                !Number.isInteger(line) ||
+                line < 1 ||
+                line > editor.state.doc.lines
+              )
+                return new Error(
+                  'Choose an existing line in the open code editor.'
+                )
+              editor.dispatch({
+                effects: EditorView.scrollIntoView(
+                  editor.state.doc.line(line).from,
+                  { y: 'center' }
+                ),
+              })
+            },
+          },
+        ],
+      },
       independentSurface: true,
       focusPriority: 50,
       label: 'Code',

@@ -1,3 +1,4 @@
+import type { StatusPlacement, Destination } from '@src/lib/workspaces/status'
 import {
   emptyStatus,
   pruneStatus,
@@ -10,6 +11,11 @@ import isEqual from 'react-fast-compare'
 import { LayoutType, type Layout as LegacyLayout } from '@src/lib/layout/types'
 import type { WorkspaceFileRule } from '@src/lib/workspaces/matching'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import {
+  revertSnapshot,
+  type WorkspaceSnapshot as Snapshot,
+  type HistoryStep,
+} from '@src/lib/workspaces/history'
 import { Scope } from '@src/lib/workspaces/scope'
 
 // A reserved placement has no mounted contribution or resource binding.
@@ -35,7 +41,11 @@ const area = Schema.Struct({
   areaId: id,
   scope: Scope,
 })
-const leaf = Schema.Struct({ ...area.fields, collapsed: Schema.Boolean })
+const leaf = Schema.Struct({
+  ...area.fields,
+  collapsed: Schema.Boolean,
+  autoCollapse: Schema.optional(Schema.Boolean),
+})
 export type LayoutLeaf = typeof leaf.Type
 /** Weights stay paired with every child, including collapsed Areas. */
 export type Layout =
@@ -102,6 +112,8 @@ const workspaceDocument = Schema.Union(
   Schema.Struct({
     ...metadata,
     version: Schema.Literal(4),
+    removedComposer: Schema.optional(Schema.Boolean),
+    manualCollapses: Schema.optional(Schema.Array(id)),
     root: layoutSchema,
     statusBar: statusSchema,
   }),
@@ -349,6 +361,10 @@ function mergeApiPanes(root: Layout): Layout {
   return visit(root) ?? root
 }
 
+export function arrangementKey(workspace: Workspace, namespace?: string) {
+  return namespace ? JSON.stringify([namespace, workspace.id]) : workspace.id
+}
+
 export type Arrangement = ReturnType<typeof createArrangement>
 export function createArrangement(
   workspace: Workspace,
@@ -357,9 +373,9 @@ export function createArrangement(
   areas?: Bindings | (() => Bindings),
   namespace?: string
 ) {
-  const key =
-    'zds.workspace.' +
-    (namespace ? JSON.stringify([namespace, workspace.id]) : workspace.id)
+  const key = 'zds.workspace.' + arrangementKey(workspace, namespace)
+  let removedComposer = false
+  const manualCollapses = new Set<string>()
   let layout = structuredClone(workspace.layout)
   let statusBar = workspace.statusBar ?? emptyStatus
   const bindings = () => (typeof areas === 'function' ? areas() : areas)
@@ -380,20 +396,38 @@ export function createArrangement(
         parsed.version === 1
           ? migrateV1(previous ?? layout, parsed.root)
           : parsed.root
+      // Home used version 1 both before and after Recent Chats was added.
+      // Only the original single Area needs the new split.
+      const previousHome =
+        workspace.id === 'home.composer' &&
+        workspace.defaultVersion === 2 &&
+        parsed.defaultVersion === 1
       if (
         parsed.workspace === workspace.id &&
         (previous ||
           upgradeInterface ||
+          previousHome ||
           parsed.defaultVersion === workspace.defaultVersion) &&
         candidate &&
         validLayout(candidate, workspace.defaultScope)
       ) {
-        if (!previous || !isEqual(candidate, previous)) {
+        if (
+          previousHome &&
+          candidate.kind === 'area' &&
+          candidate.id === 'home.composer' &&
+          candidate.areaId === 'home.composer'
+        ) {
+          layout = updateLayout(layout, candidate.id, () => candidate)
+        } else if (!previous || !isEqual(candidate, previous)) {
           layout = upgradeInterface
             ? upgradeInterfaceLayout(candidate, layout)
             : candidate
         }
-        if (parsed.version === 4) statusBar = parsed.statusBar
+        if (parsed.version === 4) {
+          statusBar = parsed.statusBar
+          removedComposer = !!parsed.removedComposer
+          for (const id of parsed.manualCollapses ?? []) manualCollapses.add(id)
+        }
       } else writable = false
     } else if (legacy) layout = migrateV1(layout, migrateV6(legacy)) ?? layout
   } catch {
@@ -401,13 +435,20 @@ export function createArrangement(
   }
   layout = mergeApiPanes(layout)
   let saved = layout
-  type Snapshot = { root: Layout; statusBar: StatusLayout }
+
   const current = signal<Snapshot>({
     root: layout,
     statusBar: pruneStatus(statusBar, layout),
   })
   const reveal = signal<{ placementId: string } | undefined>()
-  const history = () => ({ undo: [] as Snapshot[], redo: [] as Snapshot[] })
+  const dropPreview = signal<
+    { placement: StatusPlacement; to: Destination } | undefined
+  >()
+  const history = () => ({
+    undo: [] as HistoryStep[],
+    redo: [] as HistoryStep[],
+  })
+  const navigationRevision = signal(0)
   const committed = history()
   // A draft belongs to this Tab. Other Tabs only inherit the last submitted layout.
   const draft = signal<ReturnType<typeof history> & { initial: Snapshot }>()
@@ -433,6 +474,12 @@ export function createArrangement(
       : 'This saved layout could not be read. Edits will stay in this Tab.'
   )
   function apply(next: Snapshot) {
+    if (!draft.peek()) {
+      const previous = leaves(current.peek().root)
+      if (leaves(next.root).some((a) => a.areaId === 'ttc'))
+        removedComposer = false
+      else if (previous.some((a) => a.areaId === 'ttc')) removedComposer = true
+    }
     current.value = next
     if (draft.peek() || !writable || !storage) return
     const available = bindings()
@@ -442,10 +489,15 @@ export function createArrangement(
       return
     }
     try {
+      const collapsed = leaves(next.root)
+        .filter((item) => item.collapsed && manualCollapses.has(item.id))
+        .map((item) => item.id)
       storage.setItem(
         key,
         JSON.stringify({
           version: 4,
+          removedComposer: removedComposer || undefined,
+          manualCollapses: collapsed.length ? collapsed : undefined,
           workspace: workspace.id,
           defaultVersion: workspace.defaultVersion,
           ...next,
@@ -457,7 +509,7 @@ export function createArrangement(
       problem.value = 'Could not save the layout. Edits will stay in this Tab.'
     }
   }
-  function record(next: Snapshot) {
+  function record(next: Snapshot, changed?: HistoryStep['changed']) {
     const previous = current.peek()
     if (!validLayout(next.root, workspace.defaultScope)) return
     if (next === previous) {
@@ -465,10 +517,71 @@ export function createArrangement(
       return
     }
     const { undo, redo } = draft.peek() ?? committed
-    undo.push(previous)
+    const step = { snapshot: previous, changed }
+    undo.push(step)
     if (undo.length > 50) undo.shift()
     redo.length = 0
+    if (!changed && !draft.peek()) {
+      const old = leaves(previous.root)
+      for (const item of leaves(next.root)) {
+        if (
+          item.collapsed &&
+          old.some(
+            (a) =>
+              a.id === item.id &&
+              (!a.collapsed || (a.autoCollapse && !item.autoCollapse))
+          )
+        )
+          manualCollapses.add(item.id)
+      }
+    }
     apply(next)
+    return step
+  }
+  function undoStep(step: HistoryStep) {
+    const { undo, redo } = draft.peek() ?? committed
+    const index = undo.indexOf(step)
+    if (index < 0) return false
+    if (step.navigate) {
+      if (index !== undo.length - 1 || !step.navigate('undo')) return false
+      undo.pop()
+      navigationRevision.value++
+      step.changed?.(false)
+      return true
+    }
+    const latest = current.peek()
+    const later = undo.slice(index + 1)
+    const after = later[0]?.snapshot ?? latest
+    // Rebase the remaining history as well as the live layout, so Undo of
+    // a later manual edit cannot resurrect an earlier Zookeeper change.
+    const rebased: Snapshot[] = []
+    for (const snapshot of [...later.map((item) => item.snapshot), latest]) {
+      const next = revertSnapshot(step.snapshot, after, snapshot)
+      if (!next || !validLayout(next.root, workspace.defaultScope)) return false
+      rebased.push(next)
+    }
+    later.forEach((item, i) => {
+      item.snapshot = rebased[i]
+    })
+    undo.splice(index, 1)
+    step.snapshot = latest
+    redo.push(step)
+    step.changed?.(false)
+    apply(rebased[rebased.length - 1])
+    return true
+  }
+  function handle(step: HistoryStep) {
+    return {
+      canUndo: () => {
+        void navigationRevision.value
+        return (
+          !arranging.value &&
+          current.value !== undefined &&
+          committed.undo.includes(step)
+        )
+      },
+      undo: () => !draft.peek() && undoStep(step),
+    }
   }
   function set(root: Layout) {
     const previous = current.peek()
@@ -480,6 +593,33 @@ export function createArrangement(
   }
   return {
     definition: workspace,
+    manuallyCollapsed: (id: string) => manualCollapses.has(id),
+    automate(
+      root: Layout,
+      statusBar: StatusLayout,
+      changed: NonNullable<HistoryStep['changed']>
+    ) {
+      if (draft.peek()) return
+      const step = record(
+        { root, statusBar: pruneStatus(statusBar, root) },
+        changed
+      )
+      if (step) return handle(step)
+    },
+    navigationStep(
+      direction: 'new' | 'undo' | 'redo',
+      navigate: NonNullable<HistoryStep['navigate']>,
+      changed: NonNullable<HistoryStep['changed']>
+    ) {
+      const entry = { snapshot: current.peek(), changed, navigate }
+      const stack = direction === 'redo' ? committed.redo : committed.undo
+      stack.push(entry)
+      if (stack.length > 50) stack.shift()
+      if (direction === 'new') committed.redo.length = 0
+      navigationRevision.value++
+      return handle(entry)
+    },
+    composerWasRemoved: () => removedComposer,
     get: () => current.value.root,
     statusBar: computed(() => current.value.statusBar),
     setStatus(statusBar: StatusLayout) {
@@ -488,6 +628,11 @@ export function createArrangement(
         statusBar: pruneStatus(statusBar, current.peek().root),
       })
     },
+    statusChoices: signal<
+      readonly { placement: StatusPlacement; label: string }[]
+    >([]),
+    statusTarget: signal<{ element: HTMLElement; layout: StatusLayout }>(),
+    dropPreview,
     reveal,
     revealPlacement(placementId: string) {
       const root = current.peek().root
@@ -504,30 +649,38 @@ export function createArrangement(
     cancel,
     problem,
     canUndo: () => {
+      void navigationRevision.value
       return (
         current.value !== undefined && !!(draft.value ?? committed).undo.length
       )
     },
     canRedo: () => {
+      void navigationRevision.value
       return (
         current.value !== undefined && !!(draft.value ?? committed).redo.length
       )
     },
     undo() {
-      const { undo, redo } = draft.peek() ?? committed
-      const prior = undo.pop()
-      if (prior) {
-        redo.push(current.peek())
-        apply(prior)
-      }
+      const step = (draft.peek() ?? committed).undo.at(-1)
+      if (step) undoStep(step)
     },
     redo() {
       const { undo, redo } = draft.peek() ?? committed
-      const next = redo.pop()
-      if (next) {
-        undo.push(current.peek())
-        apply(next)
+      const next = redo.at(-1)
+      if (!next) return
+      if (next.navigate) {
+        if (!next.navigate('redo')) return
+        redo.pop()
+        navigationRevision.value++
+        next.changed?.(true)
+        return
       }
+      redo.pop()
+      const snapshot = next.snapshot
+      next.snapshot = current.peek()
+      undo.push(next)
+      next.changed?.(true)
+      apply(snapshot)
     },
     reset: (definition: Workspace) =>
       record({
@@ -561,4 +714,21 @@ export function revealArea(root: Layout, areaId: string): Layout {
     ...matches[0],
     collapsed: false,
   }))
+}
+
+// Resolve automatic visibility without writing history or overriding a user's toggle.
+export function areaVisibility(
+  root: Layout,
+  areas: readonly AreaContribution[]
+) {
+  let layout = root
+  for (const item of leaves(root)) {
+    if (!item.autoCollapse) continue
+    const area = areas.find((a) => a.id === item.areaId)
+    if (area?.scope !== 'global' || !area.empty) continue
+    const collapsed = area.empty.value
+    if (collapsed !== item.collapsed)
+      layout = updateLayout(layout, item.id, () => ({ ...item, collapsed }))
+  }
+  return layout
 }

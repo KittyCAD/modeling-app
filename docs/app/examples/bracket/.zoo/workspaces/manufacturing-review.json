@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "manufacturing-review",
+  "label": "Manufacturing Review",
+  "defaultScope": "file",
+  "defaultVersion": 1,
+  "fileRules": [{ "kind": "extension", "extension": ".kcl" }],
+  "layout": {
+    "kind": "split",
+    "id": "review",
+    "direction": "horizontal",
+    "sizes": [22, 56, 22],
+    "children": [
+      { "kind": "area", "id": "tree", "areaId": "files", "scope": "project", "collapsed": false },
+      { "kind": "area", "id": "part", "areaId": "kcl.modeling", "scope": "file", "collapsed": false },
+      { "kind": "area", "id": "review-code", "areaId": "editors.code", "scope": "file", "collapsed": false }
+    ]
+  }
+}

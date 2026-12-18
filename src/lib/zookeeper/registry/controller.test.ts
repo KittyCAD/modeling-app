@@ -107,6 +107,7 @@ import { BillingTransition } from '@src/lib/billing'
 import type { Project } from '@src/lib/project'
 import {
   createZookeeperSessionController,
+  hasStartedConversation,
   type ZookeeperSessionController,
   type LegacyZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
@@ -215,6 +216,7 @@ function createHarness({
   actorContext,
   apiToken = 'initial-token',
   initialProjectId = projectId,
+  initialConversationId,
   storeGet = Promise.resolve(undefined),
   cloudProjectId,
   scoped = false,
@@ -224,6 +226,7 @@ function createHarness({
   actorContext?: Partial<SnapshotContext>
   apiToken?: string
   initialProjectId?: string | undefined
+  initialConversationId?: string | null
   storeGet?: Promise<string | undefined>
   cloudProjectId?: string
   scoped?: boolean
@@ -272,7 +275,9 @@ function createHarness({
     },
   }
   const dirty = vi.fn(() => false)
-  const readFile = vi.fn(async () => new TextEncoder().encode(kclManager.code))
+  const readFile = vi.fn(async () =>
+    new TextEncoder().encode(source?.code ?? kclManager.code)
+  )
   const savedRevision = vi.fn<() => string | undefined>(() => undefined)
   const executingEditor = signal<typeof kclManager | undefined>(
     scoped ? undefined : kclManager
@@ -336,7 +341,9 @@ function createHarness({
       ? {
           ...dependencies,
           background: undefined,
+          initialConversationId,
           projectHost: {
+            isDetached: () => !projectSignal.value,
             identity: () => projectSignal.value,
             project: () => projectSignal.value?.projectIORefSignal.value,
             activeSource: () => source,
@@ -492,6 +499,91 @@ describe('Zookeeper session controller', () => {
     await waitFor(() => expect(h.controller.hasPendingWork.value).toBe(false))
   })
 
+  it('locks a requested conversation while reading history and leaves a fresh draft editable', async () => {
+    const history = Promise.withResolvers<string | undefined>()
+    const requested = createHarness({
+      actorState: 'await',
+      scoped: true,
+      initialConversationId: 'requested',
+      storeGet: history.promise,
+    })
+    const fresh = createHarness({
+      actorState: 'await',
+      scoped: true,
+      initialConversationId: null,
+      storeGet: history.promise,
+    })
+    expect(hasStartedConversation(requested.controller)).toBe(true)
+    expect(hasStartedConversation(fresh.controller)).toBe(false)
+    history.resolve('other')
+    await flushPromises()
+    expect(hasStartedConversation(requested.controller)).toBe(true)
+    expect(hasStartedConversation(fresh.controller)).toBe(false)
+  })
+
+  it('unlocks a new chat after removing its only queued first prompt', () => {
+    const { actor, controller } = createHarness({
+      scoped: true,
+      initialConversationId: null,
+    })
+    actor.emit('other', {
+      conversationId: 'assigned',
+      conversation: { exchanges: [] },
+    })
+    controller.sendOrQueue('make a sphere', undefined, [])
+    expect(hasStartedConversation(controller)).toBe(true)
+    controller.removeQueued(controller.queue.value[0].id)
+    expect(hasStartedConversation(controller)).toBe(false)
+  })
+
+  it('does not save a chat just because the server assigned an ID to a new draft', async () => {
+    const { actor, controller, conversationStore } = createHarness({
+      actorState: 'await',
+      scoped: true,
+      initialConversationId: null,
+    })
+    await flushPromises()
+    actor.emit('ready-await', {
+      conversationId: 'assigned',
+      conversation: { exchanges: [] },
+    })
+    expect(hasStartedConversation(controller)).toBe(false)
+    expect(conversationStore.saveProjectConversationId).not.toHaveBeenCalled()
+    controller.sendOrQueue('Make a bracket', undefined, [])
+    expect(hasStartedConversation(controller)).toBe(true)
+    actor.emit('ready-await', {
+      conversationId: 'assigned',
+      conversation: interruptedConversation,
+    })
+    expect(conversationStore.saveProjectConversationId).toHaveBeenCalledWith({
+      projectId,
+      conversationId: 'assigned',
+    })
+  })
+
+  it.each([
+    { selected: null, expected: undefined },
+    { selected: 'earlier', expected: 'earlier' },
+    { selected: undefined, expected: 'latest' },
+  ])(
+    'opens the requested chat ($selected) without first connecting to another one',
+    async ({ selected, expected }) => {
+      const { actor, controller, conversationStore } = createHarness({
+        actorState: 'await',
+        scoped: true,
+        initialConversationId: selected,
+        storeGet: Promise.resolve('latest'),
+      })
+      await waitFor(() =>
+        expect(
+          sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+        ).toEqual([expect.objectContaining({ conversationId: expected })])
+      )
+      expect(controller.conversationIds.value).toContain('latest')
+      expect(conversationStore.saveProjectConversationId).not.toHaveBeenCalled()
+    }
+  )
+
   it('connects before a Modeling view exists and uses the current model for the next prompt', async () => {
     const harness = createHarness({ actorState: 'await', scoped: true })
     const { actor, controller, executingEditor, kclManager } = harness
@@ -528,7 +620,45 @@ describe('Zookeeper session controller', () => {
     ).toHaveLength(1)
   })
 
-  it('uses the active Markdown buffer even when a cloud conversation supports saved revisions', async () => {
+  it.each(['queued', 'collecting'])(
+    'keeps a %s prompt with its original project after switching projects',
+    async (phase) => {
+      const source = {
+        file: {
+          name: 'part.kcl',
+          path: projectPath + '/part.kcl',
+          children: null,
+        },
+        code: 'size = 10',
+      }
+      const collected = Promise.withResolvers<[]>()
+      projectFilesMocks.collect.mockReturnValueOnce(collected.promise)
+      const { actor, controller, projectSignal } = createHarness({
+        actorState: phase === 'queued' ? 'ready' : 'ready-await',
+        scoped: true,
+        source,
+      })
+      controller.sendOrQueue('make it larger', undefined, [])
+      projectSignal.value = undefined
+      if (phase === 'queued') actor.emit('ready-await')
+      collected.resolve([])
+      await waitFor(() =>
+        expect(
+          sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+        ).toEqual([
+          expect.objectContaining({
+            prompt: 'make it larger',
+            fileSelectedDuringPrompting: {
+              entry: source.file,
+              content: source.code,
+            },
+          }),
+        ])
+      )
+    }
+  )
+
+  it('sends a prompt from an active Markdown file with no Modeling view', async () => {
     const source = {
       file: {
         name: 'notes.md',

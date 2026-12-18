@@ -1,33 +1,41 @@
+import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { effect, computed, type ReadonlySignal } from '@preact/signals-core'
 import { useSignal } from '@preact/signals-react'
-import { useEffect, lazy, Suspense, useMemo, type ReactNode } from 'react'
+import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
+import { useSignals } from '@preact/signals-react/runtime'
+import {
+  useLayoutEffect,
+  Suspense,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from 'react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
+import { ProjectComposerLauncher } from '@src/lib/zookeeper/components/ProjectComposerLauncher'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { ProjectChatConnection } from '@src/lib/zookeeper/components/ProjectChat'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
-
-const Connection = lazy(() =>
-  import('@src/lib/zookeeper/components/ProjectZookeeper').then(
-    ({ ProjectZookeeperConnection }) => ({
-      default: ProjectZookeeperConnection,
-    })
-  )
-)
 
 export function ProjectConversationProvider({
   opening,
   inputs,
   active,
+  tabId,
   children,
 }: {
   opening: OpenProjectSession
   inputs: ProjectConversationInputs
   active: ReadonlySignal<EditorAreaGroup | undefined>
+  tabId?: string
   children: ReactNode
 }) {
+  useSignals()
   const controller = useSignal<ZookeeperSessionController>()
-  useEffect(
+  const composerOrigin = useRef<number>(undefined)
+  const conversation = controller.value?.currentConversationId.value
+  useLayoutEffect(() => () => discardDictation(), [opening, conversation])
+  useLayoutEffect(
     () =>
       effect(() => {
         const current = controller.value
@@ -42,6 +50,7 @@ export function ProjectConversationProvider({
       settings: inputs.settings,
       editableCopy: inputs.editableCopy,
       controller,
+      composerOrigin,
       editor: computed(() => active.value?.editor),
       document: computed(() => {
         const view = active.value
@@ -53,14 +62,18 @@ export function ProjectConversationProvider({
   return (
     <ProjectZookeeperContext.Provider value={chat}>
       <Suspense fallback={null}>
-        <Connection
+        <ProjectChatConnection
           activeGroup={active}
           opening={opening}
           inputs={inputs}
           output={controller}
         />
       </Suspense>
-      {children}
+      <ProjectComposerLauncher
+        key={tabId ?? opening.project.peek().contents.path}
+      >
+        {children}
+      </ProjectComposerLauncher>
     </ProjectZookeeperContext.Provider>
   )
 }

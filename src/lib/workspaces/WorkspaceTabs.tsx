@@ -7,7 +7,11 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import type { CapabilityOf } from 'plankton'
 import { reportRejection } from '@src/lib/trap'
 import type { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { historyForTab, type WorkspaceTab } from '@src/lib/workspaces/tabs'
+import {
+  isHomePreview,
+  historyForTab,
+  type WorkspaceTab,
+} from '@src/lib/workspaces/tabs'
 import { Link } from 'react-router-dom'
 
 const tabIcons = {
@@ -17,6 +21,7 @@ const tabIcons = {
 } as const
 
 function tabLabel(tab: WorkspaceTab, showProject: boolean) {
+  if (isHomePreview(tab)) return 'Home'
   if (tab.scope === 'global') return tab.label
   const { metadata, version } = tab.opening.project.value
   const prefix = version ? `@${version.label} ` : ''

@@ -1,6 +1,9 @@
 import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
+import { getApplicationInstructions } from '@src/lib/zookeeper/applicationInstructions'
+import type { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
 import type { KclMigrationRequest } from '@kittycad/lib'
 import {
+  batch,
   computed,
   effect,
   type ReadonlySignal,
@@ -55,7 +58,14 @@ import {
   openActiveTextFile,
 } from '@src/lib/activeTextFile'
 import { S } from '@src/machines/utils'
-import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
+import { Transaction } from '@codemirror/state'
+import type { Editor } from '@src/lib/editors/registry/contract'
+import type { EditorSave } from '@src/lib/save/registry/contract'
+import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
+import type {
+  ProjectFileEdit,
+  ProjectOperationsService,
+} from '@src/lib/projectSession/projectOperations'
 import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -106,9 +116,13 @@ export interface LegacyZookeeperSessionControllerDependencies {
 }
 
 interface ProjectHost {
+  isDetached?: () => boolean
   identity: () => object | undefined
   project: () => Project | undefined
   activeEditor: () => ModelingEditor | null | undefined
+  documents?: () =>
+    | { editors: readonly Editor[]; saving: EditorSave }
+    | undefined
   activeFile: () => FileEntry | undefined
   activeSource: () => { file: FileEntry; code: string } | undefined
   reloadFiles: (isCurrent: () => boolean) => Promise<void>
@@ -120,6 +134,9 @@ export type ZookeeperSessionControllerDependencies =
       'kclManager' | 'project' | 'session' | 'background'
     > & {
       background?: never
+      /** Omit to resume the latest chat, use null for a new chat. */
+      initialConversationId?: string | null
+      activity?: ReturnType<typeof createApplicationActivity>
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
       refreshCloudStorage: (
@@ -171,7 +188,7 @@ interface QuickPromptPreview {
 }
 
 export interface ZookeeperSessionController {
-  readonly hasPendingWork: ReadonlySignal<boolean>
+  readonly activity?: ReturnType<typeof createApplicationActivity>
   readonly actor: ZookeeperManagerActor
   readonly conversationIds: ReadonlySignal<readonly string[]>
   readonly currentConversationId: ReadonlySignal<string | undefined>
@@ -201,6 +218,9 @@ export interface ZookeeperSessionController {
     conversationId: string,
     action: ConversationAction
   ): Error | undefined
+  readonly hasPendingWork: ReadonlySignal<boolean>
+  activeFilePath?(): string | undefined
+  waitForProjectEdits(): Promise<void>
   sendOrQueue(
     prompt: string,
     mode: MlCopilotModeId | undefined,
@@ -208,6 +228,22 @@ export interface ZookeeperSessionController {
   ): void
   steer(id: string): void
   updateAuthToken(apiToken: string): void
+}
+
+/** A socket may already have an ID while the first prompt is still a draft. */
+export function hasStartedConversation(controller: ZookeeperSessionController) {
+  if (controller.queue?.value.length) return true
+  const snapshot = controller.actor.getSnapshot().context
+  const id = controller.currentConversationId?.value ?? snapshot.conversationId
+  if (!id) return false
+  const details = controller.conversationDetails?.value.get(id)
+  if (details) return !!details.exchangeCount || details.status === 'working'
+  // A selected chat is already bound to its project while replay is loading.
+  return (
+    !snapshot.conversation ||
+    !!snapshot.conversation.exchanges.length ||
+    snapshot.awaitingResponse
+  )
 }
 
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
@@ -355,6 +391,10 @@ class SessionController implements ZookeeperSessionController {
   private legacyHistory?: ZookeeperEditPatchHistory
   private legacyFileRequestProcessor: ZookeeperFileRequestProcessor
 
+  get activity() {
+    return 'projectHost' in this.deps ? this.deps.activity : undefined
+  }
+
   constructor(private readonly deps: ZookeeperSessionControllerDependencies) {
     this.editor =
       'projectHost' in deps
@@ -364,7 +404,7 @@ class SessionController implements ZookeeperSessionController {
     this.projectId = deps.projectId
     this.projectPath = deps.projectReference.path
     this.projectReference = deps.projectReference
-    if (deps.background) {
+    if (deps.background || 'projectHost' in deps) {
       const project = deps.projectReference
       this.lastReadyProjectContext = {
         project,
@@ -374,7 +414,7 @@ class SessionController implements ZookeeperSessionController {
           children: null,
         },
         path: project.default_file,
-        editor: deps.kclManager,
+        editor: 'projectHost' in deps ? undefined : deps.kclManager,
         fileNames: {},
       }
     }
@@ -382,11 +422,15 @@ class SessionController implements ZookeeperSessionController {
       'projectHost' in deps
         ? deps.clientCommands
         : deps.libraryProjects
-          ? createProjectReferenceCommands({
-              entries: deps.libraryProjects,
-              fileOperations: deps.fileOperations,
-              getApiToken: () => this.apiToken,
-            })
+          ? {
+              ...createProjectReferenceCommands({
+                entries: deps.libraryProjects,
+                fileOperations: deps.fileOperations,
+                getApiToken: () => this.apiToken,
+              }),
+              prepareTurn: () =>
+                getApplicationInstructions(deps.fileOperations),
+            }
           : undefined
     this.actor = createZookeeperManagerActor(
       deps.apiToken,
@@ -425,11 +469,9 @@ class SessionController implements ZookeeperSessionController {
         !this.writingFiles.value
       )
         void untracked(() => this.rebindEditor(model)).catch(reportRejection)
-      if (project && this.editor) {
+      if (scoped) this.lastReadyProjectContext = scoped
+      else if (project && this.editor) {
         this.lastReadyProjectContext = projectContextFor(project, this.editor)
-      } else if (scoped) {
-        const { project, file, path } = scoped
-        this.lastReadyProjectContext = { project, file, path, fileNames: {} }
       }
 
       untracked(() => {
@@ -468,7 +510,7 @@ class SessionController implements ZookeeperSessionController {
       isEditorCurrent: () => {
         if ('projectHost' in deps)
           return (
-            deps.projectHost.activeEditor() === this.editor &&
+            (!this.editor || deps.projectHost.activeEditor() === this.editor) &&
             !!deps.projectHost.identity()
           )
         const project = this.getZdsProject()
@@ -481,15 +523,32 @@ class SessionController implements ZookeeperSessionController {
       },
       isBackground: () =>
         'projectHost' in deps
-          ? !deps.projectHost.identity() ||
-            (deps.projectHost.activeEditor() ?? undefined) !== this.editor
+          ? !!deps.projectHost.isDetached?.()
           : this.getReadyZdsProject() === undefined,
       isSessionCurrent: () => this.active,
       kclManager: this.editor,
-      session: 'projectHost' in deps ? undefined : deps.session,
+      session:
+        'projectHost' in deps
+          ? {
+              refreshProject: async () => {
+                await deps.projectHost.reloadFiles(() => this.active)
+                return undefined
+              },
+            }
+          : deps.session,
       projectOperations: deps.projectOperations,
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
+      syncSavedEdits:
+        'projectHost' in deps
+          ? (edits) => this.syncSavedEdits(deps.projectHost, edits)
+          : undefined,
       onDetachedThumbnailNeeded: () => {
+        if ('projectHost' in deps) {
+          void Promise.resolve(
+            deps.projectHost.reloadFiles(() => this.active)
+          ).catch(reportRejection)
+          return
+        }
         this.thumbnailEditPending = true
       },
       onQueueIdle: () => {
@@ -505,6 +564,45 @@ class SessionController implements ZookeeperSessionController {
           response,
         })
       },
+    })
+  }
+
+  // A Home chat can outlive its view. The processor retains the editor that
+  // owns this turn's undo history, but new views need the committed text too.
+  private syncSavedEdits(host: ProjectHost, edits: readonly ProjectFileEdit[]) {
+    if (!host.identity() || host.isDetached?.()) return
+    const model = host.activeEditor()
+    const documents = host.documents?.()
+    batch(() => {
+      for (const { path, contents } of edits) {
+        if (typeof contents !== 'string') continue
+        const editor = documents?.editors.find(
+          (item) => item.src.peek() === path
+        )
+        if (editor && documents) {
+          const state = documents.saving.state(editor).peek()
+          if (editor.signal.aborted || state.dirty || state.saving) continue
+        }
+        // Apply through Modeling first so its runtime sees the text before
+        // the shared document publishes it. The processor schedules execution
+        // for the bound model when this batch is complete.
+        if (model?.path === path && model.code !== contents) {
+          model.applyProjectCode(contents, 'grouped')
+          if (model !== this.editor) model.refreshAfterEdit()
+        }
+        if (editor && documents) {
+          const changes = buildMinimalDocumentChange(
+            editor.contents.peek(),
+            contents
+          )
+          if (changes)
+            editor.dispatch({
+              changes,
+              annotations: Transaction.addToHistory.of(false),
+            })
+          documents.saving.adopt(editor, contents)
+        }
+      }
     })
   }
 
@@ -541,6 +639,9 @@ class SessionController implements ZookeeperSessionController {
     }
     if (this.rebindInFlight) {
       await this.rebindInFlight
+      // Project hosts resolve the live view after draining, so intermediate
+      // switches don't need to resurrect a view that has since closed.
+      if ('projectHost' in this.deps) return
       return this.rebindEditor(kclManager)
     }
 
@@ -551,6 +652,11 @@ class SessionController implements ZookeeperSessionController {
     } finally {
       if (this.rebindInFlight === rebind) {
         this.rebindInFlight = undefined
+        if (this.active) {
+          const snapshot = this.actor.getSnapshot()
+          this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
+          this.flushQueue(snapshot)
+        }
       }
     }
   }
@@ -573,6 +679,12 @@ class SessionController implements ZookeeperSessionController {
     if (!this.active) {
       return
     }
+    // End-of-stream can arrive before the final storage write. Disposing
+    // immediately would invalidate the remaining edits in this turn.
+    if (this.legacyFileRequestProcessor.hasPendingRequests) {
+      await this.legacyFileRequestProcessor.waitForQueuedRequests()
+      if (!this.active) return
+    }
     await this.legacyFileRequestProcessor.dispose()
     if (!this.active) {
       return
@@ -591,9 +703,6 @@ class SessionController implements ZookeeperSessionController {
       this.actor.getSnapshot().context.lastMessageId
     )
     this.startFileWriteProgressEffect()
-    const snapshot = this.actor.getSnapshot()
-    this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
-    this.flushQueue(snapshot)
   }
 
   runConversationAction(
@@ -658,6 +767,15 @@ class SessionController implements ZookeeperSessionController {
     if (message) this.removeQueued(message.id)
     else this.switchingQuickPrompt.value = undefined
     return true
+  }
+
+  activeFilePath() {
+    return 'projectHost' in this.deps
+      ? this.deps.projectHost.activeFile()?.path
+      : this.editor?.path
+  }
+  waitForProjectEdits() {
+    return this.legacyFileRequestProcessor.waitForQueuedRequests()
   }
 
   sendOrQueue(
@@ -1144,7 +1262,9 @@ class SessionController implements ZookeeperSessionController {
     if ('projectHost' in this.deps) {
       const shell = this.shellContext()
       if (shell) return { ...shell, live: undefined, shell: true }
-      if (fallback && !this.deps.projectHost.identity())
+      // A prior turn may have edited the saved file while this chat was
+      // in the background. Use the original file, but reread its contents.
+      if (fallback && this.deps.projectHost.isDetached?.())
         return { ...fallback, live: undefined, shell: false }
       return
     }
@@ -1197,6 +1317,10 @@ class SessionController implements ZookeeperSessionController {
         ? kclManager.currentSelections
         : null
     const isValidContext = () => {
+      // A retained background chat can finish collecting the inputs captured
+      // for its own project, without borrowing the newly active editor.
+      if ('projectHost' in this.deps && this.deps.projectHost.isDetached?.())
+        return project.path === this.projectPath
       if (context.shell) {
         const current = this.shellContext()
         return (
@@ -1326,7 +1450,8 @@ class SessionController implements ZookeeperSessionController {
       setupFailed,
       abruptlyClosed,
     } = snapshot.context
-    this.currentConversationIdSignal.value = id
+    this.currentConversationIdSignal.value =
+      id ?? ('projectHost' in this.deps ? this.savedConversationId : undefined)
     const pending = this.pendingTurn.peek()
     if (pending) {
       const sending = snapshot.matches({
@@ -1597,6 +1722,12 @@ class SessionController implements ZookeeperSessionController {
   private saveConversationId(snapshot: ZookeeperSnapshot) {
     const projectId = this.projectId
     const conversationId = snapshot.context.conversationId
+    // The server allocates an ID on connect, even for a never-sent first draft.
+    if (
+      'projectHost' in this.deps &&
+      !snapshot.context.conversation?.exchanges.length
+    )
+      return
     if (
       this.isClearingChatSignal.peek() ||
       projectId === undefined ||
@@ -1637,7 +1768,9 @@ class SessionController implements ZookeeperSessionController {
   private loadConversationId() {
     const projectId = this.projectId
     this.lookupLoaded = false
-    this.savedConversationId = undefined
+    const initial =
+      'projectHost' in this.deps ? this.deps.initialConversationId : undefined
+    this.savedConversationId = initial ?? undefined
     this.lastSavedConversationId =
       this.actor.getSnapshot().context.conversationId
 
@@ -1646,7 +1779,12 @@ class SessionController implements ZookeeperSessionController {
         return
       }
       this.lookupLoaded = true
-      this.savedConversationId = conversationId
+      this.savedConversationId =
+        initial === undefined ? conversationId : (initial ?? undefined)
+      if ('projectHost' in this.deps)
+        this.currentConversationIdSignal.value =
+          this.actor.getSnapshot().context.conversationId ??
+          this.savedConversationId
       if (this.reconnectAfterLookup) {
         this.reconnect()
         return
@@ -1843,6 +1981,7 @@ class SessionController implements ZookeeperSessionController {
 
   private isReadyForPrompt(snapshot: ZookeeperSnapshot) {
     return (
+      !this.rebindInFlight &&
       !this.legacyFileRequestProcessor.hasPendingRequests &&
       !this.cloudRefreshQueue.peek() &&
       snapshot.matches({

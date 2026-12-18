@@ -35,6 +35,8 @@ function followPresentation(
   const host = () => binding.value?.projectHost
   return {
     projectHost: {
+      isDetached: () => !host() || !host()?.identity(),
+      documents: () => host()?.documents?.(),
       identity: () => host()?.identity(),
       project: () => host()?.project(),
       activeEditor: () => host()?.activeEditor(),
@@ -47,6 +49,7 @@ function followPresentation(
 
 interface Connection {
   opening: object
+  project: Dependencies['projectReference']
   controller: Controller
   binding: Signal<Binding | undefined>
   projectId?: string
@@ -116,6 +119,7 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
     })
     const entry: Connection = {
       opening,
+      project: persistent.projectReference,
       controller,
       binding,
       projectId: persistent.projectId,
@@ -136,6 +140,8 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
     return entry
   }
   return {
+    projects: () =>
+      Array.from(entries.value.values(), ({ project }) => project),
     forPath: (path: string) => entries.value.get(path)?.controller,
     updateToken(token: string) {
       for (const entry of entries.peek().values())
@@ -172,7 +178,8 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
         !deps.projectHost.identity()
       )
         return
-      const entry = entries.peek().get(path) ?? start(deps, create, retain)
+      const retained = entries.peek().get(path)
+      const entry = retained ?? start(deps, create, retain)
       if (entry instanceof Error) return Promise.reject(entry)
       const binding = {
         projectHost: deps.projectHost,
@@ -186,6 +193,14 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
         },
         { once: true }
       )
+      // A retained controller has already read its initial conversation.
+      const requested = deps.initialConversationId
+      if (retained && requested !== undefined) {
+        const controller = retained.controller
+        if (requested === null) await controller.startConversation()
+        else if (requested !== controller.currentConversationId.peek())
+          await controller.openConversation(requested)
+      }
       return entry.controller
     },
     async dispose() {

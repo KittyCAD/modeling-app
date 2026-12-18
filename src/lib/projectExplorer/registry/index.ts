@@ -1,3 +1,9 @@
+import {
+  companionsFacet,
+  type Companion,
+} from '@src/lib/workspaces/registry/companions'
+
+import { fileTreeAutomation } from '@src/lib/projectExplorer/areaAutomation'
 import { lazy, createElement } from 'react'
 import { contribute, factory } from 'plankton'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -70,8 +76,23 @@ export default factory({
     }
     return {
       items: [
+        contribute(
+          companionsFacet,
+          (): Companion => ({
+            id: 'files.project',
+            scope: 'project',
+            areaType: 'files',
+            label: 'Project name',
+            present: (opening) => ({
+              icon: 'folder',
+              label: opening.project.value.metadata.title,
+              detail: 'Reveal Files',
+            }),
+          })
+        ),
         contribute(workspaceAreasFacet, () => ({
           id: 'files',
+          zookeeper: fileTreeAutomation,
           scope: 'project' as const,
           label: 'Project Files',
           icon: 'folder' as const,

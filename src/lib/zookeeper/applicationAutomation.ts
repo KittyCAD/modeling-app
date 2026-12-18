@@ -1,0 +1,359 @@
+import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
+import { isRecord } from '@src/lib/utils'
+import type { Registry } from 'plankton'
+import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import {
+  commandScopeService,
+  commandSystemService,
+  SKETCH_COMMAND_SCOPES,
+  MODELING_DIALOG_FOCUSED_COMMAND_SCOPE,
+  PROJECT_EXPLORER_RENAMING_COMMAND_SCOPE,
+} from '@src/registry/contracts/commands'
+import { routerService } from '@src/registry/contracts/router'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { areaChoices, workspaceAreas } from '@src/lib/workspaces/matching'
+import { leaves } from '@src/lib/workspaces/layout'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
+import {
+  ClientCommandError,
+  type ApplicationAutomation,
+  type ClientCommandDefinition,
+  type ClientCommandTransport,
+} from '@src/lib/zookeeper/clientCommands'
+import {
+  applicationCommands,
+  executeApplicationCommand,
+} from '@src/lib/zookeeper/applicationCommands'
+import {
+  getApplicationInstructions,
+  proactiveWorkspaceChanges,
+  proposePersonalInstructions,
+} from '@src/lib/zookeeper/applicationInstructions'
+import type {
+  createApplicationActivity,
+  ActivityTurn,
+} from '@src/lib/zookeeper/applicationActivity'
+
+type Provider = NonNullable<
+  ProjectShellInputs['conversation']['projectClientCommands']['value']
+>
+type Options = Parameters<Provider['connect']>[0] & {
+  registry: Registry
+  activity: ReturnType<typeof createApplicationActivity>
+  files: FileOperationsRegistryService
+  conversationId: () => string | undefined
+  isResponding: () => boolean
+  resume: () => void
+}
+
+const commands: ClientCommandDefinition[] = [
+  ...applicationCommands,
+  {
+    id: 'application.area',
+    title: 'Run an Area action',
+    description:
+      'Use an action listed in the current Area context, even if the compatible Area is closed. Opens the Area if necessary. Pass an optional value as described by the action. Use explicit only for a direct request.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        area_id: { type: 'string' },
+        action: { type: 'string' },
+        value: { type: 'string' },
+        intent: { type: 'string', pattern: '^(explicit|proactive)$' },
+      },
+      required: ['area_id', 'action', 'intent'],
+      additionalProperties: false,
+    },
+  },
+  {
+    id: 'application.instructions',
+    title: 'Propose personal instructions',
+    description:
+      'Only when asked to change future behavior. Propose the complete new personal Markdown text (not the Zoo default). In default mode provide just the addition. The user must approve the preview.',
+    input_schema: {
+      type: 'object',
+      properties: { text: { type: 'string' } },
+      required: ['text'],
+      additionalProperties: false,
+    },
+  },
+]
+
+function activeInteraction(
+  { registry, activeGroup }: Options,
+  sketchRequest = false
+) {
+  const palette = registry.optional(commandSystemService)?.actor.getSnapshot()
+  if (palette && !palette.matches('Closed')) return 'the command form'
+  const scopes =
+    registry.optional(commandScopeService)?.getCurrentScopes() ?? []
+  if (scopes.includes(PROJECT_EXPLORER_RENAMING_COMMAND_SCOPE))
+    return 'file rename'
+  if (scopes.includes(MODELING_DIALOG_FOCUSED_COMMAND_SCOPE))
+    return 'a modeling dialog'
+  const group = activeGroup()
+  const view =
+    group && registry.optional(modelingViewContextsService)?.peek().get(group)
+  const sketch = view?.interactions.active.peek()?.id === 'kcl.sketch'
+  if (
+    !(sketchRequest && sketch) &&
+    (sketch || SKETCH_COMMAND_SCOPES.some((scope) => scopes.includes(scope)))
+  )
+    return 'the sketch tool'
+  if (
+    view?.interactions.busy.peek() ||
+    view?.session.resource.peek()?.selection.dialogOpen.peek()
+  )
+    return 'a modeling tool'
+  if (view?.measurement.isOpen.peek()) return 'the measurement tool'
+  if (view?.physicalAnalysis.isOpen.peek()) return 'physical analysis'
+  if (
+    registry
+      .optional(workspaceTabsService)
+      ?.library.active.peek()
+      ?.arranging.peek()
+  )
+    return 'Arrange'
+  if (document.activeElement?.closest('.cm-content[contenteditable=true]'))
+    return 'the code editor'
+}
+
+export function connectApplication(
+  provider: Provider,
+  deps: Options
+): ClientCommandTransport {
+  const { registry, activity, files } = deps
+  const tabs = registry.optional(workspaceTabsService)
+  let origin: string | undefined
+  let conversation = ''
+  let turn: ActivityTurn | undefined
+  let personal = false
+  const current = () =>
+    !!turn &&
+    deps.isCurrent() &&
+    !!conversation &&
+    conversation === deps.conversationId() &&
+    origin === tabs?.activeId.peek()
+  function available() {
+    const group = deps.activeGroup()
+    const tab = tabs?.items.peek().find((t) => t.id === tabs.activeId.peek())
+    if (!tab || tab.scope === 'global' || tab.opening !== deps.opening)
+      return []
+    const choices =
+      group &&
+      registry.optional(editorsService)?.areaState(group).peek().available
+    return areaChoices(
+      workspaceAreas(
+        tabs?.library.areas.peek() ?? [],
+        tabs?.library.active.peek()?.definition.id
+      ),
+      tab.scope,
+      choices ?? []
+    ).choices
+  }
+  function snapshot() {
+    if (!current()) return undefined
+    const group = deps.activeGroup()
+    const layout = tabs?.library.active.peek()?.get()
+    const visible = new Set(
+      layout &&
+        leaves(layout)
+          .filter((leaf) => !leaf.collapsed)
+          .map((leaf) => leaf.areaId)
+    )
+    const location = registry.optional(routerService)?.location.peek()
+    return {
+      interaction: activeInteraction(deps),
+      settingsSection: location?.pathname.endsWith('/settings')
+        ? location.hash
+        : undefined,
+      areaContext: available().flatMap(({ id, zookeeper }) => {
+        if (!zookeeper) return []
+        const state = visible.has(id) ? zookeeper.state?.(group) : undefined
+        const actions = zookeeper.actions?.map(({ id, description }) => ({
+          id,
+          description,
+        }))
+        return state || actions ? [{ areaId: id, state, actions }] : []
+      }),
+    }
+  }
+  const automation: ApplicationAutomation = {
+    commands,
+    conversation: () => conversation,
+    proactive: proactiveWorkspaceChanges,
+    acceptTab() {
+      origin = tabs?.activeId.peek()
+    },
+    isCurrent: current,
+    record(action) {
+      turn?.record(action)
+    },
+    async execute(request, next, connected) {
+      const actionTurn = turn
+      const isCurrent = () =>
+        current() && actionTurn === turn && deps.isResponding() && connected()
+      if (!actionTurn || !isCurrent())
+        return new ClientCommandError(
+          'The originating response or tab is no longer active. Discard this action.'
+        )
+      const { command_id: id, arguments: args } = request
+      if (args.intent === 'standing' && !personal)
+        return new ClientCommandError(
+          'There are no active personal instructions granting permission.'
+        )
+      const readOnly =
+        id === 'application.search' || id === 'workspaces.inspect'
+      const sketchRequest =
+        id === 'application.area' &&
+        args.area_id === 'kcl.modeling' &&
+        args.action === 'sketchToolbar' &&
+        args.intent === 'explicit'
+      if (!readOnly) {
+        const tool = activeInteraction(deps, sketchRequest)
+        if (tool || actionTurn.pending.peek()) {
+          if (tool && !actionTurn.pending.peek()) {
+            const pausedConversation = conversation
+            const pausedTab = origin
+            actionTurn.pause(
+              tool,
+              () => {
+                if (
+                  !current() ||
+                  conversation !== pausedConversation ||
+                  origin !== pausedTab
+                )
+                  return 'The original request is no longer active.'
+                const active = activeInteraction(deps)
+                return active
+                  ? 'Finish or cancel ' + active + ' first.'
+                  : undefined
+              },
+              deps.resume
+            )
+          }
+          return new ClientCommandError(
+            'Paused to avoid interrupting the user. They have a Continue button. Work on independent tasks only and do not retry until they continue.'
+          )
+        }
+      }
+      if (id === 'application.instructions') {
+        if (typeof args.text !== 'string')
+          return new ClientCommandError(
+            'Provide personal instructions as Markdown.'
+          )
+        const result = await proposePersonalInstructions(
+          args.text,
+          confirmInstructionChange,
+          isCurrent,
+          files
+        )
+        if (result) return new ClientCommandError(result.message)
+        actionTurn.record({ label: 'Updated personal instructions' })
+        return { saved: true, effective: 'next message' }
+      }
+      if (id === 'application.area') {
+        const area = available().find((choice) => choice.id === args.area_id)
+        const action = area?.zookeeper?.actions?.find(
+          (candidate) => candidate.id === args.action
+        )
+        if (
+          !area ||
+          !action ||
+          (action.explicitOnly && args.intent !== 'explicit') ||
+          (args.intent !== 'proactive' && args.intent !== 'explicit')
+        )
+          return new ClientCommandError(
+            'Choose a compatible Area action and intent.'
+          )
+        const visible = () => {
+          const layout = tabs?.library.active.peek()?.get()
+          return (
+            layout &&
+            leaves(layout).some(
+              (item) => item.areaId === area.id && !item.collapsed
+            )
+          )
+        }
+        const opening = !visible()
+        if (opening) {
+          if (!transport.openArea)
+            return new ClientCommandError('Cannot open this Area.')
+          const opened = await transport.openArea(area.id, args.intent)
+          if (opened instanceof Error) return opened
+        }
+        // A visible Area can still be loading its model and tools.
+        const group = deps.activeGroup()
+        const ready = () =>
+          action.ready?.(group) ??
+          (!opening || !area.zookeeper?.state || !!area.zookeeper.state(group))
+        const deadline = performance.now() + (action.ready ? 15_000 : 2_000)
+        while (
+          isCurrent() &&
+          group === deps.activeGroup() &&
+          !ready() &&
+          performance.now() < deadline
+        ) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 50))
+        }
+        if (
+          !isCurrent() ||
+          group !== deps.activeGroup() ||
+          !visible() ||
+          activeInteraction(deps, sketchRequest)
+        )
+          return new ClientCommandError(
+            'The active view changed. Inspect it again.'
+          )
+        if (action.ready && !ready())
+          return new ClientCommandError(
+            'The Area is still loading. Inspect it again.'
+          )
+        const result = await action.run(
+          group,
+          typeof args.value === 'string' ? args.value : '',
+          () => isCurrent() && group === deps.activeGroup() && !!visible()
+        )
+        if (result) return new ClientCommandError(result.message)
+        actionTurn.record({ label: action.label })
+        return { completed: true }
+      }
+      if (id.startsWith('application.')) {
+        return executeApplicationCommand(request, {
+          registry,
+          canUndo: deps.isCurrent,
+          isCurrent,
+          activity: (label, undo) => actionTurn.record({ label, undo }),
+          cancelled: (title) => {
+            actionTurn.notice.value =
+              title + ' was cancelled. How would you like to proceed?'
+          },
+        })
+      }
+      const result = await next()
+      if (
+        id === 'workspaces.inspect' &&
+        !(result instanceof Error) &&
+        isRecord(result)
+      ) {
+        return { ...result, ...snapshot() }
+      }
+      return result
+    },
+  }
+  const transport = provider.connect({ ...deps, automation })
+  return {
+    ...transport,
+    async prepareTurn(requestId, conversationId) {
+      origin = tabs?.activeId.peek()
+      conversation = conversationId
+      turn = activity.turn(conversationId, requestId)
+      transport.beginTurn?.()
+      const settings = await getApplicationInstructions(files)
+      personal = !!settings.personalText
+      return settings
+    },
+  }
+}

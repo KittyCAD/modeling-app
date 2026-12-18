@@ -1,3 +1,7 @@
+import {
+  recentChatsArea,
+  recentChatsService,
+} from '@src/lib/zookeeper/registry/recentChats'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import {
@@ -360,6 +364,65 @@ it.each([true, false])(
     }
   }
 )
+
+it('lists a new project in Recent Chats while its turn continues away from the tab', async () => {
+  await using registry = new Registry()
+  await registry.configure([zookeeperRuntimeRegistryItem, recentChatsArea])
+  const sessions = registry.required(projectConnectionsService)
+  const chats = registry.required(recentChatsService)
+  const lifetime = new AbortController()
+  const path = '/new-bracket'
+  const opening = {}
+  const { controller, hasPendingWork } = createController(path)
+  hasPendingWork.value = true
+  const details = signal(
+    new Map([
+      [
+        'turn',
+        {
+          status: 'working' as const,
+          summary: 'Sketch a bracket',
+          updatedAt: 1,
+        },
+      ],
+    ])
+  )
+  const deps = {
+    projectReference: {
+      path,
+      name: 'new-bracket',
+      title: 'Bracket',
+      readWriteAccess: true,
+    },
+    projectHost: { identity: () => opening },
+  } as Extract<ZookeeperSessionControllerDependencies, { projectHost: unknown }>
+  await sessions.connect(
+    deps,
+    () => ({
+      ...controller,
+      currentConversationId: signal('turn'),
+      conversationIds: signal(['turn']),
+      conversationDetails: details,
+      quickPromptPreview: signal(undefined),
+      queuedPromptCounts: signal(new Map()),
+      isResumingInterruptedTurn: signal(false),
+    }),
+    lifetime.signal,
+    () => () => {}
+  )
+  lifetime.abort()
+  await Promise.resolve()
+  expect(chats.rows.value).toMatchObject([
+    {
+      projectName: 'Bracket',
+      label: 'Sketch a bracket',
+      status: 'working',
+      project: { localProjectPath: path },
+    },
+  ])
+  hasPendingWork.value = false
+  await vi.waitFor(() => expect(chats.rows.value).toEqual([]))
+})
 
 it('keeps Home prompts running independently and reconnects the original project on return', async () => {
   const registry = new Registry()

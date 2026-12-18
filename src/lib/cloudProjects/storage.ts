@@ -61,7 +61,9 @@ export function createCloudProjectStorageProvider(
       batch: (path, run) => cloud.batch(path, run),
       refresh: async (isCurrent, revision) => {
         if (revision === undefined) return cloud.checkForUpdates(id, isCurrent)
-        await cloud.refreshProject(id, isCurrent, revision)
+        // A tool result can arrive after SSE has already delivered a newer
+        // save. Refresh current in the mutation queue, never the historical ID.
+        await cloud.refreshProject(id, isCurrent)
       },
       retry: () => cloud.retry(id),
       editorChanged: (path) => cloud.editorChanged(path),

@@ -91,6 +91,9 @@ export function watchCloudProject({
   const stopActivity = cloud.subscribeProjectChanges((projectId) => {
     if (projectId === id) poller.activity()
   })
+  const stopEvents = cloud.subscribeRemoteChanges((projectId) => {
+    if (projectId === undefined || projectId === id) poller.checkNow()
+  })
   let wasRunning = zookeeperPromptRunningSignal.peek()
   const stopPrompt = effect(() => {
     const running = zookeeperPromptRunningSignal.value
@@ -115,6 +118,7 @@ export function watchCloudProject({
       active = false
       poller.dispose()
       stopActivity()
+      stopEvents()
       stopPrompt()
       document.removeEventListener('visibilitychange', updateVisibility)
       window.removeEventListener('online', updateVisibility)

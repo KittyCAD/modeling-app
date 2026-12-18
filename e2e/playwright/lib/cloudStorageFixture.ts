@@ -113,6 +113,9 @@ export async function mockCloudStorage(
     const key = `${entry.id}/${entry.revision}`
     if (!versions.has(key)) versions.set(key, structuredClone(entry))
   }
+  await context.route('**/user/events', (route) =>
+    route.fulfill({ status: 204 })
+  )
   await context.route('**/user', (route) =>
     route.fulfill({
       json: {

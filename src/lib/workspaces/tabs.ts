@@ -1,5 +1,15 @@
+import {
+  createWorkspaceLibrary,
+  type WorkspaceManagement,
+} from '@src/lib/workspaces/library'
 import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
-import { batch, computed, type Signal, signal } from '@preact/signals-core'
+import {
+  batch,
+  computed,
+  effect,
+  type Signal,
+  signal,
+} from '@preact/signals-core'
 import type {
   EditorAreaGroup,
   EditorsService,
@@ -27,6 +37,14 @@ export type WorkspaceTab =
       readonly file?: string
       readonly preferred?: string
     }
+
+export function isHomePreview(tab: WorkspaceTab) {
+  return (
+    tab.scope !== 'global' &&
+    new URLSearchParams(tab.href.split('?')[1]).get('workspace') ===
+      'home.preview'
+  )
+}
 
 function homeTab(id: string, href: string, label = 'Home'): WorkspaceTab {
   return { id, href, label, scope: 'global', query: signal('') }
@@ -97,20 +115,27 @@ export function workspaceTabId(state: unknown, locationKey: string) {
 }
 
 /** One connected route supplies the picker and Settings with the same live Tab. */
-export type ActiveWorkspace = {
+export type ActiveWorkspace = WorkspaceManagement & {
   tabId: string
   openFile?: (path: string) => void
   workspace: Workspace
   arrangement: Arrangement
-  options: readonly Workspace[]
-  select: (id: string) => void | Promise<void>
 }
 
-export function createWorkspaceTabs() {
+export function createWorkspaceTabs(library = createWorkspaceLibrary()) {
   const source = signal<() => ActiveWorkspace | undefined>()
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
+  const selection = computed(() => {
+    const selected = source.value?.()
+    return selected?.tabId === activeId.value ? selected : undefined
+  })
+  const stopSelection = effect(() => {
+    const current = selection.value
+    library.active.value = current?.arrangement
+    library.management.value = current
+  })
   // Bare Home and library links have no Tab ID. Remember which Home owned
   // each history entry so Back can distinguish identical /home destinations.
   const homeEntries = new Map<string, string>()
@@ -130,15 +155,18 @@ export function createWorkspaceTabs() {
     })
   }
 
-  function close(id: string) {
-    batch(() => {
-      items.value = items.peek().filter((tab) => tab.id !== id)
-      if (activeId.peek() === id) activeId.value = undefined
-    })
-    for (const [key, owner] of homeEntries)
-      if (owner === id) homeEntries.delete(key)
+  function close(id: string, replacing = false) {
+    if (replacing) layouts.get(id)?.delete('home.starting')
+    if (!replacing) {
+      batch(() => {
+        items.value = items.peek().filter((tab) => tab.id !== id)
+        if (activeId.peek() === id) activeId.value = undefined
+      })
+      for (const [key, owner] of homeEntries)
+        if (owner === id) homeEntries.delete(key)
+      layouts.delete(id)
+    }
     const release = releases.get(id)
-    layouts.delete(id)
     const views = presentations.get(id)
     presentations.delete(id)
     for (const view of views?.values() ?? []) {
@@ -162,6 +190,7 @@ export function createWorkspaceTabs() {
   }
 
   return {
+    library,
     items,
     reorder(id: string, index: number) {
       const next = items.peek().slice()
@@ -172,10 +201,7 @@ export function createWorkspaceTabs() {
       items.value = next
     },
     activeId,
-    selection: computed(() => {
-      const selection = source.value?.()
-      return selection?.tabId === activeId.value ? selection : undefined
-    }),
+    selection,
     connectSelection(read: () => ActiveWorkspace | undefined) {
       source.value = read
       return () => {
@@ -257,10 +283,11 @@ export function createWorkspaceTabs() {
         current.find((tab) => tab.scope === 'global')?.id ??
         'home'
       const previous = current.find((tab) => tab.id === candidate)
+      if (previous && isHomePreview(previous)) close(previous.id, true)
       // Back may point at a Home now occupied by a project. Keep its claim
       // and leave any other Home tabs at their own library destinations.
       const id =
-        previous && previous.scope !== 'global'
+        previous && previous.scope !== 'global' && !isHomePreview(previous)
           ? 'home:' + crypto.randomUUID()
           : candidate
       if (locationKey && id !== requested) homeEntries.set(locationKey, id)
@@ -281,32 +308,46 @@ export function createWorkspaceTabs() {
       requestedWorkspace?: string,
       previousTabId?: string,
       publish = projectWorkspaceHref,
-      preferred?: string
+      preferred?: string,
+      replaceProject = false
     ) {
       const href = publish(binding, requestedWorkspace)
-      const previousTab = items.peek().find((tab) => tab.id === previousTabId)
+      const preview = requestedWorkspace === 'home.preview'
+      const previousTab = items
+        .peek()
+        .find(
+          (tab) => tab.id === (previousTabId ?? (preview ? 'home' : undefined))
+        )
       const file = binding.scope === 'file' ? binding.file.path : undefined
       const id =
         previousTab &&
-        (previousTab.scope === 'global' || previousTab.opening === opening)
+        (replaceProject ||
+          previousTab.scope === 'global' ||
+          previousTab.opening === opening ||
+          (preview && isHomePreview(previousTab)))
           ? previousTab.id
-          : previousTabId?.startsWith('file-tab:')
-            ? previousTabId
-            : (items
-                .peek()
-                .find(
-                  (tab) =>
-                    tab.scope !== 'global' &&
-                    tab.opening === opening &&
-                    tab.file === file
-                )?.id ?? 'tab:' + crypto.randomUUID())
+          : preview
+            ? previousTabId && !previousTab
+              ? previousTabId
+              : 'home:' + crypto.randomUUID()
+            : previousTabId?.startsWith('file-tab:')
+              ? previousTabId
+              : (items
+                  .peek()
+                  .find(
+                    (tab) =>
+                      tab.scope !== 'global' &&
+                      !isHomePreview(tab) &&
+                      tab.opening === opening &&
+                      tab.file === file
+                  )?.id ?? 'tab:' + crypto.randomUUID())
       const existing = items.peek().find((tab) => tab.id === id)
       if (
         existing &&
         existing.scope !== 'global' &&
         existing.opening !== opening
       )
-        close(id)
+        close(id, preview || replaceProject)
       if (!releases.has(id)) {
         const release = retain(opening)
         if (release instanceof Error) return
@@ -333,6 +374,7 @@ export function createWorkspaceTabs() {
     close,
     dispose: () => {
       source.value = undefined
+      stopSelection()
       for (const { id } of items.peek()) close(id)
     },
   }
