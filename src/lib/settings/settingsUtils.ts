@@ -463,6 +463,10 @@ function mergeSettingsSectionMaps(
 const USER_APP_ONLY_SETTINGS_SECTIONS = [
   defineAppOnlySection('app', [
     defineStringAppOnlyField(
+      { category: 'app', field: 'shininess' },
+      'shininess'
+    ),
+    defineStringAppOnlyField(
       { category: 'app', field: 'chatColorScheme' },
       'chat_color_scheme'
     ),
