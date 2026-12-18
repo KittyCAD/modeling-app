@@ -28,6 +28,7 @@ export class HomePageFixture {
   projectTextName!: Locator
   sortByDateBtn!: Locator
   sortByNameBtn!: Locator
+  sortBySelect!: Locator
   appHeader!: Locator
   constructor(
     page: Page,
@@ -50,7 +51,35 @@ export class HomePageFixture {
 
     this.sortByDateBtn = this.page.getByTestId('home-sort-by-modified')
     this.sortByNameBtn = this.page.getByTestId('home-sort-by-name')
+    this.sortBySelect = this.page.getByLabel('Sort by', { exact: true })
     this.appHeader = this.page.getByTestId('app-header')
+  }
+
+  /** Direction toggle for ListSortControls; label is the next action. */
+  get sortDirectionButton() {
+    return this.page.getByRole('button', {
+      name: /Sort (ascending|descending)/,
+    })
+  }
+
+  expectSortBy = async (sortBy: HomePageState['sortBy']) => {
+    await expect.poll(this._serialiseSortBy).toEqual(sortBy)
+  }
+
+  /** Set field and direction via ListSortControls when present. */
+  setSortBy = async (sortBy: HomePageState['sortBy']) => {
+    const field = sortBy.startsWith('name') ? 'name' : 'recent'
+    if ((await this.sortBySelect.inputValue()) !== field) {
+      await this.sortBySelect.selectOption(field)
+    }
+    await expect.poll(this._serialiseSortBy).not.toEqual(null)
+    const current = await this._serialiseSortBy()
+    if (current === sortBy) return
+    // Name and recent invert which arrow means ":desc"; just toggle once.
+    if (current && current.endsWith('-desc') !== sortBy.endsWith('-desc')) {
+      await this.sortDirectionButton.click()
+    }
+    await this.expectSortBy(sortBy)
   }
 
   private _serialiseSortBy = async (): Promise<

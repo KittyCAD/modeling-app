@@ -1480,7 +1480,7 @@ test(
   {
     tag: '@desktop',
   },
-  async ({ context, page, fs, folderSetupFn }, testInfo) => {
+  async ({ page, homePage, fs, folderSetupFn }) => {
     const projectData = [
       ['router-template-slate', 'cylinder.kcl'],
       ['bracket', 'focusrite_scarlett_mounting_bracket.kcl'],
@@ -1502,17 +1502,13 @@ test(
       }
     })
     await page.setBodyDimensions({ width: 1200, height: 500 })
+    await homePage.projectsLoaded()
 
     const getAllProjects = () => page.getByTestId('project-link').all()
 
-    page.on('console', console.log)
-
-    await test.step('should be shorted by modified initially', async () => {
-      const lastModifiedButton = page.getByRole('button', {
-        name: 'Last Modified',
-      })
-      await expect(lastModifiedButton).toBeVisible()
-      await expect(lastModifiedButton.getByLabel('arrow down')).toBeVisible()
+    await test.step('should be sorted by modified initially', async () => {
+      await homePage.expectSortBy('last-modified-desc')
+      await expect(homePage.sortBySelect).toHaveValue('recent')
     })
 
     const projectNamesOrderedByModified = [
@@ -1529,12 +1525,7 @@ test(
     })
 
     await test.step('Reverse modified order', async () => {
-      const lastModifiedButton = page.getByRole('button', {
-        name: 'Last Modified',
-      })
-      await lastModifiedButton.click()
-      await expect(lastModifiedButton).toBeVisible()
-      await expect(lastModifiedButton.getByLabel('arrow up')).toBeVisible()
+      await homePage.setSortBy('last-modified-asc')
     })
 
     await test.step('Check the order of the projects is has reversed', async () => {
@@ -1546,12 +1537,8 @@ test(
     })
 
     await test.step('Change order to by name', async () => {
-      const nameButton = page.getByRole('button', {
-        name: 'Name',
-      })
-      await nameButton.click()
-      await expect(nameButton).toBeVisible()
-      await expect(nameButton.getByLabel('arrow down')).toBeVisible()
+      await homePage.setSortBy('name-desc')
+      await expect(homePage.sortBySelect).toHaveValue('name')
     })
 
     const projectNamesOrderedByName = [
@@ -1568,12 +1555,7 @@ test(
     })
 
     await test.step('Reverse name order', async () => {
-      const nameButton = page.getByRole('button', {
-        name: 'Name',
-      })
-      await nameButton.click()
-      await expect(nameButton).toBeVisible()
-      await expect(nameButton.getByLabel('arrow up')).toBeVisible()
+      await homePage.setSortBy('name-asc')
     })
 
     await test.step('Check the order of the projects is by name reversed', async () => {
