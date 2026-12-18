@@ -210,7 +210,7 @@ it.each(['standalone', 'project'])(
       } else {
         expect(revealArea).toHaveBeenCalledWith(codeTab.id)
       }
-      const code = new EditorView({ doc: invalid })
+      const code = new EditorView({ doc: invalid, parent: document.body })
       try {
         await act(async () => {
           codeView.value = code

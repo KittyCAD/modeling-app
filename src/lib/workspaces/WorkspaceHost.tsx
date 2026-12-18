@@ -197,7 +197,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
   return (
     <section
       aria-label={label}
-      className="flex h-full min-h-0 min-w-0 flex-col bg-default"
+      className="flex h-full w-full min-h-0 min-w-0 flex-col bg-default"
     >
       <AreaHeader host={host} layout={layout} menu={setTarget} />
       <div
