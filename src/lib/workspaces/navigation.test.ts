@@ -1,0 +1,102 @@
+import { expect, it, vi } from 'vitest'
+import { resolveNavigation } from '@src/lib/workspaces/navigation'
+import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
+const project = { kind: 'cloud' as const, id: 'cloud-id' }
+const tab = { scope: 'file' as const, file: { project, path: 'part.kcl' } }
+it('opens the only KCL file for a bare project link without a configured entrypoint', () => {
+  const { target } = resolveNavigation(
+    new URL('https://app.zoo.dev/project/cloud-id')
+  )
+  expect(
+    projectRouteFile(target, {
+      contents: {
+        path: '/root',
+        name: 'root',
+        children: [
+          { name: 'part.kcl', path: '/root/part.kcl', children: null },
+        ],
+      },
+      metadata: { title: 'Part', readWriteAccess: true },
+    })
+  ).toEqual({ path: '/root/part.kcl', relative: 'part.kcl' })
+})
+
+it('shares only the active file and Workspace and distinguishes explicit Project from entrypoint discovery', () => {
+  const path = 'parts/gear #2.kcl'
+  const snapshot = {
+    contents: {
+      path: '/root',
+      name: 'root',
+      children: [
+        { name: 'main.kcl', path: '/root/main.kcl', children: null },
+        { name: 'gear #2.kcl', path: '/root/' + path, children: null },
+      ],
+    },
+    metadata: { title: 'Gear', readWriteAccess: true },
+  }
+  const url = new URL(
+    projectWorkspaceHref({ ...tab, file: { project, path } }, 'modeling'),
+    'https://app.zoo.dev'
+  )
+  expect(url.pathname).toBe('/project/cloud-id')
+  expect([...url.searchParams]).toEqual([
+    ['file', path],
+    ['workspace', 'modeling'],
+  ])
+  expect(projectRouteFile(resolveNavigation(url).target, snapshot)).toEqual({
+    path: '/root/' + path,
+    relative: path,
+  })
+  url.search = '?workspace=project'
+  expect(
+    projectRouteFile(resolveNavigation(url).target, snapshot)
+  ).toBeUndefined()
+  url.search = ''
+  expect(
+    projectRouteFile(resolveNavigation(url).target, snapshot)
+  ).toMatchObject({
+    relative: 'main.kcl',
+  })
+  for (const invalid of [
+    '../main.kcl',
+    '/main.kcl',
+    'missing.kcl',
+    'a\\b.kcl',
+  ]) {
+    url.searchParams.set('file', invalid)
+    expect(
+      projectRouteFile(resolveNavigation(url).target, snapshot)
+    ).toBeInstanceOf(Error)
+  }
+})
+
+it('uses only the first matching reader and honors an explicit Project destination over raw file parameters', () => {
+  const publish = vi.fn(() => '/custom')
+  const ignored = vi.fn()
+  const { target, publish: selected } = resolveNavigation(
+    new URL('https://app.zoo.dev/custom?file=missing.kcl'),
+    [
+      { read: () => undefined, publish: projectWorkspaceHref },
+      { read: () => ({ file: null, workspace: 'project' }), publish },
+      { read: ignored, publish: projectWorkspaceHref },
+    ]
+  )
+  expect(ignored).not.toHaveBeenCalled()
+  expect(selected).toBe(publish)
+  expect(
+    projectRouteFile(target, {
+      contents: {
+        path: '/root',
+        name: 'root',
+        children: [
+          { path: '/root/main.kcl', name: 'main.kcl', children: null },
+        ],
+      },
+      metadata: { title: 'Root', readWriteAccess: true },
+    })
+  ).toBeUndefined()
+})
+vi.mock('@src/lib/fs-zds', async () => ({
+  default: (await import('node:path')).posix,
+}))
