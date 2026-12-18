@@ -20,6 +20,30 @@ export type SelectionReferenceState =
 export interface SelectionReferenceHost extends Pick<KclManager, 'ast'> {
   artifactGraph: ArtifactGraph
   engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
+  resolveReference?: Parameters<
+    typeof getSelectionReferences
+  >[0]['resolveReference']
+}
+
+export function createSelectionReferenceHost(
+  model: KclManager
+): SelectionReferenceHost {
+  return {
+    get ast() {
+      return model.ast
+    },
+    get artifactGraph() {
+      return model.artifactGraph
+    },
+    engineCommandManager: model.engineCommandManager,
+    resolveReference: async (selection, wasm) => {
+      if (model.fileSettings.experimentalFeatures?.type !== 'Allow') return
+      const { resolveExperimentalSelectionReference } = await import(
+        '@src/lib/commandBarConfigs/modelingCommandCodemods'
+      )
+      return resolveExperimentalSelectionReference(model, selection, wasm)
+    },
+  }
 }
 
 export function useSelectionReferences({
@@ -57,6 +81,8 @@ export function useSelectionReferences({
       engineCommandManager: kclManager.engineCommandManager,
       kclManager,
       wasmInstance,
+      resolveReference: kclManager.resolveReference,
+      allowPrimitiveIndex: false,
     })
       .then((references) => {
         if (cancelled) {

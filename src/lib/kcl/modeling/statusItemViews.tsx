@@ -6,6 +6,8 @@ import { ScreenshotStatusBarItemView } from '@src/registry/extensions/engineScen
 import { MeasurementStatusBarItemView } from '@src/registry/extensions/engineScene/MeasurementToolView'
 import { PhysicalAnalysisStatusBarItemView } from '@src/registry/extensions/engineScene/physicalAnalysis/PhysicalAnalysisToolView'
 import { SelectionFilterControlsView } from '@src/registry/extensions/engineScene/SelectionFilterControlsView'
+import { SelectionReferenceList } from '@src/components/SelectionReferenceList'
+import { Suspense } from 'react'
 import { SelectionStatusBarItem } from '@src/components/SelectionStatusBarItem'
 import { UnitsMenuView } from '@src/components/UnitsMenuView'
 import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
@@ -60,6 +62,7 @@ export function SelectionItem({ context }: { context: ModelingViewContext }) {
   const scene = context.session.resource.value
   const active = context.selection
   const count = active.items.value.length
+  const references = context.interactions.active.value?.selectionReferences
   const sketch = active.items.value.some((item) => item.kind === 'sketch')
   const ast = scene?.runtime.ast.value
   const label = sketch
@@ -74,6 +77,34 @@ export function SelectionItem({ context }: { context: ModelingViewContext }) {
       <SelectionStatusBarItem
         label={label ?? 'No selection'}
         popoverSections={[
+          ...(count
+            ? [
+                {
+                  id: 'selection-references',
+                  component: () =>
+                    references ? (
+                      <Suspense
+                        fallback={
+                          <div className="p-2 text-xs">
+                            Resolving selection references...
+                          </div>
+                        }
+                      >
+                        <SelectionReferenceList
+                          host={references.host}
+                          wasmPromise={context.wasm}
+                          selections={references.selections.value}
+                          setSelections={references.setSelections}
+                        />
+                      </Suspense>
+                    ) : (
+                      <div className="p-2 text-xs">
+                        {label ?? `${count} selected`}
+                      </div>
+                    ),
+                },
+              ]
+            : []),
           {
             id: 'clear-selection',
             component: () => (

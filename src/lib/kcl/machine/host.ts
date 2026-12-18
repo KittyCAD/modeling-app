@@ -13,6 +13,7 @@ import {
   createParameterCommand,
   editParameterCommand,
 } from '@src/lib/kclCommands'
+import { createSelectionReferenceHost } from '@src/hooks/useSelectionReferences'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
@@ -516,6 +517,19 @@ export async function openMachineModelingOwner(
     const modelingInteraction: ModelingInteractionSession = {
       id: 'kcl.modeling',
       selection: picking.modeling,
+      selectionReferences: {
+        host: createSelectionReferenceHost(model),
+        selections: computed(
+          () => modelingSnapshot.value.context.selectionRanges
+        ),
+        setSelections: (selection) => {
+          if (closed || !actor.getSnapshot().matches('idle')) return
+          actor.send({
+            type: 'Set selection',
+            data: { selectionType: 'completeSelection', selection },
+          })
+        },
+      },
       defaultPlanes,
     }
     const sketchInteraction: ModelingInteractionSession = {

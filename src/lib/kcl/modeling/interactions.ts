@@ -11,6 +11,8 @@ import {
 } from '@preact/signals-core'
 import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
+import type { SelectionReferenceHost } from '@src/hooks/useSelectionReferences'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import { isErr } from '@src/lib/trap'
 
 /** The current Modeling or Sketch context supplies selection and contributed views.
@@ -21,6 +23,11 @@ export interface ModelingInteractionSession {
   /** False while acquiring a target or closing, before an interaction surface is usable. */
   viewActive?: ReadonlySignal<boolean>
   selection: SelectionSource
+  selectionReferences?: {
+    host: SelectionReferenceHost
+    selections: ReadonlySignal<Selections>
+    setSelections: (selections: Selections) => void
+  }
   defaultPlanes: ReadonlySignal<PlaneVisibilityMap>
   /** A temporary context can return to Modeling; the default context has no exit action. */
   exit?: () => Promise<void>

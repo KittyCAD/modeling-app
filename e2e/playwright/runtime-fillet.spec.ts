@@ -384,6 +384,24 @@ for (const { name, code, rim } of [
     await click()
     await expect(toolbar.selectionStatus).toContainText('1 edge')
     if (rim) {
+      await toolbar.selectionStatus.click()
+      const references = page.getByTestId('selection-references-popover')
+      const copyReference = references.getByRole('button', {
+        name: 'Copy Edge KCL reference',
+      })
+      await copyReference.click()
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toMatch(/^edgesOf\(\n[\s\S]*near =/)
+      const copiedReference = await page.evaluate(() =>
+        navigator.clipboard.readText()
+      )
+      expect(copiedReference).toContain('wallsOf(')
+      expect(copiedReference).not.toContain('std::')
+      await references
+        .getByRole('button', { name: 'Close', exact: true })
+        .click()
+
       const query = await page.evaluate(
         async ({ codemodPath, createPath, wasmPath, pickedId }) => {
           const {
@@ -496,7 +514,7 @@ for (const { name, code, rim } of [
       const original = await endpoints(picked.id)
       await editor.openPane()
       await scene.waitForExecutionDoneAfter(() =>
-        editor.replaceCode('', `${code}\n${query}`)
+        editor.replaceCode('', `${code}\nselectedFragment = ${copiedReference}`)
       )
       expect(await endpoints()).toEqual(original)
 

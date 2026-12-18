@@ -1943,11 +1943,13 @@ ${extrude}
       instance: Awaited<ReturnType<typeof setup>>['instance']
       artifactGraph: ArtifactGraph
     },
-    graphSelections: Selection[]
+    graphSelections: Selection[],
+    allowPrimitiveIndex = true
   ) {
     const before = recast(setupResult.ast, setupResult.instance)
     const references = await getSelectionReferences({
       graphSelections,
+      allowPrimitiveIndex,
       defaultPlaneSelections: [],
       enginePrimitives: [],
       artifactGraph: setupResult.artifactGraph,
@@ -2083,7 +2085,7 @@ ${extrude}
 
   test('falls back to edgeId when an end face would need a new tag', async () => {
     const world = await setup()
-    const references = await referencesFor(world, [
+    const selections: Selection[] = [
       {
         entityRef: {
           type: 'edge',
@@ -2096,14 +2098,15 @@ ${extrude}
           primitiveIndex: 6,
         },
       },
-    ])
+    ]
 
-    expect(references).toEqual([
+    expect(await referencesFor(world, selections)).toEqual([
       expect.objectContaining({
         label: 'Edge',
         code: 'edgeId(cube, index = 6)',
       }),
     ])
+    expect(await referencesFor(world, selections, false)).toEqual([])
   })
 
   test('falls back to edgeId when a face API snippet cannot be built', async () => {

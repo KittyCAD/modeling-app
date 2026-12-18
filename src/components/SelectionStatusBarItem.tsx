@@ -58,6 +58,7 @@ export function SelectionStatusBarItem({
             <button
               type="button"
               className="flex items-center gap-1 rounded-sm px-2 py-1 text-xs text-chalkboard-80 hover:bg-chalkboard-20 focus:bg-chalkboard-20 focus:outline-none dark:text-chalkboard-20 dark:hover:bg-chalkboard-90 dark:focus:bg-chalkboard-90"
+              aria-label="Close"
               onClick={() => setIsOpen(false)}
             >
               <CustomIcon name="close" className="h-3.5 w-3.5" />

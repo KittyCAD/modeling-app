@@ -992,16 +992,21 @@ const selectionExpressionApproaches: SelectionExpressionApproach[] = [
     create: createTagReferenceExpr,
     validate: validateAvailableReferenceExpr,
   },
-  {
-    create: createPrimitiveIndexReferenceExpr,
-    validate: validateAvailableReferenceExpr,
-  },
 ]
 
+const primitiveIndexReferenceApproach: SelectionExpressionApproach = {
+  create: createPrimitiveIndexReferenceExpr,
+  validate: validateAvailableReferenceExpr,
+}
+
 async function createPrimitiveReferenceCode(
-  context: SelectionExpressionBuilderContext
+  context: SelectionExpressionBuilderContext,
+  allowPrimitiveIndex: boolean
 ): Promise<string | null> {
-  for (const approach of selectionExpressionApproaches) {
+  const approaches = allowPrimitiveIndex
+    ? [...selectionExpressionApproaches, primitiveIndexReferenceApproach]
+    : selectionExpressionApproaches
+  for (const approach of approaches) {
     const expr = await approach.create(context)
     if (!expr) {
       continue
@@ -1122,6 +1127,8 @@ export async function getSelectionReferences({
   engineCommandManager,
   kclManager,
   wasmInstance,
+  resolveReference,
+  allowPrimitiveIndex = true,
 }: {
   graphSelections: Selection[]
   defaultPlaneSelections: DefaultPlaneSelection[]
@@ -1130,6 +1137,11 @@ export async function getSelectionReferences({
   engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
   kclManager: Pick<KclManager, 'ast'>
   wasmInstance: ModuleType
+  allowPrimitiveIndex?: boolean
+  resolveReference?: (
+    selection: Selection,
+    wasmInstance: ModuleType
+  ) => Promise<Expr | Error | undefined>
 }): Promise<SelectionReference[]> {
   const references: SelectionReference[] = defaultPlaneSelections.map(
     (selection) => {
@@ -1337,13 +1349,25 @@ export async function getSelectionReferences({
   ]
 
   for (const primitiveSelection of dedupedPrimitiveSelections) {
-    const code = await createPrimitiveReferenceCode({
-      primitiveSelection,
-      artifactGraph,
-      engineCommandManager,
-      kclManager,
-      wasmInstance,
-    })
+    const exactReference = primitiveSelection.graphSelection
+      ? await resolveReference?.(
+          primitiveSelection.graphSelection,
+          wasmInstance
+        )
+      : undefined
+    if (isErr(exactReference)) continue
+    const code = exactReference
+      ? recastExpr(exactReference, wasmInstance)
+      : await createPrimitiveReferenceCode(
+          {
+            primitiveSelection,
+            artifactGraph,
+            engineCommandManager,
+            kclManager,
+            wasmInstance,
+          },
+          allowPrimitiveIndex
+        )
     if (!code) {
       continue
     }
@@ -1818,7 +1842,15 @@ export async function getEventForQueryEntityTypeWithPoint(
         type: 'Set selection',
         data: {
           selectionType: 'enginePrimitiveSelection',
-          selection: primitiveSel,
+          selection: {
+            ...primitiveSel,
+            ...(engineCommandManager.geometryOnly && entityRef.type === 'edge'
+              ? {
+                  geometryOwnerId:
+                    engineTopologyFallbackFromReference(reference)?.parentId,
+                }
+              : {}),
+          },
         },
       }
     }
