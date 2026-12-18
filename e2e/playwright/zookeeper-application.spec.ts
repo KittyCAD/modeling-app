@@ -411,6 +411,78 @@ test(
   }
 )
 
+test(
+  'Zookeeper reveals Start Sketch before giving the first lesson in a new Home project',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    await mockCloudStorage(context, { mockModeling: false })
+    const wire = await mockApplicationChat(page)
+    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.goto('/home')
+    const request = 'I’m new to Zoo. Can you teach me how to make a model?'
+    await page.getByRole('textbox', { name: 'Ask Zookeeper' }).fill(request)
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    const title = page.getByTestId('cmd-bar-arg-value')
+    await title.fill('My first model')
+    await title.press('Enter')
+    await expect.poll(() => wire.prompts).toEqual([request])
+    const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
+    await expect(viewer).toHaveCount(0)
+    expect(wire.attachments[0].get('APP_USAGE.md')).toContain(
+      'Modeling is closed'
+    )
+    const before = (await wire.command('workspaces.inspect'))?.result
+    if (!isRecord(before)) throw new Error('Missing Workspace inspection')
+    expect(before.areaContext).toContainEqual(
+      expect.objectContaining({ areaId: 'kcl.modeling', visible: false })
+    )
+    const instruction = 'Click Start Sketch and select the XY plane.'
+    const guide = (text: string) =>
+      wire.command('application.waitForSketch', {
+        event: 'entered',
+        after: 0,
+        instruction: text,
+      })
+    expect(await guide(' ')).toMatchObject({ status: 'rejected' })
+    await page.evaluate(() =>
+      localStorage.setItem('zds.zookeeper.proactiveWorkspaces', 'false')
+    )
+    expect(await guide(instruction)).toMatchObject({ status: 'rejected' })
+    await expect(viewer).toHaveCount(0)
+    await page.evaluate(() =>
+      localStorage.removeItem('zds.zookeeper.proactiveWorkspaces')
+    )
+    const result = await guide(instruction)
+    expect(result, String(result?.error)).toMatchObject({
+      status: 'succeeded',
+      result: { armed: true, event: 'entered' },
+    })
+    await expect(page).toHaveURL(/workspace=home.preview/)
+    const start = viewer.getByRole('button', {
+      name: 'Start Sketch',
+      exact: true,
+    })
+    await expect(start).toBeEnabled()
+    const after = (await wire.command('workspaces.inspect'))?.result
+    if (!isRecord(after)) throw new Error('Missing Workspace inspection')
+    expect(after.areaContext).toContainEqual(
+      expect.objectContaining({
+        areaId: 'kcl.modeling',
+        visible: true,
+        state: expect.objectContaining({ startSketchAvailable: true }),
+      })
+    )
+    wire.finish('Let’s make a model together.')
+    await expect(page.getByText(instruction, { exact: true })).toBeVisible()
+    await start.click()
+    await expect(
+      viewer.getByText('Select a plane or face to start sketching.')
+    ).toBeVisible()
+    expect(wire.prompts).toEqual([request])
+  }
+)
+
 async function openSketchGuide(
   page: Page,
   context: BrowserContext,
