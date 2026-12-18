@@ -76,7 +76,7 @@ export function SelectionFilterControlsView({
       {(popover) => (
         <>
           <Popover.Button
-            className={`${defaultStatusBarItemClassNames} gap-2`}
+            className={defaultStatusBarItemClassNames}
             data-testid="selection-filter-status"
             title="Selection filter"
             disabled={disabled}
