@@ -14,18 +14,18 @@ test.describe('Test network related behaviors', { tag: '@web' }, () => {
     await homePage.waitForAuthentication()
     await homePage.goToModelingScene()
     await scene.settled()
-    const network = { latency: 0, downloadThroughput: -1, uploadThroughput: -1 }
+
     const recovery = page.getByTestId('connection-recovery')
     await expect(toolbar.startSketchBtn).toBeEnabled()
     try {
-      await scene.emulateNetworkConditions({ ...network, offline: true })
+      await page.context().setOffline(true)
       await expect(scene.streamWrapper).toHaveAttribute(
         'data-connection-state',
         'error'
       )
       await expect(recovery).toContainText('The network is offline.')
     } finally {
-      await scene.emulateNetworkConditions({ ...network, offline: false })
+      await page.context().setOffline(false)
     }
     await scene.settled()
     await expect(recovery).toBeHidden()

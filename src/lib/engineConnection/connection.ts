@@ -683,6 +683,10 @@ export class Connection extends EventTarget {
     return this.peerConnection
   }
 
+  get isReconnectRequested() {
+    return this.reconnectRequested
+  }
+
   requestReconnect(initiatedBy: 'api' | 'client' = 'client') {
     if (
       this.reconnectRequested ||

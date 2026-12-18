@@ -31,7 +31,10 @@ import {
   SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
-import type { EditorsService } from '@src/lib/editors/registry/contract'
+import type {
+  EditorViewInstance,
+  EditorsService,
+} from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
 import type {
@@ -372,6 +375,7 @@ export function ProjectFilesPane({
   storage,
   keymap,
   rowItems,
+  getImportAction,
   active,
   ...pane
 }: AreaTypeComponentProps &
@@ -387,6 +391,9 @@ export function ProjectFilesPane({
     history?: ProjectHistory
     storage?: ProjectStorage
     keymap?: KeymapService
+    getImportAction: (
+      target: EditorViewInstance
+    ) => ((path: string) => void) | undefined
     rowItems: readonly ProjectExplorerRowContextMenuItem[]
   }) {
   useSignals()
@@ -448,15 +455,18 @@ export function ProjectFilesPane({
               actions.readOnly.peek()
             )
               return
-            preview.value = undefined
             editors.revealView(target.id)
-            selectCommand(commands.actor, {
-              name: 'Import',
-              groupId: 'code',
-              argDefaultValues: {
-                path: toProjectRelativePath(snapshot.contents.path, path),
-              },
-            })
+            const startImport = getImportAction(target)
+            if (!startImport) {
+              reportRejection(
+                new Error(
+                  'Wait for Modeling to finish loading before importing a file.'
+                )
+              )
+              return
+            }
+            preview.value = undefined
+            startImport(toProjectRelativePath(snapshot.contents.path, path))
           }
         : undefined
     const load = async (approvedBytes?: number) => {
@@ -470,6 +480,7 @@ export function ProjectFilesPane({
         if (!active) return Promise.reject(result)
         preview.value = {
           owner: active.id,
+          hiddenDocument: active.editor,
           message: result.message,
           openAnyway:
             result.size === undefined

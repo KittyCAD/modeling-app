@@ -289,11 +289,7 @@ it('restores the editing view cursor when its text change is undone from Code', 
   }
 })
 
-it('saves committed edits during a sketch preview and persists the final click even without a text change', async () => {
-  vi.useFakeTimers()
-  const document = fixture()
-  const { editor } = document
-  const { view, adapter } = document.create()
+function recordAutosaves(editor: Editor) {
   const writes: string[] = []
   const saving = createEditorSave(() => [
     {
@@ -312,9 +308,53 @@ it('saves committed edits during a sketch preview and persists the final click e
       cleanup.push(dispose)
     },
   }
+  saving.setup(host)
+  attachAutosave(host, saving.service, () => true)
+  return {
+    writes,
+    saving,
+    stop: () => {
+      for (const dispose of cleanup.reverse()) dispose()
+      saving.dispose()
+    },
+  }
+}
+
+it('ignores stale sketch writes while the next Code edit is awaiting execution', async () => {
+  vi.useFakeTimers()
+  const document = fixture()
+  const { view, adapter, onDocumentChangedElsewhere } = document.create()
+  const { writes, stop } = recordAutosaves(document.editor)
   try {
-    saving.setup(host)
-    attachAutosave(host, saving.service, () => true)
+    document.editor.dispatch({
+      changes: { from: 0, to: 6, insert: 'length = 5' },
+    })
+    onDocumentChangedElsewhere.mockReturnValueOnce('defer')
+    document.editor.dispatch({ changes: { from: 9, to: 10, insert: '8' } })
+    await vi.advanceTimersByTimeAsync(EDITOR_SAVE_DEBOUNCE_MS)
+    expect(writes).toEqual(['length = 8'])
+    view.dispatch({
+      changes: { from: 9, to: 10, insert: '5.0' },
+      effects: requestWriteToFile.of(true),
+    })
+    await vi.advanceTimersByTimeAsync(EDITOR_SAVE_DEBOUNCE_MS)
+    expect(writes).toEqual(['length = 8'])
+    expect(document.editor.contents.peek()).toBe('length = 8')
+  } finally {
+    stop()
+    adapter.dispose()
+    document.dispose()
+    vi.useRealTimers()
+  }
+})
+
+it('saves committed edits during a sketch preview and persists the final click even without a text change', async () => {
+  vi.useFakeTimers()
+  const document = fixture()
+  const { editor } = document
+  const { view, adapter } = document.create()
+  const { writes, saving, stop } = recordAutosaves(editor)
+  try {
     view.dispatch({ changes: { from: 6, insert: ' typing' } })
     view.dispatch({
       changes: { from: 13, insert: ' circle' },
@@ -336,8 +376,7 @@ it('saves committed edits during a sketch preview and persists the final click e
       'before typing circle',
     ])
   } finally {
-    for (const dispose of cleanup.reverse()) dispose()
-    saving.dispose()
+    stop()
     adapter.dispose()
     document.dispose()
     vi.useRealTimers()

@@ -144,9 +144,7 @@ for (const localRenderer of [false, true]) {
       if (!project) throw new Error('Missing project')
       await scene.waitForModelReady()
       const editedCode = `${solidCode}appearance(body, color = "#00ff00")\n`
-      await scene.waitForExecutionDoneAfter(() =>
-        editThroughUI(page, editedCode)
-      )
+      await editThroughUI(page, editedCode)
       await expect.poll(() => storage.read(root)).toBe(editedCode)
       await flushEditorAndThumbnailSaves(page)
       await expectStoredThumbnail(storage, root)
@@ -160,18 +158,17 @@ for (const localRenderer of [false, true]) {
         IS_PLAYWRIGHT_KEY
       )
       await storage.home.openProject(title)
-      // A normal reopen omits the Playwright scene hooks. Wait for the
-      // connected viewport and the persisted render from this opening.
+      // A normal reopen adopts the cloud snapshot without uploading a preview.
+      // Change the color so only the newly framed image can pass the pixel check.
       await scene.connectionEstablished()
       await expect(scene.streamWrapper.locator('video')).toHaveCount(
         localRenderer ? 0 : 1
       )
-      // Reopening an adopted cloud snapshot only uploads a thumbnail after an edit.
-      await scene.waitForSketchButtonEnabled()
-      await editThroughUI(
-        page,
-        `${solidCode}appearance(body, color = "#ff00dd")\n`
-      )
+      await expect(scene.startEditSketchBtn).toBeEnabled()
+      await expect(page.getByTestId('local-renderer-loading')).toBeHidden()
+      const magenta = editedCode.replace('#00ff00', '#ff00dd')
+      await editThroughUI(page, magenta)
+      await expect.poll(() => storage.read(root)).toBe(magenta)
       await expect
         .poll(() => project.files['thumbnail.png'], { timeout: 15_000 })
         .not.toEqual(previousThumbnail)
@@ -2508,6 +2505,7 @@ for (const kind of storageKinds) {
                 : { type: 'local', path: firstRoot }
             )
           )
+          await scene.settled()
           await expectEditor(page, `${solidCode}// Direct project load\n`)
           await expect
             .poll(() =>

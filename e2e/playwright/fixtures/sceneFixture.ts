@@ -18,7 +18,6 @@ import { sendSceneCommand } from '@e2e/playwright/lib/sceneSupport'
 import { expect } from '@playwright/test'
 import { convertPagePositionToStream } from '@e2e/playwright/lib/imageAssertions'
 import { waitForPageLoad } from '@e2e/playwright/lib/sceneSupport'
-import type { Protocol } from 'playwright-core/types/protocol'
 import { PNG } from 'pngjs'
 
 type EntityQueryKind = ProjectedEntity['kind'] | 'face'
@@ -970,16 +969,6 @@ export class SceneFixture {
     diffCount = 200,
     locator?: Locator
   ) => doAndWaitForImageDiff(locator || this.page, fn, diffCount)
-
-  emulateNetworkConditions = async (
-    networkOptions: Protocol.Network.emulateNetworkConditionsParameters
-  ) => {
-    return this.streamWrapper.evaluate((element, offline) => {
-      const manager = element.playwrightScene!.machineInput!.manager
-      if (offline) manager.offline()
-      else manager.online()
-    }, networkOptions.offline)
-  }
 }
 
 function isColourArray(

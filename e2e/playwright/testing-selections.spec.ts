@@ -69,20 +69,16 @@ part001 = startSketchOn(XZ)
       })
       // hover over segment, check it's content
       await hover()
-      const highlight = page.getByTestId('hover-highlight')
-      await expect(highlight.first()).toBeVisible()
+      await expect(page.getByTestId('hover-highlight').first()).toBeVisible()
+      // Syntax decorations can split one hover range across several spans.
       await expect
-        .poll(async () => (await highlight.allTextContents()).join(''))
+        .poll(async () =>
+          (await page.getByTestId('hover-highlight').allTextContents()).join('')
+        )
         .toBe(expectedCode)
-      // A scene pick marks the related code without moving the text cursor.
+      // hover over segment, click it and check the cursor has move to the right place
       await click()
-      const selected = page.locator('.cm-geometry-correspondence')
-      await expect
-        .poll(async () => (await selected.allTextContents()).join(''))
-        .toBe(expectedCode)
-      await expect(page.locator('.cm-activeLine')).toContainText(
-        '@settings(defaultLengthUnit = in)'
-      )
+      await expect(page.locator('.cm-activeLine')).toContainText(expectedCode)
     }
   })
 
@@ -241,11 +237,9 @@ shell001 = shell(extrude001, faces = capEnd001, thickness = .1)`
 
     await expect
       .poll(() =>
-        page
-          .getByTestId('native-file-menu')
-          .evaluate((element) =>
-            element.playwrightProject!.session.files.read('main.kcl')
-          )
+        scene.streamWrapper.evaluate((element) =>
+          element.playwrightModeling!.executor.editor.contents.peek()
+        )
       )
       .toBe(code)
 
@@ -255,12 +249,12 @@ shell001 = shell(extrude001, faces = capEnd001, thickness = .1)`
         { x: 7, y: -5, z: 8 },
         { x: 1.76, y: 2.635, z: 0.5 }
       )
-      const response = await scene.streamWrapper.evaluate((element) => {
-        const resource = element.playwrightScene!
-        const shell = resource.runtime.state.value.variables.shell001
+      const response = await scene.streamWrapper.evaluate(async (element) => {
+        const shell =
+          element.playwrightScene!.runtime.state.value.variables.shell001
         if (shell?.type !== 'Solid')
           throw new Error('Expected shell001 to be a solid')
-        return resource.commands.sendSceneCommand({
+        return element.playwrightScene!.machineInput!.manager.sendSceneCommand({
           type: 'modeling_cmd_req',
           cmd_id: crypto.randomUUID(),
           cmd: {

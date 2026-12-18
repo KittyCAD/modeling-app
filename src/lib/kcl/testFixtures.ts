@@ -56,6 +56,7 @@ export function createTestKclRuntime() {
       create: () =>
         Promise.reject(new Error('No native context in this fixture')),
       run: <T>(work: () => Promise<T>) => work(),
+      projectSourceFiles: () => [],
       deliverResponse: <T>(work: () => Promise<T>) => work(),
     },
     sources: signal<KclRuntime['sources']['value']>(undefined),

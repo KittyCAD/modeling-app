@@ -30,6 +30,7 @@ export interface ArtifactCorrespondence {
   readonly range: SourceRange
   readonly relation: CorrespondenceRelation
   readonly queryRange?: SourceRange
+  readonly sweepPathId?: string
 }
 export interface CorrespondencePolicy {
   readonly relations: readonly CorrespondenceRelation[]
@@ -89,6 +90,9 @@ export function createArtifactCorrespondence(graph: ArtifactGraph) {
       results.push({
         entity,
         artifactId: target.id,
+        ...(target.type === 'sweep' && target.pathId
+          ? { sweepPathId: target.pathId }
+          : {}),
         sourceArtifactId: source.id,
         range: sourceRange,
         relation,
@@ -246,8 +250,26 @@ export function resolvePickingCandidates(
         entity.type === 'region' ? [entity.region_id] : []
       )
     )
+    // clone() copies a sweep, its profile and its segments at the same source
+    // span. A body collector accepts those parts by coercion, too.
+    const sweeps = direct.filter((item) => item.sweepPathId !== undefined)
     const candidates = new Map<string, EntityReference>()
     for (const item of direct) {
+      const path =
+        item.entity.type === 'segment'
+          ? item.entity.path_id
+          : item.entity.type === 'region'
+            ? item.entity.region_id
+            : undefined
+      if (
+        path &&
+        sweeps.some(
+          (sweep) =>
+            sweep.sweepPathId === path &&
+            sweep.range.every((n, i) => n === item.range[i])
+        )
+      )
+        continue
       if (item.entity.type === 'segment' && regions.has(item.entity.path_id))
         continue
       const key = entityReferenceKey(item.entity)

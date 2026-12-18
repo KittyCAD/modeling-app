@@ -29,6 +29,7 @@ import {
   resultIsOk,
 } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { FILE_EXT } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import {
   type KclSourceSnapshot,
@@ -351,6 +352,14 @@ export async function createKclRuntime(
   // operation queue. This runtime retains ownership of native.free(); see
   // NativeContextHost for the migration rationale and replacement path.
   const nativeContextHost: NativeContextHost = {
+    projectSourceFiles: () => {
+      const decoder = new TextDecoder()
+      return [...files].flatMap(([path, bytes]) =>
+        path.toLowerCase().endsWith(FILE_EXT)
+          ? [{ path, text: decoder.decode(bytes) }]
+          : []
+      )
+    },
     create: async () => {
       if (disposed) return Promise.reject(new Error('The KCL scene closed'))
       return native

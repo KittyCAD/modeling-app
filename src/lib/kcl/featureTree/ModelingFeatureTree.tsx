@@ -11,7 +11,6 @@ import {
 } from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { sendSelectionEvent } from '@src/lib/kcl/featureTree'
 import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
-import { bindModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import fsZds from '@src/lib/fs-zds'
@@ -125,18 +124,22 @@ export function ModelingFeatureTree({
       sceneEntitiesManager: model.sceneEntitiesManager,
       rustContext: owner.rust,
       commandBarActor: owner.commands.actor,
+      activateEditSource: () => {
+        if (
+          context.scene.peek() !== owner.scene ||
+          owner.actor.getSnapshot().status !== 'active'
+        )
+          return false
+        owner.commandSource.activate()
+        return true
+      },
     }),
-    [model, owner]
+    [context.scene, model, owner]
   )
 
   const element = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (element.current)
-      return bindModelingCommandFocus(
-        element.current,
-        owner.commandSource,
-        () => !owner.commands.actor.getSnapshot().matches('Closed')
-      )
+    if (element.current) return owner.attachCommandFocus(element.current)
   }, [owner])
 
   return (

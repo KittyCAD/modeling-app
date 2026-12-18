@@ -409,7 +409,11 @@ function watchConnection(
           {
             eventType: event.type,
             websocketCloseCode: close.code,
-            reconnectRequested: close.reconnectRequested === true,
+            // WebRTC can close before the websocket reports a requested
+            // restart. A rendering style change must not spend a network retry.
+            reconnectRequested:
+              close.reconnectRequested === true ||
+              ownedConnection?.isReconnectRequested === true,
             connectionId: ownedConnection?.id,
             modelingApiCallId: ownedConnection?.apiCallId,
             pendingCommandCount: Object.keys(manager.pendingCommands).length,

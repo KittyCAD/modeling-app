@@ -1,3 +1,4 @@
+import { lineHighlightField } from '@src/editor/highlightextension'
 import { toUtf8, sourceRangeToUtf16 } from '@src/lang/errors'
 import { StateEffect, StateField } from '@codemirror/state'
 import {
@@ -54,6 +55,7 @@ export function correspondenceCodeExtension(
 ) {
   return [
     correspondence,
+    lineHighlightField,
     EditorView.baseTheme({
       '.cm-geometry-correspondence': {
         backgroundColor: 'rgba(245, 185, 60, 0.22)',

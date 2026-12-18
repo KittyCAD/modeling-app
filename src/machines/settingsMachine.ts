@@ -227,6 +227,8 @@ export const settingsMachine = setup({
     loadUserSettings: fromPromise<SettingsType, SettingsLoadInput>(
       ({ input }) => loadSettings(input)
     ),
+    // Only legacy project activation initializes a missing identity. Reloading
+    // a user setting must never cause a project.toml write or cloud upload.
     loadProjectSettings: fromPromise<
       SettingsType,
       SettingsLoadInput & {

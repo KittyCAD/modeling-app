@@ -399,6 +399,36 @@ it.each(['local', 'streamed'] as const)(
 )
 
 it.each([
+  EngineConnectionManagerEvents.dataChannelClose,
+  EngineConnectionManagerEvents.peerConnectionClosed,
+  EngineConnectionManagerEvents.peerConnectionDisconnected,
+])(
+  'preserves a requested renderer reconnect when %s precedes the websocket close',
+  async (event) => {
+    const { options, preferences } = setup()
+    const scene = await openKclScene({ ...options, presentation: 'streamed' })
+    if (scene instanceof Error) throw scene
+    try {
+      const manager = owned.managers[0]
+      Object.assign(manager.connection, { isReconnectRequested: true })
+      manager.dispatchEvent(new Event(event))
+      expect(options.onDisconnect).toHaveBeenCalledWith(
+        expect.objectContaining({
+          retryable: true,
+          details: expect.objectContaining({
+            eventType: event,
+            reconnectRequested: true,
+          }),
+        })
+      )
+    } finally {
+      await scene.dispose()
+      preferences.dispose()
+    }
+  }
+)
+
+it.each([
   EngineConnectionManagerEvents.WebsocketClosed,
   EngineConnectionManagerEvents.peerConnectionDisconnected,
   EngineConnectionManagerEvents.peerConnectionFailed,

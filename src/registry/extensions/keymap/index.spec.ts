@@ -1050,7 +1050,7 @@ describe('keymap extension', () => {
     )
     await registry.dispose()
   })
-  it('preserves editor scope for command palette trigger pointerdown', async () => {
+  it('opens the palette with editor scope only while CodeMirror has focus', async () => {
     const registry = await createRegistryWithKeymapItems([])
     const keymap = registry.required(keymapService)
     const editor = document.createElement('div')
@@ -1062,11 +1062,8 @@ describe('keymap extension', () => {
     editor.append(content)
     commandPaletteTrigger.dataset.commandScopePreserveFocus = 'true'
     document.body.append(editor, commandPaletteTrigger)
-    content.dispatchEvent(
-      new FocusEvent('focusin', {
-        bubbles: true,
-      })
-    )
+    content.tabIndex = 0
+    content.focus()
     commandPaletteTrigger.dispatchEvent(
       new PointerEvent('pointerdown', {
         bubbles: true,
@@ -1076,6 +1073,17 @@ describe('keymap extension', () => {
       CODE_EDITOR_FOCUSED_KEYMAP_SCOPE
     )
     expect(keymap.getCurrentScopes()).not.toContain(
+      CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE
+    )
+
+    content.blur()
+    commandPaletteTrigger.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true })
+    )
+    expect(keymap.getCurrentScopes()).not.toContain(
+      CODE_EDITOR_FOCUSED_KEYMAP_SCOPE
+    )
+    expect(keymap.getCurrentScopes()).toContain(
       CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE
     )
     editor.remove()

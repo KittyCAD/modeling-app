@@ -1,4 +1,5 @@
-import { signal, type Signal } from '@preact/signals-core'
+import type { Editor } from '@src/lib/editors/registry/contract'
+import { effect, signal, type Signal } from '@preact/signals-core'
 
 // The Files pane can unmount while a read is pending. The project lifetime
 // keeps that request visible to Code and lets a later selection supersede it.
@@ -26,6 +27,7 @@ export function playwrightFileReads(lifetime: AbortSignal) {
 /** A preview belongs to the opening, even when opening Code collapses Files. */
 export interface FilePreview {
   owner: symbol
+  hiddenDocument?: Pick<Editor, 'subscribe'>
   message?: string
   openAnyway?: () => void
   importFile?: () => void
@@ -36,6 +38,15 @@ export function filePreview(lifetime: AbortSignal) {
   let preview = previews.get(lifetime)
   if (!preview) {
     preview = signal<FilePreview | undefined>(undefined)
+    const current = preview
+    // A toolbar import edits the document behind the preview. Return to Code
+    // on the edit, leaving the preview in place if the command is cancelled.
+    const stop = effect(() =>
+      current.value?.hiddenDocument?.subscribe(({ docChanged }) => {
+        if (docChanged) current.value = undefined
+      })
+    )
+    lifetime.addEventListener('abort', stop, { once: true })
     previews.set(lifetime, preview)
   }
   return preview

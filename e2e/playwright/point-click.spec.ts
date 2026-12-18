@@ -117,7 +117,7 @@ extrude001 = extrude(
   region001,
   length = 4,
   tagEnd = $myEndTag,
-  bodyType = SURFACE,
+  bodyType = SOLID,
 )`
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
@@ -136,7 +136,7 @@ extrude001 = extrude(
   region001,
   length = 3,
   tagEnd = $myEndTag,
-  bodyType = SURFACE,
+  bodyType = SOLID,
 )`,
       { shouldNormalise: true }
     )
@@ -257,6 +257,15 @@ openSketch = sketch(on = XY) {
     await test.step(`Double-click on the closed sketch`, async () => {
       await scene.settled()
       await editor.closePane()
+      // The scene started empty. Fit the inserted sketches before asking the
+      // local renderer for a pickable point inside the small circular face.
+      if (await scene.usesLocalRenderer()) {
+        await scene.streamWrapper.evaluate((element) =>
+          element.playwrightScene!.sceneInfra!.camControls.zoomToFit({
+            padding: 0.1,
+          })
+        )
+      }
       // Selecting the closed region keeps the sketch header active on entry.
       const [, moveToCircle, dblClickCircle] = await scene.makeSelectionHelpers(
         {
@@ -1224,9 +1233,10 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
             'Fillet',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify piped fillet is deleted but other fillets are not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(firstPipedFilletDeclaration)
@@ -1260,9 +1270,10 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
             'fillet03',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone assigned fillet is deleted but other two fillets are not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedFilletDeclaration)
@@ -1282,9 +1293,10 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
             'Fillet',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone unassigned fillet is deleted but other fillet is not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedFilletDeclaration)
@@ -1703,9 +1715,10 @@ chamfer(extrude001, length = 5, edges = [{ sideFaces = [region001.tags.line2, ca
             'chamfer03',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone assigned chamfer is deleted but other two chamfers are not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedChamferDeclaration)
@@ -1726,9 +1739,10 @@ chamfer(extrude001, length = 5, edges = [{ sideFaces = [region001.tags.line2, ca
             'Chamfer',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone unassigned chamfer is deleted but piped chamfer is not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedChamferDeclaration)
