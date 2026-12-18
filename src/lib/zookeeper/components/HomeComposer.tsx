@@ -86,6 +86,7 @@ function HomeComposerContent() {
   const signedIn = app.auth.isLoggedIn.value
   const [projectActivity, setProjectActivity] = useState<ProjectActivity>()
   const creating = useRef<number>(undefined)
+  const column = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const homeChat = sessions?.homeChat.value
   const activity =
@@ -238,14 +239,18 @@ function HomeComposerContent() {
       onFocusCapture={handleInteraction}
       onPointerDownCapture={handleInteraction}
     >
-      <div data-zookeeper-column="" className={styles.conversation}>
+      {intro && !activity && !reducedMotion && (
+        <ComposerLogo column={column} onFinish={finishIntro} />
+      )}
+      <div
+        ref={column}
+        data-zookeeper-column=""
+        className={styles.conversation}
+      >
         <div className={styles.welcomeScroll}>
           <div className={styles.welcome} data-busy={!!activity || undefined}>
             <ZookeeperConversationWelcome variant="global" />
           </div>
-          {intro && !activity && !reducedMotion && (
-            <ComposerLogo onFinish={finishIntro} />
-          )}
           {activity && (
             <section
               aria-label="Zookeeper activity"
