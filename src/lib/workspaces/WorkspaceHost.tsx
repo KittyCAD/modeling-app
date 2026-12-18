@@ -555,6 +555,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
   }
   return (
     <PanelGroup
+      key={JSON.stringify(visible.map(({ child }) => child.id))}
       ref={group}
       direction={node.direction}
       style={{ gap: gutter }}
