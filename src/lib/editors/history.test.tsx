@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { EditorView } from '@src/lib/editors/EditorView'
 import editorsExtension from '@src/lib/editors/registry'
 import {

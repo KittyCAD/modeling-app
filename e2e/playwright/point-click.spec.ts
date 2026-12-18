@@ -18,8 +18,8 @@ async function clickEndCap(
   stream: { x: number; y: number }
 ) {
   const id = !streamRenderer
-    ? await page.evaluate(() => {
-        const graph = window.app.singletons.kclManager.artifactGraph
+    ? await page.getByTestId('stream').evaluate((element) => {
+        const graph = element.playwrightScene!.runtime.state.value.artifactGraph
         const caps = [...graph.values()].filter(
           (artifact) => artifact.type === 'cap' && artifact.subType === 'end'
         )
@@ -117,7 +117,7 @@ extrude001 = extrude(
   region001,
   length = 4,
   tagEnd = $myEndTag,
-  bodyType = SURFACE,
+  bodyType = SOLID,
 )`
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
@@ -136,7 +136,7 @@ extrude001 = extrude(
   region001,
   length = 3,
   tagEnd = $myEndTag,
-  bodyType = SURFACE,
+  bodyType = SOLID,
 )`,
       { shouldNormalise: true }
     )
@@ -229,7 +229,6 @@ extrude001 = extrude(
   })
 
   test(`Verify user can double-click to edit a sketch`, async ({
-    page,
     homePage,
     editor,
     toolbar,
@@ -258,17 +257,15 @@ openSketch = sketch(on = XY) {
     await test.step(`Double-click on the closed sketch`, async () => {
       await scene.settled()
       await editor.closePane()
-      // The camera still frames the empty scene. Fit the inserted sketches so
-      // the local renderer can pick a point inside the small circular face.
-      await page.evaluate(() => {
-        if (window.engineCommandManager.geometryOnly) {
-          return window.app.singletons.kclManager.sceneInfra.camControls.zoomToFit(
-            {
-              padding: 0.1,
-            }
-          )
-        }
-      })
+      // The scene started empty. Fit the inserted sketches before asking the
+      // local renderer for a pickable point inside the small circular face.
+      if (await scene.usesLocalRenderer()) {
+        await scene.streamWrapper.evaluate((element) =>
+          element.playwrightScene!.sceneInfra!.camControls.zoomToFit({
+            padding: 0.1,
+          })
+        )
+      }
       // Selecting the closed region keeps the sketch header active on entry.
       const [, moveToCircle, dblClickCircle] = await scene.makeSelectionHelpers(
         {
@@ -405,11 +402,13 @@ sketch001 = extrude(region001, length = -12)`
     await test.step('Show default planes while choosing another offset', async () => {
       await scene.settled()
       const planesVisible = () =>
-        page.evaluate(
-          () =>
-            window.app.singletons.kclManager.sceneInfra.localRenderer
-              ?.hasVisibleDefaultPlanes
-        )
+        page
+          .getByTestId('stream')
+          .evaluate(
+            (element) =>
+              element.playwrightScene!.sceneInfra!.localRenderer
+                ?.hasVisibleDefaultPlanes
+          )
       await expect.poll(planesVisible).toBe(false)
       await toolbar.offsetPlaneButton.click()
       await expect(modelingDialog.selection('Plane')).toBeVisible()
@@ -525,8 +524,8 @@ extrude001 = extrude(region001, length = 100)`
     )
     await resetView(scene)
 
-    const edgeId = await page.evaluate(() => {
-      const { artifactGraph } = window.app.singletons.kclManager
+    const edgeId = await page.getByTestId('stream').evaluate((element) => {
+      const { artifactGraph } = element.playwrightScene!.runtime.state.value
       const oppositeEdges = [...artifactGraph.values()].filter(
         (artifact) =>
           artifact.type === 'sweepEdge' && artifact.subType === 'opposite'
@@ -1234,9 +1233,10 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
             'Fillet',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify piped fillet is deleted but other fillets are not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(firstPipedFilletDeclaration)
@@ -1270,9 +1270,10 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
             'fillet03',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone assigned fillet is deleted but other two fillets are not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedFilletDeclaration)
@@ -1292,9 +1293,10 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
             'Fillet',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone unassigned fillet is deleted but other fillet is not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedFilletDeclaration)
@@ -1713,9 +1715,10 @@ chamfer(extrude001, length = 5, edges = [{ sideFaces = [region001.tags.line2, ca
             'chamfer03',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone assigned chamfer is deleted but other two chamfers are not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedChamferDeclaration)
@@ -1736,9 +1739,10 @@ chamfer(extrude001, length = 5, edges = [{ sideFaces = [region001.tags.line2, ca
             'Chamfer',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone unassigned chamfer is deleted but piped chamfer is not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedChamferDeclaration)
@@ -2114,18 +2118,18 @@ region002 = region(point = [-20.0275mm, 10mm], sketch = sketch002)`
       // select line of code
       const codeToSelection = `region002 = region(`
       // revolve
-      await editor.selectText(codeToSelection)
-      await editor.closePane()
       await toolbar.revolveButton.click()
       await modelingDialog.selection('Profiles').click()
+      await editor.selectText(codeToSelection)
+      await editor.closePane()
 
       await expect(modelingDialog.options('axis or edge')).toBeVisible()
       await modelingDialog
         .options('axis or edge')
         .selectOption({ label: 'Edge' })
       await modelingDialog.selection('Edge').click()
-      const edgeId = await page.evaluate(() => {
-        const { artifactGraph } = window.app.singletons.kclManager
+      const edgeId = await page.getByTestId('stream').evaluate((element) => {
+        const { artifactGraph } = element.playwrightScene!.runtime.state.value
         const oppositeEdges = [...artifactGraph.values()].filter(
           (artifact) =>
             artifact.type === 'sweepEdge' && artifact.subType === 'opposite'

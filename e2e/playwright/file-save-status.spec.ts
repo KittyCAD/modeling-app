@@ -13,9 +13,7 @@ test(
     const release = Promise.withResolvers<undefined>()
     let fail = true
     try {
-      await page.goto(
-        `/file/${encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)}`
-      )
+      await page.goto(`/project/${projectId}`)
       const editor = page.locator('.cm-content').first()
       await editor.waitFor({ state: 'visible', timeout: 60_000 })
       const header = page.getByTestId('app-header')
@@ -45,11 +43,11 @@ test(
       await editor.pressSequentially('// edited contents')
 
       const status = header.getByRole('status')
-      await expect(status).toHaveText('Saving...')
+      await expect(status).toHaveText('Saving…')
       await expect(
         status.getByRole('img', { name: 'Unsaved changes' })
       ).toBeVisible()
-      await expect(page.locator('#statusbar')).not.toContainText('Saving...')
+      await expect(page.locator('#statusbar')).not.toContainText('Saving…')
       const saving = await status.boundingBox()
       expect(saving).not.toBeNull()
       expect(saving!.x).toBeGreaterThanOrEqual(before!.x + before!.width)
@@ -63,7 +61,8 @@ test(
       })
 
       release.resolve(undefined)
-      const retry = header.getByRole('button', { name: 'Save failed. Retry' })
+      await expect(status).toContainText('Save failed')
+      const retry = status.getByRole('button', { name: 'Retry' })
       await expect(retry).toBeVisible()
       await expect(
         status.getByRole('img', { name: 'Unsaved changes' })

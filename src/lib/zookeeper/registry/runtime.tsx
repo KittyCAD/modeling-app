@@ -16,8 +16,6 @@ import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { observations as layoutObservations } from '@src/lib/layout/registry/contract'
 import { AreaType, type AreaTypeComponentProps } from '@src/lib/layout/types'
 import { getOpenPanes } from '@src/lib/layout/utils'
-import { getFileRoute } from '@src/lib/paths'
-import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths'
 import { projectRoute } from '@src/lib/routePaths'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
@@ -1218,7 +1216,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         )
           return
         await navigateToConversation(
-          addressForProjectDirectory(result.localProjectPath ?? path),
+          result.address,
           result.localProjectPath ?? path,
           { type: 'select', conversationId }
         )
@@ -1262,7 +1260,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
 
         const navigationId = uuidv4()
         drawerNavigationId = navigationId
-        await router.navigate(getFileRoute(result.defaultFile), {
+        await router.navigate(projectRoute(result.address), {
           state: { zookeeperProjectSwitch: navigationId },
         })
         if (projectSwitch.peek() !== request) return
@@ -1356,10 +1354,9 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       projectPath: string
       intent: Intent
       fromKey: string
-      legacy: boolean
     }>()
     async function navigateToConversation(
-      address: ProjectAddress | undefined,
+      address: ProjectAddress,
       projectPath: string,
       intent: Intent
     ) {
@@ -1368,18 +1365,14 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       const request = {
         id: crypto.randomUUID(),
         projectPath,
-        legacy: !address,
         intent,
         fromKey: router.getLocation().key,
       }
       pendingDestination.value = request
       try {
-        await router.navigate(
-          address ? projectRoute(address) : getFileRoute(projectPath),
-          {
-            state: { zookeeperQuickPrompt: request.id },
-          }
-        )
+        await router.navigate(projectRoute(address), {
+          state: { zookeeperQuickPrompt: request.id },
+        })
       } catch (error) {
         if (pendingDestination.peek() === request)
           pendingDestination.value = undefined
@@ -1420,19 +1413,8 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             pendingDestination.value = undefined
             return
           }
-          const controller = request.legacy
-            ? runtime.session.value
-            : projectController.value
-          if (!controller) return
-          if (request.legacy) {
-            const project =
-              projectSessionInputs.projectSession.current.value?.project.value
-            if (
-              controller.projectPath !== runtime.currentProject.value?.path ||
-              project?.executingFileEntry?.value?.path !== request.projectPath
-            )
-              return
-          } else if (controller.projectPath !== request.projectPath) return
+          const controller = projectController.value
+          if (controller?.projectPath !== request.projectPath) return
           pendingDestination.value = undefined
           if (request.intent.type === 'select') {
             home.selectConversation(

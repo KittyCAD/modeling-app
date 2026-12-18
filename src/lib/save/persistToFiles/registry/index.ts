@@ -1,4 +1,3 @@
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { textForStorage } from '@src/lib/editors/textSource'
 import { factory, contribute } from 'plankton'
 import { observations as fileObservations } from '@src/registry/contracts/fileOperations'
@@ -25,4 +24,4 @@ const extension = factory({
   }),
 })
 
-export default withProjectShellFeature(extension, 'save.persistToFiles')
+export default extension

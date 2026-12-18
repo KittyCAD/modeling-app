@@ -285,6 +285,8 @@ export async function openMachineModelingOwner(
         modelingSnapshot.value = next
         const ref = next.children.sketchSolveMachine
         if (ref !== sketchActor) {
+          // Sketch entry positions the camera even when the first geometry only loads on undo.
+          if (ref) scene.localHost?.claimInitialCameraFrame?.()
           stopSketchSubscription?.()
           sketchActor = ref
           sketchSnapshot.value = ref?.getSnapshot() as

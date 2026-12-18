@@ -4,7 +4,6 @@ import { APP_NAME, ARCHIVE_DIR, IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
 import { getEXTNoPeriod } from '@src/lib/fileExtensions'
 import fsZds from '@src/lib/fs-zds'
 import { webSafeJoin } from '@src/lib/pathUtils'
-import { PATHS } from '@src/lib/routePaths'
 import {
   getDefaultDirectoryProjectLibraryPath,
   isProjectLibrarySettings,
@@ -458,9 +457,4 @@ export async function toArchivePath(absolutePath: string) {
   // Make that make sense, right? So our archive paths need to replace that character.
   const absolutePathWithSafeDriveName = absolutePath.replace(':', '_DRIVE')
   return fsZds.join(basePath, absolutePathWithSafeDriveName)
-}
-
-/** Route to a file whose path is encoded as one router segment. */
-export function getFileRoute(path: string): string {
-  return `${PATHS.FILE}/${safeEncodeForRouterPaths(path)}`
 }

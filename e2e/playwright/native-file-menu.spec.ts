@@ -1,3 +1,4 @@
+import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { NativeMenuFixture } from '@e2e/playwright/fixtures/nativeMenuFixture'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
@@ -78,6 +79,7 @@ test.describe(
       try {
         const secondHomePage = new HomePageFixture(secondPage)
         await secondHomePage.createAndGoToProject('native-menu-window-two')
+        await new SceneFixture(secondPage).settled()
 
         await expectModelingNativeMenuReady(page)
         await expectModelingNativeMenuReady(secondPage)

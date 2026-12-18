@@ -8,7 +8,6 @@ import { isDesktop } from '@src/lib/isDesktop'
 import { onboardingStartPath } from '@src/lib/onboardingPaths'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { openAccountSettings } from '@src/lib/settings/registry/accountSettings'
-import { projectSession } from '@src/registry/contracts/projectSession'
 import { routerService } from '@src/registry/contracts/router'
 import { reportRejection } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
@@ -133,8 +132,7 @@ export function HelpMenu() {
                 close()
                 openAccountSettings(
                   'keybindings',
-                  app.registry.required(routerService),
-                  app.registry.optional(projectSession)
+                  app.registry.required(routerService)
                 )
               }}
               data-testid="keybindings-button"

@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { emptyExecState } from '@src/lang/wasm'
 import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
 import { signal } from '@preact/signals-core'

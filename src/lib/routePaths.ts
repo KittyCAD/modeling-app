@@ -7,7 +7,6 @@ export const PATHS = {
   INDEX: '/',
   HOME,
   LIBRARY,
-  FILE: '/file',
   LOCAL: '/local',
   PROJECT: '/project',
   SETTINGS,

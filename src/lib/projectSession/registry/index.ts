@@ -1,4 +1,3 @@
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { settingsService } from '@src/registry/contracts/settings'
 import { projectPaneCommands } from '@src/lib/projectSession/registry/paneCommands'
 import {
@@ -63,163 +62,152 @@ export const createProjectSessionExtension = (
     operations: FileOperationsRegistryService
   }> = fileOperationsExtension
 ) =>
-  withProjectShellFeature(
-    defineFactory({
-      dependencies: {
-        settings: observeService(settingsService),
-        editors: observeService(editorsService),
-        save: observeService(editorSaveService),
-        keymap: observeService(keymapService),
-        scopes: observe(keymapScopesFacet),
-        files,
-        menuItems: observe(projectMenuItemsFacet),
-      },
-      key: id,
-      create: ({
-        editors,
-        save,
-        keymap,
-        scopes,
-        files,
-        menuItems,
-        settings,
-      }) => {
-        const reloadSettings = () => {
-          settings.current.value?.send({ type: 'reload.settings' })
-        }
-        const service = createProjectSessionService(files.operations)
-        const removals = computed(() => {
-          const session = service.currentSession.value
-          return session ? pendingFileRemovals(session).value : []
-        })
-        const histories = new WeakMap<OpenProjectSession, ProjectHistory>()
-        const forSession = (opening: OpenProjectSession) => {
-          const existing = histories.get(opening)
-          if (existing) return existing
-          const history = createProjectHistory(opening.signal)
-          histories.set(opening, history)
-          return history
-        }
-        function HistoryHeader() {
-          useSignals()
-          const session = useContext(ProjectHeaderSessionContext)?.session
-          if (!session || service.currentSession.value !== session) return null
-          return createElement(
-            Suspense,
-            { fallback: null },
-            createElement(ProjectHistoryHeaderItem, {
-              session,
-              history: forSession(session),
-              editors: editors.current.value,
-              save: save.current.value,
-              keymap: keymap.current.value,
-              keymapScopes: scopes.value,
-            })
-          )
-        }
-        function LocalSaveStatus({ className }: AppHeaderItemProps) {
-          useSignals()
-          const header = useContext(ProjectHeaderSessionContext)
-          const editor = header?.activeEditor
-          const saver = save.current.value
-          if (!editor || !saver || header.session.project.value.storage)
-            return null
-          const state = saver.state(editor).value
-          if (!state.saving && !state.error) return null
-          return createElement(SaveFeedback, {
-            className,
-            status: state.saving ? 'saving' : 'failed',
-            onRetry: () => {
-              void saver.save(editor)
-            },
-          })
-        }
-        function ProjectMenuHeaderItem() {
-          const header = useContext(ProjectHeaderSessionContext)
-          const session = header?.session
-          useSignals()
-          if (!session || service.currentSession.value !== session) return null
-          return createElement(ProjectSessionMenu, {
+  defineFactory({
+    dependencies: {
+      settings: observeService(settingsService),
+      editors: observeService(editorsService),
+      save: observeService(editorSaveService),
+      keymap: observeService(keymapService),
+      scopes: observe(keymapScopesFacet),
+      files,
+      menuItems: observe(projectMenuItemsFacet),
+    },
+    key: id,
+    create: ({ editors, save, keymap, scopes, files, menuItems, settings }) => {
+      const reloadSettings = () => {
+        settings.current.value?.send({ type: 'reload.settings' })
+      }
+      const service = createProjectSessionService(files.operations)
+      const removals = computed(() => {
+        const session = service.currentSession.value
+        return session ? pendingFileRemovals(session).value : []
+      })
+      const histories = new WeakMap<OpenProjectSession, ProjectHistory>()
+      const forSession = (opening: OpenProjectSession) => {
+        const existing = histories.get(opening)
+        if (existing) return existing
+        const history = createProjectHistory(opening.signal)
+        histories.set(opening, history)
+        return history
+      }
+      function HistoryHeader() {
+        useSignals()
+        const session = useContext(ProjectHeaderSessionContext)?.session
+        if (!session || service.currentSession.value !== session) return null
+        return createElement(
+          Suspense,
+          { fallback: null },
+          createElement(ProjectHistoryHeaderItem, {
             session,
-            activeEditor: header.activeEditor,
-            items: menuItems.value,
+            history: forSession(session),
+            editors: editors.current.value,
+            save: save.current.value,
+            keymap: keymap.current.value,
+            keymapScopes: scopes.value,
           })
-        }
-        return {
-          start: () =>
-            effect(() => {
-              const session = service.currentSession.value
-              const editorService = editors.current.value
-              const saving = save.current.value
-              const electron = window.electron
-              if (
-                !session ||
-                session.project.peek().storage ||
-                !editorService ||
-                !saving ||
-                !electron?.watchFileOn
+        )
+      }
+      function LocalSaveStatus({ className }: AppHeaderItemProps) {
+        useSignals()
+        const header = useContext(ProjectHeaderSessionContext)
+        const editor = header?.activeEditor
+        const saver = save.current.value
+        if (!editor || !saver || header.session.project.value.storage)
+          return null
+        const state = saver.state(editor).value
+        if (!state.saving && !state.error) return null
+        return createElement(SaveFeedback, {
+          className,
+          status: state.saving ? 'saving' : 'failed',
+          onRetry: () => {
+            void saver.save(editor)
+          },
+        })
+      }
+      function ProjectMenuHeaderItem() {
+        const header = useContext(ProjectHeaderSessionContext)
+        const session = header?.session
+        useSignals()
+        if (!session || service.currentSession.value !== session) return null
+        return createElement(ProjectSessionMenu, {
+          session,
+          activeEditor: header.activeEditor,
+          items: menuItems.value,
+        })
+      }
+      return {
+        start: () =>
+          effect(() => {
+            const session = service.currentSession.value
+            const editorService = editors.current.value
+            const saving = save.current.value
+            const electron = window.electron
+            if (
+              !session ||
+              session.project.peek().storage ||
+              !editorService ||
+              !saving ||
+              !electron?.watchFileOn
+            )
+              return
+            return untracked(() =>
+              watchLocalFiles(
+                electron,
+                session,
+                service,
+                editorService,
+                saving,
+                reloadSettings
               )
-                return
-              return untracked(() =>
-                watchLocalFiles(
-                  electron,
-                  session,
-                  service,
-                  editorService,
-                  saving,
-                  reloadSettings
-                )
-              )
-            }),
-          items: [
-            provide(projectSessionService, service),
-            contribute(appHeaderEndItemsFacet, () => ({
-              id: 'project-session.local-save',
-              order: 20,
-              Component: LocalSaveStatus,
-            })),
-            contribute(editorReadOnlyPoliciesFacet, () => ({
-              id: 'project-session.pending-file-removal',
-              matches: ({ src }) =>
-                removals.value.some(({ path }) =>
-                  isPathWithinFileExplorerEntry(src, path)
-                ),
-              readOnly: computed(() => removals.value.length > 0),
-            })),
-            contribute(appHeaderStartItemsFacet, () => ({
-              id: 'project-session.menu',
-              order: 0,
-              Component: ProjectMenuHeaderItem,
-            })),
-            provide(projectHistoryService, { forSession }),
-            contribute(appHeaderStartItemsFacet, () => ({
-              id: 'project-session.history',
-              order: 30,
-              Component: HistoryHeader,
-            })),
-            projectPaneCommands,
-            projectRouteCommands(service),
-            projectMenuActions,
-            projectMenuCommands,
-            contribute(
-              projectMenuItemsFacet,
-              (): ProjectMenuItem => ({
-                id: 'project.home',
-                group: 'navigation',
-                order: 1000,
-                Component: ProjectHomeMenuItem,
-              })
-            ),
-          ],
-          dispose: service.closeProject,
-        }
-      },
-    }),
-    id
-  )
+            )
+          }),
+        items: [
+          provide(projectSessionService, service),
+          contribute(appHeaderEndItemsFacet, () => ({
+            id: 'project-session.local-save',
+            order: 20,
+            Component: LocalSaveStatus,
+          })),
+          contribute(editorReadOnlyPoliciesFacet, () => ({
+            id: 'project-session.pending-file-removal',
+            matches: ({ src }) =>
+              removals.value.some(({ path }) =>
+                isPathWithinFileExplorerEntry(src, path)
+              ),
+            readOnly: computed(() => removals.value.length > 0),
+          })),
+          contribute(appHeaderStartItemsFacet, () => ({
+            id: 'project-session.menu',
+            order: 0,
+            Component: ProjectMenuHeaderItem,
+          })),
+          provide(projectHistoryService, { forSession }),
+          contribute(appHeaderStartItemsFacet, () => ({
+            id: 'project-session.history',
+            order: 30,
+            Component: HistoryHeader,
+          })),
+          projectPaneCommands,
+          projectRouteCommands(service),
+          projectMenuActions,
+          projectMenuCommands,
+          contribute(
+            projectMenuItemsFacet,
+            (): ProjectMenuItem => ({
+              id: 'project.home',
+              group: 'navigation',
+              order: 1000,
+              Component: ProjectHomeMenuItem,
+            })
+          ),
+        ],
+        dispose: service.closeProject,
+      }
+    },
+  })
 
 export default [
   legacyProjectSession,
   createProjectSessionExtension(),
-  withProjectShellFeature(projectSourcesExtension, 'project-sources'),
+  projectSourcesExtension,
 ]

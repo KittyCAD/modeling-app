@@ -1,15 +1,15 @@
 import { matchPath } from 'react-router-dom'
 import type { ShouldRevalidateFunction } from 'react-router-dom'
 
-/** Dialog routes own their tabs and anchors, not the loaded file/project session. */
-export function createFileRouteRevalidation(
-  fileRoutePath: string,
+/** Dialog routes own their tabs and anchors, not the project session. */
+export function createProjectRouteRevalidation(
+  projectRoutePath: string,
   dialogPaths: string | readonly string[],
   identityParam = 'id'
 ): ShouldRevalidateFunction {
   const dialogRoutePaths = (
     typeof dialogPaths === 'string' ? [dialogPaths] : dialogPaths
-  ).map((path) => `${fileRoutePath}${path}`)
+  ).map((path) => `${projectRoutePath}${path}`)
   return ({
     currentUrl,
     nextUrl,
@@ -43,8 +43,8 @@ export function createFileRouteRevalidation(
     )
     if (
       !(currentDialog || nextDialog) ||
-      !(currentDialog || matchPath(fileRoutePath, currentUrl.pathname)) ||
-      !(nextDialog || matchPath(fileRoutePath, nextUrl.pathname))
+      !(currentDialog || matchPath(projectRoutePath, currentUrl.pathname)) ||
+      !(nextDialog || matchPath(projectRoutePath, nextUrl.pathname))
     )
       return defaultShouldRevalidate
 
