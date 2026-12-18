@@ -260,6 +260,8 @@ test(
     await send.click()
     await expect(page.getByTestId('cmd-bar-arg-name')).toContainText('Title')
     await expect(title).toHaveValue('')
+    await expect(prompt).toBeDisabled()
+    await expect(send).toBeDisabled()
     await expect(project).toHaveValue('New project')
     await title.fill('Discard this title')
     const composer = await prompt.boundingBox()
@@ -269,6 +271,7 @@ test(
       .toMatchObject({ x: composer.x, width: composer.width })
     await title.press('Escape')
     await expect(title).toBeHidden()
+    await expect(prompt).toBeEditable()
     await expect(project).toHaveValue('New project')
     await expect(prompt).toHaveValue('Design a bracket with two holes')
     await expect(
@@ -292,12 +295,16 @@ test(
       await expect(logo).toBeVisible()
       await title.press('Enter')
       await expect(activity.getByRole('status')).toHaveText('Creating project…')
+      await expect(prompt).toBeDisabled()
+      await expect(project).toBeDisabled()
+      await expect(send).toBeDisabled()
       await expect(logo).toBeHidden()
       expect(await prompt.boundingBox()).toEqual(promptPosition)
     } finally {
       creation.resolve(undefined)
     }
     await expect(project).toHaveValue('Shelf bracket')
+    await expect(prompt).toBeEditable()
     await expect(page).toHaveURL(/workspace=home\.preview/)
     await expect(
       page.getByRole('button', { name: 'Expand Manufacturing' })
@@ -423,6 +430,10 @@ test(
     const cancel = page.getByTestId('ml-ephant-conversation-cancel-button')
     const queue = page.getByRole('button', { name: 'Queue', exact: true })
     await expect(cancel).toBeVisible()
+    await expect(queue).toBeEnabled()
+    await expect(
+      page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    ).toBeEditable()
     for (const width of [1280, 360]) {
       await page.setViewportSize({ width, height: 760 })
       const button = await cancel.boundingBox()
@@ -733,6 +744,10 @@ test(
     await list.getByRole('option', { name: /Create project/ }).click()
     await expect(panel).toBeVisible()
     await expect(prompt).toHaveValue('')
+    await expect(prompt).toBeDisabled()
+    await expect(
+      page.getByRole('button', { name: 'Attach files' })
+    ).toBeDisabled()
     await expect(list).toBeHidden()
     if (!suggestions) throw new Error('Expected command completions')
     expect(await panel.boundingBox()).toMatchObject({
@@ -762,6 +777,7 @@ test(
       })
     await cancel.click()
     await expect(panel).toBeHidden()
+    await expect(prompt).toBeEditable()
     await expect(prompt).toHaveValue('create project')
     await expect(prompt).toBeFocused()
   }

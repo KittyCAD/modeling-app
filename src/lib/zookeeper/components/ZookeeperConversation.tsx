@@ -400,6 +400,7 @@ function ZookeeperSelectionBadge({
 interface ZookeeperConversationInputProps {
   className: string
   composerBoxRef?: RefObject<HTMLDivElement | null>
+  commandPending?: boolean
   draftKey?: string
   composer?: ZookeeperConversationProps['composer']
   contexts: ZookeeperManagerPromptContext[]
@@ -476,13 +477,18 @@ export const ZookeeperConversationInput = (
   const lastModeScopeKey = useRef(props.modeScopeKey)
   const completions = useComposerCompletions(
     registry,
-    commands,
-    !!props.composer && !dictating && !attachments.length,
+    props.composer ? commands : undefined,
+    !!props.composer &&
+      !props.commandPending &&
+      !dictating &&
+      !attachments.length,
     value,
     composerBox,
     props.composer?.onCommand,
     () => setValue((current) => (current === value ? '' : current))
   )
+  const commandLocked =
+    completions.commandOpen || completions.executing || props.commandPending
   const [isDraggingOver, setIsDraggingOver] = useState(false)
   const [isZoodleActive, setIsZoodleActive] = useState(false)
   const captureZoodleImage = useRef<CaptureZoodleImage>(null)
@@ -555,7 +561,7 @@ export const ZookeeperConversationInput = (
   }, [draft, value])
   const sending = useRef(false)
   const onClick = () => {
-    if (props.disabled || sending.current) return
+    if (props.disabled || commandLocked || sending.current) return
     const final = finishDictation(draft)
     if (final) {
       sending.current = true
@@ -716,7 +722,7 @@ export const ZookeeperConversationInput = (
   const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    if (props.disabled) return
+    if (props.disabled || commandLocked) return
     if (isExternalFileDrag(e)) {
       setIsDraggingOver(true)
     }
@@ -738,7 +744,7 @@ export const ZookeeperConversationInput = (
     e.preventDefault()
     e.stopPropagation()
     setIsDraggingOver(false)
-    if (props.disabled) return
+    if (props.disabled || commandLocked) return
 
     const files = Array.from(e.dataTransfer.files)
     if (!files.length) return
@@ -837,7 +843,7 @@ export const ZookeeperConversationInput = (
   )
 
   return (
-    <div className={props.className}>
+    <fieldset className={`min-w-0 ${props.className}`} disabled={commandLocked}>
       {newChat && (
         <AreaMenu>
           <NewChatButton
@@ -870,35 +876,63 @@ export const ZookeeperConversationInput = (
           onChange={onFileInputChange}
           className="hidden"
         />
-        <div
-          className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-1 ${home ? 'pb-2' : ''}`}
-        >
-          <button
-            type="button"
-            data-testid="ml-ephant-attachments-button"
-            onClick={onAttachFiles}
-            disabled={props.disabled}
-            className={`m-0 flex items-center justify-center p-0 disabled:opacity-60 ${home ? 'h-8 w-8 rounded-md border-0 bg-transparent text-2 hover:bg-3 hover:text-default' : 'h-7 w-7 rounded-sm bg-default'}`}
-            aria-label="Attach files"
-          >
-            <CustomIcon
-              name="paperclip"
-              className={home ? 'h-4 w-4' : 'h-5 w-5'}
-            />
-            <Tooltip position="top" hoverOnly={true}>
-              <span>Attach files</span>
-            </Tooltip>
-          </button>
-          <div
-            ref={home ? observeAttachmentHeight : undefined}
-            className={home ? styles.attachmentTray : undefined}
-          >
-            <div className="flex flex-wrap content-start items-center gap-1">
-              {attachments.map(({ file, isPastedText }, index) => (
-                <div
-                  key={`${file.name}-${file.lastModified}-${file.size}`}
-                  className={`relative flex items-center gap-1 rounded bg-chalkboard-10 dark:bg-chalkboard-90 border border-chalkboard-20 dark:border-chalkboard-80 text-xs ${isImageMimetype(file.type) ? '' : 'py-1 pl-2 pr-8'}`}
-                  title={file.name}
+        <textarea
+          {...noAutofillInputProps}
+          data-testid="ml-ephant-conversation-input"
+          enterKeyHint="send"
+          data-zookeeper-composer={props.composer ? '' : undefined}
+          data-command-scope-preserve-focus={
+            props.composer ? 'true' : undefined
+          }
+          rows={2}
+          aria-label={props.composer ? 'Ask Zookeeper' : 'Message Zookeeper'}
+          aria-controls={
+            completions.options.length ? completions.listId : undefined
+          }
+          aria-activedescendant={completions.activeId}
+          onFocus={props.composer ? () => completions.focus() : undefined}
+          onBlur={props.composer ? completions.blur : undefined}
+          onChange={(event) => {
+            setValue(event.target.value)
+            if (dictating)
+              draft.startSpeech(
+                event.target.selectionStart,
+                event.target.selectionEnd
+              )
+            completions.changed()
+          }}
+          value={completions.visiblePrompt}
+          data-command-open={completions.commandOpen || undefined}
+          ref={refDiv}
+          placeholder={
+            props.isProcessing
+              ? 'Type a follow-up to queue...'
+              : props.hasAlreadySentPrompts
+                ? 'Ask a follow-up…'
+                : 'What would you like to do?'
+          }
+          onKeyDown={(event) => {
+            if (commandLocked) return
+            if (completions.keyDown(event)) return
+            submitPromptOnEnter(event, () => {
+              if (completions.active) completions.run(completions.active)
+              else onClick()
+            })
+          }}
+          onPaste={handlePaste}
+          className="w-full resize-none overflow-auto border-0 bg-transparent text-sm text-default placeholder:text-2 focus-visible:outline-none"
+        ></textarea>
+        {attachments.length > 0 && (
+          <div className="flex max-h-32 flex-wrap gap-1 overflow-y-auto py-1">
+            {attachments.map(({ file, isPastedText }, index) => (
+              <div
+                key={`${file.name}-${file.lastModified}-${file.size}`}
+                className={`relative flex max-w-full items-center gap-1 rounded-md bg-3 text-xs ${isImageMimetype(file.type) ? '' : 'py-1 pl-2 pr-8'}`}
+                title={file.name}
+              >
+                <ZookeeperAttachment
+                  file={file}
+                  className="m-0 flex min-w-0 items-center gap-1 border-0 bg-transparent p-0 text-left text-xs focus-visible:ring-2 focus-visible:ring-ml-green"
                 >
                   <ZookeeperAttachment
                     file={file}
@@ -1102,7 +1136,7 @@ export const ZookeeperConversationInput = (
           verify information.
         </div>
       )}
-    </div>
+    </fieldset>
   )
 }
 
