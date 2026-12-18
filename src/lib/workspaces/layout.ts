@@ -610,7 +610,20 @@ export function createArrangement(
           ? updated
           : restored
         if (parsed.version === 4) {
-          statusBar = parsed.statusBar
+          // Upgrade only the previous default. Keep customized bars intact.
+          const saved = parsed.statusBar
+          const [launcher] = saved.end
+          const previousDefault =
+            !saved.start.length &&
+            !saved.hidden.length &&
+            saved.end.length === 1 &&
+            launcher.kind === 'launcher' &&
+            launcher.companionId === 'activity.unread' &&
+            workspace.statusBar?.start.some(
+              (p) =>
+                p.kind === 'launcher' && p.companionId === launcher.companionId
+            )
+          if (!previousDefault) statusBar = saved
           removedComposer = !!parsed.removedComposer
           for (const id of parsed.manualCollapses ?? []) manualCollapses.add(id)
         }

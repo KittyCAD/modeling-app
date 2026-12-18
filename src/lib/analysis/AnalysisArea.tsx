@@ -211,7 +211,7 @@ export default function AnalysisArea({
                   type="button"
                   disabled={!!reason}
                   onClick={ask}
-                  className="m-0 flex items-center justify-center gap-2 rounded-md border-0 bg-primary px-3 py-2 font-medium text-white hover:brightness-110 disabled:opacity-50"
+                  className="m-0 flex items-center justify-center gap-2 rounded-md border-0 !bg-chat px-3 py-2 font-medium !text-on-chat enabled:hover:brightness-95 disabled:opacity-50"
                 >
                   <CustomIcon name="sparkles" className="h-4 w-4" aria-hidden />{' '}
                   Ask Zookeeper

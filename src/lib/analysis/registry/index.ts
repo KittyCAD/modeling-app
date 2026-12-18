@@ -2,8 +2,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { contribute, factory, type InputOf } from 'plankton'
 import { createElement, lazy, Suspense } from 'react'
 import { createRunHistory } from '@src/lib/analysis/runs'
-import { AnalysisShortcut } from '@src/lib/analysis/AnalysisShortcut'
-import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -63,11 +61,6 @@ const analysis = factory({
           icon: area.icon,
           scope: 'global' as const,
           Component: Start,
-        })),
-        contribute(appHeaderEndItemsFacet, () => ({
-          id: 'analysis.open',
-          order: 740,
-          Component: AnalysisShortcut,
         })),
       ],
     }

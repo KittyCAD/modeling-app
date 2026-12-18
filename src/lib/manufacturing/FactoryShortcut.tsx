@@ -1,10 +1,10 @@
 import { useContext } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
-import type { AppHeaderItemProps } from '@src/lib/appHeader/registry/contract'
+import { ActionButton } from '@src/components/ActionButton'
 import { reportRejection } from '@src/lib/trap'
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 
-export function FactoryShortcut({ className }: AppHeaderItemProps) {
+export function FactoryShortcut() {
   const selection = useContext(WorkspaceSelectionContext)
   const target = selection?.options.find(
     (item) => item.id === 'manufacture-kcl'
@@ -12,17 +12,20 @@ export function FactoryShortcut({ className }: AppHeaderItemProps) {
   if (!selection || !target || selection.workspace?.id === target.id)
     return null
   return (
-    <button
+    <ActionButton
+      Element="button"
+      variant="ghost"
+      size="sm"
       type="button"
-      className={className + ' [-webkit-app-region:no-drag]'}
+      className="shrink-0 self-center max-lg:w-7"
       title="Request a Factory quote"
       aria-label="Request a Factory quote"
       onClick={() =>
         void Promise.resolve(selection.select(target.id)).catch(reportRejection)
       }
     >
-      <CustomIcon name="clipboardCheckmark" aria-hidden className="h-4 w-4" />
+      <CustomIcon name="clipboardCheckmark" aria-hidden />
       <span className="hidden lg:inline">Request quote</span>
-    </button>
+    </ActionButton>
   )
 }

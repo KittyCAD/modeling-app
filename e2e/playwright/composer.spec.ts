@@ -1,3 +1,4 @@
+import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import { setup } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -38,7 +39,6 @@ test(
   'Reduce motion shows the entire composer immediately and stays on after reload',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
-    const settings = page.getByTestId('settings-link')
     const toggle = page.getByTestId('reduceMotion').getByRole('checkbox')
     const close = page
       .getByRole('dialog')
@@ -47,7 +47,7 @@ test(
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
-    await settings.click()
+    await openUserSettings(page)
     await expect(toggle).not.toBeChecked()
     await toggle.press('Space')
     await expect(toggle).toBeChecked()
@@ -98,7 +98,7 @@ test(
         )
       )
       .toBe('true')
-    await settings.click()
+    await openUserSettings(page)
     await expect(toggle).toBeChecked()
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await toggle.press('Space')
@@ -132,7 +132,7 @@ test(
     ]
     await expect.poll(durations).toEqual(['0.14s', '0.14s, 0.14s', '0.15s'])
     async function toggleMotion() {
-      await page.getByTestId('settings-link').click()
+      await openUserSettings(page)
       await page
         .getByTestId('reduceMotion')
         .getByRole('checkbox')
@@ -607,6 +607,37 @@ test(
     }
   }
 )
+test(
+  'Home places Activity beside Environment and Capture screenshot beside Help',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const left = page.locator('#statusbar-globals')
+    const right = page.locator('#statusbar-locals')
+    const activity = left.locator('[title^="Activity tray"]')
+    const environment = left.getByTestId('environment-subdomain-bar')
+    await expect(environment).toBeAttached()
+    await expect(activity).toBeVisible()
+    await expect(
+      left.locator('li:has([data-testid="environment-subdomain-bar"]) + li')
+    ).toContainText('Activity')
+    await expect(page.getByTestId('settings-link')).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Capture screenshot' })
+    ).toHaveCount(0)
+    await activity.click()
+    await expect(page.getByRole('dialog', { name: 'Activity' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(
+      right
+        .locator('li:has(+ li [data-testid="help-button"])')
+        .getByRole('button', { name: 'Capture screenshot' })
+    ).toBeVisible()
+    await expect(activity).toBeVisible()
+  }
+)
+
 test(
   'Home keeps Design, Manufacturing and Interface below the chat and preview',
   { tag: ['@web', '@zookeeper'] },

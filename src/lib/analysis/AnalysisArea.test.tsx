@@ -16,23 +16,14 @@ import { Mesh, WebGLRenderer } from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createRunHistory } from '@src/lib/analysis/runs'
 import AnalysisArea from '@src/lib/analysis/AnalysisArea'
-import { showAnalysis } from '@src/lib/analysis/AnalysisShortcut'
 import analysis from '@src/lib/analysis/registry'
 import { reportSummary } from '@src/lib/analysis/summary'
 import * as pdf from '@src/lib/analysis/pdf'
 import * as browser from '@src/lib/browserSaveFile'
 import { deliveredResults, reportPlots } from '@src/lib/analysis/reports'
-import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
+import { modelingStatusItemsFacet } from '@src/lib/kcl/registry/contract'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { leaves } from '@src/lib/workspaces/layout'
-import {
-  area,
-  designLayout,
-  recentChats,
-  designTools,
-  modeling,
-} from '@src/lib/workspaces/presets'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import {
@@ -54,78 +45,18 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('installs a project area and opens it once beside Zookeeper, retaining the Design panes', async () => {
+it('registers Analysis and its home fallback without a status bar shortcut', async () => {
   const registry = new Registry()
   const extensions = slot([])
   await registry.configure([extensions])
   const areas = registry.observe(workspaceAreasFacet)
-  const buttons = registry.observe(appHeaderEndItemsFacet)
+  const buttons = registry.observe(modelingStatusItemsFacet)
   await registry.replace(extensions, analysis)
   expect(areas.value).toMatchObject([
     { id: 'analysis', scope: 'project' },
     { id: 'home.analysis', scope: 'global', fallbackFor: 'analysis' },
   ])
-  expect(buttons.value).toMatchObject([{ id: 'analysis.open' }])
-  const design = designLayout('file')
-  const opened = showAnalysis(design)
-  expect(leaves(opened).slice(-4)).toEqual([
-    area('analysis', 'project'),
-    area('factory.make', 'project', 'factory.make', true),
-    recentChats,
-    area('ttc', 'project'),
-  ])
-  expect(showAnalysis(opened)).toBe(opened)
-  const chat = area('ttc', 'project')
-  const make = area('factory.make', 'project')
-  expect(
-    showAnalysis({
-      kind: 'split',
-      id: 'design',
-      direction: 'horizontal',
-      sizes: [45, 55],
-      children: [make, chat],
-    })
-  ).toMatchObject({
-    direction: 'horizontal',
-    children: [
-      { direction: 'vertical', children: [{ areaId: 'analysis' }, make] },
-      chat,
-    ],
-  })
-  expect(showAnalysis(chat)).toMatchObject({
-    direction: 'horizontal',
-    children: [{ areaId: 'analysis' }, chat],
-  })
-  const stack = designTools()
-  expect(showAnalysis(stack)).toMatchObject({
-    direction: 'horizontal',
-    children: [
-      {
-        children: [
-          { areaId: 'analysis', collapsed: false },
-          { areaId: 'factory.make', collapsed: true },
-        ],
-      },
-      { areaId: 'ttc' },
-    ],
-  })
-  expect(showAnalysis(make)).toMatchObject({
-    direction: 'horizontal',
-    children: [
-      { direction: 'vertical', children: [{ areaId: 'analysis' }, make] },
-      { areaId: 'ttc' },
-    ],
-  })
-  const layout = showAnalysis(modeling)
-  expect(showAnalysis(layout)).toBe(layout)
-  expect(leaves(layout).filter((item) => item.areaId !== 'analysis')).toEqual(
-    leaves(modeling)
-  )
-  expect(
-    leaves(layout)
-      .slice(-2)
-      .map((item) => item.areaId)
-  ).toEqual(['analysis', 'ttc'])
+  expect(buttons.value).toEqual([])
   await registry.replace(extensions, [])
   expect(areas.value).toEqual([])
   expect(buttons.value).toEqual([])

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
+import { FactoryShortcut } from '@src/lib/manufacturing/FactoryShortcut'
+import { modelingStatusItemsFacet } from '@src/lib/kcl/registry/contract'
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import { Client } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
@@ -444,15 +445,17 @@ it('handles a dropped STEP assembly, reviews and edits the draft locally, and wr
   account.dispose()
 })
 
-it('opens Manufacture for the current KCL file from the header and hides the shortcut once there', async () => {
+it('opens Manufacture for the current KCL file from the status bar and hides the shortcut once there', async () => {
   registry = new Registry()
   await registry.configure([manufacture])
-  const [{ Component }] = registry.get(appHeaderEndItemsFacet)
+  expect(registry.get(modelingStatusItemsFacet)).toMatchObject([
+    { id: 'factory.request', side: 'end', Component: FactoryShortcut },
+  ])
   const options = registry
     .get(workspaceDefinitionsFacet)
     .map((item) => item.workspace)
   const select = vi.fn()
-  const header = (id: string) => (
+  const footer = (id: string) => (
     <WorkspaceSelectionContext.Provider
       value={{
         workspace: options.find((item) => item.id === id),
@@ -461,15 +464,15 @@ it('opens Manufacture for the current KCL file from the header and hides the sho
         settingsHref: '',
       }}
     >
-      <Component className="" />
+      <FactoryShortcut />
     </WorkspaceSelectionContext.Provider>
   )
-  const view = render(header('modeling'))
+  const view = render(footer('modeling'))
   fireEvent.click(
     screen.getByRole('button', { name: 'Request a Factory quote' })
   )
   expect(select).toHaveBeenCalledWith('manufacture-kcl')
-  view.rerender(header('manufacture-kcl'))
+  view.rerender(footer('manufacture-kcl'))
   expect(screen.queryByRole('button')).toBeNull()
 })
 

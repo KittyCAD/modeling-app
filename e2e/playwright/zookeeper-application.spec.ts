@@ -1,3 +1,4 @@
+import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import {
   PLAYWRIGHT_STORAGE_SCOPE_KEY,
@@ -683,7 +684,7 @@ test(
     await expect
       .poll(reasoningMotion)
       .toEqual(['zk-activity-border-chase', 'zk-activity-pulse'])
-    await page.getByTestId('settings-link').click()
+    await openUserSettings(page)
     await page.getByRole('radio', { name: 'User' }).click()
     await page.getByTestId('reduceMotion').getByRole('checkbox').press('Space')
     await page
@@ -732,7 +733,7 @@ for (const { project, reduceMotion } of [
       })
       await page.goto('/home')
       if (reduceMotion === 'app') {
-        await page.getByTestId('settings-link').click()
+        await openUserSettings(page)
         const motion = page.getByTestId('reduceMotion')
         await motion.getByText('On', { exact: true }).click()
         await expect(motion.getByRole('checkbox')).toBeChecked()

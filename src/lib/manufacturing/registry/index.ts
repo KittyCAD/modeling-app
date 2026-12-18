@@ -6,7 +6,7 @@ import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import { effect, signal } from '@preact/signals-core'
 import { lazy } from 'react'
 import { contribute, factory, provide } from 'plankton'
-import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
+import { modelingStatusItemsFacet } from '@src/lib/kcl/registry/contract'
 import { FactoryShortcut } from '@src/lib/manufacturing/FactoryShortcut'
 import { authService } from '@src/lib/auth/registry/contract'
 import {
@@ -285,9 +285,10 @@ export default createZdsPlugin({
     [
       account,
       navigation,
-      contribute(appHeaderEndItemsFacet, () => ({
+      contribute(modelingStatusItemsFacet, () => ({
         id: 'factory.request',
-        order: 750,
+        side: 'end' as const,
+        order: 65,
         Component: FactoryShortcut,
       })),
       ...areas.map((item) => contribute(workspaceAreasFacet, () => item)),
