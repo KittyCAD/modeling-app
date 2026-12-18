@@ -8,9 +8,6 @@ import {
   type FactoryJob,
 } from '@src/lib/home/registry/contract'
 import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
-import openWindow from '@src/lib/openWindow'
-import { reportRejection } from '@src/lib/trap'
-import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import { ActionButton } from '@src/components/ActionButton'
@@ -58,16 +55,8 @@ const jobs = [
   },
 ] as const
 
-const shortcuts = [
-  ['Create an API Token', 'plus'],
-  ['Manage API Tokens', 'lockClosed'],
-  ['API Activity', 'logs'],
-  ['MCP Integrations', 'network'],
-  ['Account Settings', 'person'],
-  ['Billing', 'note'],
-] as const
-
-function PreviewButton({
+function DashboardButton({
+  onClick,
   label,
   icon,
   primary = false,
@@ -108,6 +97,27 @@ function JobDate({ label, value }: { label: string; value: number }) {
 }
 
 export function Manufacturing() {
+  useSignals()
+  const { registry } = useApp()
+  const open = useOpenWorkspace('Manufacture')
+  const available = destinationFor(
+    'Manufacture',
+    registry.observe(workspaceDefinitionsFacet).value
+  )
+  const notice = registry.observe(factoryJobsNoticeFacet).value
+  const live = registry.observe(factoryJobsFacet).value
+  const [preview, setPreview] = useState<'sample' | 'empty'>()
+  const jobs: readonly (
+    | (typeof samples)[number]
+    | ReturnType<typeof liveJob>
+  )[] =
+    preview === 'sample'
+      ? samples
+      : preview === 'empty'
+        ? []
+        : live.map(liveJob)
+  const openWorkspace = available ? () => open() : undefined
+  const start = available ? () => open({ action: 'new-job' }) : undefined
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase()
   const matches = search
@@ -163,8 +173,17 @@ export function Manufacturing() {
             />
             <h2 className="text-sm font-medium">Want to manufacture a part?</h2>
             <div className="flex flex-wrap justify-center gap-3">
-              <PreviewButton primary label="Submit a New Job" icon="plus" />
-              <PreviewButton label="Manufacturing Portal" icon="arrowRight" />
+              <DashboardButton
+                primary
+                onClick={start}
+                label="Submit a New Job"
+                icon="plus"
+              />
+              <DashboardButton
+                onClick={openWorkspace}
+                label="Manufacturing Workspace"
+                icon="arrowRight"
+              />
             </div>
           </div>
         ) : (
@@ -185,7 +204,8 @@ export function Manufacturing() {
               <div className={styles.jobActions}>
                 <PreviewButton
                   size="sm"
-                  label="Manufacturing Portal"
+                  onClick={openWorkspace}
+                  label="Manufacturing Workspace"
                   icon="arrowRight"
                 />
                 <PreviewButton

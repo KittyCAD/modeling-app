@@ -149,8 +149,7 @@ afterEach(() => {
   projectSearchFocusRequest.value = 0
 })
 
-it('filters hidden libraries in Design, Libraries and the project picker while keeping shared entries', async () => {
-  const user = userEvent.setup()
+it('filters hidden libraries in Projects and Libraries while keeping shared entries', () => {
   entries.push(
     {
       ...entries[1],
@@ -201,7 +200,7 @@ it('filters by any checked library and keeps the controls available when all lib
       </MemoryRouter>
     )
     const [first, second] = screen
-      .getAllByRole('region', { name: 'Design' })
+      .getAllByRole('region', { name: 'Projects' })
       .map((region) => within(region))
     const trigger = first.getByRole('button', { name: 'Filter libraries' })
     await user.click(trigger)
@@ -648,7 +647,7 @@ it('lists the latest library projects first and opens local workspaces on reques
   })
 })
 
-it('previews an empty Design Area independently and restores its projects', () => {
+it('previews an empty Projects Area independently and restores its projects', () => {
   render(
     <MemoryRouter>
       <Design />
@@ -688,64 +687,40 @@ it('switches the job preview for one copy at a time', () => {
     within(empty)
       .getAllByRole('button')
       .map((b) => b.textContent)
-  ).toEqual(['Submit a New Job', 'Manufacturing Portal'])
+  ).toEqual(['Submit a New Job', 'Manufacturing Workspace'])
   expect(within(populated).getByText('In production')).toBeTruthy()
   fireEvent.click(screen.getByText('Show sample jobs'))
   expect(screen.getAllByText('In production')).toHaveLength(2)
 })
 
-it('keeps all six Interface destinations in preview mode', () => {
-  render(<Interface />)
-  const buttons = screen.getAllByRole('button')
-  expect(buttons).toHaveLength(6)
-  for (const button of buttons)
-    expect(button.getAttribute('aria-disabled')).toBe('true')
+it('opens a new global Manufacturing workspace tab from either job state', () => {
+  render(<Manufacturing />)
+  const openWorkspace = () => {
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Manufacturing Workspace' })
+    )
+    expect(navigate).toHaveBeenLastCalledWith('/home?workspace=manufacture', {
+      state: { workspaceTabId: expect.stringMatching(/^home:/) },
+    })
+    return navigate.mock.lastCall?.[1].state.workspaceTabId
+  }
+  const firstTab = openWorkspace()
+  fireEvent.click(screen.getByText('Show sample jobs'))
+  expect(openWorkspace()).not.toBe(firstTab)
 })
 
-it('shows sample chats only in the standalone Recent Chats Area', () => {
-  render(
-    <>
-      <Composer />
-      <RecentChats />
-    </>
-  )
-  const composer = within(screen.getByRole('region', { name: 'Zookeeper' }))
-  expect(composer.getByRole('img', { name: 'Zookeeper' })).toBeTruthy()
-  expect(composer.queryByRole('img', { name: 'Zoo' })).toBeNull()
-  expect(
-    composer
-      .getAllByRole('heading', { level: 3 })
-      .map((heading) => heading.textContent)
-  ).toEqual([
-    'Design a part',
-    'Review a design',
-    'Analyze geometry',
-    'Work from an image',
-  ])
-  expect(composer.queryByText('Bracket')).toBeNull()
-  expect(composer.queryByLabelText('Hide Recent Chats')).toBeNull()
-  expect(composer.queryByLabelText('New chat')).toBeNull()
-  expect(composer.queryByLabelText('Toggle project preview')).toBeNull()
-  const history = within(screen.getByRole('region', { name: 'Recent Chats' }))
-  expect(history.getAllByRole('listitem')).toHaveLength(6)
-  expect(
-    history
-      .getByText('Bracket')
-      .closest('button')
-      ?.getAttribute('aria-disabled')
-  ).toBe('true')
-})
-
-it('filters recent chats by title and preview within each Area', async () => {
-  const user = userEvent.setup()
-  render(
-    <>
-      <RecentChats />
-      <RecentChats />
-    </>
-  )
-  const [first, second] = screen.getAllByRole('region', {
-    name: 'Recent Chats',
+it('opens real jobs and new quotes from the dashboard, keeping previews separate', () => {
+  const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  liveJobs.push({
+    id,
+    title: 'Clamp plate',
+    status: 'Quoting',
+    tone: 'pending',
+  })
+  render(<Manufacturing />)
+  expect(screen.queryByText('Fan housing')).toBeNull()
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'Clamp' },
   })
   const history = within(first)
   const search = history.getByRole('searchbox', { name: 'Search recent chats' })
@@ -847,7 +822,7 @@ it('shows all projects and all matches without pagination and resets on Escape',
   }
 })
 
-it('filters Design projects by displayed dates, file counts, locations and sync status', () => {
+it('filters projects by displayed dates, file counts, locations and sync status', () => {
   render(
     <MemoryRouter>
       <Design />
@@ -870,7 +845,7 @@ it('filters Design projects by displayed dates, file counts, locations and sync 
   }
 })
 
-it('sorts Design projects by name', () => {
+it('sorts projects by name', () => {
   render(
     <MemoryRouter>
       <Design />

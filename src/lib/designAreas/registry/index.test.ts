@@ -44,15 +44,7 @@ it('offers the design Areas on Home, project and file tabs while the shell is en
           })
         }
         expect(choices.map((area) => area.label)).toEqual(
-          active
-            ? [
-                'Design',
-                'Manufacturing',
-                'Interface',
-                'Zookeeper',
-                'Recent Chats',
-              ]
-            : []
+          active ? ['Projects', 'Manufacturing', 'Interface'] : []
         )
       }
     }

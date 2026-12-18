@@ -28,7 +28,7 @@ const areas: AreaContribution[] = [
   {
     id: 'cad',
     scope: 'global',
-    label: 'Design',
+    label: 'Projects',
     icon: 'model',
     Component: Design,
   },
