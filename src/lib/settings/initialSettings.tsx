@@ -95,7 +95,7 @@ function createCoreSettings() {
       chatColorScheme: new Setting<'blue' | 'green'>({
         title: 'Chat color scheme',
         hideOnLevel: 'project',
-        defaultValue: 'blue',
+        defaultValue: 'green',
         description:
           'Choose the accent color for Zookeeper messages and controls.',
         validate: (value) => value === 'blue' || value === 'green',
