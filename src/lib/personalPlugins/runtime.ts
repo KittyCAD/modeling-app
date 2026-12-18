@@ -1,10 +1,12 @@
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync'
+import { signal, type ReadonlySignal } from '@preact/signals-core'
 import {
   newQuickJSWASMModuleFromVariant,
   type QuickJSContext,
   type QuickJSHandle,
 } from 'quickjs-emscripten-core'
 import type { PluginSource } from '@src/lib/personalPlugins/source'
+import type { PluginPermission } from '@src/lib/personalPlugins/persistence'
 import { isErr } from '@src/lib/trap'
 import {
   readPluginSetting,
@@ -19,6 +21,9 @@ export interface GuestContribution {
 
 export interface PluginRuntime {
   contributions: readonly GuestContribution[]
+  observedPermissions: ReadonlySignal<
+    ReadonlyMap<number, readonly PluginPermission[]>
+  >
   hasCallback: (callback: number) => boolean
   invoke: (callback: number) => Error | undefined
   dispose: () => void
@@ -101,6 +106,10 @@ export async function createPluginRuntime(
   let deadline = 0
   let notifications = 0
   const contributions: GuestContribution[] = []
+  const observedPermissions = signal<
+    ReadonlyMap<number, readonly PluginPermission[]>
+  >(new Map())
+  let callbackPermissions: Set<PluginPermission> | undefined
   const dispose = () => {
     if (disposed) return
     disposed = true
@@ -160,6 +169,7 @@ export async function createPluginRuntime(
         return context.newString(
           'Notifications are available only to active commands'
         )
+      callbackPermissions?.add('ui.notify')
       if (
         !source.manifest.permissions.includes('ui.notify') ||
         !grants.has('ui.notify')
@@ -243,6 +253,7 @@ export async function createPluginRuntime(
     active = true
     return {
       contributions,
+      observedPermissions,
       hasCallback,
       invoke: (callback) => {
         if (disposed) return new Error('Plugin instance has stopped')
@@ -251,10 +262,28 @@ export async function createPluginRuntime(
         deadline = Date.now() + 100
         const fn = context.getProp(bridge!, 'invoke')
         const argument = context.newNumber(callback)
-        const result = readResult(context.callFunction(fn, bridge!, argument))
-        argument.dispose()
-        fn.dispose()
-        return result
+        // Publish observations after guest execution, and keep nested host calls
+        // associated with the callback that made them.
+        const previous = callbackPermissions
+        const requested = new Set<PluginPermission>()
+        callbackPermissions = requested
+        try {
+          return readResult(context.callFunction(fn, bridge!, argument))
+        } finally {
+          callbackPermissions = previous
+          argument.dispose()
+          fn.dispose()
+          const observed = observedPermissions.peek()
+          const prior = observed.get(callback)
+          if (
+            !disposed &&
+            (!prior || [...requested].some((p) => !prior.includes(p)))
+          ) {
+            observedPermissions.value = new Map(observed).set(callback, [
+              ...new Set([...(prior ?? []), ...requested]),
+            ])
+          }
+        }
       },
       dispose,
     }

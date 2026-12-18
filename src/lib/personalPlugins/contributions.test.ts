@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import {
   type PersonalContributionAdapter,
   prepareContributions,
@@ -81,6 +82,7 @@ describe('personal contribution adapters', () => {
     const runtime = {
       contributions: [{ kind: 'example', definition: {} }],
       hasCallback: () => false,
+      observedPermissions: signal(new Map()),
       invoke: () => undefined,
       dispose: () => {},
     }
