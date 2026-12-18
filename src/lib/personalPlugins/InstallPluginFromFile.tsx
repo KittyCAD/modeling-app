@@ -174,6 +174,7 @@ export function InstallPluginFromFile({
             <h3 className="break-words font-semibold">{manifest.name}</h3>
             <p className="break-words text-xs text-2">
               {state.filename} · {manifest.id}
+              {manifest.version && ` · v${manifest.version}`}
             </p>
             {manifest.description && (
               <p className="mt-2 whitespace-pre-line break-words">

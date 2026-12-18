@@ -377,6 +377,9 @@ export function createPluginInstallations({
           id: previous[0]?.id ?? crypto.randomUUID(),
           pluginId: source.manifest.id,
           name: source.manifest.name,
+          ...(source.manifest.version
+            ? { version: source.manifest.version }
+            : {}),
           ...(source.manifest.description
             ? { description: source.manifest.description }
             : {}),

@@ -40,3 +40,15 @@ when approved, and denies it without approval.
 
 Keep the fixture source and expected behavior fixed when adding v2. Add new
 fixtures for new API versions and behaviors.
+
+## Versions and dependencies
+
+Use an optional `version` such as `"2.4.0"` for the plugin release. Use three
+decimal components without leading zeros. Keep `apiVersion: 1` for the v1 SDK.
+Bundle private code in the plugin file. Type imports disappear during compilation.
+ZDS has no package installer or runtime module loader.
+
+For contributors, add the public shape to `Contributions`, select the contract
+major in `ContributionVersions`, and pin the corresponding host adapter in
+`v1Contracts`. An incompatible change needs a new contract and a compatibility
+test proving old sources still select the original adapter.

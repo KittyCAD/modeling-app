@@ -1,4 +1,7 @@
-import { MAX_PLUGIN_SOURCE_LENGTH } from '@src/lib/personalPlugins/source'
+import {
+  isReleaseVersion,
+  MAX_PLUGIN_SOURCE_LENGTH,
+} from '@src/lib/personalPlugins/source'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -48,6 +51,7 @@ export interface PluginInstallation {
   pluginId: string
   name: string
   description?: string
+  version?: string
   enabled: boolean
   source:
     | { kind: 'snapshot'; reference: string }
@@ -160,6 +164,7 @@ export function parsePluginPreferences(
         typeof item.name !== 'string' ||
         !item.name.trim() ||
         item.name.length > 120 ||
+        (item.version !== undefined && !isReleaseVersion(item.version)) ||
         (item.description !== undefined &&
           (typeof item.description !== 'string' ||
             item.description.length > 2000)) ||
@@ -187,6 +192,7 @@ export function parsePluginPreferences(
         id: item.id,
         pluginId: item.plugin_id,
         name: item.name,
+        ...(item.version ? { version: item.version } : {}),
         ...(typeof item.description === 'string' && item.description.trim()
           ? { description: item.description.trim() }
           : {}),

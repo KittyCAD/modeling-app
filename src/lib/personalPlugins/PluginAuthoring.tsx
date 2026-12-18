@@ -73,6 +73,9 @@ export function PluginAuthoring({ editor }: { editor: Editor }) {
                 <code className="max-w-full break-all rounded border b-4 bg-default px-2 py-1">
                   {manifest.id}
                 </code>
+                {manifest.version && (
+                  <span className="break-all">v{manifest.version}</span>
+                )}
                 <span className="rounded bg-3/50 px-2 py-1">
                   API {manifest.apiVersion}
                 </span>
@@ -200,6 +203,7 @@ function ProfileForm({
   readOnly: boolean
   save: (next: PluginManifest) => void
 }) {
+  const [version, setVersion] = useState(manifest.version ?? '')
   const [name, setName] = useState(manifest.name)
   const [description, setDescription] = useState(manifest.description ?? '')
   const [id, setId] = useState(manifest.id)
@@ -209,7 +213,13 @@ function ProfileForm({
       className="mt-4"
       onSubmit={(event) => {
         event.preventDefault()
-        save({ ...manifest, name, description, id })
+        save({
+          ...manifest,
+          name,
+          description,
+          id,
+          version: version.trim() || undefined,
+        })
       }}
     >
       <fieldset disabled={readOnly} className="flex flex-col gap-3">
@@ -221,6 +231,16 @@ function ProfileForm({
             maxLength={120}
             value={name}
             onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Release version (optional)
+          <input
+            className={field}
+            placeholder="0.1.0"
+            maxLength={64}
+            value={version}
+            onChange={(event) => setVersion(event.target.value)}
           />
         </label>
         <label className="flex flex-col gap-1 text-sm">

@@ -11,7 +11,7 @@ type SourceEdit = { from: number; to: number; insert: string }
 function manifestText(manifest: PluginManifest): string {
   return `{
     id: ${JSON.stringify(manifest.id)},
-    name: ${JSON.stringify(manifest.name)},
+    name: ${JSON.stringify(manifest.name)},${manifest.version !== undefined ? `\n    version: ${JSON.stringify(manifest.version)},` : ''}
     description: ${JSON.stringify(manifest.description ?? '')},
     apiVersion: ${manifest.apiVersion},
     permissions: ${JSON.stringify(manifest.permissions)},
@@ -40,6 +40,7 @@ export function createBuilderSource(path: string | undefined): string {
   const manifest: PluginManifest = {
     id: 'my-plugin',
     name: 'My plugin',
+    version: '0.1.0',
     apiVersion: 1,
     permissions: [],
   }

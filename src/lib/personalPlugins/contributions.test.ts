@@ -19,7 +19,7 @@ describe('personal contribution adapters', () => {
     apiVersion: 1,
     permissions: ["ui.notify"],
   },
-  activate: zds => zds.contribute('example', { label: 'Custom feature', onSelect: () => zds.ui.notify('Selected') }),
+  activate: zds => zds.contribute('command', { label: 'Custom feature', onSelect: () => zds.ui.notify('Selected') }),
 }`)
     if (isErr(source)) throw source
     const messages: string[] = []
@@ -35,7 +35,7 @@ describe('personal contribution adapters', () => {
         values
     )
     const adapter: PersonalContributionAdapter = {
-      kind: 'example',
+      contract: 'command@1' as const,
       requiredPermissions: [],
       prepare: (value, { invoke }) => {
         if (
@@ -68,6 +68,21 @@ describe('personal contribution adapters', () => {
         [adapter]
       )
       if (isErr(items)) throw items
+      const incompatible = {
+        ...adapter,
+        contract: 'command@2' as const,
+        prepare: vi.fn(() => []),
+      }
+      expect(
+        prepareContributions(
+          runtime,
+          source.manifest,
+          'installation-1',
+          new Set(['ui.notify']),
+          [incompatible]
+        )
+      ).toBeInstanceOf(Error)
+      expect(incompatible.prepare).not.toHaveBeenCalled()
       await registry.configure(items)
       const [entry] = registry.get(entries)
       expect(entry.label).toBe('Custom feature')
@@ -81,7 +96,7 @@ describe('personal contribution adapters', () => {
 
   it('rejects unknown contribution kinds and checks grants before invoking an adapter', () => {
     const runtime = {
-      contributions: [{ kind: 'example', definition: {} }],
+      contributions: [{ kind: 'command', definition: {} }],
       hasCallback: () => false,
       observedPermissions: signal(new Map()),
       invoke: () => undefined,
@@ -96,7 +111,7 @@ describe('personal contribution adapters', () => {
     }
     const prepare = vi.fn(() => [])
     const adapter = {
-      kind: 'example',
+      contract: 'command@1' as const,
       requiredPermissions: ['example.access'],
       prepare,
     }

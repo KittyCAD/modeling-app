@@ -139,6 +139,11 @@ export function InstalledPlugins({
                     <h3 className="break-words text-base font-semibold">
                       {installation.name}
                     </h3>
+                    {installation.version && (
+                      <span className="break-all text-xs text-2">
+                        Installed v{installation.version}
+                      </span>
+                    )}
                     <span className="rounded bg-2 px-2 py-0.5 text-xs text-2">
                       {installation.source.kind === 'snapshot'
                         ? 'Snapshot'

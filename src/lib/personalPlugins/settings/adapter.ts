@@ -5,7 +5,7 @@ import { isErr } from '@src/lib/trap'
 import { contribute } from 'plankton'
 
 export const settingsContributionAdapter: PersonalContributionAdapter = {
-  kind: 'settings',
+  contract: 'settings@1',
   requiredPermissions: [],
   prepare: (_value, { namespace, manifest, owner, contributions }) => {
     const definition = declaredSettings(contributions)
