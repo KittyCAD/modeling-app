@@ -605,7 +605,7 @@ code,
 }
 
 .zk-activity-card-running::before,
-.zk-activity-card-running::after {
+:root[data-chat-color-scheme="blue"] .zk-activity-card-running::after {
   content: "";
   position: absolute;
   inset: -1px;
@@ -640,10 +640,6 @@ code,
     0 0 6px var(--chat-activity),
     inset 0 0 5px var(--chat-activity);
   opacity: 0.42;
-}
-
-:root[data-chat-color-scheme="green"] .zk-activity-card-running::after {
-  content: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
