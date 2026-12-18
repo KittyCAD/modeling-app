@@ -47,6 +47,9 @@ test.describe(
   'Home announcements',
   { tag: ['@desktop', '@macos', '@windows'] },
   () => {
+    // Reuse one Electron worker so these cases don't race to launch on macOS.
+    test.describe.configure({ mode: 'default' })
+
     test.afterEach(async ({ page }) => {
       await page.unroute(feed)
       await page.unroute(movie)
