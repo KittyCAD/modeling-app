@@ -122,8 +122,16 @@ it.each(['standalone', 'project'])(
       id: Symbol(),
       editor: view.editor,
       element: signal(undefined),
-      codeView,
+      codeView: opening ? signal(undefined) : codeView,
     }
+    // A project can reveal Code in a second placement of the same document.
+    const visibleCode: EditorAreaGroup = opening
+      ? { ...codeTab, id: Symbol(), element: signal(undefined), codeView }
+      : codeTab
+    const areaTarget: EditorsService['areaTarget'] = (ownerId, areaId) =>
+      ownerId === codeTab.id && areaId === 'editors.code'
+        ? visibleCode
+        : undefined
     const tabs = signal<readonly EditorAreaGroup[]>(opening ? [codeTab] : [])
     const bindArea = vi.fn()
     const revealArea = vi.fn()
@@ -131,6 +139,7 @@ it.each(['standalone', 'project'])(
       openingFor: (editor: typeof view.editor) =>
         editor === view.editor ? opening : undefined,
       areaGroups: tabs,
+      areaTarget,
       areaGroupsForProject: () => tabs.value,
       bindArea,
       areaState: () =>
@@ -201,7 +210,7 @@ it.each(['standalone', 'project'])(
       } else {
         expect(revealArea).toHaveBeenCalledWith(codeTab.id)
       }
-      const code = new EditorView({ doc: invalid })
+      const code = new EditorView({ doc: invalid, parent: document.body })
       try {
         await act(async () => {
           codeView.value = code

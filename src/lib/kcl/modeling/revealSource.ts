@@ -33,16 +33,32 @@ async function waitForCodeView(
   const cancel = () => ready.resolve(undefined)
   if (signal.aborted) return
   signal.addEventListener('abort', cancel, { once: true })
-  const stop = effect(() => {
-    const view = instance.codeView.value
-    if (view) ready.resolve(view)
-    else if (!editors.areaGroups.value.includes(instance) || !isTarget())
+  function resolveMountedView() {
+    if (
+      signal.aborted ||
+      !editors.areaGroups.value.includes(instance) ||
+      !isTarget()
+    ) {
       cancel()
-  })
+      return
+    }
+    const view = editors.areaTarget(instance.id, 'editors.code')?.codeView.value
+    if (view?.dom.isConnected) ready.resolve(view)
+    else if (view) {
+      // A retained CodeMirror can move back into an Area slot without changing signals.
+      observer.observe(view.dom.ownerDocument, {
+        childList: true,
+        subtree: true,
+      })
+    }
+  }
+  const observer = new MutationObserver(resolveMountedView)
+  const stop = effect(resolveMountedView)
   try {
     return await ready.promise
   } finally {
     stop()
+    observer.disconnect()
     signal.removeEventListener('abort', cancel)
   }
 }
@@ -136,7 +152,7 @@ export function createModelingSourceNavigation({
               binding?.value?.type !== 'error'
             : editors.areaState(instance).value.selected?.id === 'editors.code'
       )
-      if (!code || request.signal.aborted) return
+      if (!code?.dom.isConnected || request.signal.aborted) return
       if (!code.state.doc.eq(code.state.toText(source))) {
         trap(
           new Error('Render the model again to locate the current KCL source.')

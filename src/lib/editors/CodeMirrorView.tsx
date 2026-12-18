@@ -51,18 +51,19 @@ const CodeHeaderMenu = lazy(() =>
 export function CodeArea({
   editor,
   opening,
-  owner,
+  isPreviewTarget,
   ...surface
 }: ComponentProps<typeof CodeMirrorView> & {
   editor: Editor
   opening?: AbortSignal
-  owner: symbol
+  isPreviewTarget: (ownerId: symbol) => boolean
 }) {
   useSignals()
   const header = useContext(AreaMenuTarget)
   const loading = !!(opening && pendingFileOpen(opening).value)
   const candidate = opening && filePreview(opening).value
-  const preview = candidate?.owner === owner ? candidate : undefined
+  const preview =
+    candidate && isPreviewTarget(candidate.owner) ? candidate : undefined
   return (
     <>
       {header && !loading && !preview?.message && (
