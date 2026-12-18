@@ -7556,6 +7556,8 @@ sketch(on = XY) {
         name: &str,
         source: &str,
     ) -> Result<ModuleExecutionOutcome, KclError> {
+        // Mock only the transport. Mock execution skips some engine commands.
+        assert!(!ctx.is_mock());
         let path = ModulePath::Std { value: name.to_owned() };
         let id = state.id_for_module(&path).unwrap_or_else(|| state.next_module_id());
         let (_, ast, _) = crate::parsing::parse_module_syntax(
@@ -7570,23 +7572,25 @@ sketch(on = XY) {
 
     #[tokio::test]
     async fn stdlib_initialization_rejects_modeling_commands_outside_a_sketch() {
-        let ctx = new_mock_executor_context(None);
+        let ctx = ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default());
         let mut state = ExecState::new(&ctx);
         ctx.eval_prelude(&mut state, SourceRange::synthetic()).await.unwrap();
-        let source = "export plane = offsetPlane(XY, offset = 1mm)";
-        let err = initialize_stdlib_module(&ctx, &mut state, "invalid", source)
+        // helix skips its engine command during mock execution.
+        let call = "helix(revolutions = 1, angleStart = 0deg, radius = 1mm, axis = Z, length = 5mm)";
+        let source = format!("export path = {call}");
+        let err = initialize_stdlib_module(&ctx, &mut state, "invalid", &source)
             .await
             .unwrap_err();
         assert!(matches!(err, KclError::Internal { .. }), "{err:?}");
         assert!(err.message().contains("std::invalid"), "{err:?}");
         let range = err.source_ranges()[0];
-        assert_eq!(&source[range.start()..range.end()], "offsetPlane(XY, offset = 1mm)");
+        assert_eq!(&source[range.start()..range.end()], call);
         assert_eq!(ctx.engine.stats().commands_batched.load(Ordering::Relaxed), 0);
     }
 
     #[tokio::test]
     async fn bundled_stdlib_modules_initialize_without_engine_commands() {
-        let ctx = new_mock_executor_context(None);
+        let ctx = ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default());
         let mut state = ExecState::new(&ctx);
         state.global.entry_point_kcl_version = Some(KclVersion::V4Preview);
         ctx.eval_prelude(&mut state, SourceRange::synthetic()).await.unwrap();
