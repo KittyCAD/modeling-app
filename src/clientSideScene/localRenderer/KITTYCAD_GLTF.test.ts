@@ -1,4 +1,6 @@
 import {
+  brepFaceBoundaries,
+  brepSelectionBody,
   sharedBrepEdgeIds,
   type KITTYCAD_GLTF_BREP,
 } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
@@ -63,8 +65,34 @@ it('checks all shared edges on the picked owner even when a side pair is ambiguo
     sharedBrepEdgeIds(brep, 'different-owner', ['wall', 'cap'])
   ).toBeUndefined()
 
+  const topology = brepSelectionBody(brep, 'body')
+  expect(topology).toEqual({
+    bodyId: 'body',
+    faces: ['wall', 'cap'],
+    edges: [
+      ['picked', null, null, [0, 1]],
+      ['other', null, null, [0, 1]],
+      ['unshared', null, null, [0]],
+    ],
+  })
+  expect(brepSelectionBody(brep, 'different-owner')).toBeUndefined()
+
+  expect(brepFaceBoundaries(brep, 'body', 'wall')).toBeUndefined()
+  brep.edges[0].extras.KITTYCAD.primitiveIndex = 8
+  brep.edges[1].extras.KITTYCAD.primitiveIndex = 3
+  brep.edges[2].extras.KITTYCAD.primitiveIndex = 6
+  brep.loops[0].edges.push([2, 0]) // A seam visits the same edge twice.
+  brep.faces[0].loops.push([2, 1])
+  brep.loops.push({ edges: [[1, 1]] })
+  brep.loops[0].edges = brep.loops[0].edges.filter(([index]) => index !== 1)
+  expect(brepFaceBoundaries(brep, 'body', 'wall')).toEqual([
+    { id: 'other', primitiveIndex: 3, loop: 'INNER' },
+    { id: 'picked', primitiveIndex: 8, loop: 'OUTER' },
+  ])
+
   brep.edges[1].extras.KITTYCAD.uuid = ''
   expect(sharedBrepEdgeIds(brep, 'body', ['wall', 'cap'])).toBeUndefined()
+  expect(brepSelectionBody(brep, 'body')).toBeUndefined()
 })
 
 it('narrows grouped split edges by end-face incidence and keeps intentional multiple results', () => {

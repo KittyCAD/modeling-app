@@ -1826,7 +1826,7 @@ extrude001 = extrude(region001, length = 30)`
     toolbar,
     modelingDialog,
   }) => {
-    const initialCode = `@settings(defaultLengthUnit = in, experimentalFeatures = allow)
+    const initialCode = `@settings(defaultLengthUnit = in)
 
 sketch001 = sketch(on = XZ) {
   circle1 = circle(start = [var 30in, var 0in], center = [var 0in, var 0in])
@@ -1921,9 +1921,9 @@ chamfer001 = chamfer(
     await modelingDialog.submit()
     await scene.settled()
 
-    await editor.expectEditor.toContain('tag = $chamferFace01')
     await editor.expectEditor.toContain(
-      'surface001 = deleteFace(chamfer001, faces = chamferFace01)'
+      'surface001 = deleteFace(chamfer001, faces = edgeCutFacesOf(chamfer001, from = chamferIndex(0), expectCount = 1))',
+      { shouldNormalise: true }
     )
   })
 
@@ -1978,9 +1978,9 @@ hide(sketch001)`
     await modelingDialog.submit()
     await scene.settled()
 
-    await editor.expectEditor.toContain('tag = $chamferFace01')
     await editor.expectEditor.toContain(
-      'surface001 = deleteFace(chamfer001, faces = chamferFace01)'
+      'surface001 = deleteFace(chamfer001, faces = adjacentFaces(edgeCutFacesOf(chamfer001, from = chamferIndex(0)), to = wallsOf(chamfer001, from = region001, segment = sketch001.right), expectCount = 1))',
+      { shouldNormalise: true }
     )
   })
 

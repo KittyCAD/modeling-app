@@ -69,6 +69,7 @@ export function addShell({
   ast,
   artifactGraph,
   faces,
+  runtimeFaces,
   thickness,
   nodeToEdit,
   wasmInstance,
@@ -76,6 +77,7 @@ export function addShell({
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   faces: Selections
+  runtimeFaces?: { solid: Expr; faces: Expr }
   thickness: KclCommandValue
   nodeToEdit?: PathToNode
   wasmInstance: ModuleType
@@ -93,7 +95,10 @@ export function addShell({
   let solidsExpr: Expr | null = null
   let facesExpr: Expr | null = null
   let pathIfPipe: PathToNode | undefined
-  if (!mNodeToEdit) {
+  if (runtimeFaces && !mNodeToEdit) {
+    solidsExpr = runtimeFaces.solid
+    facesExpr = runtimeFaces.faces
+  } else if (!mNodeToEdit) {
     const result = buildSolidsAndFacesExprs(
       faces,
       artifactGraph,
@@ -177,12 +182,14 @@ export function addDeleteFace({
   ast,
   artifactGraph,
   faces,
+  runtimeFaces,
   nodeToEdit,
   wasmInstance,
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   faces: Selections
+  runtimeFaces?: { solid: Expr; faces: Expr }
   nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }):
@@ -212,69 +219,77 @@ export function addDeleteFace({
     return { modifiedAst, pathToNode }
   }
 
-  // Edge-reference cuts carry a selector index and are split while producing
-  // the face expression below. Older edge cuts can only be tagged as a whole.
-  for (const selection of faces.graphSelections) {
-    const resolved = resolveToCodeRef(selection, artifactGraph)
-    if (resolved?.artifact?.type !== 'edgeCut') continue
-    if (resolved.artifact.sourceSelectorIndex != null) continue
+  let solidsExpr: Expr | null
+  let facesExpr: Expr | null
+  let pathIfPipe: PathToNode | undefined
+  if (runtimeFaces) {
+    solidsExpr = runtimeFaces.solid
+    facesExpr = runtimeFaces.faces
+  } else {
+    // Edge-reference cuts carry a selector index and are split while producing
+    // the face expression below. Older edge cuts can only be tagged as a whole.
+    for (const selection of faces.graphSelections) {
+      const resolved = resolveToCodeRef(selection, artifactGraph)
+      if (resolved?.artifact?.type !== 'edgeCut') continue
+      if (resolved.artifact.sourceSelectorIndex != null) continue
 
-    const tagResult = addTagToSingletonEdgeCut(
-      {
-        node: modifiedAst,
-        pathToNode: resolved.artifact.codeRef.pathToNode,
-        wasmInstance,
-      },
-      wasmInstance
-    )
-    if (err(tagResult)) return tagResult
-    modifiedAst = tagResult.modifiedAst
-  }
-
-  // 2. Prepare unlabeled and labeled arguments
-  const result = buildSolidsAndFacesExprs(
-    faces,
-    artifactGraph,
-    modifiedAst,
-    wasmInstance,
-    undefined,
-    {
-      lastChildLookup: true,
-      artifactTypeFilter: ['sweep', 'compositeSolid'],
+      const tagResult = addTagToSingletonEdgeCut(
+        {
+          node: modifiedAst,
+          pathToNode: resolved.artifact.codeRef.pathToNode,
+          wasmInstance,
+        },
+        wasmInstance
+      )
+      if (err(tagResult)) return tagResult
+      modifiedAst = tagResult.modifiedAst
     }
-  )
-  if (err(result)) {
-    return result
-  }
 
-  let { solidsExprs, facesExprs } = result
-  modifiedAst = result.modifiedAst
-
-  const enginePrimitives = getPrimitiveFaceSelectionsFromSelection({
-    graphSelections: faces.graphSelections.filter(
-      (selection) => !resolveToCodeRef(selection, artifactGraph)
-    ),
-    otherSelections: faces.otherSelections,
-  })
-  if (enginePrimitives.length > 0) {
-    const result = insertFacePrimitiveVariablesAndOffsetPathToNode({
-      enginePrimitives,
-      modifiedAst,
+    // 2. Prepare unlabeled and labeled arguments
+    const result = buildSolidsAndFacesExprs(
+      faces,
       artifactGraph,
+      modifiedAst,
       wasmInstance,
-      useLatestBody: true,
+      undefined,
+      {
+        lastChildLookup: true,
+        artifactTypeFilter: ['sweep', 'compositeSolid'],
+      }
+    )
+    if (err(result)) {
+      return result
+    }
+
+    pathIfPipe = result.pathIfPipe
+    let { solidsExprs, facesExprs } = result
+    modifiedAst = result.modifiedAst
+
+    const enginePrimitives = getPrimitiveFaceSelectionsFromSelection({
+      graphSelections: faces.graphSelections.filter(
+        (selection) => !resolveToCodeRef(selection, artifactGraph)
+      ),
+      otherSelections: faces.otherSelections,
     })
-    if (err(result)) return result
-    solidsExprs = deduplicateFaceExprs(solidsExprs.concat(result.solidsExprs))
+    if (enginePrimitives.length > 0) {
+      const result = insertFacePrimitiveVariablesAndOffsetPathToNode({
+        enginePrimitives,
+        modifiedAst,
+        artifactGraph,
+        wasmInstance,
+        useLatestBody: true,
+      })
+      if (err(result)) return result
+      solidsExprs = deduplicateFaceExprs(solidsExprs.concat(result.solidsExprs))
 
-    facesExprs.push(...result.faceExprs)
+      facesExprs.push(...result.faceExprs)
+    }
+
+    solidsExpr = createVariableExpressionsArray(solidsExprs)
+    facesExpr = createVariableExpressionsArray(facesExprs)
   }
 
-  const solidsExpr = createVariableExpressionsArray(solidsExprs)
-  const facesExpr = createVariableExpressionsArray(facesExprs)
-  if (!facesExpr) {
-    return new Error("Couldn't retrieve face from selection")
-  }
+  if (!facesExpr) return new Error("Couldn't retrieve face from selection")
 
   const call = createCallExpressionStdLibKw(
     modelingStdLibCommandName('Delete Face'),
@@ -288,7 +303,7 @@ export function addDeleteFace({
     ast: modifiedAst,
     call,
     pathToEdit: mNodeToEdit,
-    pathIfNewPipe: result.pathIfPipe,
+    pathIfNewPipe: pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.SURFACE,
     labeledSelectionArgNames: ['faces'],
     wasmInstance,
@@ -345,6 +360,7 @@ export function addHole({
   ast,
   artifactGraph,
   face,
+  runtimeFace,
   cutAt,
   holeBody,
   blindDepth,
@@ -363,6 +379,7 @@ export function addHole({
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   face: Selections
+  runtimeFace?: { solid: Expr; face: Expr }
   cutAt: KclCommandValue
   holeBody: HoleBody
   blindDepth?: KclCommandValue
@@ -391,7 +408,10 @@ export function addHole({
   let solidsExpr: Expr | null = null
   let facesExpr: Expr | null = null
   let pathIfPipe: PathToNode | undefined
-  if (!mNodeToEdit) {
+  if (!mNodeToEdit && runtimeFace) {
+    solidsExpr = runtimeFace.solid
+    facesExpr = runtimeFace.face
+  } else if (!mNodeToEdit) {
     const result = buildSolidsAndFacesExprs(
       face,
       artifactGraph,
@@ -886,6 +906,7 @@ export function addOffsetPlane({
   artifactGraph,
   variables,
   plane,
+  runtimeFace,
   offset,
   nodeToEdit,
   wasmInstance,
@@ -894,6 +915,7 @@ export function addOffsetPlane({
   artifactGraph: ArtifactGraph
   variables: VariableMap
   plane: Selections
+  runtimeFace?: { solid: Expr; face: Expr }
   offset: KclCommandValue
   nodeToEdit?: PathToNode
   wasmInstance: ModuleType
@@ -909,7 +931,11 @@ export function addOffsetPlane({
 
   // 2. Prepare unlabeled and labeled arguments
   let planeExpr: Expr | null = null
-  if (!mNodeToEdit) {
+  if (!mNodeToEdit && runtimeFace) {
+    planeExpr = createCallExpressionStdLibKw('planeOf', runtimeFace.solid, [
+      createLabeledArg('face', runtimeFace.face),
+    ])
+  } else if (!mNodeToEdit) {
     const hasFaceToOffset = plane.graphSelections.some((sel) => {
       const resolved = resolveToCodeRef(sel, artifactGraph)
       const t = resolved?.artifact?.type

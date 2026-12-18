@@ -147,6 +147,18 @@ export class SceneFixture {
       .or(page.getByRole('button', { name: 'Edit Sketch' }))
     this.appHeader = this.page.getByTestId('app-header')
   }
+  async waitForSavedCode(expected: string) {
+    await expect
+      .poll(() =>
+        this.streamWrapper.evaluate(async (element) => {
+          const path = element.playwrightModeling?.executor.editor.src.value
+          if (!path) throw new Error('No active model source')
+          return window.fsZds.readFile(path, 'utf8')
+        })
+      )
+      .toContain(expected)
+  }
+
   /** Read current CSS viewport coordinates; refresh after camera or model changes. */
   getProjectedEntities = async (options?: ProjectionOptions) =>
     this.streamWrapper.evaluate(async (element, options) => {

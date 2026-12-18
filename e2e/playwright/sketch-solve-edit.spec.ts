@@ -2283,15 +2283,17 @@ extrude001 = extrude(profile001, length = 5)`
     })
   })
 
-  test('sketches on the picked tagged wall @localRenderer', async ({
-    page,
-    homePage,
-    scene,
-    cmdBar,
-    editor,
-    toolbar,
-  }) => {
-    const code = `@settings(kclVersion = 3.0, defaultLengthUnit = mm)
+  for (const mode of ['shipping syntax', 'experimental query']) {
+    const experimental = mode !== 'shipping syntax'
+    test(`sketches on the picked tagged wall (${mode}) @localRenderer`, async ({
+      page,
+      homePage,
+      scene,
+      cmdBar,
+      editor,
+      toolbar,
+    }) => {
+      const code = `@settings(kclVersion = 3.0, defaultLengthUnit = mm${experimental ? ', experimentalFeatures = allow' : ''})
 
 sketch001 = sketch(on = XY) {
   bottom = line(start = [0, 0], end = [30, 0])
@@ -2303,60 +2305,97 @@ region001 = region(point = [15, 10], sketch = sketch001)
 body001 = extrude(region001, length = 12, tagEnd = $endCap)
 hide(sketch001)`
 
-    await page.setBodyDimensions({ width: 1200, height: 800 })
-    await homePage.goToModelingScene()
-    await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
-    await editor.expectEditor.toContain('body001 = extrude')
-    await scene.moveCameraTo(
-      { x: 43.8, y: -79.54, z: 9.08 },
-      { x: 15, y: 0, z: 6 }
-    )
+      await page.setBodyDimensions({ width: 1200, height: 800 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+      await editor.expectEditor.toContain('body001 = extrude')
+      await scene.moveCameraTo(
+        { x: 43.8, y: -79.54, z: 9.08 },
+        { x: 15, y: 0, z: 6 }
+      )
 
-    const [clickWall] = scene.makeMouseHelpers(0.5373, 0.4864, {
-      format: 'ratio',
-    })
-    await toolbar.startSketchPlaneSelection()
-    await expect(
-      page.getByText('Select a plane or face to start sketching.')
-    ).toBeVisible()
-    await toolbar.openFeatureTreePane()
-    await toolbar.getDefaultPlaneVisibilityButton('XZ').locator('..').hover()
-    await toolbar.getDefaultPlaneVisibilityButton('XZ').click()
-    await expect(
-      toolbar
-        .getDefaultPlaneVisibilityButton('XZ')
-        .locator('[aria-label="eye crossed out"]')
-    ).toBeVisible()
-    await page.evaluate(() => {
-      const rustContext = window.app.rustContext
-      const newSketch = rustContext.newSketch.bind(rustContext)
-      rustContext.newSketch = async (...args) => {
-        const result = await newSketch(...args)
-        const on = args[3].on
-        const faceId =
-          'primitiveFace' in on ? on.primitiveFace.faceId : undefined
-        const objects = result.sceneGraphDelta.new_graph.objects
-        const sketch = objects[result.sketchId]?.kind
-        document.documentElement.dataset.sketchSupportMatchesPick = String(
-          !!faceId &&
-            sketch?.type === 'Sketch' &&
-            objects[sketch.plane]?.artifact_id === faceId
+      const [clickWall] = scene.makeMouseHelpers(0.5373, 0.4864, {
+        format: 'ratio',
+      })
+      await toolbar.startSketchPlaneSelection()
+      await expect(
+        page.getByText('Select a plane or face to start sketching.')
+      ).toBeVisible()
+      await toolbar.openFeatureTreePane()
+      await toolbar.getDefaultPlaneVisibilityButton('XZ').locator('..').hover()
+      await toolbar.getDefaultPlaneVisibilityButton('XZ').click()
+      await expect(
+        toolbar
+          .getDefaultPlaneVisibilityButton('XZ')
+          .locator('[aria-label="eye crossed out"]')
+      ).toBeVisible()
+      await page.evaluate(() => {
+        const rustContext = window.app.rustContext
+        const newSketch = rustContext.newSketch.bind(rustContext)
+        rustContext.newSketch = async (...args) => {
+          const result = await newSketch(...args)
+          const on = args[3].on
+          const faceId =
+            'primitiveFace' in on ? on.primitiveFace.faceId : undefined
+          const objects = result.sceneGraphDelta.new_graph.objects
+          const sketch = objects[result.sketchId]?.kind
+          document.documentElement.dataset.sketchSupportMatchesPick = String(
+            !!faceId &&
+              sketch?.type === 'Sketch' &&
+              objects[sketch.plane]?.artifact_id === faceId
+          )
+          return result
+        }
+      })
+      await clickWall()
+
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+      if (experimental) {
+        await editor.expectEditor.toContain(
+          'sketch002 = sketch(on = wallsOf(body001, from = region001, segment = sketch001.bottom))',
+          { shouldNormalise: true }
         )
-        return result
+      } else {
+        await editor.expectEditor.toContain(
+          'face001 = faceOf(body001, face = region001.tags.bottom)'
+        )
+        await editor.expectEditor.toContain('sketch002 = sketch(on = face001)')
+      }
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-sketch-support-matches-pick',
+        'true'
+      )
+
+      if (experimental) {
+        await toolbar.exitSketch()
+        const saved = await editor.getCurrentCode()
+        const edited = saved.replace('length = 12', 'length = 16')
+        expect(edited).not.toBe(saved)
+        await scene.waitForExecutionDoneAfter(() =>
+          editor.replaceCode(
+            '',
+            edited +
+              '\nexpectedSupport = faceOf(body001, face = region001.tags.bottom)'
+          )
+        )
+        const sketchMatchesWall = () =>
+          page.evaluate(() => {
+            const manager = window.app?.singletons.kclManager
+            const expected = manager?.execState.variables.expectedSupport
+            if (!manager || expected?.type !== 'Face') return false
+            return [...manager.artifactGraph.values()].some(
+              (artifact) =>
+                artifact.type === 'sketchBlock' &&
+                artifact.planeId === expected.value.artifactId
+            )
+          })
+        await expect.poll(sketchMatchesWall).toBe(true)
+        await page.reload()
+        await expect.poll(sketchMatchesWall, { timeout: 20_000 }).toBe(true)
       }
     })
-    await clickWall()
-
-    await expect(toolbar.exitSketchBtn).toBeEnabled()
-    await editor.expectEditor.toContain(
-      'face001 = faceOf(body001, face = region001.tags.bottom)'
-    )
-    await editor.expectEditor.toContain('sketch002 = sketch(on = face001)')
-    await expect(page.locator('html')).toHaveAttribute(
-      'data-sketch-support-matches-pick',
-      'true'
-    )
-  })
+  }
 
   test(
     'edits a sketch on a plane returned by planeOf',

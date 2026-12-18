@@ -22,11 +22,21 @@ import type { Selections } from '@src/machines/modelingSharedTypes'
 
 export async function mockExecAstAndReportErrors(
   ast: Node<Program>,
-  rustContext: RustContext
+  rustContext: RustContext,
+  { deferLiveTopology = false } = {}
 ): Promise<undefined | Error> {
   const { errors } = await executeAstMock({ ast, rustContext })
-  if (errors.length > 0) {
-    return new Error(errors.map((e) => e.message).join('\n'))
+  // A mock stops at the first query that needs live topology. Let real
+  // modeling operations continue to Engine validation on submit.
+  const blockingErrors = deferLiveTopology
+    ? errors.filter(
+        ({ kind, msg }) =>
+          kind !== 'engine' ||
+          msg !== 'Topology query requires live Engine execution.'
+      )
+    : errors
+  if (blockingErrors.length > 0) {
+    return new Error(blockingErrors.map((e) => e.message).join('\n'))
   }
 }
 
@@ -62,6 +72,7 @@ export async function updateModelingState(
     focusPath?: Array<PathToNode>
     isDeleting?: boolean
     skipErrorsOnMockExecution?: boolean
+    checkCurrent?: () => Error | undefined
   }
 ): Promise<void> {
   let updatedAst: {
@@ -71,11 +82,16 @@ export async function updateModelingState(
 
   // Step 0: Mock execute shit so we know it aint broke
   if (!options?.skipErrorsOnMockExecution) {
-    const res = await mockExecAstAndReportErrors(ast, kclManager.rustContext)
+    const res = await mockExecAstAndReportErrors(ast, kclManager.rustContext, {
+      deferLiveTopology: executionType === EXECUTION_TYPE_REAL,
+    })
     if (err(res)) {
       return Promise.reject(res)
     }
   }
+
+  const staleBeforePreparation = options?.checkCurrent?.()
+  if (staleBeforePreparation) return Promise.reject(staleBeforePreparation)
 
   // Step 1: Update AST without executing (prepare selections)
   updatedAst = await kclManager.updateAst(
@@ -83,6 +99,9 @@ export async function updateModelingState(
     false, // Execution handled separately for error resilience
     options
   )
+
+  const staleAfterPreparation = options?.checkCurrent?.()
+  if (staleAfterPreparation) return Promise.reject(staleAfterPreparation)
 
   // Step 2: Update the code editor and save file
   await kclManager.updateEditorWithAstAndWriteToFile(updatedAst.newAst, {

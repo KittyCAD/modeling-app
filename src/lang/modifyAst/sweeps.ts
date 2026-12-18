@@ -74,6 +74,9 @@ export function addExtrude({
   ast,
   artifactGraph,
   sketches,
+  boundaryEdge,
+  runtimeTo,
+  runtimeDirection,
   wasmInstance,
   length,
   to,
@@ -82,6 +85,7 @@ export function addExtrude({
   bidirectionalLength,
   tagStart,
   tagEnd,
+  tag,
   draftAngle,
   twistAngle,
   twistAngleStep,
@@ -94,6 +98,9 @@ export function addExtrude({
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
+  boundaryEdge?: Expr
+  runtimeTo?: Expr
+  runtimeDirection?: Expr
   wasmInstance: ModuleType
   length?: KclCommandValue
   to?: Selections
@@ -102,6 +109,7 @@ export function addExtrude({
   bidirectionalLength?: KclCommandValue
   tagStart?: string
   tagEnd?: string
+  tag?: string
   draftAngle?: KclCommandValue
   twistAngle?: KclCommandValue
   twistAngleStep?: KclCommandValue
@@ -133,7 +141,9 @@ export function addExtrude({
     exprs: Expr[]
     pathIfPipe?: PathToNode
   } = { exprs: [] }
-  if (!mNodeToEdit) {
+  if (boundaryEdge && !mNodeToEdit) {
+    vars.exprs.push(boundaryEdge)
+  } else if (!mNodeToEdit) {
     const edgeSelections = normalizedSketches.graphSelections.filter(
       (selection) => selection.entityRef?.type === 'edge'
     )
@@ -250,7 +260,9 @@ export function addExtrude({
     : []
   // Special handling for 'to' arg
   let toExpr: LabeledArg[] = []
-  if (to && !mNodeToEdit) {
+  if (runtimeTo && !mNodeToEdit && !vars.pathIfPipe) {
+    toExpr = [createLabeledArg('to', runtimeTo)]
+  } else if (to && !mNodeToEdit) {
     if (to.graphSelections.length !== 1) {
       return new Error('Extrude "to" argument must have exactly one selection.')
     }
@@ -271,7 +283,9 @@ export function addExtrude({
       ? [createLabeledArg('symmetric', createLiteral(symmetric, wasmInstance))]
       : []
   let directionExpr: LabeledArg[] = []
-  if (direction && !mNodeToEdit) {
+  if (runtimeDirection && !mNodeToEdit && !vars.pathIfPipe) {
+    directionExpr = [createLabeledArg('direction', runtimeDirection)]
+  } else if (direction && !mNodeToEdit) {
     const directionResult = getAxisExpression(
       undefined,
       direction,
@@ -300,6 +314,7 @@ export function addExtrude({
   const tagEndExpr = tagEnd
     ? [createLabeledArg('tagEnd', createTagDeclarator(tagEnd))]
     : []
+  const tagExpr = tag ? [createLabeledArg('tag', createTagDeclarator(tag))] : []
   const draftAngleExpr = draftAngle
     ? [createLabeledArg('draftAngle', valueOrVariable(draftAngle))]
     : []
@@ -338,6 +353,7 @@ export function addExtrude({
     ...bidirectionalLengthExpr,
     ...tagStartExpr,
     ...tagEndExpr,
+    ...tagExpr,
     ...draftAngleExpr,
     ...twistAngleExpr,
     ...twistAngleStepExpr,
@@ -416,6 +432,7 @@ export function addSweep({
   ast,
   artifactGraph,
   sketches,
+  runtimeFace,
   path,
   wasmInstance,
   sectional,
@@ -432,6 +449,7 @@ export function addSweep({
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
+  runtimeFace?: { face: Expr }
   path: Selections
   wasmInstance: ModuleType
   sectional?: boolean
@@ -463,67 +481,70 @@ export function addSweep({
   } = { exprs: [] }
   let pathExpr: Expr | null = null
   if (!mNodeToEdit) {
-    const faceSelections: Selections = {
-      graphSelections: sketches.graphSelections.filter((selection) => {
-        const resolved = resolveToCodeRef(selection, artifactGraph)
-        return resolved?.artifact != null && isFaceArtifact(resolved.artifact)
-      }),
-      otherSelections: [],
-    }
-    const res = getFacesExprsFromSelection(
-      modifiedAst,
-      faceSelections,
-      artifactGraph,
-      wasmInstance
-    )
-    if (err(res)) return res
-    modifiedAst = res.modifiedAst
-    vars.exprs.push(...res.exprs)
-
-    const nonFaceSelections: Selections = {
-      graphSelections: sketches.graphSelections.filter((selection) => {
-        const resolved = resolveToCodeRef(selection, artifactGraph)
-        return !resolved?.artifact || !isFaceArtifact(resolved.artifact)
-      }),
-      otherSelections: sketches.otherSelections,
-    }
-    if (nonFaceSelections.graphSelections.length > 0) {
-      const res = getVariableExprsFromSelection(
-        nonFaceSelections,
-        artifactGraph,
+    if (runtimeFace) {
+      vars.exprs.push(runtimeFace.face)
+    } else {
+      const faceSelections: Selections = {
+        graphSelections: sketches.graphSelections.filter((selection) => {
+          const resolved = resolveToCodeRef(selection, artifactGraph)
+          return resolved?.artifact != null && isFaceArtifact(resolved.artifact)
+        }),
+        otherSelections: [],
+      }
+      const res = getFacesExprsFromSelection(
         modifiedAst,
+        faceSelections,
+        artifactGraph,
         wasmInstance
       )
-      if (err(res)) {
-        return res
-      }
-      vars.pathIfPipe = res.pathIfPipe
+      if (err(res)) return res
+      modifiedAst = res.modifiedAst
       vars.exprs.push(...res.exprs)
+
+      const nonFaceSelections: Selections = {
+        graphSelections: sketches.graphSelections.filter((selection) => {
+          const resolved = resolveToCodeRef(selection, artifactGraph)
+          return !resolved?.artifact || !isFaceArtifact(resolved.artifact)
+        }),
+        otherSelections: sketches.otherSelections,
+      }
+      if (nonFaceSelections.graphSelections.length > 0) {
+        const res = getVariableExprsFromSelection(
+          nonFaceSelections,
+          artifactGraph,
+          modifiedAst,
+          wasmInstance
+        )
+        if (err(res)) {
+          return res
+        }
+        vars.pathIfPipe = res.pathIfPipe
+        vars.exprs.push(...res.exprs)
+      }
+
+      const engineRegions = sketches.otherSelections.filter(
+        isEngineRegionSelection
+      )
+      if (engineRegions.length > 0) {
+        const hideResult = addHideCallsForRegionSketches({
+          engineRegions,
+          modifiedAst,
+          artifactGraph,
+          wasmInstance,
+        })
+        if (err(hideResult)) return hideResult
+        modifiedAst = hideResult
+
+        const regionExprs = insertRegionVariablesAndOffsetPathToNode({
+          engineRegions,
+          modifiedAst,
+          artifactGraph,
+          wasmInstance,
+        })
+        if (err(regionExprs)) return regionExprs
+        vars.exprs.push(...regionExprs)
+      }
     }
-
-    const engineRegions = sketches.otherSelections.filter(
-      isEngineRegionSelection
-    )
-    if (engineRegions.length > 0) {
-      const hideResult = addHideCallsForRegionSketches({
-        engineRegions,
-        modifiedAst,
-        artifactGraph,
-        wasmInstance,
-      })
-      if (err(hideResult)) return hideResult
-      modifiedAst = hideResult
-
-      const regionExprs = insertRegionVariablesAndOffsetPathToNode({
-        engineRegions,
-        modifiedAst,
-        artifactGraph,
-        wasmInstance,
-      })
-      if (err(regionExprs)) return regionExprs
-      vars.exprs.push(...regionExprs)
-    }
-
     const pathVars = getVariableExprsFromSelection(
       path,
       artifactGraph,
@@ -822,6 +843,7 @@ export function addRevolve({
   wasmInstance,
   axis,
   edge,
+  runtimeAxis,
   tolerance,
   symmetric,
   bidirectionalAngle,
@@ -838,6 +860,7 @@ export function addRevolve({
   axisOrEdge?: 'Axis' | 'Edge'
   axis?: string
   edge?: Selections
+  runtimeAxis?: Expr
   tolerance?: KclCommandValue
   symmetric?: boolean
   bidirectionalAngle?: KclCommandValue
@@ -897,7 +920,10 @@ export function addRevolve({
 
   // Retrieve axis expression depending on mode
   const axisExpr: LabeledArg[] = []
-  if (axis || !mNodeToEdit) {
+  // A Revolve piped onto an unnamed profile can precede the selected axis body.
+  if (runtimeAxis && !mNodeToEdit && !vars.pathIfPipe) {
+    axisExpr.push(createLabeledArg('axis', runtimeAxis))
+  } else if (axis || !mNodeToEdit) {
     const getAxisResult = getAxisExpression(
       axis,
       edge,
