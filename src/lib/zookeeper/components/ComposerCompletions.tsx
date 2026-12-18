@@ -15,6 +15,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
 import type { ContextualCommandSource } from '@src/lib/commands/contextual'
 import type { Command } from '@src/lib/commandTypes'
+import { isCommandSubmitPromise } from '@src/lib/commandUtils'
 import { matchComposerCommands } from '@src/lib/zookeeper/components/composerCommands'
 import {
   commandKey,
@@ -36,7 +37,7 @@ function available(command: Command) {
 
 export function useComposerCompletions(
   registry: Registry,
-  commandSystem: CommandSystemService,
+  commandSystem: CommandSystemService | undefined,
   enabled: boolean,
   prompt: string,
   anchor: RefObject<HTMLElement | null>,
@@ -48,12 +49,12 @@ export function useComposerCompletions(
   const [selected, select] = useState(-1)
   const [dismissed, dismiss] = useState(false)
   const [commandPrompt, setCommandPrompt] = useState<string>()
+  const [executing, setExecuting] = useState(false)
   const [scope, setScope] = useState<{
     ids: readonly string[]
     source: ContextualCommandSource | undefined
   }>()
-  const actor =
-    enabled || commandPrompt !== undefined ? commandSystem.actor : undefined
+  const actor = commandSystem?.actor
   const subscribe = useCallback(
     (notify: () => void) => {
       const subscription = actor?.subscribe(notify)
@@ -81,7 +82,11 @@ export function useComposerCompletions(
     ).values(),
   ]
   const options =
-    enabled && scope && commandState?.matches('Closed') && !dismissed
+    enabled &&
+    !executing &&
+    scope &&
+    commandState?.matches('Closed') &&
+    !dismissed
       ? matchComposerCommands(
           commands.filter(
             (command) =>
@@ -101,6 +106,7 @@ export function useComposerCompletions(
     active,
     activeId: active ? listId + '-' + selected : undefined,
     commandOpen,
+    executing,
     visiblePrompt: commandOpen && commandPrompt === prompt ? '' : prompt,
     focus() {
       if (!enabled) return
@@ -121,7 +127,13 @@ export function useComposerCompletions(
       setCommandPrompt(undefined)
     },
     run(command: Command) {
-      if (!commandState?.matches('Closed') || !available(command)) return
+      if (
+        !commandSystem ||
+        executing ||
+        !actor?.getSnapshot().matches('Closed') ||
+        !available(command)
+      )
+        return
       const selected = command.prepare ? command.prepare() : command
       if (!selected) return
       const invocation: Command = {
@@ -131,6 +143,11 @@ export function useComposerCompletions(
         onSubmit(...args) {
           const result = selected.onSubmit(...args)
           onSubmit?.()
+          // The palette closes at submission, before asynchronous work finishes.
+          if (isCommandSubmitPromise(result)) {
+            setExecuting(true)
+            return Promise.resolve(result).finally(() => setExecuting(false))
+          }
           return result
         },
       }
