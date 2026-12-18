@@ -73,19 +73,22 @@ pub enum KclObjectKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         deprecated_solid_tag_names: Vec<String>,
     },
+    OperationTag {
+        operations: Vec<ArtifactId>,
+    },
 }
 
 impl KclObjectKind {
     pub(crate) fn skip_serializing(&self) -> bool {
         match self {
             KclObjectKind::Default | KclObjectKind::SketchWithoutPath(_) => true,
-            KclObjectKind::SketchTags { .. } => false,
+            KclObjectKind::SketchTags { .. } | KclObjectKind::OperationTag { .. } => false,
         }
     }
 
     pub(crate) fn deprecated_solid_tag_names(&self) -> &[String] {
         match self {
-            Self::Default | Self::SketchWithoutPath(_) => &[],
+            Self::Default | Self::SketchWithoutPath(_) | Self::OperationTag { .. } => &[],
             Self::SketchTags {
                 deprecated_solid_tag_names,
             } => deprecated_solid_tag_names,

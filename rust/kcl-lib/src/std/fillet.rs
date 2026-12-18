@@ -109,6 +109,18 @@ pub(super) async fn parse_tagged_edge_inputs(
             vec![args.source_range],
         ))),
         (Some(edge_refs), None) => {
+            if !edge_refs.is_empty()
+                && let Some(edges) = edge_refs
+                    .iter()
+                    .map(|edge| match edge {
+                        KclValue::Uuid { value, .. } => Some((EdgeReference::Uuid(*value), SourceRange::from(edge))),
+                        _ => None,
+                    })
+                    .collect::<Option<Vec<_>>>()
+            {
+                validate_unique(&edges)?;
+                return Ok(TaggedEdgeInputs::Tags(edges));
+            }
             let edge_refs_parsed =
                 super::edge::parse_edge_refs_to_references(edge_refs, solid, exec_state, args).await?;
             Ok(TaggedEdgeInputs::EngineRefs(edge_refs_parsed))

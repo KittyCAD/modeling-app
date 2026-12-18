@@ -227,8 +227,17 @@ impl ExecState {
     /// Send the modeling cmd and wait for the response.
     pub(crate) async fn send_modeling_cmd(
         &mut self,
+        meta: ModelingCmdMeta<'_>,
+        cmd: ModelingCmd,
+    ) -> Result<OkWebSocketResponseData, KclError> {
+        self.send_modeling_cmd_with_report(meta, cmd, false).await
+    }
+
+    pub(crate) async fn send_modeling_cmd_with_report(
+        &mut self,
         mut meta: ModelingCmdMeta<'_>,
         cmd: ModelingCmd,
+        report_changes: bool,
     ) -> Result<OkWebSocketResponseData, KclError> {
         if self.is_in_sketch_block() {
             return Err(no_modeling_in_sketch_block_error(meta.source_range));
@@ -243,7 +252,7 @@ impl ExecState {
         });
         meta.ctx
             .engine
-            .send_modeling_cmd(&meta.ctx.engine_batch, id, meta.source_range, &cmd)
+            .send_modeling_cmd_with_report(&meta.ctx.engine_batch, id, meta.source_range, &cmd, report_changes)
             .await
     }
 

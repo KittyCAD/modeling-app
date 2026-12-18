@@ -533,12 +533,24 @@ impl EngineManager {
         source_range: SourceRange,
         cmd: &ModelingCmd,
     ) -> Result<OkWebSocketResponseData, crate::errors::KclError> {
+        self.send_modeling_cmd_with_report(batch_context, id, source_range, cmd, false)
+            .await
+    }
+
+    pub(crate) async fn send_modeling_cmd_with_report(
+        &self,
+        batch_context: &EngineBatchContext,
+        id: uuid::Uuid,
+        source_range: SourceRange,
+        cmd: &ModelingCmd,
+        report_changes: bool,
+    ) -> Result<OkWebSocketResponseData, crate::errors::KclError> {
         self.validate_session(batch_context, source_range)?;
         let mut requests = batch_context.take_batch().await;
 
         // Add the command to the batch.
         let request = ModelingCmdReq {
-            report_changes: false,
+            report_changes,
             cmd: cmd.clone(),
             cmd_id: id.into(),
         };

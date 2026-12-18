@@ -72,6 +72,22 @@ impl BodyFaceSources {
             .map(|(source, faces)| (source, faces.as_slice()))
     }
 
+    pub(crate) fn live_extrusions(&self) -> indexmap::IndexSet<ArtifactId> {
+        self.iter()
+            .filter(|(_, faces)| !faces.is_empty())
+            .map(|(source, _)| source.occurrence)
+            .collect()
+    }
+
+    pub(crate) fn wall_faces(&self, profile: ArtifactId, segment: Option<Uuid>) -> impl Iterator<Item = Uuid> + '_ {
+        self.iter()
+            .filter(move |(source, _)| {
+                source.profile == profile
+                    && matches!(source.role, ExtrusionFaceRole::Wall { segment: id, .. } if segment.is_none_or(|segment| segment == id))
+            })
+            .flat_map(|(_, faces)| faces.iter().copied())
+    }
+
     #[allow(dead_code)]
     pub(crate) fn faces(&self, source: ExtrusionFaceSource) -> Option<&[Uuid]> {
         self.faces_by_source.get(&source).map(Vec::as_slice)
@@ -166,9 +182,18 @@ pub(super) fn subtraction_sources(
 pub(crate) struct TopologySources {
     bodies: imbl::HashMap<BodyRevision, BodySources>,
     region_segments: imbl::HashMap<ArtifactId, Arc<HashMap<Uuid, Uuid>>>,
+    operation_tags: imbl::HashMap<ArtifactId, String>,
 }
 
 impl TopologySources {
+    pub(super) fn record_operation_tag(&mut self, operation: ArtifactId, name: String) {
+        self.operation_tags.insert(operation, name);
+    }
+
+    pub(super) fn operation_tag(&self, operation: ArtifactId) -> Option<&str> {
+        self.operation_tags.get(&operation).map(String::as_str)
+    }
+
     pub(crate) fn record_region(&mut self, region: ArtifactId, segments: HashMap<Uuid, Uuid>) {
         self.region_segments.insert(region, Arc::new(segments));
     }
@@ -248,6 +273,7 @@ impl TopologySources {
     pub(crate) fn extend(&mut self, other: Self) {
         self.bodies.extend(other.bodies);
         self.region_segments.extend(other.region_segments);
+        self.operation_tags.extend(other.operation_tags);
     }
 }
 
