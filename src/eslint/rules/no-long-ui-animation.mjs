@@ -240,12 +240,17 @@ function classProblems(text, classText) {
         utility
       )
     ) {
-      // Tailwind's implicit transition duration is 150ms. A complete literal
-      // must explicitly override that default with a <=100ms duration.
+      // Override Tailwind's 150ms default unconditionally or in the same variant.
+      const variant = token.slice(0, -utility.length).replace(/!$/, '')
       if (
-        !durationClasses.some((value) =>
-          /^!?duration-(?:0|75|100|\[(?:0|[\d.]+(?:ms|s))\])$/.test(value)
-        )
+        !durationClasses.some((value) => {
+          const duration = value.startsWith(variant)
+            ? value.slice(variant.length)
+            : value
+          return /^!?duration-(?:0|75|100|\[(?:0|[\d.]+(?:ms|s))\])$/.test(
+            duration
+          )
+        })
       )
         results.push(token)
     } else if (

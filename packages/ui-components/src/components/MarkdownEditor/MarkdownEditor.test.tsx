@@ -10,6 +10,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 describe('MarkdownEditor', () => {
+  const findEditor = () =>
+    screen.findByTestId<HTMLElement & { editor: Editor }>('markdown-editor')
+
   it('renders supported Markdown formatting and strips unsafe Markdown links', async () => {
     render(
       <MarkdownEditor
@@ -55,9 +58,7 @@ describe('MarkdownEditor', () => {
       />
     )
 
-    const element = (await screen.findByTestId(
-      'markdown-editor'
-    )) as HTMLElement & { editor: Editor }
+    const element = await findEditor()
     const { editor } = element
     const text = editor.state.doc.textBetween(
       0,
@@ -96,9 +97,7 @@ describe('MarkdownEditor', () => {
         onChange={vi.fn()}
       />
     )
-    const element = (await screen.findByTestId(
-      'markdown-editor'
-    )) as HTMLElement & { editor: Editor }
+    const element = await findEditor()
     const { editor } = element
     act(() => {
       editor.commands.setTextSelection({ from: 5, to: 13 })
@@ -113,9 +112,7 @@ describe('MarkdownEditor', () => {
     const { unmount } = render(
       <MarkdownEditor id="description" value="" onChange={onChange} />
     )
-    const element = (await screen.findByTestId(
-      'markdown-editor'
-    )) as HTMLElement & { editor: Editor }
+    const element = await findEditor()
     const markdown = [
       'Inspired by [Kirkland Hall](https://www.vanderbilt.edu/about/history/).',
       '### Engineering Highlights:',

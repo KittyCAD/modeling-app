@@ -24,7 +24,7 @@ export function createAreaPlacement() {
             { boxShadow: 'inset 0 0 0 2px #4070ff' },
             { boxShadow: 'inset 0 0 0 2px transparent' },
           ],
-          { duration: 750 }
+          { duration: 100 }
         )
       return true
     },

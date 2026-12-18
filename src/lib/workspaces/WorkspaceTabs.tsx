@@ -56,7 +56,7 @@ export function WorkspaceTabs({ store }: { store: TabStrip }) {
               key={tab.id}
               style={{
                 transform: 'translateX(' + (preview?.get(tab.id) ?? 0) + 'px)',
-                transition: preview ? 'transform 140ms ease-out' : 'none',
+                ...(preview && { transition: 'transform 100ms ease-out' }),
               }}
               className={`flex h-7 max-w-48 shrink-0 items-center rounded-md pr-1 ${selected ? 'bg-default text-default shadow-sm dark:!bg-white/15' : 'text-2 hover:bg-3/50 hover:text-default'}`}
             >

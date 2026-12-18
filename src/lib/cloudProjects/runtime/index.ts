@@ -850,6 +850,7 @@ export function createCloudProjectRuntime(
       const retryAfter =
         error.retryAfterMs ?? (error.status === 429 ? 1_000 : 0)
       if (retryAfter > 0)
+        // zds-performance-exception: connection-retry -- Respect the server retry interval after a failed project settings request.
         await new Promise((resolve) => setTimeout(resolve, retryAfter))
       if (projectSettingsAccountChanged(requestConfig))
         return Promise.reject(

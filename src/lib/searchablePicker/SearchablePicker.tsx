@@ -84,7 +84,7 @@ export function SearchablePicker({
               )}
               <CustomIcon
                 name="caretDown"
-                className={`ml-auto h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`}
+                className={`ml-auto h-4 w-4 transition-transform duration-100 ${open ? 'rotate-180' : ''}`}
                 aria-hidden
               />
             </Combobox.Button>

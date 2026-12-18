@@ -497,6 +497,7 @@ export function ProjectFilesPane({
       const lifetime = AbortSignal.any([
         session.signal,
         target.editor.signal,
+        // zds-performance-exception: resource-cleanup -- Release the import listener if the target modeling area never mounts.
         AbortSignal.timeout(30_000),
       ])
       const ready = Promise.withResolvers<ReturnType<typeof getImportAction>>()
