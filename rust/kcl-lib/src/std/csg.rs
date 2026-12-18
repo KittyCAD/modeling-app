@@ -147,6 +147,7 @@ pub(crate) async fn inner_union(
 
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::BooleanUnion(boolean_resp),
+        ..
     } = result
     else {
         return Err(KclError::new_internal(KclErrorDetails::new(
@@ -245,6 +246,7 @@ pub(crate) async fn inner_intersect(
 
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::BooleanIntersection(boolean_resp),
+        ..
     } = result
     else {
         return Err(KclError::new_internal(KclErrorDetails::new(
@@ -356,6 +358,7 @@ pub(crate) async fn inner_subtract(
 
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::BooleanSubtract(boolean_resp),
+        ..
     } = result
     else {
         return Err(KclError::new_internal(KclErrorDetails::new(
@@ -498,6 +501,7 @@ pub(crate) async fn inner_imprint(
 
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::BooleanImprint(boolean_resp),
+        ..
     } = result
     else {
         return Err(KclError::new_internal(KclErrorDetails::new(

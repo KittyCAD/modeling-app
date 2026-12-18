@@ -167,6 +167,7 @@ pub(super) async fn volume(ctx: &ExecutorContext) -> f64 {
     .await;
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::Volume(result),
+        ..
     } = response
     else {
         panic!("expected the engine's volume response, got {response:?}");
@@ -195,6 +196,7 @@ pub(super) async fn solid_ids(ctx: &ExecutorContext) -> Vec<uuid::Uuid> {
     .await;
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::SceneGetEntityIds(scene),
+        ..
     } = response
     else {
         panic!("expected actual engine solid IDs, received {response:?}");

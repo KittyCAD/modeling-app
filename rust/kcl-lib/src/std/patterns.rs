@@ -368,6 +368,7 @@ async fn send_pattern_transform<T: GeometryTrait>(
     let mut mock_ids = Vec::new();
     let entity_ids = if let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::EntityLinearPatternTransform(pattern_info),
+        ..
     } = &resp
     {
         &pattern_info.entity_face_edge_ids.iter().map(|x| x.object_id).collect()
@@ -1444,6 +1445,7 @@ async fn pattern_circular<T: GeometryTrait>(
     let mut mock_ids = Vec::new();
     let entity_ids = if let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::EntityCircularPattern(pattern_info),
+        ..
     } = &resp
     {
         &pattern_info.entity_face_edge_ids.iter().map(|e| e.object_id).collect()

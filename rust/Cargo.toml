@@ -117,6 +117,8 @@ debug = "line-tables-only"
 [patch.crates-io]
 kcl-api = { path = "kcl-api" }
 kcl-error = { path = "kcl-error" }
+# Use the same unpublished wire contract as Engine #5606.
+kittycad-modeling-cmds = { git = "https://github.com/KittyCAD/modeling-api.git", rev = "176bb6c0225bc148e32d134f2d05dc6c30bbde23" }
 
 #Example: how to point modeling-app at a different repo (e.g. a branch or a local clone)
 # [patch.crates-io]

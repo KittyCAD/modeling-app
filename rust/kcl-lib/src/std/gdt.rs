@@ -1287,6 +1287,7 @@ async fn default_distance_setback(
             .await?;
         let OkWebSocketResponseData::Modeling {
             modeling_response: OkModelingCmdResponse::BoundingBox(bounds),
+            ..
         } = response
         else {
             return Err(KclError::new_engine(KclErrorDetails::new(

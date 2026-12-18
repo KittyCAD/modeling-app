@@ -373,6 +373,7 @@ async fn same_region_as_sweep_profile_and_trajectory_is_a_successful_no_op() {
     match result {
         Ok(OkWebSocketResponseData::Modeling {
             modeling_response: OkModelingCmdResponse::Sweep(response),
+            ..
         }) if response.bodies_created.bodies.is_empty() && response.bodies_updated.bodies.is_empty() => {}
         Err(error) if error.is_retryable() => {
             ctx.close().await;
@@ -401,6 +402,7 @@ async fn same_region_as_sweep_profile_and_trajectory_is_a_successful_no_op() {
     match source_lookup {
         Ok(OkWebSocketResponseData::Modeling {
             modeling_response: OkModelingCmdResponse::EntityGetAllChildUuids(_),
+            ..
         }) => {}
         Err(error) if error.is_retryable() => {
             ctx.close().await;
@@ -467,6 +469,7 @@ async fn assert_clone_region_known_failure(case_name: &str, file_name: &str) {
     match source_lookup {
         Ok(OkWebSocketResponseData::Modeling {
             modeling_response: OkModelingCmdResponse::EntityGetAllChildUuids(_),
+            ..
         }) => {}
         Err(error) if error.is_retryable() => {
             ctx.close().await;
@@ -501,6 +504,7 @@ async fn assert_clone_region_known_failure(case_name: &str, file_name: &str) {
     match clone_result {
         Ok(OkWebSocketResponseData::Modeling {
             modeling_response: OkModelingCmdResponse::EntityClone(response),
+            ..
         }) if response.face_edge_ids.is_empty() => {}
         Err(error) if error.is_retryable() => {
             panic!("region-liveness engine contract transport failed for `{case_name}`: {error}")

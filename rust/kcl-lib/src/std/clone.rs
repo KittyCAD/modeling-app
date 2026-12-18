@@ -436,6 +436,7 @@ async fn get_all_child_uuids(
         .await?;
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::EntityGetAllChildUuids(resp),
+        ..
     } = response
     else {
         return Err(KclError::new_engine(KclErrorDetails::new(
