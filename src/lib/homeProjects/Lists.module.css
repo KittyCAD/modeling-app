@@ -41,6 +41,49 @@
   margin-inline: auto;
 }
 
+.workingChase {
+  width: 14px;
+  aspect-ratio: 1;
+  border-radius: 3px;
+  padding: 1px;
+  background:
+    conic-gradient(
+      from calc(var(--zk-activity-border-angle) - 105deg),
+      transparent,
+      var(--chat-accent) 90deg 105deg,
+      transparent 130deg
+    ), color-mix(in srgb, currentColor 24%, transparent);
+  mask:
+    linear-gradient(black 0 0) content-box,
+    linear-gradient(black 0 0);
+  mask-composite: exclude;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(:root:not([data-reduce-motion])) .workingChase {
+    animation: workingChase 1.6s linear infinite;
+  }
+}
+
+/* Start at the top left. Each horizontal edge gets 32% of the lap. */
+@keyframes workingChase {
+  from {
+    --zk-activity-border-angle: -45deg;
+  }
+  32% {
+    --zk-activity-border-angle: 45deg;
+  }
+  50% {
+    --zk-activity-border-angle: 135deg;
+  }
+  82% {
+    --zk-activity-border-angle: 225deg;
+  }
+  to {
+    --zk-activity-border-angle: 315deg;
+  }
+}
+
 .heading {
   display: flex;
   align-items: center;
