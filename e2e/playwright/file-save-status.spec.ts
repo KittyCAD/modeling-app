@@ -24,6 +24,12 @@ test(
           .getByRole('navigation', { name: 'Workspace tabs' })
           .getByRole('link', { name: 'main.kcl' })
       ).toBeVisible()
+      // Modeling contributes controls on the opposite side of the same flex row.
+      await expect(
+        header.getByRole('combobox', { name: 'Workspace' })
+      ).toHaveValue('Modeling')
+      await expect(header.getByRole('button', { name: 'Share' })).toBeVisible()
+      await editor.press('ControlOrMeta+End')
       await page.evaluate(async () => {
         await document.fonts.ready
       })
@@ -47,7 +53,6 @@ test(
         await route.fallback()
       })
 
-      await editor.press('ControlOrMeta+End')
       await editor.press('Enter')
       await editor.pressSequentially('// edited contents')
 
