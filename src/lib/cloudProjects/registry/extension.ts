@@ -32,7 +32,7 @@ export const cloudProjectsExtension: Factory = defineFactory({
       start: () =>
         effect(() =>
           userEvents.current.value?.subscribe((event) => {
-            if (event.type === 'project_changed')
+            if ('project_id' in event)
               services.notifyRemoteChange(event.project_id)
           })
         ),
