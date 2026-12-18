@@ -13,7 +13,6 @@ test.describe('Test network related behaviors', { tag: '@web' }, () => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.waitForAuthentication()
     await homePage.goToModelingScene()
-    await scene.settled()
 
     const recovery = page.getByTestId('connection-recovery')
     await expect(toolbar.startSketchBtn).toBeEnabled()

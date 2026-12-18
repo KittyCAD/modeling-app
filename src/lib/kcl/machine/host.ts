@@ -690,6 +690,9 @@ export function createMachineModelingHost(
   let ownerCleanupQueue = Promise.resolve()
   let pendingOwnerCreation: Promise<MachineModelingOwner | Error> | undefined
   let parkedSelection: ReturnType<typeof captureModelingSelection>
+  // A source refresh replaces the actor even while the user is choosing a
+  // plane. Carry only that intent forward, never a plane ID from the old model.
+  let choosingPlaneIn: KclSceneResource | undefined
   const close = async () => {
     ownerRequestRevision++
     const ownerToClose = owner.peek()
@@ -712,6 +715,7 @@ export function createMachineModelingHost(
     const scene = context.scene.value
     const target = scene?.selection.model.value
     const readOnly = context.editor.readOnly.value
+    if (choosingPlaneIn !== scene || readOnly) choosingPlaneIn = undefined
     if (shutdownStarted || !scene) {
       const leaving = owner.peek()
       if (leaving && !shutdownStarted && context.isSceneParked?.())
@@ -735,7 +739,16 @@ export function createMachineModelingHost(
     }
     const requestedRevision = ++ownerRequestRevision
     const creation = ownerCleanupQueue.then(() =>
-      openMachineModelingOwner(context, scene, deps, close)
+      openMachineModelingOwner(context, scene, deps, () => {
+        const current = owner.peek()
+        if (
+          current?.scene === scene &&
+          current.actor.getSnapshot().matches('Sketch no face')
+        ) {
+          choosingPlaneIn = scene
+        }
+        return close()
+      })
     )
     pendingOwnerCreation = creation
     void creation
@@ -755,6 +768,13 @@ export function createMachineModelingHost(
         owner.value = createdOwner
         error.value = undefined
         if (selection) restoreModelingSelection(createdOwner, selection)
+        if (choosingPlaneIn === scene) {
+          choosingPlaneIn = undefined
+          createdOwner.actor.send({
+            type: 'Enter sketch',
+            data: { forceNewSketch: true },
+          })
+        }
       })
       .catch((cause) => {
         if (requestedRevision === ownerRequestRevision)

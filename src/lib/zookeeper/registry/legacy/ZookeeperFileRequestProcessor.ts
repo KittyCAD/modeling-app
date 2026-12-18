@@ -24,7 +24,7 @@ interface ZookeeperFileRequestProcessorDependencies {
   isSessionCurrent: () => boolean
   kclManager?: ZookeeperFileEditEditor
   projectOperations: Pick<ProjectOperationsService, 'applyEdits'>
-  session: Pick<ProjectSessionService, 'refreshProject'> &
+  session?: Pick<ProjectSessionService, 'refreshProject'> &
     Partial<Pick<ProjectSessionService, 'openFile'>>
   onEditApplied: (response: MlCopilotServerMessage) => void
   onQueueIdle?: () => void
@@ -379,7 +379,7 @@ export class ZookeeperFileRequestProcessor {
           }
           if (!requestIsCurrent() || !canFinish()) return
           if (!this.deps.isBackground()) {
-            await session.refreshProject()
+            await session?.refreshProject()
             if (!requestIsCurrent() || !canFinish()) return
           }
           if (this.deps.isBackground()) {
@@ -403,7 +403,7 @@ export class ZookeeperFileRequestProcessor {
             )
           }
           if (activeFileDeleted && kclManager.path === activeFilePath) {
-            await session.openFile?.(
+            await session?.openFile?.(
               fsZds.join(
                 requestProjectPath,
                 payload.requestedFileNameWithExtension || 'main.kcl'

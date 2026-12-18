@@ -68,25 +68,7 @@ function useOnboardingProjectIO() {
 }
 
 function Welcome() {
-  const { projectPath, app } = useOnboardingProjectIO()
-  const thisOnboardingStatus: DesktopOnboardingPath = '/desktop'
-
-  // Ensure panes are closed
   useOnboardingPanes()
-
-  // Things that happen when we load this route
-  useEffect(() => {
-    if (!projectPath) {
-      return
-    }
-    // Navigate to the `main.kcl` file
-    app.projectSession
-      .openFile(
-        fsZds.join(projectPath, 'main.kcl'),
-        onboardingProjectOpenOptions(projectPath, thisOnboardingStatus)
-      )
-      .catch(reportRejection)
-  }, [app, projectPath])
 
   return (
     <div className="cursor-not-allowed fixed inset-0 z-50 grid items-end justify-center p-2">

@@ -265,3 +265,76 @@ it('replays startup with or without an empty selection sync', () => {
     'Unexpected engine command'
   )
 })
+
+it('requires the first startup filter but allows an identical repeat before the next execution', () => {
+  const begin = frame('client', { cmd: { type: 'begin_execution' } })
+  const end = frame('client', { cmd: { type: 'end_execution' } })
+  const filter = (id: string, entity = 'face') =>
+    frame('client', {
+      type: 'modeling_cmd_req',
+      cmd_id: id,
+      cmd: { type: 'set_selection_filter', filter: [entity] },
+    })
+  const ack = (id: string) =>
+    frame('engine', {
+      success: true,
+      request_id: id,
+      resp: {
+        type: 'modeling',
+        data: { modeling_response: { type: 'set_selection_filter', data: {} } },
+      },
+    })
+  const start = [begin, end, filter(a), ack(a)]
+  const once = replaySession([...start, filter(b), begin, ack(b)], vi.fn())
+  for (const request of [begin, end, filter(a), begin]) once.receive(request)
+  expect(once.complete()).toBe(true)
+
+  const send = vi.fn()
+  const twice = replaySession([...start, begin], send)
+  for (const request of [begin, end, filter(a), filter(b), begin])
+    twice.receive(request)
+  expect(send.mock.calls).toEqual([[ack(a).wire], [ack(b).wire]])
+  expect(() => twice.receive(filter(b))).toThrow('Unexpected engine command')
+
+  for (const unexpected of [
+    [begin, end, begin],
+    [begin, end, filter(a), filter(b, 'edge')],
+  ]) {
+    const session = replaySession([...start, begin], vi.fn())
+    expect(() => {
+      for (const request of unexpected) session.receive(request)
+    }).toThrow('Engine cassette mismatch')
+  }
+})
+
+it('allows a selection filter before a recorded plane visibility request, but still requires that request', () => {
+  const planes = frame('client', {
+    type: 'modeling_cmd_batch_req',
+    requests: [{ cmd_id: a, cmd: { type: 'make_plane' } }],
+  })
+  const hide = frame('client', {
+    type: 'modeling_cmd_req',
+    cmd_id: b,
+    cmd: { type: 'object_visible', object_id: a, hidden: true },
+  })
+  const reply = frame('engine', {
+    success: true,
+    request_id: b,
+    resp: {
+      type: 'modeling',
+      data: { modeling_response: { type: 'object_visible', data: {} } },
+    },
+  })
+  const filter = frame('client', {
+    cmd: { type: 'set_selection_filter', filter: ['face'] },
+  })
+  const send = vi.fn()
+  const session = replaySession([planes, hide, reply, filter], send)
+  session.receive(planes)
+  session.receive(filter)
+  expect(send).not.toHaveBeenCalled()
+  expect(session.complete()).toBe(false)
+  session.receive(hide)
+  expect(send).toHaveBeenCalledExactlyOnceWith(reply.wire)
+  expect(session.complete()).toBe(true)
+})

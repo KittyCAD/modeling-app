@@ -21,7 +21,6 @@ sketch001 = sketch(on = XZ) {
   circle1 = circle(start = [var 20mm, var 0mm], center = [var 0mm, var 0mm])
 }`
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await scene.moveCameraTo({ x: 0, y: -100, z: 0 })
     await editor.selectText('sketch(on = XZ)')
@@ -64,7 +63,6 @@ sketch001 = sketch(on = XZ) {
     { tag: '@vcr' },
     async ({ homePage, scene, editor, cmdBar, modelingDialog }) => {
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', `${profileCode}\nlength = 10mm`)
       )
@@ -110,7 +108,6 @@ sketch001 = sketch(on = XZ) {
     { tag: '@vcr' },
     async ({ homePage, scene, editor, cmdBar, modelingDialog }) => {
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', profileCode)
       )
@@ -148,7 +145,6 @@ sketch002 = sketch(on = XY) {
 region002 = region(segments = [sketch002.circle1])
 obstruction = extrude(region002, length = 20mm)`
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
       await toolbar.openFeatureTreePane()
       await toolbar.extrudeButton.click()
@@ -196,7 +192,6 @@ obstruction = extrude(region002, length = 20mm)`
     { tag: '@vcr' },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', profileCode)
       )
@@ -284,7 +279,6 @@ body001 = extrude(region001, length = 10mm)
 body002 = clone(body001)
   |> translate(x = 2mm)`
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', bodiesCode)
       )
@@ -314,7 +308,6 @@ body002 = clone(body001)
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       await page.setBodyDimensions({ width: 1200, height: 1000 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', profileCode)
       )

@@ -1,7 +1,7 @@
 import { acquireAutomaticExecution } from '@src/lib/executors/automatic'
 import { isErr } from '@src/lib/trap'
 import { computed } from '@preact/signals-core'
-import type { EditorViewHost } from '@src/lib/editors/registry/contract'
+import type { EditorAreaHost } from '@src/lib/editors/registry/contract'
 import type {
   ExecutorCapability,
   ExecutorsService,
@@ -13,7 +13,7 @@ export function executionContext<C extends ExecutorCapability>(
   getExecutors: () => ExecutorsService,
   automatic?: () => boolean
 ) {
-  return ({ editor, onDispose }: EditorViewHost) => {
+  return ({ editor, onDispose }: EditorAreaHost) => {
     const lease = getExecutors().acquireExecutor(editor, capability)
     if (isErr(lease)) return lease
     onDispose(lease.release)

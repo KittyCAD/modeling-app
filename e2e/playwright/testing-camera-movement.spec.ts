@@ -90,7 +90,6 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
     const camInitialPosition: [number, number, number] = [0, 85, 85]
 
     await homePage.goToModelingScene()
-    await scene.settled()
 
     await editorFixture.closePane()
 
@@ -162,8 +161,6 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
     const initialCamPosition: [number, number, number] = [0, 85, 85]
 
     await homePage.goToModelingScene()
-    // this turns on the debug pane setting as well
-    await scene.settled()
 
     await editorFixture.closePane()
 
@@ -239,10 +236,9 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
   test(
     'Right-click opens context menu when not dragged',
     { tag: '@web' },
-    async ({ homePage, page, scene: sceneFixture }) => {
+    async ({ homePage, page }) => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await sceneFixture.waitForSketchButtonEnabled()
 
       await test.step(`The menu should not show if we drag the mouse`, async () => {
         await page.mouse.move(900, 200)

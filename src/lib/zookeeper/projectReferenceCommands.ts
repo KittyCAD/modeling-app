@@ -10,7 +10,7 @@ import {
   isPathIgnoredByGitignore,
 } from '@src/lib/gitignore'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
-import { webSafePathSplit } from '@src/lib/pathUtils'
+import { projectFilePathParts, webSafePathSplit } from '@src/lib/pathUtils'
 import {
   ProjectFileWalkLimitError,
   walkProjectFiles,
@@ -157,22 +157,12 @@ type ParsedClientCommand =
     }
 
 function isSafeRelativePath(path: string): boolean {
-  const parts = webSafePathSplit(path)
+  if (path.length > 1_000) return false
+  const parts = projectFilePathParts(path)
   return (
-    path.length > 0 &&
-    path.length <= 1_000 &&
-    parts.length > 0 &&
+    !!parts &&
     parts.length <= MAX_DEPTH &&
-    parts.every(
-      (part) =>
-        part.length > 0 &&
-        part !== '.' &&
-        part !== '..' &&
-        !part.startsWith('.') &&
-        !part.includes('\\') &&
-        !part.includes(':') &&
-        !part.includes('\0')
-    )
+    parts.every((part) => !part.startsWith('.'))
   )
 }
 
