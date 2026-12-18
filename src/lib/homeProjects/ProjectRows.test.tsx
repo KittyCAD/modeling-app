@@ -303,6 +303,39 @@ it('applies library filters alongside search and sorting', async () => {
   expect(screen.getByText('Hub')).toBeVisible()
 })
 
+function projectActionsMenu() {
+  return screen.getByRole('button', { name: 'More project actions' })
+}
+
+function projectAction(name: string) {
+  fireEvent.click(projectActionsMenu())
+  return screen.getByRole('menuitem', { name })
+}
+
+it('opens the selected project in its library from the actions menu', async () => {
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter>
+      <Projects />
+    </MemoryRouter>
+  )
+  await user.click(screen.getByRole('button', { name: /Hub/ }))
+  await user.click(projectActionsMenu())
+  expect(
+    screen.getAllByRole('menuitem').map((item) => item.textContent)
+  ).toEqual(['Rename Project', 'Manage in Libraries...', 'Delete Project'])
+  await user.click(
+    screen.getByRole('menuitem', { name: 'Manage in Libraries...' })
+  )
+  expect(navigate).toHaveBeenCalledExactlyOnceWith('/library/personal', {
+    state: {
+      workspaceTabId: expect.stringMatching(/^home:/),
+      focusProjectId: 'b',
+    },
+  })
+  expect(screen.queryByRole('menu')).toBeNull()
+})
+
 it('expands one project at a time and prefills only that source for duplication', async () => {
   const user = userEvent.setup()
   render(
@@ -323,9 +356,7 @@ it('expands one project at a time and prefills only that source for duplication'
   expect(navigate).not.toHaveBeenCalled()
   expect(send).not.toHaveBeenCalled()
   await user.tab()
-  expect(screen.getByRole('button', { name: 'Rename project' })).toHaveFocus()
-  await user.tab()
-  expect(screen.getByRole('button', { name: 'Delete Project' })).toHaveFocus()
+  expect(projectActionsMenu()).toHaveFocus()
   await user.tab()
   expect(
     screen.getByRole('button', { name: 'Duplicate Project' })
@@ -398,7 +429,7 @@ it('opens the original project when expansion moves an action under the pointer'
     </MemoryRouter>
   )
   fireEvent.click(screen.getByRole('button', { name: /Hub/ }), { detail: 1 })
-  fireEvent.click(screen.getByRole('button', { name: 'Delete Project' }), {
+  fireEvent.click(projectActionsMenu(), {
     detail: 2,
   })
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -414,17 +445,16 @@ it('renames the expanded project inline without opening it and cancels with Esca
       <Projects />
     </MemoryRouter>
   )
-  const pencil = () => screen.getByRole('button', { name: 'Rename project' })
   expect(screen.queryByRole('button', { name: 'Rename project' })).toBeNull()
   await user.click(screen.getByRole('button', { name: /Hub/ }))
-  await user.click(pencil())
+  await user.click(projectAction('Rename Project'))
   const field = screen.getByRole('textbox', { name: 'Project name' })
   expect(field).toHaveFocus()
   expect(field).toHaveValue('Hub')
   await user.keyboard('Discarded{Escape}')
   expect(screen.queryByRole('textbox', { name: 'Project name' })).toBeNull()
   expect(actions.rename).not.toHaveBeenCalled()
-  await user.click(pencil())
+  await user.click(projectAction('Rename Project'))
   await user.keyboard('   {Enter}')
   expect(actions.rename).not.toHaveBeenCalled()
   const input = screen.getByRole('textbox', { name: 'Project name' })
@@ -448,14 +478,14 @@ it('rechecks project permissions before saving an inline rename', async () => {
     </MemoryRouter>
   )
   await user.click(screen.getByRole('button', { name: /Bearing/ }))
-  await user.click(screen.getByRole('button', { name: 'Rename project' }))
+  await user.click(projectAction('Rename Project'))
   await user.keyboard('Wheel')
   actions.canRename.mockReturnValue(false)
   await user.click(screen.getByRole('button', { name: 'Rename project' }))
   expect(actions.rename).not.toHaveBeenCalled()
   expect(screen.getByRole('textbox', { name: 'Project name' })).toBeInvalid()
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
-  expect(screen.getByRole('button', { name: 'Rename project' })).toBeDisabled()
+  expect(projectAction('Rename Project')).toBeDisabled()
 })
 
 it('checks opening permissions and destination availability independently', () => {
@@ -498,7 +528,7 @@ it('requires confirmation to delete the expanded project and allows cancellation
   )
   expect(screen.queryByRole('button', { name: 'Delete Project' })).toBeNull()
   await user.click(screen.getByRole('button', { name: /Hub/ }))
-  const trash = screen.getByRole('button', { name: 'Delete Project' })
+  const trash = projectAction('Delete Project')
   expect(trash).toHaveTextContent('Delete Project')
   await user.click(trash)
   const dialog = await screen.findByRole('dialog', { name: 'Delete Project' })
@@ -507,7 +537,7 @@ it('requires confirmation to delete the expanded project and allows cancellation
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(actions.delete).not.toHaveBeenCalled()
-  await user.click(trash)
+  await user.click(projectAction('Delete Project'))
   await user.click(screen.getByRole('button', { name: 'Delete' }))
   expect(actions.delete).toHaveBeenCalledExactlyOnceWith(entries[1])
   expect(navigate).not.toHaveBeenCalled()
@@ -522,7 +552,7 @@ it('keeps deletion disabled for a protected project', () => {
     </MemoryRouter>
   )
   fireEvent.click(screen.getByRole('button', { name: /Bearing/ }))
-  const trash = screen.getByRole('button', { name: 'Delete Project' })
+  const trash = projectAction('Delete Project')
   expect(trash).toBeDisabled()
   fireEvent.click(trash)
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -581,13 +611,15 @@ it('disables all row actions while a project is busy and restores them when it i
   expect(hub).toHaveAccessibleName(/Deleting/)
   fireEvent.click(hub, { detail: 2 })
   expect(navigate).not.toHaveBeenCalled()
-  expect(screen.getByRole('button', { name: 'Rename project' })).toBeDisabled()
+  expect(projectAction('Rename Project')).toBeDisabled()
   expect(hub).toHaveAccessibleDescription(
     'Wait for the current project action to finish.'
   )
   expect(open).toBeDisabled()
   expect(duplicate).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Delete Project' })).toBeDisabled()
+  expect(
+    screen.getByRole('menuitem', { name: 'Delete Project' })
+  ).toBeDisabled()
   act(() => {
     actions.pendingActions.value = new Map()
   })
@@ -644,9 +676,7 @@ it('allows opening view-only cloud projects and surfaces sync and shared history
     fireEvent.click(screen.getByRole('button', { name: /Readonly.*View-only/ }))
     expect(screen.getByRole('button', { name: 'Open Project' })).toBeEnabled()
     const copy = screen.getByRole('button', { name: /Copy/ })
-    expect(
-      screen.getByRole('button', { name: 'Rename project' })
-    ).toBeDisabled()
+    expect(projectAction('Rename Project')).toBeDisabled()
     expect(copy).toHaveAccessibleName(/Cloud sync blocked.*Shared history/)
     expect(copy).toHaveAccessibleDescription(/Upload failed/)
   } finally {
