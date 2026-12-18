@@ -1,4 +1,24 @@
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import type { Editor } from '@src/lib/editors/registry/contract'
+declare global {
+  interface Element {
+    readonly playwrightProject?: {
+      session: OpenProjectSession
+      saveState: () => { dirty: boolean; saving: boolean } | undefined
+      pendingReads: Map<string, Promise<void>>
+      editor?: Editor
+    }
+  }
+}
 import { expect, type Page } from '@playwright/test'
+
+export async function expectActiveFile(page: Page, relativePath: string) {
+  const file = page.getByTestId('app-header-file-name')
+  await expect(file).toBeVisible()
+  await expect
+    .poll(async () => (await file.getAttribute('title'))?.replaceAll('\\', '/'))
+    .toBe(relativePath)
+}
 
 export function projectHistoryButtons(page: Page) {
   const controls = page.getByTestId('app-header-undo-redo')
@@ -9,77 +29,91 @@ export function projectHistoryButtons(page: Page) {
 }
 
 export async function holdFileRead(page: Page, name: string) {
-  return page.evaluateHandle((name) => {
-    const file = window.app.project?.files.find(
-      (file) => window.fsZds.basename(file.path) === name
-    )
-    if (!file) throw new Error(`Missing file: ${name}`)
-    const read = file.read.bind(file)
-    const gate = Promise.withResolvers<undefined>()
-    file.read = async () => {
-      await gate.promise
-      return read()
-    }
-    return () => {
-      file.read = read
-      gate.resolve(undefined)
-    }
-  }, name)
+  return page
+    .getByTestId('native-file-menu')
+    .evaluateHandle((element, name) => {
+      const { session, pendingReads } = element.playwrightProject!
+      const path = window.fsZds.join(session.project.peek().contents.path, name)
+      const gate = Promise.withResolvers<undefined>()
+      pendingReads.set(path, gate.promise)
+      return () => {
+        pendingReads.delete(path)
+        gate.resolve(undefined)
+      }
+    }, name)
 }
 
 export async function holdModelingOpen(page: Page) {
-  return page.evaluateHandle(() => {
-    const rust = window.app.rustContext
-    const open = rust.sendOpenProject.bind(rust)
-    const update = rust.sendUpdateFile.bind(rust)
-    const sourceId = window.app.singletons.kclManager.id
+  const viewport = page.getByTestId('stream')
+  await expect
+    .poll(() => viewport.evaluate((element) => !!element.playwrightScene), {
+      timeout: 30000,
+    })
+    .toBe(true)
+  return viewport.evaluateHandle(async (element) => {
+    const native =
+      await element.playwrightScene!.runtime.nativeContextHost.create()
+    // Each scene owns a new Context. Gate opening on the shared prototype so
+    // the next scene cannot execute against a partially loaded project.
+    const prototype: typeof native = Object.getPrototypeOf(native)
+    const open = Reflect.get(prototype, 'open_project')
+    const execute = Reflect.get(prototype, 'execute')
     const gate = Promise.withResolvers<undefined>()
-    let ready = false
-    let updatesBeforeReady = 0
-    rust.sendUpdateFile = async (...args) => {
-      if (!ready && args[0] !== sourceId) updatesBeforeReady += 1
-      return update(...args)
+    const opening = new WeakSet<typeof native>()
+    let premature = 0
+    prototype.open_project = async function (...args) {
+      opening.add(this)
+      try {
+        await gate.promise
+        return await open.apply(this, args)
+      } finally {
+        opening.delete(this)
+      }
     }
-    rust.sendOpenProject = async (...args) => {
-      await gate.promise
-      return open(...args)
+    prototype.execute = function (...args) {
+      if (opening.has(this)) premature++
+      return execute.apply(this, args)
     }
     return () => {
-      rust.sendOpenProject = open
-      rust.sendUpdateFile = update
-      ready = true
+      prototype.open_project = open
+      prototype.execute = execute
       gate.resolve(undefined)
-      return updatesBeforeReady
+      return premature
     }
   })
 }
 
 export async function holdEditorWrites(page: Page, path: string) {
   return page.evaluateHandle((targetPath) => {
-    const io = window.app.singletons.kclManager.textFileIO
-    const write = io.write.bind(io)
+    const io = window.fsZds
+    const write = io.writeFile.bind(io)
     const gate = Promise.withResolvers<undefined>()
     const contents: string[] = []
     Object.assign(io, {
-      write: async (path: string, code: string) => {
+      writeFile: async (...args: Parameters<typeof write>) => {
+        const [path, code] = args
         if (path === targetPath) {
-          contents.push(code)
+          contents.push(new TextDecoder().decode(code))
           await gate.promise
         }
-        return write(path, code)
+        return write(...args)
       },
     })
     return {
       started: () => contents.length > 0,
       contents: () => contents,
       release: () => gate.resolve(undefined),
-      restore: () => Object.assign(io, { write }),
+      restore: () => Object.assign(io, { writeFile: write }),
     }
   }, path)
 }
 
 export function readEditorCode(page: Page) {
-  return page.evaluate(() => window.app.singletons.kclManager.code)
+  return page
+    .getByTestId('native-file-menu')
+    .evaluate(
+      (element) => element.playwrightProject?.editor?.contents.peek() ?? ''
+    )
 }
 
 export async function expandFileTreeFolder(page: Page, name: string) {

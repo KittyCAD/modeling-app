@@ -112,10 +112,11 @@ async function setup({ available = true, cloudProject = false } = {}) {
     .find((item) => item.id === 'publish.open')
   if (!item) throw new Error('Publish contribution missing')
   const Component = item.Component
+  const hasValidModel = signal(true)
   function Header({ opening }: { opening?: OpenProjectSession }) {
     return (
       <ProjectHeaderSessionContext.Provider
-        value={opening ? { session: opening } : undefined}
+        value={opening ? { session: opening, hasValidModel } : undefined}
       >
         <Component className="" />
       </ProjectHeaderSessionContext.Provider>
@@ -126,11 +127,24 @@ async function setup({ available = true, cloudProject = false } = {}) {
     projects,
     submit,
     Header,
+    hasValidModel,
     publishedProjects,
     replaceAccount: (token: string) =>
       registry.replace(accountSlot, [account(token)]),
   }
 }
+
+it('disables Publish until the active model is ready', async () => {
+  const { session, Header, hasValidModel } = await setup()
+  hasValidModel.value = false
+  render(<Header opening={session} />)
+  const publish = screen.getByRole('button', { name: 'Publish' })
+  expect(publish).toBeDisabled()
+  act(() => {
+    hasValidModel.value = true
+  })
+  expect(publish).toBeEnabled()
+})
 
 it('renders and submits the captured session without legacy application state', async () => {
   const { session, submit, Header } = await setup()

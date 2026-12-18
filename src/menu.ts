@@ -1,4 +1,4 @@
-import { modelingDesignRole } from '@src/menu/designRole'
+import { editorDesignRole, modelingDesignRole } from '@src/menu/designRole'
 import {
   editorEditRole,
   modelingEditRole,
@@ -164,11 +164,14 @@ export function buildAndSetMenuForProjectPage(
   const template = [
     // Expand empty elements for environments that are not Mac
     ...appMenuMacOnly(),
-    projectFileRole(mainWindow, actions),
+    history === 'editor'
+      ? modelingFileRole(mainWindow, actions)
+      : projectFileRole(mainWindow, actions),
     history === 'editor'
       ? editorEditRole(mainWindow)
       : projectEditRole(mainWindow),
-    projectViewRole(mainWindow),
+    projectViewRole(mainWindow, history === 'editor'),
+    ...(history === 'editor' ? [editorDesignRole(mainWindow)] : []),
     // Help role is the same for all pages
     helpRole(mainWindow),
   ]

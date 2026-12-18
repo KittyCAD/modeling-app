@@ -27,16 +27,26 @@ export function listProjectFiles(entries: readonly FileEntry[]): FileEntry[] {
   return files
 }
 
-export function resolveProjectEntrypoint({ contents, metadata }: Project) {
+export function resolveProjectEntrypoint(
+  { contents, metadata }: Project,
+  requestedFile?: string | null
+) {
   const files = listProjectFiles(contents.children)
+  // A deep link may only select a file discovered in this opening.
+  const requested = requestedFile
+    ? fsZds.join(contents.path, requestedFile)
+    : undefined
   const configured = metadata.defaultFile
     ? fsZds.join(contents.path, metadata.defaultFile)
     : undefined
   const main = fsZds.join(contents.path, PROJECT_ENTRYPOINT)
   return (
+    files.find((file) => file.path === requested) ??
     files.find((file) => file.path === configured) ??
     files.find((file) => file.path === main) ??
-    files.find((file) => fsZds.extname(file.path).toLowerCase() === FILE_EXT)
+    files
+      .filter((file) => fsZds.extname(file.path).toLowerCase() === FILE_EXT)
+      .sort((a, b) => a.path.localeCompare(b.path))[0]
   )
 }
 

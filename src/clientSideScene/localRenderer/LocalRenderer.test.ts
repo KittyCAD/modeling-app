@@ -185,7 +185,8 @@ function fixture(
     10000
   ),
   claimInitialCameraFrame?: () => boolean,
-  executionRevision?: ReadonlySignal<number>
+  executionRevision?: ReadonlySignal<number>,
+  framingCamera = signal(false)
 ) {
   const manager = Object.assign(new EventTarget(), {
     path: '/model.kcl',
@@ -245,6 +246,7 @@ function fixture(
       ...legacyLocalRendererHost(manager as unknown as KclManager),
       claimInitialCameraFrame,
       executionRevision,
+      framingCamera,
     },
     {
       theme: Themes.Light,
@@ -871,17 +873,47 @@ describe('local GLB loading', () => {
     }
   )
 
-  it('reports the new model only after camera framing finishes', async () => {
+  it('frames the first geometry after opening an empty document, then preserves the camera on edits', async () => {
     const f = fixture()
+    try {
+      const graph = new Map(f.manager.artifactGraph)
+      f.manager.artifactGraph.clear()
+      f.done()
+      await vi.waitFor(() =>
+        expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+      )
+      expect(resetCameraPosition).not.toHaveBeenCalled()
+      for (const [id, artifact] of graph)
+        f.manager.artifactGraph.set(id, artifact)
+      f.done()
+      await vi.waitFor(() =>
+        expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+      )
+      expect(resetCameraPosition).toHaveBeenCalledOnce()
+      f.done()
+      await vi.waitFor(() =>
+        expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+      )
+      expect(resetCameraPosition).toHaveBeenCalledOnce()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
+  it('reports the new model only after camera framing finishes', async () => {
+    const framingCamera = signal(false)
+    const f = fixture(undefined, undefined, undefined, framingCamera)
     const framing = Promise.withResolvers<undefined>()
     vi.mocked(resetCameraPosition).mockReturnValueOnce(framing.promise)
     try {
       f.done()
       await vi.waitFor(() => expect(resetCameraPosition).toHaveBeenCalledOnce())
       expect(f.onModelLoadSettled).not.toHaveBeenCalled()
+      expect(framingCamera.peek()).toBe(true)
       framing.resolve(undefined)
       await f.renderer.modelLoadSettled
       expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith(true)
+      expect(framingCamera.peek()).toBe(false)
     } finally {
       framing.resolve(undefined)
       f.renderer.dispose()

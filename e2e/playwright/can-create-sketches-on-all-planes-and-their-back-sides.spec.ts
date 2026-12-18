@@ -26,14 +26,17 @@ test.describe(
 
       await homePage.goToModelingScene()
       await scene.settled()
-      const local = await page.evaluate(
-        () => window.engineCommandManager.geometryOnly
+      const local = await scene.streamWrapper.evaluate(
+        (element) => element.playwrightScene!.machineInput!.manager.geometryOnly
       )
-      // The local planes overlap at this probe and use different materials.
-      const defaultPlanesColor: [number, number, number] = local
-        ? [63, 33, 66]
-        : [46, 36, 34]
-      await scene.expectPixelColor(defaultPlanesColor, { x: 700, y: 300 }, 15)
+      // The three translucent planes overlap, so a single pixel cannot tell
+      // which planes are visible before entering sketch mode.
+      await toolbar.openFeatureTreePane()
+      for (const axis of ['XY', 'XZ', 'YZ'] as const) {
+        const toggle = toolbar.getDefaultPlaneVisibilityButton(axis)
+        await toggle.locator('..').hover()
+        await expect(toggle.locator('[aria-label="eye open"]')).toBeVisible()
+      }
 
       const coord =
         plane === '-XY' || plane === '-YZ' || plane === 'XZ' ? -100 : 100

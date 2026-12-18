@@ -2,7 +2,6 @@ import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { Announcements } from '@src/components/Announcements'
-import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
 import { useProjectSearch } from '@src/components/ProjectSearchBar'
 import { Spinner } from '@src/components/Spinner'
 import {
@@ -22,7 +21,7 @@ import {
   autoUpdateReadySignal,
 } from '@src/lib/autoUpdate'
 import { BillingTransition } from '@src/lib/billing'
-import { useApp, useSingletons } from '@src/lib/boot'
+import { useApp } from '@src/lib/boot'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConfig'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -42,7 +41,6 @@ import {
   type ProjectLibrary,
   projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
-import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { getSortFunction } from '@src/lib/sorting'
 import { reportRejection, trap } from '@src/lib/trap'
 import { platform } from '@src/lib/utils'
@@ -99,8 +97,6 @@ import type { HTMLProps, ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import {
-  // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useLocation).
-  useLocation,
   // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useNavigate).
   useNavigate,
   // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useParams).
@@ -305,13 +301,8 @@ function useProjectLibraryDrag({
 const Home = () => {
   useSignals()
   const app = useApp()
-  const projectShellEnabled = app.userFeatures.useHas(
-    PROJECT_SHELL_FEATURE,
-    false
-  )
   const { auth, billing, commands, settings, registry } = app
   const keymap = registry.optional(keymapService)
-  const { kclManager } = useSingletons()
   const settingsActor = settings.actor
   useQueryParamEffects()
   useEffect(() => {
@@ -324,7 +315,6 @@ const Home = () => {
     }
   }, [keymap])
   const navigate = useNavigate()
-  const location = useLocation()
   const [readWriteProjectDir, setReadWriteProjectDir] = useState<{
     value: boolean
     error: unknown
@@ -348,7 +338,6 @@ const Home = () => {
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const apiToken = auth.useToken()
   const userId = auth.useUser()?.id
-  const networkMachineStatus = useNetworkMachineStatus()
   const homeProjectEntries = registry.observe(homeProjectEntriesFacet).value
   const projectStatuses = useProjectStatuses(
     registry.required(cloudStorageService),
@@ -547,8 +536,6 @@ const Home = () => {
   useEffect(() => {
     const { RouteTelemetryCommand, RouteSettingsCommand } = createRouteCommands(
       navigate,
-      location,
-      '',
       [HOME_COMMAND_SCOPE]
     )
     commands.send({
@@ -565,7 +552,7 @@ const Home = () => {
         },
       })
     }
-  }, [navigate, location, commands])
+  }, [navigate, commands])
 
   // Only create the native file menus on desktop
   useEffect(() => {
@@ -586,7 +573,6 @@ const Home = () => {
   }, [apiToken, billing])
   const autoUpdateDownloadProgress = autoUpdateDownloadProgressSignal.value
   const autoUpdateReady = autoUpdateReadySignal.value
-  const machineApiEnabled = settingsValues.app.machineApi.current
   const onboardingStatus = settingsValues.app.onboardingStatus.current
 
   // Menu listeners
@@ -669,11 +655,9 @@ const Home = () => {
     })
   useMenuListener(cb)
 
-  // Cancel all KCL executions while on the home page
   useEffect(() => {
     markOnce('code/didLoadHome')
-    kclManager.cancelAllExecutions()
-  }, [kclManager])
+  }, [])
   useHotkeys('backspace', (e) => {
     e.preventDefault()
   })
@@ -890,7 +874,6 @@ const Home = () => {
         >
           {libraryId ? (
             <ProjectGrid
-              projectShellEnabled={projectShellEnabled}
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
               projectsLoaded={projectsInitiallyLoaded}
@@ -904,7 +887,6 @@ const Home = () => {
             />
           ) : (
             <ProjectLibraryOverview
-              projectShellEnabled={projectShellEnabled}
               libraries={visibleLibraries}
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
@@ -925,7 +907,6 @@ const Home = () => {
       </div>
       <StatusBar
         globalItems={[
-          ...(isDesktop() && machineApiEnabled ? [networkMachineStatus] : []),
           ...defaultGlobalStatusBarItems({
             autoUpdateDownloadProgress,
             autoUpdateReady,
@@ -962,7 +943,6 @@ function ProjectsLoading() {
   )
 }
 interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
-  projectShellEnabled: boolean
   libraries: ProjectLibrary[]
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
@@ -983,7 +963,6 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   }[]
 }
 function ProjectLibraryOverview({
-  projectShellEnabled,
   libraries,
   searchResults,
   projects,
@@ -1028,7 +1007,6 @@ function ProjectLibraryOverview({
     projects,
   }: (typeof libraryRows)[number]) => (
     <ProjectLibraryPreviewRow
-      projectShellEnabled={projectShellEnabled}
       key={library.id}
       library={library}
       projects={projects}
@@ -1115,7 +1093,6 @@ function ProjectLibraryOverview({
   )
 }
 interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
-  projectShellEnabled: boolean
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
   projectsLoaded: boolean
@@ -1128,7 +1105,6 @@ interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
   projectLibraryEmptyTestId?: string
 }
 function ProjectGrid({
-  projectShellEnabled,
   searchResults,
   projects,
   projectsLoaded,
@@ -1155,7 +1131,6 @@ function ProjectGrid({
         <>
           {searchResults.length > 0 ? (
             <ProjectCardList
-              projectShellEnabled={projectShellEnabled}
               projects={sortedSearchResults}
               projectStatuses={projectStatuses}
               projectActions={projectActions}

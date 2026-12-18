@@ -1,3 +1,4 @@
+import { projectRoute } from '@src/lib/routePaths'
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useCallback, useEffect, useState } from 'react'
@@ -13,7 +14,8 @@ import onboardingWorkflowKitt from '@src/assets/onboarding-workflow-kitt.png'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
-import { useAbsoluteFilePath } from '@src/hooks/useAbsoluteFilePath'
+import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
+import { routerService } from '@src/registry/contracts/router'
 import type { App } from '@src/lib/app'
 import { useApp } from '@src/lib/boot'
 import {
@@ -35,11 +37,7 @@ import {
   onboardingStartPath,
 } from '@src/lib/onboardingPaths'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import {
-  PATHS,
-  joinRouterPaths,
-  safeEncodeForRouterPaths,
-} from '@src/lib/paths'
+import { PATHS, joinRouterPaths } from '@src/lib/paths'
 import {
   DEFAULT_PROJECT_LIBRARY_ID,
   PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
@@ -112,8 +110,10 @@ export const OnboardingCard = ({
 )
 
 export function useNextClick(newStatus: OnboardingStatus) {
-  const { settings } = useApp()
-  const filePath = useAbsoluteFilePath()
+  const { settings, registry } = useApp()
+  const filePath = getProjectShellBasePath(
+    registry.required(routerService).getLocation().pathname
+  )
   const navigate = useNavigate()
 
   return useCallback(() => {
@@ -372,8 +372,7 @@ async function createOnboardingProject(
 
   await deps.navigate(
     joinRouterPaths(
-      PATHS.FILE,
-      safeEncodeForRouterPaths(project.default_file),
+      projectRoute(project.address),
       PATHS.ONBOARDING,
       onboardingStatus
     )

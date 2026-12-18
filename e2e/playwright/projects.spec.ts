@@ -2077,7 +2077,7 @@ test.describe('Project id', { tag: '@desktop' }, () => {
 
     await test.step('Open the project settings modal', async () => {
       await toolbar.projectSidebarToggle.click()
-      await page.getByTestId('project-settings').click()
+      await page.getByRole('button', { name: 'Project settings' }).click()
       await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
       await expect(page.getByTestId('project-id')).toHaveCount(0)
     })
@@ -2114,7 +2114,7 @@ test.describe('Project id', { tag: '@desktop' }, () => {
 
     await test.step('Open the project settings modal', async () => {
       await toolbar.projectSidebarToggle.click()
-      await page.getByTestId('project-settings').click()
+      await page.getByRole('button', { name: 'Project settings' }).click()
       await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
       await expect(page.getByTestId('project-id')).toHaveCount(0)
     })

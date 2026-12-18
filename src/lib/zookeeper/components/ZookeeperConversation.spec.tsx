@@ -1972,9 +1972,7 @@ describe('ZookeeperConversation', () => {
       )
     })
 
-    test('adds annotated viewport screenshot as an attachment', async () => {
-      const handleProcess = vi.fn()
-      const OriginalImage = globalThis.Image
+    const mockZoodleImage = () => {
       class MockImage {
         onload: (() => void) | null = null
         onerror: (() => void) | null = null
@@ -1989,10 +1987,16 @@ describe('ZookeeperConversation', () => {
         }
       }
 
-      const drawImageSpy = vi
-        .spyOn(CanvasRenderingContext2D.prototype, 'drawImage')
-        .mockImplementation(() => {})
-      globalThis.Image = MockImage as typeof Image
+      vi.spyOn(
+        CanvasRenderingContext2D.prototype,
+        'drawImage'
+      ).mockImplementation(() => {})
+      vi.stubGlobal('Image', MockImage)
+    }
+
+    test('stages multiple Zoodles with Attach to chat', async () => {
+      const handleProcess = vi.fn()
+      mockZoodleImage()
       try {
         renderConversation(handleProcess)
 
@@ -2036,24 +2040,121 @@ describe('ZookeeperConversation', () => {
           screen.getByTestId('viewport-annotation-tool-erase')
         ).toHaveAttribute('aria-pressed', 'true')
 
-        const sendButton = screen.getByTestId('viewport-annotation-send-button')
-        await waitFor(() => expect(sendButton).not.toBeDisabled())
-        fireEvent.click(sendButton)
+        const attachButton = screen.getByRole('button', {
+          name: 'Attach to chat',
+        })
+        await waitFor(() => expect(attachButton).toBeEnabled())
+        fireEvent.click(attachButton)
 
         expect(
           await screen.findByRole('img', { name: 'Attachment preview' })
         ).toBeInTheDocument()
+        await waitFor(() => expect(attachButton).not.toBeInTheDocument())
+        fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+        const secondAttachButton = await screen.findByRole('button', {
+          name: 'Attach to chat',
+        })
+        await waitFor(() => expect(secondAttachButton).toBeEnabled())
+        fireEvent.click(secondAttachButton)
+        expect(handleProcess).not.toHaveBeenCalled()
+        expect(
+          screen.getAllByRole('img', { name: 'Attachment preview' })
+        ).toHaveLength(2)
+
         fireEvent.click(
           screen.getByTestId('ml-ephant-conversation-input-button')
         )
-        expect(handleProcess.mock.calls[0][2][0].name).toMatch(
-          /^annotated-viewport-screenshot-[0-9a-f-]{36}\.png$/
-        )
+        const files: File[] = handleProcess.mock.calls[0][2]
+        expect(files).toHaveLength(2)
+        for (const file of files) {
+          expect(file.name).toMatch(
+            /^annotated-viewport-screenshot-[0-9a-f-]{36}\.png$/
+          )
+        }
+        expect(files[0].name).not.toBe(files[1].name)
       } finally {
-        drawImageSpy.mockRestore()
-        globalThis.Image = OriginalImage
+        vi.unstubAllGlobals()
       }
     })
+
+    test.each(['marked', 'empty', 'cleared', 'erased'] as const)(
+      'submits chat with an open Zoodle that is %s',
+      async (drawing) => {
+        const handleProcess = vi.fn()
+        mockZoodleImage()
+        try {
+          renderConversation(handleProcess)
+          const zoodleButton = screen.getByRole('button', { name: 'Zoodle' })
+          fireEvent.click(zoodleButton)
+          const attachButton = await screen.findByRole('button', {
+            name: 'Attach to chat',
+          })
+          await waitFor(() => expect(attachButton).toBeEnabled())
+
+          if (drawing !== 'empty') {
+            const canvas = screen.getByTestId<HTMLCanvasElement>(
+              'viewport-annotation-canvas'
+            )
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('Expected Zoodle canvas context')
+            fireEvent.pointerDown(canvas, { button: 0, pointerId: 1 })
+            fireEvent.pointerMove(canvas, { clientX: 3, clientY: 3 })
+
+            const pixels = new ImageData(16, 16)
+            if (drawing !== 'erased') pixels.data[3] = 1
+            vi.spyOn(context, 'getImageData').mockReturnValue(pixels)
+
+            if (drawing === 'cleared') {
+              fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+            } else if (drawing === 'erased') {
+              fireEvent.click(screen.getByRole('button', { name: 'Erase' }))
+              fireEvent.pointerMove(canvas, { clientX: 0, clientY: 0 })
+            }
+          }
+
+          const input = screen.getByTestId('ml-ephant-conversation-input')
+          fireEvent.change(input, { target: { value: 'Make this part' } })
+          if (drawing === 'marked') {
+            fireEvent.click(
+              screen.getByRole('button', {
+                name: 'Capture viewport screenshot',
+              })
+            )
+            fireEvent.click(
+              screen.getByTestId('ml-ephant-conversation-input-button')
+            )
+          } else {
+            fireEvent.keyDown(input, { key: 'Enter' })
+          }
+
+          expect(handleProcess).toHaveBeenCalledExactlyOnceWith(
+            'Make this part',
+            undefined,
+            drawing === 'marked'
+              ? [
+                  expect.objectContaining({
+                    name: expect.stringMatching(/^viewport-screenshot-/),
+                  }),
+                  expect.objectContaining({
+                    name: expect.stringMatching(
+                      /^annotated-viewport-screenshot-[0-9a-f-]{36}\.png$/
+                    ),
+                    type: 'image/png',
+                  }),
+                ]
+              : []
+          )
+          if (drawing === 'marked') {
+            await waitFor(() => expect(attachButton).not.toBeInTheDocument())
+          } else {
+            expect(zoodleButton).toHaveAttribute('aria-pressed', 'true')
+            expect(attachButton).toBeEnabled()
+          }
+        } finally {
+          vi.unstubAllGlobals()
+        }
+      }
+    )
 
     test('shows attached files when files are added via drag and drop', async () => {
       renderConversation()

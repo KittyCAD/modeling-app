@@ -14,7 +14,6 @@ import {
 } from '@src/lib/executors/registry/contract'
 import { markdownExecutorCapability } from '@src/lib/markdown/executor'
 import { MarkdownPreview } from '@src/lib/markdown/MarkdownPreview'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { factory, contribute, type InputOf } from 'plankton'
 
 const language = {
@@ -61,4 +60,4 @@ const extension = factory({
   },
 })
 
-export default withProjectShellFeature(extension, 'markdown')
+export default extension

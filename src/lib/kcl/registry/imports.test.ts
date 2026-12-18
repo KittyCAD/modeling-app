@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 

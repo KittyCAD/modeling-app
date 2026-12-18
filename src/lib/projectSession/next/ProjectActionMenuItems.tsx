@@ -38,6 +38,7 @@ export function ProjectSettingsMenuItem({
     <li className="contents">
       <ActionButton
         Element="button"
+        tabIndex={0}
         className={className}
         onClick={() => {
           if (session.signal.aborted) return
@@ -74,7 +75,7 @@ function SessionCommandMenuItem({
   label,
   disabled = false,
 }: CommandMenuProps & {
-  command: typeof PROJECT_IMPORT_COMMAND | typeof PROJECT_ARCHIVE_COMMAND
+  command: Parameters<typeof selectCommand>[1]
   label: string
   disabled?: boolean
 }) {
@@ -82,6 +83,7 @@ function SessionCommandMenuItem({
     <li className="contents">
       <ActionButton
         Element="button"
+        tabIndex={0}
         className={className}
         disabled={disabled}
         onClick={() => {
@@ -96,6 +98,23 @@ function SessionCommandMenuItem({
     </li>
   )
 }
+export function RenameProjectMenuItem({
+  projectId,
+  ...props
+}: CommandMenuProps & { projectId: string }) {
+  return (
+    <SessionCommandMenuItem
+      {...props}
+      command={{
+        groupId: 'projects',
+        name: 'Rename project',
+        argDefaultValues: { oldName: projectId },
+      }}
+      label="Rename project"
+    />
+  )
+}
+
 export function ImportProjectMenuItem(props: CommandMenuProps) {
   useSignals()
   return (
@@ -126,6 +145,7 @@ export function RevealProjectMenuItem({
     <li className="contents">
       <ActionButton
         Element="button"
+        tabIndex={0}
         className={className}
         onClick={() => {
           if (session.signal.aborted) return
