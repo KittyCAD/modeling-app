@@ -60,7 +60,7 @@ async function capturePendingScreenshot(
 }
 
 async function expectHome(page: Page) {
-  await expect(page).toHaveURL(/\/home\/?$/)
+  await page.waitForURL(/\/home\/?$/)
   await expect(page.getByTestId('home-header')).toBeVisible()
 }
 
