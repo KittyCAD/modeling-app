@@ -1,5 +1,6 @@
+import { isPublishedToast } from '@src/lib/notifications/toastPresenter'
 import type { Toast } from 'react-hot-toast'
-import type { ActivityHistory } from '@src/lib/activity/history'
+import type { NotificationHistory } from '@src/lib/notifications/history'
 
 function textOf(toast: Toast) {
   if (typeof toast.message === 'string') return toast.message
@@ -11,11 +12,12 @@ function textOf(toast: Toast) {
 /** A loading toast keeps its ID when it completes. Never attribute a toast
  * already in flight when capture starts or the account changes to a new owner. */
 export function createCapture(initial: readonly Toast[]) {
-  type Seen = { owner?: ActivityHistory; time?: number }
+  type Seen = { owner?: NotificationHistory; time?: number }
   let active = new Map<string, Seen>(initial.map((t) => [t.id, {}]))
-  return (history: ActivityHistory, toasts: readonly Toast[]) => {
+  return (history: NotificationHistory, toasts: readonly Toast[]) => {
     const next = new Map<string, Seen>()
     for (const toast of [...toasts].reverse()) {
+      if (isPublishedToast(toast.id)) continue
       const previous = active.get(toast.id)
       const owner = previous && previous.owner !== history ? undefined : history
       const { type } = toast
@@ -36,7 +38,7 @@ export function createCapture(initial: readonly Toast[]) {
         id: JSON.stringify([toast.id, toast.createdAt]),
         time: toast.createdAt,
         message,
-        kind: type === 'custom' ? 'blank' : type,
+        kind: type === 'error' || type === 'success' ? type : 'info',
       })
     }
     active = next

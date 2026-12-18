@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { createHistory } from '@src/lib/activity/history'
+import { createHistory } from '@src/lib/notifications/history'
 
 function memory() {
   const data = new Map<string, string>()

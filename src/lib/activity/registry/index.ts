@@ -1,9 +1,6 @@
-import { computed, effect } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement } from 'react'
-import { factory, provide, contribute } from 'plankton'
-import { authService } from '@src/lib/auth/registry/contract'
-import { runtimeService } from '@src/registry/contracts/runtime'
+import { factory, contribute } from 'plankton'
 import { observeService } from '@src/registry/inputs'
 import { withUserFeature } from '@src/lib/projectSession/next/feature'
 import {
@@ -14,45 +11,19 @@ import {
   companionsFacet,
   type Companion,
 } from '@src/lib/workspaces/registry/companions'
-import { createHistory } from '@src/lib/activity/history'
 import { Activity } from '@src/lib/activity/Activity'
-import { activityService } from '@src/lib/activity/registry/contract'
+import { notificationHistoryService } from '@src/lib/notifications/registry/contract'
 
 export const activityItems = factory({
-  dependencies: {
-    auth: observeService(authService),
-    runtime: observeService(runtimeService),
-  },
-  create: ({ auth, runtime }) => {
-    const account = computed(() => {
-      const session = auth.current.value
-      return session?.isLoggedIn.value ? session.user.value?.id : undefined
-    })
-    const environment = computed(
-      () => runtime.current.value?.current.value.environmentName
-    )
-    const apiOrigin = computed(() => {
-      const url = runtime.current.value?.current.value.apiBaseUrl
-      return url ? URL.parse(url)?.origin : undefined
-    })
-    const history = computed(() => {
-      const userId = account.value
-      const name = environment.value
-      const origin = apiOrigin.value
-      return createHistory(
-        userId && name
-          ? { userId, environment: name, apiOrigin: origin }
-          : undefined
-      )
-    })
+  dependencies: { feed: observeService(notificationHistoryService) },
+  create: ({ feed }) => {
     function ActivityArea() {
       useSignals()
-      return createElement(Activity, { history: history.value })
+      const current = feed.current.value?.value
+      return current ? createElement(Activity, { history: current }) : null
     }
     return {
-      start: () => effect(() => history.value.listen()),
       items: [
-        provide(activityService, history),
         contribute(
           workspaceAreasFacet,
           (): AreaContribution => ({
@@ -71,13 +42,16 @@ export const activityItems = factory({
             label: 'Activity',
             scope: 'global',
             launcher: true,
-            present: () => ({
-              icon: 'logs',
-              label: 'Activity',
-              badge: history.value.unread.value,
-              detail:
-                history.value.entries.value[0]?.message ?? 'No recent activity',
-            }),
+            present: () => {
+              const history = feed.current.value?.value
+              return {
+                icon: 'logs',
+                label: 'Activity',
+                badge: history?.unread.value,
+                detail:
+                  history?.entries.value[0]?.message ?? 'No recent activity',
+              }
+            },
           })
         ),
       ],

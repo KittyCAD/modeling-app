@@ -1,18 +1,18 @@
-import { createCapture } from '@src/lib/activity/capture'
+import { createCapture } from '@src/lib/notifications/capture'
 import { useEffect, useState } from 'react'
 import { useToasterStore } from 'react-hot-toast'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { Registry } from 'plankton'
-import { activityService } from '@src/lib/activity/registry/contract'
-import type { ActivityHistory } from '@src/lib/activity/history'
+import { notificationHistoryService } from '@src/lib/notifications/registry/contract'
+import type { NotificationHistory } from '@src/lib/notifications/history'
 
-export function ActivityCapture({ registry }: { registry: Registry }) {
+export function LegacyToastCapture({ registry }: { registry: Registry }) {
   useSignals()
-  const history = registry.optional(activityService)?.value
+  const history = registry.optional(notificationHistoryService)?.value
   return history ? <Capture history={history} /> : null
 }
 
-function Capture({ history }: { history: ActivityHistory }) {
+function Capture({ history }: { history: NotificationHistory }) {
   const { toasts } = useToasterStore()
   const [capture] = useState(() => createCapture(toasts))
   useEffect(() => {

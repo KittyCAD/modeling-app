@@ -1,9 +1,9 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import type { ActivityHistory } from '@src/lib/activity/history'
+import type { NotificationFeed } from '@src/lib/notifications/registry/contract'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import styles from './Activity.module.css'
 
-export function Activity({ history }: { history: ActivityHistory }) {
+export function Activity({ history }: { history: NotificationFeed }) {
   useSignals()
   const entries = history.entries.value
   return (

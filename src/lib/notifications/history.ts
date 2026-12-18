@@ -5,29 +5,29 @@ const entry = Schema.Struct({
   id: Schema.String,
   time: Schema.Number.pipe(Schema.between(0, 8640000000000000)),
   message: Schema.String,
-  kind: Schema.Literal('success', 'error', 'blank'),
+  kind: Schema.Literal('success', 'error', 'info'),
   read: Schema.Boolean,
 })
-export type ActivityEntry = typeof entry.Type
+export type NotificationEntry = typeof entry.Type
 const decode = Schema.decodeUnknownSync(Schema.Array(entry))
 const limit = 100
 
 /** User IDs are local to a Zoo environment. API overrides can share the same app origin. */
-type ActivityScope = {
+type NotificationScope = {
   userId: string
   environment: string
   apiOrigin?: string
 }
 
 export function createHistory(
-  scope?: ActivityScope,
+  scope?: NotificationScope,
   storage?: Pick<Storage, 'getItem' | 'setItem'>
 ) {
   const key =
     scope &&
-    'zds.activity.' +
+    'zds.notifications.' +
       JSON.stringify([scope.environment, scope.apiOrigin, scope.userId])
-  const entries = signal<readonly ActivityEntry[]>([])
+  const entries = signal<readonly NotificationEntry[]>([])
   const temporary = signal(!key)
   function refresh() {
     if (!key || temporary.peek()) return
@@ -40,7 +40,7 @@ export function createHistory(
     }
   }
   refresh()
-  function set(next: readonly ActivityEntry[]) {
+  function set(next: readonly NotificationEntry[]) {
     entries.value = next
     if (!key || temporary.peek()) return
     try {
@@ -63,7 +63,7 @@ export function createHistory(
     listen,
     temporary,
     unread: computed(() => entries.value.filter((e) => !e.read).length),
-    add(event: Omit<ActivityEntry, 'read'>) {
+    add(event: Omit<NotificationEntry, 'read'>) {
       // Another window may have written before its storage event arrived.
       refresh()
       if (entries.peek().some((e) => e.id === event.id)) return
@@ -89,4 +89,4 @@ export function createHistory(
     },
   }
 }
-export type ActivityHistory = ReturnType<typeof createHistory>
+export type NotificationHistory = ReturnType<typeof createHistory>
