@@ -111,7 +111,15 @@ export function cornerResize(
   }
 }
 
-/** Discrete outcomes are measured once per gesture. Only placement inside a gap varies continuously. */
+/**
+ * Inspired by Joshua Horowitz, Andrew Blinn, and Jeffrey Heer,
+ * “Declarative Dragging” (UIST 2026). https://declarative-dragging.github.io/
+ *
+ * For each possible split or swap, `measureLayout` predicts where the dragged
+ * Area would land without mounting another Editor or scene. We measure these
+ * layouts once per gesture and use their geometry to rank and preview drops.
+ * Placement inside a gap follows the pointer continuously.
+ */
 export function layoutCandidates(
   root: Layout,
   source: LayoutLeaf,
