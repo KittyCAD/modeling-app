@@ -419,6 +419,10 @@ test(
     const cancel = page.getByTestId('ml-ephant-conversation-cancel-button')
     const queue = page.getByRole('button', { name: 'Queue', exact: true })
     await expect(cancel).toBeVisible()
+    await expect(queue).toBeEnabled()
+    await expect(
+      page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    ).toBeEditable()
     for (const width of [1280, 360]) {
       await page.setViewportSize({ width, height: 760 })
       const button = await cancel.boundingBox()
