@@ -153,7 +153,6 @@ export interface QueuedMessage {
 }
 
 interface QueuedPrompt extends QueuedMessage {
-  sketchStepCurrent?: () => boolean
   context?: QueuedProjectContext
   quickConversationId?: string
   preparationFailed?: boolean
@@ -221,8 +220,7 @@ export interface ZookeeperSessionController {
   sendOrQueue(
     prompt: string,
     mode: MlCopilotModeId | undefined,
-    attachments: File[],
-    sketchStepCurrent?: () => boolean
+    attachments: File[]
   ): void
   steer(id: string): void
   updateAuthToken(apiToken: string): void
@@ -269,8 +267,8 @@ class SessionController implements ZookeeperSessionController {
     if (!id) return details
 
     const queued = this.queueSignal.value.findLast(
-      ({ quickConversationId, preparationFailed, sketchStepCurrent }) =>
-        !preparationFailed && !quickConversationId && !sketchStepCurrent
+      ({ quickConversationId, preparationFailed }) =>
+        !preparationFailed && !quickConversationId
     )
     const pending = this.pendingTurn.value
     const isPreparing = pending?.conversationId === id
@@ -767,10 +765,9 @@ class SessionController implements ZookeeperSessionController {
   sendOrQueue(
     prompt: string,
     mode: MlCopilotModeId | undefined,
-    attachments: File[],
-    sketchStepCurrent?: () => boolean
+    attachments: File[]
   ) {
-    this.enqueuePrompt(prompt, mode, attachments, { sketchStepCurrent })
+    this.enqueuePrompt(prompt, mode, attachments)
   }
 
   private enqueuePrompt(
@@ -780,11 +777,7 @@ class SessionController implements ZookeeperSessionController {
     {
       quickConversationId,
       migration,
-      sketchStepCurrent,
-    }: Pick<
-      QueuedPrompt,
-      'quickConversationId' | 'migration' | 'sketchStepCurrent'
-    > = {}
+    }: Pick<QueuedPrompt, 'quickConversationId' | 'migration'> = {}
   ) {
     if (!this.active || this.isClearingChatSignal.peek()) {
       return
@@ -798,7 +791,6 @@ class SessionController implements ZookeeperSessionController {
       attachments,
       quickConversationId,
       migration,
-      sketchStepCurrent,
       context:
         project && this.editor
           ? projectContextFor(project, this.editor)
@@ -992,7 +984,6 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private stopPendingResume() {
-    this.actor.getSnapshot().context.clientCommands?.endTurn?.()
     this.requestedResumeId = undefined
     this.userStoppedTurn = true
     this.autoResumeAfterDisconnect = false
@@ -1092,7 +1083,6 @@ class SessionController implements ZookeeperSessionController {
       return
     }
 
-    this.actor.getSnapshot().context.clientCommands?.endTurn?.()
     this.thumbnailEditPending = false
     this.isClearingChatSignal.value = true
     this.activeSubmission = undefined
@@ -1171,7 +1161,6 @@ class SessionController implements ZookeeperSessionController {
 
     this.thumbnailRender?.abort()
     this.active = false
-    this.actor.getSnapshot().context.clientCommands?.endTurn?.()
     this.lifetime.abort()
     this.clearOperationGeneration += 1
     this.continueCheckGeneration += 1
@@ -1378,10 +1367,6 @@ class SessionController implements ZookeeperSessionController {
       return Promise.reject(error)
     }
     const snapshot = this.actor.getSnapshot()
-    if (message.sketchStepCurrent && !message.sketchStepCurrent()) {
-      this.removeQueued(message.id)
-      return false
-    }
     if (
       !this.active ||
       !isCurrent() ||
@@ -1423,24 +1408,19 @@ class SessionController implements ZookeeperSessionController {
         : { selections: null }),
       mode,
       additionalFiles: attachments,
-      sketchStepCurrent: message.sketchStepCurrent
-        ? () => !this.userStoppedTurn && message.sketchStepCurrent?.() === true
-        : undefined,
       ...(migration ? { migration } : {}),
     })
     return true
   }
 
-  private markPendingTurn(snapshot: ZookeeperSnapshot, message: QueuedPrompt) {
+  private markPendingTurn(snapshot: ZookeeperSnapshot, message: QueuedMessage) {
     const { conversationId, conversation } = snapshot.context
     if (!conversationId || !conversation) return
     this.pendingTurn.value = {
       messageId: message.id,
       conversationId,
       exchangeCount: conversation.exchanges.length,
-      summary: message.sketchStepCurrent
-        ? undefined
-        : summarizePrompt(message.text),
+      summary: summarizePrompt(message.text),
     }
     this.updateConversationSignals(snapshot)
   }
@@ -1546,19 +1526,6 @@ class SessionController implements ZookeeperSessionController {
     this.handleLegacyContentUpdates(snapshot)
     this.writingFiles.value = this.legacyFileRequestProcessor.hasPendingRequests
     this.refreshDetachedThumbnail(snapshot)
-    if (snapshot.context.abruptlyClosed)
-      snapshot.context.clientCommands?.endTurn?.()
-    else if (this.wasPromptRunning && !snapshot.context.awaitingResponse) {
-      const last = snapshot.context.conversation?.exchanges.at(-1)
-      const response = last?.responses.at(-1)
-      const completed =
-        !this.userStoppedTurn && response && 'end_of_stream' in response
-      snapshot.context.clientCommands?.endTurn?.(
-        completed && last?.request?.type === 'user'
-          ? last.request.correlation_id
-          : undefined
-      )
-    }
     this.updateBilling(snapshot.context.awaitingResponse)
     this.saveConversationId(snapshot)
     if (
@@ -2043,10 +2010,6 @@ class SessionController implements ZookeeperSessionController {
         : queue.findIndex((message) => message.id === this.steeredId)
     const nextIndex = steeredIndex === -1 ? 0 : steeredIndex
     const next = queue[nextIndex]
-    if (next.sketchStepCurrent && !next.sketchStepCurrent()) {
-      this.removeQueued(next.id)
-      return
-    }
     if (!this.projectInputs(next.context)) return
     const submission = {
       messageId: next.id,

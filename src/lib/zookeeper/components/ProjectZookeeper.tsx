@@ -169,10 +169,7 @@ export function ProjectZookeeperConnection({
               registry,
               activity,
               files,
-              conversationId: () => controller.currentConversationId.value,
-              hasQueuedPrompt: () => controller.queue.value.length > 0,
-              resumeSketch: (description, isCurrent) =>
-                controller.sendOrQueue(description, undefined, [], isCurrent),
+              conversationId: () => controller.currentConversationId.peek(),
               isResponding: () =>
                 controller.actor.getSnapshot().context.awaitingResponse,
               resume: () =>
@@ -182,12 +179,12 @@ export function ProjectZookeeperConnection({
                   []
                 ),
               opening,
-              activeGroup: () => view.value?.activeGroup.value,
+              activeGroup: () => view.peek()?.activeGroup.peek(),
               isCurrent: () =>
                 active &&
-                !!view.value &&
-                !!project.value &&
-                auth.isLoggedIn.value,
+                !!view.peek() &&
+                !!project.peek() &&
+                auth.isLoggedIn.peek(),
               getApiToken: () => auth.token.peek() ?? '',
               confirm: (message) => window.confirm(message),
             }),

@@ -48,23 +48,12 @@ const DebugContents = lazy(() =>
 )
 
 import { modelingSelectionActions } from '@src/lib/kcl/machine/selectionActions'
-import { fitToolbar } from '@src/lib/kcl/machine/fitToolbar'
 
 export function machinePresentation(
   owner: MachineModelingOwner,
   context: ModelingBehaviorContext
 ) {
   const { revealSource, featureTreeFiles, openModeling } = context
-  // Scope lookups to this presentation. Other tabs can have identical toolbars.
-  let toolbar: HTMLDivElement | null = null
-  function toolbarRef(element: HTMLDivElement | null) {
-    toolbar = element
-    const cleanup = fitToolbar(element)
-    return () => {
-      if (toolbar === element) toolbar = null
-      cleanup?.()
-    }
-  }
   const FeatureTree =
     revealSource && featureTreeFiles && openModeling
       ? ({ execution }: { execution: ModelingFeatureTreeExecution }) => (
@@ -83,48 +72,12 @@ export function machinePresentation(
     zookeeperModel: {
       model: owner.model,
       sketchToolbar: owner.sketchToolbar,
-      sketchActivity: owner.sketchActivity,
-      sketchControl(event: 'entered' | 'exited') {
-        if (event === 'entered' && owner.sketchDisabledReason()) return
-        const id = event === 'entered' ? 'sketch' : 'sketch-exit'
-        const label = event === 'entered' ? 'Start Sketch' : 'Exit Sketch'
-        const button = toolbar?.querySelector<HTMLButtonElement>(
-          `button[data-onboarding-id="${id}"]`
-        )
-        if (!button?.isConnected) return
-        // These slots can also hold Edit Sketch or Cancel Sketch.
-        if (button.getAttribute('aria-label') !== label)
-          return new Error(label + ' is not the current toolbar action.')
-        if (
-          button.matches(':disabled') ||
-          button.closest('[aria-disabled="true"]')
-        )
-          return new Error(label + ' is disabled.')
-        const box = button.getBoundingClientRect()
-        if (
-          !box.width ||
-          !box.height ||
-          button.checkVisibility?.({ opacityProperty: true }) === false
-        )
-          return
-        const hit = button.ownerDocument.elementFromPoint(
-          box.left + box.width / 2,
-          box.top + box.height / 2
-        )
-        if (button.contains(hit)) return button
-      },
       signal: owner.signal,
       selection: computed(
         () => owner.modelingSnapshot.value.context.selectionRanges
       ),
     },
-    Component: () => (
-      <MachineModelingView
-        owner={owner}
-        context={context}
-        toolbarRef={toolbarRef}
-      />
-    ),
+    Component: () => <MachineModelingView owner={owner} context={context} />,
     NamedViews: ({ views }: { views: ModelingNamedViews }) => (
       <Suspense fallback={null}>
         <ModelingNamedViewsPanel

@@ -29,11 +29,9 @@ import styles from './View.module.css'
 export function MachineModelingView({
   owner,
   context,
-  toolbarRef = fitToolbar,
 }: {
   owner: MachineModelingOwner
   context: ModelingBehaviorContext
-  toolbarRef?: typeof fitToolbar
 }) {
   useSignals()
   useMenuListener(({ menuLabel }) => {
@@ -80,7 +78,7 @@ export function MachineModelingView({
       />
       {(!preview || !owner.sketchDisabledReason()) && (
         <div
-          ref={toolbarRef}
+          ref={fitToolbar}
           className={`toolbar-container ${styles.toolbarHost} pointer-events-none absolute inset-x-0 top-0 z-[19]`}
         >
           <svg aria-hidden="true" className={styles.toolbarOutline}>

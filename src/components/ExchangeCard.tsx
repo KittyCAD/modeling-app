@@ -747,19 +747,13 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
         <div className="py-1 text-center text-xs text-2">
           {ms(Date.now() - startedAt.getTime(), { long: true })} ago
         </div>
-        {userRequest && props.sketchStep ? (
-          <span role="status" className="text-center text-xs text-2">
-            {userRequest.content}
-          </span>
-        ) : (
-          userRequest && (
-            <RequestCard
-              {...userRequest}
-              userAvatar={<AvatarUser src={props.userAvatar} />}
-              attachmentFetches={props.attachmentFetches}
-              onFetchAttachment={props.onFetchAttachment}
-            />
-          )
+        {userRequest && (
+          <RequestCard
+            {...userRequest}
+            userAvatar={<AvatarUser src={props.userAvatar} />}
+            attachmentFetches={props.attachmentFetches}
+            onFetchAttachment={props.onFetchAttachment}
+          />
         )}
       </div>
       <div

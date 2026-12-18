@@ -176,21 +176,11 @@ export type SketchSolveMachineEvent =
     }
   | { type: 'stop editing constraint' }
 
-export type SketchDrawingKind =
-  | 'circle'
-  | 'line'
-  | 'rectangle'
-  | 'point'
-  | 'arc'
-  | 'spline'
-
 export type UpdateSketchOutcomeEvent = {
   type: 'update sketch outcome'
   data: {
     sourceDelta: SourceDelta
     sceneGraphDelta: SceneGraphDelta
-    /** Only a creation tool can distinguish a new shape from its final preview. */
-    drawing?: SketchDrawingKind
     /**
      * If true, transient preview states still update exec-outcome issues so the
      * sketch can render warning/error styling, but repeated toast errors are
@@ -246,8 +236,6 @@ type ToolActorRef = ActorRefFrom<(typeof equipTools)[EquipTool]>
 
 export type SketchSolveContext = {
   sketchSolveToolName: EquipTool | null
-  /** Each committed shape gets a new identity, including consecutive lines. */
-  lastDrawing?: { kind: SketchDrawingKind }
   childTool?: ToolActorRef
   pendingToolName?: EquipTool
   pendingToolKeepSelection?: boolean
@@ -1453,10 +1441,6 @@ export function updateSketchOutcome({ event, context }: SolveAssignArgs) {
   )
 
   return {
-    lastDrawing:
-      shouldWriteToDisk && shouldAddToHistory && event.data.drawing
-        ? { kind: event.data.drawing }
-        : context.lastDrawing,
     sketchExecOutcome: {
       sourceDelta: event.data.sourceDelta,
       sceneGraphDelta,

@@ -40,7 +40,6 @@ export function getConversationPromptSummary(
   conversation: Conversation
 ): string | undefined {
   for (let index = conversation.exchanges.length - 1; index >= 0; index--) {
-    if (conversation.exchanges[index].sketchStep) continue
     const request = conversation.exchanges[index].request
     if (request?.type !== 'user') continue
     const firstLine = summarizePrompt(request.content)
