@@ -17,6 +17,7 @@ import {
   placeStatus,
   statusKey,
 } from '@src/lib/workspaces/status'
+import { createHistory } from '@src/lib/activity/history'
 
 const first = area('first', 'global', 'activity', true)
 const second = area('second', 'global', 'activity')
@@ -114,4 +115,24 @@ it('moves a contributed item between groups once and keeps hidden items hidden w
   expect(placeStatus(hidden, version, { side: 'start' }).start).toEqual([
     version,
   ])
+})
+
+it('keeps read state per account and deduplicates a replayed notification', () => {
+  const storage = memory()
+  const history = createHistory('one', storage)
+  const event = {
+    kind: 'success' as const,
+    id: 'export',
+    message: 'Export complete',
+    time: 42,
+  }
+  history.add(event)
+  history.add(event)
+  expect(history.unread.value).toBe(1)
+  history.markRead('export')
+  const reopened = createHistory('one', storage)
+  expect(reopened.entries.value).toEqual([{ ...event, read: true }])
+  expect(createHistory('two', storage).entries.value).toEqual([])
+  reopened.clear()
+  expect(createHistory('one', storage).entries.value).toEqual([])
 })
