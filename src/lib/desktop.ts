@@ -544,8 +544,11 @@ const collectAllFilesRecursiveFrom = async (
     }
     const isEDir = eStats.kind === 'directory'
     const relativePath = fsZds.relative(projectRoot, ePath).replace(/\\/g, '/')
-
-    if (isPathIgnoredByGitignore(gitignoreStack, relativePath, isEDir)) {
+    const isArtifacts = relativePath.startsWith(PROJECT_ARTIFACTS_DIRECTORY)
+    if (
+      !(showAllFiles && isArtifacts) &&
+      isPathIgnoredByGitignore(gitignoreStack, relativePath, isEDir)
+    ) {
       continue
     }
 

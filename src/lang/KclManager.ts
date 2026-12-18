@@ -69,7 +69,9 @@ import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   EDITOR_SAVE_DEBOUNCE_MS,
   DEFAULT_EXPERIMENTAL_FEATURES,
+  PROJECT_IMAGE_NAME,
 } from '@src/lib/constants'
+import fsZds from '@src/lib/fs-zds'
 import { getOperationKey } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
 import { markdownMessageElement } from '@src/lib/markdown'
@@ -439,6 +441,7 @@ export class KclManager extends File {
   private lastExecutedCode: string = ''
   private sketchSourceNeedsRefresh = false
   lastSuccessfulCode: string = ''
+  private sourceWithSavedThumbnail?: string
   captureProjectThumbnail?: (renderedCanvas?: HTMLCanvasElement) => void
   get code(): string {
     return this.editorView.state.doc.toString()
@@ -771,7 +774,7 @@ export class KclManager extends File {
   /** Only the executing editor may change the shared engine scene. */
   private sceneSettingsActive = signal(false)
   private disposeSettings: (() => void) | undefined
-  private _automaticallyRenderEnabled = true
+  private readonly _automaticallyRenderEnabled = signal(true)
   private readonly _lastKnownFileCode = signal('')
   public writeCausedByAppCheckedInFileTreeFileSystemWatcher = false
   private readonly deferredReloads = new Map<
@@ -1363,11 +1366,11 @@ export class KclManager extends File {
 
   setEditorAutomaticallyRender(shouldAutomaticallyRender: boolean) {
     if (this.viewHost) return
-    if (this._automaticallyRenderEnabled === shouldAutomaticallyRender) {
+    if (this._automaticallyRenderEnabled.peek() === shouldAutomaticallyRender) {
       return
     }
 
-    this._automaticallyRenderEnabled = shouldAutomaticallyRender
+    this._automaticallyRenderEnabled.value = shouldAutomaticallyRender
     this._editorView.dispatch({
       effects: [
         executionCompartment.reconfigure(
@@ -1448,12 +1451,26 @@ export class KclManager extends File {
   })
 
   private editorOwnershipVersion = 0
+  private readonly pendingEditorExecution = signal<DeferredEditorExecution>()
+
+  /** Include the debounce interval before the engine starts tracking execution. */
+  readonly hasPendingEditorExecution = computed(() => {
+    const request = this.pendingEditorExecution.value
+    return (
+      !!request &&
+      (request.forceExecution || this._automaticallyRenderEnabled.value) &&
+      this.systemDeps.projectPath.value === request.requestedProjectPath &&
+      this._userDocumentVersion === request.requestedUserDocumentVersion &&
+      this._code.value === request.newCode
+    )
+  })
   private cancelThumbnailCapture: (() => void) | undefined
   private scenePreferencesChangedDuringExecution = false
 
   /** Release the shared engine and Rust context before reusing this editor. */
   async stopExecutionForProjectSwitch(): Promise<void> {
     ++this.editorOwnershipVersion
+    this.pendingEditorExecution.value = undefined
     this.executeIsStale = null
     if (!this.isExecuting) return
     this.cancelAllExecutions()
@@ -1465,7 +1482,7 @@ export class KclManager extends File {
   private scheduleEditorExecution(request: EditorExecutionRequest) {
     if (this.closed) return
     if (
-      (this._automaticallyRenderEnabled || request.forceExecution) &&
+      (this._automaticallyRenderEnabled.peek() || request.forceExecution) &&
       this.isExecuting &&
       !this.engineCommandManager.isReconnectPending
     ) {
@@ -1477,16 +1494,27 @@ export class KclManager extends File {
       this.engineCommandManager.rejectAllModelingCommands()
     }
     // Capture ownership before the delay, not when the callback starts.
-    this.deferredExecution({
+    const pending = {
       ...request,
       requestedOwnershipVersion: this.editorOwnershipVersion,
       requestedPath: this.path,
       requestedProjectPath: this.systemDeps.projectPath.peek(),
-    })
+    }
+    this.pendingEditorExecution.value = pending
+    this.deferredExecution(pending)
   }
 
   private deferredExecution = deferredCallback(
-    (request: DeferredEditorExecution) => this.runEditorExecution(request),
+    async (request: DeferredEditorExecution) => {
+      try {
+        await this.runEditorExecution(request)
+      } finally {
+        // A newer edit can be waiting while this execution finishes.
+        if (this.pendingEditorExecution.peek() === request) {
+          this.pendingEditorExecution.value = undefined
+        }
+      }
+    },
     1000
   )
 
@@ -1512,7 +1540,7 @@ export class KclManager extends File {
       this.code === newCode
     if (
       !isCurrent() ||
-      (!forceExecution && !this._automaticallyRenderEnabled)
+      (!forceExecution && !this._automaticallyRenderEnabled.peek())
     ) {
       return
     }
@@ -1999,7 +2027,7 @@ export class KclManager extends File {
     const shouldAutomaticallyRender = this.viewHost
       ? true
       : this.getAutomaticallyRenderSetting()
-    this._automaticallyRenderEnabled = shouldAutomaticallyRender
+    this._automaticallyRenderEnabled.value = shouldAutomaticallyRender
 
     return [
       baseEditorExtensions(),
@@ -2084,6 +2112,14 @@ export class KclManager extends File {
       providedEditor.saveOutgoingFile()
     const pendingBeforeRead = providedEditor?.fileSwitchSaves.get(file.path)
     const diskCode = normalizeLineEndings(providedCode ?? (await file.read()))
+    const project = systemDeps.project.peek()
+    const hasSavedThumbnail =
+      project?.cloudProjectId &&
+      project.default_file === file.path &&
+      (await systemDeps.fileOperations
+        .exists(fsZds.join(project.path, PROJECT_IMAGE_NAME))
+        .catch(() => false))
+    const sourceWithSavedThumbnail = hasSavedThumbnail ? diskCode : undefined
     options.assertCurrent?.()
     const pendingSave =
       providedEditor?.fileSwitchSaves.get(file.path) ?? pendingBeforeRead
@@ -2091,6 +2127,7 @@ export class KclManager extends File {
 
     if (!providedEditor) {
       const editor = new KclManager(file.path, initialCode, systemDeps, file.id)
+      editor.sourceWithSavedThumbnail = sourceWithSavedThumbnail
       if (!isCodeTheSame(initialCode, diskCode)) {
         editor.markFileCodeAsSynced(diskCode)
       }
@@ -2117,10 +2154,12 @@ export class KclManager extends File {
     providedEditor.endLiveOperationUpdates()
     providedEditor.isExecuting = false
     providedEditor.editorOwnershipVersion += 1
+    providedEditor.pendingEditorExecution.value = undefined
     providedEditor.cancelThumbnailCapture?.()
     providedEditor.cancelThumbnailCapture = undefined
     providedEditor.path = file.path
     providedEditor.id = file.id
+    providedEditor.sourceWithSavedThumbnail = sourceWithSavedThumbnail
     providedEditor.codeSignal.value = initialCode
     const savedEditorState = providedEditor.editorStatesByPath.get(file.path)
     const canRestoreEditorState =
@@ -2266,6 +2305,7 @@ export class KclManager extends File {
     if (this.closed) return
     this.closed = true
     this.editorOwnershipVersion += 1
+    this.pendingEditorExecution.value = undefined
     this.cancelThumbnailCapture?.()
     this.cancelThumbnailCapture = undefined
     this.notifyExecutionCompletion('cleanup')
@@ -2622,7 +2662,13 @@ export class KclManager extends File {
         this.lastSuccessfulCode,
         codeThatExecuted
       )
+      const hasSavedThumbnailForSource =
+        this.sourceWithSavedThumbnail !== undefined &&
+        isCodeTheSame(this.sourceWithSavedThumbnail, codeThatExecuted)
+      const updateThumbnail =
+        args.updateThumbnail ?? (sourceChanged && !hasSavedThumbnailForSource)
       if (!isInterrupted && !errors.length) {
+        this.sourceWithSavedThumbnail = undefined
         this.lastSuccessfulVariables = execState.variables
         this.lastSuccessfulOperations = execState.operations
         this.lastSuccessfulCode = codeThatExecuted
@@ -2663,8 +2709,7 @@ export class KclManager extends File {
       // Project-level capture is separate from the legacy file-route workflow.
       if (
         !this.viewHost &&
-        args.updateThumbnail !== false &&
-        (sourceChanged || args.updateThumbnail === true) &&
+        updateThumbnail &&
         !isInterrupted &&
         errors.length === 0 &&
         project &&

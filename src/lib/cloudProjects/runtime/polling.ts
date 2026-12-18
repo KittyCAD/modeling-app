@@ -1,3 +1,5 @@
+const STREAM_POLL_INTERVAL_MS = 45_000
+const STREAM_POLL_JITTER_MS = 30_000
 const POLL_INTERVALS_MS = [1_500, 3_000, 6_000, 12_000].flatMap((interval) =>
   Array.from({ length: 5 }, () => interval)
 )
@@ -13,8 +15,10 @@ export function createProjectPoller({
   random?: () => number
 }) {
   let enabled = false
+  let streamReady = false
   let disposed = false
   let inFlight = false
+  let checkRequested = false
   let step = -1
   let failureInterval = 0
   let retryNotBefore = 0
@@ -22,6 +26,8 @@ export function createProjectPoller({
   let due = Infinity
   let timer: ReturnType<typeof setTimeout> | undefined
   const delay = () => {
+    if (streamReady && failureInterval === 0)
+      return STREAM_POLL_INTERVAL_MS + random() * STREAM_POLL_JITTER_MS
     const base = Math.max(
       POLL_INTERVALS_MS[Math.max(step, 0)] ?? 1_500,
       failureInterval
@@ -50,6 +56,7 @@ export function createProjectPoller({
   const run = async () => {
     if (!enabled || disposed || inFlight) return
     inFlight = true
+    checkRequested = false
     const started = generation
     const startedAt = Date.now()
     let retryAfter = 0
@@ -82,31 +89,38 @@ export function createProjectPoller({
         // snapshot must not add another full interval to every update.
         // Failed probes still wait their complete retry delay after failure.
         const elapsed = failed ? 0 : Date.now() - startedAt
-        schedule(Math.max(0, retryAfter, delay() - elapsed))
+        schedule(
+          !failed && checkRequested
+            ? 0
+            : Math.max(0, retryAfter, delay() - elapsed)
+        )
       }
     }
+  }
+  const checkNow = () => {
+    step = -1
+    generation += 1
+    checkRequested = true
+    if (!inFlight) schedule(0)
   }
   return {
     setEnabled(value: boolean) {
       if (enabled === value || disposed) return
       enabled = value
       clear()
-      if (enabled) {
-        step = -1
-        generation += 1
-        schedule(0)
-      }
+      if (enabled) checkNow()
     },
     activity() {
       step = 0
       generation += 1
       if (!inFlight) schedule(delay())
     },
-    checkNow() {
-      step = -1
-      generation += 1
-      if (!inFlight) schedule(0)
+    setStreamReady(value: boolean) {
+      if (streamReady === value || disposed) return
+      streamReady = value
+      checkNow()
     },
+    checkNow,
     dispose() {
       disposed = true
       enabled = false
