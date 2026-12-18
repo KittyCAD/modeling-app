@@ -304,7 +304,14 @@ export function createProjectPaneFiles(
       if (!isCurrent()) {
         return
       }
+      // Publish the deletion and close its Editors together. Otherwise the
+      // Workspace can try to reopen a deleted entrypoint before the next scan.
       batch(() => {
+        const error = projects.applyFileMutation(session, {
+          type: 'deleted',
+          path,
+        })
+        if (isErr(error)) reportRejection(error)
         for (const editor of related()) {
           editors.closeEditor(editor.id)
         }
