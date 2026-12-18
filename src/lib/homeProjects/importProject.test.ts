@@ -126,7 +126,14 @@ test('imports to a library using its create project operation', async () => {
     path: '/local',
   }
   const createProject = vi.fn(async () => undefined)
+  const progress = {
+    success: vi.fn(),
+    error: vi.fn(),
+    update: vi.fn(),
+    dismiss: vi.fn(),
+  }
   const command = createImportProjectCommand({
+    notifications: { loading: () => progress },
     cloudAccount: () => undefined,
     getTargets: () => [{ library, createProject: { run: createProject } }],
   })
@@ -140,6 +147,9 @@ test('imports to a library using its create project operation', async () => {
     },
   })
 
+  expect(progress.success).toHaveBeenCalledExactlyOnceWith(
+    'Imported "Bracket".'
+  )
   expect(createProject).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ library })
   )
