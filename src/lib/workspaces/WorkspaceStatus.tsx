@@ -1,3 +1,4 @@
+import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/statusBarStyles'
 import styles from './WorkspaceStatus.module.css'
 import { Popover } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -73,7 +74,7 @@ function Launcher({
   return (
     <Popover className="flex items-center">
       <Popover.Button
-        className={control}
+        className={defaultStatusBarItemClassNames}
         title={value.label + ' tray · ' + (value.detail ?? 'Open')}
       >
         <Badge value={value} />
@@ -251,7 +252,7 @@ export function WorkspaceStatus({
       return (
         <button
           type="button"
-          className={control}
+          className={defaultStatusBarItemClassNames}
           title={
             'Reveal ' +
             nameForArea(p.areaType) +
@@ -280,7 +281,7 @@ export function WorkspaceStatus({
         id={side === 'start' ? 'statusbar-globals' : 'statusbar-locals'}
         className={
           'm-0 flex min-w-0 items-stretch p-0 ' +
-          (editing ? styles.group : alignment)
+          (editing ? styles.group : 'gap-1 ' + alignment)
         }
       >
         {entries.map((p, i) => {
@@ -298,7 +299,7 @@ export function WorkspaceStatus({
               className={
                 (editing
                   ? 'flex items-center px-px '
-                  : 'flex shrink-0 items-stretch ') +
+                  : 'flex shrink-0 items-center empty:hidden ') +
                 (preview?.to.side === side && preview.to.before === key
                   ? 'border-l-2 border-primary'
                   : preview?.to.side === side &&

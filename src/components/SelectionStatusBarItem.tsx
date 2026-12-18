@@ -1,5 +1,8 @@
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
+import {
+  defaultStatusBarItemClassNames,
+  statusBarTextClasses,
+} from '@src/lib/statusBar/statusBarStyles'
 import Tooltip from '@src/components/Tooltip'
 import type { ComponentType } from 'react'
 import { useState } from 'react'
@@ -23,7 +26,7 @@ export function SelectionStatusBarItem({
     return (
       <div
         role="tooltip"
-        className={defaultStatusBarItemClassNames}
+        className={statusBarTextClasses}
         data-testid="selection-status"
       >
         <span>{label}</span>
