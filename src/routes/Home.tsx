@@ -1,5 +1,6 @@
 import { LibraryNavigation } from '@src/lib/home/LibraryNavigation'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { libraryView } from '@src/lib/workspaces/presets'
 import { HomeWorkspace } from '@src/lib/workspaces/WorkspaceHost'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -580,9 +581,7 @@ function Libraries({
       <HomeHeader
         data-testid="home-header"
         onCreateProject={
-          docked || (tabs && !legacyHomeSelected)
-            ? selection.openCreateProjectCommand
-            : undefined
+          docked || tabs ? selection.openCreateProjectCommand : undefined
         }
         onRefresh={refreshProjectList}
         isRefreshing={!projectsLoaded}
@@ -596,6 +595,9 @@ function Libraries({
         library={selectedProjectLibrary}
         isOverview={!libraryId}
         showLibraryBackLink={Boolean(selectedProjectLibrary)}
+        allLibrariesHref={
+          tabs ? `${PATHS.HOME}?workspace=${libraryView.id}` : PATHS.HOME
+        }
         libraryMenu={
           selectedProjectLibrary && (
             <ProjectLibraryMenuSlot
@@ -1059,7 +1061,6 @@ function ProjectsLoading() {
   )
 }
 interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
-  legacyHomeSelected: boolean
   projectShellEnabled: boolean
   libraries: ProjectLibrary[]
   searchResults: HomeProjectEntry[]
@@ -1081,7 +1082,6 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   }[]
 }
 function ProjectLibraryOverview({
-  legacyHomeSelected,
   projectShellEnabled,
   libraries,
   searchResults,
@@ -1127,7 +1127,6 @@ function ProjectLibraryOverview({
     projects,
   }: (typeof libraryRows)[number]) => (
     <ProjectLibraryPreviewRow
-      legacyHomeSelected={legacyHomeSelected}
       projectShellEnabled={projectShellEnabled}
       key={library.id}
       library={library}

@@ -86,14 +86,10 @@ function renderHomeHeader({
   )
 }
 
-function renderProjectLibraryPreviewRow(
-  library: ProjectLibrary,
-  legacyHomeSelected = false
-) {
+function renderProjectLibraryPreviewRow(library: ProjectLibrary) {
   render(
     <MemoryRouter>
       <ProjectLibraryPreviewRow
-        legacyHomeSelected={legacyHomeSelected}
         library={library}
         projects={[]}
         query=""
@@ -211,21 +207,13 @@ describe('HomeHeader', () => {
 })
 
 describe('ProjectLibraryPreviewRow', () => {
-  it.each([true, false])(
-    'keeps the Legacy Home selection on all three library links when selected=%s',
-    (selected) => {
-      renderProjectLibraryPreviewRow(cloudLibrary, selected)
-      const links = screen.getAllByRole('link')
-      expect(links).toHaveLength(3)
-      for (const link of links)
-        expect(link).toHaveAttribute(
-          'href',
-          selected
-            ? '/library/cloud-personal?workspace=home'
-            : '/library/cloud-personal'
-        )
-    }
-  )
+  it('opens the selected library from all three library links', () => {
+    renderProjectLibraryPreviewRow(cloudLibrary)
+    const links = screen.getAllByRole('link')
+    expect(links).toHaveLength(3)
+    for (const link of links)
+      expect(link).toHaveAttribute('href', '/library/cloud-personal')
+  })
   it.each([
     { owner: 'organization', organizationId: 'org', icon: 'shared cloud' },
     { owner: 'personal', organizationId: undefined, icon: 'cloud' },

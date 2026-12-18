@@ -30,6 +30,27 @@ export interface WorkspaceCandidate {
   readonly priority?: number
 }
 
+const globalOrder = [
+  'home.dashboard',
+  'homebase',
+  'design',
+  'manufacture',
+  'api',
+  'account',
+]
+
+export function globalWorkspaceOptions(
+  candidates: readonly WorkspaceCandidate[]
+) {
+  const rank = (workspace: Workspace) => {
+    const index = globalOrder.indexOf(workspace.id)
+    return index < 0 ? globalOrder.length : index
+  }
+  return candidates
+    .map(({ workspace }) => workspace)
+    .sort((a, b) => rank(a) - rank(b))
+}
+
 export function matchesWorkspace(
   candidate: WorkspaceCandidate,
   context: WorkspaceMatchContext

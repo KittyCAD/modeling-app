@@ -35,6 +35,9 @@ import type { Workspace } from '@src/lib/workspaces/layout'
 import {
   designLayout,
   designToolAreas,
+  home,
+  homePreview,
+  statusBar,
   area,
 } from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
@@ -148,6 +151,17 @@ function interfaceWorkspace(
 
 const modelDesign = design('file')
 export const presets: WorkspaceCandidate[] = [
+  { priority: -1, workspace: homePreview },
+  {
+    workspace: {
+      statusBar,
+      id: 'home.dashboard',
+      label: 'Home',
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout: home,
+    },
+  },
   design('global'),
   design('project'),
   modelDesign,

@@ -1710,8 +1710,9 @@ describe('project screen', () => {
     expect(router.state.location.search).toBe('?workspace=manufacture')
     router.dispose()
   })
-  it('switches a single global tab between Design and Interface and restores Design on Back', async () => {
-    await services.replace(menuEntries, [workspaces])
+  it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
+    await installHomeWorkspaces()
+    await services.replace(menuEntries, [workspaces, designAreas, manufacture])
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?sort_by=name'],
     })
@@ -1750,13 +1751,162 @@ describe('project screen', () => {
       await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
     ).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'Libraries' }))
-    expect(await screen.findByText('Project browser')).toBeVisible()
-    expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
-    expect(router.state.location.search).toBe('?sort_by=name&workspace=home')
+    expect(
+      (await screen.findAllByRole('option')).map((item) => item.textContent)
+    ).toEqual([
+      'Home',
+      'Homebase',
+      'Design',
+      'Manufacture',
+      'Interface',
+      'Account',
+    ])
     router.dispose()
   })
-  it('switches between Design tabs, closes the last tab and starts again from an empty strip', async () => {
+  it('opens the standalone Libraries area from Design and returns to Home on Back', async () => {
+    await installHomeWorkspaces()
+    const user = userEvent.setup()
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    render(<RouterProvider router={router} />)
+    await user.click(
+      await screen.findByRole('button', { name: 'Filter libraries' })
+    )
+    await user.click(
+      await screen.findByRole('button', { name: 'Manage Libraries...' })
+    )
+    expect(
+      await screen.findByRole('region', { name: 'Libraries' })
+    ).toHaveTextContent('Project browser')
+    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
+    expect(router.state.location.search).toBe('?workspace=home.library')
+    await act(() => router.navigate(-1))
+    expect(
+      await screen.findByRole('button', { name: 'Filter libraries' })
+    ).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Libraries' })).toBeNull()
+    router.dispose()
+  })
+  it('opens old library links in the standalone Libraries view', async () => {
+    await installHomeWorkspaces()
+    const router = createMemoryRouter(
+      [{ path: '/library/:libraryId', element: <Home /> }],
+      { initialEntries: ['/library/personal?workspace=home'] }
+    )
+    render(<RouterProvider router={router} />)
+    expect(
+      await screen.findByRole('region', { name: 'Libraries' })
+    ).toHaveTextContent('Project browser')
+    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
+    router.dispose()
+  })
+  it('slides when opening, switching and closing the active tab in strip order', async ({
+    onTestFinished,
+  }) => {
+    await installHomeWorkspaces()
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    const directions: string[] = []
+    let reduce = false
+    const skipTransition = vi.fn()
+    const original = Object.getOwnPropertyDescriptor(
+      document,
+      'startViewTransition'
+    )
+    onTestFinished(() => {
+      router.dispose()
+      vi.unstubAllGlobals()
+      if (original)
+        Object.defineProperty(document, 'startViewTransition', original)
+      else Reflect.deleteProperty(document, 'startViewTransition')
+    })
+    vi.stubGlobal('CSS', { ...globalThis.CSS, supports: () => true })
+    vi.stubGlobal('matchMedia', () => ({
+      matches: reduce,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: ({
+        types,
+        update,
+      }: {
+        types: string[]
+        update: () => Promise<void>
+      }) => {
+        directions.push(...types)
+        const updateCallbackDone = Promise.resolve().then(update)
+        return {
+          updateCallbackDone,
+          finished: updateCallbackDone,
+          skipTransition,
+        }
+      },
+    })
+    render(<RouterProvider router={router} />)
+    const user = userEvent.setup()
+    await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    const strip = () =>
+      within(screen.getByRole('navigation', { name: 'Workspace tabs' }))
+    const homes = () => strip().queryAllByRole('link', { name: 'Home' })
+    const add = async () => {
+      const count = homes().length
+      await user.click(strip().getByRole('button', { name: 'New Home tab' }))
+      await waitFor(() =>
+        expect(homes()[count]).toHaveAttribute('aria-current', 'page')
+      )
+    }
+    const select = async (index: number) => {
+      await user.click(homes()[index])
+      await waitFor(() =>
+        expect(homes()[index]).toHaveAttribute('aria-current', 'page')
+      )
+    }
+    const close = async (index: number) => {
+      const count = homes().length
+      await user.click(
+        strip().getAllByRole('button', { name: 'Close Home tab' })[index]
+      )
+      await waitFor(() => expect(homes()).toHaveLength(count - 1))
+    }
+
+    await add()
+    await select(0)
+    await select(1)
+    await select(1)
+    expect(directions).toEqual(['tab-next', 'tab-previous', 'tab-next'])
+
+    reduce = true
+    await select(0)
+    await add()
+    await close(2)
+    expect(directions).toHaveLength(3)
+    reduce = false
+
+    await close(1)
+    expect(directions.at(-1)).toBe('tab-previous')
+    await add()
+    await select(0)
+    await close(0)
+    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    expect(directions.at(-1)).toBe('tab-next')
+
+    await add()
+    const beforeInactiveClose = directions.length
+    await close(0)
+    expect(directions).toHaveLength(beforeInactiveClose)
+    await close(0)
+    expect(await screen.findByRole('link', { name: 'Open Home' })).toBeVisible()
+    expect(directions.at(-1)).toBe('tab-previous')
+    await add()
+    expect(directions.at(-1)).toBe('tab-next')
+    expect(skipTransition).not.toHaveBeenCalled()
+  })
+
+  it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
     await installHomeWorkspaces()
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {

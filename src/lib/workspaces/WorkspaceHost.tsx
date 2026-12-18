@@ -1,4 +1,4 @@
-import { legacyHome, libraryView } from '@src/lib/workspaces/presets'
+import { libraryView } from '@src/lib/workspaces/presets'
 import toast from 'react-hot-toast'
 import { openLayout } from '@src/lib/workspaces/automation'
 import { settingsService } from '@src/registry/contracts/settings'
@@ -79,6 +79,7 @@ import {
 } from '@src/lib/workspaces/layout'
 import {
   areaChoices,
+  globalWorkspaceOptions,
   matchesWorkspace,
   resolveWorkspace,
 } from '@src/lib/workspaces/matching'
@@ -899,6 +900,13 @@ export function WorkspaceHost({
     </>
   )
 }
+function createHomeArrangement(
+  workspace: Workspace,
+  areas: () => readonly AreaContribution[]
+) {
+  return createArrangement(workspace, undefined, undefined, areas)
+}
+
 export function HomeWorkspace({
   registry,
   location,
@@ -1049,7 +1057,7 @@ export function HomeWorkspace({
           workspace,
           settingsHref: workspaceSettingsHref(location),
           library: tabs.library,
-          options: candidates.map((candidate) => candidate.workspace),
+          options: globalWorkspaceOptions(candidates),
           select,
         }}
       >
