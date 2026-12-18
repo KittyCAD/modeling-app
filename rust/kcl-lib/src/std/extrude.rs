@@ -982,6 +982,9 @@ async fn inner_extrude(
         }
     }
 
+    for solid in &solids {
+        exec_state.record_extrusion_topology(solid, args.source_range);
+    }
     Ok(solids)
 }
 
