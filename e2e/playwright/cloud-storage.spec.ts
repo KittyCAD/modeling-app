@@ -1381,3 +1381,36 @@ test(
     expect(remote.uploads).toHaveLength(initialUploads)
   }
 )
+
+test(
+  'opens an assembly guide from Markdown files in cloud storage after reload',
+  { tag: '@web' },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context)
+    remote.project.files['instructions/guide.md'] =
+      '# Engine guide\n\n[Assembly](../main.kcl)\n\n1. [Fit the pin](steps/pin.md)'
+    remote.project.files['instructions/steps/pin.md'] =
+      '## Fit the pin\n\nSeat the **pin**.'
+    await setup(context, page, testInfo)
+    const root = `/__zoo_cloud__/${projectId}`
+    await page.goto(`/file/${encodeURIComponent(`${root}/main.kcl`)}`)
+    const guide = page.getByRole('region', {
+      name: 'Assembly Guide',
+      exact: true,
+    })
+    for (let visit = 0; visit < 2; visit++) {
+      if (visit) await page.reload()
+      const toggle = page.getByRole('switch', {
+        name: 'Assembly Guide',
+        exact: true,
+      })
+      await expect(toggle).toBeVisible()
+      if (!(await toggle.isChecked())) await toggle.click()
+      await expect(
+        guide.getByRole('heading', { name: 'Fit the pin' })
+      ).toBeVisible()
+      await expect(guide.locator('strong')).toHaveText('pin')
+    }
+  }
+)

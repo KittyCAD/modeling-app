@@ -1,0 +1,18 @@
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+import roundY from "stock.kcl"
+
+profile = sketch(on = offsetPlane(XZ, offset = 7mm)) {
+  edge = line(start = [-8mm, 33mm], end = [-2mm, 33mm])
+  line(start = [-2mm, 33mm], end = [2.6mm, 74mm])
+  line(start = [2.6mm, 74mm], end = [-2.6mm, 74mm])
+  line(start = [-2.6mm, 74mm], end = [-8mm, 33mm])
+}
+hide(profile)
+beam = extrude(region(segments = [profile.edge]), length = 5mm, method = NEW)
+largeEye = roundY([-5mm, -9.5mm, 33mm], r = 7mm, length = 7mm)
+smallEye = roundY([0mm, -9.5mm, 74mm], r = 5mm, length = 7mm)
+largeBore = roundY([-5mm, -9.5mm, 33mm], r = 4.1mm, length = 16mm)
+smallBore = roundY([0mm, -9.5mm, 74mm], r = 2.45mm, length = 16mm)
+export connectingRod = subtract(union([beam, largeEye, smallEye]), tools = [largeBore, smallBore])
+  |> appearance(color = "#a9b2b6", roughness = 38)

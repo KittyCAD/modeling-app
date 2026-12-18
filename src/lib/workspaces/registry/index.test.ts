@@ -21,7 +21,7 @@ import {
   validLayout,
 } from '@src/lib/workspaces/layout'
 import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
-import { area, libraryView } from '@src/lib/workspaces/presets'
+import { area, modeling } from '@src/lib/workspaces/presets'
 
 async function setup(registry: Registry) {
   const features = slot([projectExplorer])
@@ -67,12 +67,9 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
     const choices = presets.filter((item) => matchesWorkspace(item, { tab }))
     const labels = choices.map(({ workspace }) => workspace.label)
     expect(labels.filter((name) => name === 'Design')).toHaveLength(1)
+    expect(labels).not.toContain('Home')
     expect(labels).not.toContain('Modeling')
-    const selected = resolveWorkspace(
-      choices,
-      { tab },
-      tab.scope === 'global' ? 'design' : undefined
-    )
+    const selected = resolveWorkspace(choices, { tab })
     expect(selected?.label).toBe('Design')
     if (!selected) throw new Error('Missing Design workspace')
     expect(validLayout(selected.layout, tab.scope)).toBe(true)
@@ -132,11 +129,8 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
     })
     expect(leaves(chat)).toEqual(
       tab.scope === 'global'
-        ? [
-            area('ttc', 'global', 'home.composer'),
-            area('home.welcome', 'global'),
-          ]
-        : [recentChats, area('ttc', 'project')]
+        ? [area('ttc', 'global', 'home.ttc'), area('home.welcome', 'global')]
+        : [area('ttc', 'project')]
     )
   }
 })
@@ -218,7 +212,6 @@ it('adds Libraries once to saved Modeling layouts and respects subsequent edits'
     'kcl.modeling',
     'analysis',
     'factory.make',
-    'zookeeper.recent',
     'ttc',
   ])
   first.set(first.get())
@@ -260,12 +253,9 @@ it('upgrades a saved Design sidebar once and preserves custom sizes and later re
   expect(upgraded).toEqual({
     ...workspace.layout,
     sizes: [15, 55, 23, 30],
-    children: [
-      workspace.layout.children[0],
-      root.children[2],
-      workspace.layout.children[3],
-      root.children[3],
-    ],
+    children: workspace.layout.children.filter(
+      (child) => child.id !== 'left-toolbar'
+    ),
   })
   expect(open(upgraded)).toEqual(upgraded)
   expect(open(root, 3)).toMatchObject({
@@ -458,14 +448,12 @@ it('offers one Interface workspace alongside Design on Home, projects and files'
     { scope: 'file', file: { project, path: 'notes.md' } },
   ] as const) {
     const choices = presets.filter((item) => matchesWorkspace(item, { tab }))
-    const interfaces = choices.filter(
-      ({ workspace }) => workspace.label === 'Interface'
-    )
-    expect(interfaces).toHaveLength(1)
-    const [tools] = interfaces
-    expect(resolveWorkspace(choices, { tab })?.label).toBe(
-      tab.scope === 'global' ? 'Home' : 'Design'
-    )
+    expect(choices.map(({ workspace }) => workspace.label)).toEqual([
+      'Design',
+      'Interface',
+    ])
+    const [design, tools] = choices
+    expect(resolveWorkspace(choices, { tab })).toEqual(design.workspace)
     expect(validLayout(tools.workspace.layout, tab.scope)).toBe(true)
     expect(leaves(tools.workspace.layout)).toEqual([
       area('api.playground', 'global'),
@@ -771,55 +759,133 @@ it('opens the dashboard by default', () => {
     ],
   })
   expect(leaves(current.layout).map((item) => item.areaId)).toEqual([
-    'recent-chats',
-    'composer',
+    'zookeeper.recent',
+    'home.composer',
     'cad',
     'manufacturing',
     'interface',
   ])
 })
 
-it('restores saved Home arrangements and status bars only in Legacy Home', () => {
-  const context = { tab: { scope: 'global' as const } }
-  const legacy = resolveWorkspace(presets, context, 'home')
-  const dashboard = resolveWorkspace(presets, context)
-  if (!legacy || !dashboard) throw new Error('Missing Home presets')
-  expect(legacy).toMatchObject({
-    label: 'Legacy Home',
-    id: 'home',
-    defaultVersion: 2,
-    layout: {
-      id: 'home',
-      direction: 'horizontal',
-      sizes: [26, 74],
-      children: [
-        area('home.welcome', 'global'),
-        area('home.libraries', 'global'),
-      ],
-    },
-  })
-  const root = { ...legacy.layout, sizes: [40, 60] }
-  const statusBar = { start: [], end: [], hidden: ['settings'] }
-  const storage = {
-    getItem: (key: string) =>
-      key === 'zds.workspace.home'
-        ? JSON.stringify({
-            version: 4,
-            defaultVersion: 2,
-            workspace: 'home',
-            root,
-            statusBar,
-          })
-        : null,
-    setItem: vi.fn(),
+it('keeps saved dashboard sizes and placement IDs when upgrading preview Areas to live chat', () => {
+  const dashboard = resolveWorkspace(presets, { tab: { scope: 'global' } })
+  if (!dashboard) throw new Error('Missing Home')
+  const root = {
+    kind: 'split',
+    direction: 'horizontal',
+    id: 'saved-chat',
+    sizes: [30, 70],
+    children: [
+      area('left', 'global', 'recent-chats', true),
+      area('right', 'global', 'composer'),
+    ],
   }
-  const saved = createArrangement(legacy, undefined, storage)
-  expect(saved.get()).toEqual(root)
-  expect(saved.statusBar.value).toEqual(statusBar)
-  expect(createArrangement(dashboard, undefined, storage).get()).toEqual(
-    dashboard.layout
-  )
+  const saved = createArrangement(dashboard, undefined, {
+    getItem: () =>
+      JSON.stringify({
+        version: 3,
+        workspace: dashboard.id,
+        defaultVersion: dashboard.defaultVersion,
+        root,
+      }),
+    setItem: vi.fn(),
+  })
+  expect(saved.get()).toEqual({
+    ...root,
+    children: [
+      area('left', 'global', 'zookeeper.recent', true),
+      area('right', 'global', 'home.composer'),
+    ],
+  })
+})
+
+it('keeps the dashboard tools below both stages of a Home project', () => {
+  for (const preview of [newProjectHome, homePreview]) {
+    const layout = preview.layout
+    expect(validLayout(layout, 'file')).toBe(true)
+    if (layout.kind !== 'split') throw new Error('Missing dashboard split')
+    expect(layout.direction).toBe('vertical')
+    expect(leaves(layout.children[0]).map((a) => a.areaId)).toEqual(
+      preview === homePreview
+        ? ['zookeeper.recent', 'ttc', 'kcl.modeling']
+        : ['zookeeper.recent', 'ttc']
+    )
+    expect(leaves(layout.children[1]).map((a) => a.areaId)).toEqual([
+      'cad',
+      'manufacturing',
+      'interface',
+    ])
+  }
+})
+
+it('keeps temporary Home tabs out of saved layouts and respects an expanded tool', () => {
+  const storage = { getItem: () => null, setItem: vi.fn() }
+  const arrangement = createArrangement(homePreview, undefined, storage)
+  const original = arrangement.get()
+  arrangement.collapseTemporarily(homeTools)
+  expect(homeTools(arrangement.get()).map((item) => item.collapsed)).toEqual([
+    true,
+    true,
+    true,
+  ])
+  expect(arrangement.canUndo()).toBe(false)
   expect(storage.setItem).not.toHaveBeenCalled()
+  arrangement.set(
+    updateLayout(arrangement.get(), 'cad', (item) => ({
+      ...item,
+      collapsed: false,
+    }))
+  )
+  expect(homeTools(arrangement.get()).map((item) => item.collapsed)).toEqual([
+    false,
+    true,
+    true,
+  ])
+  const restored = createArrangement(homePreview, undefined, {
+    getItem: () => storage.setItem.mock.lastCall?.[1] ?? null,
+    setItem: vi.fn(),
+  })
+  expect(restored.get()).toEqual(original)
+  arrangement.undo()
+  expect(homeTools(arrangement.get()).every((item) => item.collapsed)).toBe(
+    true
+  )
+  arrangement.collapseTemporarily(undefined)
+  expect(arrangement.get()).toEqual(original)
+})
+
+it('leaves a replacement Area and a manually collapsed Home tool alone', () => {
+  const arrangement = createArrangement(homePreview, undefined, {
+    getItem: () => null,
+    setItem: vi.fn(),
+  })
+  const custom = updateLayout(arrangement.get(), 'cad', () =>
+    area('cad', 'global', 'docs')
+  )
+  arrangement.set(
+    updateLayout(custom, 'interface', () =>
+      area('interface', 'global', 'interface', true)
+    )
+  )
+  const collapsed = () =>
+    leaves(arrangement.get())
+      .filter((item) => item.collapsed)
+      .map((item) => item.areaId)
+  const before = collapsed()
+  arrangement.collapseTemporarily(homeTools)
+  expect(collapsed()).toEqual([
+    'zookeeper.recent',
+    'manufacturing',
+    'interface',
+  ])
+  arrangement.collapseTemporarily(undefined)
+  expect(collapsed()).toEqual(before)
+})
+
+it('falls back to the current dashboard for retired Home links', () => {
+  const context = { tab: { scope: 'global' as const } }
+  expect(presets.some(({ workspace }) => workspace.id === 'home')).toBe(false)
+  expect(resolveWorkspace(presets, context, 'home')?.id).toBe('home.dashboard')
 })
 
 it('keeps the dedicated library view out of the Home picker', () => {

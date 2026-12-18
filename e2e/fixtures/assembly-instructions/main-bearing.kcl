@@ -1,0 +1,9 @@
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+import roundY from "stock.kcl"
+
+sleeve = roundY([0mm, 17mm, 22mm], r = 6.5mm, length = 10mm)
+lip = roundY([0mm, 11.65mm, 22mm], r = 8mm, length = 0.9mm)
+bore = roundY([0mm, 17mm, 22mm], r = 5mm, length = 20mm)
+export mainBearing = subtract(union([sleeve, lip]), tools = [bore])
+  |> appearance(color = "#bd8752", roughness = 38)

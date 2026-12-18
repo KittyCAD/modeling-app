@@ -1,4 +1,4 @@
-import { getActionButtonClasses } from '@src/components/actionButtonStyles'
+import { LibraryNavigation } from '@src/lib/home/LibraryNavigation'
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { PATHS } from '@src/lib/paths'
@@ -215,11 +215,13 @@ describe('ProjectCard', () => {
     fileOperations.readFile.mockResolvedValue(new Uint8Array())
     createObjectURLMock = vi.fn(() => 'blob:thumbnail')
     revokeObjectURLMock = vi.fn()
-    vi.stubGlobal('URL', {
-      ...URL,
-      createObjectURL: createObjectURLMock,
-      revokeObjectURL: revokeObjectURLMock,
-    })
+    vi.stubGlobal(
+      'URL',
+      class extends NativeURL {
+        static createObjectURL = createObjectURLMock
+        static revokeObjectURL = revokeObjectURLMock
+      }
+    )
     intersectionObservers.clear()
     vi.stubGlobal(
       'IntersectionObserver',
@@ -252,13 +254,6 @@ describe('ProjectCard', () => {
     'keeps the %s card busy through project opening and navigation',
     async (kind) => {
       vi.useFakeTimers()
-      vi.stubGlobal(
-        'URL',
-        class extends NativeURL {
-          static createObjectURL = createObjectURLMock
-          static revokeObjectURL = revokeObjectURLMock
-        }
-      )
       const opening =
         Promise.withResolvers<
           Awaited<ReturnType<HomeProjectActionsService['open']>>
@@ -332,13 +327,6 @@ describe('ProjectCard', () => {
     'keeps the %s card busy until the next view commits',
     async (kind) => {
       vi.useFakeTimers()
-      vi.stubGlobal(
-        'URL',
-        class extends NativeURL {
-          static createObjectURL = createObjectURLMock
-          static revokeObjectURL = revokeObjectURLMock
-        }
-      )
       const previousUrl = window.location.href
       const nextView = Promise.withResolvers<{ default: () => ReactElement }>()
       const Editor = lazy(() => nextView.promise)
@@ -950,13 +938,6 @@ describe('ProjectCard', () => {
     'closes rename immediately and keeps the %s card busy until failure permits retry',
     async (kind) => {
       vi.useFakeTimers()
-      vi.stubGlobal(
-        'URL',
-        class extends NativeURL {
-          static createObjectURL = createObjectURLMock
-          static revokeObjectURL = revokeObjectURLMock
-        }
-      )
       const gate = Promise.withResolvers<undefined>()
       const rename = vi.fn(() => gate.promise)
       const projectActions = createProjectActions({ rename })
@@ -1220,18 +1201,6 @@ describe('ProjectCard', () => {
   ] as const)(
     'requests a separate app tab for a $kind card clicked with $modifier',
     async ({ kind, modifier }) => {
-      const app = App.fromProvided({
-        registryOverrides: [createTestWasmRegistryItem()],
-      })
-      await app.registryReady
-      app.registry.required(workspaceTabsService).visitHome('/home')
-      vi.stubGlobal(
-        'URL',
-        class extends NativeURL {
-          static createObjectURL = createObjectURLMock
-          static revokeObjectURL = revokeObjectURLMock
-        }
-      )
       const router = createMemoryRouter(
         [
           {
@@ -1267,14 +1236,45 @@ describe('ProjectCard', () => {
     }
   )
 
-  test('an empty local project stays disabled without Workspace navigation', () => {
-    const { projectActions } = renderProjectCard({
-      project: { ...cardProject('local'), defaultFile: undefined },
-    })
-    const link = screen.getByTestId('project-link')
-    expect(link).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(link, { ctrlKey: true })
-    expect(projectActions.open).not.toHaveBeenCalled()
+  test('opening a card from a docked library keeps the requested workspace', async () => {
+    const router = createMemoryRouter(
+      [
+        {
+          path: '*',
+          element: (
+            <LibraryNavigation.Provider
+              value={{
+                selectLibrary: vi.fn(),
+                projectWorkspace: 'manufacture-project',
+              }}
+            >
+              <AppProjectCard
+                projectShellEnabled
+                project={cardProject('cloud')}
+                projectActions={createProjectActions()}
+                fileOperations={fileOperations}
+              />
+            </LibraryNavigation.Provider>
+          ),
+        },
+      ],
+      { initialEntries: ['/home'] }
+    )
+    try {
+      render(<RouterProvider router={router} />)
+      const link = screen.getByTestId('project-link')
+      expect(link.getAttribute('href')).toContain(
+        '?workspace=manufacture-project'
+      )
+      expect(link).not.toHaveAttribute('aria-current')
+      fireEvent.click(link)
+      await waitFor(() => expect(link).toHaveAttribute('aria-current', 'page'))
+      expect(router.state.location.search).toBe(
+        '?workspace=manufacture-project'
+      )
+    } finally {
+      router.dispose()
+    }
   })
 
   test('the workspace shell preserves disabled project cards', () => {

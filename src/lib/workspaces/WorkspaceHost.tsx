@@ -738,6 +738,10 @@ export function WorkspaceHost({
   const [source, pick] = useState<string>()
   const arranging = arrangement?.arranging.value ?? false
   const { choices, disabled } = areaChoices(areas, context.scope, available)
+  for (const { areaId, scope } of arrangement?.definition.optionalAreas ?? []) {
+    if (!areas.some((a) => a.id === areaId && a.scope === scope))
+      disabled.add(areaId)
+  }
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
   const owners = useRef<PresentationOwners>(new Map())
@@ -963,7 +967,7 @@ export function HomeWorkspace({
             to={PATHS.HOME}
             className="rounded px-3 py-2 text-sm hover:bg-3"
           >
-            Open Home
+            Open Design
           </Link>
         </main>
       </>
@@ -984,16 +988,11 @@ export function HomeWorkspace({
   const select = (next: string) => {
     const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
     if (inSettings) params.delete('tab')
-    const pathname =
-      next === 'home.composer'
-        ? PATHS.HOME
-        : location.pathname.replace(/\/settings$/, '')
-    if (next === 'home.composer' || next === defaultWorkspace)
-      params.delete('workspace')
+    if (next === 'design') params.delete('workspace')
     else params.set('workspace', next)
     return registry.required(routerService).navigate(
       {
-        pathname,
+        pathname: location.pathname.replace(/\/settings$/, ''),
         search: params.toString(),
       },
       {

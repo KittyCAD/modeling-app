@@ -217,6 +217,7 @@ export interface ZookeeperSessionController {
     conversationId: string,
     action: ConversationAction
   ): Error | undefined
+  waitForProjectEdits(): Promise<void>
   sendOrQueue(
     prompt: string,
     mode: MlCopilotModeId | undefined,
@@ -757,6 +758,10 @@ class SessionController implements ZookeeperSessionController {
     if (message) this.removeQueued(message.id)
     else this.switchingQuickPrompt.value = undefined
     return true
+  }
+
+  waitForProjectEdits() {
+    return this.legacyFileRequestProcessor.waitForQueuedRequests()
   }
 
   sendOrQueue(

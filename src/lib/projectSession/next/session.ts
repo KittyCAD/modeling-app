@@ -6,6 +6,7 @@ import { isErr } from '@src/lib/trap'
 import { batch, computed, signal, type Signal } from '@preact/signals-core'
 import fsZds from '@src/lib/fs-zds'
 import type { Project } from '@src/lib/projectSession/next/types'
+import { listProjectFileEntries } from '@src/lib/projectSession/listProjectFileEntries'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   OpenProjectSession,
@@ -117,8 +118,11 @@ export function createProjectSessionService(
   return {
     currentSession,
     currentProject,
-    listFiles: () =>
-      listProjectFiles(currentProject.value?.contents.children ?? []),
+    listFiles: () => {
+      return listProjectFileEntries(
+        currentProject.value?.contents.children ?? []
+      )
+    },
     openProject: (project, { reuse = false } = {}) =>
       batch(() => {
         const current = currentSession.peek()

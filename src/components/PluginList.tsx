@@ -97,3 +97,53 @@ export const PluginsList = forwardRef(
     )
   }
 )
+
+function PluginItem({
+  plugin,
+  resolvedService,
+  activationSetting,
+}: {
+  plugin: PluginRecord
+  resolvedService: PluginController
+  activationSetting?: ZdsPluginActivationSetting
+}) {
+  const app = useApp()
+  const setting = activationSetting ?? {
+    category: 'plugins',
+    settingName: plugin.id,
+  }
+
+  return (
+    <div className="my-2">
+      <div className="flex gap-2 mb-2">
+        <h2 className="text-lg bold flex-1">{plugin.title}</h2>
+        <Toggle
+          name={`plugin-toggle-${plugin.id}`}
+          checked={resolvedService.active.value || false}
+          onChange={() => {
+            const nextActive = !resolvedService.active.value
+            const category = app.settings.get()[setting.category] as Record<
+              string,
+              Setting | undefined
+            >
+            const scope =
+              category[setting.settingName]?.project === undefined
+                ? 'user'
+                : 'project'
+            const event: DynamicBooleanSetEvent = {
+              type: `set.${setting.category}.${setting.settingName}`,
+              data: {
+                level: scope,
+                value: nextActive,
+              },
+            }
+
+            app.settings.actor.send(event)
+          }}
+          className="flex-none"
+        />
+      </div>
+      <p className="text-2 text-sm">{plugin.description}</p>
+    </div>
+  )
+}

@@ -28,16 +28,22 @@ export type WorkspaceTab =
       readonly preferred?: string
     }
 
-export function isHomePreview(tab: WorkspaceTab) {
-  return (
-    tab.scope !== 'global' &&
-    new URLSearchParams(tab.href.split('?')[1]).get('workspace') ===
-      'home.preview'
-  )
-}
-
-function homeTab(id: string, href: string, label = 'Home'): WorkspaceTab {
+function homeTab(id: string, href: string, label = 'Design'): WorkspaceTab {
   return { id, href, label, scope: 'global', query: signal('') }
+}
+export function recentProjectHref(
+  entry: Pick<HomeProjectEntry, 'localProjectPath' | 'remoteProjectId'>,
+  requestedWorkspace?: string
+) {
+  const project = entry.localProjectPath
+    ? { kind: 'local' as const, path: entry.localProjectPath }
+    : entry.remoteProjectId
+      ? { kind: 'cloud' as const, id: entry.remoteProjectId }
+      : undefined
+  return (
+    project &&
+    projectWorkspaceHref({ scope: 'project', project }, requestedWorkspace)
+  )
 }
 export function projectWorkspaceHref(
   binding: ProjectBinding,
@@ -249,7 +255,7 @@ export function createWorkspaceTabs() {
       href: string,
       requestedId?: string,
       locationKey?: string,
-      label = 'Home'
+      label = 'Design'
     ) {
       const current = items.peek()
       const entry = locationKey ? homeEntries.get(locationKey) : undefined
