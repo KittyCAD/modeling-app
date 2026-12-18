@@ -392,7 +392,7 @@ describe('direct project session file actions', () => {
     expect(s.resetForFileSwitch).not.toHaveBeenCalled()
     expect(s.navigate).toHaveBeenCalledWith(
       '/local/%2Fproject?keep=value&file=new.kcl',
-      expect.anything()
+      undefined
     )
     expect(s.navigate.mock.calls[0][0]).not.toContain('project-id=')
     expect(complete).not.toHaveBeenCalled()

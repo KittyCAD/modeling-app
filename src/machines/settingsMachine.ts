@@ -586,13 +586,6 @@ export const settingsMachine = setup({
           actions: ['setSettingAtLevel'],
         },
 
-        'set.app.onboardingStatus': {
-          target: 'persisting settings',
-
-          // No toast
-          actions: ['setSettingAtLevel'],
-        },
-
         'set.commandBar.includeSettings': {
           target: 'persisting settings',
 

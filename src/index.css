@@ -553,11 +553,6 @@ code,
   .outline-appForeground {
     @apply outline-chalkboard-100 dark:outline-chalkboard-10;
   }
-
-  /* Highlight the active onboarding target without moving its outline. */
-  .onboarding-highlight {
-    @apply outline outline-2;
-  }
 }
 
 :is(#code-mirror-override, .code-mirror-override) .cm-scroller,
