@@ -25,6 +25,25 @@ const apiAreas: AreaContribution[] = [
     })),
   },
   {
+    id: 'api.integrations',
+    scope: 'global',
+    label: 'Integrations',
+    icon: 'link',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/apiAccount/Integrations'))
+        .IntegrationsPanel,
+    })),
+  },
+  {
+    id: 'api.analytics',
+    scope: 'global',
+    label: 'Analytics',
+    icon: 'scales',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/apiAccount/Analytics')).AnalyticsArea,
+    })),
+  },
+  {
     // Preserve the placement ID in existing user-defined workspaces.
     id: 'api.playground',
     scope: 'global',
