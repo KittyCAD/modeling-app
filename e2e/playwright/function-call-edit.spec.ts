@@ -1,4 +1,7 @@
-import { projectHistoryButtons } from '@e2e/playwright/lib/editorTestUtils'
+import {
+  projectHistoryButtons,
+  readEditorCode,
+} from '@e2e/playwright/lib/editorTestUtils'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(
@@ -48,11 +51,17 @@ later = 50mm
     })
     await homePage.openProject('function-edit')
     await scene.settled()
-    const readEditorCode = () =>
-      page.evaluate(() =>
-        window.app.singletons.kclManager.editorView.state.doc.toString()
-      )
-    const original = await readEditorCode()
+    const setAutoRender = (enabled: boolean) =>
+      page.evaluate((value) => {
+        const settings = window.app.settings.get()
+        const autoRender = Object.entries(settings.textEditor).find(
+          ([name]) => name === 'automaticallyRender'
+        )?.[1]
+        if (!autoRender) throw new Error('Missing Automatically Render setting')
+        autoRender.user = value
+        window.app.settings.send({ type: 'Set all settings', settings })
+      }, enabled)
+    const original = await readEditorCode(page)
     const mainPath = await fs.join(projectDir, 'main.kcl')
     const definitionPath = await fs.join(projectDir, 'post.kcl')
     const operation = await toolbar.getFeatureTreeOperation('pillar', 0)
@@ -70,13 +79,11 @@ later = 50mm
     ).toHaveCount(0)
     await expect(undo).toBeDisabled()
     await modelingDialog.submit()
-    expect(await readEditorCode()).toBe(original)
+    expect(await readEditorCode(page)).toBe(original)
     expect(await fs.readFile(mainPath, { encoding: 'utf-8' })).toBe(code)
     await expect(undo).toBeDisabled()
 
-    await page.evaluate(() =>
-      window.app.singletons.kclManager.setEditorAutomaticallyRender(false)
-    )
+    await setAutoRender(false)
     await operation.dblclick()
     await modelingDialog.fillInput('height', '6mm + 6mm')
     await modelingDialog.fillInput('doubled', 'true')
@@ -86,15 +93,13 @@ later = 50mm
       modelingDialog.locator.getByText("Can't calculate")
     ).toHaveCount(0)
     await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
-    await page.evaluate(() =>
-      window.app.singletons.kclManager.setEditorAutomaticallyRender(true)
-    )
+    await setAutoRender(true)
     await editor.expectEditor.toContain('height = 6mm + 6mm')
     await editor.expectEditor.toContain('height = 10mm')
     await editor.expectEditor.toContain('doubled = true')
     await editor.expectEditor.toContain('caption = "edited"')
     await editor.expectEditor.toContain("// Keep the caller's parameters.")
-    const edited = await readEditorCode()
+    const edited = await readEditorCode(page)
     await expect
       .poll(() => fs.readFile(mainPath, { encoding: 'utf-8' }))
       .toBe(edited)
@@ -106,13 +111,13 @@ later = 50mm
     await expect(modelingDialog.locator.getByRole('alert')).toContainText(
       '`typo` is not an argument'
     )
-    expect(await readEditorCode()).toBe(edited)
+    expect(await readEditorCode(page)).toBe(edited)
     await modelingDialog.fillInput('height', 'later')
     await modelingDialog.submitButton.click()
     await expect(modelingDialog.locator.getByRole('alert')).toContainText(
       'later'
     )
-    expect(await readEditorCode()).toBe(edited)
+    expect(await readEditorCode(page)).toBe(edited)
     await modelingDialog.fillInput('height', '99mm +')
     await expect(modelingDialog.submitButton).toBeDisabled()
     await expect(
@@ -120,13 +125,13 @@ later = 50mm
     ).toBeVisible()
     await modelingDialog.cancelButton.click()
     await expect(modelingDialog.locator).not.toBeAttached()
-    expect(await readEditorCode()).toBe(edited)
+    expect(await readEditorCode(page)).toBe(edited)
     await expect
       .poll(() => fs.readFile(mainPath, { encoding: 'utf-8' }))
       .toBe(edited)
 
     await scene.waitForExecutionDoneAfter(() => undo.click())
-    expect(await readEditorCode()).toBe(original)
+    expect(await readEditorCode(page)).toBe(original)
     await expect
       .poll(() => fs.readFile(mainPath, { encoding: 'utf-8' }))
       .toBe(code)
