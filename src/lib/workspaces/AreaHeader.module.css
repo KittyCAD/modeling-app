@@ -65,7 +65,8 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :global(:root:not([data-reduce-motion])) .area > header::before,
-  :global(:root:not([data-reduce-motion])) .area > header [data-collapse] {
+  :global(:root:not([data-reduce-motion])) .area > header [data-collapse],
+  :global(:root:not([data-reduce-motion])) header.tile [data-collapse] > svg {
     transition:
       opacity 140ms ease-out,
       background-color 140ms ease-out;
@@ -73,7 +74,8 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .area:not(:hover, :focus-within) > header [data-collapse] {
+  .area:not(:hover, :focus-within) > header [data-collapse],
+  header.tile:not(:hover, :focus-within) [data-collapse] > svg {
     opacity: 0;
   }
 

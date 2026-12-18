@@ -199,6 +199,23 @@ function AdditionalSurface({
   ) : null
 }
 
+function AreaToggleIcon({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg
+      aria-hidden
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    >
+      <path d="M3.75 8h8.5" />
+      {collapsed && <path d="M8 3.75v8.5" />}
+    </svg>
+  )
+}
+
 function CollapsedBadge({ area }: { area?: AreaContribution }) {
   useSignals()
   const count = area?.scope === 'global' ? area.badge?.value : undefined
@@ -333,11 +350,7 @@ function AreaHeader({
           }))
         }
       >
-        <CustomIcon
-          name={layout.collapsed ? 'caretDown' : 'caretUp'}
-          aria-hidden
-          className="h-4 w-4"
-        />
+        <AreaToggleIcon collapsed={!!layout.collapsed} />
         {layout.collapsed && <CollapsedBadge area={area} />}
       </button>
     </header>
@@ -538,12 +551,7 @@ function Rail({
               className="h-5 w-5"
             />
             <CollapsedBadge area={area} />
-            {labels && (
-              <>
-                <span>{label}</span>
-                <CustomIcon name="caretDown" aria-hidden className="h-4 w-4" />
-              </>
-            )}
+            {labels && <span>{label}</span>}
           </button>
         )
       })}
