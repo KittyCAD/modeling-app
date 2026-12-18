@@ -1,7 +1,6 @@
 import { signal } from '@preact/signals-core'
 import { Socket } from '@src/lib/socket'
 import { isRecord } from '@src/lib/utils'
-import { isSketchStep } from '@src/lib/zookeeper/applicationContext'
 import { withZookeeperWebSocketURL } from '@src/lib/withBaseURL'
 import {
   completedConversationState,
@@ -113,10 +112,6 @@ function summarizeReplay(
     const message = decodeReplayFrame(messages[index])
     if (!isRecord(message)) continue
     if (message.type === 'user' && typeof message.content === 'string') {
-      if (isSketchStep(message.additional_files)) {
-        latest ??= { status: 'working' }
-        continue
-      }
       return {
         ...latest,
         status: latest?.status ?? 'working',

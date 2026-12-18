@@ -48,8 +48,6 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 
 const TOOL_ID = 'Spline tool'
 const MIN_CONTROL_POINTS = 3
-const FINALIZING_DRAFT_POINT =
-  `xstate.done.actor.0.${TOOL_ID}.Finalizing draft point` as const
 
 type ToolDoneOutput = {
   kclSource: SourceDelta
@@ -80,7 +78,7 @@ type ToolEvents =
   | {
       type:
         | `xstate.done.actor.0.${typeof TOOL_ID}.Creating initial spline`
-        | typeof FINALIZING_DRAFT_POINT
+        | `xstate.done.actor.0.${typeof TOOL_ID}.Finalizing draft point`
         | `xstate.done.actor.0.${typeof TOOL_ID}.Appending draft point`
         | `xstate.done.actor.0.${typeof TOOL_ID}.Cancelling draft point`
       output: ToolDoneOutput | ErrorOutput
@@ -427,7 +425,6 @@ function sendSketchOutcomeToParent({
   self,
   output,
   writeToDisk = true,
-  drawing,
 }: {
   self: {
     _parent?: {
@@ -436,7 +433,6 @@ function sendSketchOutcomeToParent({
   }
   output?: ToolDoneOutput | ErrorOutput
   writeToDisk?: boolean
-  drawing?: 'spline'
 }) {
   if (!output || 'error' in output) {
     return
@@ -448,7 +444,6 @@ function sendSketchOutcomeToParent({
       sceneGraphDelta: output.sceneGraphDelta,
       checkpointId: output.checkpointId ?? null,
       writeToDisk,
-      drawing,
     },
   })
 }
@@ -919,16 +914,9 @@ export const machine = setup({
     'add append move listener': addAppendMoveListener,
     'animate draft point listener': animateDraftPointListener,
     'remove tool listeners': removeToolListeners,
-    'send result to parent': ({ event, self, context }) => {
+    'send result to parent': ({ event, self }) => {
       if (!('output' in event)) return
-      const created =
-        event.type === FINALIZING_DRAFT_POINT &&
-        context.committedControlCount + 1 === MIN_CONTROL_POINTS
-      sendSketchOutcomeToParent({
-        self,
-        output: event.output,
-        drawing: created ? 'spline' : undefined,
-      })
+      sendSketchOutcomeToParent({ self, output: event.output })
     },
     'set draft entities': ({ event, self }) => {
       if (!('output' in event)) return

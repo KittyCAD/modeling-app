@@ -1,14 +1,6 @@
 import { docsCommand, searchDocumentation } from '@src/lib/docs/command'
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
 import { isRecord } from '@src/lib/utils'
-import { createSketchTurnContext } from '@src/lib/zookeeper/applicationContext'
-import {
-  armSketchStep,
-  guideCommand,
-  guideEvent,
-  sketchGuidanceCommand,
-  validSketchInstruction,
-} from '@src/lib/zookeeper/sketchGuidance'
 import type { Registry } from 'plankton'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -55,14 +47,10 @@ type Options = Parameters<Provider['connect']>[0] & {
   conversationId: () => string | undefined
   isResponding: () => boolean
   resume: () => void
-  resumeSketch: (description: string, isCurrent: () => boolean) => void
-  hasQueuedPrompt: () => boolean
 }
 
 const commands: ClientCommandDefinition[] = [
   ...applicationCommands,
-  guideCommand,
-  sketchGuidanceCommand,
   docsCommand,
   {
     id: 'application.area',
@@ -140,9 +128,6 @@ export function connectApplication(
 ): ClientCommandTransport {
   const { registry, activity, files } = deps
   const tabs = registry.optional(workspaceTabsService)
-  const prepareSketch = createSketchTurnContext()
-  let initialSketch: ReturnType<typeof activeSketch>
-  let initialRevision = 0
   let origin: string | undefined
   let conversation = ''
   let turn: ActivityTurn | undefined
@@ -152,79 +137,7 @@ export function connectApplication(
     deps.isCurrent() &&
     !!conversation &&
     conversation === deps.conversationId() &&
-    origin === tabs?.activeId.value
-  function areaVisible(id: string) {
-    const layout = tabs?.library.active.value?.get()
-    return (
-      !!layout &&
-      leaves(layout).some((leaf) => leaf.areaId === id && !leaf.collapsed)
-    )
-  }
-  function activeModel() {
-    const group = deps.activeGroup()
-    const tab = tabs?.items.value.find(
-      (item) => item.id === tabs.activeId.value
-    )
-    if (
-      !group ||
-      !current() ||
-      !tab ||
-      tab.scope === 'global' ||
-      tab.opening !== deps.opening
-    )
-      return
-    if (!areaVisible('kcl.modeling')) return
-    const model = registry
-      .optional(modelingViewContextsService)
-      ?.value.get(group)?.zookeeperModel?.value
-    if (model && !model.signal.aborted) return model
-  }
-  function activeSketch() {
-    return activeModel()?.sketchActivity
-  }
-  async function prepareSketchControl(
-    event: 'entered' | 'exited',
-    isCurrent: () => boolean
-  ) {
-    const group = deps.activeGroup()
-    if (!areaVisible('kcl.modeling')) {
-      if (event === 'exited')
-        return new ClientCommandError('There is no visible sketch to exit.')
-      if (!transport.openArea || activeInteraction(deps))
-        return new ClientCommandError(
-          'Cannot show Modeling during this interaction.'
-        )
-      const opened = await transport.openArea('kcl.modeling', 'proactive')
-      if (opened instanceof Error) return opened
-    }
-    // The Area mounts before the scene and its preview toolbar are ready.
-    const deadline = performance.now() + 15_000
-    while (
-      isCurrent() &&
-      group === deps.activeGroup() &&
-      areaVisible('kcl.modeling') &&
-      performance.now() < deadline
-    ) {
-      const model = activeModel()
-      const sketch = model?.sketchActivity?.peek()
-      if (sketch) {
-        if (event === 'entered' && sketch.mode !== 'inactive')
-          return new ClientCommandError(
-            'Sketch entry is already in progress or complete.'
-          )
-        if (event === 'exited' && sketch.mode !== 'editing')
-          return new ClientCommandError('There is no active sketch to exit.')
-        const control = model?.sketchControl?.(event)
-        if (control instanceof Error)
-          return new ClientCommandError(control.message)
-        if (control) return control
-      }
-      await new Promise<void>((resolve) => setTimeout(resolve, 50))
-    }
-    return new ClientCommandError(
-      'The requested button is not visible or is covered. Inspect Modeling before giving a step.'
-    )
-  }
+    origin === tabs?.activeId.peek()
   function available() {
     const group = deps.activeGroup()
     const tab = tabs?.items.peek().find((t) => t.id === tabs.activeId.peek())
@@ -265,9 +178,7 @@ export function connectApplication(
           id,
           description,
         }))
-        return state || actions
-          ? [{ areaId: id, visible: visible.has(id), state, actions }]
-          : []
+        return state || actions ? [{ areaId: id, state, actions }] : []
       }),
     }
   }
@@ -291,65 +202,6 @@ export function connectApplication(
           'The originating response or tab is no longer active. Discard this action.'
         )
       const { command_id: id, arguments: args } = request
-      if (id === guideCommand.id || id === sketchGuidanceCommand.id) {
-        const targeted = id === guideCommand.id
-        const event = targeted ? guideEvent(args.target) : args.event
-        if (!event || !validSketchInstruction(args.instruction))
-          return new ClientCommandError(
-            'Choose a supported target and a short instruction.'
-          )
-        const canGuide = () =>
-          isCurrent() &&
-          !deps.hasQueuedPrompt() &&
-          !actionTurn.pending.peek() &&
-          !actionTurn.sketchStep.peek()
-        if (!canGuide())
-          return new ClientCommandError(
-            'Another step or prompt is pending. End this reply.'
-          )
-        const before = activeSketch()?.peek()
-        const after = targeted ? (before?.revision ?? 0) : args.after
-        let control: HTMLButtonElement | undefined
-        // A fast learner may have already completed an older revision-based request.
-        const completed =
-          typeof after === 'number' &&
-          before?.recent.some(
-            (step) => step.event === event && step.revision > after
-          )
-        if (
-          (event === 'entered' || event === 'exited') &&
-          !completed &&
-          (before || after === 0)
-        ) {
-          const result = await prepareSketchControl(event, canGuide)
-          if (result instanceof Error) return result
-          control = result
-        }
-        const view = activeSketch()
-        if (!view || !canGuide())
-          return new ClientCommandError(
-            'Open Modeling in the active conversation before guiding a sketch.'
-          )
-        const originalTab = origin
-        const originalConversation = conversation
-        const ownsView = () =>
-          connected() &&
-          originalTab === origin &&
-          originalConversation === conversation &&
-          view === activeSketch()
-        return armSketchStep(
-          { event, after, instruction: args.instruction },
-          view,
-          actionTurn,
-          {
-            control,
-            minimumRevision: view === initialSketch ? initialRevision : 0,
-            isCurrent: () =>
-              actionTurn === turn && !deps.hasQueuedPrompt() && ownsView(),
-            resume: (description) => deps.resumeSketch(description, ownsView),
-          }
-        )
-      }
       if (args.intent === 'standing' && !personal)
         return new ClientCommandError(
           'There are no active personal instructions granting permission.'
@@ -364,10 +216,6 @@ export function connectApplication(
         args.action === 'sketchToolbar' &&
         args.intent === 'explicit'
       if (!canRunDuringInteraction) {
-        if (actionTurn.sketchStep.peek())
-          return new ClientCommandError(
-            'A sketch step is pending. End this reply.'
-          )
         const tool = activeInteraction(deps, sketchRequest)
         if (tool || actionTurn.pending.peek()) {
           if (tool && !actionTurn.pending.peek()) {
@@ -424,7 +272,15 @@ export function connectApplication(
           return new ClientCommandError(
             'Choose a compatible Area action and intent.'
           )
-        const visible = () => areaVisible(area.id)
+        const visible = () => {
+          const layout = tabs?.library.active.peek()?.get()
+          return (
+            layout &&
+            leaves(layout).some(
+              (item) => item.areaId === area.id && !item.collapsed
+            )
+          )
+        }
         const opening = !visible()
         if (opening) {
           if (!transport.openArea)
@@ -466,8 +322,6 @@ export function connectApplication(
         )
         if (result) return new ClientCommandError(result.message)
         actionTurn.record({ label: action.label })
-        if (sketchRequest && isCurrent() && group === deps.activeGroup())
-          return { completed: true, sketch: activeSketch()?.peek() }
         return { completed: true }
       }
       if (id === 'application.area') return runArea(args)
@@ -523,32 +377,14 @@ export function connectApplication(
   const transport = provider.connect({ ...deps, automation })
   return {
     ...transport,
-    endTurn(completedRequestId) {
-      const step = turn?.sketchStep.peek()
-      if (!step) return
-      if (
-        completedRequestId &&
-        turn === activity.lookup(conversation, completedRequestId)
-      )
-        step.finish()
-      else step.cancel()
-    },
     async prepareTurn(requestId, conversationId) {
-      turn?.sketchStep.peek()?.cancel()
       origin = tabs?.activeId.peek()
       conversation = conversationId
       turn = activity.turn(conversationId, requestId)
-      const requestTurn = turn
-      const group = deps.activeGroup()
       transport.beginTurn?.()
       const settings = await getApplicationInstructions(files)
-      if (turn !== requestTurn) return settings
       personal = !!settings.personalText
-      initialSketch = group === deps.activeGroup() ? activeSketch() : undefined
-      initialRevision = initialSketch?.peek().revision ?? 0
-      return initialSketch
-        ? { ...settings, ...prepareSketch(initialSketch) }
-        : settings
+      return settings
     },
   }
 }

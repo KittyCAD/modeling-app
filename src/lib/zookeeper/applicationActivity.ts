@@ -38,11 +38,6 @@ function createTurn(key: string, labels: string[]) {
   return {
     actions,
     notice,
-    sketchStep: signal<{
-      instruction: string
-      cancel: () => void
-      finish: () => void
-    }>(),
     busy,
     pending,
     record(action: ApplicationAction) {

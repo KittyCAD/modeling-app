@@ -44,7 +44,6 @@ export interface ApplicationAutomation {
 }
 
 export interface ClientCommandTransport {
-  endTurn?(completedRequestId?: string): void
   snapshot?(): Record<string, unknown> | undefined
   beginTurn?(): void
   openArea?(

@@ -35,8 +35,7 @@ function ActivityGroup({
   useSignals()
   const actions = turn.actions.value
   const pending = turn.pending.value
-  const sketchStep = turn.sketchStep.value
-  const notice = sketchStep?.instruction ?? turn.notice.value
+  const notice = turn.notice.value
   const previous = useRef({ length: actions.length, pending, notice })
   useLayoutEffect(() => {
     const last = previous.current
@@ -114,22 +113,7 @@ function ActivityGroup({
           </button>
         </div>
       )}
-      {notice && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span role="status" className="min-w-32 flex-1">
-            {notice}
-          </span>
-          {sketchStep && (
-            <button
-              type="button"
-              className={control}
-              onClick={sketchStep.cancel}
-            >
-              Stop guiding
-            </button>
-          )}
-        </div>
-      )}
+      {notice && <span role="status">{notice}</span>}
     </div>
   )
 }
