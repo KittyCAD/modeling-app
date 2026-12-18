@@ -6,7 +6,9 @@ import * as desktop from '@src/lib/desktop'
 import * as wasmRuntime from '@src/lib/wasmRuntime'
 import { projectFsManager } from '@src/lang/std/fileSystemManager'
 import type { Diagnostic } from '@codemirror/lint'
+import { Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { sketchCheckpointHistoryEffect } from '@src/editor/plugins/sketchCheckpoints'
 import { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import type {
   SceneGraphDelta,
@@ -4524,26 +4526,24 @@ describe('KclManager diagnostics', () => {
     })
   })
 
-  it('saves the recast source returned by a history checkpoint restore', async () => {
+  it.each(['undo', 'redo'])('%s saves the recast sketch', async (action) => {
     vi.useFakeTimers()
-    const { app, kclManager } = createKclManagerTestHarness('width = 1')
+    const { app, kclManager } = createKclManagerTestHarness('width = 2')
     kclManager.path = '/project/main.kcl'
     kclManager.synchronizeCurrentEditorAfterDirectGlobalReplay({
       filePath: kclManager.path,
-      nextContent: 'width = 1',
+      nextContent: 'width = 2',
       shouldSyncRust: false,
     })
-    kclManager.modelingState = {
-      matches: (value: unknown) => value === 'sketchSolveMode',
-    } as any
-    vi.spyOn(kclManager.textFileIO, 'read').mockResolvedValue('width = 1')
+    enableSketchSolveEditorExecution(kclManager)
+    vi.spyOn(kclManager.textFileIO, 'read').mockResolvedValue('width = 2')
     const write = vi.spyOn(kclManager, 'write').mockResolvedValue(undefined)
     vi.spyOn(
       kclManager.rustContext,
       'restoreSketchCheckpoint'
     ).mockResolvedValue({
       kclSource: { text: 'width = 1\n' },
-      sceneGraphDelta: {} as SceneGraphDelta,
+      sceneGraphDelta: createEmptySceneGraphDelta(),
     })
     kclManager.modelingSend = (event) => {
       if (event.type !== 'update sketch outcome') return
@@ -4553,7 +4553,16 @@ describe('KclManager diagnostics', () => {
         shouldAddToHistory: false,
       })
     }
-    await (kclManager as any).restoreSketchCheckpointForHistory(7)
+    // The shared document replays the checkpoint, not the original edit's skip flag.
+    kclManager.editorView.dispatch({
+      changes: { from: 8, to: 9, insert: '1' },
+      annotations: Transaction.userEvent.of(action),
+      effects: sketchCheckpointHistoryEffect.of({
+        undoCheckpointId: 8,
+        redoCheckpointId: 7,
+      }),
+    })
+    expect(kclManager.hasPendingEditorExecution.peek()).toBe(false)
     await vi.advanceTimersByTimeAsync(1_500)
     expect(write).toHaveBeenCalledExactlyOnceWith('width = 1\n')
     expect(kclManager.hasUnsavedLocalChanges()).toBe(false)

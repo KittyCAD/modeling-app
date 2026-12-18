@@ -1422,25 +1422,33 @@ export class KclManager extends File {
         (tr) => tr.isUserEvent('undo') || tr.isUserEvent('redo')
       )
       const isSketchSolveMode = this.modelingState?.matches('sketchSolveMode')
-      const isDirectSketchHistoryReplay =
+      // The checkpoint restores the scene. Running its text as a fresh edit
+      // races that restore and can replace the restored sketch handles.
+      const isSketchCheckpointReplay =
         isSketchSolveMode &&
         update.transactions.some(
           (tr) =>
             (tr.isUserEvent('undo') || tr.isUserEvent('redo')) &&
-            tr.effects.some(
-              (effect) =>
+            tr.effects.some((effect) => {
+              if (
+                effect.is(sketchCheckpointHistoryEffect) ||
+                effect.is(syntheticHistoryCommitEffect)
+              )
+                return effect.value.redoCheckpointId != null
+              return (
                 effect.is(directSketchHistoryMarkerEffect) &&
                 this.directSketchHistoryCheckpointsByEntryId.has(
                   effect.value.entryId
                 )
-            )
+              )
+            })
         )
       const isNonSketchHistoryReplay =
         isUndoRedoHistoryReplay && !isSketchSolveMode
       const shouldSkipExecutionForAnnotation =
         hasSkipExecutionAnnotation && !isNonSketchHistoryReplay
 
-      if (isDirectSketchHistoryReplay) return
+      if (isSketchCheckpointReplay) return
       if (shouldSkipExecutionForAnnotation) return
 
       this.queueEditorExecution({
