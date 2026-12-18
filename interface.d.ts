@@ -43,6 +43,7 @@ export interface IElectronAPI {
   /** Registered by first calling {@link startDeviceFlow}, which sets up the device flow handle */
   loginWithDeviceFlow: () => Promise<string>
   cancelDeviceFlow: () => Promise<void>
+  isFirstWindow: boolean
   platform: typeof process.env.platform
   arch: typeof process.env.arch
   version: typeof process.env.version
@@ -68,8 +69,8 @@ export interface IElectronAPI {
     path: string
   ) => Promise<{ value: boolean; error: unknown }>
   path: path
-  mkdir: typeof fs.mkdir
   path: typeof path
+  mkdir: typeof fs.mkdir
   cp: typeof fs.cp
   // No such thing as fs.mv, but our function will use fs.cp as a fallback
   move: (
