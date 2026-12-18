@@ -8,6 +8,15 @@ import {
 
 const apiAreas: AreaContribution[] = [
   {
+    id: 'interface',
+    scope: 'global',
+    label: 'Interface',
+    icon: 'layout',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/apiAccount/Interface')).Interface,
+    })),
+  },
+  {
     id: 'api.tokens',
     scope: 'global',
     label: 'API tokens',

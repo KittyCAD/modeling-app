@@ -93,15 +93,16 @@ export const presets: WorkspaceCandidate[] = [
       id: 'home',
       label: 'Home',
       defaultScope: 'global',
-      defaultVersion: 2,
+      defaultVersion: 3,
       layout: {
         kind: 'split',
         id: 'home',
         direction: 'horizontal',
-        sizes: [26, 74],
+        sizes: [24, 52, 24],
         children: [
           area('home.welcome', 'global'),
           area('home.libraries', 'global'),
+          area('interface', 'global'),
         ],
       },
     },

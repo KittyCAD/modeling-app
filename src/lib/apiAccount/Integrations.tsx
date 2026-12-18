@@ -1,6 +1,8 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useEffect, useId, useState } from 'react'
 import { useApp } from '@src/lib/boot'
+import { receivesShortcut } from '@src/lib/apiAccount/placement'
+import type { GlobalAreaProps } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { External } from '@src/lib/apiAccount/External'
@@ -266,13 +268,14 @@ function Snippet({ command }: { command: string }) {
   )
 }
 
-export function IntegrationsPanel() {
+export function IntegrationsPanel({ placement }: GlobalAreaProps) {
   useSignals()
   const { registry } = useApp()
   const { search, key } = registry.required(routerService).location.value
+  const target = receivesShortcut(placement, 'api.integrations')
   return (
     <IntegrationsArea
-      requestedGuide={new URLSearchParams(search).get('guide')}
+      requestedGuide={target ? new URLSearchParams(search).get('guide') : null}
       requestKey={key}
     />
   )

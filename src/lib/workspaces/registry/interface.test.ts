@@ -61,6 +61,13 @@ it('offers one Interface workspace without changing what opens by default', () =
 
 it.each([
   {
+    id: 'home',
+    version: 2,
+    sizes: [26, 74],
+    ids: ['home.welcome', 'home.libraries'],
+    added: 'interface',
+  },
+  {
     id: 'api',
     version: 1,
     sizes: [45, 55],
