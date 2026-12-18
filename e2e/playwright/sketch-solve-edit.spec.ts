@@ -2070,6 +2070,8 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Extrude region by clicking center', async () => {
       // Keep the region clear of the modeling dialog on narrow scene panes.
       await editor.closePane()
+      // The 4 mm square can occupy just a few pixels after framing the default planes.
+      await scene.moveCameraTo({ x: 0, y: -12, z: 0 })
       await toolbar.extrudeButton.click()
       const [clickCenter] = await scene.makeSelectionHelpers({
         kind: 'face',
@@ -2147,6 +2149,8 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Extrude region by clicking center', async () => {
       // Keep the region clear of the modeling dialog on narrow scene panes.
       await editor.closePane()
+      // The 4 mm square can occupy just a few pixels after framing the default planes.
+      await scene.moveCameraTo({ x: 0, y: -12, z: 0 })
       await toolbar.extrudeButton.click()
       const [clickCenter] = await scene.makeSelectionHelpers({
         kind: 'face',
