@@ -1,5 +1,8 @@
 import { ApplicationActivity } from '@src/lib/zookeeper/components/ApplicationActivity'
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useMemo } from 'react'
+import { useSignals } from '@preact/signals-react/runtime'
+import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { projectResultActionsFacet } from '@src/lib/zookeeper/registry/contract'
 import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
 import { Popover } from '@headlessui/react'
 import type { AttachmentRef, MlCopilotAccessDeniedCode } from '@kittycad/lib'
@@ -1057,6 +1060,7 @@ export const ZookeeperConversationInput = (
 }
 
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
+  useSignals()
   const refScroll = useRef<HTMLDivElement>(null)
   const shouldFollowActivityRef = useRef(true)
   const previousSpace = useRef(0)
@@ -1260,6 +1264,12 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     }
   }
 
+  const { registry } = useApp()
+  const opening = useContext(ProjectZookeeperContext)?.opening
+  const actions = useMemo(
+    () => opening && registry.observe(projectResultActionsFacet),
+    [registry, opening]
+  )?.value
   const exchangeCards = props.conversation?.exchanges.flatMap(
     (exchange: Exchange, exchangeIndex: number, list) => {
       const isLastResponse = exchangeIndex === list.length - 1
@@ -1278,6 +1288,15 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />
+          {opening &&
+            actions?.map(({ id, Component }) => (
+              <Component
+                key={id}
+                opening={opening}
+                exchange={exchange}
+                onOpen={props.composer?.onCommand}
+              />
+            ))}
           {exchange.request?.type === 'user' &&
             exchange.request.correlation_id && (
               <ApplicationActivity
@@ -1322,7 +1341,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const shouldShowWelcomeMessage =
     !home && !floating && !hasMessages && isNonNullable(props.welcomeMessage)
 
-  const { registry } = useApp()
   const scene =
     props.composer && !floating
       ? emptyHome || shouldShowWelcomeMessage

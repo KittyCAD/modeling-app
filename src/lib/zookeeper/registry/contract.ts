@@ -11,7 +11,25 @@ import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/con
 import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
-import { contract, service } from 'plankton'
+import type { Exchange } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import type { ComponentType } from 'react'
+import { contract, Facet, service } from 'plankton'
+
+export interface ProjectResultActionProps {
+  opening: OpenProjectSession
+  exchange: Exchange
+  onOpen?: () => void
+}
+
+interface ProjectResultAction {
+  id: string
+  Component: ComponentType<ProjectResultActionProps>
+}
+
+export const projectResultActionsFacet = new Facet<
+  ProjectResultAction,
+  readonly ProjectResultAction[]
+>('zookeeper.projectResultActions', (items) => items)
 
 export const ZOOKEEPER_PROJECT_DRAWER = 'zookeeper.projectDrawer'
 
