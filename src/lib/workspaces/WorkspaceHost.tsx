@@ -695,7 +695,7 @@ function Rail({
       role="toolbar"
       aria-label="Collapsed areas"
       aria-orientation={vertical ? 'vertical' : 'horizontal'}
-      className={`${styles.tile} flex shrink-0 gap-1 bg-default p-1 [writing-mode:horizontal-tb] ${vertical ? 'w-9 flex-col overflow-y-auto' : 'h-9 overflow-x-auto'}`}
+      className={`${styles.tile} flex shrink-0 bg-default p-1 [writing-mode:horizontal-tb] ${vertical ? 'w-9 flex-col gap-1 overflow-y-auto' : 'h-9 gap-4 overflow-x-auto'}`}
     >
       {items.map((item) => {
         const area = host.areas.find(
