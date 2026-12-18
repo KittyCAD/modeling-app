@@ -76,7 +76,7 @@ pub async fn chamfer(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
     )
     .await?;
 
-    match edge_inputs {
+    let value = match edge_inputs {
         super::fillet::TaggedEdgeInputs::EngineRefs(edge_refs) => {
             let value = inner_chamfer_with_engine_refs(
                 solid,
@@ -92,7 +92,7 @@ pub async fn chamfer(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
                 args,
             )
             .await?;
-            Ok(KclValue::Solid { value })
+            value
         }
         super::fillet::TaggedEdgeInputs::Tags(tags) => match edge_cut_version {
             // TODO: When we change the default algorithm to V2, we need to make
@@ -113,7 +113,7 @@ pub async fn chamfer(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
                     args,
                 )
                 .await?;
-                Ok(KclValue::Solid { value })
+                value
             }
             EdgeCutVersion::V2 | _ => {
                 let value = inner_chamfer_v2(
@@ -131,10 +131,12 @@ pub async fn chamfer(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
                     args,
                 )
                 .await?;
-                Ok(KclValue::Solid { value })
+                value
             }
         },
-    }
+    };
+    exec_state.invalidate_body_topology(value.id);
+    Ok(KclValue::Solid { value })
 }
 
 #[allow(clippy::too_many_arguments)]

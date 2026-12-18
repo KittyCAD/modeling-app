@@ -330,6 +330,7 @@ pub(crate) async fn inner_subtract(
                 new_solid
             })
             .collect::<Vec<_>>();
+        exec_state.apply_subtraction_report(&combined_solids, &new_solids, None);
         record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Subtract, &new_solids);
         record_consumed_solids(exec_state, &tools, ConsumedSolidOperation::Subtract, &[]);
         return Ok(new_solids);
@@ -358,7 +359,7 @@ pub(crate) async fn inner_subtract(
 
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::BooleanSubtract(boolean_resp),
-        ..
+        change_report,
     } = result
     else {
         return Err(KclError::new_internal(KclErrorDetails::new(
@@ -391,6 +392,7 @@ pub(crate) async fn inner_subtract(
         })
         .collect::<Vec<_>>();
 
+    exec_state.apply_subtraction_report(&combined_solids, &new_solids, change_report.as_ref());
     record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Subtract, &new_solids);
     record_consumed_solids(exec_state, &tools, ConsumedSolidOperation::Subtract, &[]);
 

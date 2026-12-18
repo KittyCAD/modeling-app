@@ -96,6 +96,9 @@ pub struct EngineManager {
 
     #[builder(default)]
     async_tasks: AsyncTasks,
+
+    #[cfg(test)]
+    subtraction_probe: Option<bool>,
 }
 
 /// Identity of the engine scene currently owned by a manager and its transport.
@@ -146,6 +149,8 @@ impl EngineManager {
             websocket_upgrade_request_id: None,
             stats: Default::default(),
             async_tasks: Default::default(),
+            #[cfg(test)]
+            subtraction_probe: None,
         }
     }
 
@@ -193,6 +198,8 @@ impl EngineManager {
             websocket_upgrade_request_id: request_id,
             stats: Default::default(),
             async_tasks: Default::default(),
+            #[cfg(test)]
+            subtraction_probe: None,
         }
     }
 
@@ -218,6 +225,8 @@ impl EngineManager {
             websocket_upgrade_request_id: None,
             stats: Default::default(),
             async_tasks: Default::default(),
+            #[cfg(test)]
+            subtraction_probe: None,
         }
     }
 
@@ -528,18 +537,32 @@ impl EngineManager {
         let mut requests = batch_context.take_batch().await;
 
         // Add the command to the batch.
-        requests.push((
-            WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
-                report_changes: false,
-                cmd: cmd.clone(),
-                cmd_id: id.into(),
-            }),
-            source_range,
-        ));
+        let request = ModelingCmdReq {
+            report_changes: false,
+            cmd: cmd.clone(),
+            cmd_id: id.into(),
+        };
+        #[cfg(test)]
+        let request = self.configure_subtraction_probe(request);
+        requests.push((WebSocketRequest::ModelingCmdReq(request), source_range));
         self.stats().commands_batched.fetch_add(1, Relaxed);
 
         // Flush the batch queue.
         self.run_batch(batch_context, requests, source_range).await
+    }
+
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn request_subtraction_reports_for_probe(&mut self, separate_bodies: bool) {
+        self.subtraction_probe = Some(separate_bodies);
+    }
+
+    #[cfg(test)]
+    fn configure_subtraction_probe(&self, mut request: ModelingCmdReq) -> ModelingCmdReq {
+        if let (Some(separate_bodies), ModelingCmd::BooleanSubtract(cmd)) = (self.subtraction_probe, &mut request.cmd) {
+            cmd.separate_bodies = separate_bodies;
+            request.report_changes = true;
+        }
+        request
     }
 
     /// Send the modeling cmd async and don't wait for the response.

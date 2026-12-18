@@ -101,6 +101,7 @@ async fn inner_shell(
         )
         .await?;
 
+    exec_state.invalidate_body_topology(solids[0].id);
     Ok(solids)
 }
 
@@ -139,5 +140,6 @@ async fn inner_hollow(
         )
         .await?;
 
+    exec_state.invalidate_body_topology(solid.id);
     Ok(solid)
 }
