@@ -387,6 +387,63 @@ describe('commandBarMachine', () => {
     }
   })
 
+  it.each(['valid', 'invalid'])(
+    'revalidates the remaining %s target after clearing an optional URL',
+    async (target) => {
+      const command = {
+        scopes: GLOBAL_COMMAND_SCOPES,
+        name: 'Test connection',
+        groupId: 'test',
+        needsReview: true,
+        onSubmit: vi.fn(),
+        args: {
+          target: { inputType: 'string', required: true, skip: true },
+          url: { inputType: 'string', required: false },
+        },
+        reviewValidation: async ({ argumentsToSubmit }) => {
+          if (argumentsToSubmit.url) return new Error('Invalid URL')
+          if (argumentsToSubmit.target === 'invalid')
+            return new Error('Invalid target')
+        },
+      } satisfies Command
+      const actor = createActor(commandBarMachine, {
+        input: {
+          commands: [command],
+          wasmInstancePromise: Promise.resolve({} as ModuleType),
+          machineManager: {} as MachineManager,
+        },
+      }).start()
+      try {
+        actor.send({ type: 'Open' })
+        actor.send({
+          type: 'Select command',
+          data: { command, argDefaultValues: { target, url: 'invalid-url' } },
+        })
+        await vi.waitFor(() =>
+          expect(actor.getSnapshot().context.reviewValidationError).toBe(
+            'Invalid URL'
+          )
+        )
+        actor.send({
+          type: 'Remove argument',
+          data: { arg: { ...command.args.url, name: 'url' } },
+        })
+        await vi.waitFor(() =>
+          expect(actor.getSnapshot().matches('Review')).toBe(true)
+        )
+        const { argumentsToSubmit, reviewValidationError } =
+          actor.getSnapshot().context
+        expect(argumentsToSubmit).toEqual({ target })
+        expect(reviewValidationError).toBe(
+          target === 'invalid' ? 'Invalid target' : undefined
+        )
+        expect(command.onSubmit).not.toHaveBeenCalled()
+      } finally {
+        actor.stop()
+      }
+    }
+  )
+
   it('clears codemod review details when review is closed or submitted', async () => {
     const reviewDetails = {
       type: 'codemod' as const,
