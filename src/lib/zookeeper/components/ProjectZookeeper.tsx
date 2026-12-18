@@ -1,10 +1,10 @@
-import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
 import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { NIL as uuidNIL } from 'uuid'
 import { computed, type Signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { reportRejection, isErr } from '@src/lib/trap'
@@ -63,6 +63,7 @@ export function ProjectZookeeperConnection({
     if (
       !auth ||
       !connections ||
+      !saving ||
       !accountId ||
       !billing ||
       !files ||
@@ -99,9 +100,9 @@ export function ProjectZookeeperConnection({
     opening.signal.addEventListener('abort', stop, { once: true })
     void (async () => {
       const refreshProject = async () => {
-        if (!project.peek()) return
+        if (opening.signal.aborted) return
         const contents = await getProjectContents(files, path, opening.signal)
-        if (!project.peek()) return
+        if (opening.signal.aborted) return
         const error = projects.updateProject(opening, {
           ...opening.project.peek(),
           contents,
@@ -123,16 +124,13 @@ export function ProjectZookeeperConnection({
           fileOperations: files,
           projectId: project.peek()?.projectId,
           projectReference,
-          projectOperations: saving
-            ? syncProjectEdits(
-                projectOperations,
-                () => projects.currentSession.peek(),
-                editors,
-                saving,
-                opening
-              )
-            : projectOperations,
-          session: { refreshProject },
+          projectOperations: openingEdits(
+            opening,
+            projectOperations,
+            editors,
+            saving,
+            refreshProject
+          ),
           projectHost: {
             identity: () => (project.value ? opening : undefined),
             project: () => project.value,
@@ -167,7 +165,8 @@ export function ProjectZookeeperConnection({
           },
         },
         createZookeeperSessionController,
-        lifetime.signal
+        lifetime.signal,
+        () => projects.retain(opening)
       )
       if (!lifetime.signal.aborted) output.value = controller
     })().catch(reportRejection)

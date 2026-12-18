@@ -51,7 +51,6 @@ test.describe('Point and click for boolean workflows', { tag: '@web' }, () => {
         'utf-8'
       )
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', file))
       await resetView(scene)
       await toolbar.closePane(DefaultLayoutPaneID.Code)

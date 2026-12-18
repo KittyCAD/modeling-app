@@ -776,8 +776,11 @@ const fixturesBasedOnProcessEnvPlatform = {
   scene: async ({ page }: { page: Page }, use: FnUse, testInfo: TestInfo) => {
     await use(new SceneFixture(page, geometryOnlyForTestTags(testInfo.tags)))
   },
-  homePage: async ({ page }: { page: Page }, use: FnUse) => {
-    await use(new HomePageFixture(page))
+  homePage: async (
+    { page, scene }: { page: Page; scene: SceneFixture },
+    use: FnUse
+  ) => {
+    await use(new HomePageFixture(page, scene))
   },
   signInPage: async ({ page }: { page: Page }, use: FnUse) => {
     await use(new SignInPageFixture(page))

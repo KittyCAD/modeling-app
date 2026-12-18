@@ -745,6 +745,43 @@ it('uses updated project metadata on the next export without replacing the machi
   }
 })
 
+it('keeps waiting for a sketch plane when a newer source replaces the model', async () => {
+  const view = await openMachineTestView()
+  await view.owner.dispose()
+  const host = createMachineModelingHost(() => view.behavior, view.deps)
+  try {
+    await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+    const original = host.owner.peek()!
+    original.actor.send({ type: 'Enter sketch' })
+    expect(original.actor.getSnapshot().matches('Sketch no face')).toBe(true)
+
+    const code = '@settings(kclVersion = 3.0)\nwidth = 2'
+    view.view.editor.dispatch({
+      changes: { from: 0, to: view.view.editor.state.doc.length, insert: code },
+    })
+    await view.native.execute({
+      src: '/main.kcl',
+      files: new Map([['/main.kcl', new TextEncoder().encode(code)]]),
+    })
+    await vi.waitFor(() => expect(host.owner.peek()?.model.code).toBe(code))
+    const replacement = host.owner.peek()!
+    expect(replacement).not.toBe(original)
+    expect(replacement.actor.getSnapshot().matches('Sketch no face')).toBe(true)
+    replacement.actor.send({
+      type: 'Select sketch solve plane',
+      data: replacement.rust.defaultPlanes!.xy,
+    })
+    await vi.waitFor(() =>
+      expect(replacement.actor.getSnapshot().matches('sketchSolveMode')).toBe(
+        true
+      )
+    )
+  } finally {
+    await host.dispose()
+    await view.dispose()
+  }
+})
+
 it('retires the old machine before external re-execution and creates a new owner without touching a sibling view', async () => {
   const first = await openMachineTestView(),
     second = await openMachineTestView()

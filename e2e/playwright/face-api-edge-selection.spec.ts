@@ -71,7 +71,6 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
     homePage,
   }) => {
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', testCode)
     )
@@ -220,7 +219,6 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
     homePage,
   }) => {
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', testCode)
     )
@@ -280,7 +278,6 @@ hide(sketch001)`
 
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await editor.expectEditor.toContain('surface001 = extrude')
     await editor.closePane()

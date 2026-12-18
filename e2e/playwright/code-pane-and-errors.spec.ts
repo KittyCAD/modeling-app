@@ -115,9 +115,8 @@ extrude001 = extrude(region001, length = 10mm)`
   test(
     'KCL errors with functions show hints for the entire backtrace',
     { tag: '@web' },
-    async ({ page, homePage, scene, cmdBar, editor, toolbar }) => {
+    async ({ page, homePage, cmdBar, editor, toolbar }) => {
       await homePage.goToModelingScene()
-      await scene.settled()
 
       const code = `fn check(@x) {
   return assert(x, isGreaterThan = 0)

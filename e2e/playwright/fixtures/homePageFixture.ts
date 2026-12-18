@@ -1,3 +1,4 @@
+import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import {
   closeOnboardingModalIfPresent,
   waitForAuthentication,
@@ -33,7 +34,10 @@ export class HomePageFixture {
   appHeader!: Locator
   tutorialBtn!: Locator
 
-  constructor(page: Page) {
+  constructor(
+    page: Page,
+    private readonly scene = new SceneFixture(page)
+  ) {
     this.page = page
 
     this.projectSection = this.page.getByTestId('home-section')
@@ -180,9 +184,10 @@ export class HomePageFixture {
     await projectCard.click()
   }
 
+  /** Use createAndGoToProject instead to observe startup before modeling is ready. */
   goToModelingScene = async (name = 'test-project') => {
     await this.createAndGoToProject(name)
-    await closeOnboardingModalIfPresent(this.page)
+    await this.scene.settled()
   }
 
   isNativeFileMenuCreated = async () => {

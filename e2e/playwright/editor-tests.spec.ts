@@ -89,7 +89,6 @@ test.describe('Editor tests', { tag: '@web' }, () => {
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
-    await scene.settled()
 
     // check no error to begin with
     await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
@@ -130,7 +129,6 @@ sketch001 = startSketchOn(XY)
       editor,
     }) => {
       await homePage.goToModelingScene()
-      await scene.settled()
       const slowCode = `${cacheModelCode}
 cloud = patternCircular3d(body, instances = 10, axis = X, center = [20, 2, 20])
   |> patternCircular3d(instances = 10, axis = Y, center = [0, 20, 0])
@@ -189,10 +187,9 @@ cloud = patternCircular3d(body, instances = 10, axis = X, center = [20, 2, 20])
         appendScalar: true,
       },
     ]) {
-      test(title, async ({ homePage, page, scene, editor }) => {
+      test(title, async ({ homePage, page, editor }) => {
         await page.setBodyDimensions({ width: 1000, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
         await editor.replaceCode('', cacheModelCode)
         const before = await editorCacheReceipt(page)
         expect(before.code).toBe(cacheModelCode)
@@ -316,7 +313,6 @@ my_var = 1 + 2`.replaceAll('\n', '')
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -454,7 +450,6 @@ my_var = 1 + 2`.replaceAll('\n', '')
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -592,7 +587,6 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -631,7 +625,6 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
       await page.setBodyDimensions({ width: 1200, height: 500 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
 
       // check no error to begin with
       await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
@@ -737,7 +730,6 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await editor.replaceCode('', initialCode)
     await scene.settled({ expectError: true })
     await editor.scrollToText(initialCode.trimStart().split('\n')[0])
@@ -916,7 +908,6 @@ sketch001 = startSketchOn(XZ)
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -1099,7 +1090,6 @@ sketch001 = startSketchOn(XZ)
     await page.setBodyDimensions(viewportSize)
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await editor.replaceCode('', initialCode)
     await editor.scrollToText(initialCode.trimStart().split('\n')[0])
 

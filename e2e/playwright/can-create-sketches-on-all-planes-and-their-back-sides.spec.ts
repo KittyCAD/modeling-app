@@ -25,7 +25,6 @@ test.describe(
       await page.setBodyDimensions({ width: 1200, height: 500 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
       const local = await scene.streamWrapper.evaluate(
         (element) => element.playwrightScene!.machineInput!.manager.geometryOnly
       )
@@ -141,7 +140,6 @@ yzPlane = offsetPlane(YZ, offset = 0.05)
 `
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )

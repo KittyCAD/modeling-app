@@ -109,6 +109,17 @@ export const OnboardingCard = ({
   </div>
 )
 
+// Choose the Welcome file before rendering. A second navigation from the
+// mounted card can race Escape while the tutorial project is still loading.
+function onboardingUrl(projectPath: string, step: OnboardingStatus) {
+  const route = joinRouterPaths(projectPath, PATHS.ONBOARDING, step)
+  if (step !== onboardingStartPath) return route
+  const query = new URLSearchParams({
+    file: coldPlateParts[0].requestedFileName,
+  })
+  return route + '?' + query.toString()
+}
+
 export function useNextClick(newStatus: OnboardingStatus) {
   const { settings, registry } = useApp()
   const filePath = getProjectShellBasePath(
@@ -130,7 +141,7 @@ export function useNextClick(newStatus: OnboardingStatus) {
       type: 'set.app.onboardingStatus',
       data: { level: 'user', value: newStatus },
     })
-    const targetRoute = joinRouterPaths(filePath, PATHS.ONBOARDING, newStatus)
+    const targetRoute = onboardingUrl(filePath, newStatus)
     void navigate(targetRoute, { replace: true })
   }, [filePath, newStatus, navigate, settings])
 }
@@ -371,11 +382,7 @@ async function createOnboardingProject(
   }
 
   await deps.navigate(
-    joinRouterPaths(
-      projectRoute(project.address),
-      PATHS.ONBOARDING,
-      onboardingStatus
-    )
+    onboardingUrl(projectRoute(project.address), onboardingStatus)
   )
 }
 

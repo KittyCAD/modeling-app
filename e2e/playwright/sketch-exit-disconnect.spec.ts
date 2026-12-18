@@ -9,7 +9,6 @@ test.describe('Sketch exit after disconnect', { tag: '@web' }, () => {
       { tag: '@skipLocalEngine' },
       async ({ page, homePage, scene, toolbar }) => {
         await homePage.goToModelingScene()
-        await scene.settled()
         await toolbar.startSketchOnDefaultPlane('Top plane')
         await expect(toolbar.exitSketchBtn).toBeEnabled()
 

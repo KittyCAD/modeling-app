@@ -92,11 +92,23 @@ const extension = factory({
       const editor = editorForEvent(event)
       if (editor) saving.focus(editor)
     }
-    const currentEditor = () =>
-      editorViewForTarget(
-        editorsInputs.editorsService.current.value?.views.peek() ?? [],
-        document.activeElement
-      )?.editor ?? saving.service.lastFocusedEditor.peek()
+    const currentEditor = () => {
+      const candidate =
+        editorViewForTarget(
+          editorsInputs.editorsService.current.value?.views.peek() ?? [],
+          document.activeElement
+        )?.editor ?? saving.service.lastFocusedEditor.peek()
+      const owner =
+        candidate &&
+        editorsInputs.editorsService.current.value?.openingFor(candidate)
+      if (
+        owner &&
+        owner !==
+          project.projectSessionService.current.value?.currentSession.peek()
+      )
+        return
+      return candidate
+    }
     function UnsavedIndicator({ editor }: { editor: Editor }) {
       useSignals()
       if (!saving.service.state(editor).value.dirty) return null
