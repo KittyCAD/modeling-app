@@ -97,7 +97,11 @@ function AreaContent({
   const { context } = host
   if (area.scope === 'global')
     return (
-      <area.Component>
+      <area.Component
+        placement={
+          host.arrangement && { id: layout.id, arrangement: host.arrangement }
+        }
+      >
         {context.scope === 'global' ? context.content?.get(area.id) : undefined}
       </area.Component>
     )
@@ -699,6 +703,7 @@ export function WorkspaceHost({
   }
   const host: TreeHost = {
     context,
+    arrangement,
     areas: choices,
     disabled,
     edit,
