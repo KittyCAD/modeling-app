@@ -705,7 +705,7 @@ sketch001 = sketch(on = YZ) {
           rustContext: {},
           engineCommandManager: {},
           wasmInstance: {},
-          commandBarActor: {},
+          commandBarActor: commandBarActorInThisFile,
           machineManager: {},
         } as any
 
@@ -771,7 +771,7 @@ sketch001 = sketch(on = YZ) {
         rustContext: {},
         engineCommandManager: {},
         wasmInstance: {},
-        commandBarActor: {},
+        commandBarActor: commandBarActorInThisFile,
         machineManager: {},
       })
 
