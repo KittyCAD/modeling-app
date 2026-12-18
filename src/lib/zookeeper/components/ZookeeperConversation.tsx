@@ -426,6 +426,7 @@ function ZookeeperSelectionBadge({
 interface ZookeeperConversationInputProps {
   className: string
   composerBoxRef?: RefObject<HTMLDivElement | null>
+  commandPending?: boolean
   draftKey?: string
   composer?: ZookeeperConversationProps['composer']
   contexts: ZookeeperManagerPromptContext[]
@@ -476,13 +477,18 @@ export const ZookeeperConversationInput = (
   const lastModeScopeKey = useRef(props.modeScopeKey)
   const completions = useComposerCompletions(
     registry,
-    commands,
-    !!props.composer && !dictating && !attachments.length,
+    props.composer ? commands : undefined,
+    !!props.composer &&
+      !props.commandPending &&
+      !dictating &&
+      !attachments.length,
     value,
     composerBox,
     props.composer?.onCommand,
     () => setValue((current) => (current === value ? '' : current))
   )
+  const commandLocked =
+    completions.commandOpen || completions.executing || props.commandPending
   const [isDraggingOver, setIsDraggingOver] = useState(false)
   const [isZoodleActive, setIsZoodleActive] = useState(false)
   const zoodleUpdates = useRef(Promise.resolve())
@@ -554,7 +560,7 @@ export const ZookeeperConversationInput = (
   }, [draft, value])
   const sending = useRef(false)
   const onClick = () => {
-    if (props.disabled || sending.current) return
+    if (props.disabled || commandLocked || sending.current) return
     const final = finishDictation(draft)
     if (final) {
       sending.current = true
@@ -715,7 +721,7 @@ export const ZookeeperConversationInput = (
   const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    if (props.disabled) return
+    if (props.disabled || commandLocked) return
     if (isExternalFileDrag(e)) {
       setIsDraggingOver(true)
     }
@@ -737,7 +743,7 @@ export const ZookeeperConversationInput = (
     e.preventDefault()
     e.stopPropagation()
     setIsDraggingOver(false)
-    if (props.disabled) return
+    if (props.disabled || commandLocked) return
 
     const files = Array.from(e.dataTransfer.files)
     if (!files.length) return
@@ -792,7 +798,7 @@ export const ZookeeperConversationInput = (
   const home = props.composer?.home
   const newChat = props.composer?.onNewChat
   return (
-    <div className={props.className}>
+    <fieldset className={`min-w-0 ${props.className}`} disabled={commandLocked}>
       {newChat && (
         <AreaMenu>
           <NewChatButton
@@ -861,6 +867,7 @@ export const ZookeeperConversationInput = (
                 : 'What would you like to do?'
           }
           onKeyDown={(event) => {
+            if (commandLocked) return
             if (completions.keyDown(event)) return
             submitPromptOnEnter(event, () => {
               if (completions.active) completions.run(completions.active)
@@ -1020,7 +1027,7 @@ export const ZookeeperConversationInput = (
           verify information.
         </div>
       )}
-    </div>
+    </fieldset>
   )
 }
 
