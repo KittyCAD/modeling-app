@@ -1,0 +1,178 @@
+import { effect } from '@preact/signals-core'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
+import { Registry, slot } from 'plankton'
+import { afterEach, expect, it } from 'vitest'
+import docs from '@src/lib/docs/registry'
+import Docs from '@src/lib/docs/Docs'
+import { pages, searchDocs } from '@src/lib/docs/catalog'
+import { searchDocumentation } from '@src/lib/docs/command'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { ClientCommandError } from '@src/lib/zookeeper/clientCommands'
+
+afterEach(cleanup)
+
+it('registers Docs independently of any project and releases it on removal', async ({
+  onTestFinished,
+}) => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  const features = slot([docs])
+  await registry.configure([features])
+  const contributions = () =>
+    registry.get(workspaceAreasFacet).filter((area) => area.id === 'docs')
+  expect(contributions()).toMatchObject([{ label: 'Docs', scope: 'global' }])
+  await registry.replace(features, [])
+  expect(contributions()).toEqual([])
+  await registry.replace(features, [docs])
+  expect(contributions()).toHaveLength(1)
+})
+
+it('finds article text as well as titles and ranks exact matches above mentions', () => {
+  expect(searchDocs('  EXTRUDE   solid ')[0].title).toBe('Extrude Solid')
+  expect(searchDocs('zoo auth login')[0].path).toBe(
+    '/docs/developer-tools/cli/manual/zoo_auth_login'
+  )
+  expect(
+    searchDocs('with-token').some((page) => page.title === 'zoo auth login')
+  ).toBe(true)
+  expect(searchDocs('How do I extrude a solid?')[0].title).toBe('Extrude Solid')
+  expect(searchDocs('std::sketch::extrude')[0].title).toBe('extrude')
+  expect(searchDocs('extrude')[0].path).toBe(
+    '/docs/kcl-std/functions/std-sketch-extrude'
+  )
+  expect(searchDocs('What can I make with Zoo Manufacturing?')[0].path).toMatch(
+    /^\/docs\/faq#faq-/
+  )
+  expect(pages.some((page) => page.body.includes('{{pricing.'))).toBe(false)
+  expect(new Set(pages.map((p) => p.path)).size).toBe(pages.length)
+})
+
+it('gives Zookeeper bounded, paged citations with no raw document payload', async () => {
+  const first = await searchDocumentation({ query: 'sketch' })
+  if (first instanceof Error) throw first
+  expect(first.results.length).toBeGreaterThan(0)
+  expect(first.next_offset).toBe(first.results.length)
+  const second = await searchDocumentation({
+    query: 'sketch',
+    offset: first.next_offset,
+  })
+  if (second instanceof Error) throw second
+  const urls = first.results.map((result) => result.url)
+  for (const hit of first.results) {
+    expect(hit.url).toMatch(/^https:\/\/zoo\.dev\/docs\//)
+    expect(hit.excerpt.length).toBeLessThanOrEqual(500)
+    expect(hit).not.toHaveProperty('body')
+  }
+  expect(second.results.every((result) => !urls.includes(result.url))).toBe(
+    true
+  )
+  expect(
+    await searchDocumentation({ query: 'no-such-page-xyzzy' })
+  ).toMatchObject({ results: [] })
+  for (const args of [
+    {},
+    { query: ' ' },
+    { query: 'x'.repeat(301) },
+    { query: 'design', offset: -1 },
+    { query: 'design', offset: 1.5 },
+    { query: 'design', url: 'https://example.org' },
+  ]) {
+    expect(await searchDocumentation(args)).toBeInstanceOf(ClientCommandError)
+  }
+})
+
+it('keeps searches independent and opens linked articles in the same pane', () => {
+  render(
+    <>
+      <section aria-label="First">
+        <Docs />
+      </section>
+      <section aria-label="Second">
+        <Docs />
+      </section>
+    </>
+  )
+  const panel = within(screen.getByRole('region', { name: 'First' }))
+  const field = panel.getByRole('searchbox')
+  fireEvent.change(field, { target: { value: 'extrude surface' } })
+  fireEvent.click(panel.getByRole('button', { name: 'Extrude Surface' }))
+  expect(panel.getByRole('heading', { name: 'Extrude Surface' })).toBeVisible()
+  fireEvent.click(panel.getAllByRole('link', { name: 'Extrude Solid' })[0])
+  expect(panel.getByRole('heading', { name: 'Extrude Solid' })).toBeVisible()
+  expect(
+    panel.getByRole('img', { name: /Extrude Solid tool overview/ })
+  ).toHaveAttribute(
+    'src',
+    expect.stringMatching(/^https:\/\/zoo.dev\/documentation-assets\//)
+  )
+  expect(
+    within(screen.getByRole('region', { name: 'Second' })).getByRole(
+      'searchbox'
+    )
+  ).toHaveValue('')
+  fireEvent.click(panel.getByRole('button', { name: 'Back' }))
+  expect(panel.getByRole('heading', { name: 'Extrude Surface' })).toBeVisible()
+  fireEvent.click(panel.getByRole('button', { name: 'Back' }))
+  expect(panel.getByRole('searchbox')).toHaveValue('extrude surface')
+  fireEvent.change(panel.getByRole('searchbox'), {
+    target: { value: 'absent-query-xyzzy' },
+  })
+  expect(panel.getByText(/No results/)).toBeVisible()
+})
+
+it('sends an article to the focused reader and leaves other copies alone', async ({
+  onTestFinished,
+}) => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  await registry.configure([docs])
+  const area = registry
+    .get(workspaceAreasFacet)
+    .find((area) => area.id === 'docs')
+  if (area?.scope !== 'global') throw new Error('Missing Docs area')
+  const action = area.zookeeper?.actions?.find((action) => action.id === 'open')
+  if (!action) throw new Error('Missing open action')
+  let ready: boolean | undefined
+  onTestFinished(
+    effect(() => {
+      ready = action.ready?.(undefined)
+    })
+  )
+  expect(ready).toBe(false)
+  const { Component } = area
+  const { unmount } = render(
+    <>
+      <Component />
+      <Component />
+    </>
+  )
+  const [first, second] = await screen.findAllByRole('searchbox')
+  expect(ready).toBe(true)
+  fireEvent.change(first, { target: { value: 'sketch' } })
+  second.focus()
+  const url = 'https://zoo.dev/docs/kcl-lang/sketches'
+  expect(action.run(undefined, url, () => false)).toBeInstanceOf(Error)
+  expect(screen.queryByRole('article')).toBeNull()
+  act(() => {
+    expect(action.run(undefined, url, () => true)).toBeUndefined()
+  })
+  expect(
+    screen.getByRole('article', { name: 'Sketch Blocks and Constraints' })
+  ).toBeVisible()
+  expect(first).toHaveValue('sketch')
+  act(() => {
+    expect(action.run(undefined, '', () => true)).toBeUndefined()
+  })
+  expect(
+    screen.getAllByRole('heading', { name: 'Browse by topic' })
+  ).toHaveLength(1)
+  unmount()
+  expect(ready).toBe(false)
+})

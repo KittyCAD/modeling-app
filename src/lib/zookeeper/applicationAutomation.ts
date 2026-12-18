@@ -1,4 +1,5 @@
 import { effect, signal, type ReadonlySignal } from '@preact/signals-core'
+import { docsCommand, searchDocumentation } from '@src/lib/docs/command'
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
 import { isRecord } from '@src/lib/utils'
 import type { ApplicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
@@ -42,6 +43,7 @@ type Options = Parameters<ProjectClientCommands['connect']>[0] & {
 
 const commands: ClientCommandDefinition[] = [
   ...applicationCommands,
+  docsCommand,
   {
     id: 'application.area',
     title: 'Run an Area action',
@@ -197,14 +199,16 @@ export function connectApplication(
         return new ClientCommandError(
           'There are no active personal instructions granting permission.'
         )
-      const readOnly =
-        id === 'application.search' || id === 'workspaces.inspect'
+      const canRunDuringInteraction =
+        id === 'application.search' ||
+        id === 'workspaces.inspect' ||
+        id === docsCommand.id
       const sketchRequest =
         id === 'application.area' &&
         args.area_id === 'kcl.modeling' &&
         args.action === 'sketchToolbar' &&
         args.intent === 'explicit'
-      if (!readOnly) {
+      if (!canRunDuringInteraction) {
         const tool = activeInteraction(deps, sketchRequest)
         if (tool || actionTurn.pending.peek()) {
           if (tool && !actionTurn.pending.peek()) {
@@ -249,7 +253,7 @@ export function connectApplication(
         actionTurn.record({ label: 'Updated personal instructions' })
         return { saved: true, effective: 'next message' }
       }
-      if (id === 'application.area') {
+      const runArea = async (args: Record<string, unknown>) => {
         const area = available().find((choice) => choice.id === args.area_id)
         const action = area?.zookeeper?.actions?.find(
           (candidate) => candidate.id === args.action
@@ -311,6 +315,33 @@ export function connectApplication(
         if (result) return new ClientCommandError(result.message)
         actionTurn.record({ label: action.label })
         return { completed: true }
+      }
+      if (id === 'application.area') return runArea(args)
+      if (id === docsCommand.id) {
+        const result = await searchDocumentation(args)
+        if (result instanceof Error) return result
+        if (!isCurrent())
+          return new ClientCommandError(
+            'The originating response or tab is no longer active.'
+          )
+        // A lookup can still answer the question while the user is editing.
+        if (
+          activeInteraction(deps) ||
+          actionTurn.pending.peek() ||
+          !proactiveWorkspaceChanges()
+        )
+          return { ...result, displayed: false }
+        const shown = await runArea({
+          area_id: 'docs',
+          action: 'search',
+          value: result.query,
+          intent: 'proactive',
+        })
+        if (!isCurrent())
+          return new ClientCommandError(
+            'The originating response or tab is no longer active.'
+          )
+        return { ...result, displayed: !(shown instanceof Error) }
       }
       if (id.startsWith('application.')) {
         return executeApplicationCommand(request, {
