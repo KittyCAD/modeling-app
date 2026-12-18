@@ -2508,7 +2508,8 @@ describe('project screen', () => {
     expect(screen.queryByText('Project browser')).toBeNull()
     expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
     await act(() => router.navigate(-1))
-    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
+    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveAttribute(
+      'placeholder',
       'Home'
     )
     expect(
@@ -2787,7 +2788,7 @@ describe('project screen', () => {
     const option = await screen.findByRole('option', { name: 'Interface' })
     expect(screen.queryByRole('option', { name: 'Code' })).toBeNull()
     fireEvent.click(option)
-    expect(await strip.findByDisplayValue('Interface')).toBeVisible()
+    expect(await strip.findByPlaceholderText('Interface')).toBeVisible()
     expect(
       await screen.findByRole('region', { name: 'API reference' })
     ).toBeVisible()
@@ -2795,7 +2796,7 @@ describe('project screen', () => {
     expect(tabs.activeId.peek()).toBe(tabId)
     fireEvent.click(strip.getByRole('button', { name: 'Show workspaces' }))
     fireEvent.click(await screen.findByRole('option', { name: 'Design' }))
-    expect(await strip.findByDisplayValue('Design')).toBeVisible()
+    expect(await strip.findByPlaceholderText('Design')).toBeVisible()
     expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
     expect(tabs.activeId.peek()).toBe(tabId)
     expect(editors.editors.peek()).toContain(editor)

@@ -52,6 +52,10 @@ import {
   type ImperativePanelGroupHandle,
 } from 'react-resizable-panels'
 import { CustomIcon } from '@src/components/CustomIcon'
+import {
+  areaPickerGroups,
+  showInAreaPicker,
+} from '@src/lib/workspaces/areaPickerGroups'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import type {
@@ -313,12 +317,8 @@ function AreaHeader({
       node.removeEventListener('keydown', key)
     }
   }, [])
-  function openOptions(button: HTMLButtonElement) {
-    const box = button.getBoundingClientRect()
-    controls.current?.openAt(box.left, box.top)
-  }
-  const options = host.areas
-  const area = options.find((a) => a.id === layout.areaId)
+  const options = host.areas.filter(showInAreaPicker)
+  const area = host.areas.find((a) => a.id === layout.areaId)
   const label = area?.label ?? layout.areaId
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
   return (
@@ -337,44 +337,16 @@ function AreaHeader({
         options={options}
         fallbackLabel={label}
         placement="area"
-        footer={
-          <button
-            type="button"
-            aria-haspopup="menu"
-            aria-keyshortcuts="Shift+F10"
-            title="Area options (Shift+F10)"
-            className="m-0 flex w-full items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-sm text-default hover:bg-3"
-            // The portaled footer is outside the listbox. Open before the combobox dismisses it on click.
-            onPointerDown={(event) => {
-              if (event.button !== 0) return
-              event.preventDefault()
-              openOptions(event.currentTarget)
-            }}
-            onClick={(event) => {
-              if (!event.detail) openOptions(event.currentTarget)
-            }}
-          >
-            <CustomIcon name="layout" aria-hidden className="h-5 w-5 text-2" />
-            Area options
-            <kbd aria-hidden className="ml-auto text-xs text-2">
-              ⇧F10
-            </kbd>
-            <CustomIcon
-              name="caretDown"
-              aria-hidden
-              className="h-4 w-4 -rotate-90"
-            />
-          </button>
-        }
+        groupOptions={areaPickerGroups}
         onChange={(areaId) => {
           const selected = options.find((a) => a.id === areaId)
-          if (selected)
-            host.edit.update(
-              changeType(host.edit.root, layout.id, {
-                areaId,
-                scope: selected.scope,
-              })
-            )
+          if (!selected || areaId === layout.areaId) return
+          host.edit.update(
+            changeType(host.edit.root, layout.id, {
+              areaId,
+              scope: selected.scope,
+            })
+          )
         }}
       />
       <div ref={menu} className="ml-auto flex shrink-0 items-center" />
@@ -383,7 +355,7 @@ function AreaHeader({
         ref={controls}
         edit={host.edit}
         item={layout}
-        areas={host.areas}
+        areas={host.areas.filter(showInAreaPicker)}
         label={label}
       />
       <button
@@ -464,7 +436,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
               <AreaControls
                 item={layout}
                 edit={host.edit}
-                areas={host.areas}
+                areas={host.areas.filter(showInAreaPicker)}
                 label="Empty Area"
               />
             </div>
@@ -960,7 +932,7 @@ export function WorkspaceHost({
             <ArrangeBar
               current={arranging ? arrangement : undefined}
               edit={edit}
-              areas={choices}
+              areas={host.areas.filter(showInAreaPicker)}
               pointer={drag.pointer}
               startNew={drag.startNew}
             />
