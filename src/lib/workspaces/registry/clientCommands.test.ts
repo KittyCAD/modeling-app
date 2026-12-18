@@ -8,9 +8,9 @@ import type {
   ApplicationAutomation,
   ApplicationAction,
 } from '@src/lib/zookeeper/clientCommands'
-import { computed } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import { expect, it, vi, onTestFinished } from 'vitest'
-import { provide, Registry } from 'plankton'
+import { provide, Registry, slot } from 'plankton'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { settingsService } from '@src/registry/contracts/settings'
@@ -31,9 +31,9 @@ import {
   updateLayout,
   type Workspace,
 } from '@src/lib/workspaces/layout'
-import { createWorkspaceLibrary } from '@src/lib/workspaces/library'
+import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
 import { matchesWorkspace } from '@src/lib/workspaces/matching'
-import { area, withFiles } from '@src/lib/workspaces/presets'
+import { area, homePreview, withFiles } from '@src/lib/workspaces/presets'
 
 const code = area('editor', 'file', 'editors.code')
 const split = withFiles(code)
@@ -51,25 +51,44 @@ function setup(automation?: ApplicationAutomation) {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => data.set(key, value),
   }
-  const library = createWorkspaceLibrary(storage)
+  const library = {
+    definitions: [] as readonly Workspace[],
+    presets: [definition],
+    update(value: readonly Workspace[]) {
+      this.definitions = value
+    },
+  }
   const active = createArrangement(definition, undefined, storage)
   const select = vi.fn()
   const share = vi.fn(async (_item: Workspace) => 'shared.file.example')
   const confirm = vi.fn(() => false)
-  library.active.value = active
-  library.management.value = { options: [definition], select, share }
+  const selection = signal<ActiveWorkspace>({
+    tabId: 'one',
+    workspace: definition,
+    arrangement: active,
+    options: [definition],
+    select,
+    share,
+  })
   const context = {
     tab: { id: 'one', file: 'main.kcl', scope: 'file' as const },
     library,
+    areas: [],
     choices: [
       { id: 'editors.code', scope: 'file', label: 'Code' },
-      { id: 'files', scope: 'project', label: 'Project Files' },
+      {
+        id: 'files',
+        scope: 'project',
+        label: 'Project Files',
+        zookeeper: { placement: 'left' },
+      },
       { id: 'activity', scope: 'global', label: 'Activity' },
     ] as const,
   }
   const account = { token: 'private' }
   const commands = createWorkspaceCommands({
     automation,
+    selection,
     context: () => context,
     confirm,
     getApiToken: () => account.token,
@@ -78,6 +97,7 @@ function setup(automation?: ApplicationAutomation) {
     commands,
     active,
     library,
+    selection,
     context,
     storage,
     confirm,
@@ -123,7 +143,10 @@ function connect(commands: ClientCommandTransport) {
   return { catalog, request, inspect }
 }
 
-it('publishes command edits through user Settings and rejects a stale edit after a Settings change', async () => {
+async function projectCommands(
+  workspace = definition,
+  options: readonly Workspace[] = [workspace]
+) {
   const registry = new Registry()
   const settings = createTestSettings()
   const field = workspaceSettings.layout.workspaces.createSetting()
@@ -136,7 +159,8 @@ it('publishes command edits through user Settings and rejects a stale edit after
     )
       field.user = event.data.value
   })
-  await registry.configure([workspaces, provide(settingsService, settings)])
+  const provider = slot([provide(settingsService, settings)])
+  await registry.configure([workspaces, provider])
   onTestFinished(() => registry.dispose())
   const tabs = registry.required(workspaceTabsService)
   const projects = createProjectSessionService({
@@ -157,23 +181,37 @@ it('publishes command edits through user Settings and rejects a stale edit after
   )
   const tabId = tabs.activeId.peek()
   if (!tabId) throw new Error('Missing project Tab')
-  const arrangement = createArrangement(definition)
+  const arrangement = createArrangement(workspace)
+  const select = vi.fn()
   tabs.connectSelection(() => ({
     tabId,
     arrangement,
-    workspace: definition,
-    options: [definition],
-    select: vi.fn(),
+    workspace,
+    options,
+    select,
   }))
-  const { request, inspect } = connect(
-    registry.required(projectClientCommandsService).connect({
-      opening,
-      activeGroup: () => undefined,
-      isCurrent: () => true,
-      getApiToken: () => 'private',
-      confirm: () => true,
-    })
-  )
+  const commands = registry.required(projectClientCommandsService).connect({
+    opening,
+    activeGroup: () => undefined,
+    isCurrent: () => true,
+    getApiToken: () => 'private',
+    confirm: () => true,
+  })
+  return {
+    registry,
+    provider,
+    settings,
+    field,
+    arrangement,
+    select,
+    commands,
+    ...connect(commands),
+  }
+}
+
+it('publishes command edits through user Settings and rejects a stale edit after a Settings change', async () => {
+  const { registry, field, arrangement, request, inspect } =
+    await projectCommands()
   const created = await request('create', {
     token: await inspect(),
     name: 'Review',
@@ -192,6 +230,59 @@ it('publishes command edits through user Settings and rejects a stale edit after
     registry.get(workspaceDefinitionsFacet).map((c) => c.workspace.label)
   ).toContain('From Settings')
   expect(arrangement.get()).toEqual(code)
+})
+
+it('refuses personal saves while Settings is absent and resumes when the provider returns', async () => {
+  const { registry, provider, settings, field, request, inspect } =
+    await projectCommands()
+  await request('create', { token: await inspect(), name: 'Review' })
+  const token = await inspect()
+  await registry.replace(provider, [])
+  expect((await request('create', { token, name: 'Stale' })).status).toBe(
+    'rejected'
+  )
+  expect((await request('inspect')).result?.personal).toEqual([])
+  const unavailable = await request('create', {
+    token: await inspect(),
+    name: 'Unavailable',
+  })
+  expect(unavailable.status).toBe('rejected')
+  expect(unavailable.error).toMatch(/Settings/)
+  await registry.replace(provider, [provide(settingsService, settings)])
+  const restored = await request('create', {
+    token: await inspect(),
+    name: 'Restored',
+  })
+  expect(restored.status).toBe('succeeded')
+  expect(field.current.map((w) => w.label)).toEqual(['Review', 'Restored'])
+})
+
+it('keeps global picker destinations out of Home preview project commands', async () => {
+  const libraries: Workspace = {
+    id: 'home',
+    label: 'Libraries',
+    defaultScope: 'global',
+    defaultVersion: 1,
+    layout: area('home.libraries', 'global'),
+  }
+  const { request, select, commands } = await projectCommands(homePreview, [
+    homePreview,
+    definition,
+    libraries,
+  ])
+  const inspection = await request('inspect')
+  const result = await request('select', {
+    token: inspection.result?.token,
+    workspace_id: libraries.id,
+  })
+  expect(select).not.toHaveBeenCalled()
+  expect(result.status).toBe('rejected')
+  const compatible = [
+    expect.objectContaining({ id: homePreview.id }),
+    expect.objectContaining({ id: definition.id }),
+  ]
+  expect(inspection.result?.compatible).toEqual(compatible)
+  expect(commands.snapshot?.()?.compatible).toEqual(compatible)
 })
 
 it('uses the destination scope for preset name conflicts', async () => {
@@ -278,7 +369,7 @@ it('applies layout and status changes immediately, one undo step each', async ()
 })
 
 it('saves a matching personal definition, renames it and respects confirmation on delete', async () => {
-  const { request, inspect, storage, active, confirm, library } = setup()
+  const { request, inspect, active, confirm, library } = setup()
   const rules = [{ kind: 'extension', extension: '.kcl' }]
   const created = await request('create', {
     token: await inspect(),
@@ -287,7 +378,7 @@ it('saves a matching personal definition, renames it and respects confirmation o
     rules_json: JSON.stringify(rules),
   })
   const workspace_id = created.result?.id
-  expect(createWorkspaceLibrary(storage).definitions.value).toMatchObject([
+  expect(library.definitions).toMatchObject([
     { label: 'Review', layout: split, fileRules: rules },
   ])
   await request('update', {
@@ -295,17 +386,17 @@ it('saves a matching personal definition, renames it and respects confirmation o
     token: await inspect(),
     name: 'Review parts',
   })
-  expect(library.definitions.value).toMatchObject([
+  expect(library.definitions).toMatchObject([
     { id: workspace_id, label: 'Review parts', fileRules: rules },
   ])
   expect(active.get()).toEqual(code)
   expect(
     (await request('delete', { workspace_id, token: await inspect() })).status
   ).toBe('rejected')
-  expect(library.definitions.value).toHaveLength(1)
+  expect(library.definitions).toHaveLength(1)
   confirm.mockReturnValue(true)
   await request('delete', { workspace_id, token: await inspect() })
-  expect(createWorkspaceLibrary(storage).definitions.value).toHaveLength(0)
+  expect(library.definitions).toHaveLength(0)
 })
 
 it('selects compatible definitions and writes only confirmed project copies', async () => {
@@ -348,16 +439,18 @@ it.each([
 )
 
 it('rejects stale changes after switching Tabs, changing files, editing, or signing out', async () => {
-  const { request, inspect, active, context, library, account } = setup()
+  const { request, inspect, active, context, library, account, selection } =
+    setup()
   for (const change of [
     () => {
       context.tab = { ...context.tab, id: 'two' }
+      selection.value = { ...selection.peek(), tabId: 'two' }
     },
     () => {
       context.tab = { ...context.tab, file: 'other.kcl' }
     },
     () => {
-      library.definitions.value = [...library.definitions.peek()]
+      library.definitions = [...library.definitions]
     },
     () => active.set(split),
     () => active.begin(),
@@ -372,7 +465,7 @@ it('rejects stale changes after switching Tabs, changing files, editing, or sign
       (await request('create', { token, name: 'Wrong target' })).status
     ).toBe('rejected')
   }
-  expect(library.definitions.value).toHaveLength(0)
+  expect(library.definitions).toHaveLength(0)
 })
 
 it('rejects unadvertised fields, stale catalogs and changes to built-ins', async () => {
@@ -397,7 +490,7 @@ it('rejects unadvertised fields, stale catalogs and changes to built-ins', async
     ).status
   ).toBe('rejected')
   expect(confirm).not.toHaveBeenCalled()
-  expect(library.definitions.value).toHaveLength(0)
+  expect(library.definitions).toHaveLength(0)
 })
 
 it('authors a Global Workspace from a File Tab without leaking File Areas into Home', async () => {
@@ -412,7 +505,7 @@ it('authors a Global Workspace from a File Tab without leaking File Areas into H
     token: await inspect(),
     layout_json: JSON.stringify(layout),
   })
-  const [workspace] = library.definitions.value
+  const [workspace] = library.definitions
   expect(workspace.layout).toEqual(layout)
   expect(matchesWorkspace({ workspace }, { tab: { scope: 'global' } })).toBe(
     true
@@ -518,7 +611,7 @@ it('shares an Area change with Workspace Undo, Redo and the originating conversa
 })
 
 it('respects a manual collapse across conversations and reloads until an explicit request', async () => {
-  const { commands, active, session, library, storage } = workspaceSession()
+  const { commands, active, session, selection, storage } = workspaceSession()
   active.set(split)
   active.set(
     updateLayout(split, 'files', (item) => ({ ...item, collapsed: true }))
@@ -531,7 +624,7 @@ it('respects a manual collapse across conversations and reloads until an explici
   commands.beginTurn()
   expect(await commands.openArea('files', 'proactive')).toBeInstanceOf(Error)
   const restored = createArrangement(definition, undefined, storage)
-  library.active.value = restored
+  selection.value = { ...selection.peek(), arrangement: restored }
   expect(await commands.openArea('files', 'proactive')).toBeInstanceOf(Error)
   await commands.openArea('files', 'explicit')
   expect(restored.get()).toEqual(split)
@@ -598,27 +691,32 @@ it('does not undo an opening if the user changed that Area', async () => {
 })
 
 it('switches Workspaces with the same Undo and Redo history as the activity entry', async () => {
-  const { library, active, select, request, inspect, actions, commands } =
+  const { selection, active, select, request, inspect, actions, commands } =
     workspaceSession()
   const design = { ...definition, id: 'design', layout: split }
   const next = createArrangement(design)
-  library.management.value = { options: [definition, design], select }
+  selection.value = { ...selection.peek(), options: [definition, design] }
   select.mockImplementation((id: string) => {
-    library.active.value = id === 'code' ? active : next
+    const arrangement = id === 'code' ? active : next
+    selection.value = {
+      ...selection.peek(),
+      arrangement,
+      workspace: arrangement.definition,
+    }
   })
   const result = await request('select', {
     token: await inspect(),
     workspace_id: 'design',
   })
   expect(result.status).toBe('succeeded')
-  expect(library.active.peek()).toBe(next)
+  expect(selection.peek().arrangement).toBe(next)
   await commands.openArea('activity', 'explicit')
   expect(actions[1].undo?.()).toBe(true)
   expect(actions[0].undo?.()).toBe(true)
-  expect(library.active.peek()).toBe(active)
+  expect(selection.peek().arrangement).toBe(active)
   expect(active.canRedo()).toBe(true)
   active.redo()
-  expect(library.active.peek()).toBe(next)
+  expect(selection.peek().arrangement).toBe(next)
   expect(actions[0].canUndo?.()).toBe(true)
   expect(next.canRedo()).toBe(true)
   next.redo()

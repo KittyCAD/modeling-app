@@ -154,11 +154,22 @@ it('does not let a Home preview import, rename or manually save files in a writa
       })
     ),
   ])
-  projects.openProject({
+  const opening = projects.openProject({
     contents: { name: 'part', path: '/part', children: [] },
     metadata: { title: 'Part', readWriteAccess: true },
   })
-  const active = registry.required(workspaceTabsService).library.active
+  const tabs = registry.required(workspaceTabsService)
+  tabs.visitProject(
+    {
+      scope: 'file',
+      file: { project: { kind: 'local', path: '/part' }, path: 'main.kcl' },
+    },
+    opening,
+    projects.retain,
+    'home.preview'
+  )
+  const tabId = tabs.activeId.peek()
+  if (!tabId) throw new Error('Missing preview Tab')
   const preview = presets.find(
     (item) => item.workspace.id === 'home.preview'
   )?.workspace
@@ -170,7 +181,14 @@ it('does not let a Home preview import, rename or manually save files in a writa
   }
   const add = command(PROJECT_IMPORT_COMMAND.id)
   expect(add.disabled).toBe(false)
-  active.value = createArrangement(preview)
+  const arrangement = createArrangement(preview)
+  const disconnect = tabs.connectSelection(() => ({
+    tabId,
+    arrangement,
+    workspace: preview,
+    options: [preview],
+    select: () => {},
+  }))
   for (const id of [
     PROJECT_IMPORT_COMMAND.id,
     RENAME_EDITOR_COMMAND.id,
@@ -179,6 +197,6 @@ it('does not let a Home preview import, rename or manually save files in a writa
     expect(command(id).disabled).toBe(true)
   }
   expect(await add.onSubmit({})).toEqual(new Error('Project is read-only'))
-  active.value = undefined
+  disconnect()
   expect(command(PROJECT_IMPORT_COMMAND.id).disabled).toBe(false)
 })

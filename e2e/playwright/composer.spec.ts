@@ -239,6 +239,7 @@ test(
     await expect(prompt).toHaveValue('')
     await page.getByRole('button', { name: 'New chat', exact: true }).click()
     await expect(project).toHaveValue('New project')
+    await expect(prompt).toHaveValue('')
     await expect(logo).toBeVisible()
   }
 )

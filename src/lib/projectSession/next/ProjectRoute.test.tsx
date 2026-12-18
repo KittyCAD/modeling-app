@@ -1815,6 +1815,11 @@ describe('project screen', () => {
     render(<RouterProvider router={router} />)
     const header = within(screen.getByTestId('app-header-end'))
     expect(await header.findByDisplayValue('Home')).toBeVisible()
+    const tabs = services.required(workspaceTabsService)
+    const options = tabs.selection.peek()?.options
+    expect(
+      options?.filter((option) => option.label === 'Interface')
+    ).toMatchObject([{ id: 'interface-file' }])
     expect(header.queryByTestId('app-header-undo-redo')).toBeNull()
     expect(header.queryByTestId('project-sidebar-toggle')).toBeNull()
     expect(view.preview.value).toBe(true)

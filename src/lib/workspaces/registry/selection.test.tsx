@@ -11,6 +11,7 @@ import {
   settingsService,
 } from '@src/registry/contracts/settings'
 import { routerService } from '@src/registry/contracts/router'
+import { commandsFacet } from '@src/registry/contracts/commands'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import workspaces from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
@@ -84,4 +85,33 @@ it('edits the active Home layout through Settings without mounting a header or a
   cleanup()
   disconnect()
   expect(tabs.selection.value).toBeUndefined()
+})
+
+it('offers Arrange immediately after returning Home, before any Area reads the selection', async () => {
+  await using registry = new Registry()
+  const router = createRouterRegistryService()
+  router.setLocation({ ...router.getLocation(), pathname: '/home' })
+  await registry.configure([workspaces, provide(routerService, router)])
+  const disconnect = homeWorkspaceFor(registry).connect()
+  const arrange = () =>
+    registry
+      .get(commandsFacet)
+      .find((command) => command.id === 'workspaces.arrange')
+  const command = arrange()
+  if (!command) throw new Error('No Arrange command on Home')
+  await command.onSubmit({})
+  expect(
+    registry
+      .required(workspaceTabsService)
+      .selection.peek()
+      ?.arrangement.arranging.peek()
+  ).toBe(true)
+  router.setLocation({
+    ...router.getLocation(),
+    key: 'api',
+    search: '?workspace=api',
+  })
+  expect(arrange()?.disabled).toBe(false)
+  disconnect()
+  expect(arrange()).toBeUndefined()
 })

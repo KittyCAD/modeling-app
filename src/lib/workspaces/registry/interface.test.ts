@@ -40,7 +40,7 @@ function restore(id: string, defaultVersion: number, root: Layout) {
 it('offers one Interface workspace without changing what opens by default', () => {
   const project = { kind: 'cloud', id: 'example' } as const
   for (const [tab, expected] of [
-    [{ scope: 'global' }, 'home'],
+    [{ scope: 'global' }, 'home.composer'],
     [{ scope: 'project', project }, 'project'],
     [{ scope: 'file', file: { project, path: 'notes.md' } }, 'code'],
   ] as const) {

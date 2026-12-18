@@ -1,4 +1,7 @@
-import { factory, provide, Registry } from 'plankton'
+import { act, renderHook } from '@testing-library/react'
+import { createContextualCommands } from '@src/lib/commands/contextual'
+import { useComposerCompletions } from '@src/lib/zookeeper/components/ComposerCompletions'
+import { factory, provide, Registry, slot } from 'plankton'
 import { createActor, fromPromise, waitFor } from 'xstate'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Command } from '@src/lib/commandTypes'
@@ -7,9 +10,13 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
+import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
 import { executeApplicationCommand } from '@src/lib/zookeeper/applicationCommands'
 import { ClientCommandError } from '@src/lib/zookeeper/clientCommands'
-import { commandSystemService } from '@src/registry/contracts/commands'
+import {
+  commandSystemService,
+  contextualCommandsService,
+} from '@src/registry/contracts/commands'
 import { routerService } from '@src/registry/contracts/router'
 import { settingsService } from '@src/registry/contracts/settings'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
@@ -71,15 +78,20 @@ async function palette(command: Partial<Command> = {}) {
     }
   ).start()
   await waitFor(settingsActor, (state) => state.matches('idle'))
+  const contextual = createContextualCommands()
+  const commandBar = slot([
+    provide(commandSystemService, {
+      actor,
+      send: (event) => actor.send(event),
+      useState: () => actor.getSnapshot(),
+    }),
+  ])
   await registry.configure([
     factory({
       create: () => ({
         items: [
-          provide(commandSystemService, {
-            actor,
-            send: (event) => actor.send(event),
-            useState: () => actor.getSnapshot(),
-          }),
+          commandBar,
+          provide(contextualCommandsService, contextual),
           provide(routerService, router),
           provide(settingsService, {
             actor: settingsActor,
@@ -90,6 +102,7 @@ async function palette(command: Partial<Command> = {}) {
           }),
         ],
         dispose: () => {
+          contextual.dispose()
           settingsActor.stop()
           actor.stop()
         },
@@ -101,10 +114,11 @@ async function palette(command: Partial<Command> = {}) {
   const cancelled = vi.fn()
   const isCurrent = vi.fn(() => true)
   const canUndo = vi.fn(() => true)
+  const inputs = applicationInputs(registry)
   function ask(command_id: string, args: Record<string, unknown>) {
     return executeApplicationCommand(
       { command_id, arguments: args },
-      { registry, activity, cancelled, isCurrent, canUndo }
+      { inputs, activity, cancelled, isCurrent, canUndo }
     )
   }
   const run = (args: Record<string, unknown> = {}) =>
@@ -125,6 +139,8 @@ async function palette(command: Partial<Command> = {}) {
     canUndo,
     settings,
     settingsActor,
+    contextual,
+    withdrawCommandBar: () => registry.replace(commandBar, []),
   }
 }
 
@@ -379,4 +395,53 @@ it('allows a native tab command only when requested', async () => {
     status: 'submitted',
   })
   expect(submit).toHaveBeenCalledOnce()
+})
+
+it('rejects an open form if its command provider is withdrawn before submission', async () => {
+  const { run, actor, submit, withdrawCommandBar } = await palette()
+  const result = run()
+  await waitFor(actor, (state) => state.matches('Gathering arguments'))
+  await withdrawCommandBar()
+  actor.send({ type: 'Submit argument', data: { name: 'bracket.kcl' } })
+  expect(await result).toBeInstanceOf(ClientCommandError)
+  expect(submit).not.toHaveBeenCalled()
+})
+
+it('offers the same view commands in the composer and automation when focus leaves the canvas', async () => {
+  const { ask, contextual } = await palette()
+  const view = contextual.register({
+    scopes: signal(['model']),
+    commands: signal<Command[]>([
+      {
+        name: 'Extrude',
+        groupId: 'modeling',
+        scopes: ['model'],
+        needsReview: false,
+        onSubmit: vi.fn(),
+      },
+    ]),
+  })
+  view.offerInPalette()
+  expect(await ask('application.search', { query: 'extrude' })).toMatchObject({
+    commands: [{ id: 'modeling:Extrude' }],
+  })
+  const { result, unmount } = renderHook(() =>
+    useComposerCompletions(
+      registry,
+      registry.required(commandSystemService),
+      true,
+      'extrude',
+      { current: null }
+    )
+  )
+  try {
+    act(() => result.current.focus())
+    expect(result.current.options.map((command) => command.name)).toContain(
+      'Extrude'
+    )
+    act(() => view.dispose())
+    expect(result.current.options).toEqual([])
+  } finally {
+    unmount()
+  }
 })

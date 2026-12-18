@@ -1,6 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  draftAccount,
+  firstPromptKey,
+  setComposerDraftUser,
+  useComposerDraft,
+} from '@src/lib/zookeeper/components/composerDraft'
+import {
   ComposerDictation,
   discardDictation,
   finishDictation,
@@ -200,6 +206,40 @@ it('waits for the final transcript before allowing a send', async () => {
     expect(events).toEqual(['final words', 'sent'])
   } finally {
     discardDictation()
+    audio.restore()
+  }
+})
+
+it('releases the microphone when a signed-in draft leaves a mounted Home Area', async () => {
+  const audio = mockMicrophone()
+  function HomeInput() {
+    const { draft } = useComposerDraft(firstPromptKey())
+    return (
+      <ComposerDictation
+        persistent
+        owner={draft}
+        disabled={!draftAccount()}
+        onTranscript={(words, final) => draft.insertSpeech(words, final)}
+        onActiveChange={() => {}}
+      />
+    )
+  }
+  setComposerDraftUser('speaker')
+  const ui = render(<HomeInput />)
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+    await screen.findByText('Listening for dictation')
+    act(() => setComposerDraftUser(undefined))
+    expect(
+      screen.getByRole('button', { name: 'Start dictation' })
+    ).toBeDisabled()
+    expect(audio.stopTrack).toHaveBeenCalledOnce()
+    expect(audio.recognition.abort).toHaveBeenCalledOnce()
+    expect(audio.close).toHaveBeenCalledOnce()
+  } finally {
+    ui.unmount()
+    discardDictation()
+    setComposerDraftUser(undefined)
     audio.restore()
   }
 })

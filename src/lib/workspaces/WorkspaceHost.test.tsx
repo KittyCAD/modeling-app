@@ -15,7 +15,7 @@ import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
-import { createWorkspaceLibrary } from '@src/lib/workspaces/library'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { area } from '@src/lib/workspaces/presets'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 
@@ -95,7 +95,7 @@ it('animates only the Area that opens, keeping the initial layout still', async 
 
 it('slides the whole Workspace in opposite directions when switching back and forth', () => {
   const animate = vi.spyOn(HTMLElement.prototype, 'animate')
-  const library = createWorkspaceLibrary()
+  const tabs = createWorkspaceTabs()
   function workspace(id: string) {
     const arrangement = createArrangement({
       id,
@@ -107,7 +107,7 @@ it('slides the whole Workspace in opposite directions when switching back and fo
     return (
       <WorkspaceHost
         key={id}
-        library={library}
+        selection={tabs.selection}
         arrangement={arrangement}
         layout={arrangement.get()}
         update={arrangement.set}
