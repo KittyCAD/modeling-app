@@ -169,6 +169,7 @@ use crate::execution::fn_call::CallState;
 use crate::execution::kcl_value::FunctionBody;
 use crate::execution::kcl_value::FunctionSource;
 use crate::execution::kcl_value::KclObjectFields;
+use crate::execution::state::EngineRestriction;
 use crate::execution::state::SketchBlockState;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
@@ -665,9 +666,9 @@ pub(super) async fn run_block(
             cf.source_ranges(),
         )));
     }
-    // A module initialized inside a sketch is still restricted after unwinding
+    // A module can still inherit its caller's restriction after unwinding
     // its own body. Even an empty flush would violate that restriction.
-    if matches!(body_type, BodyType::Root) && !exec_state.is_in_sketch_block() {
+    if matches!(body_type, BodyType::Root) && exec_state.engine_restriction() == EngineRestriction::None {
         exec_state
             .flush_batch(
                 ModelingCmdMeta::new(exec_state, ctx, block_range),

@@ -1086,7 +1086,7 @@ impl ExecutorContext {
                     .restore_scene_objects(&exec_state.global.root_module_artifacts.scene_objects);
             }
             PreserveMem::Normal => {
-                local_state.inherited_sketch_restriction = exec_state.is_in_sketch_block();
+                local_state.inherited_engine_restriction = exec_state.engine_restriction();
                 local_state
                     .artifacts
                     .restore_scene_objects(&exec_state.mod_local.artifacts.scene_objects);
