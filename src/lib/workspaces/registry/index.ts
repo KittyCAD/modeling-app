@@ -30,6 +30,7 @@ import {
 } from '@src/lib/appHeader/registry/contract'
 import { lazy, createElement, Suspense } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import type { Workspace } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import {
   area,
@@ -46,6 +47,45 @@ import {
 const Tabs = lazy(async () => ({
   default: (await import('@src/lib/workspaces/WorkspaceTabs')).WorkspaceTabs,
 }))
+
+// The same account tools are available with or without a project open.
+// Keep the original Home ID and save arrangements separately for each scope.
+function interfaceWorkspace(
+  scope: Workspace['defaultScope']
+): WorkspaceCandidate {
+  return {
+    priority: -1,
+    workspace: {
+      id: {
+        global: 'api',
+        project: 'interface-project',
+        file: 'interface-file',
+      }[scope],
+      label: 'Interface',
+      defaultScope: scope,
+      defaultVersion: 3,
+      layout: {
+        kind: 'split',
+        id: 'api',
+        direction: 'horizontal',
+        sizes: [70, 30],
+        children: [
+          area('api.playground', 'global'),
+          {
+            kind: 'split',
+            id: 'api-activity',
+            direction: 'vertical',
+            sizes: [40, 60],
+            children: [
+              area('api.tokens', 'global'),
+              area('api.usage', 'global'),
+            ],
+          },
+        ],
+      },
+    },
+  }
+}
 
 export const presets: WorkspaceCandidate[] = [
   {
@@ -66,21 +106,9 @@ export const presets: WorkspaceCandidate[] = [
       },
     },
   },
-  {
-    workspace: {
-      id: 'api',
-      label: 'API',
-      defaultScope: 'global',
-      defaultVersion: 1,
-      layout: {
-        kind: 'split',
-        id: 'api',
-        direction: 'horizontal',
-        sizes: [45, 55],
-        children: [area('api.tokens', 'global'), area('api.usage', 'global')],
-      },
-    },
-  },
+  interfaceWorkspace('global'),
+  interfaceWorkspace('project'),
+  interfaceWorkspace('file'),
   {
     workspace: {
       id: 'project',
