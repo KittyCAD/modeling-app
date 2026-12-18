@@ -4,14 +4,13 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 
-/** A turn can outlive its Editor. Resolve the destination again after storage
+/** A Home prompt can start before any Editor exists. Resolve the destination again after storage
  * finishes, since the user can reopen the project during the write. */
 export function syncProjectEdits(
   operations: ProjectOperationsService,
   current: () => OpenProjectSession | undefined,
   editors: Pick<EditorsService, 'editors' | 'openingFor' | 'closeEditor'>,
-  saving: Pick<EditorSave, 'state' | 'adopt' | 'withSourceLock'>,
-  original?: OpenProjectSession
+  saving: Pick<EditorSave, 'state' | 'adopt' | 'withSourceLock'>
 ): ProjectOperationsService {
   return {
     ...operations,
@@ -19,15 +18,10 @@ export function syncProjectEdits(
       const changes = new Map(edits.map((edit) => [edit.path, edit.contents]))
       function destination() {
         const opening = current()
-        // The original Editor already receives the turn through project history.
         if (
           !opening ||
-          opening === original ||
           opening.signal.aborted ||
-          opening.project.peek().contents.path !== root ||
-          (original &&
-            original.project.peek().storage?.projectId !==
-              opening.project.peek().storage?.projectId)
+          opening.project.peek().contents.path !== root
         )
           return []
         return editors.editors.peek().flatMap((editor) => {

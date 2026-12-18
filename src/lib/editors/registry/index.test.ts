@@ -1,3 +1,5 @@
+import { openingEdits } from '@src/lib/zookeeper/openingEdits'
+import { createEditorSave } from '@src/lib/save/save'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import {
   requireSuccess,
@@ -119,6 +121,64 @@ describe('editors extension', () => {
         readWriteAccess: true,
       },
     })
+  it('keeps an Editor bound to its retained opening until the last owner releases it', async () => {
+    const service = registry.required(editorsService)
+    const first = selectProject('/one')
+    const release = requireSuccess(
+      registry.required(projectSessionService).retain(first)
+    )
+    const original = requireSuccess(await loadFile('/one/main.kcl'))
+    const second = selectProject('/two')
+    const other = requireSuccess(await loadFile('/two/main.kcl'))
+    expect(service.openingFor(original)).toBe(first)
+    expect(service.openingFor(other)).toBe(second)
+    release()
+    expect(original.signal.aborted).toBe(true)
+    expect(service.openingFor(original)).toBeUndefined()
+    expect(other.signal.aborted).toBe(false)
+  })
+  it('applies a background turn to the retained editor after the last tab closes', async () => {
+    const projects = registry.required(projectSessionService)
+    const editors = registry.required(editorsService)
+    const opening = selectProject('/one')
+    const closeTab = requireSuccess(projects.retain(opening))
+    const endTurn = requireSuccess(projects.retain(opening))
+    const editor = requireSuccess(await loadFile('/one/main.kcl'))
+    const saving = createEditorSave(() => [])
+    const cleanup: Array<() => void> = []
+    saving.setup({ editor, onDispose: (stop) => cleanup.push(stop) })
+    const started = Promise.withResolvers<undefined>()
+    const write = Promise.withResolvers<undefined>()
+    const edits = openingEdits(
+      opening,
+      {
+        applyEdits: async () => {
+          started.resolve(undefined)
+          await write.promise
+        },
+      },
+      editors,
+      saving.service,
+      async () => undefined
+    )
+    const pending = edits.applyEdits('/one', [
+      { path: '/one/main.kcl', contents: 'updated' },
+    ])
+    await started.promise
+    selectProject('/two')
+    const other = requireSuccess(await loadFile('/two/main.kcl'))
+    closeTab()
+    write.resolve(undefined)
+    await pending
+    expect(editor.contents.peek()).toBe('updated')
+    expect(saving.service.state(editor).peek().dirty).toBe(false)
+    expect(other.contents.peek()).toBe('file contents')
+    endTurn()
+    expect(editor.signal.aborted).toBe(true)
+    expect(other.signal.aborted).toBe(false)
+    for (const stop of cleanup) stop()
+    saving.dispose()
+  })
   it('only lists views whose editor belongs to the requested project opening', () => {
     const service = registry.required(editorsService)
     const standalone = requireSuccess(service.createEditor())

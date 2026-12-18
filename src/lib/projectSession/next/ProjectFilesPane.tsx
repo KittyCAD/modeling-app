@@ -165,8 +165,10 @@ export function createProjectPaneFiles(
     const related = () =>
       editors.editors
         .peek()
-        .filter((editor) =>
-          isPathWithinFileExplorerEntry(editor.src.peek(), from)
+        .filter(
+          (editor) =>
+            (editors.openingFor(editor) ?? session) === session &&
+            isPathWithinFileExplorerEntry(editor.src.peek(), from)
         )
     for (const editor of related()) if (!(await flush(editor))) return false
     if (!isCurrent()) return false
@@ -257,8 +259,10 @@ export function createProjectPaneFiles(
     const related = () =>
       editors.editors
         .peek()
-        .filter((editor) =>
-          isPathWithinFileExplorerEntry(editor.src.peek(), path)
+        .filter(
+          (editor) =>
+            (editors.openingFor(editor) ?? session) === session &&
+            isPathWithinFileExplorerEntry(editor.src.peek(), path)
         )
     try {
       for (const editor of related()) {
