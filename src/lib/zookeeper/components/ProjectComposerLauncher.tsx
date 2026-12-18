@@ -4,6 +4,7 @@ import { Dialog } from '@headlessui/react'
 import {
   lazy,
   Suspense,
+  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -13,7 +14,11 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
 import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
-import { composerLauncherService } from '@src/lib/zookeeper/registry/composer'
+import {
+  composerLauncherService,
+  homeComposerPrompts,
+} from '@src/lib/zookeeper/registry/composer'
+import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 
 const Composer = lazy(() =>
   import('@src/lib/zookeeper/components/ProjectZookeeper').then(
@@ -25,9 +30,15 @@ export function ProjectComposerLauncher({ children }: { children: ReactNode }) {
   useSignals()
   const { registry } = useApp()
   const launch = registry.optional(composerLauncherService)
+  const sessions = registry.optional(homeComposerPrompts)
+  const chat = useContext(ProjectZookeeperContext)
   const host = useRef<HTMLDivElement>(null)
   const tabs = registry.optional(workspaceTabsService)
   const [open, setOpen] = useState(false)
+
+  useLayoutEffect(() => {
+    if (open) return sessions?.attachDialog()
+  }, [open, sessions])
 
   function close() {
     discardDictation()
@@ -37,40 +48,47 @@ export function ProjectComposerLauncher({ children }: { children: ReactNode }) {
   useLayoutEffect(
     () =>
       launch?.attach(() => {
+        const project = chat?.opening.project.peek()
+        if (
+          !chat ||
+          chat.opening.signal.aborted ||
+          !project?.metadata.readWriteAccess ||
+          !chat.auth.peek()?.isLoggedIn.peek() ||
+          chat.controller.peek()?.projectPath !== project.contents.path
+        )
+          return false
         const field = [
           ...(host.current?.querySelectorAll<HTMLTextAreaElement>(
             'textarea[data-zookeeper-composer]'
           ) ?? []),
         ].find((input) => input.checkVisibility({ visibilityProperty: true }))
-        if (field) field.focus()
-        else {
-          const active = tabs?.selection.peek()?.arrangement
-          if (
-            !active ||
-            !leaves(active.get()).some((a) => a.areaId === 'ttc')
-          ) {
-            setOpen(true)
-            return true
-          }
-          active.set(revealArea(active.get(), 'ttc'))
-          const focus = () => {
-            const input = host.current?.querySelector<HTMLTextAreaElement>(
-              'textarea[data-zookeeper-composer]'
-            )
-            if (input?.checkVisibility({ visibilityProperty: true })) {
-              input.focus()
-              observer.disconnect()
-            }
-          }
-          const observer = new MutationObserver(focus)
-          if (host.current)
-            observer.observe(host.current, { childList: true, subtree: true })
-          focus()
-          setTimeout(() => observer.disconnect(), 5000)
+        if (field) {
+          field.focus()
+          return document.activeElement === field
         }
+        const active = tabs?.selection.peek()?.arrangement
+        if (!active || !leaves(active.get()).some((a) => a.areaId === 'ttc')) {
+          setOpen(true)
+          return true
+        }
+        active.set(revealArea(active.get(), 'ttc'))
+        const focus = () => {
+          const input = host.current?.querySelector<HTMLTextAreaElement>(
+            'textarea[data-zookeeper-composer]'
+          )
+          if (input?.checkVisibility({ visibilityProperty: true })) {
+            input.focus()
+            observer.disconnect()
+          }
+        }
+        const observer = new MutationObserver(focus)
+        if (host.current)
+          observer.observe(host.current, { childList: true, subtree: true })
+        focus()
+        setTimeout(() => observer.disconnect(), 5000)
         return true
       }),
-    [launch, tabs]
+    [chat, launch, tabs]
   )
 
   return (

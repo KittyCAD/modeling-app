@@ -67,6 +67,7 @@ import type {
   ProjectOperationsService,
 } from '@src/lib/projectSession/projectOperations'
 import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
+import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
@@ -89,6 +90,8 @@ interface PendingTurn extends QuickPromptPreview {
 }
 
 export interface LegacyZookeeperSessionControllerDependencies {
+  accountId?: ReadonlySignal<string | undefined>
+  reasoningModes?: ReasoningModes
   apiToken: string
   renderBackgroundThumbnail?: (
     projectPath: string,
@@ -124,7 +127,6 @@ interface ProjectHost {
     | undefined
   activeFile: () => FileEntry | undefined
   activeSource: () => { file: FileEntry; code: string } | undefined
-  reloadFiles: (isCurrent: () => boolean) => Promise<void>
 }
 export type ZookeeperSessionControllerDependencies =
   | LegacyZookeeperSessionControllerDependencies
@@ -138,6 +140,7 @@ export type ZookeeperSessionControllerDependencies =
       activity?: ReturnType<typeof createApplicationActivity>
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
+      refreshOpening: () => Promise<void>
       savedRevision: () => string | undefined
     })
 
@@ -421,13 +424,14 @@ class SessionController implements ZookeeperSessionController {
                 getApiToken: () => this.apiToken,
               }),
               prepareTurn: () =>
-                getApplicationInstructions(deps.fileOperations),
+                getApplicationInstructions(deps.accountId, deps.fileOperations),
             }
           : undefined
     this.actor = createZookeeperManagerActor(
       deps.apiToken,
       clientCommands,
-      this.projectPath
+      this.projectPath,
+      deps.reasoningModes
     )
     this.legacyHistory = this.createEditHistory()
     this.legacyFileRequestProcessor = this.createFileRequestProcessor()
@@ -519,30 +523,20 @@ class SessionController implements ZookeeperSessionController {
           : this.getReadyZdsProject() === undefined,
       isSessionCurrent: () => this.active,
       kclManager: this.editor,
-      session:
-        'projectHost' in deps
-          ? {
-              refreshProject: async () => {
-                await deps.projectHost.reloadFiles(() => this.active)
-                return undefined
-              },
-            }
-          : deps.session,
+      session: 'projectHost' in deps ? undefined : deps.session,
+      refreshOpening: 'projectHost' in deps ? deps.refreshOpening : undefined,
       projectOperations: deps.projectOperations,
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
       syncSavedEdits:
         'projectHost' in deps
           ? (edits) => this.syncSavedEdits(deps.projectHost, edits)
           : undefined,
-      onDetachedThumbnailNeeded: () => {
-        if ('projectHost' in deps) {
-          void Promise.resolve(
-            deps.projectHost.reloadFiles(() => this.active)
-          ).catch(reportRejection)
-          return
-        }
-        this.thumbnailEditPending = true
-      },
+      onDetachedThumbnailNeeded:
+        'projectHost' in deps
+          ? undefined
+          : () => {
+              this.thumbnailEditPending = true
+            },
       onQueueIdle: () => {
         this.writingFiles.value = false
         const snapshot = this.actor.getSnapshot()

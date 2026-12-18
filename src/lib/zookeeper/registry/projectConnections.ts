@@ -42,7 +42,6 @@ function followPresentation(
       activeEditor: () => host()?.activeEditor(),
       activeFile: () => host()?.activeFile(),
       activeSource: () => host()?.activeSource(),
-      reloadFiles: async (current) => host()?.reloadFiles(current),
     },
   }
 }
@@ -58,7 +57,10 @@ interface Connection {
 }
 
 /** A turn keeps its opening and write lock through the final write. Only presentation callbacks detach on navigation. */
-export function createProjectConnections(locks: ProjectWriteLocks) {
+export function createProjectConnections(
+  locks: ProjectWriteLocks,
+  reasoningModes?: ReadonlySignal<Dependencies['reasoningModes']>
+) {
   const entries = signal(new Map<string, Connection>())
   const draining = new Map<string, Promise<void>>()
   let disposed = false
@@ -96,8 +98,9 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
     try {
       controller = create({
         ...persistent,
+        reasoningModes: reasoningModes?.peek(),
         // The socket can outlive a Tab. Commands resolve the attached host on each request.
-        clientCommands: connectCommands?.(() => binding.peek()),
+        clientCommands: connectCommands?.(() => binding.value),
         ...followPresentation(binding),
       })
     } catch (error) {

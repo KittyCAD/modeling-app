@@ -8,10 +8,7 @@ import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
 import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
-import {
-  draftAccount,
-  moveFirstPrompt,
-} from '@src/lib/zookeeper/components/composerDraft'
+import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 
 export function HomeProjectPicker({
   project,
@@ -70,10 +67,9 @@ export function HomeProjectPicker({
         const next = projects.find((entry) => entry.id === id)
         const destination = next && conversationProjectPath(next)
         if (destination === path) return
-        const account = draftAccount()
+        const drafts = registry.required(composerDraftService).current.peek()
         void navigation.open(next).then((opened) => {
-          if (opened && !existingChat && draftAccount() === account)
-            moveFirstPrompt(path, destination)
+          if (opened && !existingChat) drafts.moveFirstPrompt(path, destination)
         })
       }}
     />

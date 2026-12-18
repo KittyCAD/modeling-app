@@ -1,5 +1,7 @@
 import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
-import { signal } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
+import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
+import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
 import type { ChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { factory, provide, service } from 'plankton'
 import { observeService } from '@src/registry/inputs'
@@ -69,42 +71,86 @@ export type ChatSelection = {
   composerTop?: number
 }
 
-export function createComposerSessions() {
+const connectionTimeoutMs = 15_000
+
+export function createComposerSessions(isPaneOpen = () => true) {
   const activity = createApplicationActivity()
   let homeCount = 0
-  const activeKey = signal<string>()
+  const projectKey = signal<string>()
+  const homeKey = signal<string>()
+  const dialogOpen = signal(false)
   const homeChat = signal({ revision: 0, focus: false })
   const selection = signal<ChatSelection>()
+  const failed = signal<ChatSelection>()
+  let connectionTimeout: ReturnType<typeof setTimeout> | undefined
   const reasoning = signal<string>()
+
+  function stopWaiting(failure?: ChatSelection) {
+    clearTimeout(connectionTimeout)
+    connectionTimeout = undefined
+    failed.value = failure
+  }
+  function fail(request: ChatSelection | undefined) {
+    if (request && selection.peek() === request) stopWaiting(request)
+  }
+  function waitForConnection(request: ChatSelection) {
+    if (connectionTimeout !== undefined || selection.peek() !== request) return
+    connectionTimeout = setTimeout(() => fail(request), connectionTimeoutMs)
+  }
 
   let lastSelection: ChatSelection | undefined
   return {
     activity,
-    activeKey,
+    activeKey: computed(() =>
+      dialogOpen.value || isPaneOpen()
+        ? (projectKey.value ?? homeKey.value)
+        : homeKey.value
+    ),
+    attachDialog() {
+      dialogOpen.value = true
+      return () => {
+        dialogOpen.value = false
+      }
+    },
     homeChat,
     attachHome(key: string, onLeave: () => void) {
       homeCount++
-      activeKey.value = key
+      homeKey.value = key
       return () => {
         if (--homeCount) return
-        if (activeKey.peek() === key) activeKey.value = undefined
+        homeKey.value = undefined
         onLeave()
       }
     },
     startHomeChat() {
       selection.value = undefined
+      stopWaiting()
       homeChat.value = { revision: homeChat.peek().revision + 1, focus: true }
     },
     clearHomeFocus() {
       homeChat.value = { ...homeChat.peek(), focus: false }
     },
     selection,
+    failed,
+    fail,
+    waitForConnection,
+    connected(request: ChatSelection | undefined) {
+      if (request && selection.peek() === request) stopWaiting()
+    },
+    retry(request: ChatSelection | undefined) {
+      if (!request || request !== failed.peek() || request !== selection.peek())
+        return
+      const next = { ...request }
+      selection.value = next
+      stopWaiting()
+      waitForConnection(next)
+    },
     reasoning,
     setReasoning(mode?: string) {
       reasoning.value = mode
     },
     setActiveKey(key?: string) {
-      activeKey.value = key
+      projectKey.value = key
     },
     select(
       project: ChatProject,
@@ -116,6 +162,7 @@ export function createComposerSessions() {
         conversationId: conversationId ?? null,
         composerTop,
       }
+      stopWaiting()
     },
     takeSelection(request: ChatSelection | undefined) {
       if (!request || request === lastSelection) return
@@ -123,11 +170,16 @@ export function createComposerSessions() {
       return request.conversationId
     },
     cancel(request: ChatSelection | undefined) {
-      if (request && selection.peek() === request) selection.value = undefined
+      if (request && selection.peek() === request) {
+        selection.value = undefined
+        stopWaiting()
+      }
     },
     reset(this: void) {
       lastSelection = undefined
+      projectKey.value = undefined
       selection.value = undefined
+      stopWaiting()
       reasoning.value = undefined
       activity.clear()
       homeChat.value = { revision: homeChat.peek().revision + 1, focus: false }
@@ -139,8 +191,11 @@ export const homeComposerPrompts = service<
   ReturnType<typeof createComposerSessions>
 >('zookeeper.home-composer-prompts')
 export const homeComposerHandoff = factory({
-  create: () => {
-    const chats = createComposerSessions()
+  dependencies: { visibility: observeService(workspaceVisibilityService) },
+  create: ({ visibility }) => {
+    const chats = createComposerSessions(
+      () => visibility.current.value?.isOpen(zookeeperArea.id) ?? false
+    )
     return {
       items: [provide(homeComposerPrompts, chats)],
       dispose: chats.reset,

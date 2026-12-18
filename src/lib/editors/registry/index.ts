@@ -366,7 +366,7 @@ const extension: Factory = defineFactory({
       zookeeper: {
         placement: 'right',
         state(group) {
-          const editor = group?.codeView.peek()
+          const editor = group?.codeView.value
           if (!editor) return
           const { doc, selection } = editor.state
           return {

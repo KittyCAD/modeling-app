@@ -1,3 +1,4 @@
+import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
 import { zookeeperDocking } from '@src/lib/zookeeper/registry/docking'
 import { recentChatsArea } from '@src/lib/zookeeper/registry/recentChats'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
@@ -73,6 +74,7 @@ const zookeeper = createZdsPlugin({
     [
       contribute(workspaceAreasFacet, () => zookeeperArea),
       contribute(workspaceAreasFacet, () => homeComposerArea),
+      composerDrafts,
       recentChatsArea,
       zookeeperDocking,
       composerLauncher,

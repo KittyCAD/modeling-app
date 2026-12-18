@@ -11,6 +11,7 @@ import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/con
 import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
+import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
 import { contract, service } from 'plankton'
 
 export const ZOOKEEPER_PROJECT_DRAWER = 'zookeeper.projectDrawer'
@@ -29,6 +30,7 @@ export interface PreparingQuickPrompt {
 }
 
 export interface ZookeeperHomeService {
+  readonly reasoningModes?: ReadonlySignal<ReasoningModes | undefined>
   readonly history?: {
     hasMore: ReadonlySignal<boolean>
     loading: ReadonlySignal<boolean>

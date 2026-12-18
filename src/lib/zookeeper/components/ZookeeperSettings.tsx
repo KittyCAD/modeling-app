@@ -21,8 +21,21 @@ interface Draft {
 }
 
 export function ZookeeperSettings({
+  accountId,
   files,
 }: {
+  accountId: string | undefined
+  files?: FileOperationsRegistryService
+}) {
+  if (!accountId) return null
+  return <AccountSettings key={accountId} accountId={accountId} files={files} />
+}
+
+function AccountSettings({
+  accountId,
+  files,
+}: {
+  accountId: string
   files?: FileOperationsRegistryService
 }) {
   const [latest, setLatest] = useState<InstructionSettings>()
@@ -36,7 +49,7 @@ export function ZookeeperSettings({
     function refresh() {
       const request = ++generation
       setProactive(proactiveWorkspaceChanges())
-      void loadInstructionSettings(files).then((current) => {
+      void loadInstructionSettings(accountId, files).then((current) => {
         if (request === generation) setLatest(current)
       })
     }
@@ -54,7 +67,7 @@ export function ZookeeperSettings({
       window.removeEventListener('storage', refresh)
       window.removeEventListener(instructionsChanged, refresh)
     }
-  }, [files, path])
+  }, [accountId, files, path])
 
   const mode = draft?.mode ?? latest?.mode ?? 'default'
   const text = draft?.text ?? latest?.text ?? ''
@@ -72,7 +85,7 @@ export function ZookeeperSettings({
       text,
       files
     )
-    setLatest(await loadInstructionSettings(files))
+    setLatest(await loadInstructionSettings(accountId, files))
     setSaving(false)
     setError(problem?.message ?? '')
     if (!problem) setDraft(undefined)
@@ -139,8 +152,8 @@ export function ZookeeperSettings({
         )}
         <p className="text-xs leading-relaxed text-2">
           {path
-            ? 'Edit zookeeper.md here or in the app settings folder.'
-            : 'This browser stores your personal instructions.'}{' '}
+            ? 'Edit zookeeper.md here or in your account folder under app settings.'
+            : 'This browser stores your personal instructions separately for each Zoo account.'}{' '}
           Changes apply to your next message in any project. Using the default
           preserves your personal instructions. ZDS sends APP_USAGE.md with each
           message and includes zookeeper.md when personal instructions are

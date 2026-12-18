@@ -97,6 +97,7 @@ function createTurn(key: string, labels: string[]) {
 
 export type ActivityTurn = ReturnType<typeof createTurn>
 export function createApplicationActivity() {
+  const latest = new Map<string, ActivityTurn>()
   const turns = new Map(
     readHistory().map(
       ({ key, labels }) => [key, createTurn(key, labels)] as const
@@ -113,9 +114,13 @@ export function createApplicationActivity() {
         current = createTurn(key, [])
         turns.set(key, current)
       }
+      const previous = latest.get(conversation)
+      if (previous && previous !== current) previous.pending.value = undefined
+      latest.set(conversation, current)
       return current
     },
     clear() {
+      latest.clear()
       turns.clear()
     },
   }

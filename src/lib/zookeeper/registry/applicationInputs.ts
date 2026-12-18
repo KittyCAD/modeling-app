@@ -81,8 +81,8 @@ export function applicationInputs(registry: Registry) {
     router: () => registry.optional(routerService),
     modelingView: (group: EditorAreaGroup) =>
       registry.optional(modelingViewContextsService)?.peek().get(group),
-    tabId: () => tabs()?.activeId.peek(),
-    arrangement: () => tabs()?.selection.peek()?.arrangement,
+    tabId: () => tabs()?.activeId.value,
+    arrangement: () => tabs()?.selection.value?.arrangement,
     areas(opening: OpenProjectSession, group?: EditorAreaGroup) {
       const store = tabs()
       const selection = store?.selection.peek()

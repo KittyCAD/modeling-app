@@ -26,6 +26,7 @@ interface ZookeeperFileRequestProcessorDependencies {
   isSessionCurrent: () => boolean
   kclManager?: ZookeeperFileEditEditor
   projectOperations: Pick<ProjectOperationsService, 'applyEdits'>
+  refreshOpening?: () => Promise<void>
   session?: Pick<ProjectSessionService, 'refreshProject'> &
     Partial<Pick<ProjectSessionService, 'openFile'>>
   onEditApplied: (response: MlCopilotServerMessage) => void
@@ -376,16 +377,18 @@ export class ZookeeperFileRequestProcessor {
               )
             }
           }
-          if (!canFinish()) {
-            cancelHistory()
-            return
-          }
           // Changes to imports also need a render when the entrypoint is unchanged.
           const renderCode = currentFile
             ? currentFile.contents
             : kclManager?.code
           const refreshModel = canPublish && isLiveEditor()
           try {
+            // A retained opening still needs its tree updated after the view detaches.
+            if (this.deps.refreshOpening) await this.deps.refreshOpening()
+            if (!canFinish()) {
+              cancelHistory()
+              return
+            }
             if (
               kclManager &&
               shouldRecordHistory &&

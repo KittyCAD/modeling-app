@@ -103,6 +103,12 @@ export function ProjectZookeeperConnection({
     if (opening.signal.aborted) return
     const initial = homePrompts?.takeSelection(selection)
     const activity = homePrompts?.activity ?? createApplicationActivity()
+    const currentAccount = computed(() => {
+      const session = inputs.auth.value
+      return session?.isLoggedIn.value && session.user.value?.id === accountId
+        ? accountId
+        : undefined
+    })
     const storageProviders = inputs.storage
     const project = computed(() => {
       if (projects.currentSession.value !== opening || opening.signal.aborted)
@@ -139,7 +145,6 @@ export function ProjectZookeeperConnection({
           contents,
         })
         if (isErr(error)) return Promise.reject(error)
-        return project.peek()
       }
       const projectReference = project.peek()
       if (!projectReference) return
@@ -161,19 +166,20 @@ export function ProjectZookeeperConnection({
             opening,
             projectOperations,
             editors,
-            saving,
-            refreshProject
+            saving
           ),
-          activeGroup: () => activeGroup.peek(),
+          refreshOpening: refreshProject,
+          activeGroup: () => activeGroup.value,
           connectCommands:
             commands &&
             ((current) =>
               connectApplication(commands, {
+                accountId: currentAccount,
                 inputs: applicationInputs(registry),
                 activity,
                 files,
                 conversationId: () =>
-                  connections.forPath(path)?.currentConversationId.peek(),
+                  connections.forPath(path)?.currentConversationId.value,
                 isResponding: () =>
                   !!connections.forPath(path)?.actor.getSnapshot().context
                     .awaitingResponse,
@@ -189,7 +195,7 @@ export function ProjectZookeeperConnection({
                 activeGroup: () => current()?.activeGroup?.(),
                 isCurrent: () =>
                   current()?.projectHost.identity() === opening &&
-                  auth.isLoggedIn.peek() &&
+                  currentAccount.value === accountId &&
                   inputs.projectClientCommands.peek() === commands,
                 getApiToken: () => auth.token.peek() ?? '',
                 confirm: (message) => window.confirm(message),
@@ -218,9 +224,6 @@ export function ProjectZookeeperConnection({
               const path = currentModel()?.path
               return projects.listFiles().find((entry) => entry.path === path)
             },
-            reloadFiles: async (isCurrent) => {
-              if (isCurrent()) await refreshProject()
-            },
           },
           savedRevision: () =>
             storageProviders
@@ -235,7 +238,7 @@ export function ProjectZookeeperConnection({
       )
       if (lifetime.signal.aborted) return
       if (!controller) {
-        homePrompts?.cancel(selection)
+        homePrompts?.fail(selection)
         return
       }
       if (composerOrigin && initial === null)
@@ -256,7 +259,7 @@ export function ProjectZookeeperConnection({
         { once: true }
       )
     })().catch((error) => {
-      if (!lifetime.signal.aborted) homePrompts?.cancel(selection)
+      if (!lifetime.signal.aborted) homePrompts?.fail(selection)
       reportRejection(error)
     })
     return () => {
@@ -285,6 +288,7 @@ export function ProjectZookeeperConnection({
     projects,
     readOnly,
     inputs.storage,
+    inputs.auth,
     inputs.projectClientCommands,
     settings,
   ])
@@ -315,6 +319,21 @@ export function ProjectZookeeperPane({
   const project = opening?.project.value
   if (project && !project.metadata.readWriteAccess)
     return <ZookeeperPane onCopy={chat?.editableCopy(project.contents.path)} />
+  const failed = sessions?.failed.value
+  if (
+    failed &&
+    project &&
+    !controller &&
+    matchesChatProject(project, failed.project)
+  )
+    return (
+      <div role="alert" className="p-3">
+        <p>Zookeeper couldn’t connect to this project.</p>
+        <button type="button" onClick={() => sessions.retry(failed)}>
+          Retry connection
+        </button>
+      </div>
+    )
   if (!controller || !chat || controller.projectPath !== project?.contents.path)
     return (
       <p role="status" className="p-3">

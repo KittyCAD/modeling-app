@@ -8,7 +8,7 @@ import { contribute, factory, provide, service } from 'plankton'
 import { lazy } from 'react'
 import { authService } from '@src/lib/auth/registry/contract'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
-import { firstPrompts } from '@src/lib/zookeeper/components/composerDraft'
+import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import {
   chatRows,
   trackUnread,
@@ -47,8 +47,9 @@ export const recentChatsArea = factory({
     home: observeService(zookeeperHomeService),
     connections: observeService(projectConnectionsService),
     composer: observeService(homeComposerPrompts),
+    drafts: observeService(composerDraftService),
   },
-  create({ auth, projects, home, connections, composer }) {
+  create({ auth, projects, home, connections, composer, drafts }) {
     const unread = signal<ReadonlySet<string>>(new Set())
     const inbox = trackUnread()
     const availableProjects = computed(() => {
@@ -81,7 +82,7 @@ export const recentChatsArea = factory({
         availableProjects.value,
         (project) =>
           loaded.value.get(conversationProjectPath(project) ?? '') ?? [],
-        firstPrompts.value
+        drafts.current.value?.current.value.firstPrompts.value ?? []
       )
     )
     const recent = new Map<string, Map<string, ProjectConversationSummary>>()

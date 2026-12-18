@@ -72,17 +72,15 @@ type Session = {
   phase: Phase
   analyser?: AnalyserNode
   stop(): Promise<boolean>
-  dispose(clear: boolean): void
+  dispose(): void
 }
 const current = signal<Session | undefined>()
 export function isDictating() {
   return !!current.peek()
 }
-export function stopDictation() {
-  current.peek()?.dispose(false)
-}
-export function discardDictation() {
-  current.peek()?.dispose(true)
+export function discardDictation(owner?: object) {
+  const session = current.peek()
+  if (!owner || session?.owner === owner) session?.dispose()
 }
 export function finishDictation(owner: object) {
   const session = current.peek()
@@ -92,10 +90,9 @@ export function finishDictation(owner: object) {
 function start(
   owner: object,
   update: (text: string, final: boolean) => void,
-  clear: () => void,
   problem: (text: string) => void
 ) {
-  current.peek()?.dispose(true)
+  discardDictation()
   const abort = new AbortController()
   const done = Promise.withResolvers<boolean>()
   let audio: AudioContext | undefined
@@ -124,9 +121,8 @@ function start(
       }
       return done.promise
     },
-    dispose(discard) {
+    dispose() {
       if (abort.signal.aborted) return
-      if (discard) clear()
       end('', false)
       recognizer?.abort()
     },
@@ -216,7 +212,6 @@ export function ComposerDictation({
   onActiveChange,
   owner,
   persistent = false,
-  onDiscard,
   onStart,
 }: {
   idleContent?: ReactNode
@@ -225,7 +220,6 @@ export function ComposerDictation({
   onActiveChange: (active: boolean) => void
   owner?: object
   persistent?: boolean
-  onDiscard?: () => void
   onStart?: () => void
 }) {
   useSignals()
@@ -245,8 +239,7 @@ export function ComposerDictation({
   }, [session])
   useEffect(
     () => () => {
-      if (!persistent && current.peek()?.owner === identity)
-        current.peek()?.dispose(false)
+      if (!persistent) discardDictation(identity)
     },
     [identity, persistent]
   )
@@ -291,7 +284,7 @@ export function ComposerDictation({
             else {
               setProblem('')
               onStart?.()
-              start(identity, onTranscript, onDiscard ?? (() => {}), setProblem)
+              start(identity, onTranscript, setProblem)
             }
           }}
           className="m-0 flex h-7 w-7 shrink-0 items-center justify-center rounded border-0 bg-default p-0 disabled:opacity-60"

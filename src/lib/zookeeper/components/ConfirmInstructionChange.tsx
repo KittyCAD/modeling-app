@@ -1,7 +1,12 @@
 import { Dialog } from '@headlessui/react'
+import type { ReadonlySignal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
+import { useEffect } from 'react'
 import { create, type InstanceProps } from 'react-modal-promise'
 
 type Props = InstanceProps<boolean> & {
+  account: ReadonlySignal<string | undefined>
+  accountId: string
   text: string
   mode: 'append' | 'replace'
 }
@@ -9,9 +14,17 @@ type Props = InstanceProps<boolean> & {
 const review = create<Props, boolean>(function ConfirmInstructionChange({
   isOpen,
   onResolve,
+  account,
+  accountId,
   text,
   mode,
 }) {
+  useSignals()
+  const current = account.value === accountId
+  useEffect(() => {
+    if (isOpen && !current) onResolve(false)
+  }, [isOpen, current, onResolve])
+  if (!current) return null
   return (
     <Dialog
       open={isOpen}
@@ -28,9 +41,9 @@ const review = create<Props, boolean>(function ConfirmInstructionChange({
             {mode === 'append'
               ? 'Zookeeper will append these instructions to the default prompt.'
               : 'These instructions will replace the default prompt.'}{' '}
-            Saving updates your personal instructions for all projects on this
-            device. They will be sent with each message and may be stored with
-            the conversation.
+            Saving updates your instructions for this account on this device.
+            They will be sent with each message and may be stored with the
+            conversation.
           </Dialog.Description>
           <textarea
             aria-label="Proposed personal instructions"
@@ -63,7 +76,9 @@ const review = create<Props, boolean>(function ConfirmInstructionChange({
 
 export function confirmInstructionChange(
   text: string,
-  mode: 'append' | 'replace'
+  mode: 'append' | 'replace',
+  account: ReadonlySignal<string | undefined>
 ) {
-  return review({ text, mode })
+  const accountId = account.peek()
+  return accountId ? review({ text, mode, account, accountId }) : false
 }

@@ -7,7 +7,7 @@ import {
 } from '@src/lib/constants'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
-import { firstPromptKey } from '@src/lib/zookeeper/components/composerDraft'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import {
   ZookeeperConversation,
   type ZookeeperConversationProps,

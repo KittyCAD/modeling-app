@@ -1,3 +1,4 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import fsZds from '@src/lib/fs-zds'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -13,8 +14,8 @@ type Files = Pick<
   'readFile' | 'writeFile' | 'createFile' | 'stat' | 'createDirectory'
 >
 const fileName = 'zookeeper.md'
-const modeKey = 'zds.zookeeper.instructionMode'
-const textKey = 'zds.zookeeper.' + fileName
+const modeKey = (id: string) => `zds.zookeeper.user.${id}.instructionMode`
+const textKey = (id: string) => `zds.zookeeper.user.${id}.${fileName}`
 const proactiveKey = 'zds.zookeeper.proactiveWorkspaces'
 const missing = 'Could not read zookeeper.md. Using the default system prompt.'
 const unavailable =
@@ -22,6 +23,7 @@ const unavailable =
 export const instructionsChanged = 'zds-instructions-changed'
 
 export interface InstructionSettings {
+  accountId: string
   mode: InstructionMode
   text: string | undefined
   path?: string
@@ -44,40 +46,51 @@ export function setProactiveWorkspaceChanges(enabled: boolean) {
   }
 }
 
-function selectedMode(): InstructionMode {
-  const mode = localStorage.getItem(modeKey)
+function selectedMode(accountId: string): InstructionMode {
+  const mode = localStorage.getItem(modeKey(accountId))
   return mode === 'append' || mode === 'replace' ? mode : 'default'
 }
 
 export async function loadInstructionSettings(
+  accountId: string,
   files?: Files
 ): Promise<InstructionSettings> {
   let mode: InstructionMode = 'default'
   let path: string | undefined
   try {
-    mode = selectedMode()
+    mode = selectedMode(accountId)
     if (!isDesktop())
-      return { mode, text: localStorage.getItem(textKey) ?? undefined }
+      return {
+        accountId,
+        mode,
+        text: localStorage.getItem(textKey(accountId)) ?? undefined,
+      }
     if (files) {
       const { getAppSettingsFilePath, isPathNotFoundError } = await import(
         '@src/lib/desktop'
       )
-      path = fsZds.join(fsZds.dirname(await getAppSettingsFilePath()), fileName)
+      path = fsZds.join(
+        fsZds.dirname(await getAppSettingsFilePath()),
+        'user-' + encodeURIComponent(accountId),
+        fileName
+      )
       try {
         const bytes = await files.readFile(path)
         return {
+          accountId,
           mode,
           path,
           text: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
         }
       } catch (error) {
-        if (isPathNotFoundError(error)) return { mode, path, text: undefined }
+        if (isPathNotFoundError(error))
+          return { accountId, mode, path, text: undefined }
       }
     }
   } catch {
     // An unavailable storage backend must not prevent sending a message.
   }
-  return { mode, path, text: undefined, error: unavailable }
+  return { accountId, mode, path, text: undefined, error: unavailable }
 }
 
 // Match the per-file limit for ZDS preferences in text-to-cad.
@@ -86,16 +99,20 @@ function instructionSizeError(text: string) {
     return 'Personal instructions must fit in 64 KiB.'
 }
 
-export async function getApplicationInstructions(files?: Files) {
+export async function getApplicationInstructions(
+  account: ReadonlySignal<string | undefined> | undefined,
+  files?: Files
+) {
+  const accountId = account?.peek()
   const proactive = proactiveWorkspaceChanges()
   let mode: InstructionMode = 'default'
   let personalText: string | undefined
   try {
-    if (selectedMode() !== 'default') {
-      const current = await loadInstructionSettings(files)
+    if (accountId && selectedMode(accountId) !== 'default') {
+      const current = await loadInstructionSettings(accountId, files)
       if (current.error || !current.text?.trim()) {
         toast.error(current.error ?? missing, { id: 'zookeeper-instructions' })
-      } else if (current.mode !== 'default') {
+      } else if (current.mode !== 'default' && account?.peek() === accountId) {
         const problem = instructionSizeError(current.text)
         if (problem) {
           toast.error(problem + ' Using the default system prompt.', {
@@ -134,7 +151,7 @@ export async function saveInstructionSettings(
     const problem = instructionSizeError(text)
     if (problem) return new Error(problem)
   }
-  const latest = await loadInstructionSettings(files)
+  const latest = await loadInstructionSettings(previous.accountId, files)
   if (
     !isCurrent() ||
     latest.mode !== previous.mode ||
@@ -154,10 +171,11 @@ export async function saveInstructionSettings(
           await files.createFile(latest.path, text)
         } else await files.writeFile(latest.path, text)
       } else {
-        localStorage.setItem(textKey, text)
+        localStorage.setItem(textKey(previous.accountId), text)
       }
     }
-    localStorage.setItem(modeKey, mode)
+    if (!isCurrent()) return new Error('The active conversation changed.')
+    localStorage.setItem(modeKey(previous.accountId), mode)
     window.dispatchEvent(new Event(instructionsChanged))
   } catch {
     return new Error(
@@ -167,15 +185,20 @@ export async function saveInstructionSettings(
 }
 
 export async function proposePersonalInstructions(
+  account: ReadonlySignal<string | undefined>,
   text: string,
   confirm: (
     next: string,
-    mode: 'append' | 'replace'
+    mode: 'append' | 'replace',
+    account: ReadonlySignal<string | undefined>
   ) => boolean | Promise<boolean>,
   isCurrent: () => boolean,
   files?: Files
 ): Promise<undefined | Error> {
-  const previous = await loadInstructionSettings(files)
+  const accountId = account.peek()
+  if (!accountId) return new Error('Sign in to change personal instructions.')
+  const canSave = () => account.peek() === accountId && isCurrent()
+  const previous = await loadInstructionSettings(accountId, files)
   if (previous.error) return new Error(previous.error)
   if (!text.trim()) return new Error('Enter personal instructions first.')
   const mode = previous.mode === 'default' ? 'append' : previous.mode
@@ -183,8 +206,8 @@ export async function proposePersonalInstructions(
     previous.mode === 'default' && previous.text
       ? previous.text + '\n\n' + text
       : text
-  if (!isCurrent() || !(await confirm(next, mode))) {
+  if (!canSave() || !(await confirm(next, mode, account))) {
     return new Error('The instruction change was cancelled.')
   }
-  return saveInstructionSettings(previous, mode, next, files, isCurrent)
+  return saveInstructionSettings(previous, mode, next, files, canSave)
 }

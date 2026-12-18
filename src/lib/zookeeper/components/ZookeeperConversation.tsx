@@ -1028,10 +1028,6 @@ export const ZookeeperConversationInput = (
                 if (field)
                   draft.startSpeech(field.selectionStart, field.selectionEnd)
               }}
-              onDiscard={() => {
-                draft.setText('')
-                draft.setAttachments([])
-              }}
               onTranscript={(words, final) => draft.insertSpeech(words, final)}
             />
           )}

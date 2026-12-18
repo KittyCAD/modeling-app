@@ -22,9 +22,12 @@ import type {
 } from '@kittycad/lib'
 import { encode as msgpackEncode } from '@msgpack/msgpack'
 import {
-  type CustomIconName,
-  isCustomIconName,
-} from '@src/components/CustomIcon'
+  createReasoningModes,
+  type MlCopilotModeId,
+  type MlCopilotModeOption,
+  parseMlCopilotModesResult,
+  type ReasoningModes,
+} from '@src/lib/zookeeper/reasoningModes'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { getKclVersion } from '@src/lib/kclVersion'
 import { Socket, SocketConnectionError } from '@src/lib/socket'
@@ -116,8 +119,11 @@ function isMlCopilotAccessDeniedMessage(
   )
 }
 
-type MlCopilotListModesRequest = { type: 'list_modes' }
-export type MlCopilotModeId = string
+export {
+  type MlCopilotModeId,
+  type MlCopilotModeOption,
+  parseMlCopilotModesResult,
+}
 
 type MlCopilotUserRequest = Omit<
   Extract<MlCopilotClientMessage, { type: 'user' }>,
@@ -159,90 +165,6 @@ type MlCopilotClientMessageUser<T = MlCopilotClientMessageWithDiscoveredMode> =
   }
     ? T
     : never
-
-export interface MlCopilotModeOption {
-  id: MlCopilotModeId
-  label: string
-  description: string
-  icon: CustomIconName
-  disabled: boolean
-}
-
-type MlCopilotModesResult = {
-  defaultMode?: MlCopilotModeId
-  modeOptions: MlCopilotModeOption[]
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0
-}
-
-function toMlCopilotModeOption(value: unknown): MlCopilotModeOption | null {
-  if (typeof value !== 'object' || value === null) return null
-
-  const candidate = value as {
-    id?: unknown
-    label?: unknown
-    description?: unknown
-    icon?: unknown
-    disabled?: unknown
-  }
-
-  if (
-    !isNonEmptyString(candidate.id) ||
-    typeof candidate.label !== 'string' ||
-    typeof candidate.description !== 'string'
-  )
-    return null
-
-  if (!isCustomIconName(candidate.icon)) {
-    console.warn(
-      `Discarding ml copilot mode option with unrecognized icon: ${String(candidate.icon)}`
-    )
-    return null
-  }
-
-  return {
-    id: candidate.id,
-    label: candidate.label,
-    description: candidate.description,
-    icon: candidate.icon,
-    disabled: candidate.disabled === true,
-  }
-}
-
-export function parseMlCopilotModesResult(
-  response: unknown
-): MlCopilotModesResult | null {
-  if (typeof response !== 'object' || response === null) return null
-
-  const envelope = response as { modes_response?: unknown }
-  const modesResponse = envelope.modes_response
-  if (typeof modesResponse !== 'object' || modesResponse === null) return null
-
-  const candidate = modesResponse as {
-    default_mode?: unknown
-    modes?: unknown
-  }
-  if (!isArray(candidate.modes)) return null
-
-  const modeOptions = candidate.modes
-    .map(toMlCopilotModeOption)
-    .filter((option): option is MlCopilotModeOption => option !== null)
-
-  if (modeOptions.length === 0) {
-    console.warn(
-      'modes_response contained no usable mode options; no mode selector will be shown'
-    )
-  }
-
-  return {
-    defaultMode: isNonEmptyString(candidate.default_mode)
-      ? candidate.default_mode
-      : undefined,
-    modeOptions,
-  }
-}
 
 export function isMlCopilotUserRequest(
   x: unknown
@@ -605,6 +527,7 @@ export interface ZookeeperManagerContext {
   apiToken: string
   projectPath?: string
   clientCommands?: ClientCommandTransport
+  reasoningModes?: ReasoningModes
   ws?: WebSocket
   abruptlyClosed: boolean
   setupFailed: boolean
@@ -642,11 +565,13 @@ export const zookeeperDefaultContext = (args: {
     apiToken?: string
     projectPath?: string
     clientCommands?: ClientCommandTransport
+    reasoningModes?: ReasoningModes
   } | null
 }): ZookeeperManagerContext => ({
   apiToken: args.input?.apiToken ?? '',
   projectPath: args.input?.projectPath,
   clientCommands: args.input?.clientCommands,
+  reasoningModes: args.input?.reasoningModes,
   ws: undefined,
   abruptlyClosed: false,
   setupFailed: false,
@@ -1125,7 +1050,7 @@ export const zookeeperManagerMachine = setup({
     context: {} as ZookeeperManagerContext,
     input: {} as Pick<
       ZookeeperManagerContext,
-      'apiToken' | 'clientCommands' | 'projectPath'
+      'apiToken' | 'clientCommands' | 'projectPath' | 'reasoningModes'
     >,
     events: {} as ZookeeperManagerEvents,
   },
@@ -1710,8 +1635,8 @@ export const zookeeperManagerMachine = setup({
       let maybeReplayedExchanges: Exchange[] = []
       let replayNextCursor: string | undefined
       let replayAttachmentIds: Record<string, string> = {}
-      let maybeModeOptions: MlCopilotModeOption[] | undefined
-      let maybeDefaultMode: MlCopilotModeId | undefined
+      const reasoningModes =
+        args.input.context.reasoningModes ?? createReasoningModes()
       let setupResolved = false
 
       return await new Promise<Partial<ZookeeperManagerContext>>(
@@ -1883,15 +1808,7 @@ export const zookeeperManagerMachine = setup({
 
             const modesResult = parseMlCopilotModesResult(response)
             if (modesResult !== null) {
-              maybeModeOptions = modesResult.modeOptions
-              maybeDefaultMode = modesResult.defaultMode
-              if (setupResolved && theRefParentSend) {
-                theRefParentSend({
-                  type: ZookeeperManagerTransitions.ModesReceive,
-                  defaultMode: maybeDefaultMode,
-                  modeOptions: maybeModeOptions,
-                })
-              }
+              reasoningModes.receive(ws, modesResult)
               return
             }
 
@@ -2134,8 +2051,7 @@ export const zookeeperManagerMachine = setup({
                   response.conversation_id.cloud_project_save === true,
                 replayNextCursor,
                 replayAttachmentIds,
-                defaultMode: maybeDefaultMode,
-                modeOptions: maybeModeOptions,
+                ...reasoningModes.current.peek(),
                 ws,
               })
 
@@ -2153,13 +2069,18 @@ export const zookeeperManagerMachine = setup({
             }
           })
 
-          const listModesRequest: MlCopilotListModesRequest = {
-            type: 'list_modes',
-          }
-          ws.send(JSON.stringify(listModesRequest))
+          const stopModes = reasoningModes.current.subscribe((result) => {
+            if (!result || !setupResolved || attemptCanceled) return
+            theRefParentSend?.({
+              type: ZookeeperManagerTransitions.ModesReceive,
+              ...result,
+            })
+          })
+          reasoningModes.connectProject(ws)
           args.input.context.clientCommands?.advertise(ws)
 
           ws.addEventListener('close', function (event: CloseEvent) {
+            stopModes()
             clearInterval(pingIntervalId)
             attemptCanceled = true
             const intentionallyClosed = intentionalZookeeperCloses.has(ws)
@@ -3077,10 +2998,11 @@ export type ZookeeperManagerActor = ActorRefFrom<typeof zookeeperManagerMachine>
 export function createZookeeperManagerActor(
   apiToken: string,
   clientCommands?: ClientCommandTransport,
-  projectPath?: string
+  projectPath?: string,
+  reasoningModes?: ReasoningModes
 ): ZookeeperManagerActor {
   return createActor(zookeeperManagerMachine, {
-    input: { apiToken, clientCommands, projectPath },
+    input: { apiToken, clientCommands, projectPath, reasoningModes },
   }).start()
 }
 

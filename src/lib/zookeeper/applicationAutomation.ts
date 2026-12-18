@@ -1,3 +1,4 @@
+import { effect, signal, type ReadonlySignal } from '@preact/signals-core'
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
 import { isRecord } from '@src/lib/utils'
 import type { ApplicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
@@ -30,6 +31,7 @@ import type {
 } from '@src/lib/zookeeper/applicationActivity'
 
 type Options = Parameters<ProjectClientCommands['connect']>[0] & {
+  accountId: ReadonlySignal<string | undefined>
   inputs: ApplicationInputs
   activity: ReturnType<typeof createApplicationActivity>
   files: FileOperationsRegistryService
@@ -102,6 +104,27 @@ function activeInteraction(
     return 'the code editor'
 }
 
+async function waitForArea(
+  isCurrent: () => boolean,
+  ready: () => boolean,
+  timeoutMs: number
+) {
+  const { promise, resolve } = Promise.withResolvers<
+    'changed' | 'ready' | 'timeout'
+  >()
+  const stop = effect(() => {
+    if (!isCurrent()) resolve('changed')
+    else if (ready()) resolve('ready')
+  })
+  const timer = setTimeout(() => resolve('timeout'), timeoutMs)
+  try {
+    return await promise
+  } finally {
+    stop()
+    clearTimeout(timer)
+  }
+}
+
 export function connectApplication(
   provider: ProjectClientCommands,
   deps: Options
@@ -109,10 +132,10 @@ export function connectApplication(
   const { inputs, activity, files } = deps
   let origin: string | undefined
   let conversation = ''
-  let turn: ActivityTurn | undefined
+  const turn = signal<ActivityTurn>()
   let personal = false
   const current = () =>
-    !!turn &&
+    !!turn.value &&
     deps.isCurrent() &&
     !!conversation &&
     conversation === deps.conversationId() &&
@@ -156,12 +179,15 @@ export function connectApplication(
     },
     isCurrent: current,
     record(action) {
-      turn?.record(action)
+      turn.peek()?.record(action)
     },
     async execute(request, next, connected) {
-      const actionTurn = turn
+      const actionTurn = turn.peek()
       const isCurrent = () =>
-        current() && actionTurn === turn && deps.isResponding() && connected()
+        current() &&
+        actionTurn === turn.value &&
+        deps.isResponding() &&
+        connected()
       if (!actionTurn || !isCurrent())
         return new ClientCommandError(
           'The originating response or tab is no longer active. Discard this action.'
@@ -189,6 +215,7 @@ export function connectApplication(
               () => {
                 if (
                   !current() ||
+                  actionTurn !== turn.peek() ||
                   conversation !== pausedConversation ||
                   origin !== pausedTab
                 )
@@ -212,6 +239,7 @@ export function connectApplication(
             'Provide personal instructions as Markdown.'
           )
         const result = await proposePersonalInstructions(
+          deps.accountId,
           args.text,
           confirmInstructionChange,
           isCurrent,
@@ -256,32 +284,29 @@ export function connectApplication(
         const ready = () =>
           action.ready?.(group) ??
           (!opening || !area.zookeeper?.state || !!area.zookeeper.state(group))
-        const deadline = performance.now() + (action.ready ? 15_000 : 2_000)
-        while (
-          isCurrent() &&
-          group === deps.activeGroup() &&
-          !ready() &&
-          performance.now() < deadline
-        ) {
-          await new Promise<void>((resolve) => setTimeout(resolve, 50))
-        }
+        const currentView = () =>
+          isCurrent() && group === deps.activeGroup() && !!visible()
+        const status = await waitForArea(
+          currentView,
+          ready,
+          action.ready ? 15_000 : 2_000
+        )
         if (
-          !isCurrent() ||
-          group !== deps.activeGroup() ||
-          !visible() ||
+          status === 'changed' ||
+          !currentView() ||
           activeInteraction(deps, sketchRequest)
         )
           return new ClientCommandError(
             'The active view changed. Inspect it again.'
           )
-        if (action.ready && !ready())
+        if (action.ready && (status === 'timeout' || !ready()))
           return new ClientCommandError(
             'The Area is still loading. Inspect it again.'
           )
         const result = await action.run(
           group,
           typeof args.value === 'string' ? args.value : '',
-          () => isCurrent() && group === deps.activeGroup() && !!visible()
+          currentView
         )
         if (result) return new ClientCommandError(result.message)
         actionTurn.record({ label: action.label })
@@ -316,9 +341,9 @@ export function connectApplication(
     async prepareTurn(requestId, conversationId) {
       origin = inputs.tabId()
       conversation = conversationId
-      turn = activity.turn(conversationId, requestId)
+      turn.value = activity.turn(conversationId, requestId)
       transport.beginTurn?.()
-      const settings = await getApplicationInstructions(files)
+      const settings = await getApplicationInstructions(deps.accountId, files)
       personal = !!settings.personalText
       return settings
     },

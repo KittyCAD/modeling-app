@@ -1,7 +1,4 @@
-import { Socket } from '@src/lib/socket'
-import { withZookeeperWebSocketURL } from '@src/lib/withBaseURL'
-import { decodeZookeeperSocketMessage } from '@src/lib/zookeeper/replayProtocol'
-import { parseMlCopilotModesResult } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import { zookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
 import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
 import {
   createProjectForm,
@@ -19,7 +16,7 @@ import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPick
 import { ComposerLogo } from '@src/lib/zookeeper/components/ComposerLogo'
 import { loadProjectChat } from '@src/lib/zookeeper/components/ProjectChat'
 import styles from './Composer.module.css'
-import { firstPromptKey } from '@src/lib/zookeeper/components/composerDraft'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
 import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
@@ -96,54 +93,12 @@ function HomeComposerContent() {
     [launcher]
   )
 
-  const [modes, setModes] =
-    useState<ReturnType<typeof parseMlCopilotModesResult>>(null)
-  const token = app.auth.token.value
-  useEffect(() => {
-    setModes(null)
-    if (!signedIn || !token) return
-    const abort = new AbortController()
-    let socket: WebSocket | undefined
-    const timeout = setTimeout(() => {
-      abort.abort()
-      socket?.close()
-    }, 10000)
-    void Socket(WebSocket, withZookeeperWebSocketURL(), token, abort.signal)
-      .then((ws) => {
-        if (abort.signal.aborted) {
-          ws.close()
-          return
-        }
-        socket = ws
-        ws.binaryType = 'arraybuffer'
-        ws.onmessage = (event) => {
-          if (abort.signal.aborted) return
-          try {
-            const message: unknown =
-              typeof event.data === 'string'
-                ? JSON.parse(event.data)
-                : decodeZookeeperSocketMessage(new Uint8Array(event.data))
-            const result = parseMlCopilotModesResult(message)
-            if (result) {
-              setModes(result)
-              ws.close()
-              clearTimeout(timeout)
-            }
-          } catch {
-            ws.close()
-          }
-        }
-        ws.send(JSON.stringify({ type: 'list_modes' }))
-      })
-      .catch(() => {
-        /* Project setup retries mode discovery. */
-      })
-    return () => {
-      clearTimeout(timeout)
-      abort.abort()
-      socket?.close()
-    }
-  }, [signedIn, token])
+  const discovery =
+    app.registry.optional(zookeeperHomeService)?.reasoningModes?.value
+  const modes = discovery?.current.value
+  function loadModes() {
+    if (signedIn) discovery?.loadFromHome(app.auth.token.peek() ?? '')
+  }
 
   function defaultUnits() {
     return app.settings.current
@@ -184,6 +139,7 @@ function HomeComposerContent() {
       return false
     const router = app.registry.required(routerService)
     const from = router.location.peek()
+    const token = app.auth.token.peek()
     const isCurrent = () =>
       handoff.homeChat.peek().revision === revision &&
       router.location.peek() === from &&
@@ -255,7 +211,11 @@ function HomeComposerContent() {
 
   return (
     <div className="grid min-h-0 flex-1 overflow-y-auto p-4">
-      <div className={`${styles.home} m-auto w-full min-w-0 max-w-[540px]`}>
+      <div
+        className={`${styles.home} m-auto w-full min-w-0 max-w-[540px]`}
+        onFocusCapture={loadModes}
+        onPointerDownCapture={loadModes}
+      >
         <div className="relative h-[66px]">
           <ComposerLogo visible={!activity} />
           <section
@@ -292,6 +252,7 @@ function HomeComposerContent() {
           contexts={[]}
           needsReconnect={false}
           onProcess={start}
+          modeScopeKey={signedIn ? app.auth.user.value?.id : undefined}
           modeOptions={modes?.modeOptions}
           initialMlCopilotMode={
             sessions?.reasoning.value ??

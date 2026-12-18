@@ -1,9 +1,9 @@
-import { setComposerDraftUser } from '@src/lib/zookeeper/components/composerDraft'
 import {
   type ChatSelection,
   homeComposerPrompts,
 } from '@src/lib/zookeeper/registry/composer'
 import { observeService } from '@src/registry/inputs'
+import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
@@ -17,6 +17,7 @@ import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
 import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
+import { createReasoningModes } from '@src/lib/zookeeper/reasoningModes'
 import { zookeeperPaneButton } from '@src/lib/zookeeper/paneStyle'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
@@ -244,6 +245,13 @@ export function createZookeeperRuntime(
   loadController: () => Promise<ZookeeperSessionControllerModule> = loadZookeeperSessionController
 ) {
   const active = signal<ZookeeperActivation>()
+  const accountId = computed(() => {
+    const auth = services.auth.value
+    return auth?.isLoggedIn.value ? auth.user.value?.id : undefined
+  })
+  const reasoningModes = computed(() =>
+    accountId.value ? createReasoningModes() : undefined
+  )
   const sessions = signal<readonly ZookeeperSessionEntry[]>([])
   const sessionEntry = computed(() => {
     const activation = active.value
@@ -405,9 +413,14 @@ export function createZookeeperRuntime(
     }
     return true
   }
+  let sessionAccount: string | undefined
   const reconcile = () => {
     if (disposed) {
       return
+    }
+    if (accountId.value !== sessionAccount) {
+      sessionAccount = accountId.value
+      deactivateAll()
     }
     const auth = services.auth.value
     const dependencies = controllerServices.value
@@ -535,6 +548,8 @@ export function createZookeeperRuntime(
           return
         }
         const controller = createZookeeperSessionController({
+          accountId,
+          reasoningModes: reasoningModes.peek(),
           apiToken: next.apiToken,
           renderBackgroundThumbnail: async (projectPath, token, signal) => {
             const settings = services.settings.peek()
@@ -729,6 +744,10 @@ export function createZookeeperRuntime(
       return
     }
     const stopLegacy = effect(reconcile)
+    const stopModes = effect(() => {
+      const modes = reasoningModes.value
+      return () => modes?.dispose()
+    })
     const stopHandoff = effect(() => {
       const path = services.shellPath?.value
       if (!path) return
@@ -748,6 +767,7 @@ export function createZookeeperRuntime(
       })
     })
     stopObserver = () => {
+      stopModes()
       stopHandoff()
       stopLegacy()
     }
@@ -776,6 +796,8 @@ export function createZookeeperRuntime(
   }
 
   return {
+    accountId,
+    reasoningModes,
     currentProject,
     readOnlyProject,
     readOnly: computed(() => readOnlyProject.value !== undefined),
@@ -939,7 +961,10 @@ const conversationDirectory = defineFactory({
           : operations
       }),
     })
-    const connections = createProjectConnections(projectWriteLocks)
+    const connections = createProjectConnections(
+      projectWriteLocks,
+      runtime.reasoningModes
+    )
     const shellProject = computed(() => {
       const projects = shell.projectSessionService.current.value
       const project = projects?.currentProject.value
@@ -973,11 +998,7 @@ const conversationDirectory = defineFactory({
       computed(() => projectController.value ?? runtime.session.value)
     )
     const catalog = createConversationCatalog()
-    const accountId = computed(() => {
-      const auth = authInputs.authService.current.value
-      return auth?.isLoggedIn.value ? auth.user.value?.id : undefined
-    })
-    let stopDraftUser: (() => void) | undefined
+    const { accountId } = runtime
     let stopCatalog: (() => void) | undefined
     let stopEnvironment: (() => void) | undefined
     const refreshCatalog = () => {
@@ -1008,6 +1029,7 @@ const conversationDirectory = defineFactory({
       preparingPrompts: runtime.preparingQuickPrompts.value,
     })
     const home: ZookeeperHomeService = {
+      reasoningModes: runtime.reasoningModes,
       history: catalog,
       watchProject: overviews.watchProject,
       conversationsFor(project) {
@@ -1097,15 +1119,12 @@ const conversationDirectory = defineFactory({
         isPaneOpen,
       },
       start: () => {
-        stopDraftUser = effect(() => {
-          setComposerDraftUser(accountId.value)
-          return composer.current.value?.reset
-        })
         runtime.start()
         let previousAccount: string | undefined
         stopConnections = effect(() => {
           const account = accountId.value
           const token = authInputs.authService.current.value?.token.value
+          if (previousAccount !== account) composer.current.peek()?.reset()
           if (!account || previousAccount !== account) connections.clear()
           previousAccount = account
           if (account) connections.updateToken(token ?? '')
@@ -1175,8 +1194,6 @@ const conversationDirectory = defineFactory({
       dispose: () => {
         stopCatalog?.()
         stopEnvironment?.()
-        stopDraftUser?.()
-        setComposerDraftUser(undefined)
         stopHomeCatalog?.()
         stopOverviews?.()
         stopReplays?.()
@@ -1195,6 +1212,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
   key: 'zookeeper.runtime',
   dependencies: {
     directory: conversationDirectory,
+    drafts: observeService(composerDraftService),
     router: routerObservations,
     homeProjects: homeProjectObservations,
     fileOperations: fileOperationsObservations,
@@ -1203,6 +1221,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
   },
   create: ({
     directory,
+    drafts,
     router: routerInputs,
     homeProjects: homeProjectInputs,
     fileOperations: fileOperationsInputs,
@@ -1534,21 +1553,37 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
               return
             }
             request.opening = current
+            const sessions = composer.current.value
+            const finish = (accepted: boolean) => {
+              if (!accepted)
+                drafts.current
+                  .peek()
+                  ?.current.peek()
+                  .restoreHomePrompt(intent.prompt)
+              intent.resolve(accepted)
+              home.setPaneOpen(true)
+            }
+            if (sessions?.failed.value === intent.selection) {
+              pendingDestination.value = undefined
+              return finish(false)
+            }
             if (
               !controller ||
               presentation.value?.opening !== current ||
               controller.projectPath !== request.projectPath
-            )
+            ) {
+              sessions?.waitForConnection(intent.selection)
               return
+            }
             pendingDestination.value = undefined
             const { text, mode, attachments } = intent.prompt
+            let accepted = false
             try {
-              intent.resolve(controller.sendOrQueue(text, mode, attachments))
-              home.setPaneOpen(true)
+              accepted = controller.sendOrQueue(text, mode, attachments)
             } catch (error) {
-              intent.resolve(false)
               reportRejection(error)
             }
+            finish(accepted)
             return
           }
           if (controller?.projectPath !== request.projectPath) return
@@ -1590,6 +1625,17 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           attach(controller, session) {
             const current = { controller, opening: session }
             presentation.value = current
+            const sessions = composer.current.peek()
+            const selected = sessions?.selection.peek()
+            if (
+              sessions &&
+              selected &&
+              session &&
+              session === opening.peek() &&
+              session.project.peek().contents.path === controller.projectPath &&
+              matchesChatProject(session.project.peek(), selected.project)
+            )
+              sessions.connected(selected)
             return () => {
               if (presentation.peek() === current)
                 presentation.value = undefined

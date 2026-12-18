@@ -538,7 +538,7 @@ export const kclEditorsExtension = factory({
       zookeeper: {
         placement: 'right',
         state(group) {
-          const view = group && contexts.peek().get(group)
+          const view = group && contexts.value.get(group)
           if (!view) return
           return {
             interaction: view.interactions.active.peek()?.id,
@@ -559,8 +559,8 @@ export const kclEditorsExtension = factory({
               '. Spline requires experimental tools.',
             explicitOnly: true,
             ready(group) {
-              const view = group && contexts.peek().get(group)
-              return !!view?.document?.peek() || !!view?.behaviorError.peek()
+              const view = group && contexts.value.get(group)
+              return !!view?.document?.value || !!view?.behaviorError.value
             },
             run(group, value, isCurrent) {
               const view = group && contexts.peek().get(group)

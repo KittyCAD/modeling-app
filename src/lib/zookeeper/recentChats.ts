@@ -1,8 +1,8 @@
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import {
   firstPromptKey,
-  type firstPrompts,
-} from '@src/lib/zookeeper/components/composerDraft'
+  type FirstPrompt,
+} from '@src/lib/zookeeper/composerDrafts'
 import { summarizePrompt } from '@src/lib/zookeeper/conversationStatus'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import {
@@ -27,7 +27,7 @@ export function chatRows(
   summaries: (
     project: HomeProjectEntry
   ) => readonly ProjectConversationSummary[],
-  drafts: typeof firstPrompts.value
+  drafts: readonly FirstPrompt[]
 ) {
   const rows = new Map<string, RecentChat>()
   const byPath = new Map<string, HomeProjectEntry>()
