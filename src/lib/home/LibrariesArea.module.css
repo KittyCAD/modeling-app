@@ -8,8 +8,32 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.libraries [data-project-cards] > li > a[aria-current] {
-  @apply bg-primary/10 ring-1 ring-inset ring-primary/60;
+.libraries [data-library-controls] {
+  @apply flex-wrap;
+}
+
+.libraries [data-library-controls] div:has(> [data-project-search]),
+.libraries [data-library-actions] > button,
+.libraries [data-library-summary],
+.libraries [data-library-summary] > a:first-child > div,
+.libraries [data-project-cards] > li {
+  @apply rounded-md;
+}
+
+.libraries [data-project-cards] > li > a > div:first-child {
+  border-radius: 5px 5px 0 0;
+}
+
+.libraries [data-project-cards] > li > a > div:nth-child(2) {
+  border-radius: 0 0 5px 5px;
+}
+
+.libraries [data-project-cards] > li:has(> a[aria-current]) {
+  @apply border-primary/60;
+}
+
+.libraries [data-project-cards] > li > a[aria-current] > div:nth-child(2) {
+  @apply bg-primary/10;
 }
 
 @container libraries (width < 56rem) {
@@ -87,15 +111,25 @@
   }
 
   .libraries [data-project-cards] > li > a > div:first-child {
-    @apply h-auto w-16 shrink-0 rounded-l-sm;
+    @apply h-auto w-16 shrink-0;
+    border-radius: 5px 0 0 5px;
   }
 
   .libraries [data-project-cards] > li > a > div:first-child img {
-    @apply absolute inset-0 object-contain;
+    @apply absolute inset-0;
   }
 
-  .libraries [data-project-cards] > li > a > div:last-child {
+  .libraries [data-project-cards] > li > a > div:nth-child(2) {
     @apply min-w-0 justify-center gap-0.5 py-1.5;
+    border-radius: 0 5px 5px 0;
+  }
+
+  .libraries [data-project-view-only-badge] {
+    @apply hidden;
+  }
+
+  .libraries [data-project-view-only-icon] {
+    @apply inline-flex;
   }
 
   .libraries [data-project-cards] h3 {

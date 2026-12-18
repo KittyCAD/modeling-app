@@ -36,11 +36,9 @@ export interface ZookeeperHomeService {
     loading: ReadonlySignal<boolean>
     loadMore(): Promise<Error | undefined>
   }
-  watchProject: (path: string) => () => void
   conversationsFor(
     project: HomeProjectEntry
   ): readonly ProjectConversationSummary[]
-  isPreviewLoading(project: HomeProjectEntry): boolean
   cancelConversation(
     project: HomeProjectEntry,
     conversationId: string

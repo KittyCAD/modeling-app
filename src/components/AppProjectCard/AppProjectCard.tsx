@@ -16,6 +16,7 @@ import {
   getAquariumStatusBadge,
 } from '@src/components/AquariumStatusBadge'
 import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
+import { CustomIcon } from '@src/components/CustomIcon'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import Tooltip from '@src/components/Tooltip'
 import { Spinner } from '@src/components/Spinner'
@@ -28,11 +29,6 @@ import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
-import { HomeProjectConversations } from '@src/lib/zookeeper/components/HomeProjectConversations'
-import {
-  zookeeperHomeService,
-  zookeeperQuickPromptService,
-} from '@src/lib/zookeeper/registry/contract'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   HomeProjectActionsService,
@@ -87,8 +83,6 @@ function AppProjectCard({
 }: AppProjectCardProps) {
   useSignals()
   const app = useApp()
-  const quickPrompt = app.registry.optional(zookeeperQuickPromptService)
-  const homeConversations = app.registry.optional(zookeeperHomeService)
   const cardRef = useRef<HTMLLIElement>(null)
   const [isInView, setIsInView] = useState(false)
   const remoteProjectId = project.remoteProjectId
@@ -268,6 +262,7 @@ function AppProjectCard({
       {readOnlyProjectDescription && (
         <span
           className="pointer-events-auto rounded bg-chalkboard-20 px-1.5 py-0.5 text-[10px] font-medium text-chalkboard-90 dark:bg-chalkboard-80 dark:text-chalkboard-10"
+          data-project-view-only-badge
           data-testid="project-status-badge"
         >
           View-only
@@ -470,20 +465,18 @@ function AppProjectCard({
     </>
   )
 
-  function openProject({
-    newTab,
-    message,
-    conversationId,
-  }: {
-    newTab?: boolean
-    message?: string
-    conversationId?: string
-  }) {
+  function openProject(newTab: boolean) {
     if (!canOpen || isBusy) return
     setIsOpening(true)
     void (async () => {
-      if (workspaceHref && !message && !conversationId) {
-        const id = app.registry.optional(workspaceTabsService)?.activeId.peek()
+      if (workspaceHref) {
+        const tabs = app.registry.optional(workspaceTabsService)
+        if (newTab || (navigation && !navigation.projectWorkspace)) {
+          await openNewTab(tabs, navigate, workspaceHref)
+          setIsOpening(false)
+          return
+        }
+        const id = tabs?.activeId.peek()
         await navigate(workspaceHref, {
           state:
             newTab || (navigation && !navigation.projectWorkspace)
@@ -501,22 +494,13 @@ function AppProjectCard({
       if (result?.defaultFile) {
         // Navigation can finish before React commits the next view. Keep
         // this card busy until it unmounts after a successful handoff.
-        const path = result.localProjectPath ?? projectPath
-        if (quickPrompt && message && path) {
-          await quickPrompt.openWithPrompt(path, message, result.address)
-        } else {
-          if (conversationId && path) {
-            homeConversations?.selectConversation(path, conversationId)
-          }
-          await navigate(projectRoute(result.address))
-        }
+        await navigate(getFileRoute(result.defaultFile))
       } else {
         setIsOpening(false)
       }
     })().catch((error: unknown) => {
       setIsOpening(false)
-      if (message) trap(error)
-      else reportRejection(error)
+      reportRejection(error)
     })
   }
 
@@ -528,6 +512,23 @@ function AppProjectCard({
         <span className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate">{projectName}</span>
           <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-chalkboard-60 dark:text-chalkboard-30">
+            {readOnlyProjectDescription && !pendingAction && (
+              <span data-project-view-only-icon className="hidden" title="">
+                <CustomIcon
+                  name="lockClosed"
+                  role="img"
+                  aria-label="View-only"
+                  className="h-5 w-5 shrink-0"
+                />
+                <Tooltip
+                  position="right"
+                  keepInViewport
+                  contentClassName="max-w-[min(18rem,80vw)] whitespace-normal text-left text-xs"
+                >
+                  {readOnlyProjectDescription}
+                </Tooltip>
+              </span>
+            )}
             {pendingAction && (
               <span
                 role="status"
@@ -548,24 +549,6 @@ function AppProjectCard({
       thumbnailOverlay={<ProjectThumbnailProgress path={projectPath} />}
       badges={badges}
       details={details}
-      footer={
-        !navigation?.projectWorkspace &&
-        app.auth.isLoggedIn.value &&
-        homeConversations && (
-          <HomeProjectConversations
-            project={project}
-            service={homeConversations}
-            getEditor={() => app.singletons.kclManager}
-            onOpen={(conversationId) => openProject({ conversationId })}
-            onStart={
-              quickPrompt && project.readWriteAccess && libraryTarget
-                ? (message) => openProject({ message })
-                : undefined
-            }
-            disabled={isBusy}
-          />
-        )
-      }
       renderContextMenu={({ menuTargetElement }) => (
         <ContextMenu
           menuTargetElement={menuTargetElement}
@@ -686,7 +669,7 @@ function AppProjectCard({
       dialogs={dialogs}
       onOpen={(event) => {
         event.preventDefault()
-        openProject({ newTab: event.metaKey || event.ctrlKey })
+        openProject(event.metaKey || event.ctrlKey)
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
         <ProjectLink

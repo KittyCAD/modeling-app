@@ -304,7 +304,7 @@ function useProjectLibraryDrag({
 }
 
 function useLibrarySelection(libraryId?: string) {
-  const { registry, settings } = useApp()
+  const { registry, settings, commands } = useApp()
   const settingsValues = settings.useSettings()
   const librarySettings = settingsValues.app.libraries.current
   const projectLibraryTypes = registry.observe(projectLibraryTypesFacet).value
@@ -333,7 +333,18 @@ function useLibrarySelection(libraryId?: string) {
     [projectLibraryTypes]
   )
 
+  const openCreateProjectCommand = () =>
+    selectCommand(commands, {
+      groupId: 'projects',
+      name: 'Create project',
+      argDefaultValues:
+        selectedProjectLibrary && canCreateInLibrary(selectedProjectLibrary)
+          ? { libraryId: selectedProjectLibrary.id }
+          : undefined,
+    })
+
   return {
+    openCreateProjectCommand,
     libraryId,
     projectLibraries,
     projectLibraryTypes,
@@ -557,6 +568,11 @@ function Libraries({
     <>
       <HomeHeader
         data-testid="home-header"
+        onCreateProject={
+          docked || (tabs && !legacyHomeSelected)
+            ? selection.openCreateProjectCommand
+            : undefined
+        }
         onRefresh={refreshProjectList}
         isRefreshing={!projectsLoaded}
         title={
@@ -675,8 +691,12 @@ const Home = () => {
   const session = registry.required(projectSession)
   const { libraryId } = useParams()
   const selection = useLibrarySelection(libraryId)
-  const { projectLibraries, selectedProjectLibrary, canCreateInLibrary } =
-    selection
+  const {
+    projectLibraries,
+    selectedProjectLibrary,
+    canCreateInLibrary,
+    openCreateProjectCommand,
+  } = selection
   const selectedProjectLibraryId = selectedProjectLibrary?.id
   const tabs = registry.optional(workspaceTabsService)
   const sort = searchParams.get('sort_by') ?? 'modified:desc'
@@ -794,15 +814,6 @@ const Home = () => {
       })
     }
   }
-  const openCreateProjectCommand = () =>
-    selectCommand(commands, {
-      groupId: 'projects',
-      name: 'Create project',
-      argDefaultValues:
-        selectedProjectLibrary && canCreateInLibrary(selectedProjectLibrary)
-          ? { libraryId: selectedProjectLibrary.id }
-          : undefined,
-    })
   const openImportProjectCommand = () =>
     selectCommand(commands, {
       ...IMPORT_PROJECT_COMMAND,
@@ -1133,6 +1144,7 @@ function ProjectLibraryOverview({
           <h2 className="text-2xl font-bold">{title}</h2>
           {actions && (
             <div
+              data-library-actions
               role="group"
               aria-label="Library actions"
               className="ml-auto flex flex-wrap items-center justify-end gap-2"

@@ -71,7 +71,6 @@ it.each([
     })
     const selectConversation = vi.fn()
     const home: ZookeeperHomeService = {
-      watchProject: vi.fn(),
       conversationsFor: (project) =>
         project.id === historyProject.id
           ? [
@@ -86,7 +85,6 @@ it.each([
               },
             ]
           : [],
-      isPreviewLoading: () => false,
       cancelConversation: vi.fn(),
       runConversationAction: vi.fn(),
       selectConversation,
@@ -157,9 +155,7 @@ function drawerHome(
   conversationsFor: ZookeeperHomeService['conversationsFor']
 ): ZookeeperHomeService {
   return {
-    watchProject: vi.fn(),
     conversationsFor,
-    isPreviewLoading: () => false,
     cancelConversation: vi.fn(),
     runConversationAction: vi.fn(),
     selectConversation: vi.fn(),
@@ -381,7 +377,6 @@ it('remembers hidden projects and keeps the chat pane available', () => {
   registry.observe.mockReturnValue(signal([entry, historyProject]))
   const open = signal(true)
   const home: ZookeeperHomeService = {
-    watchProject: vi.fn(),
     conversationsFor: (project) =>
       project.id === historyProject.id
         ? [
@@ -397,7 +392,6 @@ it('remembers hidden projects and keeps the chat pane available', () => {
             },
           ]
         : [],
-    isPreviewLoading: () => false,
     cancelConversation: vi.fn(),
     runConversationAction: vi.fn(),
     selectConversation: vi.fn(),
