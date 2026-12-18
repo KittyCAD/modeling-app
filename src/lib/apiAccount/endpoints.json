@@ -567,6 +567,26 @@
     "/docs/developer-tools/api/users/remove-the-profile-photo-and-prevent-future-sign-ins-from-importing-it-again",
     "Remove the profile photo and prevent future sign-ins from importing it again."
   ],
+  "DELETE /user/billing/auto-repurchase": [
+    "/docs/developer-tools/api/payments/revoke-permission-for-future-repurchases.-a-payment-already-in-progress-may-finish",
+    "Revoke permission for future repurchases. A payment already in progress may finish."
+  ],
+  "PUT /user/billing/auto-repurchase": [
+    "/docs/developer-tools/api/payments/authorize-automatic-repurchase-after-a-successful-manual-bundle-purchase",
+    "Authorize automatic repurchase after a successful manual bundle purchase."
+  ],
+  "POST /user/billing/bundle-purchases": [
+    "/docs/developer-tools/api/payments/pay-for-a-personal-bundle-or-resume-the-same-payment",
+    "Pay for a personal bundle or resume the same payment."
+  ],
+  "POST /user/billing/bundle-quotes": [
+    "/docs/developer-tools/api/payments/quote-a-personal-credit-bundle,-including-tax-and-the-saved-card-to-charge",
+    "Quote a personal credit bundle, including tax and the saved card to charge."
+  ],
+  "GET /user/billing/bundles": [
+    "/docs/developer-tools/api/payments/get-your-personal-credit-bundle-offers,-recent-purchases-and-repurchase-settings",
+    "Get your personal credit bundle offers, recent purchases and repurchase settings."
+  ],
   "DELETE /user/billing/usage-collection-threshold": [
     "/docs/developer-tools/api/payments/restore-the-default-for-your-personal-aggregate-usage-collection-threshold",
     "Restore the default for your personal aggregate-usage collection threshold."

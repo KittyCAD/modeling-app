@@ -1,18 +1,51 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { onEnvironmentDomainChange } from '@src/env'
+import { withAPIBaseURL } from '@src/lib/withBaseURL'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { External } from '@src/lib/apiAccount/External'
-import { ApiMap } from '@src/lib/apiAccount/ApiMap'
+import { ApiEndpoints, ApiMap } from '@src/lib/apiAccount/ApiMap'
 import {
   apiWorkflows,
   platformTopics,
   developerDocs,
-  endpoints,
+  bundledEndpoints,
+  schemaEndpoints,
   type APIWorkflow,
 } from '@src/lib/apiAccount/apiCatalog'
 import styles from './ApiReference.module.css'
 
+function useEndpoints() {
+  const url = useSyncExternalStore(onEnvironmentDomainChange, () =>
+    withAPIBaseURL('/')
+  )
+  const [attempt, setAttempt] = useState(0)
+  const [live, setLive] = useState<typeof bundledEndpoints | null>()
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    setLive(undefined)
+    fetch(url, { signal, credentials: 'omit' })
+      .then(async (response) =>
+        response.ok ? schemaEndpoints(await response.json()) : []
+      )
+      .then((items) => {
+        if (!signal.aborted) setLive(items.length ? items : null)
+      })
+      .catch(() => {
+        if (!signal.aborted) setLive(null)
+      })
+    return () => controller.abort()
+  }, [url, attempt])
+  return {
+    endpoints: live ?? bundledEndpoints,
+    failed: live === null,
+    retry: () => setAttempt((value) => value + 1),
+  }
+}
+
 export function ApiReference() {
+  const { endpoints, failed, retry } = useEndpoints()
   const pane = useRef<HTMLElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const [topic, setTopic] = useState('')
@@ -77,7 +110,9 @@ export function ApiReference() {
             <p>{workflow.description}</p>
           </div>
         )}
-        <ApiMap key={workflow?.guide} find={explore} topic={workflow} />
+        <ApiEndpoints.Provider value={endpoints}>
+          <ApiMap key={workflow?.guide} find={explore} topic={workflow} />
+        </ApiEndpoints.Provider>
         {!workflow && (
           <div className={styles.first}>
             <External href="https://api.zoo.dev/ping">
@@ -121,7 +156,13 @@ export function ApiReference() {
             <span role="status">
               {filtered.length}{' '}
               {filtered.length === 1 ? 'endpoint' : 'endpoints'}
+              {failed && ' · Using saved reference'}
             </span>
+            {failed && (
+              <button type="button" onClick={retry}>
+                Retry refresh
+              </button>
+            )}
             {(query || topic) && (
               <button
                 type="button"

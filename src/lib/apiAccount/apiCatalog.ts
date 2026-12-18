@@ -1,5 +1,6 @@
 // Topics and examples follow the Zoo API reference in KittyCAD/website#5130.
 import catalog from '@src/lib/apiAccount/endpoints.json'
+import { isArray, isRecord } from '@src/lib/utils'
 
 export const apiWorkflows = [
   {
@@ -290,20 +291,59 @@ export const deliveryAddresses = {
 }
 
 export const developerDocs = 'https://zoo.dev/docs/developer-tools/'
-export const endpoints = Object.entries(catalog).map(
-  ([call, [href, title]]) => {
-    const path = call.slice(call.indexOf(' ') + 1)
-    const topic = topicForPath(path)?.title
-    return {
-      call,
-      title,
-      topic,
-      href: 'https://zoo.dev' + href,
-    }
-  }
+function endpoint(call: string, title: string, href: string) {
+  const path = call.slice(call.indexOf(' ') + 1)
+  return { call, title, topic: topicForPath(path)?.title, href }
+}
+
+export const bundledEndpoints = Object.entries(catalog).map(
+  ([call, [href, title]]) => endpoint(call, title, 'https://zoo.dev' + href)
 )
 
-export function docsFor(call: string) {
+// Match KittyCAD/website's lib/toURLPart for published API docs.
+function docsLink(tag: string, summary: string) {
+  const url = new URL(developerDocs + 'api/' + tag + '/')
+  url.pathname += summary
+    .toLowerCase()
+    .replace(/[ /\\]/g, '-')
+    .replace(/\.$/, '')
+  return url.href
+}
+
+export function schemaEndpoints(schema: unknown) {
+  const endpoints: typeof bundledEndpoints = []
+  if (!isRecord(schema) || !isRecord(schema.paths)) return endpoints
+  for (const [path, methods] of Object.entries(schema.paths)) {
+    if (!path.startsWith('/') || !isRecord(methods)) continue
+    for (const [method, operation] of Object.entries(methods)) {
+      if (
+        !/^(get|post|put|patch|delete|head|options|trace)$/.test(method) ||
+        !isRecord(operation)
+      )
+        continue
+      const { summary, tags } = operation
+      if (
+        typeof summary !== 'string' ||
+        !summary.trim() ||
+        !isArray(tags) ||
+        !tags.length ||
+        !tags.every(
+          (tag): tag is string =>
+            typeof tag === 'string' && /^[a-z0-9-]+$/.test(tag)
+        ) ||
+        tags.includes('hidden') ||
+        tags.includes('beta')
+      )
+        continue
+      const tag = [...tags].sort()[0]
+      const href = docsLink(tag, summary)
+      endpoints.push(endpoint(method.toUpperCase() + ' ' + path, summary, href))
+    }
+  }
+  return endpoints
+}
+
+export function docsFor(call: string, endpoints: typeof bundledEndpoints) {
   const key = call
     .replace(/^WebSocket /, 'GET ')
     .replace(

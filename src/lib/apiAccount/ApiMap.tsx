@@ -1,10 +1,19 @@
 import { Popover } from '@headlessui/react'
-import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import {
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Logo } from '@src/components/Logo'
 import {
   type APIWorkflow,
   apiWorkflows,
+  bundledEndpoints,
   deliveryAddresses,
   docsFor,
 } from '@src/lib/apiAccount/apiCatalog'
@@ -121,6 +130,8 @@ function Hub() {
   )
 }
 
+export const ApiEndpoints = createContext(bundledEndpoints)
+
 type Task = APIWorkflow['tasks'][number] | typeof deliveryAddresses
 
 function Details({
@@ -138,6 +149,7 @@ function Details({
   find: Find
   focused: boolean
 }) {
+  const endpoints = useContext(ApiEndpoints)
   const panel = useRef<HTMLDivElement>(null)
   const dismiss = useRef<HTMLButtonElement>(null)
   const [example, show] = useState(task)
@@ -234,7 +246,7 @@ function Details({
         </div>
         {example ? (
           example.calls.map((call) => {
-            const href = docsFor(call)
+            const href = docsFor(call, endpoints)
             return (
               href && (
                 <External key={call} href={href}>
