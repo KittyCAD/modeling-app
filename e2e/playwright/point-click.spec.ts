@@ -229,6 +229,7 @@ extrude001 = extrude(
   })
 
   test(`Verify user can double-click to edit a sketch`, async ({
+    page,
     homePage,
     editor,
     toolbar,
@@ -257,6 +258,17 @@ openSketch = sketch(on = XY) {
     await test.step(`Double-click on the closed sketch`, async () => {
       await scene.settled()
       await editor.closePane()
+      // The camera still frames the empty scene. Fit the inserted sketches so
+      // the local renderer can pick a point inside the small circular face.
+      await page.evaluate(() => {
+        if (window.engineCommandManager.geometryOnly) {
+          return window.app.singletons.kclManager.sceneInfra.camControls.zoomToFit(
+            {
+              padding: 0.1,
+            }
+          )
+        }
+      })
       // Selecting the closed region keeps the sketch header active on entry.
       const [, moveToCircle, dblClickCircle] = await scene.makeSelectionHelpers(
         {

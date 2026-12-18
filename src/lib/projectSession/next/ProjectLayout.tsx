@@ -156,8 +156,13 @@ export function ProjectLayout({
   }, [reveal, active, editors, layoutActions])
 
   useEffect(
-    () => panes?.attach({ toggle: layoutActions.toggle, showDebugPanel }),
-    [panes, layoutActions, showDebugPanel]
+    () =>
+      panes?.attach({
+        toggle: layoutActions.toggle,
+        showDebugPanel,
+        openPanes: getOpenPanes({ rootLayout: layout }),
+      }),
+    [panes, layoutActions, showDebugPanel, layout]
   )
 
   const areaLibrary = useMemo<AreaLibrary>(() => {
