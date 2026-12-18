@@ -51,7 +51,7 @@ export function HomeWorkspace({
   return (
     <>
       {header}
-      <main className="isolate min-h-0 flex-1">
+      <main className="isolate flex min-h-0 flex-1 flex-col">
         <WorkspaceHost
           key={JSON.stringify([tabId, workspace.id])}
           context={{
