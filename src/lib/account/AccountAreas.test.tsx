@@ -151,7 +151,7 @@ it('offers both global areas independently and places them together in Account',
   }
 })
 
-it('saves profile edits without dropping usage preferences or changing the login email', async () => {
+it('saves profile edits without sending pay-as-you-go consent or the login email', async () => {
   render(<AccountArea />)
   expect(await screen.findByText(/Confirmation pending/i)).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Edit details' }))
@@ -165,8 +165,8 @@ it('saves profile edits without dropping usage preferences or changing the login
   expect(body).toMatchObject({
     first_name: 'Alicia',
     github: 'alicechen',
-    allow_pay_as_you_go: true,
   })
+  expect(body).not.toHaveProperty('allow_pay_as_you_go')
   expect(body).not.toHaveProperty('email')
 })
 

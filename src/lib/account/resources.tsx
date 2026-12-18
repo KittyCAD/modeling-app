@@ -114,7 +114,7 @@ export function Link({
   )
 }
 
-// Profile and usage share a full PUT. Read the latest user only after the previous save settles.
+// Both actions send the full profile. Read it after the previous save completes.
 const userSaves = new WeakMap<AuthRegistryService, Promise<boolean>>()
 
 export function saveUser(props: AccountProps, changes: Partial<UpdateUser>) {
@@ -137,6 +137,7 @@ async function updateUser(
     auth.token.peek() !== token
   )
     return false
+  // Only an explicit billing change should supply pay-as-you-go consent.
   const {
     first_name,
     last_name,
@@ -146,7 +147,6 @@ async function updateUser(
     github,
     discord,
     image,
-    allow_pay_as_you_go,
   } = current
   const updated = await users.update_user_self({
     client: createKCClient(token),
@@ -159,7 +159,6 @@ async function updateUser(
       github,
       discord,
       image,
-      allow_pay_as_you_go,
       ...changes,
     },
   })
