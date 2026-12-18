@@ -1,6 +1,11 @@
 import { docsCommand, searchDocumentation } from '@src/lib/docs/command'
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
 import { isRecord } from '@src/lib/utils'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import {
+  createProjectResultReceiver,
+  saveResultsCommand,
+} from '@src/lib/zookeeper/projectResults'
 import type { Registry } from 'plankton'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -128,16 +133,20 @@ export function connectApplication(
 ): ClientCommandTransport {
   const { registry, activity, files } = deps
   const tabs = registry.optional(workspaceTabsService)
+  const project = deps.opening.project.peek()
+  const local = !project.storage && project.metadata.readWriteAccess
+  let results: ReturnType<typeof createProjectResultReceiver> | undefined
   let origin: string | undefined
   let conversation = ''
   let turn: ActivityTurn | undefined
   let personal = false
-  const current = () =>
+  const currentConversation = () =>
     !!turn &&
     deps.isCurrent() &&
     !!conversation &&
-    conversation === deps.conversationId() &&
-    origin === tabs?.activeId.peek()
+    conversation === deps.conversationId()
+  const current = () =>
+    currentConversation() && origin === tabs?.activeId.peek()
   function available() {
     const group = deps.activeGroup()
     const tab = tabs?.items.peek().find((t) => t.id === tabs.activeId.peek())
@@ -183,7 +192,7 @@ export function connectApplication(
     }
   }
   const automation: ApplicationAutomation = {
-    commands,
+    commands: local ? [...commands, saveResultsCommand] : commands,
     conversation: () => conversation,
     proactive: proactiveWorkspaceChanges,
     acceptTab() {
@@ -193,15 +202,27 @@ export function connectApplication(
     record(action) {
       turn?.record(action)
     },
-    async execute(request, next, connected) {
+    async execute(request, next, connected, requestId) {
       const actionTurn = turn
+      const activeResponse = () =>
+        currentConversation() &&
+        actionTurn === turn &&
+        deps.isResponding() &&
+        connected()
+      const { command_id: id, arguments: args } = request
+      // Saving belongs to the project even if the user switches to its
+      // Analysis or Instructions tab while waiting for the result.
+      if (id === saveResultsCommand.id) {
+        return results
+          ? results.accept(requestId, args, activeResponse)
+          : new ClientCommandError('No active local project for results.')
+      }
       const isCurrent = () =>
-        current() && actionTurn === turn && deps.isResponding() && connected()
+        activeResponse() && origin === tabs?.activeId.peek()
       if (!actionTurn || !isCurrent())
         return new ClientCommandError(
           'The originating response or tab is no longer active. Discard this action.'
         )
-      const { command_id: id, arguments: args } = request
       if (args.intent === 'standing' && !personal)
         return new ClientCommandError(
           'There are no active personal instructions granting permission.'
@@ -375,9 +396,36 @@ export function connectApplication(
     },
   }
   const transport = provider.connect({ ...deps, automation })
+  let socket: WebSocket | undefined
   return {
     ...transport,
-    async prepareTurn(requestId, conversationId) {
+    advertise(ws) {
+      results?.discard()
+      results = undefined
+      socket = ws
+      transport.advertise(ws)
+      ws.addEventListener(
+        'close',
+        () => {
+          if (socket === ws) {
+            results?.discard()
+            results = undefined
+          }
+        },
+        { once: true }
+      )
+    },
+    async prepareTurn(requestId, conversationId, projectId) {
+      results?.discard()
+      results =
+        local && projectId.startsWith('local:')
+          ? createProjectResultReceiver({
+              projectId,
+              opening: deps.opening,
+              projects: registry.required(projectSessionService),
+              files,
+            })
+          : undefined
       origin = tabs?.activeId.peek()
       conversation = conversationId
       turn = activity.turn(conversationId, requestId)
