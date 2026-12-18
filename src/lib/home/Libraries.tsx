@@ -506,7 +506,7 @@ export default function Libraries() {
           {libraryId ? (
             <ProjectGrid
               focusProjectId={
-                query ? undefined : location.state?.focusProjectId
+                !onHome || query ? undefined : location.state?.focusProjectId
               }
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}

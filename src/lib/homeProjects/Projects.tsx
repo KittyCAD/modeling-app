@@ -12,7 +12,12 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { openNewTab } from '@src/lib/workspaces/tabTransition'
+import {
+  headerMenuItemClassName,
+  headerMenuPanelClassName,
+} from '@src/lib/appHeader/HeaderMenu'
+import { PATHS } from '@src/lib/routePaths'
+import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
 import { routerService } from '@src/registry/contracts/router'
 import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
@@ -34,7 +39,11 @@ import {
 } from '@src/lib/homeProjects/visibility'
 import { ListSearch } from '@src/lib/homeProjects/ListSearch'
 import { useListSort } from '@src/lib/homeProjects/ListSort'
-import { recentProjectHref, selectedProject } from '@src/lib/workspaces/tabs'
+import {
+  recentProjectHref,
+  selectedProject,
+  workspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
 import {
   type HomeProjectEntry,
   homeProjectActionsService,
@@ -132,11 +141,13 @@ function matchesProject(project: HomeProjectEntry, search: string) {
 function ProjectRow({
   project,
   active,
+  libraryId,
   expanded,
   onToggle,
 }: {
   project: HomeProjectEntry
   active: boolean
+  libraryId: string | undefined
   expanded: boolean
   onToggle: (open: () => void) => void
 }) {
@@ -146,14 +157,18 @@ function ProjectRow({
   const watch = actions.watchRemoteThumbnail
   const row = useRef<HTMLLIElement>(null)
   const labelId = useId()
+  const anchorName =
+    '--project-actions-' + labelId.replace(/[^a-zA-Z0-9_-]/g, '')
   const [editing, setEditing] = useState(false)
   const renameInput = useRef<HTMLInputElement>(null)
-  const renameButton = useRef<HTMLButtonElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!expanded) setEditing(false)
     else if (editing) {
-      renameInput.current?.focus()
-      renameInput.current?.select()
+      queueMicrotask(() => {
+        renameInput.current?.focus()
+        renameInput.current?.select()
+      })
     }
   }, [expanded, editing])
   const actionBar = useRef<HTMLDivElement>(null)
@@ -229,8 +244,7 @@ function ProjectRow({
   function dismissRename() {
     setEditing(false)
     requestAnimationFrame(() => {
-      if (document.activeElement === document.body)
-        renameButton.current?.focus()
+      if (document.activeElement === document.body) menuButton.current?.focus()
     })
   }
 
@@ -261,6 +275,19 @@ function ProjectRow({
       name: 'Duplicate project',
       argDefaultValues: { project: project.id },
     })
+  }
+
+  function manageInLibraries() {
+    if (!libraryId) return
+    const router = registry.required(routerService)
+    void transitionTab(registry.optional(workspaceTabsService), 'new', () =>
+      router.navigate(PATHS.LIBRARY + '/' + encodeURIComponent(libraryId), {
+        state: {
+          ...workspaceTabHistory('home:' + crypto.randomUUID()),
+          focusProjectId: project.id,
+        },
+      })
+    ).catch(reportRejection)
   }
 
   function handleOpen() {
@@ -344,24 +371,6 @@ function ProjectRow({
             >
               {name}
             </button>
-            {expanded && (
-              <span className="relative shrink-0" title={renameDisabledReason}>
-                <ActionButton
-                  ref={renameButton}
-                  Element="button"
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  aria-label="Rename project"
-                  title={renameDisabledReason ?? 'Rename project'}
-                  disabled={!!renameDisabledReason}
-                  onClick={() => setEditing(true)}
-                >
-                  <CustomIcon name="sketch" aria-hidden="true" />
-                </ActionButton>
-              </span>
-            )}
           </div>
         )}
         <span
@@ -394,26 +403,86 @@ function ProjectRow({
       {expanded && (
         <div
           ref={actionBar}
-          className="flex flex-wrap items-end gap-2 p-2 pt-1"
+          className="flex flex-wrap items-center justify-end gap-2 p-2 pt-1"
         >
-          <span title={deleteDisabledReason}>
-            <ActionButton
-              Element="button"
+          <Menu as="div" className="flex">
+            <Menu.Button
+              ref={menuButton}
               type="button"
-              variant="destructive"
-              size="sm"
-              title={deleteDisabledReason}
-              disabled={!!deleteDisabledReason}
-              onClick={() => setConfirmingDelete(true)}
+              aria-label="More project actions"
+              title="More project actions"
+              className={getActionButtonClasses({
+                variant: 'secondary',
+                size: 'sm',
+                iconOnly: true,
+                className: 'ui-open:!bg-3',
+              })}
+              style={{ anchorName }}
             >
-              <CustomIcon
-                name="trash"
-                aria-hidden="true"
-                className="w-4 shrink-0"
-              />
-              Delete Project
-            </ActionButton>
-          </span>
+              <CustomIcon name="three-dots" aria-hidden />
+            </Menu.Button>
+            <Portal>
+              <Menu.Items
+                className={
+                  headerMenuPanelClassName +
+                  ' !fixed !z-50 max-w-[calc(100vw-1rem)]'
+                }
+                style={{
+                  positionAnchor: anchorName,
+                  left: 'clamp(0.5rem, anchor(left), 100vw - 14.5rem)',
+                  top: 'anchor(bottom)',
+                  positionTryFallbacks: 'flip-block',
+                }}
+              >
+                {(
+                  [
+                    {
+                      label: 'Rename Project',
+                      icon: 'sketch',
+                      reason: renameDisabledReason,
+                      run: () => setEditing(true),
+                    },
+                    {
+                      label: 'Manage in Libraries...',
+                      icon: 'library',
+                      reason: libraryId ? undefined : 'No library available.',
+                      run: manageInLibraries,
+                    },
+                    {
+                      label: 'Delete Project',
+                      icon: 'trash',
+                      reason: deleteDisabledReason,
+                      run: () => setConfirmingDelete(true),
+                    },
+                  ] as const
+                ).map(({ label, icon, reason, run }) => (
+                  <Menu.Item key={label} disabled={!!reason}>
+                    <button
+                      type="button"
+                      className={
+                        headerMenuItemClassName +
+                        ' m-0 ui-active:bg-3 disabled:opacity-50'
+                      }
+                      title={reason}
+                      disabled={!!reason}
+                      onClick={run}
+                    >
+                      <CustomIcon
+                        name={icon}
+                        aria-hidden
+                        className={
+                          icon === 'trash'
+                            ? 'size-4 shrink-0 text-destroy-80 dark:text-destroy-40'
+                            : 'size-4 shrink-0'
+                        }
+                      />
+                      {label}
+                    </button>
+                  </Menu.Item>
+                ))}
+              </Menu.Items>
+            </Portal>
+          </Menu>
           {confirmingDelete && (
             <ProjectDeleteDialog
               project={project}
@@ -423,39 +492,37 @@ function ProjectRow({
               onDismiss={() => setConfirmingDelete(false)}
             />
           )}
-          <div className="flex min-w-0 grow basis-36 flex-wrap items-center justify-end gap-2">
-            <span title={duplicateDisabledReason}>
-              <ActionButton
-                Element="button"
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={!!duplicateDisabledReason}
-                title={duplicateDisabledReason}
-                onClick={duplicateProject}
-              >
-                <CustomIcon
-                  name="clone"
-                  aria-hidden="true"
-                  className="w-4 shrink-0"
-                />
-                Duplicate Project
-              </ActionButton>
-            </span>
-            <span title={openDisabledReason}>
-              <ActionButton
-                Element="button"
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={!!openDisabledReason}
-                title={openDisabledReason}
-                onClick={handleOpen}
-              >
-                Open Project
-              </ActionButton>
-            </span>
-          </div>
+          <span title={duplicateDisabledReason}>
+            <ActionButton
+              Element="button"
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!!duplicateDisabledReason}
+              title={duplicateDisabledReason}
+              onClick={duplicateProject}
+            >
+              <CustomIcon
+                name="clone"
+                aria-hidden="true"
+                className="w-4 shrink-0"
+              />
+              Duplicate Project
+            </ActionButton>
+          </span>
+          <span title={openDisabledReason}>
+            <ActionButton
+              Element="button"
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={!!openDisabledReason}
+              title={openDisabledReason}
+              onClick={handleOpen}
+            >
+              Open Project
+            </ActionButton>
+          </span>
         </div>
       )}
     </li>
@@ -619,6 +686,7 @@ export default function Projects() {
                 <ProjectRow
                   key={project.id}
                   project={project}
+                  libraryId={project.libraryIds?.find((id) => selected.has(id))}
                   active={project === activeProject}
                   expanded={expandedId === project.id}
                   onToggle={(open) => {
