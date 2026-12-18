@@ -540,6 +540,7 @@ export const kclEditorsExtension = factory({
             interaction: view.interactions.active.peek()?.id,
             preview: view.preview?.peek(),
             sketch: model?.sketchActivity?.peek(),
+            startSketchAvailable: model?.startSketchAvailable?.() ?? false,
             sketchTool:
               model?.model.modelingState?.context.sketchSolveToolName ??
               undefined,

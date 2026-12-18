@@ -12,6 +12,7 @@ import { createContext } from 'react'
 export interface ZookeeperModel {
   model: KclManager
   sketchActivity?: ReadonlySignal<SketchActivity>
+  startSketchAvailable?: () => boolean
   sketchToolbar?: (
     tool: string,
     sketchName?: string,

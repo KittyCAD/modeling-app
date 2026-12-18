@@ -5,6 +5,7 @@ import { createSketchTurnContext } from '@src/lib/zookeeper/applicationContext'
 import {
   armSketchStep,
   sketchGuidanceCommand,
+  validSketchInstruction,
 } from '@src/lib/zookeeper/sketchGuidance'
 import type { Registry } from 'plankton'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
@@ -149,7 +150,14 @@ export function connectApplication(
     !!conversation &&
     conversation === deps.conversationId() &&
     origin === tabs?.activeId.value
-  function activeSketch() {
+  function areaVisible(id: string) {
+    const layout = tabs?.library.active.value?.get()
+    return (
+      !!layout &&
+      leaves(layout).some((leaf) => leaf.areaId === id && !leaf.collapsed)
+    )
+  }
+  function activeModel() {
     const group = deps.activeGroup()
     const tab = tabs?.items.value.find(
       (item) => item.id === tabs.activeId.value
@@ -162,18 +170,45 @@ export function connectApplication(
       tab.opening !== deps.opening
     )
       return
-    const layout = tabs?.library.active.value?.get()
-    if (
-      !layout ||
-      !leaves(layout).some(
-        (leaf) => leaf.areaId === 'kcl.modeling' && !leaf.collapsed
-      )
-    )
-      return
+    if (!areaVisible('kcl.modeling')) return
     const model = registry
       .optional(modelingViewContextsService)
       ?.value.get(group)?.zookeeperModel?.value
-    if (model && !model.signal.aborted) return model.sketchActivity
+    if (model && !model.signal.aborted) return model
+  }
+  function activeSketch() {
+    return activeModel()?.sketchActivity
+  }
+  async function prepareSketchEntry(isCurrent: () => boolean) {
+    const group = deps.activeGroup()
+    if (!areaVisible('kcl.modeling')) {
+      if (!transport.openArea || activeInteraction(deps))
+        return new ClientCommandError(
+          'Cannot show Modeling during this interaction.'
+        )
+      const opened = await transport.openArea('kcl.modeling', 'proactive')
+      if (opened instanceof Error) return opened
+    }
+    // The Area mounts before the scene and its preview toolbar are ready.
+    const deadline = performance.now() + 15_000
+    while (
+      isCurrent() &&
+      group === deps.activeGroup() &&
+      areaVisible('kcl.modeling') &&
+      performance.now() < deadline
+    ) {
+      const model = activeModel()
+      const sketch = model?.sketchActivity?.peek()
+      if (
+        sketch &&
+        (sketch.mode !== 'inactive' || model?.startSketchAvailable?.())
+      )
+        return
+      await new Promise<void>((resolve) => setTimeout(resolve, 50))
+    }
+    return new ClientCommandError(
+      'Start Sketch is unavailable. Inspect Modeling before giving a step.'
+    )
   }
   function available() {
     const group = deps.activeGroup()
@@ -215,7 +250,9 @@ export function connectApplication(
           id,
           description,
         }))
-        return state || actions ? [{ areaId: id, state, actions }] : []
+        return state || actions
+          ? [{ areaId: id, visible: visible.has(id), state, actions }]
+          : []
       }),
     }
   }
@@ -240,8 +277,25 @@ export function connectApplication(
         )
       const { command_id: id, arguments: args } = request
       if (id === sketchGuidanceCommand.id) {
+        const canGuide = () =>
+          isCurrent() &&
+          !deps.hasQueuedPrompt() &&
+          !actionTurn.pending.peek() &&
+          !actionTurn.sketchStep.peek()
+        if (!canGuide())
+          return new ClientCommandError(
+            'Another step or prompt is pending. End this reply.'
+          )
+        if (
+          args.event === 'entered' &&
+          validSketchInstruction(args.instruction) &&
+          (activeSketch() || args.after === 0)
+        ) {
+          const error = await prepareSketchEntry(canGuide)
+          if (error) return error
+        }
         const view = activeSketch()
-        if (!view || deps.hasQueuedPrompt())
+        if (!view || !canGuide())
           return new ClientCommandError(
             'Open Modeling in the active conversation before guiding a sketch.'
           )
@@ -333,15 +387,7 @@ export function connectApplication(
           return new ClientCommandError(
             'Choose a compatible Area action and intent.'
           )
-        const visible = () => {
-          const layout = tabs?.library.active.peek()?.get()
-          return (
-            layout &&
-            leaves(layout).some(
-              (item) => item.areaId === area.id && !item.collapsed
-            )
-          )
-        }
+        const visible = () => areaVisible(area.id)
         const opening = !visible()
         if (opening) {
           if (!transport.openArea)
@@ -463,6 +509,18 @@ export function connectApplication(
       personal = !!settings.personalText
       initialSketch = group === deps.activeGroup() ? activeSketch() : undefined
       initialRevision = initialSketch?.peek().revision ?? 0
+      if (
+        current() &&
+        !areaVisible('kcl.modeling') &&
+        available().some((area) => area.id === 'kcl.modeling')
+      ) {
+        return {
+          ...settings,
+          instructions:
+            settings.instructions +
+            '\n\nModeling is closed or collapsed. Its toolbar is not visible. For a hands-on modeling lesson, call application.waitForSketch with event "entered" and after 0 before giving the first sketch step.',
+        }
+      }
       return initialSketch
         ? { ...settings, ...prepareSketch(initialSketch) }
         : settings
