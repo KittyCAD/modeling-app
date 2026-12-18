@@ -3,6 +3,7 @@ import type {
   KITTYCAD_GLTF_CURVE3D,
   KITTYCAD_GLTF_EDGE,
 } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import { isErr } from '@src/lib/trap'
 import { Vector3, Vector4 } from 'three'
 import { calcBSplinePoint } from 'three/examples/jsm/curves/NURBSUtils.js'
 
@@ -84,7 +85,7 @@ export function pointOnNurbsEdge(
     return undefined
   }
   const evaluate = nurbsEvaluator(nurbs, t0, t1)
-  if (evaluate instanceof Error) {
+  if (isErr(evaluate)) {
     return undefined
   }
   const orientedFraction = edge.curve[1] === -1 ? 1 - fraction : fraction
@@ -156,7 +157,7 @@ export function sampleEdge(
 
     case 'nurbs': {
       const evaluate = nurbsEvaluator(curve.nurbs, t0, t1)
-      if (evaluate instanceof Error) {
+      if (isErr(evaluate)) {
         return evaluate
       }
       const knots = curve.nurbs.knotVector
