@@ -1386,7 +1386,8 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           hide: () => false,
           shortcut: 'Ctrl + T',
           cssClassOverrides: {
-            button: zookeeperPaneButton,
+            button:
+              'bg-chat !text-on-chat pressed:bg-transparent hover:!text-inherit pressed:!text-inherit',
           },
           icon:
             !isPaneOpen.value && zookeeperPromptRunningSignal.value

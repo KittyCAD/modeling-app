@@ -73,7 +73,7 @@ export function ChatPreview() {
                 <h2 className="m-0 text-base font-semibold">{chat.name}</h2>
                 {chat.messages.map(([question, answer]) => (
                   <Fragment key={question}>
-                    <p className="m-0 ml-auto max-w-[90%] rounded-md bg-ml-green/[0.14] px-2.5 py-1.5">
+                    <p className="m-0 ml-auto max-w-[90%] rounded-md bg-chat/[0.14] px-2.5 py-1.5">
                       {question}
                     </p>
                     <p className="m-0 max-w-[90%]">{answer}</p>

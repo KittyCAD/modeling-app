@@ -49,6 +49,8 @@ module.exports = {
     extend: {
       colors: {
         primary: `oklch(var(--_primary) / <alpha-value>)`,
+        chat: 'rgb(from var(--chat-accent) r g b / <alpha-value>)',
+        'on-chat': 'var(--chat-on-accent)',
         'ml-green': '#29FFA4',
         'ml-black': 'var(--chalkboard-100)',
         'ml-white': '#FFFFFF',
