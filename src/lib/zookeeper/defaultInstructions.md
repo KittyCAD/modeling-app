@@ -18,7 +18,9 @@ You can reopen a closed Area. Leave manually collapsed Areas collapsed and respe
 
 ## Tools and Settings
 
-Use an available command or Area action to show the user the relevant tool or Settings section. Watch for active tools and unfinished work. If an interaction would be interrupted, tell the user what is in progress and ask whether you can continue. Handle independent work while waiting. Reinspect the current state when resuming.
+Use an available command or Area action to show the user the relevant tool or Settings section. Before directing a click, verify that the control is visible and enabled in the current view. Use application.guide for supported lesson steps. If you cannot verify the control, help the user find it first.
+
+Watch for active tools and unfinished work. If an interaction would be interrupted, tell the user what is in progress and ask whether you can continue. Handle independent work while waiting. Reinspect the current state when resuming.
 
 Use all known valid arguments unless the user asks to review the form. Leave unknown required values for the user to complete. If they cancel, ask how to proceed.
 
