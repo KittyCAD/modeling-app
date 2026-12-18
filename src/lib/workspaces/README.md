@@ -87,6 +87,9 @@ writable libraries, you can also change the destination. Confirm to create
 the project and send the prompt. The conversation stays on Home. Zookeeper
 can open Modeling when there is geometry to show or you ask for the viewer.
 Cancel to keep the draft on Home without creating a project.
+Home clears the draft once the new project's chat accepts the prompt.
+If the selected library becomes unavailable, choose another destination
+and try again.
 
 Choose **New** beside the project picker to return to **New project** on Home.
 In Modeling, the project is locked and **New** starts a chat in that project.
@@ -125,6 +128,7 @@ Canceling a command keeps the original text.
 
 Each conversation keeps its own draft. A draft icon appears beside the conversation.
 Draft text is saved locally per signed-in account. Files and screenshots stay in memory until reload or sign-out.
+Signing out stops dictation and cancels any prompt still waiting for a project to open.
 Switching Workspaces in a project keeps the conversation open. A Workspace
 without Zookeeper gets a docked Area on entry. If you removed it, it returns
 collapsed.
@@ -148,6 +152,8 @@ In a writable Project, open Zookeeper and try one of these requests.
 A preview opens Arrange. Choose **Submit** to keep it or **Cancel** to restore the previous layout. Area moves and status-bar pinning changes take effect immediately. Use Workspace Undo to reverse them. Finish an existing draft before asking for another change. Creating or editing a personal definition saves it immediately. Switching Workspaces uses the active Tab. Deleting a personal definition and saving a new copy to the Project each ask for confirmation.
 
 The [Workspace client commands](registry/clientCommands.ts) use the same Area choices as the header picker. Zookeeper starts with `workspaces.inspect` and uses the returned token for one change. If the Tab, file, layout, account, or personal library changes, Zookeeper must inspect again.
+
+`workspaces.select` offers only Workspaces compatible with the current project or file. Use the header picker to leave a project preview for a global Workspace. Personal Workspace edits require Settings to be available.
 
 ## Give Zookeeper personal instructions
 
