@@ -16,6 +16,8 @@ use crate::execution::Solid;
 use crate::execution::kcl_value::KclObjectKind;
 use crate::execution::topology_sources::BodyFaceSources;
 use crate::execution::topology_sources::ExtrusionFaceRole;
+use crate::execution::topology_sources::GeneratedFaceKind;
+use crate::execution::topology_sources::GeneratedFrom;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
 
@@ -109,6 +111,74 @@ pub(super) fn caps_of(exec: &mut ExecState, args: Args) -> Result<KclValue, KclE
     face_values(ids, &solid, exec, &args)
 }
 
+pub(super) fn chamfer_index(exec: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    edge_cut_index(exec, args, |index| KclObjectKind::ChamferIndex { index })
+}
+
+pub(super) fn fillet_index(exec: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    edge_cut_index(exec, args, |index| KclObjectKind::FilletIndex { index })
+}
+
+fn edge_cut_index(
+    exec: &mut ExecState,
+    args: Args,
+    kind: impl FnOnce(usize) -> KclObjectKind,
+) -> Result<KclValue, KclError> {
+    let index: super::args::TyF64 = args.get_unlabeled_kw_arg("index", &RuntimeType::count(), exec)?;
+    Ok(KclValue::Object {
+        value: Default::default(),
+        meta: vec![args.source_range.into()],
+        constrainable: false,
+        object_kind: kind(occurrence_index(index.n, &args)?),
+    })
+}
+
+pub(super) fn edge_cut_faces_of(exec: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let solid: Box<Solid> = args.get_unlabeled_kw_arg("solid", &RuntimeType::solid(), exec)?;
+    let from: KclValue = args.get_kw_arg("from", &RuntimeType::any(), exec)?;
+    let sources = live_sources(exec, &solid, &args)?;
+    let live_cuts = || {
+        sources
+            .generated_faces()
+            .filter(|(source, _)| matches!(source.kind, GeneratedFaceKind::Chamfer | GeneratedFaceKind::Fillet))
+    };
+    let occurrence_by_index = |kind, index| {
+        live_cuts()
+            .filter(|(source, faces)| source.kind == kind && !faces.is_empty())
+            .map(|(source, _)| source.occurrence)
+            .collect::<IndexSet<_>>()
+            .get_index(index)
+            .copied()
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    let occurrences = match from {
+        KclValue::Object {
+            object_kind: KclObjectKind::OperationTag { operations },
+            ..
+        } => operations,
+        KclValue::Object {
+            object_kind: KclObjectKind::ChamferIndex { index },
+            ..
+        } => occurrence_by_index(GeneratedFaceKind::Chamfer, index),
+        KclValue::Object {
+            object_kind: KclObjectKind::FilletIndex { index },
+            ..
+        } => occurrence_by_index(GeneratedFaceKind::Fillet, index),
+        _ => {
+            return Err(query_error(
+                &args,
+                "Expected a scoped edge cut tag, chamferIndex, or filletIndex.",
+            ));
+        }
+    };
+    let ids = live_cuts()
+        .filter(|(source, _)| occurrences.contains(&source.occurrence))
+        .flat_map(|(_, faces)| faces.iter().copied())
+        .collect();
+    face_values(ids, &solid, exec, &args)
+}
+
 fn source_index(exec: &mut ExecState, args: &Args) -> Result<usize, KclError> {
     let index: super::args::TyF64 = args.get_kw_arg("from", &RuntimeType::count(), exec)?;
     occurrence_index(index.n, args)
@@ -132,8 +202,11 @@ pub(super) fn inner_faces_of(exec: &mut ExecState, args: Args) -> Result<KclValu
         })
         .collect::<Result<_, _>>()?;
     let ids = live_sources(exec, &solid, &args)?
-        .shell_inner_faces()
-        .filter(|(outside, _)| sources.contains(*outside))
+        .generated_faces()
+        .filter(|(source, _)| {
+            source.kind == GeneratedFaceKind::ShellInner
+                && matches!(source.source, GeneratedFrom::Face { owner, id } if sources.contains(&(owner, id)))
+        })
         .flat_map(|(_, faces)| faces.iter().copied())
         .collect();
     face_values(ids, &solid, exec, &args)

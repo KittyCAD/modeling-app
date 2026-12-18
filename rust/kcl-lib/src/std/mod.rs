@@ -623,6 +623,18 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
             |e, a| Box::pin(async move { face_queries::walls_of(e, a).map(KclValue::normal) }),
             StdFnProps::default("std::solid::wallsOf"),
         ),
+        ("solid", "chamferIndex") => (
+            |e, a| Box::pin(async move { face_queries::chamfer_index(e, a).map(KclValue::normal) }),
+            StdFnProps::default("std::solid::chamferIndex"),
+        ),
+        ("solid", "filletIndex") => (
+            |e, a| Box::pin(async move { face_queries::fillet_index(e, a).map(KclValue::normal) }),
+            StdFnProps::default("std::solid::filletIndex"),
+        ),
+        ("solid", "edgeCutFacesOf") => (
+            |e, a| Box::pin(async move { face_queries::edge_cut_faces_of(e, a).map(KclValue::normal) }),
+            StdFnProps::default("std::solid::edgeCutFacesOf"),
+        ),
         ("solid", "capsOf") => (
             |e, a| Box::pin(async move { face_queries::caps_of(e, a).map(KclValue::normal) }),
             StdFnProps::default("std::solid::capsOf"),

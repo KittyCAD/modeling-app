@@ -205,7 +205,6 @@ pub async fn fillet(exec_state: &mut ExecState, args: Args) -> Result<KclValue, 
             value
         }
     };
-    exec_state.invalidate_body_topology(value.id);
     Ok(KclValue::Solid { value })
 }
 
@@ -288,7 +287,7 @@ async fn inner_fillet(
         extra_face_ids.push(exec_state.next_uuid());
     }
     exec_state
-        .batch_edge_cut_cmd(
+        .edge_cut_cmd(
             ModelingCmdMeta::from_args_id(exec_state, &args, id),
             ModelingCmd::from(
                 mcmd::Solid3dCutEdges::builder()
@@ -311,6 +310,8 @@ async fn inner_fillet(
                     })
                     .build(),
             ),
+            &mut solid,
+            tag.as_ref(),
         )
         .await?;
 
@@ -378,7 +379,7 @@ async fn inner_fillet_with_engine_refs(
     }
 
     exec_state
-        .batch_edge_cut_cmd(
+        .edge_cut_cmd(
             ModelingCmdMeta::from_args_id(exec_state, &args, id),
             ModelingCmd::from(
                 mcmd::Solid3dCutEdgeReferences::builder()
@@ -402,6 +403,8 @@ async fn inner_fillet_with_engine_refs(
                     .tangent_chain(params.tangent_chain)
                     .build(),
             ),
+            &mut solid,
+            params.tag.as_ref(),
         )
         .await?;
 

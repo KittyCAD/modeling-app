@@ -76,19 +76,32 @@ pub enum KclObjectKind {
     OperationTag {
         operations: Vec<ArtifactId>,
     },
+    ChamferIndex {
+        index: usize,
+    },
+    FilletIndex {
+        index: usize,
+    },
 }
 
 impl KclObjectKind {
     pub(crate) fn skip_serializing(&self) -> bool {
         match self {
             KclObjectKind::Default | KclObjectKind::SketchWithoutPath(_) => true,
-            KclObjectKind::SketchTags { .. } | KclObjectKind::OperationTag { .. } => false,
+            Self::SketchTags { .. }
+            | Self::OperationTag { .. }
+            | Self::ChamferIndex { .. }
+            | Self::FilletIndex { .. } => false,
         }
     }
 
     pub(crate) fn deprecated_solid_tag_names(&self) -> &[String] {
         match self {
-            Self::Default | Self::SketchWithoutPath(_) | Self::OperationTag { .. } => &[],
+            Self::Default
+            | Self::SketchWithoutPath(_)
+            | Self::OperationTag { .. }
+            | Self::ChamferIndex { .. }
+            | Self::FilletIndex { .. } => &[],
             Self::SketchTags {
                 deprecated_solid_tag_names,
             } => deprecated_solid_tag_names,
