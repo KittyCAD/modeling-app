@@ -20,7 +20,7 @@ import {
 import { provideKeymapItem } from '@src/registry/contracts/keymap'
 import {
   WorkspaceSelectionContext,
-  WorkspacePicker,
+  WorkspaceOptions,
 } from '@src/lib/workspaces/WorkspacePicker'
 import { contribute, factory, provide } from 'plankton'
 import {
@@ -162,12 +162,11 @@ export default withProjectShellFeature(
     }),
     contribute(appHeaderEndItemsFacet, () => ({
       id: 'workspace.picker',
-      // Keep the picker beside the account menu as project tools come and go.
       order: 900,
-      Component: function WorkspaceHeaderPicker() {
+      Component: function WorkspaceHeaderOptions() {
         const selection = useContext(WorkspaceSelectionContext)
         if (!selection?.workspace) return null
-        return createElement(WorkspacePicker, {
+        return createElement(WorkspaceOptions, {
           ...selection,
           workspace: selection.workspace,
         })

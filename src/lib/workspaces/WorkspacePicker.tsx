@@ -1,8 +1,6 @@
 import { Menu } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
-import { reportRejection } from '@src/lib/trap'
 import type { Workspace } from '@src/lib/workspaces/layout'
 import type {
   WorkspaceLibrary,
@@ -34,7 +32,7 @@ export const WorkspaceSelectionContext = createContext<Selection | undefined>(
   undefined
 )
 
-export function WorkspacePicker({
+export function WorkspaceOptions({
   settingsHref,
   share,
   projectProblem,
@@ -54,17 +52,8 @@ export function WorkspacePicker({
     }
   }, [library, select, share, projectProblem, options])
   const current = library?.active.value
-  const choose = (id: string) =>
-    void Promise.resolve(select(id)).catch(reportRejection)
   return (
     <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
-      <SearchablePicker
-        label="Workspace"
-        buttonLabel="Show workspaces"
-        value={workspace.id}
-        options={options}
-        onChange={choose}
-      />
       {library && current && (
         <Menu as="div" className="relative">
           <Menu.Button
