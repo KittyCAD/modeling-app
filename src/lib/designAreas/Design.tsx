@@ -13,7 +13,9 @@ import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
+import { libraryProjectWorkspaceFacet } from '@src/lib/home/registry/contract'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
@@ -153,10 +155,12 @@ function matchesProject(project: HomeProjectEntry, search: string) {
 
 function ProjectRow({
   project,
+  active,
   expanded,
   onToggle,
 }: {
   project: HomeProjectEntry
+  active: boolean
   expanded: boolean
   onToggle: (open: () => void) => void
 }) {
@@ -297,11 +301,19 @@ function ProjectRow({
       return
     setOpening(true)
     try {
-      await openNewTab(
-        registry.optional(workspaceTabsService),
-        registry.required(routerService).navigate,
-        href
-      )
+      const tabs = registry.optional(workspaceTabsService)
+      if (tabs) {
+        await tabs.openProject(
+          project,
+          registry.get(libraryProjectWorkspaceFacet)
+        )
+      } else {
+        await openNewTab(
+          undefined,
+          registry.required(routerService).navigate,
+          href
+        )
+      }
     } finally {
       setOpening(false)
     }
@@ -341,8 +353,15 @@ function ProjectRow({
           </fieldset>
         ) : (
           <div className={`${styles.name} flex min-w-0 items-center gap-1`}>
+            {active && (
+              <span
+                aria-hidden="true"
+                className="size-[6px] shrink-0 rounded-full bg-primary"
+              />
+            )}
             <button
               type="button"
+              aria-current={active || undefined}
               id={labelId}
               aria-labelledby={`${labelId} ${labelId}-files ${labelId}-location ${labelId}-edited`}
               aria-expanded={expanded}
@@ -480,6 +499,19 @@ export default function Design() {
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase()
   const visible = visibleHomeProjects(registry)
+  const tabs = registry.optional(workspaceTabsService)
+  const activeTab = tabs?.items.value.find(
+    (tab) => tab.id === tabs.activeId.value
+  )
+  const current =
+    activeTab && activeTab.scope !== 'global'
+      ? activeTab.opening.project.value
+      : undefined
+  const activeProject = current?.storage
+    ? visible.projects.find(
+        (entry) => entry.remoteProjectId === current.storage?.projectId
+      )
+    : current && findHomeProjectByPath(visible.projects, current.contents.path)
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
   const selected = new Set([...visible.ids].filter((id) => !excluded.has(id)))
   const entries =
@@ -620,6 +652,7 @@ export default function Design() {
                 <ProjectRow
                   key={project.id}
                   project={project}
+                  active={project === activeProject}
                   expanded={expandedId === project.id}
                   onToggle={(open) => {
                     openOnSecondClick.current = open

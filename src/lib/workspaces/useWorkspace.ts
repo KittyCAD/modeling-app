@@ -85,10 +85,18 @@ export function useWorkspace(
         ? { ...candidate, workspace: newProjectHome }
         : candidate
     )
+  const destination =
+    target.workspace === 'design'
+      ? binding.scope === 'project'
+        ? 'project'
+        : options.some(({ workspace }) => workspace.id === 'modeling')
+          ? 'modeling'
+          : 'code'
+      : target.workspace
   const requested =
     location.state?.automaticWorkspace === target.workspace
       ? undefined
-      : (target.workspace ?? undefined)
+      : (destination ?? undefined)
   const retained = tabs?.retainedDefinition(tabId, requested)
   if (retained && matchesWorkspace({ workspace: retained }, context))
     options.push({ workspace: retained })
@@ -154,7 +162,8 @@ export function useWorkspace(
       requested ?? workspace.id,
       current,
       publish,
-      requested
+      requested,
+      location.state?.replaceProject === true
     )
     const id = tabs.activeId.peek()
     if (!id) return
@@ -172,6 +181,7 @@ export function useWorkspace(
     if (
       merged.toString() !== location.search.slice(1) ||
       previous !== id ||
+      location.state?.replaceProject === true ||
       !location.state?.workspaceTabId
     ) {
       void Promise.resolve(
@@ -182,6 +192,7 @@ export function useWorkspace(
             state: {
               ...location.state,
               workspaceTabId: id,
+              replaceProject: undefined,
               automaticWorkspace: requested ? undefined : workspace.id,
             },
           }
