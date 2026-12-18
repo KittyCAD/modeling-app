@@ -495,7 +495,7 @@ export function createKclSession<
               ),
               owner
             ),
-          60_000
+          240_000
         )
         try {
           const work = async () => {
