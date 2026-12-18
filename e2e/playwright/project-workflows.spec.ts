@@ -1253,7 +1253,8 @@ for (const kind of storageKinds) {
           'healthy/two.kcl': code,
           'healthy/dependency.kcl': `${blankCode}export value = 23\n`,
         })
-        await new SceneFixture(page).settled()
+        const scene = new SceneFixture(page)
+        await scene.settled()
         await expectEditor(page, blankCode)
         await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         const item = (name: string) =>
@@ -1270,7 +1271,7 @@ for (const kind of storageKinds) {
           })
         for (let visit = 0; visit < 2; visit++) {
           await expandFileTreeFolder(page, 'broken')
-          await item('one.kcl').click()
+          await scene.waitForExecutionDoneAfter(() => item('one.kcl').click())
           await expectActiveFile(page, 'broken/one.kcl')
           await expectEditor(page, code)
           await expect
@@ -1280,7 +1281,7 @@ for (const kind of storageKinds) {
             )
           await expect(page.locator('.cm-lint-marker-error')).not.toHaveCount(0)
           await expandFileTreeFolder(page, 'healthy')
-          await item('two.kcl').click()
+          await scene.waitForExecutionDoneAfter(() => item('two.kcl').click())
           await expectActiveFile(page, 'healthy/two.kcl')
           await expectEditor(page, code)
           await expect.poll(diagnostics).toEqual([])
