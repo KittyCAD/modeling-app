@@ -10,7 +10,7 @@ export function watchProjectEvents(
     watcher.setStreamReady(ready)
   })
   const stopEvents = events.subscribe((event) => {
-    if (event.type === 'project_changed' && event.project_id === projectId) {
+    if (event.project_id === projectId) {
       watcher.checkNow()
     }
   })
