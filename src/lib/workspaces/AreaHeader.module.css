@@ -54,7 +54,11 @@
   opacity: 0;
 }
 
-.area:is([data-area-type="home.composer"], [data-area-type="ttc"])
+.area:is(
+    [data-area-type="home.composer"],
+    [data-area-type="ttc"],
+    [data-area-type="zookeeper.recent"]
+  )
   > header::before {
   @apply text-chat;
 }
