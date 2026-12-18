@@ -1,6 +1,7 @@
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import type { LayoutsWithMetadata } from '@src/lib/layout/types'
 import { MAX_EDITOR_TEXT_FILE_BYTES } from '@src/lib/constants'
+import { toProjectRelativePath } from '@src/lib/paths'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import homeAreas from '@src/lib/home/registry'
@@ -848,6 +849,72 @@ describe('project screen', () => {
 
   const starterKcl = '@settings(kclVersion = 3.0)\n'
 
+  it.each(['unopened', 'open in another Tab'])(
+    'reveals imported source (%s) in the current Tab and selects its range',
+    async (state) => {
+      const session = openProject(
+        'Bracket',
+        ['main.kcl', 'part.kcl'].map((name) => ({
+          name,
+          path: '/projects/Bracket/' + name,
+          children: null,
+        }))
+      )
+      const editors = services.required(editorsService)
+      const editor = requireSuccess(
+        editors.openEditor('/projects/Bracket/main.kcl', starterKcl)
+      )
+      const origin = requireSuccess(editors.createAreaGroup(editor))
+      const source = starterKcl + 'radius = 42'
+      const path = '/projects/Bracket/part.kcl'
+      const route = '/local/%2Fprojects%2FBracket?file='
+      if (state === 'unopened') {
+        await renderFilesPane(session, undefined, route + 'main.kcl')
+        readFile.mockResolvedValueOnce(new TextEncoder().encode(source))
+      } else {
+        const part = requireSuccess(editors.openEditor(path, source))
+        requireSuccess(editors.createAreaGroup(part))
+        await renderFilesPane(session, undefined, route + 'part.kcl')
+        await act(async () =>
+          services
+            .required(routerService)
+            .navigate(route + 'main.kcl', { state: newWorkspaceTabHistory })
+        )
+      }
+      const tabs = services.required(workspaceTabsService)
+      const id = tabs.activeId.peek()
+      const reveal = createModelingSourceNavigation({
+        editor,
+        editors,
+        projects: services.required(projectSessionService),
+        files: services.required(fileOperationsService),
+        onDispose: () => {},
+      })
+      const from = starterKcl.length
+      let navigation: Promise<void> | undefined
+      act(() => {
+        navigation = reveal({
+          path,
+          source,
+          range: [from, from + 6, 1],
+          isCurrent: () => !!origin.element.value,
+        })
+      })
+      await screen.findByRole('link', { name: 'part.kcl', current: 'page' })
+      await act(async () => navigation)
+      expect(tabs.activeId.peek()).toBe(id)
+      const code = editors
+        .areaGroupsForProject(session)
+        .find(
+          (group) =>
+            group.editor.src.peek() === path &&
+            group.codeView.peek()?.dom.isConnected
+        )
+        ?.codeView.peek()
+      expect(code?.state.selection.main).toMatchObject({ from, to: from + 6 })
+    }
+  )
+
   it.each(['current', 'new'])(
     'reveals source and waits for approval before opening a large file in a %s Tab',
     async (destination) => {
@@ -1147,7 +1214,13 @@ describe('project screen', () => {
         const view = requireSuccess(editors.createAreaGroup(editor))
         editors.revealArea(view.id)
         editor.dispatch({ selection: { anchor: 3 } })
-        await renderFilesPane(session)
+        await renderFilesPane(
+          session,
+          undefined,
+          `/local/${encodeURIComponent(root)}?file=parts%2Fpart.txt`
+        )
+        const tabs = services.required(workspaceTabsService)
+        const tabId = tabs.activeId.peek()
         const pane = within(
           await screen.findByRole('region', { name: 'Project Files' })
         )
@@ -1191,7 +1264,12 @@ describe('project screen', () => {
             destination,
           ])
           expect(editor.src.peek()).toBe(destination)
+          const { search } = services.required(routerService).location.peek()
+          expect(new URLSearchParams(search).get('file')).toBe(
+            toProjectRelativePath(root, destination)
+          )
         })
+        expect(tabs.activeId.peek()).toBe(tabId)
         expect(
           await pane.findByText(
             fileRename

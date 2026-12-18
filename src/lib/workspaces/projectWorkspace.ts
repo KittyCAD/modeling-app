@@ -1,10 +1,10 @@
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { PATHS } from '@src/lib/routePaths'
 import { computed, effect, untracked } from '@preact/signals-core'
-import { webSafeJoin } from '@src/lib/pathUtils'
+import { toProjectRelativePath } from '@src/lib/paths'
+import type { Editor } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
-import fsZds from '@src/lib/fs-zds'
 import { workspaceChoices } from '@src/lib/workspaces/matching'
 import {
   workspaceHistory,
@@ -27,6 +27,7 @@ export function createProjectWorkspace(
   // Canonicalizing a URL can refresh the project's file list synchronously,
   // before the router publishes its replacement location.
   let published: { key: string; href: string } | undefined
+  let displayed: { key: string; tabId: string; editor: Editor } | undefined
   const current = computed(() => {
     const { location: currentLocation, navigate } = inputs.router.value
     const location = currentLocation.value
@@ -43,12 +44,25 @@ export function createProjectWorkspace(
       cloudId !== undefined
         ? { kind: 'cloud' as const, id: cloudId }
         : { kind: 'local' as const, path: root }
+    // Resolve router paths against this deployment. Electron loads file: URLs,
+    // where location.origin can be "null" and cannot serve as a URL base.
     const url = new URL(
       location.pathname + location.search,
-      'https://app.zoo.dev'
+      window.location.href
     )
     const { target, publish } = resolveNavigation(url, inputs.navigation.value)
-    const file = tabs ? projectRouteFile(target, project) : undefined
+    let file = tabs ? projectRouteFile(target, project) : undefined
+    // A move updates the file tree and editor together, before the URL catches up.
+    const previous = displayed?.key === location.key ? displayed : undefined
+    if (file instanceof Error && previous && !previous.editor.signal.aborted) {
+      const path = previous.editor.src.value
+      if (path) {
+        file = projectRouteFile(
+          { ...target, file: toProjectRelativePath(root, path) },
+          project
+        )
+      }
+    }
     const resolved = file instanceof Error ? undefined : file
     const filePath = resolved?.relative
     const binding: Exclude<TabBinding, { scope: 'global' }> = filePath
@@ -109,6 +123,7 @@ export function createProjectWorkspace(
         .find((item) => item.id === tabs.activeId.peek())
       const current =
         workspaceTabId(location.state, location.key) ??
+        previous?.tabId ??
         (active?.scope !== 'global' &&
         active?.opening === opening &&
         active.file === filePath
@@ -125,12 +140,15 @@ export function createProjectWorkspace(
       )
       const id = tabs.activeId.peek()
       if (!id) return
+      displayed = initialView
+        ? { key: location.key, tabId: id, editor: initialView.editor }
+        : undefined
       if (initialView) {
         const failure = tabs.bindPresentation(id, initialView, editors)
         if (failure) reportRejection(failure)
       }
       const merged = new URLSearchParams(location.search)
-      const canonical = new URL(href, 'https://app.zoo.dev').searchParams
+      const canonical = new URL(href, url).searchParams
       for (const key of ['file', 'workspace']) {
         const value = canonical.get(key)
         if (value) merged.set(key, value)
@@ -187,7 +205,7 @@ export function createProjectWorkspace(
       publish,
       selection: { tabs, tabId },
     } = current.peek()
-    const relative = webSafeJoin(fsZds.relative(root, path).split(fsZds.sep))
+    const relative = toProjectRelativePath(root, path)
     const preferred = newTab
       ? undefined
       : tabs?.items

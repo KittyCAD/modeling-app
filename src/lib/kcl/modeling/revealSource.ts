@@ -42,7 +42,15 @@ async function waitForCodeView(
       cancel()
       return
     }
-    const view = editors.areaTarget(instance.id, 'editors.code')?.codeView.value
+    // Another Tab may own the first group for this document.
+    const mounted =
+      editors.openingFor(instance.editor) &&
+      editors.areaGroups.value.find(
+        (group) =>
+          group.editor === instance.editor && group.element.value?.isConnected
+      )
+    const view = editors.areaTarget(mounted?.id ?? instance.id, 'editors.code')
+      ?.codeView.value
     if (view?.dom.isConnected) ready.resolve(view)
     else if (view) {
       // A retained CodeMirror can move back into an Area slot without changing signals.
@@ -94,8 +102,12 @@ export function createModelingSourceNavigation({
     pending?.abort()
     const request = new AbortController()
     pending = request
+    let revealingImport = false
     const stop = effect(() => {
-      if (!isCurrent() || projects?.currentSession.value !== opening)
+      if (
+        projects?.currentSession.value !== opening ||
+        (!revealingImport && !isCurrent())
+      )
         request.abort()
     })
     try {
@@ -139,6 +151,9 @@ export function createModelingSourceNavigation({
       if (request.signal.aborted) return
       if (opening) {
         editors.bindArea?.(instance, 'editors.code')
+        // Navigating to an import detaches the originating scene. The project
+        // and the destination text still have to match before selecting.
+        revealingImport = target !== editor && !apply
         editors.revealArea(instance.id, 'editors.code')
       } else editors.revealArea(instance.id)
       const binding = editors.observeBinding?.(instance, 'editors.code')
