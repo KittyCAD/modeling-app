@@ -805,3 +805,44 @@ test(
     await expect(prompt).toBeFocused()
   }
 )
+
+test(
+  'Polished Area headers follow Light, Dark and System settings',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    const header = page.locator('[data-area-type="cad"] header').first()
+    await openUserSettings(page)
+    await page
+      .getByTestId('app-shininess')
+      .getByRole('radio', { name: 'Polished' })
+      .click()
+    const theme = page.getByTestId('app-theme')
+    for (const name of ['Dark', 'Light', 'System']) {
+      await theme.getByRole('radio', { name }).click()
+      await expect(header).toHaveCSS(
+        'background-image',
+        name === 'Light' ? /115deg/ : /128, 138, 156, 0\.07/
+      )
+    }
+
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'close' })
+      .click()
+    await page
+      .getByRole('button', { name: 'Collapse Manufacturing', exact: true })
+      .click()
+    const rail = page.getByRole('toolbar', { name: 'Collapsed areas' }).filter({
+      has: page.getByRole('button', { name: 'Expand Manufacturing' }),
+    })
+    await expect(rail).toHaveCSS('background-image', /128, 138, 156, 0\.07/)
+    await page
+      .locator('[data-area-type="cad"]')
+      .getByRole('button', { name: /Cloud memory model/ })
+      .first()
+      .dblclick()
+    const modeling = page.locator('[data-area-type="kcl.modeling"] > header')
+    await expect(modeling).toHaveCSS('background-image', /128, 138, 156, 0\.07/)
+  }
+)

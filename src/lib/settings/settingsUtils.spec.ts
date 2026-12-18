@@ -432,6 +432,7 @@ describe('project settings serialization regression', () => {
           app: {
             onboardingStatus: 'dismissed',
             allowOrbitInSketchMode: true,
+            shininess: 'polished',
             chatColorScheme: 'blue',
             reduceMotion: true,
             machineApi: true,
@@ -487,6 +488,7 @@ describe('project settings serialization regression', () => {
 
     expect(serializedToml).toContain('onboarding_status = "dismissed"')
     expect(serializedToml).toContain('allow_orbit_in_sketch_mode = true')
+    expect(serializedToml).toContain('shininess = "polished"')
     expect(serializedToml).toContain('chat_color_scheme = "blue"')
     expect(serializedToml).toContain('reduce_motion = true')
     expect(serializedToml).toContain('machine_api = true')
@@ -528,6 +530,7 @@ describe('project settings serialization regression', () => {
     )
     expect(parsedPayload.app?.onboardingStatus).toBe('dismissed')
     expect(parsedPayload.app?.allowOrbitInSketchMode).toBe(true)
+    expect(parsedPayload.app?.shininess).toBe('polished')
     expect(parsedPayload.app?.chatColorScheme).toBe('blue')
     expect(parsedPayload.app?.reduceMotion).toBe(true)
     expect(parsedPayload.app?.machineApi).toBe(true)

@@ -93,6 +93,22 @@ function createCoreSettings() {
             })),
         },
       }),
+      shininess: new Setting<'flat' | 'subtle' | 'polished'>({
+        hideOnLevel: 'project',
+        defaultValue: 'subtle',
+        description: 'How shiny the appearance of the app is.',
+        validate: (value) =>
+          value === 'flat' || value === 'subtle' || value === 'polished',
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) => context.app.shininess.current,
+          options: [
+            { name: 'Flat', value: 'flat' },
+            { name: 'Subtle', value: 'subtle' },
+            { name: 'Polished', value: 'polished' },
+          ],
+        },
+      }),
       chatColorScheme: new Setting<'blue' | 'green'>({
         title: 'Chat color scheme',
         hideOnLevel: 'project',
