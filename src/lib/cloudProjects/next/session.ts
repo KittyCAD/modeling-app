@@ -4,6 +4,8 @@ import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import { Transaction } from '@codemirror/state'
 import { batch, effect, untracked } from '@preact/signals-core'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { watchProjectEvents } from '@src/lib/cloudProjects/projectEvents'
+import type { UserEvents } from '@src/lib/userEvents/registry/contract'
 import { createProjectPoller } from '@src/lib/cloudProjects/runtime/polling'
 import { projectFromCloudSnapshot } from '@src/lib/cloudProjects/next/snapshot'
 import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
@@ -33,12 +35,14 @@ export function isAdoptedCloudSource(editor: Editor) {
 /** One cloud opening owns its poller, snapshot veto, and editor subscriptions. */
 export function watchCloudEditorSession({
   cloud,
+  events,
   session,
   projects,
   editors,
   saving,
 }: {
   cloud: CloudStorageService
+  events?: UserEvents
   session: OpenProjectSession
   projects: ProjectSessionService
   editors: EditorsService
@@ -140,6 +144,7 @@ export function watchCloudEditorSession({
       ).changed,
     onError: reportRejection,
   })
+  const stopEvents = watchProjectEvents(events, id, poller)
   // Poll metadata during a turn, then fetch the completed revision promptly.
   // Explicit tool results still reach the snapshot observer during the turn.
   let prompting = zookeeperPromptRunningSignal.peek()
@@ -198,6 +203,7 @@ export function watchCloudEditorSession({
     session.signal.removeEventListener('abort', dispose)
     stopEditors()
     stopPrompt()
+    stopEvents?.()
     poller.dispose()
     stopSnapshots()
     stopActivity()

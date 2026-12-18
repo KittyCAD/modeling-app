@@ -790,7 +790,7 @@ describe('project system', () => {
       .mockImplementation(() => {
         const stop = vi.fn()
         stops.push(stop)
-        return { invalidate: vi.fn(), setStreamReady: vi.fn(), dispose: stop }
+        return { checkNow: vi.fn(), setStreamReady: vi.fn(), dispose: stop }
       })
     const app = createAppForTest()
     try {
