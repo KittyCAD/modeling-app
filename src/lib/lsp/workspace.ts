@@ -5,11 +5,15 @@ import {
   serverCompletion,
   hoverTooltips,
   signatureHelp,
+  formatDocument,
   type WorkspaceFile,
 } from '@codemirror/lsp-client'
-import { ChangeSet, type Extension, type Text } from '@codemirror/state'
-import type { EditorView } from '@codemirror/view'
-import { setDiagnostics, type Diagnostic } from '@codemirror/lint'
+import { acceptCompletion } from '@codemirror/autocomplete'
+import { formatterFor } from '@src/lib/editors/format'
+import { publishDiagnostics } from '@src/lib/editors/diagnostics'
+import { ChangeSet, Prec, type Extension, type Text } from '@codemirror/state'
+import { keymap, type EditorView } from '@codemirror/view'
+import type { Diagnostic } from '@codemirror/lint'
 import DOMPurify from 'dompurify'
 import type {
   Position,
@@ -38,6 +42,7 @@ function diagnosticOffset(doc: Text, { line, character }: Position) {
 
 /** The Editor owns the protocol document, even while no Code surface is visible. */
 class EditorWorkspace extends Workspace {
+  diagnostic?: LanguageConnection['diagnostic']
   files: Document[] = []
   private versions = new Map<string, number>()
   private nextVersion(uri: string) {
@@ -96,13 +101,21 @@ class EditorWorkspace extends Workspace {
     if (!file) return
     file.views.add(view)
     queueMicrotask(() => {
-      if (file.views.has(view)) this.render(file, view)
+      if (!file.views.has(view)) return
+      formatterFor(view).value = this.client.serverCapabilities
+        ?.documentFormattingProvider
+        ? formatDocument
+        : undefined
+      this.render(file, view)
     })
   }
   closeFile(uri: string, view: EditorView) {
     this.files.find((file) => file.uri === uri)?.views.delete(view)
     queueMicrotask(() => {
-      if (!LSPPlugin.get(view)) view.dispatch(setDiagnostics(view.state, []))
+      if (!LSPPlugin.get(view)) {
+        formatterFor(view).value = undefined
+        publishDiagnostics(view, 'language', [])
+      }
     })
   }
   publish(params: PublishDiagnosticsParams, requireVersion: boolean) {
@@ -134,7 +147,7 @@ class EditorWorkspace extends Workspace {
       if (from === undefined || to === undefined || from > to) {
         continue
       }
-      diagnostics.push({
+      const diagnostic: Diagnostic = {
         from,
         to,
         message: item.message,
@@ -147,9 +160,12 @@ class EditorWorkspace extends Workspace {
               : item.severity === 4
                 ? 'hint'
                 : 'error',
-      })
+      }
+      diagnostics.push(
+        this.diagnostic?.(diagnostic, item.data, file.doc) ?? diagnostic
+      )
     }
-    view.dispatch(setDiagnostics(view.state, diagnostics))
+    publishDiagnostics(view, 'language', diagnostics)
   }
 }
 
@@ -164,9 +180,15 @@ export function startClient(
     sanitizeHTML: (html) => DOMPurify.sanitize(html),
     workspace: (client) => {
       workspace = new EditorWorkspace(client)
+      workspace.diagnostic = connection.diagnostic
       return workspace
     },
     extensions: [
+      {
+        editorExtension: Prec.highest(
+          keymap.of([{ key: 'Tab', run: acceptCompletion }])
+        ),
+      },
       serverCompletion(),
       hoverTooltips(),
       signatureHelp(),

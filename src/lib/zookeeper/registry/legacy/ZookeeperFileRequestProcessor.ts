@@ -378,13 +378,15 @@ export class ZookeeperFileRequestProcessor {
             }
           }
           if (!requestIsCurrent() || !canFinish()) return
+          if (!this.deps.isBackground()) {
+            await session.refreshProject()
+            if (!requestIsCurrent() || !canFinish()) return
+          }
           if (this.deps.isBackground()) {
             this.deps.onDetachedThumbnailNeeded?.()
             onApplied()
             return
           }
-          await session.refreshProject()
-          if (!requestIsCurrent() || !canFinish()) return
           if (!kclManager) {
             onApplied()
             return
@@ -411,6 +413,7 @@ export class ZookeeperFileRequestProcessor {
           }
           if (requestIsCurrent() && canFinish()) {
             if (
+              this.deps.isBackground() ||
               kclManager.refreshAfterEdit() === 'exited-sketch' ||
               kclManager.path !== this.deps.getProject()?.default_file
             )

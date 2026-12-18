@@ -1,4 +1,4 @@
-import { createFileRouteRevalidation } from '@src/lib/fileRouteRevalidation'
+import { createProjectRouteRevalidation } from '@src/lib/projectRouteRevalidation'
 import { Telemetry } from '@src/routes/Telemetry'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -14,7 +14,7 @@ afterEach(() => {
 
 it.each(
   [
-    ['/file/:id', '/file/legacy'],
+    ['/local/:id', '/local/legacy'],
     ['/local/:path', '/local/%2Fprojects%2Fpart'],
     ['/project/:id', '/project/cloud-id'],
   ].flatMap(([route, base]) =>
@@ -29,7 +29,7 @@ it.each(
         {
           path: route,
           loader,
-          shouldRevalidate: createFileRouteRevalidation(
+          shouldRevalidate: createProjectRouteRevalidation(
             route,
             route.startsWith('/file')
               ? '/settings'

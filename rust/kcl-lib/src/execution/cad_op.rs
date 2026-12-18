@@ -5,6 +5,7 @@ pub use kcl_api::OpSolid;
 pub use kcl_api::Operation;
 
 use super::ArtifactId;
+use super::KclObjectKind;
 use super::KclValue;
 use crate::NodePathExt;
 
@@ -72,6 +73,12 @@ pub fn op_from_kcl_value(value: &KclValue) -> OpKclValue {
             let value = value.iter().map(op_from_kcl_value).collect();
             OpKclValue::Array { value }
         }
+        KclValue::Object {
+            object_kind: KclObjectKind::SketchWithoutPath(id),
+            ..
+        } => OpKclValue::Sketch {
+            value: Box::new(OpSketch::new(*id)),
+        },
         KclValue::Object { value, .. } => {
             let value = value.iter().map(|(k, v)| (k.clone(), op_from_kcl_value(v))).collect();
             OpKclValue::Object { value }

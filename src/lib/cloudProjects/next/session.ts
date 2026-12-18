@@ -1,3 +1,4 @@
+import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import fsZds from '@src/lib/fs-zds'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import { Transaction } from '@codemirror/state'
@@ -67,6 +68,23 @@ export function watchCloudEditorSession({
   const stopSnapshots = cloud.watchSnapshots({
     projectId: id,
     canApply: clean,
+    onRetrySaved: (files) => {
+      if (!current()) return
+      for (const editor of editors.editors.peek()) {
+        const src = editor.src.peek()
+        if (!src) continue
+        const state = saving.state(editor).peek()
+        if (!state.error || state.saving) continue
+        const relative = getContainedRelativePath(paths, root, src)?.replaceAll(
+          '\\',
+          '/'
+        )
+        const file = files.find((file) => file.relativePath === relative)
+        if (!file) continue
+        const text = new TextDecoder().decode(file.data)
+        if (editor.contents.peek() === text) saving.adopt(editor, text)
+      }
+    },
     onApply: (files, adoptedRemote) => {
       if (!current()) return
       if (!adoptedRemote && !clean()) return
@@ -114,8 +132,21 @@ export function watchCloudEditorSession({
   })
   const poller = createProjectPoller({
     check: async () =>
-      (await cloud.checkForUpdates(id, () => clean() && visible())).changed,
+      (
+        await cloud.checkForUpdates(
+          id,
+          () => clean() && visible() && !zookeeperPromptRunningSignal.peek()
+        )
+      ).changed,
     onError: reportRejection,
+  })
+  // Poll metadata during a turn, then fetch the completed revision promptly.
+  // Explicit tool results still reach the snapshot observer during the turn.
+  let prompting = zookeeperPromptRunningSignal.peek()
+  const stopPrompt = effect(() => {
+    const running = zookeeperPromptRunningSignal.value
+    if (prompting && !running) poller.checkNow()
+    prompting = running
   })
   const subscriptions = new Map<symbol, () => void>()
   const syncEditors = () => {
@@ -166,6 +197,7 @@ export function watchCloudEditorSession({
     disposed = true
     session.signal.removeEventListener('abort', dispose)
     stopEditors()
+    stopPrompt()
     poller.dispose()
     stopSnapshots()
     stopActivity()

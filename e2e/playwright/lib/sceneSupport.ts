@@ -1,8 +1,24 @@
+import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingViewRuntime } from '@src/lib/kcl/registry/contract'
+import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
 import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
+
+declare module '@src/lib/kcl/modeling/behavior' {
+  interface ModelingBehaviorPresentation {
+    readonly playwrightModel?: KclManager
+  }
+}
+
+declare global {
+  interface Element {
+    readonly playwrightScene?: KclSceneResource
+    readonly playwrightModeling?: ModelingViewRuntime
+  }
+}
 
 // lee: This needs to be replaced by scene.settled() eventually.
 export async function waitForPageLoad(page: Page) {
@@ -12,8 +28,8 @@ export async function waitForPageLoad(page: Page) {
 }
 
 export async function sendSceneCommand(page: Page, cmd: EngineCommand) {
-  await page.evaluate(async (cmd) => {
-    await window.engineCommandManager.sendSceneCommand(cmd)
+  await page.getByTestId('stream').evaluate(async (element, cmd) => {
+    await element.playwrightScene!.commands.sendSceneCommand(cmd)
   }, cmd)
 }
 
@@ -26,11 +42,11 @@ export async function resetView(scene: SceneFixture) {
     await expect
       .poll(
         () =>
-          scene.page.evaluate(() => {
-            const manager = window.app.singletons.kclManager
-            const view = manager.sceneInfra.localRenderer
+          scene.streamWrapper.evaluate((element) => {
+            const resource = element.playwrightScene
+            const view = resource?.sceneInfra?.localRenderer
             return (
-              !manager.isExecuting &&
+              !resource?.runtime.executing.value &&
               view?.isLoadedSceneCurrent() &&
               !view.hasVisibleDefaultPlanes
             )
@@ -38,8 +54,8 @@ export async function resetView(scene: SceneFixture) {
         { timeout: 30_000 }
       )
       .toBe(true)
-    await scene.page.evaluate(() =>
-      window.app.singletons.kclManager.sceneInfra.camControls.viewIsometric({
+    await scene.streamWrapper.evaluate((element) =>
+      element.playwrightScene!.sceneInfra!.camControls.viewIsometric({
         padding: 0.1,
       })
     )
@@ -54,9 +70,6 @@ export async function resetView(scene: SceneFixture) {
       button: 'right',
       position: { x: 10, y: 100 },
     })
-    await scene.page
-      .getByTestId('view-controls-menu')
-      .getByRole('button', { name: 'Reset view' })
-      .click()
+    await scene.page.getByRole('button', { name: 'Reset view' }).click()
   })
 }

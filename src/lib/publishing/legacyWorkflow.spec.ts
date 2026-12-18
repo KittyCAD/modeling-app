@@ -64,6 +64,7 @@ function setup(local = false) {
     rename: vi.fn(async () => {}),
     getDuplicateToLibraryTargets: () => [cloudTarget],
     duplicateToLibrary: vi.fn(async () => ({
+      address: { type: 'cloud' as const, projectId: 'cloud-copy' },
       defaultFile: '/cloud/copied/main.kcl',
       localProjectPath: '/cloud/copied',
     })),
@@ -220,10 +221,10 @@ it('stops before project operations when the source changes during a save', asyn
 
 it('keeps navigation in the new project while completing a captured cloud copy', async () => {
   const { dependencies: d, workflow } = setup(true)
-  const copy = Promise.withResolvers<{
-    defaultFile: string
-    localProjectPath: string
-  }>()
+  const copy =
+    Promise.withResolvers<
+      Awaited<ReturnType<typeof d.actions.duplicateToLibrary>>
+    >()
   d.actions.duplicateToLibrary.mockImplementation(() => copy.promise)
   const result = workflow.submit(submission)
   await vi.waitFor(() =>
@@ -231,6 +232,7 @@ it('keeps navigation in the new project while completing a captured cloud copy',
   )
   d.isCurrent.mockReturnValue(false)
   copy.resolve({
+    address: { type: 'cloud', projectId: 'cloud-copy' },
     defaultFile: '/cloud/copied/main.kcl',
     localProjectPath: '/cloud/copied',
   })

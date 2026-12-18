@@ -1,5 +1,8 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { FollowSession } from '@src/lib/zookeeper/follow'
+import type { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
+import type { ProjectAddress } from '@src/lib/projectSession/address'
+import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
@@ -33,7 +36,7 @@ export interface ZookeeperHomeService {
   runConversationAction(
     project: HomeProjectEntry,
     conversationId: string,
-    editor: ZookeeperSessionEditor,
+    getEditor: () => ZookeeperSessionEditor,
     action: ConversationAction
   ): Promise<Error | undefined>
   selectConversation(projectPath: string, conversationId?: string): void
@@ -46,8 +49,17 @@ export const zookeeperHomeContract = contract({
 
 export const { zookeeperHomeService } = zookeeperHomeContract
 
+export const projectConnectionsService = service<
+  ReturnType<typeof createProjectConnections>
+>('zookeeper.projectConnections')
+
 export const zookeeperQuickPromptService = service<{
-  openWithPrompt: (file: string, prompt: string) => Promise<void>
+  openWithPrompt: (
+    projectPath: string,
+    prompt: string,
+    address: ProjectAddress
+  ) => Promise<void>
+  attach: (controller: ZookeeperSessionController) => () => void
 }>('zookeeper.quickPrompt')
 
 export const zookeeperFollowService = service<{

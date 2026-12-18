@@ -1,3 +1,4 @@
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { routerService } from '@src/registry/contracts/router'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { signal } from '@preact/signals-core'
@@ -16,7 +17,6 @@ import {
   createMemoryRouter,
   RouterProvider,
 } from 'react-router-dom'
-import { getFileRoute } from '@src/lib/paths'
 import { createActor } from 'xstate'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 
@@ -125,7 +125,7 @@ async function setup() {
   const router = createRouterRegistryService()
   const app = {
     settings,
-    project: { executingPath: '/project/main.kcl' },
+    project: { path: '/project', executingPath: '/project/main.kcl' },
     layout: { openPane: vi.fn() },
     commands: {
       actor: input.commandBarActor,
@@ -211,6 +211,7 @@ it('does not invent a Feature Tree shortcut when no keymap service is installed'
 })
 
 it('opens an imported module at the beginning of its own file', async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   environment = await setup()
   const model = environment.input.kclManager
   model.hasEditsSinceLastExecutionSignal.value = false
@@ -256,9 +257,12 @@ it('opens an imported module at the beginning of its own file', async () => {
   fireEvent.click(
     await screen.findByRole('button', { name: 'View KCL source code' })
   )
-  await waitFor(() =>
-    expect(router.state.location.pathname).toBe(getFileRoute(path))
-  )
+  await waitFor(() => {
+    expect(router.state.location.pathname).toMatch(/^\/local\//)
+    expect(new URLSearchParams(router.state.location.search).get('file')).toBe(
+      'bracket.kcl'
+    )
+  })
   expect(model.pendingFeatureTreeSourceSelection).toEqual({
     path,
     range: [0, 0, 1],

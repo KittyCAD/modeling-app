@@ -1,3 +1,4 @@
+import { encode } from '@msgpack/msgpack'
 const reportClientError = vi.hoisted(() => vi.fn())
 
 vi.mock('@src/lib/clientErrors', async (importOriginal) => {
@@ -1136,6 +1137,28 @@ describe('ConnectionManager', () => {
       ])
     }
   )
+
+  it('returns async WASM replies to the sending scene after a connection handoff', () => {
+    vi.useFakeTimers()
+    const manager = createConnectionManager()
+    addConnectedState(manager).send = vi.fn()
+    const original = vi.fn(async () => {})
+    const next = vi.fn(async () => {})
+    const receive = manager.createMessageHandler({ sendResponse: next })
+    manager.fireModelingCommandFromWasm(
+      'scene-batch',
+      '{}',
+      JSON.stringify(sceneCameraBatch()),
+      '{}',
+      original
+    )
+    receive(message(sceneCameraBatchResponse))
+    expect(original).toHaveBeenCalledExactlyOnceWith(
+      encode(sceneCameraBatchResponse)
+    )
+    expect(next).not.toHaveBeenCalled()
+    expect(manager.pendingCommands).toEqual({})
+  })
 
   it('delivers a scene snapshot without retaining the PNG in either runtime', async () => {
     vi.useFakeTimers()

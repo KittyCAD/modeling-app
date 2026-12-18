@@ -232,8 +232,8 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     await toolbar.translateButton.click()
     await expect
       .poll(() =>
-        page.evaluate(() =>
-          window.app.singletons.kclManager.selectionFilter.peek()
+        scene.streamWrapper.evaluate((element) =>
+          element.playwrightScene!.selection.filter.peek()
         )
       )
       .toEqual(['object'])
