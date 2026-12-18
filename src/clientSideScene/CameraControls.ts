@@ -17,6 +17,7 @@ import type { Box3, Camera, Object3D } from 'three'
 import { Matrix4 } from 'three'
 import {
   Euler,
+  Frustum,
   MathUtils,
   OrthographicCamera,
   PerspectiveCamera,
@@ -1322,6 +1323,18 @@ export class CameraControls {
     })
   }
 
+  isBoxInView(bounds: Box3): boolean {
+    const camera = this.camera
+    camera.updateMatrixWorld()
+    const viewProjection = new Matrix4().multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse
+    )
+    return new Frustum()
+      .setFromProjectionMatrix(viewProjection, camera.coordinateSystem)
+      .intersectsBox(bounds)
+  }
+
   /**
    * Frames the model without turning the camera, as the engine's zoom_to_fit
    * does. `padding` grows the model's bounds by that fraction of their size.
@@ -1330,12 +1343,18 @@ export class CameraControls {
     padding,
     duration = 0,
     minScaleChange = 0,
+    onFitFrame,
   }: {
     padding: number
     duration?: number
     minScaleChange?: number
+    onFitFrame?: (notify: () => void) => void
   }): Promise<void> {
     if (this.effectiveCameraMode === 'local') {
+      const notify = () => {
+        if (onFitFrame) onFitFrame(() => this.onCameraChange())
+        else this.onCameraChange()
+      }
       this.cancelZoomToFit()
       const bounds = this.getLocalScene()?.getFitBounds()
       if (bounds) {
@@ -1370,7 +1389,7 @@ export class CameraControls {
           camera.updateProjectionMatrix()
           this.target.copy(target)
           this.lastLocalFitDistance = endDistance
-          this.onCameraChange()
+          notify()
         } else {
           const startTarget = this.target.clone()
           const startDistance = camera.position.distanceTo(this.target)
@@ -1408,7 +1427,7 @@ export class CameraControls {
                 this.lastLocalFitDistance = endDistance
                 finish()
               }
-              this.onCameraChange()
+              notify()
               if (!finished) frame = requestAnimationFrame(update)
             }
             frame = requestAnimationFrame(update)
