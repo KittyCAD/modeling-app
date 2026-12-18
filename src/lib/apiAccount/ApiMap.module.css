@@ -17,41 +17,15 @@
   @apply ring-1 ring-inset ring-primary;
 }
 .hint {
-  display: flex;
-  align-items: center;
-  gap: 7px;
   color: var(--muted);
   margin: 0 0 4px;
   font-size: 14px;
 }
-.hint svg {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  color: var(--accent);
-}
-
 .graph {
-  height: 580px;
+  height: 502px;
   position: relative;
   isolation: isolate;
 }
-.graph:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(circle, var(--line) 0.85px, transparent 1.1px) center / 15px
-    15px;
-  mask-image: radial-gradient(
-    ellipse 40% 45% at 50% 50%,
-    #000 20%,
-    transparent 100%
-  );
-  z-index: -1;
-}
-
 .map .hub {
   display: flex;
   gap: 0.2em;
@@ -59,7 +33,7 @@
   justify-content: center;
   position: absolute;
   left: 50%;
-  top: 217px;
+  top: 195px;
   transform: translate(-50%, -50%);
   white-space: nowrap;
   margin: 0;
@@ -83,14 +57,14 @@
   top: 2px;
   left: 0;
   width: 50%;
-  height: 192px;
+  height: 176px;
 }
 .graph .branch:nth-of-type(even) {
   left: 50%;
   flex-direction: row;
 }
 .graph .branch:nth-of-type(n + 3):not(.bottom) {
-  top: 240px;
+  top: 212px;
 }
 .leaves {
   width: 45%;
@@ -106,7 +80,6 @@
   padding: 0 0 0 1.4%;
 }
 .map .leaf {
-  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -146,17 +119,12 @@
 }
 .node {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 7px;
   width: 45%;
-  min-height: 110px;
+  min-height: 74px;
   margin: 0 1%;
-}
-.graph .branch:nth-of-type(n + 3):not(.bottom) .node {
-  flex-direction: column-reverse;
 }
 .node small {
   display: block;
@@ -175,7 +143,7 @@
 }
 .symbol {
   color: color-mix(in srgb, var(--primary) 80%, currentColor);
-  width: clamp(40px, 5.2cqw, 48px);
+  width: 20px;
   height: auto;
   aspect-ratio: 1;
   flex: none;
@@ -183,7 +151,7 @@
   stroke: currentColor;
   stroke-linejoin: round;
   stroke-linecap: round;
-  stroke-width: 1.55;
+  stroke-width: 2;
 }
 .circuit {
   position: absolute;
@@ -198,27 +166,8 @@
 .name,
 .leaf b {
   display: inline-block;
-  position: relative;
   max-width: 100%;
-  padding-right: 15px;
   text-wrap: balance;
-}
-.name::after,
-.leaf b::after {
-  content: "";
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  right: 0;
-  top: calc(50% - 5px);
-  background:
-    linear-gradient(var(--accent), var(--accent)) center / 10px 1.5px no-repeat,
-    linear-gradient(var(--accent), var(--accent)) center / 1.5px 10px no-repeat;
-}
-.map button[aria-expanded="true"] :is(.name, b)::after {
-  background-size:
-    10px 1.5px,
-    0 0;
 }
 .branch:has([aria-expanded="true"]) .tree {
   color: var(--primary);
@@ -228,7 +177,7 @@
 }
 .graph .bottom {
   position: absolute;
-  top: 390px;
+  top: 348px;
   left: 0;
   pointer-events: none;
 }
@@ -246,8 +195,7 @@
 .bottom .node {
   width: max-content;
   max-width: 90%;
-  min-height: 98px;
-  gap: 5px;
+  min-height: 70px;
   padding: 0 12px;
 }
 .bottom .tree {
@@ -284,8 +232,7 @@
   .graph {
     height: auto;
   }
-  .graph .circuit,
-  .graph::before {
+  .graph .circuit {
     display: none;
   }
   .map .hub {
@@ -306,14 +253,10 @@
     border-top: 1px solid var(--line);
     padding: 8px 0;
   }
-  .map .branch .node,
-  .graph .branch:nth-of-type(n + 3):not(.bottom) .node {
+  .map .branch .node {
     width: 44%;
     margin: 0;
-    flex-direction: column;
-    min-height: 110px;
     padding: 0 2px;
-    gap: 5px;
   }
   .map .node .name {
     font-size: clamp(13px, 4cqw, 18px);
@@ -385,9 +328,6 @@
 .context {
   @apply flex items-center gap-2 font-mono text-xs font-medium;
   color: var(--accent);
-}
-.context .symbol {
-  @apply w-6;
 }
 .context button {
   @apply grid place-items-center p-1.5 ml-auto text-2 hover:bg-3;
