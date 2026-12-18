@@ -99,13 +99,26 @@ export function createProjectPaneFiles(
     {
       intent,
       approvedBytes,
+      active,
     }: {
       intent?: FileOpenIntent
+      active?: EditorAreaGroup
       approvedBytes?: number
     } = {}
   ) => {
     if (!isCurrent()) return
     openRequest.peek()?.abort()
+    // Reopening the same URL won't remount the Workspace. Reveal Code in
+    // this Tab's presentation, even if another Tab shares the Editor.
+    if (
+      intent !== 'newTab' &&
+      active?.editor.src.peek() === path &&
+      (intent === 'revealCode' ||
+        active.editor.classification.peek()?.languageId !== 'kcl')
+    ) {
+      editors.revealArea(active.id, 'editors.code')
+      return active
+    }
     const controller = new AbortController()
     openRequest.value = controller
     try {
@@ -512,7 +525,7 @@ export function ProjectFilesPane({
           }
         : undefined
     const load = async (approvedBytes?: number) => {
-      const result = await actions.open(path, { intent, approvedBytes })
+      const result = await actions.open(path, { intent, approvedBytes, active })
       if (!result || !actions.isCurrent()) return
       if (result instanceof FilePreviewRequired) {
         if (!active) return Promise.reject(result)

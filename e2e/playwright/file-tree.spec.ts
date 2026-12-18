@@ -122,6 +122,9 @@ test(
       .click({ trial: true })
 
     await fileTree.openFile('main.kcl')
+    // Returning to Modeling restores its own arrangement, where Code was closed.
+    await expect(page.getByTestId('area-kcl.modeling')).toBeVisible()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
     await expect(page.locator('.cm-content[data-language="kcl"]')).toBeVisible()
   }
 )
