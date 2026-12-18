@@ -51,7 +51,7 @@ export const modelingViewActions = factory({
       return mounted.value.get(view)?.presentation.value?.modelExportActions
     }
     function focusedTarget() {
-      const view = contextual.current.value?.active.value?.view
+      const view = contextual.current.value?.commandSource.value?.view
       return view && editors.current.value?.viewsForProject().includes(view)
         ? modelTarget(view)
         : undefined

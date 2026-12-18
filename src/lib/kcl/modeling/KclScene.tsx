@@ -1,3 +1,4 @@
+import { isPlaywright } from '@src/lib/isPlaywright'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
@@ -23,8 +24,28 @@ export function KclScene({
   const container = useRef<HTMLDivElement>(null)
   const { session, attachScene, attachCameraViewport } = context
   const resource = session.resource.value
+  useEffect(() => {
+    const element = viewport.current
+    if (!element || !resource || !isPlaywright()) return
+    // Keep automation scoped to the viewport, including across reconnects.
+    Object.defineProperty(element, 'playwrightScene', {
+      value: resource,
+      configurable: true,
+    })
+    Object.defineProperty(element, 'playwrightModeling', {
+      value: context,
+      configurable: true,
+    })
+    return () => {
+      Reflect.deleteProperty(element, 'playwrightModeling')
+      Reflect.deleteProperty(element, 'playwrightScene')
+    }
+  }, [context, resource])
   const behavior = context.behavior.presentation.value
   const docked = context.docked?.value
+  const interaction = context.interactions.active.value
+  const editingSketch =
+    interaction?.id === 'kcl.sketch' && interaction.viewActive?.value
   const BehaviorView = behavior?.Component
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
@@ -46,9 +67,21 @@ export function KclScene({
   useEffect(() => {
     if (docked) return behavior?.offerCommandsInPalette?.()
   }, [behavior, docked])
+  useEffect(() => {
+    // Starting a sketch from the Feature Tree leaves focus on the plane
+    // button. Give tool shortcuts to the viewport that opened the sketch.
+    if (editingSketch) viewport.current?.focus({ preventScroll: true })
+  }, [editingSketch])
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      <div ref={viewport} className="relative min-h-0 flex-1 overflow-hidden">
+      <div
+        ref={viewport}
+        data-testid="stream"
+        data-modeling-viewport=""
+        tabIndex={-1}
+        data-connection-state={session.state.value.type}
+        className="relative min-h-0 flex-1 overflow-hidden"
+      >
         <div ref={container} className="absolute inset-0" />
         {resource?.localHost && preferences && (
           <LocalWebGPUSceneView
@@ -80,6 +113,8 @@ export function KclScene({
         )}
         {resource && (
           <KclViewControls
+            settings={context.settings}
+            sketching={interaction?.id === 'kcl.sketch'}
             resource={resource}
             target={viewport}
             shortcuts={context.cameraShortcuts.value}

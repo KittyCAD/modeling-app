@@ -1,3 +1,4 @@
+import type { ProjectAddress } from '@src/lib/projectSession/address'
 const SETTINGS = '/settings'
 const HOME = '/home'
 const LIBRARY = '/library'
@@ -6,8 +7,6 @@ export const PATHS = {
   INDEX: '/',
   HOME,
   LIBRARY,
-  FILE: '/file',
-  // Experimental directory and cloud-project shells use separate namespaces.
   LOCAL: '/local',
   PROJECT: '/project',
   SETTINGS,
@@ -51,4 +50,10 @@ export function buildDialogReturnUrl(
   query.delete('tab')
   const suffix = query.toString()
   return `${basePath}${suffix ? `?${suffix}` : ''}`
+}
+
+export function projectRoute(address: ProjectAddress) {
+  return address.type === 'cloud'
+    ? PATHS.PROJECT + '/' + encodeURIComponent(address.projectId)
+    : PATHS.LOCAL + '/' + encodeURIComponent(address.path)
 }

@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { language } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import editorsExtension from '@src/lib/editors/registry'

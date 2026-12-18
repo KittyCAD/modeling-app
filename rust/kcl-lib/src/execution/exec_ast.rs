@@ -2844,6 +2844,11 @@ impl Node<CallExpressionKw> {
             }
         }
 
+        let object_kind = if sketch.is_none() {
+            KclObjectKind::SketchWithoutPath(sketch_block_artifact_id)
+        } else {
+            KclObjectKind::Default
+        };
         let properties = self.sketch_properties(sketch, variables);
         let metadata = Metadata {
             source_range: SourceRange::from(self),
@@ -2851,7 +2856,7 @@ impl Node<CallExpressionKw> {
         let return_value = KclValue::Object {
             value: properties,
             constrainable: Default::default(),
-            object_kind: KclObjectKind::Default,
+            object_kind,
             meta: vec![metadata],
         };
         Ok(return_value)
@@ -4303,14 +4308,8 @@ impl Node<BinaryExpression> {
             return Ok(KclValue::Bool { value: raw_value, meta });
         }
 
-        // A direct if or else-if condition needs a boolean even inside a sketch.
-        if self.operator == BinaryOperator::Eq
-            && exec_state.mod_local.sketch_block.is_some()
-            && !matches!(
-                self.node_path.as_ref().and_then(|path| path.steps.last()),
-                Some(crate::NodePathStep::IfExpressionCondition | crate::NodePathStep::IfExpressionElseIfCond)
-            )
-        {
+        // Check if we're doing equivalence in sketch mode.
+        if self.operator == BinaryOperator::Eq && exec_state.mod_local.sketch_block.is_some() {
             match (&left_value, &right_value) {
                 // Same sketch variables.
                 (KclValue::SketchVar { value: left_value, .. }, KclValue::SketchVar { value: right_value, .. })
@@ -5911,6 +5910,8 @@ impl Node<BinaryExpression> {
             }
         }
 
+        // Inside sketch blocks, `==` is reserved for equivalence constraints
+        // and has already been handled above.
         if matches!(self.operator, BinaryOperator::Eq | BinaryOperator::Neq)
             && let (KclValue::String { value: left, .. }, KclValue::String { value: right, .. }) =
                 (&left_value, &right_value)

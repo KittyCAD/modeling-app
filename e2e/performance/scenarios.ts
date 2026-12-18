@@ -74,15 +74,19 @@ export async function prepareModeling({
   await homePage.openProject(projectName)
   await scene.connectionEstablished()
   await scene.settled()
-  await page.waitForFunction(() => {
-    const editor = window.app.project?.executingEditor.value
-    return (
-      editor && !editor.isExecutingSignal.value && editor.artifactGraph.size > 0
+  await expect
+    .poll(() =>
+      scene.streamWrapper.evaluate((element) => {
+        const runtime = element.playwrightScene?.runtime
+        return (
+          !!runtime &&
+          !runtime.executing.value &&
+          !runtime.failed.value &&
+          runtime.state.value.artifactGraph.size > 0
+        )
+      })
     )
-  })
-  expect(
-    await page.evaluate(() => window.app.project?.executingEditor.value?.errors)
-  ).toEqual([])
+    .toBe(true)
   await page.evaluate(() => document.fonts.ready)
   // Preserve the initial layout, so the first cycle contains the first pane inputs.
   await expect(

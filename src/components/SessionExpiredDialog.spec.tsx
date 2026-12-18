@@ -237,7 +237,7 @@ describe('SessionExpiredDialog', () => {
         },
       ],
       {
-        initialEntries: ['/file/project/main.kcl'],
+        initialEntries: ['/local/project/main.kcl'],
       }
     )
 

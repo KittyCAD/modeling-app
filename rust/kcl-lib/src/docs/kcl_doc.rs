@@ -715,7 +715,8 @@ impl FnData {
             preselect: None,
             sort_text: None,
             filter_text: None,
-            insert_text: Some(self.to_autocomplete_snippet()),
+            // A final tab stop lets users leave the call after filling its last argument.
+            insert_text: Some(self.to_autocomplete_snippet() + "${0}"),
             insert_text_format: Some(InsertTextFormat::SNIPPET),
             insert_text_mode: None,
             text_edit: None,
