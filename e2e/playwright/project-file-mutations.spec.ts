@@ -8,6 +8,7 @@ import { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import { FileTreeFixture } from '@e2e/playwright/fixtures/fileTreeFixture'
 import { CmdBarFixture } from '@e2e/playwright/fixtures/cmdBarFixture'
 import { testsInputPath } from '@e2e/playwright/lib/testPaths'
+import { waitForAppLoad } from '@e2e/playwright/lib/appSetup'
 
 const web = process.env.TARGET === 'web'
 const storageBrowserTest = browserTest.extend<{
@@ -167,6 +168,7 @@ for (const backing of storageKinds) {
         'passing-one/item.kcl': code,
         'passing-two/item.kcl': code,
       })
+      await waitForAppLoad(page)
       await page.locator('.cm-content').first().waitFor({ state: 'visible' })
 
       await fileTreeFixture.openPane()
@@ -244,6 +246,7 @@ for (const backing of storageKinds) {
           .poll(() => read('components/live.kcl'))
           .toContain('saved after moving')
         await page.reload()
+        await waitForAppLoad(page)
         await expectActiveFile(page, 'components/live.kcl')
         await fileTreeFixture.openPane()
         await fileTreeFixture.ensureFolderOpen(row('components'), true)
@@ -260,6 +263,7 @@ for (const backing of storageKinds) {
             )
             .toContain('empty-folder')
         await page.reload()
+        await waitForAppLoad(page)
         await fileTreeFixture.openPane()
         await fileTreeFixture.ensureFolderOpen(row('components'), true)
         await row('empty-folder').waitFor({ state: 'visible' })
@@ -274,6 +278,7 @@ for (const backing of storageKinds) {
           .poll(() => read('project.toml'))
           .toContain('default_file = "components/main.kcl"')
         await page.reload()
+        await waitForAppLoad(page)
         await expectActiveFile(page, 'components/main.kcl')
         await page.locator('.cm-content').first().waitFor({ state: 'visible' })
         await expect(page.locator('.cm-content').first()).toContainText(

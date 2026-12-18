@@ -14,6 +14,7 @@ export function viewSceneToolsHost(
 ): SceneToolsHost {
   const scene = context.session.resource.value
   const model = scene?.selection.model.value ?? null
+  const namedView = context.activeNamedView.value
   const selected = context.selection.items.value
   const graph = scene?.runtime.state.value.artifactGraph ?? emptyGraph
   const selections: Selections = {
@@ -52,6 +53,16 @@ export function viewSceneToolsHost(
     executing,
     unit,
     executionKey: String(scene?.runtime.executionRevision.value ?? 0),
+    isCurrentExecution: () =>
+      !!scene &&
+      !!model &&
+      !context.executor.editor.signal.aborted &&
+      context.session.resource.peek() === scene &&
+      scene.selection.model.peek() === model &&
+      context.activeNamedView.peek() === namedView &&
+      scene.isConnected() &&
+      !scene.runtime.executing.peek() &&
+      !scene.runtime.failed.peek(),
     sendModelingCommand,
     container: scene?.element ?? null,
     measurement: context.measurement,

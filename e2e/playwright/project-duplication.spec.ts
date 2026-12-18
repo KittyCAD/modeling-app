@@ -155,6 +155,7 @@ async function prepare(
         : { type: 'local' as const, path: root },
     openProject: async (address: ProjectAddress) => {
       await navigate(projectRoute(address))
+      await waitForAppLoad(page)
       await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     },
     destinationDirectory: sameLibrary
@@ -241,12 +242,12 @@ for (const [source, destination] of [
             directory: storage.destinationDirectory,
           }
         )
-        await expect(
-          page.getByText(
+        await page
+          .getByText(
             `Created a duplicate of "Original" in "${destination === 'cloud' ? 'Personal Cloud' : 'Destination'}".`,
             { exact: true }
           )
-        ).toBeVisible()
+          .waitFor({ state: 'visible' })
         await storage.openProject(
           destination === 'cloud'
             ? { type: 'cloud', projectId: storage.remote.creates[0].id }
@@ -271,6 +272,7 @@ for (const [source, destination] of [
         expect(files[0]).toContain('keep = "yes"')
         expect(files[1]).toBe('nested bytes')
         await page.reload({ waitUntil: 'domcontentloaded' })
+        await waitForAppLoad(page)
         await page.locator('.cm-content').first().waitFor({ state: 'visible' })
         await expect(page.locator('.cm-content').first()).toContainText(
           '// original'

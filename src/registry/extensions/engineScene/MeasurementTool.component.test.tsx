@@ -1,5 +1,6 @@
 import type { ModelingCmd } from '@kittycad/lib'
 import type { Selections } from '@src/machines/modelingSharedTypes'
+import { signal } from '@preact/signals-core'
 import {
   act,
   fireEvent,
@@ -86,6 +87,10 @@ function setup(count: number, failSecond = false) {
         kclManager: {
           artifactGraph: new Map(),
           fileSettings: { defaultLengthUnit: 'mm' },
+          path: '/project/main.kcl',
+          systemDeps: { projectPath: signal('/project') },
+          isExecutingSignal: signal(false),
+          engineSceneGenerationSignal: signal(1),
         },
         selectionRanges: selected,
         store: {},
@@ -207,6 +212,7 @@ it.each([
       executing: false,
       unit: 'mm',
       executionKey: `scene-${index}`,
+      isCurrentExecution: () => true,
       sendModelingCommand: vi.fn(
         async () => new Error('Inactive scenes cannot execute')
       ),
