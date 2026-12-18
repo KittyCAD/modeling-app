@@ -1,0 +1,377 @@
+.area,
+.request {
+  @apply h-full w-full min-h-0 text-sm text-default;
+  overflow-wrap: anywhere;
+}
+.area {
+  container: factory / inline-size;
+  flex: 1;
+  overflow: auto;
+}
+.request {
+  container: quote / size;
+  min-width: 0;
+}
+.scroll {
+  height: 100%;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+:global(.dark) .scroll {
+  color-scheme: dark;
+}
+.main,
+.sections,
+.stack {
+  @apply flex min-w-0 flex-col gap-3;
+}
+.main,
+.sections {
+  @apply gap-6;
+}
+.main {
+  max-inline-size: calc(min(100cqi, 52rem) - 2 * min(1rem, 6cqi));
+  margin-inline: auto;
+  padding-block: 0.5rem 1rem;
+}
+.main :is(button, a) {
+  max-inline-size: 100%;
+  white-space: normal;
+}
+.main :is(.stack, .sections) > :is(button, a) {
+  align-self: flex-start;
+}
+.title {
+  @apply m-0 text-base font-semibold tracking-tight;
+}
+.caption {
+  @apply m-0 text-sm font-medium;
+}
+.steps {
+  @apply m-0 flex list-none items-center gap-2 p-0 text-xs font-medium text-2;
+}
+.steps li {
+  @apply flex items-center gap-1.5;
+}
+.steps li:not(:last-child) {
+  flex: 1;
+}
+.steps li:not(:last-child)::after {
+  content: "";
+  @apply ml-0.5 flex-1 border-t b-4;
+}
+.steps span {
+  @apply grid size-6 shrink-0 place-items-center rounded-full bg-2 tabular-nums;
+}
+.steps li[aria-current] {
+  @apply text-default;
+}
+.steps li[aria-current] span {
+  @apply text-white;
+  background-color: oklch(57% var(--primary-chroma) var(--primary-hue));
+}
+.steps li[data-complete="true"] span {
+  @apply bg-primary/15 text-default;
+}
+.steps li[data-complete="true"]::after {
+  @apply border-primary/50;
+}
+.drop {
+  @apply flex flex-col items-center gap-3 rounded-xl border border-dashed b-4 bg-2/60 px-3 text-center;
+  padding-block: clamp(1rem, 6cqb, 3rem);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global(:root:not([data-reduce-motion])) .drop {
+    transition:
+      background-color 140ms ease-out,
+      border-color 140ms ease-out;
+  }
+}
+.drop[data-dragging="true"] {
+  @apply border-primary bg-primary/10;
+}
+.drop[data-dragging="true"] > svg {
+  @apply text-primary;
+}
+.selectedPart {
+  @apply flex min-w-0 flex-col gap-2 rounded-xl bg-2/60 p-3;
+}
+.partHeader {
+  @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-1;
+}
+.row,
+.file {
+  @apply flex items-center gap-2;
+}
+.row {
+  @apply rounded-lg bg-2/60 px-3 py-2;
+}
+.fileSize {
+  @apply text-xs text-2 tabular-nums;
+}
+.fields,
+.specifications,
+.stateZip {
+  @apply grid min-w-0 grid-cols-2 gap-3;
+}
+.main label {
+  @apply flex min-w-0 flex-col gap-1 text-xs text-2;
+}
+.main :is(input:not([type="checkbox"], [type="file"]), textarea, select) {
+  @apply m-0 min-h-8 min-w-0 w-full rounded-lg border b-4/50 bg-2 px-2 text-sm text-default focus:outline focus:outline-1 focus:outline-primary;
+}
+.main :is(input, textarea)::placeholder {
+  @apply text-2;
+}
+.main textarea {
+  field-sizing: content;
+  padding-block: 0.3125rem;
+  resize: vertical;
+}
+.main .check {
+  @apply flex-row items-center gap-2 self-start text-sm text-default cursor-pointer;
+}
+.check input {
+  @apply m-0 size-4 shrink-0 cursor-pointer accent-primary focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary;
+}
+.main [role="alert"] {
+  @apply rounded-lg bg-2 p-3;
+}
+.actions {
+  @apply flex flex-wrap items-center justify-end gap-2;
+}
+.review {
+  @apply m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2;
+}
+.review dt {
+  @apply text-2;
+}
+.review dd {
+  @apply m-0 whitespace-pre-wrap;
+}
+@container quote (20rem <= width < 30rem) {
+  .specifications {
+    @apply grid-cols-4;
+  }
+  .specifications label:has(select) {
+    @apply col-span-2;
+  }
+  .specifications label:has(textarea) {
+    @apply col-span-3;
+  }
+}
+@container quote (width >= 30rem) {
+  .specifications {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) 6rem;
+  }
+  .specifications label:has(textarea) {
+    grid-column: 1 / -1;
+  }
+}
+@container quote (width < 24rem) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container quote (width < 20rem) {
+  .specifications {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .steps {
+    gap: 0;
+  }
+  .steps li {
+    position: relative;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .steps li:not(:last-child)::after {
+    position: absolute;
+    top: 0.75rem;
+    left: calc(50% + 1.125rem);
+    width: calc(100% - 2.25rem);
+    margin: 0;
+  }
+  .actions > * {
+    width: 100%;
+  }
+}
+@container quote (width < 16rem) {
+  .main .changePart {
+    @apply px-2 py-1 text-xs;
+  }
+  .review {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.25rem;
+  }
+  .review dd + dt {
+    margin-top: 0.5rem;
+  }
+  .file {
+    flex-wrap: wrap;
+  }
+  .fileSize {
+    flex-basis: 100%;
+  }
+}
+.area .secondary,
+.area .primary {
+  @apply m-0 inline-flex max-w-full items-center justify-center gap-2 self-start rounded-md border b-4 bg-2 px-3 py-1.5 text-sm font-medium text-default no-underline hover:bg-3/60 disabled:opacity-50;
+}
+.area .primary {
+  @apply border-primary bg-primary text-white dark:text-chalkboard-100 hover:bg-primary/90;
+}
+.empty {
+  @apply flex h-full w-full flex-col items-center justify-center gap-3 overflow-auto p-4 text-center text-sm text-2;
+}
+.area :is(button, a, select, input, textarea):focus-visible {
+  @apply outline outline-2 outline-primary;
+  outline-offset: -2px;
+}
+.history {
+  @apply mx-auto flex min-h-full w-full max-w-2xl flex-col gap-2 p-3;
+}
+.history .empty {
+  @apply flex-1 gap-2 py-2;
+}
+.history .secondary:is(a) {
+  @apply shrink-0 border-0 bg-transparent p-0 text-xs text-primary hover:underline;
+}
+.job {
+  @apply m-0 flex w-full flex-col gap-1 rounded-md border-0 bg-2 px-3 py-2 text-left text-sm text-default hover:bg-3/60;
+}
+.status {
+  @apply text-xs text-2;
+}
+.status[data-tone="pending"] {
+  @apply text-warn-80 dark:text-warn-30;
+}
+.status[data-tone="active"] {
+  @apply text-primary;
+}
+.status[data-tone="complete"] {
+  @apply text-succeed-80 dark:text-succeed-30;
+}
+.area label {
+  @apply flex min-w-0 flex-col gap-1.5;
+}
+.area :is(input:not([type="checkbox"], [type="file"]), textarea, select) {
+  @apply m-0 min-w-0 w-full rounded-md border b-4 bg-2 px-2.5 py-2 text-sm text-default;
+}
+.area [role="alert"] {
+  @apply rounded-md border b-4 bg-2 p-3;
+}
+.summary {
+  @apply m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-3;
+}
+.summary dt {
+  @apply text-2;
+}
+.summary dd {
+  @apply m-0 min-w-0 whitespace-pre-wrap;
+}
+@container factory (width < 27rem) {
+  .summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.handoff {
+  container: manufacture / size;
+}
+.make {
+  @apply mx-auto h-full w-full max-w-xl;
+}
+.setup {
+  @apply flex shrink-0 flex-col gap-2;
+}
+.setup:empty {
+  display: none;
+}
+.quickDrop {
+  @apply flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed b-3/60 bg-2/30 px-3 py-2 text-sm;
+}
+.quickDrop[data-dragging="true"] {
+  @apply border-primary bg-primary/10;
+}
+.quickDrop strong {
+  @apply font-medium;
+}
+.model {
+  @apply flex min-w-0 items-center gap-2 rounded-md bg-2 px-2.5 py-2 text-sm font-medium;
+}
+.specs {
+  @apply m-0 grid min-w-0 grid-cols-[minmax(0,1fr)_5rem] gap-2 border-0 p-0;
+}
+.specs label {
+  @apply gap-1 text-xs text-2;
+}
+.specs label:first-child {
+  @apply col-span-full;
+}
+.area .specs :is(select, input) {
+  @apply h-8 px-2 py-1 text-sm;
+}
+@container manufacture (height < 15rem) or (width >= 29rem) {
+  .specs {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) clamp(
+        2.75rem,
+        19cqw,
+        5rem
+      );
+  }
+  .specs label:first-child {
+    grid-column: auto;
+  }
+}
+@container manufacture (height < 16rem) or (width < 18rem) {
+  .quickDrop {
+    @apply gap-1 p-1.5 text-xs;
+  }
+  .area .quickDrop .secondary,
+  .area .make .primary {
+    @apply gap-1 px-2 py-1 text-xs;
+  }
+  .area .specs :is(select, input) {
+    @apply h-7 px-1.5 text-xs;
+  }
+}
+@container manufacture (width < 19rem) {
+  .fullLabel {
+    @apply sr-only;
+  }
+}
+@container manufacture (height < 9rem) or (width < 15rem) {
+  .quickDrop span span {
+    display: none;
+  }
+}
+@container manufacture (height < 9rem) {
+  .setup {
+    @apply gap-1;
+  }
+  .quickDrop,
+  .model {
+    @apply min-h-7 px-1.5 py-0 text-xs;
+  }
+  .specs {
+    @apply gap-1;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 3.25rem;
+  }
+  .specs label {
+    @apply gap-0;
+  }
+  .area .specs :is(select, input) {
+    @apply h-6 px-1 py-0;
+  }
+}
+@container manufacture (width < 12rem) {
+  .quickDrop > span {
+    display: none;
+  }
+  .quickDrop {
+    @apply justify-center;
+  }
+}

@@ -10,7 +10,7 @@ import {
 import type { Project } from '@src/lib/projectSession/next/types'
 
 type Tabs = ReturnType<typeof createWorkspaceTabs>
-export type ChatProject = typeof ProjectRef.Type
+export type ChatProject = ProjectRef
 
 export function matchesChatProject(project: Project, ref: ChatProject) {
   return ref.kind === 'cloud'

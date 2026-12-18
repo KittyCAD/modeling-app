@@ -1,3 +1,4 @@
+import { recentProjectHref } from '@src/lib/workspaces/tabs'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { projectRoute } from '@src/lib/routePaths'
 import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
@@ -25,7 +26,10 @@ import {
   getProjectDisplayName,
   getProjectOptionNameFromDirectoryName,
 } from '@src/lib/projectDisplayName'
-import type { ProjectLibrary } from '@src/lib/projectLibraries'
+import {
+  CLOUD_PROJECT_LIBRARY_TYPE,
+  type ProjectLibrary,
+} from '@src/lib/projectLibraries'
 import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
 import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import {
@@ -456,9 +460,17 @@ export function createProjectCommands({
               initialProject,
             })
           ).then((project) => {
-            if (project?.default_file) {
-              navigateToProject(project.address)
+            if (!project) return
+            const navigate = workspaceNavigation?.()
+            if (navigate) {
+              const href = recentProjectHref(
+                target.library.type === CLOUD_PROJECT_LIBRARY_TYPE
+                  ? { remoteProjectId: project.cloudProjectId }
+                  : { localProjectPath: project.path }
+              )
+              if (href) return navigate(href)
             }
+            if (project.default_file) navigateToProject(project.address)
           })
         }
 

@@ -8,6 +8,7 @@ import type {
 } from '@src/lib/commandTypes'
 import {
   getCommandArgumentKclValuesOnly,
+  isCommandSubmitPromise,
   isModelingDialogCommand,
 } from '@src/lib/commandUtils'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -24,19 +25,6 @@ function prepareSelectedCommand(command: Command): Command | undefined {
 }
 
 export type CommandBarActorType = ActorRefFrom<typeof commandBarMachine>
-
-type CommandSubmitPromise = PromiseLike<unknown>
-
-function isCommandSubmitPromise(
-  result: unknown
-): result is CommandSubmitPromise {
-  return (
-    typeof result === 'object' &&
-    result !== null &&
-    'then' in result &&
-    typeof result.then === 'function'
-  )
-}
 
 function handleCommandSubmitResult(commandName: string, result: unknown) {
   if (!result) return

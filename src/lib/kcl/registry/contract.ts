@@ -71,6 +71,7 @@ export type ModelingSceneAccess = Pick<
 export interface ModelingViewContext {
   /** This view can inspect geometry while Zookeeper still edits the shared document. */
   preview?: Signal<boolean>
+  readonly importFile?: (projectRelativePath: string) => void
   modelExportTarget?: ReadonlySignal<ModelExportTarget | undefined>
   settings: SettingsRegistryService
   behaviorError: ReadonlySignal<Error | undefined>

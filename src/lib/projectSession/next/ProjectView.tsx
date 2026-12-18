@@ -1,3 +1,5 @@
+import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
+import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { isPlaywright } from '@src/lib/isPlaywright'
@@ -30,8 +32,7 @@ import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
 
 import { reportRejection } from '@src/lib/trap'
 
-import { useEffect, useLayoutEffect, useMemo, useState, Suspense } from 'react'
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 
 /** Show the captured project without legacy modeling providers. */
 export function ProjectView({
@@ -50,10 +51,18 @@ export function ProjectView({
       .catch(reportRejection)
   }, [])
   const editors = inputs.editors.value
-  const selected = useWorkspace(inputs, session)
-  const fallback = useActiveAreaGroup(editors, session)
-  const active = selected.tabs ? selected.view : fallback
-  const openFile = selected.tabs ? selected.openFile : undefined
+  const selection = useEditorSelection(editors, session)
+  const controller = useMemo(
+    () => createProjectWorkspace(inputs, session),
+    [inputs, session]
+  )
+  useLayoutEffect(() => controller.connect(), [controller])
+  const selected = controller.selection.value
+  const active = selected.tabs ? selected.view : selection.active.value
+  const activeChatView = useSignal<EditorAreaGroup>()
+  useEffect(() => {
+    activeChatView.value = active
+  }, [active, activeChatView])
   const model = active && inputs.modelingContexts.value?.value.get(active)
   const homePreview = selected.workspace?.id === 'home.preview'
   useLayoutEffect(() => {
@@ -65,12 +74,6 @@ export function ProjectView({
       preview.value = false
     }
   }, [homePreview, model])
-  const modelingStatus = modelingStatusBarItems(model)
-  const activeChatView = useSignal<EditorAreaGroup>()
-  useLayoutEffect(() => {
-    activeChatView.value = active
-  }, [active, activeChatView])
-  const model = active && inputs.modelingContexts.value?.value.get(active)
   const hasValidModel = useMemo(
     () =>
       computed(() => {
@@ -117,23 +120,19 @@ export function ProjectView({
         value={
           homePreview
             ? undefined
-            : {
-                session,
-                commands,
-                modelExportTarget: model?.modelExportTarget?.value,
-                machineApiEnabled:
-                  settings.current.value.app.machineApi.currentSignal.value,
-              }
+            : { session, activeEditor: active?.editor, hasValidModel }
         }
       >
-        <AppHeader items={inputs.header} appearance="project-shell" />
+        <WorkspaceSelectionContext.Provider value={selected}>
+          <AppHeader items={inputs.header} appearance="project-shell" />
+        </WorkspaceSelectionContext.Provider>
       </ProjectHeaderSessionContext.Provider>
       <HomePreviewContext.Provider value={homePreview}>
         <ProjectConversationProvider
-          opening={session}
-          inputs={inputs}
-          active={activeChatView}
           tabId={selected.tabId}
+          opening={session}
+          inputs={inputs.conversation}
+          active={activeChatView}
         >
           <main
             aria-label="Editor views"
@@ -141,14 +140,15 @@ export function ProjectView({
           >
             <ProjectLayout
               key={selected.tabId}
-              opening={session}
-              areas={inputs.areas.value}
               selected={selected}
-              projectLifetime={session.signal}
               active={active}
               editors={editors}
               settings={settings}
-              files={Files}
+              opening={session}
+              visibility={inputs.visibility.value}
+              areas={inputs.areas.value}
+              companions={inputs.companions.value}
+              definitions={inputs.definitions.value}
             />
           </main>
         </ProjectConversationProvider>

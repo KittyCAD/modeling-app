@@ -98,17 +98,7 @@ export function machinePresentation(
             />
           </Suspense>
         )
-      : undefined
-  return {
-    FeatureTree,
-    zookeeperModel: {
-      model: owner.model,
-      sketchToolbar: owner.sketchToolbar,
-      signal: owner.signal,
-      selection: computed(
-        () => owner.modelingSnapshot.value.context.selectionRanges
-      ),
-    },
+      : undefined,
     Component: () => <MachineModelingView owner={owner} context={context} />,
     Bodies: function ModelingBodies() {
       useSignals()
@@ -173,6 +163,10 @@ export function machineBehavior(
       if (!owner) return
       return {
         editor: createModelingEditor(owner.model),
+        sketchToolbar: owner.sketchToolbar,
+        sketchTool: () =>
+          owner.modelingSnapshot.peek().context.sketchSolveToolName ??
+          undefined,
         signal: owner.signal,
         selectionRanges: computed(
           () => owner.modelingSnapshot.value.context.selectionRanges

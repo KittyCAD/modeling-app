@@ -27,6 +27,8 @@ export function SettingRestartButton({
 
   return (
     <ActionButton
+      variant="primary"
+      size="sm"
       Element="button"
       className="mt-2"
       onClick={() => {
@@ -42,7 +44,7 @@ export function SettingRestartButton({
           .then(() => window.location.reload())
           .catch(reportRejection)
       }}
-      iconStart={{ icon: 'refresh', size: 'sm', className: 'p-1' }}
+      iconStart={{ icon: 'refresh' }}
     >
       Restart to apply
     </ActionButton>

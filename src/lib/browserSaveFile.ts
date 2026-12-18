@@ -49,10 +49,13 @@ const errorName = (err: unknown) => {
   return ''
 }
 
-const saveWithDownloadLink = (
+export const saveWithDownloadLink = (
   blob: Blob,
   suggestedName: string,
-  toastId: string
+  toastId: string,
+  { message, ...options }: { message: string; duration?: number } = {
+    message: EXPORT_TOAST_MESSAGES.SUCCESS,
+  }
 ) => {
   const blobURL = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -67,7 +70,7 @@ const saveWithDownloadLink = (
     URL.revokeObjectURL(blobURL)
     a.remove()
   }, 1000)
-  toast.success(EXPORT_TOAST_MESSAGES.SUCCESS, { id: toastId })
+  toast.success(message, { id: toastId, ...options })
 }
 
 // user will get a file save dialog where they can choose where the file should be saved.

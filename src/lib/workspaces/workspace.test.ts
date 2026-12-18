@@ -1,3 +1,4 @@
+import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { LayoutType, type Layout } from '@src/lib/layout/types'
@@ -8,18 +9,15 @@ import {
   type Layout as WorkspaceLayout,
   type Workspace,
 } from '@src/lib/workspaces/layout'
-import { resolveWorkspace } from '@src/lib/workspaces/matching'
-import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import { areaChoices, resolveWorkspace } from '@src/lib/workspaces/matching'
 import {
   area,
   homeComposer as home,
   modeling,
   recentChats,
 } from '@src/lib/workspaces/presets'
-import {
-  createWorkspaceTabs,
-  projectWorkspaceHref,
-} from '@src/lib/workspaces/tabs'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import { vi } from 'vitest'
 
@@ -189,6 +187,29 @@ describe('Workspace arrangements', () => {
 })
 const project = { kind: 'cloud' as const, id: 'cloud-id' }
 const tab = { scope: 'file' as const, file: { project, path: 'part.kcl' } }
+it('offers a global fallback only when its bound Area is unavailable', () => {
+  const fallback: AreaContribution = {
+    scope: 'global',
+    id: 'empty',
+    fallbackFor: 'browser',
+    label: 'Browse',
+    icon: 'folder',
+    Component: () => null,
+  }
+  const browser: AreaContribution = {
+    scope: 'project',
+    id: 'browser',
+    label: 'Browse',
+    icon: 'folder',
+    Component: () => null,
+  }
+  const areas = [fallback, browser]
+  expect(areaChoices(areas, 'global', []).choices).toEqual([fallback])
+  expect(areaChoices(areas, 'project', []).choices).toEqual([browser])
+  expect(areaChoices(areas, 'file', []).choices).toEqual([browser])
+  expect(areaChoices([fallback], 'file', []).choices).toEqual([fallback])
+})
+
 it('prefers compatible choices and breaks equal priorities in registration order', () => {
   const candidates = [
     { workspace },
@@ -210,21 +231,57 @@ it('prefers compatible choices and breaks equal priorities in registration order
   expect(resolveWorkspace(candidates, context, 'code')?.id).toBe('code')
   expect(resolveWorkspace(candidates, { tab }, 'modeling')?.id).toBe('code')
 })
-it('imports the former split sizes beside the new Global drawer', () => {
-  const previous = structuredClone(legacy)
-  previous.sizes = [37, 63]
-  const arrangement = createArrangement(
-    { ...workspace, layout: withProjectDrawer(workspace.layout) },
-    previous,
-    { getItem: () => null, setItem: vi.fn() }
+it('shares only the active file and Workspace and distinguishes explicit Project from entrypoint discovery', () => {
+  const path = 'parts/gear #2.kcl'
+  const snapshot = {
+    contents: {
+      path: '/root',
+      name: 'root',
+      children: [
+        { name: 'main.kcl', path: '/root/main.kcl', children: null },
+        { name: 'gear #2.kcl', path: '/root/' + path, children: null },
+      ],
+    },
+    metadata: { title: 'Gear', readWriteAccess: true },
+  }
+  const url = new URL(
+    projectWorkspaceHref({ ...tab, file: { project, path } }, 'modeling'),
+    'https://app.zoo.dev'
   )
-  expect(arrangement.get()).toMatchObject({
-    children: [
-      { sizes: [37, 63] },
-      { areaId: 'zookeeper.projectDrawer', scope: 'global' },
-    ],
+  expect(url.pathname).toBe('/project/cloud-id')
+  expect([...url.searchParams]).toEqual([
+    ['file', path],
+    ['workspace', 'modeling'],
+  ])
+  expect(projectRouteFile(resolveNavigation(url).target, snapshot)).toEqual({
+    path: '/root/' + path,
+    relative: path,
   })
+  for (const workspace of ['project', 'interface-project']) {
+    url.search = '?workspace=' + workspace
+    expect(
+      projectRouteFile(resolveNavigation(url).target, snapshot)
+    ).toBeUndefined()
+  }
+  url.search = ''
+  expect(
+    projectRouteFile(resolveNavigation(url).target, snapshot)
+  ).toMatchObject({
+    relative: 'main.kcl',
+  })
+  for (const invalid of [
+    '../main.kcl',
+    '/main.kcl',
+    'missing.kcl',
+    'a\\b.kcl',
+  ]) {
+    url.searchParams.set('file', invalid)
+    expect(
+      projectRouteFile(resolveNavigation(url).target, snapshot)
+    ).toBeInstanceOf(Error)
+  }
 })
+
 it('retains split weights when arbitrary Areas collapse and expand', () => {
   fc.assert(
     fc.property(

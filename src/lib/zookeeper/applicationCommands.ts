@@ -99,8 +99,6 @@ const approvedPreferences = [
   'modeling.snapToGrid',
   'textEditor.textWrapping',
   'textEditor.blinkingCursor',
-  'layout.alwaysShowAreaHeaders',
-  'layout.alwaysShowStatusBar',
   'layout.paneOpenBehavior',
 ] as const satisfies readonly SettingsPaths[]
 

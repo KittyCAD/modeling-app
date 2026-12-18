@@ -1,3 +1,4 @@
+import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 import { routerService } from '@src/registry/contracts/router'
 import {
@@ -34,6 +35,7 @@ export function projectShellInputs(registry: Registry) {
   return {
     router: computed(() => registry.required(routerService)),
     tabs: computed(() => registry.optional(workspaceTabsService)),
+    storage: registry.observe(projectStorageProvidersFacet),
     navigation: registry.observe(navigationFacet),
     areas: registry.observe(workspaceAreasFacet),
     companions: registry.observe(companionsFacet),

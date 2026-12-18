@@ -85,9 +85,6 @@ export function ZookeeperSettings({
       : undefined)
   return (
     <>
-      <h2 id="category-zookeeper" className="mt-6 text-xl font-bold">
-        Zookeeper
-      </h2>
       <section
         id="zookeeperInstructions"
         className="flex flex-col gap-3 rounded-lg border b-4 p-4 text-sm"

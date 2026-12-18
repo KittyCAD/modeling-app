@@ -1,3 +1,14 @@
+import {
+  trackProjectThumbnail,
+  type ProjectThumbnailState,
+} from '@src/lib/kcl/scene/projectThumbnail'
+import { observations as storageInput } from '@src/lib/projectSession/storage'
+import { isAdoptedCloudSource } from '@src/lib/cloudProjects/next/session'
+import { kclLanguageServer } from '@src/lib/kcl/registry/languageServer'
+import correspondenceExtension from '@src/lib/kcl/correspondence/registry'
+import { modelingCorrespondenceEndpoint } from '@src/lib/kcl/correspondence/modelEndpoint'
+import { createModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
+import { namedViewsArea } from '@src/lib/kcl/namedViews/registry'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import { createDebugArea } from '@src/lib/kcl/debug/editorView'
 import {
@@ -390,9 +401,6 @@ export const kclEditorsExtension = factory({
       let behavior: ReturnType<typeof createModelingBehavior>
       const context: ModelingViewRuntime = {
         preview: signal(false),
-        modelExportTarget: computed(
-          () => behavior.presentation.value?.modelExportActions
-        ),
         settings,
         get behavior() {
           return behavior
@@ -440,9 +448,6 @@ export const kclEditorsExtension = factory({
         get importFile() {
           return behavior.presentation.value?.importFile
         },
-        modelExportTarget: computed(
-          () => behavior.presentation.value?.modelExportActions
-        ),
         get document() {
           return behavior.document
         },
@@ -538,9 +543,7 @@ export const kclEditorsExtension = factory({
           return {
             interaction: view.interactions.active.peek()?.id,
             preview: view.preview?.peek(),
-            sketchTool:
-              view.zookeeperModel?.peek()?.model.modelingState?.context
-                .sketchSolveToolName ?? undefined,
+            sketchTool: view.document?.peek()?.sketchTool?.(),
             selected: view.selection.items.peek().length,
             measuring: view.measurement.isOpen.peek(),
             analyzing: view.physicalAnalysis.isOpen.peek(),
@@ -557,13 +560,11 @@ export const kclEditorsExtension = factory({
             explicitOnly: true,
             ready(group) {
               const view = group && contexts.peek().get(group)
-              return (
-                !!view?.zookeeperModel?.peek() || !!view?.behaviorError.peek()
-              )
+              return !!view?.document?.peek() || !!view?.behaviorError.peek()
             },
             run(group, value, isCurrent) {
               const view = group && contexts.peek().get(group)
-              const model = view?.zookeeperModel?.peek()
+              const model = view?.document?.peek()
               if (!model?.sketchToolbar)
                 return new Error('Sketch editing is unavailable in this view.')
               const [tool, name, extra] = value.trim().split(/\s+/)
@@ -594,8 +595,6 @@ export const kclEditorsExtension = factory({
           },
         ],
       },
-      independentSurface: true,
-      focusPriority: 100,
       label: 'Modeling',
       icon: 'model',
       independentSurface: true,

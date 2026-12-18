@@ -1,28 +1,25 @@
 import { workspaceAreas } from '@src/lib/workspaces/matching'
-import { projectKey } from '@src/lib/workspaces/projectDefinitions'
-import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
-import {
-  modeling,
-  area,
-  withFiles,
-  newProjectHome,
-  homePreview,
-} from '@src/lib/workspaces/presets'
-import {
-  arrangementKey,
-  createArrangement,
-  leaves,
-  revealArea,
-  type Layout,
-} from '@src/lib/workspaces/layout'
-import type { useWorkspace } from '@src/lib/workspaces/useWorkspace'
-import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { useSignals } from '@preact/signals-react/runtime'
+import { area, newProjectHome } from '@src/lib/workspaces/presets'
 import {
   isDictating,
   discardDictation,
 } from '@src/lib/zookeeper/components/ComposerDictation'
-import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
+import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+
+import {
+  createArrangement,
+  leaves,
+  revealArea,
+} from '@src/lib/workspaces/layout'
+import {
+  resolveWorkspace,
+  type WorkspaceCandidate,
+} from '@src/lib/workspaces/matching'
+import fsZds from '@src/lib/fs-zds'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { useSignals } from '@preact/signals-react/runtime'
+import { useLayoutEffect, useEffect, useMemo, useRef } from 'react'
 import type {
   EditorsService,
   EditorAreaGroup,
@@ -79,67 +76,43 @@ export function ProjectLayout({
       })
   const saved =
     configs['project-shell-default']?.layout ?? configs.default?.layout
-  const workspace = selected?.workspace
-  // Project-defined Workspaces are private to their project. Home belongs
-  // to the tab, including when Recent Chats changes the active project.
-  const definition = workspace === newProjectHome ? homePreview : workspace
-  const namespace = definition?.id.startsWith('shared.')
-    ? projectKey(opening)
-    : undefined
-  const shared =
-    definition && selected?.tabId
-      ? selected.tabs?.arrangement(
-          selected.tabId,
-          arrangementKey(definition, namespace),
-          () =>
-            createArrangement(
-              definition,
-              definition.id === 'modeling' ? saved : undefined,
-              undefined,
-              () => bindings?.value ?? [],
-              namespace
-            )
-        )
-      : undefined
-
-  // A new project starts with just the chat. Keep that temporary view out
-  // of saved layouts until the user or Zookeeper opens Modeling.
-  const arrangement =
-    workspace === newProjectHome && selected?.tabId
-      ? selected.tabs?.arrangement(selected.tabId, 'home.starting', () =>
-          createArrangement(
-            newProjectHome,
+  const contributions = useRef(areas)
+  contributions.current = areas
+  const fallback = useMemo(
+    () =>
+      !selected?.arrangement && workspace
+        ? createArrangement(
+            workspace,
+            workspace.id === 'modeling' ? saved : undefined,
             undefined,
-            {
-              getItem: () => null,
-              setItem: () => {},
-            },
-            () => bindings?.value ?? []
+            () => contributions.current
           )
-        )
-      : shared
+        : undefined,
+    [workspace, saved, selected?.arrangement]
+  )
+  const arrangement = selected?.arrangement ?? fallback
+  useLayoutEffect(
+    () => arrangement && visibility?.attach(arrangement),
+    [arrangement, visibility]
+  )
+  const shared = selected?.shared
+  const layout = arrangement?.get()
   const startingLayout =
-    arrangement !== shared && !arrangement?.arranging.value
-      ? arrangement?.get()
+    workspace === newProjectHome &&
+    arrangement !== shared &&
+    !arrangement?.arranging.value
+      ? arrangement?.savedLayout()
       : undefined
   useLayoutEffect(() => {
     if (
       startingLayout &&
       leaves(startingLayout).some((item) => item.areaId === 'kcl.modeling') &&
       shared &&
-      shared.get() !== startingLayout
+      shared.savedLayout() !== startingLayout
     )
       shared.set(startingLayout)
   }, [shared, startingLayout])
 
-  const [fallback, setFallback] = useState<Layout>(modeling)
-  const available = active ? editors.areaState(active).value.available : []
-  const layout =
-    arrangement?.get() ??
-    workspace?.layout ??
-    (active && !available.some((a) => a.id === 'kcl.modeling')
-      ? withFiles(area('code', 'file', 'editors.code'))
-      : fallback)
   const hasComposer = areas.some(
     (area) => area.id === 'ttc' && area.scope === 'project'
   )
@@ -169,11 +142,6 @@ export function ProjectLayout({
     )
       discardDictation()
   }, [layout, arrangement, arrangement?.arranging.value])
-  const update = (next: Layout) => {
-    if (arrangement) {
-      arrangement.set(next)
-    } else setFallback(next)
-  }
   const reveal = editors.areaToReveal.value
   useEffect(() => {
     if (
@@ -192,23 +160,22 @@ export function ProjectLayout({
   if (!arrangement || !layout)
     return <p role="status">No compatible Workspace is available.</p>
   return (
-    <SceneConnectionPolicyContext.Provider value={connectionPolicy}>
-      <WorkspaceHost
-        key={workspace?.id}
-        layout={layout}
-        areas={workspaceAreas(areas, workspace?.id)}
-        context={{
-          scope: active ? 'file' : 'project',
-          opening,
-          active,
-          Files,
-          editors,
-        }}
-        revealHeaders={!values.layout.alwaysShowAreaHeaders.currentSignal.value}
-        library={selected?.tabs?.library}
-        arrangement={arrangement}
-        update={update}
-      />
-    </SceneConnectionPolicyContext.Provider>
+    <WorkspaceHost
+      key={workspace?.id}
+      layout={layout}
+      companions={companions}
+      arrangement={arrangement}
+      areas={workspaceAreas(areas, workspace?.id)}
+      library={selected?.tabs?.library}
+      context={{
+        scope: active ? 'file' : 'project',
+        openFile: selected?.tabs ? selected.openFile : undefined,
+        sceneLifetime: selected?.tabs?.sceneLifetime,
+        opening,
+        active,
+        editors,
+      }}
+      update={arrangement.set}
+    />
   )
 }

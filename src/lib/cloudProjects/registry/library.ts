@@ -172,8 +172,7 @@ export default defineFactory({
       const path = pathname.value
       if (!path) return
       // Recent Chats needs the full project list, even when a URL bypasses Home.
-      if (path.startsWith(`${PATHS.FILE}/`) || getProjectShellBasePath(path))
-        return PATHS.PROJECT
+      if (getProjectShellBasePath(path)) return PATHS.PROJECT
       if (path === PATHS.HOME || path.startsWith(`${PATHS.LIBRARY}/`))
         return path
     })

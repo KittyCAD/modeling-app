@@ -3,7 +3,10 @@ import { useState } from 'react'
 import { reportRejection } from '@src/lib/trap'
 import type { Workspace } from '@src/lib/workspaces/layout'
 import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
-import { saveWorkspace } from '@src/lib/workspaces/library'
+import {
+  saveWorkspace,
+  type WorkspaceManagement,
+} from '@src/lib/workspaces/library'
 import type { SettingComponentProps } from '@src/lib/settings/settingsTypes'
 import {
   workspaceTabsService,
@@ -28,6 +31,10 @@ export function WorkspaceSettings(
       key={JSON.stringify([selection?.tabId, selection?.workspace.id])}
       selection={selection}
       definitions={props.value}
+      share={
+        props.registry.optional(workspaceTabsService)?.library.management.value
+          ?.share
+      }
       updateValue={props.updateValue}
       presets={props.registry
         .get(workspaceDefinitionsFacet)
@@ -41,11 +48,13 @@ function WorkspaceManager({
   definitions,
   updateValue,
   selection,
+  share,
   presets,
 }: {
   definitions: readonly Workspace[]
   updateValue: (definitions: readonly Workspace[]) => void
   selection?: ActiveWorkspace
+  share?: WorkspaceManagement['share']
   presets: readonly Workspace[]
 }) {
   useSignals()
@@ -74,7 +83,8 @@ function WorkspaceManager({
     setConfirm(undefined)
   }
   const scope = editing?.defaultScope ?? selection?.workspace.defaultScope
-  function save() {
+  const [saving, setSaving] = useState(false)
+  function save(shared = false) {
     const name = label.trim()
     if (!scope) return
     const source =
@@ -100,6 +110,21 @@ function WorkspaceManager({
     const next = saveWorkspace(definitions, item, presets)
     if (next instanceof Error) {
       setError(next.message)
+      return
+    }
+    if (shared && share) {
+      setSaving(true)
+      void share(item)
+        .then((id) => {
+          if (id instanceof Error) setError(id.message)
+          else if (id) begin()
+        })
+        .catch((err: unknown) =>
+          setError(
+            err instanceof Error ? err.message : 'Could not save Workspace'
+          )
+        )
+        .finally(() => setSaving(false))
       return
     }
     updateValue(next)
@@ -198,7 +223,18 @@ function WorkspaceManager({
                 Cancel
               </button>
             )}
+            {share && !editing && (
+              <button
+                type="button"
+                className={button}
+                disabled={saving}
+                onClick={() => save(true)}
+              >
+                Save to Project
+              </button>
+            )}
             <button
+              disabled={saving}
               type="submit"
               className={button + ' !bg-primary !text-white'}
             >

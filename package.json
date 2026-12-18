@@ -38,6 +38,7 @@
     "@floating-ui/dom": "^1.7.6",
     "@headlessui/react": "^1.7.19",
     "@headlessui/tailwindcss": "^0.2.2",
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@jitl/quickjs-singlefile-cjs-release-sync": "^0.32.0",
     "@kittycad/lib": "^4.5.48",
     "@lezer/highlight": "^1.2.4",
@@ -72,6 +73,7 @@
     "minimist": "^1.2.8",
     "ms": "^2.1.3",
     "openid-client": "^6.8.8",
+    "pdfmake": "^0.3.16",
     "quickjs-emscripten-core": "^0.32.0",
     "re-resizable": "^6.11.2",
     "react": "19.2.8",
@@ -173,7 +175,8 @@
     "test:e2e:web:webkit": "cross-env TARGET=web NODE_ENV=development PLAYWRIGHT_WEBKIT_PERSISTENT_CONTEXT=1 playwright test --config=playwright.config.ts --project=webkit --workers=1 --grep \"(?=.*@web)(?=.*@browsers)\"",
     "test:e2e:desktop": "cross-env TARGET=desktop playwright test --config=playwright.electron.config.ts --grep=@desktop",
     "test:e2e:desktop:local": "cross-env TARGET=desktop npm run tronb:vite:dev && playwright test --config=playwright.electron.config.ts --grep=@desktop --grep-invert=\"$(curl --silent https://https://test-analysis-bot.corp.zoo.dev/projects/KittyCAD/modeling-app/tests/disabled/regex)\"",
-    "test:e2e:desktop:local-engine": "cross-env TARGET=desktop npm run tronb:vite:dev && playwright test --config=playwright.electron.config.ts --grep=@desktop --grep-invert=\"@skipLocalEngine\" --grep-invert=\"$(curl --silent https://https://test-analysis-bot.corp.zoo.dev/projects/KittyCAD/modeling-app/tests/disabled/regex)\""
+    "test:e2e:desktop:local-engine": "cross-env TARGET=desktop npm run tronb:vite:dev && playwright test --config=playwright.electron.config.ts --grep=@desktop --grep-invert=\"@skipLocalEngine\" --grep-invert=\"$(curl --silent https://https://test-analysis-bot.corp.zoo.dev/projects/KittyCAD/modeling-app/tests/disabled/regex)\"",
+    "start:local": "node scripts/start-local.mjs"
   },
   "browserslist": {
     "production": [
@@ -213,6 +216,7 @@
     "@types/isomorphic-fetch": "^0.0.39",
     "@types/minimist": "^1.2.5",
     "@types/node": "^24.12.4",
+    "@types/pdfmake": "^0.3.6",
     "@types/pixelmatch": "^5.2.6",
     "@types/pngjs": "^6.0.4",
     "@types/react": "19.2.18",

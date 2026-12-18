@@ -21,8 +21,15 @@ export type ProjectAreaProps = {
   openFile?: (path: string, newTab?: boolean) => void
   active?: EditorAreaGroup
 }
+export interface GlobalAreaProps {
+  welcome?: React.ReactNode
+  libraries?: React.ReactNode
+}
 export type AreaContext =
-  | { scope: 'global'; content?: ReadonlyMap<string, ReactNode> }
+  | ({
+      scope: 'global'
+      content?: ReadonlyMap<string, ReactNode>
+    } & Partial<GlobalAreaProps>)
   | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
@@ -38,6 +45,8 @@ export type AreaContribution =
   | {
       scope: 'global'
       zookeeper?: AreaAutomation
+      /** Offer this Area only when its project or file counterpart is unavailable. */
+      fallbackFor?: string
       id: string
       label: string
       icon: CustomIconName
@@ -60,7 +69,10 @@ export const {
   navigationFacet,
 } = contract({
   workspaceTabsService: service<
-    ReturnType<typeof createWorkspaceTabs> & ReturnType<typeof createTabActions>
+    ReturnType<typeof createWorkspaceTabs> &
+      ReturnType<typeof createTabActions> & {
+        projectProblem?: ReadonlySignal<string | undefined>
+      }
   >('workspaces.tabs'),
   workspaceDefinitionsFacet: new Facet<
     WorkspaceCandidate | readonly WorkspaceCandidate[],

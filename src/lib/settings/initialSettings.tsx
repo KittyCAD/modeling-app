@@ -57,11 +57,9 @@ function BackfaceColorInput({
           const nextValue = event.target.value.toUpperCase()
           updateValue(nextValue)
         }}
-        className="h-9 w-14 cursor-pointer rounded-sm border border-chalkboard-30 bg-transparent p-0"
+        className="h-7 w-12 cursor-pointer rounded border b-4 bg-transparent p-0"
       />
-      <span className="text-xs font-mono text-chalkboard-70 dark:text-chalkboard-30">
-        {value.toUpperCase()}
-      </span>
+      <span className="text-xs font-mono text-2">{value.toUpperCase()}</span>
     </div>
   )
 }
@@ -95,11 +93,28 @@ function createCoreSettings() {
             })),
         },
       }),
+      chatColorScheme: new Setting<'blue' | 'green'>({
+        title: 'Chat color scheme',
+        hideOnLevel: 'project',
+        defaultValue: 'green',
+        description:
+          'Choose the accent color for Zookeeper messages and controls.',
+        validate: (value) => value === 'blue' || value === 'green',
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) =>
+            context.app.chatColorScheme.current,
+          options: [
+            { name: 'Zoo blue', value: 'blue' },
+            { name: 'Zookeeper Green', value: 'green' },
+          ],
+        },
+      }),
       reduceMotion: new Setting<boolean>({
         defaultValue: false,
         hideOnLevel: 'project',
         description:
-          'Show the composer and workspace areas immediately, without animation. System reduced motion preferences are always respected.',
+          'Reduce animation in tabs, workspace Areas, and Zookeeper. The app also respects your system’s reduced motion preference.',
         validate: (value) => typeof value === 'boolean',
         commandConfig: { inputType: 'boolean' },
       }),
@@ -349,7 +364,7 @@ function createCoreSettings() {
           <>
             <select
               id="camera-controls"
-              className="block w-full px-3 py-1 bg-transparent border border-chalkboard-30"
+              className="block h-7 w-full max-w-[220px] rounded px-2 text-xs bg-transparent border b-4"
               value={value}
               onChange={(e) => updateValue(e.target.value as CameraSystem)}
             >
@@ -359,7 +374,7 @@ function createCoreSettings() {
                 </option>
               ))}
             </select>
-            <ul className="mx-0 my-2 flex flex-col gap-2 text-sm">
+            <ul className="mx-0 mt-2 flex max-w-[78ch] flex-col gap-2 text-xs text-2">
               <li className="grid grid-cols-4 gap-1">
                 <strong>Pan</strong>
                 <p className="col-span-3 leading-tight">

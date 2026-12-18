@@ -1,3 +1,4 @@
+import { selectSettingsCategory } from '@e2e/playwright/lib/settingsSupport'
 import { prepareStorage } from '@e2e/playwright/lib/projectStorageFixture'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page, TestInfo } from '@playwright/test'
@@ -87,6 +88,7 @@ test.describe('Onboarding replay pending state', { tag: '@web' }, () => {
 
       const releaseProjectCreation =
         await holdNextOnboardingProjectCreation(page)
+      await selectSettingsCategory(page, 'Resets')
       const replayButton = page.getByRole('button', {
         name: 'Replay Onboarding',
       })

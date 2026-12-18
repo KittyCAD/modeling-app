@@ -1,15 +1,15 @@
 import type { Feature } from '@kittycad/lib'
+import { useSignals } from '@preact/signals-react/runtime'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { SettingsSection } from '@src/components/Settings/SettingsSection'
 import { Toggle } from '@src/components/Toggle/Toggle'
 import { useApp } from '@src/lib/boot'
 import type { Setting } from '@src/lib/settings/Setting'
 import type { DynamicBooleanSetEvent } from '@src/lib/settings/settingsTypes'
 import { shouldHideSetting } from '@src/lib/settings/settingsUtils'
 import { userFeaturesContextHas } from '@src/machines/userFeaturesMachine'
-import {
-  type ZdsPluginActivationSetting,
-  zdsPluginActivationSettingsFacet,
-} from '@src/registry/createZdsPlugin'
-import type { PluginController, PluginRecord, Registry } from 'plankton'
+import { zdsPluginActivationSettingsFacet } from '@src/registry/createZdsPlugin'
+import type { PluginRecord, Registry } from 'plankton'
 import type { ForwardedRef } from 'react'
 import { forwardRef } from 'react'
 
@@ -20,6 +20,7 @@ type PluginsListProps = {
 
 export const PluginsList = forwardRef(
   (props: PluginsListProps, scrollRef: ForwardedRef<HTMLDivElement>) => {
+    useSignals()
     const app = useApp()
     const settingsContext = app.settings.useSettings()
     const userFeaturesContext = app.userFeatures.useContext()
@@ -39,83 +40,60 @@ export const PluginsList = forwardRef(
       string,
       Record<string, Setting | undefined> | undefined
     >
-    const visiblePlugins = props.plugins.filter((plugin) => {
-      const activation = activationSettings.find(
-        (setting) => setting.pluginId === plugin.id
-      )
-      if (!activation) {
-        return true
-      }
-
-      const setting =
-        settingsByCategory[activation.category]?.[activation.settingName]
-      return (
-        !setting ||
-        !shouldHideSetting(setting, 'user', settingsContext, hasFeature)
-      )
-    })
-
-    // This is how we will get the interaction map from the context
-    // in the future whene franknoirot/editable-hotkeys is merged.
-    // const { state } = useInteractionMapContext()
-
+    const failedLoads = app.failedPluginLoads.value
     return (
-      <div className="relative overflow-y-auto pb-16">
-        <div ref={scrollRef} className="flex flex-col gap-12">
-          {visiblePlugins.map((plugin) => (
-            <PluginItem
-              key={plugin.id}
-              plugin={plugin}
-              resolvedService={props.registry.required(plugin.service)}
-              activationSetting={props.registry
-                .get(zdsPluginActivationSettingsFacet)
-                .find((setting) => setting.pluginId === plugin.id)}
-            />
-          ))}
+      <div className="relative overflow-y-auto bg-2/50 dark:bg-default text-sm text-left">
+        <div ref={scrollRef} className="flex flex-col px-6 py-5">
+          {props.plugins.map((plugin) => {
+            const { category, settingName } = activationSettings.find(
+              (setting) => setting.pluginId === plugin.id
+            ) ?? { category: 'plugins', settingName: plugin.id }
+            const setting = settingsByCategory[category]?.[settingName]
+            if (
+              setting &&
+              shouldHideSetting(setting, 'user', settingsContext, hasFeature)
+            )
+              return null
+            const checked = setting
+              ? Boolean(setting.user ?? setting.getFallback('user'))
+              : props.registry.required(plugin.service).active.value
+            return (
+              <SettingsSection
+                stacked
+                key={plugin.id}
+                id={settingName}
+                title={plugin.title}
+                description={plugin.description}
+              >
+                <Toggle
+                  name={`plugin-toggle-${plugin.id}`}
+                  checked={checked}
+                  onChange={(event) => {
+                    const change: DynamicBooleanSetEvent = {
+                      type: `set.${category}.${settingName}`,
+                      data: { level: 'user', value: event.target.checked },
+                    }
+                    app.settings.actor.send(change)
+                  }}
+                />
+                {checked && failedLoads.has(plugin.id) && (
+                  <p
+                    role="alert"
+                    className="mt-2 flex items-start gap-1.5 text-xs text-destroy-70 dark:text-destroy-30"
+                  >
+                    <CustomIcon
+                      name="triangleExclamation"
+                      aria-hidden="true"
+                      className="h-4 w-4 shrink-0"
+                    />
+                    Failed to load. Turn off and on to retry.
+                  </p>
+                )}
+              </SettingsSection>
+            )
+          })}
         </div>
       </div>
     )
   }
 )
-
-function PluginItem({
-  plugin,
-  resolvedService,
-  activationSetting,
-}: {
-  plugin: PluginRecord
-  resolvedService: PluginController
-  activationSetting?: ZdsPluginActivationSetting
-}) {
-  const app = useApp()
-  const setting = activationSetting ?? {
-    category: 'plugins',
-    settingName: plugin.id,
-  }
-
-  return (
-    <div className="my-2">
-      <div className="flex gap-2 mb-2">
-        <h2 className="text-lg bold flex-1">{plugin.title}</h2>
-        <Toggle
-          name={`plugin-toggle-${plugin.id}`}
-          checked={resolvedService.active.value || false}
-          onChange={() => {
-            const nextActive = !resolvedService.active.value
-            const event: DynamicBooleanSetEvent = {
-              type: `set.${setting.category}.${setting.settingName}`,
-              data: {
-                level: 'user',
-                value: nextActive,
-              },
-            }
-
-            app.settings.actor.send(event)
-          }}
-          className="flex-none"
-        />
-      </div>
-      <p className="text-2 text-sm">{plugin.description}</p>
-    </div>
-  )
-}

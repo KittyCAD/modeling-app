@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { Registry } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -39,14 +38,29 @@ it('shows edits and sends the saved KCL when Modeling opens mid-response', () =>
 it('updates a clean document before a queued follow-up without a Modeling view', () =>
   exerciseEdit('source'))
 
+it('keeps a saved edit when the Modeling view closes during project refresh', () =>
+  exerciseEdit('closing'))
+
 it('keeps unsaved typing when a Zookeeper write completes', () =>
   exerciseEdit('typing'))
 
+it('keeps newer typing in a bound Modeling view when a Zookeeper write completes', () =>
+  exerciseEdit('model-typing'))
+
 async function exerciseEdit(
-  scenario: 'projects' | 'detached' | 'opening' | 'source' | 'typing'
+  scenario:
+    | 'projects'
+    | 'detached'
+    | 'opening'
+    | 'source'
+    | 'typing'
+    | 'closing'
+    | 'model-typing'
 ) {
   const scoped = scenario !== 'projects'
   const background = scenario === 'projects' || scenario === 'detached'
+  const typing = scenario === 'typing' || scenario === 'model-typing'
+  const bound = scenario === 'closing' || scenario === 'model-typing'
 
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const fs = createMemoryFileSystem(nodefs.impl)
@@ -78,8 +92,26 @@ async function exerciseEdit(
   const document = requireSuccess(
     editors.openEditor(mainFile.path, initialCode)
   )
-  const model = signal(background ? kclManager : undefined)
-  const openProject = {
+  const model = signal(background || bound ? kclManager : undefined)
+  const refreshProject = vi.fn(async () => {
+    if (scenario === 'closing') {
+      model.value = undefined
+    }
+    return undefined
+  })
+  const savedRevision = vi.fn<() => string | undefined>(() => undefined)
+  const openProject: Pick<
+    ZDSProject,
+    | 'path'
+    | 'files'
+    | 'editors'
+    | 'projectIORefSignal'
+    | 'executingEditor'
+    | 'executingFileEntry'
+  > = {
+    path,
+    files: [kclManager],
+    editors: new Map([[signal(mainFile.path), kclManager]]),
     projectIORefSignal: signal(project),
     executingEditor: signal(kclManager),
     executingFileEntry: signal(mainFile),
@@ -116,9 +148,8 @@ async function exerciseEdit(
                 file: mainFile,
                 code: document.contents.value,
               },
-            reloadFiles: vi.fn(),
+            reloadFiles: refreshProject,
           },
-          session: { refreshProject: vi.fn(async () => undefined) },
           refreshCloudStorage: vi.fn(),
         }
       : {
@@ -127,7 +158,7 @@ async function exerciseEdit(
           session: {
             refreshProject: vi.fn(),
             openFile: vi.fn(),
-            storageFor: vi.fn(),
+            storageFor: vi.fn().mockReturnValue({ savedRevision }),
           },
         }),
     projectOperations: createProjectOperations({
@@ -176,12 +207,17 @@ async function exerciseEdit(
 
     if (scoped) controller.sendOrQueue('Add one more cube', undefined, [])
     if (background) activeProject.value = undefined
+    if (!scoped) savedRevision.mockReturnValue('2')
     if (scenario === 'opening') model.value = kclManager
     const typed = 'cubeCount = 7\n'
-    if (scenario === 'typing')
+    if (typing) {
       document.dispatch({
         changes: { from: 0, to: document.state.doc.length, insert: typed },
       })
+      if (bound) {
+        kclManager.updateCodeEditor(typed, { shouldWriteToDisk: false })
+      }
+    }
     const receiveEdit = (before: string, after: string) =>
       socket.receive({
         tool_output: {
@@ -214,6 +250,12 @@ async function exerciseEdit(
     } else {
       receiveEdit(initialCode, savedCode)
     }
+    if (bound) {
+      await vi.waitFor(() => expect(refreshProject).toHaveBeenCalled())
+      expect(kclManager.code).toBe(typing ? typed : savedCode)
+      expect(document.contents.peek()).toBe(typing ? typed : savedCode)
+      expect(saving.state(document).peek().dirty).toBe(typing)
+    }
     socket.receive({ end_of_stream: { whole_response: 'I made 20 cubes.' } })
     await expect
       .poll(() => readTextFile(operations, mainFile.path))
@@ -239,10 +281,10 @@ async function exerciseEdit(
     })
     await expect.poll(() => sentPrompts).toHaveLength(2)
     if (scenario === 'opening') expect(kclManager.code).toBe(savedCode)
-    const expected = scenario === 'typing' ? typed : savedCode
+    const expected = typing ? typed : savedCode
     if (!background) {
       expect(document.contents.peek()).toBe(expected)
-      expect(saving.state(document).peek().dirty).toBe(scenario === 'typing')
+      expect(saving.state(document).peek().dirty).toBe(typing)
     }
     expect(sentPrompts).toEqual([
       { text: 'Make 20 cubes', mainFile: initialCode },

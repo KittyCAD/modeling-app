@@ -35,7 +35,7 @@ export function createProjectHistory(
         !busy.value &&
         stacks.value[direction].some(available)
     )
-  const record = (target: ProjectHistoryTarget) => {
+  const record = (target: ProjectHistoryTarget, discarded = 0) => {
     if (signalForOpening.aborted || target.signal?.aborted) return
     revision += 1
     let undo = stacks.peek().undo

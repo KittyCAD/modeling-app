@@ -297,6 +297,15 @@ pub struct PreImportedGeometry {
     pub source_range: SourceRange,
 }
 
+impl PreImportedGeometry {
+    pub(super) fn source_files(&self) -> impl Iterator<Item = (&str, &[u8])> {
+        self.command
+            .files
+            .iter()
+            .map(|file| (file.path.as_str(), file.data.as_slice()))
+    }
+}
+
 pub async fn send_to_engine(
     pre: PreImportedGeometry,
     exec_state: &mut ExecState,

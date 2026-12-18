@@ -1,15 +1,27 @@
 import { expect, test } from '@e2e/playwright/base-test'
-import { setup } from '@e2e/playwright/lib/appSetup'
+import { setup, waitForAuthentication } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
-import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
+
+test.beforeEach(async ({ context, page }, info) => {
+  await mockCloudStorage(context)
+  // Keep the personal billing fixture independent of the dev account's org role.
+  await context.route('**/user/org', (route) => route.fulfill({ json: [] }))
+  for (const endpoint of [
+    '**/user/project-libraries**',
+    '**/ml/conversations?**',
+  ]) {
+    await context.route(endpoint, (route) =>
+      route.fulfill({ json: { items: [], next_page: null } })
+    )
+  }
+  await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+  await setup(context, page, info, [], { reload: false })
+})
 
 test(
   'Manage Zoo account opens movable Account and Billing areas and preserves the Home tab',
   { tag: ['@web', '@zookeeper'] },
-  async ({ context, page }, info) => {
-    await mockCloudStorage(context)
-    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
-    await setup(context, page, info, [PROJECT_SHELL_FEATURE], { reload: false })
+  async ({ page }) => {
     const responses: Record<string, unknown> = {
       '/user/oauth2/providers': ['github'],
       '/user/email-marketing-consent': {
@@ -62,6 +74,7 @@ test(
         })
     )
     await page.goto('/home')
+    await waitForAuthentication(page)
     await page.getByTestId('user-sidebar-toggle').click()
     await page.getByRole('button', { name: 'Manage Zoo account' }).click()
     await expect(page).toHaveURL(/\/home\?workspace=account/)
@@ -76,6 +89,19 @@ test(
       tabs.getByRole('link', { name: 'Account', exact: true })
     ).toHaveCount(1)
     await tabs.getByRole('link', { name: 'Home', exact: true }).click()
+    for (const [shortcut, pane] of [
+      ['Billing', 'Billing'],
+      ['Account Settings', 'Account'],
+    ]) {
+      await page.getByRole('button', { name: shortcut, exact: true }).click()
+      await expect(
+        page.getByRole('region', { name: pane, exact: true })
+      ).toBeFocused()
+      await expect(
+        tabs.getByRole('link', { name: 'Account', exact: true })
+      ).toHaveCount(1)
+      await tabs.getByRole('link', { name: 'Home', exact: true }).click()
+    }
     await page.getByTestId('user-sidebar-toggle').click()
     await page.getByRole('button', { name: 'Manage Zoo account' }).click()
     await expect(
@@ -121,5 +147,51 @@ test(
     await expect(
       page.getByRole('textbox', { name: 'Ask Zookeeper' })
     ).toBeVisible()
+  }
+)
+
+test(
+  'Home and Composer reveal setup guides and token controls in one Interface tab',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    await page.route(/\/user\/(api-tokens|api-calls)(\?|$)/, (route) =>
+      route.fulfill({ json: { items: [] } })
+    )
+    await page.goto('/home')
+    await waitForAuthentication(page)
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const home = tabs.getByRole('link', { name: 'Home', exact: true })
+    const workspace = tabs.getByRole('link', { name: 'Interface', exact: true })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    for (const [shortcut, query, guide] of [
+      ['Terminal (CLI)', 'CLI', 'Zoo CLI'],
+      ['Editor Setup (LSP)', 'LSP', 'KCL in VS Code'],
+      ['AI Assistant (MCP)', 'MCP', 'Zoo MCP'],
+    ]) {
+      await page.getByRole('button', { name: shortcut, exact: true }).click()
+      const heading = page.getByRole('heading', { name: guide, exact: true })
+      await expect(heading).toBeVisible()
+      await page.getByRole('button', { name: 'Collapse Integrations' }).click()
+      await home.click()
+      await prompt.fill(query)
+      await page
+        .getByRole('listbox', { name: 'Command completions' })
+        .getByRole('option', { name: new RegExp(query) })
+        .click()
+      await expect(heading).toBeVisible()
+      await expect(workspace).toHaveCount(1)
+      await home.click()
+      await expect(prompt).toHaveValue('')
+    }
+    await page.getByRole('button', { name: 'Create an API Token' }).click()
+    const label = page.getByRole('textbox', { name: 'Token label' })
+    await expect(label).toBeFocused()
+    await home.click()
+    await page.getByRole('button', { name: 'Manage API Tokens' }).click()
+    await expect(
+      page.getByRole('button', { name: 'Get API Token' })
+    ).toBeVisible()
+    await expect(label).toBeHidden()
+    await expect(workspace).toHaveCount(1)
   }
 )

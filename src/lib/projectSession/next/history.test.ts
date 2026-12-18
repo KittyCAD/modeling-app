@@ -1,3 +1,4 @@
+import { isolateHistory, undoDepth } from '@codemirror/commands'
 import { signal } from '@preact/signals-core'
 import { createEditorDocument } from '@src/lib/editors/document'
 import { createProjectHistory } from '@src/lib/projectSession/next/history'

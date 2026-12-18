@@ -1,3 +1,9 @@
+@media (forced-colors: none) {
+  .area * {
+    scrollbar-color: transparent transparent;
+  }
+}
+
 .area {
   container: workspaceArea / size;
   overflow: clip;
@@ -8,6 +14,89 @@
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: 0;
+}
+
+:global(.dark) :is(.area, .tile[data-rail-id], .tile[role="toolbar"]) {
+  --_surface-2: 26% 0 var(--primary-hue);
+  --_surface-3: 32.5% 0 var(--primary-hue);
+  --_foreground-2: var(--_chalkboard-50);
+  --_foreground-3: var(--_chalkboard-60);
+  --_border-4: 33% 0 var(--primary-hue);
+  --_border-5: 26% 0 var(--primary-hue);
+}
+
+.area > header {
+  position: relative;
+  isolation: isolate;
+  background-image: linear-gradient(
+    to bottom,
+    rgb(128 138 156 / var(--header-tint, 3%)),
+    transparent
+  );
+}
+
+:global(.dark) .area:not(:focus-within) > header {
+  --header-tint: 2%;
+}
+
+.area > header::before {
+  @apply text-primary;
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 24rem 100% at 10% 0%,
+    currentColor,
+    transparent
+  );
+  opacity: 0;
+}
+
+.area:is([data-area-type="home.composer"], [data-area-type="ttc"])
+  > header::before {
+  @apply text-chat;
+}
+
+.area:focus-within > header::before {
+  opacity: 0.12;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(:root:not([data-reduce-motion])) .area > header::before,
+  :global(:root:not([data-reduce-motion])) .area > header [data-collapse],
+  :global(:root:not([data-reduce-motion])) header.tile [data-collapse] > svg {
+    transition:
+      opacity 140ms ease-out,
+      background-color 140ms ease-out;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .area:not(:hover, :focus-within) > header [data-collapse],
+  header.tile:not(:hover, :focus-within) [data-collapse] > svg {
+    opacity: 0;
+  }
+
+  .reveal > header {
+    @apply bg-default;
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 30;
+    opacity: 0;
+    clip-path: inset(0 0 calc(100% - 8px));
+  }
+  .reveal
+    > header:is(
+      :hover,
+      :focus-within,
+      :has([aria-expanded="true"]:not([data-collapse]))
+    ) {
+    clip-path: none;
+    opacity: 1;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
+  }
 }
 @container workspaceArea (inline-size < 14rem) {
   .area > header {
@@ -26,9 +115,15 @@
   }
 }
 
+.canvas,
+.activeTab {
+  --canvas: #e4e5e6;
+}
+:global(.dark) :is(.canvas, .activeTab) {
+  --canvas: #222325;
+}
 .canvas {
   overflow: clip;
-  --canvas: #e4e5e6;
   --cell: #edeef0;
   --edge: #d6d7d9;
   display: flex;
@@ -39,14 +134,54 @@
   padding: var(--gutter);
 }
 :global(.dark) .canvas {
-  --canvas: #18191a;
-  --cell: #232426;
+  --_surface-default: 21.8% 0 var(--primary-hue);
+  --cell: oklch(var(--_surface-default));
   --edge: #303133;
 }
 .canvas,
+.activeTab,
 .canvasColor {
   background: var(--canvas);
 }
+.activeTab {
+  position: relative;
+  background-image: linear-gradient(
+    to bottom,
+    oklch(var(--_primary) / 5%),
+    transparent 95%
+  );
+}
+
+.activeTab::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid oklch(var(--_primary) / 30%);
+  border-bottom: 0;
+  border-radius: inherit;
+  mask-image: linear-gradient(
+    to bottom,
+    black,
+    rgb(0 0 0 / 65%) 55%,
+    transparent
+  );
+}
+
+.activeTab::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  bottom: 0;
+  inset-inline: -8px;
+  height: 8px;
+  background:
+    radial-gradient(circle at top left, transparent 7.5px, var(--canvas) 8px)
+    left bottom / 8px 8px no-repeat,
+    radial-gradient(circle at top right, transparent 7.5px, var(--canvas) 8px)
+    right bottom / 8px 8px no-repeat;
+}
+
 .pattern {
   width: round(down, calc(100% + var(--gutter)), var(--step));
   height: round(down, calc(100% + var(--gutter)), var(--step));
@@ -57,11 +192,13 @@
 }
 .tile {
   border-radius: var(--area-radius);
-  outline: 1px solid rgb(0 0 0 / 8%);
+}
+.tile:not(header, .area) {
+  outline: 1px solid rgb(0 0 0 / 4%);
   outline-offset: -1px;
 }
-:global(.dark) .tile {
-  outline-color: rgb(255 255 255 / 9%);
+:global(.dark) .tile:not(header, .area) {
+  outline-color: rgb(255 255 255 / 5%);
 }
 .destination {
   border-color: #658aff;
@@ -87,7 +224,7 @@
 .divider::after {
   content: "";
   position: absolute;
-  inset: -2px;
+  inset: calc((var(--gutter) - 10px) / 2);
   z-index: 10;
 }
 .divider:is(:hover, :focus-visible, :active)::before {
@@ -96,4 +233,62 @@
   inset: 1px;
   border-radius: var(--area-radius);
   background: #658aff;
+}
+
+.surface:active-view-transition .tile {
+  view-transition-name: match-element;
+  border-radius: 0;
+  outline: none;
+}
+
+.surface::view-transition {
+  overflow: clip;
+}
+
+.surface::view-transition-group(*) {
+  animation-duration: 100ms;
+  animation-timing-function: ease-in-out;
+  clip-path: inset(0 round var(--area-radius));
+}
+
+.surface::view-transition-group(root) {
+  clip-path: none;
+}
+
+.surface::view-transition-old(*),
+.surface::view-transition-new(*) {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: center;
+  background-color: oklch(var(--_surface-default));
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+.surface::view-transition-old(root),
+.surface::view-transition-new(root) {
+  background-color: var(--canvas);
+}
+
+@keyframes revealPanel {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.surface::view-transition-new(*) {
+  animation: revealPanel 22ms ease-in-out both;
+}
+
+.surface:active-view-transition-type(collapse)::view-transition-new(toggled),
+.surface:active-view-transition-type(expand)::view-transition-new(*) {
+  animation-delay: 78ms;
+}
+
+.surface:active-view-transition-type(expand)::view-transition-new(toggled) {
+  animation-delay: 0ms;
 }

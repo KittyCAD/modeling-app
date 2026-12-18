@@ -1,16 +1,38 @@
+import type { CustomIconName } from '@src/components/CustomIcon'
+import type * as Browser from '@src/lib/home/Browser'
 import { createElement, lazy, type ReactNode } from 'react'
+import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
+import { area, designToolAreas } from '@src/lib/workspaces/presets'
 import { contribute } from 'plankton'
 import {
   workspaceAreasFacet,
+  workspaceDefinitionsFacet,
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 
 const WelcomeLink = lazy(async () => ({
   default: (await import('@src/lib/home/GlobalContent')).WelcomeLink,
 }))
-const LibraryLinks = lazy(async () => ({
-  default: (await import('@src/lib/home/GlobalContent')).LibraryLinks,
-}))
+// The picker hides these starters once a project or file supplies the live Area.
+function starter(
+  id: string,
+  fallbackFor: string,
+  label: string,
+  icon: CustomIconName,
+  view: keyof typeof Browser
+): AreaContribution {
+  return {
+    id,
+    fallbackFor,
+    label,
+    icon,
+    scope: 'global',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/Browser'))[view],
+    })),
+  }
+}
+
 const welcomeId = 'home.welcome'
 const librariesId = 'home.libraries'
 
@@ -21,14 +43,13 @@ export function homeAreaContent(welcome: ReactNode, libraries: ReactNode) {
     [librariesId, libraries],
   ])
 }
-
 const homeAreas: AreaContribution[] = [
   {
     id: welcomeId,
     scope: 'global',
     label: 'Welcome',
     icon: 'person',
-    Component: ({ children: welcome }) =>
+    Component: ({ welcome }) =>
       welcome == null
         ? createElement(WelcomeLink)
         : createElement(
@@ -43,21 +64,78 @@ const homeAreas: AreaContribution[] = [
     id: librariesId,
     scope: 'global',
     label: 'Libraries',
-    icon: 'folder',
-    Component: ({ children: libraries }) =>
-      libraries == null
-        ? createElement(LibraryLinks)
-        : createElement(
-            'div',
-            {
-              className:
-                'grid h-full grid-rows-[auto_minmax(0,1fr)] gap-4 p-4 lg:p-6',
-            },
-            libraries
-          ),
+    icon: 'library',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/LibrariesArea')).LibrariesArea,
+    })),
+  },
+  // Keep the original area IDs for saved Manufacture layouts.
+  starter('factory.files', 'files', 'Project Files', 'folder', 'EmptyFiles'),
+  starter(
+    'factory.viewer',
+    'kcl.modeling',
+    '3D Viewer',
+    'model',
+    'EmptyViewer'
+  ),
+  starter(
+    'home.feature-tree',
+    'kcl.feature-tree',
+    'Feature Tree',
+    'model',
+    'EmptyFeatures'
+  ),
+  starter(
+    'home.named-views',
+    'kcl.named-views',
+    'Named Views',
+    'namedView',
+    'EmptyViews'
+  ),
+  starter('home.code', 'editors.code', 'Code', 'code', 'EmptyCode'),
+  {
+    id: 'home.chat',
+    scope: 'global',
+    label: 'Zookeeper Chat',
+    icon: 'elephant',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/ChatPreview')).ChatPreview,
+    })),
+  },
+  {
+    id: 'home.widgets',
+    scope: 'global',
+    label: 'Welcome Area',
+    icon: 'layout',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/Widgets')).WelcomeArea,
+    })),
   },
 ]
 
-export default homeAreas.map((area) =>
-  contribute(workspaceAreasFacet, () => area)
-)
+export default [
+  ...homeAreas.map((item) => contribute(workspaceAreasFacet, () => item)),
+  contribute(
+    workspaceDefinitionsFacet,
+    (): WorkspaceCandidate => ({
+      priority: -1,
+      workspace: {
+        id: 'homebase',
+        label: 'Homebase',
+        defaultScope: 'global',
+        defaultVersion: 1,
+        optionalAreas: designToolAreas(false),
+        layout: {
+          kind: 'split',
+          id: 'homebase',
+          direction: 'vertical',
+          sizes: [70, 30],
+          children: [
+            area('home.composer', 'global'),
+            area('home.widgets', 'global'),
+          ],
+        },
+      },
+    })
+  ),
+]

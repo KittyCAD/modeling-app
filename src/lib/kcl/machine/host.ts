@@ -424,6 +424,21 @@ export async function openMachineModelingOwner(
         }
       },
     }
+    const isCurrentEditor = () =>
+      !closed &&
+      !context.editor.signal.aborted &&
+      !context.editor.readOnly.peek() &&
+      !deps.projectLifetime?.aborted &&
+      context.scene.peek() === scene
+    const expressionContext = () => ({
+      model,
+      selectionRanges: modelingSnapshot.peek().context.selectionRanges,
+    })
+    const projectNamedViews = createNamedViewsCommand(
+      scene.sceneInfra.camControls,
+      context.settings.actor,
+      isCurrentEditor
+    )
     const toolbarCommands = computed(() => {
       void model.kclProgramVersionSignal.value
       const actorCommands = [
@@ -966,6 +981,13 @@ export function createMachineModelingHost(
         error.value = undefined
         if (selection && !context.preview?.peek())
           restoreModelingSelection(createdOwner, selection)
+        if (choosingPlaneIn === scene) {
+          choosingPlaneIn = undefined
+          createdOwner.actor.send({
+            type: 'Enter sketch',
+            data: { forceNewSketch: true },
+          })
+        }
       })
       .catch((cause) => {
         if (requestedRevision === ownerRequestRevision)

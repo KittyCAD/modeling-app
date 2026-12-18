@@ -1,3 +1,9 @@
+import { openLayout } from '@src/lib/workspaces/automation'
+import { leaves } from '@src/lib/workspaces/layout'
+import { libraryView } from '@src/lib/workspaces/presets'
+import { globalWorkspaceOptions } from '@src/lib/workspaces/matching'
+import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
+import toast from 'react-hot-toast'
 import type { Companion } from '@src/lib/workspaces/registry/companions'
 import {
   computed,
@@ -45,10 +51,15 @@ export function createHomeWorkspace({
     const requested =
       new URLSearchParams(location.search).get('workspace') ?? undefined
     const store = tabs.value
+    const isLibrary = location.pathname.startsWith(PATHS.LIBRARY + '/')
+    const candidates =
+      isLibrary || requested === libraryView.id
+        ? [{ workspace: libraryView }, ...definitions.value]
+        : definitions.value
     const choices = workspaceChoices(
-      definitions.value,
+      candidates,
       { tab: { scope: 'global' } },
-      requested,
+      requested ?? (isLibrary ? libraryView.id : 'home.dashboard'),
       store.retainedDefinition(
         workspaceTabId(location.state, location.key) ?? store.activeId.peek(),
         requested
@@ -85,6 +96,36 @@ export function createHomeWorkspace({
           key,
           workspace?.label
         )
+      const request = state?.revealArea
+      const id = workspaceTabId(state, key)
+      if (
+        !workspace ||
+        !id ||
+        store.activeId.peek() !== id ||
+        request?.href !== pathname + search
+      )
+        return
+      const area = areas
+        .peek()
+        .find((item) => item.scope === 'global' && item.id === request.areaId)
+      if (!area) {
+        toast.error('This area isn’t available in the current workspace.')
+        return
+      }
+      const current = store.arrangement(id, workspace.id, () =>
+        createArrangement(workspace, undefined, undefined, () => areas.value)
+      )
+      const root = current.get()
+      const next = openLayout(root, area)
+      if (next instanceof Error) {
+        toast.error(next.message)
+        return
+      }
+      if (next !== root) current.set(next)
+      const target = leaves(next).find(
+        (item) => item.areaId === area.id && !item.collapsed
+      )
+      if (target) current.revealPlacement(target.id)
     })
     return () => {
       stop()
@@ -104,11 +145,24 @@ export function createHomeWorkspace({
       : undefined
     const select = (next: string) => {
       const params = new URLSearchParams(location.search)
-      if (next === 'home') params.delete('workspace')
+      const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
+      if (inSettings) params.delete('tab')
+      const pathname =
+        next === 'home.dashboard'
+          ? PATHS.HOME
+          : location.pathname.replace(/\/settings$/, '')
+      if (
+        next === 'home.dashboard' ||
+        (next === libraryView.id && pathname.startsWith(PATHS.LIBRARY + '/'))
+      )
+        params.delete('workspace')
       else params.set('workspace', next)
       return router.value.navigate(
-        { ...location, search: params.toString() },
-        { state: { ...location.state, workspaceTabId: tabId } }
+        { pathname, search: params.toString() },
+        {
+          replace: inSettings,
+          state: { ...location.state, workspaceTabId: tabId },
+        }
       )
     }
     return {
@@ -117,7 +171,11 @@ export function createHomeWorkspace({
       arrangement,
       selection: {
         workspace,
-        options,
+        options: globalWorkspaceOptions(
+          options.map((workspace) => ({ workspace }))
+        ),
+        settingsHref: workspaceSettingsHref(location),
+        library: store.library,
         select,
       },
     }

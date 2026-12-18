@@ -1969,17 +1969,16 @@ sketch001 = sketch(on = XY) {
       code
     )
     view.preview.value = true
-    const { zookeeperModel } = machinePresentation(owner, behavior)
     try {
+      expect(await owner.sketchToolbar('circleCenter', '')).toBeInstanceOf(
+        Error
+      )
       expect(
-        await zookeeperModel.sketchToolbar('circleCenter', '')
-      ).toBeInstanceOf(Error)
-      expect(
-        await zookeeperModel.sketchToolbar('circleCenter', 'missing')
+        await owner.sketchToolbar('circleCenter', 'missing')
       ).toBeInstanceOf(Error)
       view.editor.readOnly.value = true
       expect(
-        await zookeeperModel.sketchToolbar('circleCenter', 'sketch001')
+        await owner.sketchToolbar('circleCenter', 'sketch001')
       ).toBeInstanceOf(Error)
       view.editor.readOnly.value = false
       expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
@@ -1994,7 +1993,7 @@ sketch001 = sketch(on = XY) {
       const placeCircle = circlePlacement(owner)
       await act(async () => {
         expect(
-          await zookeeperModel.sketchToolbar('circleCenter', 'sketch001')
+          await owner.sketchToolbar('circleCenter', 'sketch001')
         ).toBeUndefined()
       })
       expect(view.preview.peek()).toBe(true)
@@ -2013,9 +2012,9 @@ sketch001 = sketch(on = XY) {
         target.sketchId
       )
       expect(view.editor.contents.peek()).toBe(code)
-      expect(
-        await zookeeperModel.sketchToolbar('circleCenter', 'other')
-      ).toBeInstanceOf(Error)
+      expect(await owner.sketchToolbar('circleCenter', 'other')).toBeInstanceOf(
+        Error
+      )
       expect(
         await screen.findByRole('button', { name: /Center Circle/i })
       ).toBeEnabled()
@@ -2127,14 +2126,14 @@ it('keeps Home geometry selectable for Zookeeper while blocking direct modeling 
         },
       },
     })
-    expect(presentation.zookeeperModel.selection.value.otherSelections).toEqual(
-      [expect.objectContaining({ entityId: 'native-edge' })]
-    )
+    expect(
+      owner.modelingSnapshot.peek().context.selectionRanges.otherSelections
+    ).toEqual([expect.objectContaining({ entityId: 'native-edge' })])
     expect(presentation.selectionActions.value).toEqual({})
-    presentation.zookeeperModel.model.updateCodeEditor(
-      '@settings(kclVersion = 3.0)\nanswer = 84',
-      { shouldWriteToDisk: false, shouldSyncRust: false }
-    )
+    owner.model.updateCodeEditor('@settings(kclVersion = 3.0)\nanswer = 84', {
+      shouldWriteToDisk: false,
+      shouldSyncRust: false,
+    })
     expect(view.editor.contents.peek()).toContain('answer = 84')
     view.preview.value = false
     expect(

@@ -1,3 +1,5 @@
+import { createWorkspaceLibrary } from '@src/lib/workspaces/library'
+import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
 import { batch, computed, type Signal, signal } from '@preact/signals-core'
 import type {
@@ -38,6 +40,20 @@ export function isHomePreview(tab: WorkspaceTab) {
 
 function homeTab(id: string, href: string, label = 'Home'): WorkspaceTab {
   return { id, href, label, scope: 'global', query: signal('') }
+}
+export function recentProjectHref(
+  entry: Pick<HomeProjectEntry, 'localProjectPath' | 'remoteProjectId'>,
+  requestedWorkspace?: string
+) {
+  const project = entry.localProjectPath
+    ? { kind: 'local' as const, path: entry.localProjectPath }
+    : entry.remoteProjectId
+      ? { kind: 'cloud' as const, id: entry.remoteProjectId }
+      : undefined
+  return (
+    project &&
+    projectWorkspaceHref({ scope: 'project', project }, requestedWorkspace)
+  )
 }
 export function projectWorkspaceHref(
   binding: ProjectBinding,
@@ -112,7 +128,7 @@ export type ActiveWorkspace = {
   select: (id: string) => void | Promise<void>
 }
 
-export function createWorkspaceTabs() {
+export function createWorkspaceTabs(library = createWorkspaceLibrary()) {
   const source = signal<() => ActiveWorkspace | undefined>()
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
@@ -171,6 +187,7 @@ export function createWorkspaceTabs() {
   }
 
   return {
+    library,
     items,
     reorder(id: string, index: number) {
       const next = items.peek().slice()
@@ -291,7 +308,8 @@ export function createWorkspaceTabs() {
       requestedWorkspace?: string,
       previousTabId?: string,
       publish = projectWorkspaceHref,
-      preferred?: string
+      preferred?: string,
+      replaceProject = false
     ) {
       const href = publish(binding, requestedWorkspace)
       const preview = requestedWorkspace === 'home.preview'
@@ -303,7 +321,8 @@ export function createWorkspaceTabs() {
       const file = binding.scope === 'file' ? binding.file.path : undefined
       const id =
         previousTab &&
-        (previousTab.scope === 'global' ||
+        (replaceProject ||
+          previousTab.scope === 'global' ||
           previousTab.opening === opening ||
           (preview && isHomePreview(previousTab)))
           ? previousTab.id
@@ -328,7 +347,7 @@ export function createWorkspaceTabs() {
         existing.scope !== 'global' &&
         existing.opening !== opening
       )
-        close(id, preview)
+        close(id, preview || replaceProject)
       if (!releases.has(id)) {
         const release = retain(opening)
         if (release instanceof Error) return

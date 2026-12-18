@@ -1,8 +1,4 @@
 import { EditorView } from '@codemirror/view'
-import {
-  companionsFacet,
-  type Companion,
-} from '@src/lib/workspaces/registry/companions'
 import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
 import { inputs } from '@src/registry/inputs'
 import { matchesEditor } from '@src/lib/editors/matching'
@@ -357,7 +353,7 @@ const extension: Factory = defineFactory({
           contextBoundary.run(callback)
         )
         const signal = host.instance.codeView as Signal<EditorView | undefined>
-        signal.value = view
+        signal.value = surface.view
         host.onDispose(() => {
           signal.value = undefined
         })

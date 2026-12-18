@@ -5,8 +5,6 @@ import type {
 } from '@src/lib/zookeeper/clientCommands'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
-import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import type { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
@@ -36,11 +34,9 @@ export interface ZookeeperHomeService {
     loading: ReadonlySignal<boolean>
     loadMore(): Promise<Error | undefined>
   }
-  watchProject: (path: string) => () => void
   conversationsFor(
     project: HomeProjectEntry
   ): readonly ProjectConversationSummary[]
-  isPreviewLoading(project: HomeProjectEntry): boolean
   cancelConversation(
     project: HomeProjectEntry,
     conversationId: string
@@ -66,6 +62,13 @@ export const projectConnectionsService = service<
 >('zookeeper.projectConnections')
 
 export const zookeeperQuickPromptService = service<{
+  openFileStatus: (file: string) => 'ready' | 'busy' | 'unavailable'
+  requestFromOpenFile: (
+    file: string,
+    prompt: string,
+    attachments: File[],
+    signal: AbortSignal
+  ) => Promise<undefined | Error>
   openWithPrompt: (
     projectPath: string,
     prompt: string,

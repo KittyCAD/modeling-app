@@ -11,6 +11,17 @@ import {
 } from '@src/components/constraintIconPaths'
 import { cloneElement } from 'react'
 
+// One CSS pixel at the 16px size used in tabs and Project Files.
+const FILE_ICON_PROPS = {
+  viewBox: '0 0 20 20',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.25,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+  xmlns: 'http://www.w3.org/2000/svg',
+} as const
+
 const FOLDER_BADGE_PATH =
   'M3.5 3.5H4H7H7.16667L7.3 3.6L9.16667 5H16H16.5V5.5V7.5V10.3773C16.1992 10.1362 15.8628 9.93763 15.5 9.79076V8H4.5V15.5H10.5351C10.7529 15.8764 11.0302 16.2141 11.3542 16.5H4H3.5V16V7.5V4V3.5ZM4.5 4.5V7H15.5V6H9H8.83333L8.7 5.9L6.83333 4.5H4.5Z'
 
@@ -828,18 +839,19 @@ const CustomIconMap = Object.freeze({
     </svg>
   ),
   file: (
-    <svg
-      viewBox="0 0 20 20"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-label="file"
-    >
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M4 3H4.5H11H11.2071L11.3536 3.14645L15.8536 7.64646L16 7.7929V8.00001V16.5V17H15.5H4.5H4V16.5V3.5V3ZM5 4V16H15V8.50001H11H10.5V8.00001V4H5ZM11.5 4.70711L14.2929 7.50001H11.5V4.70711Z"
-        fill="currentColor"
-      />
+    <svg {...FILE_ICON_PROPS} aria-label="file">
+      <path d="M5 1.75H11.5L16.5 6.75V16.75A1.5 1.5 0 0 1 15 18.25H5A1.5 1.5 0 0 1 3.5 16.75V3.25A1.5 1.5 0 0 1 5 1.75ZM11.5 1.75V5.5Q11.5 6.75 12.75 6.75H16.5" />
+    </svg>
+  ),
+  box: (
+    <svg {...FILE_ICON_PROPS} aria-label="box">
+      <path d="M10 2 17 6V14L10 18 3 14V6ZM3 6 10 10 17 6M10 10V18" />
+    </svg>
+  ),
+  fileBox: (
+    <svg {...FILE_ICON_PROPS} aria-label="file box">
+      <path d="M4 6.5V3.25A1.5 1.5 0 0 1 5.5 1.75H12L17 6.75V16.75A1.5 1.5 0 0 1 15.5 18.25H13M12 1.75V5.5Q12 6.75 13.25 6.75H17" />
+      <path d="M6.5 9.25 10.5 11.5V16L6.5 18.25 2.5 16V11.5ZM2.5 11.5 6.5 13.75 10.5 11.5M6.5 13.75V18.25" />
     </svg>
   ),
   filePlus: (
@@ -1352,6 +1364,15 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
+  library: (
+    <svg viewBox="0 0 20 20" fill="none" aria-label="library">
+      <path
+        d="M15.5 4H5a2 2 0 0 0 0 4h10.5M14.5 4v4M5 8h10a2 2 0 0 1 0 4H5m1-4v4M16 12H5a2 2 0 0 0 0 4h11m-1-4v4"
+        stroke="currentColor"
+        strokeLinecap="round"
+      />
+    </svg>
+  ),
   line: (
     <svg
       viewBox="0 0 20 20"
@@ -1548,6 +1569,20 @@ const CustomIconMap = Object.freeze({
         stroke="currentColor"
       />
       <path d="M13.5 3H17.5V9.5L15.5 8L13.5 9.5V3Z" fill="currentColor" />
+    </svg>
+  ),
+  newConversation: (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M10 3H3v10h10V8m-6 1 1-.2L14 3.2 12.8 2 7.2 7.7z" />
     </svg>
   ),
   normal: (
@@ -1816,6 +1851,21 @@ const CustomIconMap = Object.freeze({
         d="M9.5 9.5V5.5H10.5V9.5H14.5V10.5H10.5V14.5H9.5V10.5H5.5V9.5H9.5Z"
         fill="currentColor"
       />
+    </svg>
+  ),
+  factory: (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="Factory"
+    >
+      <path
+        d="M2.5 16.5V3.5H5.5V10L11.5 6.5V10L17.5 6.5V16.5Z"
+        stroke="currentColor"
+        strokeLinejoin="round"
+      />
+      <path d="M5 12.5H7M9 12.5H11M13 12.5H15" stroke="currentColor" />
     </svg>
   ),
   printer3d: (

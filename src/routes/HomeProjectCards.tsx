@@ -1,3 +1,4 @@
+import { useLibraryLink } from '@src/lib/home/LibraryNavigation'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
@@ -51,10 +52,6 @@ interface ProjectLibraryPreviewRowProps {
   projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
 }
 
-function getProjectLibraryRoute(library: ProjectLibrary) {
-  return `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`
-}
-
 function projectCountLabel(count: number) {
   return `${count} project${count === 1 ? '' : 's'}`
 }
@@ -81,6 +78,10 @@ export function ProjectLibraryPreviewRow({
   projectLibraryDrag,
   projectLibraryTypes,
 }: ProjectLibraryPreviewRowProps) {
+  const libraryRoute = {
+    pathname: `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`,
+  }
+  const openLibrary = useLibraryLink(library.id)
   const previewProjects =
     query.length > 0
       ? projects
@@ -103,9 +104,13 @@ export function ProjectLibraryPreviewRow({
       aria-label={`${library.title} library`}
       {...libraryDropTargetProps}
     >
-      <div className="group flex items-center gap-3 rounded-sm border border-transparent py-1 hover:border-primary/30 hover:bg-primary/5">
+      <div
+        data-library-summary
+        className="group flex items-center gap-3 rounded-sm border border-transparent py-1 hover:border-primary/30 hover:bg-primary/5"
+      >
         <Link
-          to={getProjectLibraryRoute(library)}
+          to={libraryRoute}
+          onClick={openLibrary}
           className="flex min-w-0 flex-1 items-center gap-3 !no-underline"
           data-testid="project-library-link"
         >
@@ -124,6 +129,7 @@ export function ProjectLibraryPreviewRow({
             </span>
             <span
               className="block truncate text-xs text-chalkboard-70 dark:text-chalkboard-30"
+              data-library-description
               data-testid="project-library-summary-description"
             >
               {getProjectLibrarySummaryDescription(library)}
@@ -131,7 +137,9 @@ export function ProjectLibraryPreviewRow({
           </span>
         </Link>
         <Link
-          to={getProjectLibraryRoute(library)}
+          to={libraryRoute}
+          onClick={openLibrary}
+          data-library-count
           className="hidden flex-none select-none text-xs text-chalkboard-70 !no-underline dark:text-chalkboard-30 sm:block"
         >
           {projectCountLabel(projects.length)}
@@ -141,7 +149,8 @@ export function ProjectLibraryPreviewRow({
           projectLibraryTypes={projectLibraryTypes}
         />
         <Link
-          to={getProjectLibraryRoute(library)}
+          to={libraryRoute}
+          onClick={openLibrary}
           aria-label={`Open ${library.title} library`}
           className="flex flex-none !no-underline"
         >
@@ -173,6 +182,7 @@ export function ProjectLibraryPreviewRow({
       ) : (
         <p
           className="rounded-sm border border-dashed border-chalkboard-30 p-4 text-sm text-chalkboard-70 dark:border-chalkboard-70 dark:text-chalkboard-30"
+          data-library-empty
           data-testid="project-library-empty"
         >
           No projects
@@ -204,7 +214,7 @@ export function ProjectCardList({
   className = 'grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
 }: ProjectCardListProps) {
   return (
-    <ul className={className}>
+    <ul data-project-cards className={className}>
       {projects.map((project) => {
         const projectDragProps =
           projectLibraryDrag?.getProjectCardDragProps(project)

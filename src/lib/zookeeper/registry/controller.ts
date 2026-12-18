@@ -1,3 +1,4 @@
+import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import { getApplicationInstructions } from '@src/lib/zookeeper/applicationInstructions'
 import type { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
 import type { KclMigrationRequest } from '@kittycad/lib'
@@ -118,7 +119,7 @@ interface ProjectHost {
   isDetached?: () => boolean
   identity: () => object | undefined
   project: () => Project | undefined
-  activeEditor: () => ZookeeperSessionEditor | null | undefined
+  activeEditor: () => ModelingEditor | null | undefined
   documents?: () =>
     | { editors: readonly Editor[]; saving: EditorSave }
     | undefined
@@ -217,6 +218,9 @@ export interface ZookeeperSessionController {
     conversationId: string,
     action: ConversationAction
   ): Error | undefined
+  readonly hasPendingWork: ReadonlySignal<boolean>
+  activeFilePath?(): string | undefined
+  waitForProjectEdits(): Promise<void>
   sendOrQueue(
     prompt: string,
     mode: MlCopilotModeId | undefined,
@@ -468,9 +472,6 @@ class SessionController implements ZookeeperSessionController {
       if (scoped) this.lastReadyProjectContext = scoped
       else if (project && this.editor) {
         this.lastReadyProjectContext = projectContextFor(project, this.editor)
-      } else if (scoped) {
-        const { project, file, path } = scoped
-        this.lastReadyProjectContext = { project, file, path, fileNames: {} }
       }
 
       untracked(() => {
@@ -526,15 +527,26 @@ class SessionController implements ZookeeperSessionController {
           : this.getReadyZdsProject() === undefined,
       isSessionCurrent: () => this.active,
       kclManager: this.editor,
-      session: 'projectHost' in deps ? undefined : deps.session,
+      session:
+        'projectHost' in deps
+          ? {
+              refreshProject: async () => {
+                await deps.projectHost.reloadFiles(() => this.active)
+                return undefined
+              },
+            }
+          : deps.session,
       projectOperations: deps.projectOperations,
-      onProjectFilesChanged: (edits) => {
-        this.thumbnailRender?.abort()
-        if ('projectHost' in deps) this.syncSavedEdits(deps.projectHost, edits)
-      },
+      onProjectFilesChanged: () => this.thumbnailRender?.abort(),
+      syncSavedEdits:
+        'projectHost' in deps
+          ? (edits) => this.syncSavedEdits(deps.projectHost, edits)
+          : undefined,
       onDetachedThumbnailNeeded: () => {
         if ('projectHost' in deps) {
-          void deps.session.refreshProject().catch(reportRejection)
+          void Promise.resolve(
+            deps.projectHost.reloadFiles(() => this.active)
+          ).catch(reportRejection)
           return
         }
         this.thumbnailEditPending = true
@@ -564,14 +576,21 @@ class SessionController implements ZookeeperSessionController {
     batch(() => {
       for (const { path, contents } of edits) {
         if (typeof contents !== 'string') continue
-        // The bound editor is updated by the processor's history transaction.
-        if (model && model === this.editor && model.path === path) continue
         const editor = documents?.editors.find(
           (item) => item.src.peek() === path
         )
         if (editor && documents) {
           const state = documents.saving.state(editor).peek()
           if (editor.signal.aborted || state.dirty || state.saving) continue
+        }
+        // Apply through Modeling first so its runtime sees the text before
+        // the shared document publishes it. The processor schedules execution
+        // for the bound model when this batch is complete.
+        if (model?.path === path && model.code !== contents) {
+          model.applyProjectCode(contents, 'grouped')
+          if (model !== this.editor) model.refreshAfterEdit()
+        }
+        if (editor && documents) {
           const changes = buildMinimalDocumentChange(
             editor.contents.peek(),
             contents
@@ -582,15 +601,6 @@ class SessionController implements ZookeeperSessionController {
               annotations: Transaction.addToHistory.of(false),
             })
           documents.saving.adopt(editor, contents)
-        }
-        // A shared Modeling view already received the document transaction.
-        if (model?.path === path && model.code !== contents) {
-          model.updateCodeEditor(contents, {
-            shouldAddToHistory: false,
-            shouldWriteToDisk: false,
-            shouldExecute: true,
-            shouldResetCamera: true,
-          })
         }
       }
     })
@@ -757,6 +767,15 @@ class SessionController implements ZookeeperSessionController {
     if (message) this.removeQueued(message.id)
     else this.switchingQuickPrompt.value = undefined
     return true
+  }
+
+  activeFilePath() {
+    return 'projectHost' in this.deps
+      ? this.deps.projectHost.activeFile()?.path
+      : this.editor?.path
+  }
+  waitForProjectEdits() {
+    return this.legacyFileRequestProcessor.waitForQueuedRequests()
   }
 
   sendOrQueue(

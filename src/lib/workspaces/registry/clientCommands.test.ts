@@ -37,17 +37,16 @@ function setup(automation?: ApplicationAutomation) {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => data.set(key, value),
   }
+  const library = createWorkspaceLibrary(storage)
   const active = createArrangement(definition, undefined, storage)
   const select = vi.fn()
+  const share = vi.fn(async (_item: Workspace) => 'shared.file.example')
   const confirm = vi.fn(() => false)
+  library.active.value = active
+  library.management.value = { options: [definition], select, share }
   const context = {
     tab: { id: 'one', file: 'main.kcl', scope: 'file' as const },
-    selection: { arrangement: active, options: [definition], select },
-    personal: [] as readonly Workspace[],
-    presets: [definition],
-    update: (next: readonly Workspace[]) => {
-      context.personal = next
-    },
+    library,
     choices: [
       { id: 'editors.code', scope: 'file', label: 'Code' },
       { id: 'files', scope: 'project', label: 'Project Files' },
@@ -61,19 +60,6 @@ function setup(automation?: ApplicationAutomation) {
     confirm,
     getApiToken: () => account.token,
   })
-  return {
-    commands,
-    active,
-    context,
-    storage,
-    confirm,
-    select,
-    account,
-    ...connect(commands),
-  }
-}
-
-function connect(commands: ClientCommandTransport) {
   const send = vi.fn()
   const socket = { readyState: WebSocket.OPEN, send } as unknown as WebSocket
   commands.advertise(socket)
@@ -105,7 +91,20 @@ function connect(commands: ClientCommandTransport) {
     expect(response.status).toBe('succeeded')
     return response.result?.token
   }
-  return { catalog, request, inspect }
+  return {
+    commands,
+    active,
+    library,
+    context,
+    storage,
+    confirm,
+    select,
+    share,
+    catalog,
+    request,
+    inspect,
+    account,
+  }
 }
 
 it('applies layout and status changes immediately, one undo step each', async () => {
@@ -142,7 +141,7 @@ it('applies layout and status changes immediately, one undo step each', async ()
 })
 
 it('saves a matching personal definition, renames it and respects confirmation on delete', async () => {
-  const { request, inspect, active, confirm, context } = setup()
+  const { request, inspect, storage, active, confirm, library } = setup()
   const rules = [{ kind: 'extension', extension: '.kcl' }]
   const created = await request('create', {
     token: await inspect(),
@@ -151,7 +150,7 @@ it('saves a matching personal definition, renames it and respects confirmation o
     rules_json: JSON.stringify(rules),
   })
   const workspace_id = created.result?.id
-  expect(context.personal).toMatchObject([
+  expect(createWorkspaceLibrary(storage).definitions.value).toMatchObject([
     { label: 'Review', layout: split, fileRules: rules },
   ])
   await request('update', {
@@ -159,25 +158,32 @@ it('saves a matching personal definition, renames it and respects confirmation o
     token: await inspect(),
     name: 'Review parts',
   })
-  expect(context.personal).toMatchObject([
+  expect(library.definitions.value).toMatchObject([
     { id: workspace_id, label: 'Review parts', fileRules: rules },
   ])
   expect(active.get()).toEqual(code)
   expect(
     (await request('delete', { workspace_id, token: await inspect() })).status
   ).toBe('rejected')
-  expect(context.personal).toHaveLength(1)
+  expect(library.definitions.value).toHaveLength(1)
   confirm.mockReturnValue(true)
   await request('delete', { workspace_id, token: await inspect() })
-  expect(context.personal).toHaveLength(0)
+  expect(createWorkspaceLibrary(storage).definitions.value).toHaveLength(0)
 })
 
-it('selects compatible definitions', async () => {
-  const { request, inspect, select } = setup()
+it('selects compatible definitions and writes only confirmed project copies', async () => {
+  const { request, inspect, select, share, confirm } = setup()
   await request('select', { workspace_id: 'missing', token: await inspect() })
   expect(select).not.toHaveBeenCalled()
   await request('select', { workspace_id: 'code', token: await inspect() })
   expect(select).toHaveBeenCalledWith('code')
+  await request('share', { name: 'Review', token: await inspect() })
+  expect(share).not.toHaveBeenCalled()
+  confirm.mockReturnValue(true)
+  await request('share', { name: 'Review', token: await inspect() })
+  expect(share).toHaveBeenCalledWith(
+    expect.objectContaining({ label: 'Review', layout: code })
+  )
 })
 
 it.each([
@@ -204,16 +210,13 @@ it.each([
 )
 
 it('rejects stale changes after switching Tabs, changing files, editing, or signing out', async () => {
-  const { request, inspect, active, context, account } = setup()
+  const { request, inspect, active, context, library, account } = setup()
   for (const change of [
     () => {
       context.tab = { ...context.tab, id: 'two' }
     },
     () => {
       context.tab = { ...context.tab, file: 'other.kcl' }
-    },
-    () => {
-      context.personal = [...context.personal]
     },
     () => active.set(split),
     () => active.begin(),
@@ -228,11 +231,11 @@ it('rejects stale changes after switching Tabs, changing files, editing, or sign
       (await request('create', { token, name: 'Wrong target' })).status
     ).toBe('rejected')
   }
-  expect(context.personal).toHaveLength(0)
+  expect(library.definitions.value).toHaveLength(0)
 })
 
 it('rejects unadvertised fields, stale catalogs and changes to built-ins', async () => {
-  const { request, inspect, confirm, context } = setup()
+  const { request, inspect, confirm, library } = setup()
   const token = await inspect()
   expect(
     (await request('create', { token, name: 'Test', extra: 'field' })).status
@@ -253,11 +256,11 @@ it('rejects unadvertised fields, stale catalogs and changes to built-ins', async
     ).status
   ).toBe('rejected')
   expect(confirm).not.toHaveBeenCalled()
-  expect(context.personal).toHaveLength(0)
+  expect(library.definitions.value).toHaveLength(0)
 })
 
 it('authors a Global Workspace from a File Tab without leaking File Areas into Home', async () => {
-  const { request, inspect, context } = setup()
+  const { request, inspect, library } = setup()
   const args = { scope: 'global', name: 'Activity dashboard' }
   expect(
     (await request('create', { ...args, token: await inspect() })).status
@@ -268,7 +271,7 @@ it('authors a Global Workspace from a File Tab without leaking File Areas into H
     token: await inspect(),
     layout_json: JSON.stringify(layout),
   })
-  const [workspace] = context.personal
+  const [workspace] = library.definitions.value
   expect(workspace.layout).toEqual(layout)
   expect(matchesWorkspace({ workspace }, { tab: { scope: 'global' } })).toBe(
     true

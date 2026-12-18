@@ -7,6 +7,7 @@ import type { ApplicationAction } from '@src/lib/zookeeper/clientCommands'
 interface Follow {
   scroll: RefObject<HTMLDivElement | null>
   enabled: RefObject<boolean>
+  follow: (scroll: HTMLDivElement) => void
 }
 
 export function ApplicationActivity({
@@ -47,7 +48,7 @@ function ActivityGroup({
         (pending && pending !== last.pending) ||
         (notice && notice !== last.notice))
     ) {
-      scroll.scrollTop = scroll.scrollHeight
+      follow.follow(scroll)
     }
   }, [actions.length, pending, notice, follow])
   if (!actions.length && !pending && !notice) return null

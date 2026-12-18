@@ -5,7 +5,6 @@ import {
   setup,
 } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
-import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { isArray, isRecord } from '@src/lib/utils'
 import { decode } from '@msgpack/msgpack'
 import type { Page, WebSocketRoute } from '@playwright/test'
@@ -17,6 +16,7 @@ test(
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
     const prompts: string[] = []
+    let catalog: unknown
     const attachments: Map<string, string>[] = []
     const replies = new Map<string, Record<string, unknown>>()
     let peer: WebSocketRoute | undefined
@@ -25,6 +25,8 @@ test(
         const message: unknown =
           typeof frame === 'string' ? JSON.parse(frame) : decode(frame)
         if (!isRecord(message)) return
+        if (message.type === 'update_client_command_schema')
+          catalog = message.commands
         if (message.type === 'headers')
           socket.send(
             JSON.stringify({
@@ -77,7 +79,7 @@ test(
       await expect.poll(() => replies.has(request_id)).toBe(true)
       return replies.get(request_id)
     }
-    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await setup(context, page, info, [])
     await page.goto('/home')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -96,11 +98,102 @@ test(
     expect(attachments[0]?.get('zookeeper.md')).toBe('Use blue fasteners.')
     const usage = attachments[0]?.get('APP_USAGE.md')
     expect(usage).toContain('workspaces.inspect')
+    expect(usage).toContain('workspaces.open')
+    for (const term of [/\bviewer\b/i, /\bmodeling\b/i, /\bworkspace\b/i]) {
+      expect(catalog).toContainEqual(
+        expect.objectContaining({
+          id: 'workspaces.open',
+          description: expect.stringMatching(term),
+        })
+      )
+    }
+    expect(usage).toContain('docs.search')
+    expect(catalog).toContainEqual(
+      expect.objectContaining({ id: 'docs.search' })
+    )
+    const docs = page.getByRole('region', { name: 'Docs', exact: true })
+    const search = docs.getByRole('searchbox', { name: 'Search docs' })
+    expect(await command('docs.search', { query: ' ' })).toMatchObject({
+      status: 'rejected',
+    })
+    await expect(docs).toHaveCount(0)
+    const lookup = await command('docs.search', { query: 'extrude solid' })
+    const result = lookup?.result
+    if (!isRecord(result) || !isArray(result.results))
+      throw new Error('No docs results')
+    const match = result.results.find(
+      (hit) => isRecord(hit) && hit.title === 'Extrude Solid'
+    )
+    if (!isRecord(match) || typeof match.url !== 'string')
+      throw new Error('Missing Extrude Solid URL')
+    await expect(search).toHaveValue('extrude solid')
+    await expect(
+      docs.getByRole('button', { name: 'Extrude Solid', exact: true })
+    ).toBeVisible()
+    expect(result.displayed).toBe(true)
+    await expect(page).toHaveURL(/workspace=home.preview/)
+    const inspection = (await command('workspaces.inspect'))?.result
+    if (!isRecord(inspection)) throw new Error('No area context')
+    expect(inspection.areaContext).toContainEqual(
+      expect.objectContaining({
+        areaId: 'docs',
+        actions: expect.arrayContaining([
+          expect.objectContaining({ id: 'open' }),
+        ]),
+      })
+    )
+    const openDocs = (value: string) =>
+      command('application.area', {
+        area_id: 'docs',
+        action: 'open',
+        intent: 'explicit',
+        value,
+      })
+    const opened = await openDocs(match.url)
+    expect(opened, String(opened?.error)).toMatchObject({ status: 'succeeded' })
+    await expect(
+      docs.getByRole('article', { name: 'Extrude Solid' })
+    ).toBeVisible()
+    await expect(page).toHaveURL(/workspace=home.preview/)
+    expect(await openDocs('https://example.org/docs')).toMatchObject({
+      status: 'rejected',
+    })
+    await expect(
+      docs.getByRole('article', { name: 'Extrude Solid' })
+    ).toBeVisible()
+    expect(
+      await openDocs('https://zoo.dev/docs/zoo-design-studio/getting-started')
+    ).toMatchObject({ status: 'succeeded' })
+    await expect(docs).toHaveCount(1)
+    await expect(
+      docs.getByRole('article', { name: 'Getting Started' })
+    ).toBeVisible()
+    await docs.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(
+      docs.getByRole('article', { name: 'Extrude Solid' })
+    ).toBeVisible()
+    await docs.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(search).toHaveValue('extrude solid')
+    await command('docs.search', { query: 'zoo auth login' })
+    await expect(docs).toHaveCount(1)
+    await expect(search).toHaveValue('zoo auth login')
+    await expect(
+      docs.getByRole('button', { name: 'zoo auth login', exact: true })
+    ).toBeVisible()
     expect(usage).not.toContain('Use blue fasteners.')
     expect(usage).not.toContain('home.preview')
     const chat = page.getByTestId('zookeeper-conversation-scroll')
     await expect(chat).toContainText('Show me the project files')
     await expect(chat).not.toContainText('blue fasteners')
+    await chat.getByRole('button', { name: 'Undo all' }).click()
+    await expect(docs).toHaveCount(0)
+    expect(
+      await command('docs.search', { query: 'extrude solid' })
+    ).toMatchObject({
+      status: 'succeeded',
+      result: { displayed: false, results: expect.arrayContaining([match]) },
+    })
+    await expect(docs).toHaveCount(0)
     const initial = (await command('workspaces.inspect'))?.result
     if (!isRecord(initial)) throw new Error('No Home snapshot')
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
@@ -265,6 +358,56 @@ async function mockChat(
 }
 
 test(
+  'Copy follows the hovered reply without moving the next message',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    await page.setViewportSize({ width: 1440, height: 1100 })
+    const { project } = await mockCloudStorage(context)
+    await mockChat(page, (socket) => {
+      socket.send(
+        JSON.stringify({
+          end_of_stream: { whole_response: 'Checks complete.' },
+        })
+      )
+    })
+    await setup(context, page, info, [])
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto(`/project/${project.id}`)
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const transcript = page.getByTestId('zookeeper-conversation-scroll')
+    const copies = transcript.getByRole('button', { name: 'Copy to clipboard' })
+    for (const [index, question] of [
+      'Check the bracket',
+      'Check the plate',
+    ].entries()) {
+      await prompt.fill(question)
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      await expect(copies).toHaveCount(index + 1)
+    }
+
+    const answers = transcript.getByTestId('ml-response-chat-bubble')
+    await prompt.hover()
+    await expect(copies.first()).toHaveCSS('opacity', '0')
+    const before = await answers.last().boundingBox()
+    await answers.first().hover()
+    await expect(copies.first()).toHaveCSS('opacity', '1')
+    await expect(copies.last()).toHaveCSS('opacity', '0')
+    await copies.first().hover()
+    await expect(copies.first()).toHaveCSS('opacity', '1')
+    expect(await answers.last().boundingBox()).toEqual(before)
+    await answers.last().hover()
+    await expect(copies.first()).toHaveCSS('opacity', '0')
+    await expect(copies.last()).toHaveCSS('opacity', '1')
+
+    await prompt.hover()
+    await copies.first().focus()
+    await page.keyboard.press('Tab')
+    await expect(copies.last()).toBeFocused()
+    await expect(copies.last()).toHaveCSS('opacity', '1')
+  }
+)
+
+test(
   'switching between completed chats in Recent Chats shows the latest reply',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
@@ -274,7 +417,7 @@ test(
         'Check the mounting holes.\n\n'.repeat(40) + 'Checks complete.'
       socket.send(JSON.stringify({ end_of_stream: { whole_response: answer } }))
     })
-    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await setup(context, page, info, [])
     await page.goto(`/project/${project.id}`)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const transcript = page.getByTestId('zookeeper-conversation-scroll')
@@ -335,7 +478,7 @@ sketch001 = sketch(on = XY) {
       peer = socket
       equip('cornerRectangle sketch001')
     })
-    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await setup(context, page, info, [])
     await page.goto('/home')
     await page.getByRole('combobox', { name: 'Project', exact: true }).click()
     await page.getByRole('option', { name: project.title }).click()
@@ -385,7 +528,7 @@ test(
       additionalProjects: [other],
     })
     await mockChat(page)
-    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await setup(context, page, info, [])
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/home')
     const picker = page.getByRole('combobox', { name: 'Project', exact: true })
@@ -400,8 +543,7 @@ test(
     await select(project.title)
     const initial = await width()
     await page
-      .getByRole('slider', { name: 'Resize Areas' })
-      .last()
+      .locator('[data-layout-divider]:has(+ [data-panel-id="modeling-scene"])')
       .press('Shift+ArrowLeft')
     await expect.poll(width).toBeGreaterThan(initial)
     const resized = await width()
@@ -421,7 +563,7 @@ test(
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
     await mockChat(page)
-    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await setup(context, page, info, [])
     await page.goto('/home')
     const picker = page.getByRole('combobox', { name: 'Project', exact: true })
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
@@ -471,7 +613,9 @@ test(
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
+    let peer: WebSocketRoute | undefined
     await mockChat(page, (socket) => {
+      peer = socket
       socket.send(
         JSON.stringify({
           activity: { kind: 'commentary', text: 'Checking the dimensions.' },
@@ -481,7 +625,7 @@ test(
         JSON.stringify({ delta: { delta: 'How thick is the plate?' } })
       )
     })
-    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await setup(context, page, info, [])
     await page.goto('/home')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -496,7 +640,10 @@ test(
     await expect(answer).toContainText('How thick is the plate?')
     async function checkColumn(width: number) {
       await page.setViewportSize({ width, height: 900 })
-      const input = await prompt.boundingBox()
+      const input = await page
+        .locator('[data-zookeeper-prompt]')
+        .filter({ has: prompt })
+        .boundingBox()
       if (!input) throw new Error('Expected a visible composer')
       for (const item of [
         page.getByTestId('ml-request-chat-bubble'),
@@ -510,30 +657,94 @@ test(
       }
     }
     await checkColumn(1440)
+    const message = page
+      .getByTestId('ml-request-chat-bubble')
+      .getByText('Design a mounting plate')
+    await expect(message).toHaveCSS('box-shadow', /inset/)
+    const fill = await activity.evaluate(
+      (el) => getComputedStyle(el).backgroundColor
+    )
+    expect(fill).not.toBe('rgba(0, 0, 0, 0)')
+    await expect(message).not.toHaveCSS('background-color', fill)
+    await expect(activity).toHaveCSS('border-color', fill)
+    await activity.hover()
+    await expect(activity).toHaveCSS('border-color', fill)
+    const reasoningMotion = () =>
+      Promise.all([
+        activity.evaluate(
+          (card) => getComputedStyle(card, '::before').animationName
+        ),
+        activity
+          .locator('.zk-activity-pulse')
+          .evaluate((bar) => getComputedStyle(bar).animationName),
+      ])
+    expect(await reasoningMotion()).toEqual(['none', 'none'])
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect
+      .poll(reasoningMotion)
+      .toEqual(['zk-activity-border-chase', 'zk-activity-pulse'])
+    await page.getByTestId('settings-link').click()
+    await page.getByRole('radio', { name: 'User' }).click()
+    await page.getByTestId('reduceMotion').getByRole('checkbox').press('Space')
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'close' })
+      .click()
+    await expect.poll(reasoningMotion).toEqual(['none', 'none'])
     await activity.click()
     await expect(activity.getByText('Hide activity')).toBeVisible()
     await checkColumn(500)
+    await expect(activity).toHaveCSS('border-color', fill)
+    peer?.send(
+      JSON.stringify({
+        end_of_stream: { whole_response: 'How thick is the plate?' },
+      })
+    )
+    await expect(activity.getByText('View activity')).toBeVisible()
+    await expect(activity).toHaveCSS('border-width', '0px')
+    await expect(activity).toHaveCSS('background-color', fill)
+    await activity.click()
+    await expect(activity.getByText('Hide activity')).toBeVisible()
+    await expect(activity).toHaveCSS('border-width', '0px')
+    await expect(activity).toHaveCSS('background-color', fill)
   }
 )
 
 for (const { project, reduceMotion } of [
-  { project: 'new', reduceMotion: false },
-  { project: 'existing', reduceMotion: false },
-  { project: 'new', reduceMotion: true },
+  { project: 'new', reduceMotion: undefined },
+  { project: 'existing', reduceMotion: undefined },
+  { project: 'new', reduceMotion: 'system' },
+  { project: 'new', reduceMotion: 'app' },
 ]) {
   test(
     reduceMotion
-      ? 'the first prompt moves straight to the bottom of Home with reduced motion'
+      ? 'the first prompt docks immediately with reduced motion enabled by the ' +
+          reduceMotion
       : `the first prompt slides to the bottom of Home for ${project} projects`,
     { tag: ['@web', '@zookeeper'] },
     async ({ page, context }, info) => {
+      await page.setViewportSize({ width: 1440, height: 1320 })
       await mockCloudStorage(context)
       await mockChat(page)
-      await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+      await setup(context, page, info, [])
       await page.emulateMedia({
-        reducedMotion: reduceMotion ? 'reduce' : 'no-preference',
+        reducedMotion: reduceMotion === 'system' ? 'reduce' : 'no-preference',
       })
       await page.goto('/home')
+      if (reduceMotion === 'app') {
+        await page.getByTestId('settings-link').click()
+        const motion = page.getByTestId('reduceMotion')
+        await motion.getByText('On', { exact: true }).click()
+        await expect(motion.getByRole('checkbox')).toBeChecked()
+        await expect(page.locator('html')).toHaveAttribute(
+          'data-reduce-motion',
+          ''
+        )
+        await page
+          .getByRole('dialog')
+          .getByRole('button', { name: 'close' })
+          .click()
+      }
       const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
       const send = page.getByRole('button', { name: 'Send', exact: true })
       if (project === 'existing') {
@@ -596,11 +807,17 @@ for (const { project, reduceMotion } of [
       await expect(page.getByTestId('ml-request-chat-bubble')).toBeVisible()
       await expect
         .poll(() =>
-          prompt.evaluate(
-            (field) => field.getBoundingClientRect().top / innerHeight
-          )
+          prompt.evaluate((field) => {
+            const area = field.closest('[data-area-type="ttc"]')
+            const box = field.closest('[data-zookeeper-prompt]')
+            if (!area || !box) return Infinity
+            return Math.abs(
+              area.getBoundingClientRect().bottom -
+                box.getBoundingClientRect().bottom
+            )
+          })
         )
-        .toBeGreaterThan(0.75)
+        .toBeLessThanOrEqual(9)
       const { positions, missingFrames } = await samples.evaluate((finish) =>
         finish()
       )

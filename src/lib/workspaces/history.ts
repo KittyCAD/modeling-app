@@ -90,6 +90,9 @@ export function revertSnapshot(
   after: WorkspaceSnapshot,
   now: WorkspaceSnapshot
 ): WorkspaceSnapshot | undefined {
+  // With no intervening edit, keep the original placement identities as well
+  // as their values. A temporarily collapsed tab may be expanded in both saved trees.
+  if (now === after) return before
   const root = revertLayout(before.root, after.root, now.root)
   if (!root) return
   if (same(before.statusBar, after.statusBar))

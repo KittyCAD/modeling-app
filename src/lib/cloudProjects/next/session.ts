@@ -73,6 +73,7 @@ export function watchCloudEditorSession({
         annotations: Transaction.addToHistory.of(false),
       })
     saving.adopt(editor, text)
+    markAdoptedCloudSource(editor)
   }
   const stopSnapshots = cloud.watchSnapshots({
     projectId: id,
@@ -175,6 +176,7 @@ export function watchCloudEditorSession({
         editor.id,
         editor.subscribe((update) => {
           if (!update.docChanged || !current()) return
+          adoptedSources.delete(editor)
           const src = editor.src.peek()
           if (src && belongs(src)) cloud.editorChanged(src)
           poller.activity()

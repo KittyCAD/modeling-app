@@ -30,6 +30,27 @@ export interface WorkspaceCandidate {
   readonly priority?: number
 }
 
+const globalOrder = [
+  'home.dashboard',
+  'homebase',
+  'design',
+  'manufacture',
+  'api',
+  'account',
+]
+
+export function globalWorkspaceOptions(
+  candidates: readonly WorkspaceCandidate[]
+) {
+  const rank = (workspace: Workspace) => {
+    const index = globalOrder.indexOf(workspace.id)
+    return index < 0 ? globalOrder.length : index
+  }
+  return candidates
+    .map(({ workspace }) => workspace)
+    .sort((a, b) => rank(a) - rank(b))
+}
+
 export function matchesWorkspace(
   candidate: WorkspaceCandidate,
   context: WorkspaceMatchContext
@@ -110,7 +131,17 @@ export function workspaceAreas(
 ) {
   return workspaceId === 'home.preview'
     ? areas.filter((area) =>
-        ['ttc', 'zookeeper.recent', 'kcl.modeling'].includes(area.id)
+        [
+          'ttc',
+          'zookeeper.recent',
+          'kcl.modeling',
+          'analysis',
+          'factory.make',
+          'cad',
+          'manufacturing',
+          'interface',
+          'docs',
+        ].includes(area.id)
       )
     : areas
 }
@@ -125,7 +156,7 @@ export function areaChoices(
       .filter((a) => a.scope === 'file' && a.enabled && !a.enabled())
       .map((a) => a.id)
   )
-  const choices = areas
+  const compatible = areas
     .filter(
       (a) =>
         a.scope === 'global' ||
@@ -135,5 +166,11 @@ export function areaChoices(
               available.some((item) => item.id === a.id))))
     )
     .sort((a, b) => scopeOrder[a.scope] - scopeOrder[b.scope])
+  const choices = compatible.filter(
+    (area) =>
+      area.scope !== 'global' ||
+      !area.fallbackFor ||
+      !compatible.some((other) => other.id === area.fallbackFor)
+  )
   return { choices, disabled }
 }

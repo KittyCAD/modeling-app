@@ -9,7 +9,7 @@ import { machineDialogPicking } from '@src/lib/kcl/machine/dialogPicking'
 import type { SelectionArgument } from '@src/components/ModelingDialog/arguments'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSelector } from '@xstate/react'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
 import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
@@ -22,6 +22,7 @@ import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import { toolbarToastsSignal } from '@src/lib/toolbarToast'
 import type { LegacyProjectMetadata } from '@src/lib/project'
+import styles from './View.module.css'
 
 /** Reuse the file route's machine-driven views with the manager, commands, and scene owned by this editor view. */
 export function MachineModelingView({
@@ -52,6 +53,24 @@ export function MachineModelingView({
     current &&
     isModelingDialogCommand(current)
   const settings = context.settings.current.value
+  const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
+  const cursorSketch =
+    !context.sourceRunning.value &&
+    !owner.model.isExecutingSignal.value &&
+    modelingSnapshot.matches('idle')
+      ? sketchAtCursor(owner.model.artifactGraph, cursor)
+      : undefined
+  const bindSelectionField = useCallback(
+    (field: { name: string; arg: SelectionArgument }) => {
+      const argument = machineDialogPicking(owner, field)
+      owner.pickingArgument.value = argument
+      return () => {
+        if (owner.pickingArgument.peek() === argument)
+          owner.pickingArgument.value = undefined
+      }
+    },
+    [owner]
+  )
   const preview = owner.preview.value
   return (
     <ModelingMachineContext.Provider
@@ -75,7 +94,9 @@ export function MachineModelingView({
         enableTouchControls={settings.modeling.enableTouchControls.current}
       />
       {(!preview || !owner.sketchDisabledReason()) && (
-        <div className="toolbar-container pointer-events-none absolute inset-x-0 top-0 z-[19]">
+        <div
+          className={`toolbar-container ${styles.toolbarHost} pointer-events-none absolute inset-x-0 top-0 z-[19]`}
+        >
           <ModelingMachineToolbar
             state={modelingSnapshot}
             context={modelingSnapshot.context}
@@ -110,6 +131,7 @@ export function MachineModelingView({
               wasmInstance: modelingSnapshot.context.wasmInstance,
               ast: owner.model.ast,
               artifactGraph: owner.model.artifactGraph,
+              cursorSketch,
               editorHasFocus: false,
               execute: {
                 run: context.render,

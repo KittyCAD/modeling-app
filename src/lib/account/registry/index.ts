@@ -1,6 +1,5 @@
 import { lazy } from 'react'
 import { contribute } from 'plankton'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
   workspaceAreasFacet,
   type AreaContribution,
@@ -26,7 +25,4 @@ const areas: AreaContribution[] = [
     })),
   },
 ]
-export default withProjectShellFeature(
-  areas.map((area) => contribute(workspaceAreasFacet, () => area)),
-  'account.areas'
-)
+export default areas.map((area) => contribute(workspaceAreasFacet, () => area))

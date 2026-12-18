@@ -4,21 +4,32 @@ import {
   type ApiCallWithPriceResultsPage,
   type ApiToken,
 } from '@kittycad/lib'
+import { routerService } from '@src/registry/contracts/router'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useEffect, useState, type ComponentType } from 'react'
+import { useEffect, useRef, useState, type ComponentType } from 'react'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { Logo } from '@src/components/Logo'
 import { collectApiPages } from '@src/lib/apiPagination'
 import { authService } from '@src/lib/auth/registry/contract'
 import { useApp } from '@src/lib/boot'
 import { createKCClient } from '@src/lib/kcClient'
+import styles from './Tokens.module.css'
 
 const button =
   'rounded border b-4 bg-2 px-3 py-1.5 hover:bg-3 disabled:opacity-50'
-const panel = 'h-full overflow-auto p-5 text-sm'
+const panel = 'h-full w-full overflow-auto p-3 text-sm'
+
+const tokensIntro =
+  'A token is a private key that lets another app use your Zoo account.'
+const usageIntro =
+  'Requests made using your Zoo account, including background activity.'
 
 function AccountArea({
   Content,
+  intro,
 }: {
+  intro: string
   Content: ComponentType<{ token: string }>
 }) {
   useSignals()
@@ -27,26 +38,130 @@ function AccountArea({
   return user ? (
     <Content key={user.id} token={auth.token.value} />
   ) : (
-    <p className="p-5">Sign in to manage your Zoo API account.</p>
+    <p className={panel}>{intro} Sign in to manage this account.</p>
   )
 }
 
 export function ApiTokens() {
-  return <AccountArea Content={TokenList} />
-}
-export function ApiUsage() {
-  return <AccountArea Content={CallHistory} />
+  return <AccountArea Content={TokenPanel} intro={tokensIntro} />
 }
 
-export function TokenList({ token }: { token: string }) {
+function TokenPanel({ token }: { token: string }) {
+  useSignals()
+  const { registry } = useApp()
+  const { search, state, key } = registry.required(routerService).location.value
+  const params = new URLSearchParams(search)
+  return (
+    <TokenList
+      token={token}
+      startCreating={params.get('action') === 'new-token'}
+      requestKey={state?.revealArea?.areaId === 'api.tokens' ? key : undefined}
+    />
+  )
+}
+export function ApiUsage() {
+  return <AccountArea Content={CallHistory} intro={usageIntro} />
+}
+
+function KeyIcon() {
+  return (
+    <svg
+      viewBox="0 0 32 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+      aria-hidden
+    >
+      <path
+        d="M16 7a8 8 0 1 0 0 6h4v-3h4v3h3l4-4-2-2Z"
+        fill="currentColor"
+        fillOpacity=".15"
+      />
+      <circle cx="7" cy="10" r="2" />
+    </svg>
+  )
+}
+
+function TokenDiagram() {
+  return (
+    <figure className={styles.diagram}>
+      <div className={styles.connection} aria-hidden>
+        <div>
+          <span>
+            <svg
+              viewBox="0 0 32 26"
+              width="30"
+              height="25"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="1" y="1" width="30" height="24" rx="4" />
+              <path d="M1 7h30M5 4h.3M9 4h.3M13 4h.3M11 13l-3 3 3 3M21 13l3 3-3 3M17.5 11.5l-3 9" />
+            </svg>
+          </span>
+          Your app
+        </div>
+        <div>
+          <span className={styles.key}>
+            <KeyIcon />
+          </span>
+          Private key
+        </div>
+        <div>
+          <span>
+            <Logo className="w-10" />
+          </span>
+          Zoo account
+        </div>
+      </div>
+      <figcaption>
+        A token lets another app use your Zoo account. Keep it private.
+      </figcaption>
+    </figure>
+  )
+}
+
+export function TokenList({
+  token,
+  startCreating = false,
+  requestKey,
+}: {
+  token: string
+  startCreating?: boolean
+  requestKey?: string
+}) {
   const [items, setItems] = useState<ApiToken[]>()
   const [label, setLabel] = useState('')
+  const [creating, setCreating] = useState(startCreating)
+  const createButton = useRef<HTMLButtonElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const copyButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
   const [secret, setSecret] = useState<string>()
   const [copied, setCopied] = useState(false)
   const [confirm, setConfirm] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
+  useEffect(() => {
+    if (requestKey) {
+      setConfirm(undefined)
+      setCreating(startCreating)
+    }
+  }, [requestKey, startCreating])
+  useEffect(() => {
+    if (creating) nameInput.current?.focus()
+    else if (secret) copyButton.current?.focus()
+    else if (returnFocus.current) {
+      createButton.current?.focus()
+      returnFocus.current = false
+    }
+  }, [creating, secret])
   useEffect(() => {
     const controller = new AbortController()
     const client = createKCClient(token, undefined, {
@@ -82,6 +197,7 @@ export function TokenList({ token }: { token: string }) {
           client,
           label: label.trim() || undefined,
         })
+        setCreating(false)
         setSecret(created.token)
         setCopied(false)
         setLabel('')
@@ -100,116 +216,175 @@ export function TokenList({ token }: { token: string }) {
       setBusy(false)
     }
   }
+  function closeForm() {
+    returnFocus.current = true
+    setSecret(undefined)
+    setCreating(false)
+    setLabel('')
+    if (items) setError('')
+  }
+
   return (
-    <div data-reading-surface className={panel + ' w-full'}>
-      {secret ? (
-        <div className="rounded bg-2 p-3">
-          <p>
-            Copy this token now. It will be hidden when you leave this
-            workspace.
-          </p>
-          <code className="my-3 block select-all break-all">{secret}</code>
-          <button
-            className={button}
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(secret)
-                .then(() => setCopied(true))
-                .catch(() =>
-                  setError(
-                    'Copy failed. Select the token and copy it manually.'
-                  )
-                )
-            }
-          >
-            {copied ? 'Copied' : 'Copy token'}
-          </button>
-          <button
-            className={button}
-            onClick={() => {
-              setSecret(undefined)
-              setError('')
+    <div data-reading-surface className={styles.area}>
+      <div className={styles.content}>
+        {secret ? (
+          <section className={styles.form}>
+            <strong>Save your private key</strong>
+            <p>
+              Copy it into your app’s private settings before you select Done.
+              This is the only time you’ll see the full key. Keep it out of
+              chats and code.
+            </p>
+            <code className={styles.secret}>{secret}</code>
+            <div className={styles.actions}>
+              <button onClick={closeForm}>Done</button>
+              <button
+                className={styles.primary}
+                ref={copyButton}
+                onClick={() =>
+                  void navigator.clipboard
+                    .writeText(secret)
+                    .then(() => {
+                      setCopied(true)
+                      setError('')
+                    })
+                    .catch(() =>
+                      setError(
+                        'Copy failed. Select the token and copy it manually.'
+                      )
+                    )
+                }
+              >
+                <CustomIcon
+                  name={copied ? 'checkmark' : 'clipboard'}
+                  className="w-4 h-4"
+                  aria-hidden
+                />
+                {copied ? 'Copied' : 'Copy token'}
+              </button>
+            </div>
+          </section>
+        ) : creating ? (
+          <form
+            className={styles.form}
+            onSubmit={(event) => {
+              event.preventDefault()
+              void change()
             }}
           >
-            Done
+            <label>
+              <strong>Which app will use this key?</strong>
+              <input
+                ref={nameInput}
+                aria-label="Token label"
+                placeholder="App name (optional)"
+                value={label}
+                disabled={busy}
+                onChange={(event) => setLabel(event.target.value)}
+              />
+            </label>
+            <p>
+              Only give this key to an app you trust. It can run paid jobs on
+              your account.
+            </p>
+            <div className={styles.actions}>
+              <button type="button" disabled={busy} onClick={closeForm}>
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className={styles.primary}
+                disabled={busy || !items}
+              >
+                {busy ? 'Generating...' : 'Generate token'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+        {error && (
+          <div role="alert" className={styles.alert}>
+            {error}
+            {!secret && (
+              <button onClick={() => setRefresh((n) => n + 1)}>Refresh</button>
+            )}
+          </div>
+        )}
+        <div className={styles.header}>
+          <h3>Active keys{items && <span>{items.length}</span>}</h3>
+          <button
+            type="button"
+            ref={createButton}
+            className={styles.primary}
+            hidden={creating || !!secret}
+            disabled={busy || !items}
+            onClick={() => {
+              setConfirm(undefined)
+              setError('')
+              setCreating(true)
+            }}
+          >
+            <CustomIcon name="plus" className="w-4 h-4" aria-hidden />
+            Get API Token
           </button>
         </div>
-      ) : (
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void change()
-          }}
-        >
-          <input
-            className="min-w-0 flex-1 rounded border b-4 bg-default px-2"
-            aria-label="Token label"
-            placeholder="Label (optional)"
-            value={label}
-            disabled={busy}
-            onChange={(event) => setLabel(event.target.value)}
-          />
-          <button type="submit" className={button} disabled={busy || !items}>
-            Generate token
-          </button>
-        </form>
-      )}
-      {error && (
-        <p role="alert" className="my-3">
-          {error}{' '}
-          <button className={button} onClick={() => setRefresh((n) => n + 1)}>
-            Refresh
-          </button>
-        </p>
-      )}
-      {!items && !error && <p role="status">Loading tokens...</p>}
-      {items?.length === 0 && <p className="mt-4">No active tokens.</p>}
-      <ul className="mt-4 divide-y">
-        {items?.map((row) => (
-          <li
-            key={row.id}
-            className="flex flex-wrap items-center justify-between gap-2 py-3"
-          >
-            <div className="min-w-0">
-              <p className="break-all font-medium">
-                {row.label || 'Untitled token'}
-              </p>
-              <code>****{row.token.slice(-4)}</code>{' '}
-              <span className="text-2">
-                Created {new Date(row.created_at).toLocaleDateString()}
-              </span>
-            </div>
-            {confirm === row.id ? (
-              <div>
-                <p>Apps using this token will lose access.</p>
-                <button
-                  disabled={busy}
-                  className={button}
-                  onClick={() => void change(row.id)}
-                >
-                  Confirm revocation
-                </button>{' '}
-                <button
-                  disabled={busy}
-                  className={button}
-                  onClick={() => setConfirm(undefined)}
-                >
-                  Cancel
-                </button>
+        {!creating && !secret && items?.length === 0 && <TokenDiagram />}
+        {!items && !error && <p role="status">Loading tokens...</p>}
+        {items?.length === 0 && (
+          <p className={styles.empty}>No apps have a key yet.</p>
+        )}
+        <ul className={styles.list}>
+          {items?.map((row) => (
+            <li key={row.id}>
+              <div className={styles.row}>
+                <span className={styles.badge}>
+                  <KeyIcon />
+                </span>
+                <div className={styles.identity}>
+                  <strong>{row.label || 'Untitled token'}</strong>
+                  <div>
+                    <code>****{row.token.slice(-4)}</code>
+                    <span>
+                      Created {new Date(row.created_at).toLocaleDateString()}
+                    </span>
+                  </div>
+                </div>
+                {confirm !== row.id && (
+                  <button
+                    disabled={busy || !!secret || creating}
+                    className={styles.revoke}
+                    onClick={() => {
+                      setError('')
+                      setConfirm(row.id)
+                    }}
+                  >
+                    Revoke
+                  </button>
+                )}
               </div>
-            ) : (
-              <button
-                disabled={busy || !!secret}
-                className={button}
-                onClick={() => setConfirm(row.id)}
-              >
-                Revoke
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+              {confirm === row.id && (
+                <div className={styles.confirm}>
+                  <p>Apps using this key will lose access immediately.</p>
+                  <div className={styles.actions}>
+                    <button
+                      disabled={busy}
+                      onClick={() => setConfirm(undefined)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      disabled={busy}
+                      className={styles.danger}
+                      onClick={() => void change(row.id)}
+                    >
+                      Confirm revocation
+                    </button>
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   )
 }
@@ -219,6 +394,54 @@ const price = new Intl.NumberFormat('en-US', {
   currency: 'USD',
   maximumFractionDigits: 6,
 })
+const tasks: Record<string, string> = {
+  '/user': 'Look up account',
+  '/user/client-errors': 'Report an app error',
+  '/user/api-calls': 'Read request history',
+  '/user/api-tokens': 'Manage access keys',
+  '/ws/ml/copilot': 'Connect to the design assistant',
+  '/ws/modeling/commands': 'Connect to the modeling engine',
+  '/file/conversion/step/stl': 'Convert a design for 3D printing',
+  '/file/mass': 'Calculate mass',
+  '/file/volume': 'Measure volume',
+}
+
+function requestName(path: string) {
+  if (path.startsWith('/async/operations/')) return 'Check job progress'
+  if (path.startsWith('/file/conversion/') && !tasks[path])
+    return 'Convert a file'
+  return tasks[path]
+}
+
+function statusText(status?: number | null) {
+  if (status == null) return 'Waiting for a reply'
+  switch (status) {
+    case 101:
+      return 'Connection opened'
+    case 202:
+      return 'Accepted for processing'
+    case 400:
+      return 'Check the inputs'
+    case 401:
+      return 'Sign in again'
+    case 402:
+      return 'Check account credit'
+    case 403:
+      return 'Access denied'
+    case 404:
+      return 'Not found'
+    case 413:
+      return 'File too large'
+    case 429:
+      return 'Too many requests. Wait and retry.'
+  }
+  if (status >= 500) return 'Server error. Try later.'
+  if (status >= 400) return 'Request rejected'
+  if (status >= 300) return 'Redirect or cached reply'
+  if (status >= 200) return 'Request succeeded'
+  return 'In progress'
+}
+
 export function CallHistory({ token }: { token: string }) {
   const [pages, setPages] = useState<string[]>([])
   const [result, setResult] = useState<ApiCallWithPriceResultsPage>()
@@ -248,42 +471,66 @@ export function CallHistory({ token }: { token: string }) {
   }, [token, pages])
   const next = result?.next_page
   return (
-    <div data-reading-surface className={panel + ' w-full'}>
+    <div data-reading-surface className={panel + ' ' + styles.history}>
       <AreaMenu>
-        <button className={button} onClick={() => setPages([])}>
-          Refresh
+        <button
+          type="button"
+          aria-label="Refresh"
+          title="Refresh usage"
+          className="rounded border-0 p-1 bg-transparent hover:bg-3"
+          onClick={() => setPages([])}
+        >
+          <CustomIcon name="refresh" className="w-4 h-4" aria-hidden />
         </button>
       </AreaMenu>
+      <p className="mt-0 mb-2 text-xs text-2">{usageIntro}</p>
       {failed ? (
         <p role="alert">Unable to load API calls. Refresh to retry.</p>
       ) : !result ? (
         <p role="status">Loading calls...</p>
       ) : result.items.length === 0 ? (
-        <p>No API calls yet.</p>
+        <p>
+          No API calls yet. Requests will appear here when an app uses your
+          account.
+        </p>
       ) : (
-        <table className="w-full text-left">
+        <table className="w-full text-left text-xs [overflow-wrap:anywhere]">
           <caption className="sr-only">Your recent API calls</caption>
           <thead>
             <tr>
               <th>Time</th>
               <th>Request</th>
               <th>Status</th>
-              <th>Price</th>
+              <th>Price (USD)</th>
             </tr>
           </thead>
           <tbody>
-            {result.items.map((call) => (
-              <tr key={call.id} className="border-t b-4">
-                <td className="py-3 pr-2">
-                  {new Date(call.created_at).toLocaleString()}
-                </td>
-                <td className="break-all pr-2 font-mono">
-                  {call.method} {call.endpoint?.split('?')[0]}
-                </td>
-                <td className="pr-2">{call.status_code ?? 'Pending'}</td>
-                <td>{call.price == null ? '-' : price.format(call.price)}</td>
-              </tr>
-            ))}
+            {result.items.map((call) => {
+              const path = call.endpoint?.split('?')[0] ?? ''
+              const name = requestName(path)
+              return (
+                <tr key={call.id} className="border-t b-4">
+                  <td className="py-2 pr-2 text-2">
+                    {new Date(call.created_at).toLocaleString()}
+                  </td>
+                  <td className="py-2 pr-2">
+                    {name && <div className="font-medium">{name}</div>}
+                    <code className="text-2">
+                      {call.method} {path}
+                    </code>
+                  </td>
+                  <td className="pr-2">
+                    {statusText(call.status_code)}{' '}
+                    <span className="text-2">{call.status_code}</span>
+                  </td>
+                  <td>
+                    {call.price == null
+                      ? 'No price listed'
+                      : price.format(call.price)}
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       )}

@@ -4,7 +4,6 @@ import { expect, test } from '@e2e/playwright/base-test'
 import { mockClientErrorReports, setup } from '@e2e/playwright/lib/appSetup'
 import { installPausedClock } from '@e2e/playwright/lib/appTestUtils'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
-import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { isArray, isRecord } from '@src/lib/utils'
 
 test(
@@ -65,7 +64,7 @@ test(
         )
       })
     })
-    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await setup(context, page, info, [])
     await page.goto('/home')
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })

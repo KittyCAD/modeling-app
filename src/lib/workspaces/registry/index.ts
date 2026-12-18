@@ -1,18 +1,22 @@
-import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
-import { useSignals } from '@preact/signals-react/runtime'
+import { effect } from '@preact/signals-core'
 import {
-  settingsFacet,
   settingsService,
+  settingsFacet,
 } from '@src/registry/contracts/settings'
 import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
 import { projectNavigation } from '@src/lib/workspaces/navigation'
+import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
+import { companionsFacet } from '@src/lib/workspaces/registry/companions'
+import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { createWorkspaceLibrary } from '@src/lib/workspaces/library'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
   createTabActions,
   showsWorkspaceTabs,
 } from '@src/lib/workspaces/tabActions'
-import { observe, observeService } from '@src/registry/inputs'
+import { observeService, observe } from '@src/registry/inputs'
 import { routerService } from '@src/registry/contracts/router'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
@@ -21,32 +25,33 @@ import {
   GLOBAL_COMMAND_SCOPES,
 } from '@src/registry/contracts/commands'
 import { provideKeymapItem } from '@src/registry/contracts/keymap'
-import { WorkspacePicker } from '@src/lib/workspaces/WorkspacePicker'
+import {
+  WorkspaceSelectionContext,
+  WorkspaceOptions,
+} from '@src/lib/workspaces/WorkspacePicker'
 import { contribute, factory, provide } from 'plankton'
 import {
   appHeaderStartItemsFacet,
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import type { Workspace } from '@src/lib/workspaces/layout'
 import {
-  homeComposer,
+  designLayout,
+  designToolAreas,
+  home,
   homePreview,
-  modeling,
+  statusBar,
   area,
-  withFiles,
 } from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
-import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import {
-  area,
-  modeling,
-  withFiles,
-  withProjectDrawer,
-} from '@src/lib/workspaces/presets'
+  matchesWorkspace,
+  type WorkspaceCandidate,
+} from '@src/lib/workspaces/matching'
 import {
-  workspaceAreasFacet,
   workspaceDefinitionsFacet,
+  workspaceAreasFacet,
   workspaceTabsService,
   navigationFacet,
 } from '@src/lib/workspaces/registry/contract'
@@ -55,26 +60,101 @@ const Tabs = lazy(async () => ({
   default: (await import('@src/lib/workspaces/WorkspaceTabs')).WorkspaceTabs,
 }))
 
+// Project links and saved editor layouts still use their original IDs.
+// Only the Design definition for the current scope appears in the picker.
+function design(scope: Workspace['defaultScope']): WorkspaceCandidate {
+  return {
+    workspace: {
+      statusBar,
+      id: { global: 'design', project: 'project', file: 'modeling' }[scope],
+      label: 'Design',
+      defaultScope: scope,
+      defaultVersion: { global: 2, project: 7, file: 9 }[scope],
+      layout: designLayout(scope),
+      optionalAreas: designToolAreas(scope !== 'global'),
+      fileRules:
+        scope === 'file'
+          ? [
+              { kind: 'language', id: 'kcl' },
+              { kind: 'extension', extension: '.kcl' },
+            ]
+          : undefined,
+    },
+  }
+}
+
+// The same account tools are available with or without a project open.
+// Keep the original Home ID and save arrangements separately for each scope.
+function interfaceWorkspace(
+  scope: Workspace['defaultScope']
+): WorkspaceCandidate {
+  return {
+    priority: -1,
+    workspace: {
+      statusBar,
+      id: {
+        global: 'api',
+        project: 'interface-project',
+        file: 'interface-file',
+      }[scope],
+      label: 'Interface',
+      defaultScope: scope,
+      defaultVersion: 3,
+      layout: {
+        kind: 'split',
+        id: 'api',
+        direction: 'horizontal',
+        sizes: [70, 30],
+        children: [
+          area('api.playground', 'global'),
+          {
+            kind: 'split',
+            id: 'api-activity',
+            direction: 'vertical',
+            sizes: [40, 60],
+            children: [
+              area('api.tokens', 'global'),
+              area('api.usage', 'global'),
+            ],
+          },
+        ],
+      },
+    },
+  }
+}
+
+const modelDesign: WorkspaceCandidate = {
+  ...design('file'),
+  matches: ({ available }) =>
+    available === undefined ||
+    available.some((area) => area.id === 'kcl.modeling'),
+}
 export const presets: WorkspaceCandidate[] = [
-  { workspace: homeComposer },
   { priority: -1, workspace: homePreview },
   {
     workspace: {
       statusBar,
-      id: 'home',
-      label: 'Libraries',
+      id: 'home.dashboard',
+      label: 'Home',
       defaultScope: 'global',
-      defaultVersion: 2,
-      layout: {
-        kind: 'split',
-        id: 'home',
-        direction: 'horizontal',
-        sizes: [26, 74],
-        children: [
-          area('home.welcome', 'global'),
-          area('home.libraries', 'global'),
-        ],
-      },
+      defaultVersion: 1,
+      layout: home,
+    },
+  },
+  design('global'),
+  design('project'),
+  modelDesign,
+  {
+    // Preserve existing editor links for files that have no modeling view.
+    matches: (context) => !matchesWorkspace(modelDesign, context),
+    workspace: {
+      statusBar,
+      id: 'code',
+      label: 'Design',
+      defaultScope: 'file',
+      defaultVersion: 1,
+      layout: designLayout('code'),
+      optionalAreas: designToolAreas(true),
     },
   },
   {
@@ -96,84 +176,83 @@ export const presets: WorkspaceCandidate[] = [
       },
     },
   },
-  {
-    workspace: {
-      statusBar,
-      id: 'api',
-      label: 'API',
-      defaultScope: 'global',
-      defaultVersion: 1,
-      layout: {
-        kind: 'split',
-        id: 'api',
-        direction: 'horizontal',
-        sizes: [45, 55],
-        children: [area('api.tokens', 'global'), area('api.usage', 'global')],
-      },
-    },
-  },
-  {
-    workspace: {
-      id: 'project',
-      label: 'Project',
-      defaultScope: 'project',
-      defaultVersion: 1,
-      layout: withProjectDrawer(withFiles(area('ttc', 'project'))),
-    },
-  },
-  {
-    matches: ({ available }) =>
-      available?.some((area) => area.id === 'kcl.modeling') ?? false,
-    workspace: {
-      id: 'modeling',
-      label: 'Modeling',
-      defaultScope: 'file',
-      defaultVersion: 1,
-      layout: withProjectDrawer(modeling),
-      fileRules: [
-        { kind: 'language', id: 'kcl' },
-        { kind: 'extension', extension: '.kcl' },
-      ],
-    },
-  },
-  {
-    workspace: {
-      id: 'code',
-      label: 'Code',
-      defaultScope: 'file',
-      defaultVersion: 1,
-      layout: withFiles(area('codeEditor', 'file', 'editors.code')),
-    },
-  },
+  interfaceWorkspace('global'),
+  interfaceWorkspace('project'),
+  interfaceWorkspace('file'),
 ]
-
 export default [
-  contribute(settingsFacet, () => workspaceSettings),
   workspaceVisibility,
+  contribute(settingsFacet, () => workspaceSettings),
   ...presets.map((candidate) =>
     contribute(workspaceDefinitionsFacet, () => candidate)
   ),
   contribute(navigationFacet, () => projectNavigation, {
     precedence: 'lowest',
   }),
+  contribute(appHeaderEndItemsFacet, () => ({
+    id: 'workspace.picker',
+    order: 900,
+    Component: function WorkspaceHeaderOptions() {
+      const selection = useContext(WorkspaceSelectionContext)
+      if (!selection?.workspace) return null
+      return createElement(WorkspaceOptions, {
+        ...selection,
+        workspace: selection.workspace,
+      })
+    },
+  })),
+  contribute(appHeaderStartItemsFacet, () => ({
+    id: 'workspace.tabs',
+    order: -100,
+    Component: () =>
+      createElement(Suspense, { fallback: null }, createElement(Tabs)),
+  })),
   factory({
     dependencies: {
+      companions: observe(companionsFacet),
       areas: observe(workspaceAreasFacet),
-      definitions: observe(workspaceDefinitionsFacet),
+      projects: observeService(projectSessionService),
       router: observeService(routerService),
-      settings: observeService(settingsService),
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
+      settings: observeService(settingsService),
     },
-    create: ({ router, editors, save, settings, areas, definitions }) => {
-      const store = createWorkspaceTabs()
+    create: ({
+      router,
+      editors,
+      save,
+      settings,
+      companions,
+      areas,
+      projects,
+    }) => {
+      const library = createWorkspaceLibrary(
+        undefined,
+        companions,
+        areas,
+        (value) => {
+          const service = settings.current.peek()
+          if (!service?.current.peek().layout.workspaces) return false
+          service.send({
+            type: 'set.layout.workspaces',
+            data: { level: 'user', value },
+          })
+          return true
+        }
+      )
+      const shared = projectDefinitions(
+        () => projects.current.value?.currentSession.value
+      )
+      const store = createWorkspaceTabs(library)
       const actions = createTabActions(
         store,
         () => router.current.value,
         () => editors.current.value,
         () => save.current.value
       )
-      const tabs = Object.assign(store, actions)
+      const tabs = Object.assign(store, actions, {
+        projectProblem: shared.problem,
+      })
       const commands = (
         [
           ['newTab', 'New Tab', 'mod+t'],
@@ -215,69 +294,62 @@ export default [
       return {
         items: [
           provide(workspaceTabsService, tabs),
-          workspaceCommandProvider(
-            tabs,
-            () => editors.current.value,
-            () => {
-              const service = settings.current.peek()
-              const setting = service?.current.peek().layout.workspaces
-              if (!service || !setting) return
-              return {
-                areas: areas.peek(),
-                personal: setting.currentSignal.peek(),
-                presets: definitions
-                  .peek()
-                  .map(({ workspace }) => workspace)
-                  .filter((w) => !w.id.startsWith('user.')),
-                update: (value) =>
-                  service.send({
-                    type: 'set.layout.workspaces',
-                    data: { level: 'user', value },
-                  }),
-              }
-            }
-          ),
-          contribute(appHeaderStartItemsFacet, () => ({
-            id: 'workspace.tabs',
-            order: -100,
-            Component: function WorkspaceHeaderTabs() {
-              useSignals()
-              if (
-                !showsWorkspaceTabs(
-                  router.current.value?.location.value.pathname
-                )
-              )
-                return null
-              return createElement(
-                Suspense,
-                { fallback: null },
-                createElement(Tabs, { store: tabs })
-              )
-            },
-          })),
-          contribute(appHeaderEndItemsFacet, () => ({
-            id: 'workspace.picker',
-            order: 900,
-            Component: function WorkspaceHeaderPicker() {
-              useSignals()
-              const selection = tabs.selection.value
-              const location = router.current.value?.location.value
-              return selection && location
-                ? createElement(WorkspacePicker, { ...selection, location })
-                : null
-            },
-          })),
+          workspaceCommandProvider(tabs, () => editors.current.value),
+          contribute(workspaceDefinitionsFacet, () => shared.candidates.value),
+          ...commands,
           contribute(workspaceDefinitionsFacet, () =>
             (
               settings.current.value?.current.value.layout.workspaces
-                ?.currentSignal.value ?? []
+                ?.currentSignal.value ?? library.definitions.value
             ).map((workspace) => ({
               workspace,
               priority: workspace.fileRules?.length ? 2 : -1,
             }))
           ),
-          ...commands,
+          ...(['arrange', 'undo', 'redo'] as const).map((action) =>
+            contribute(commandsFacet, () => {
+              const current = library.active.value
+              if (!current) return
+              const title =
+                action === 'arrange'
+                  ? 'Arrange Workspace'
+                  : action === 'undo'
+                    ? 'Undo layout change'
+                    : 'Redo layout change'
+              return {
+                id: 'workspaces.' + action,
+                name: action,
+                displayName: title,
+                description: title,
+                groupId: 'workspaces',
+                scopes: GLOBAL_COMMAND_SCOPES,
+                needsReview: false,
+                disabled:
+                  action === 'undo'
+                    ? !current.canUndo()
+                    : action === 'redo'
+                      ? !current.canRedo()
+                      : current.arranging.value,
+                onSubmit: () => {
+                  if (action === 'arrange') current.begin()
+                  else current[action]()
+                },
+              }
+            })
+          ),
         ],
+        start() {
+          const stopShared = shared.start()
+          const stopSettings = effect(() => {
+            const field =
+              settings.current.value?.current.value.layout.workspaces
+            if (field) library.definitions.value = field.currentSignal.value
+          })
+          return () => {
+            stopSettings()
+            stopShared()
+          }
+        },
         dispose: tabs.dispose,
       }
     },

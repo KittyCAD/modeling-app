@@ -5,11 +5,9 @@ vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
-import { createContextualCommands } from '@src/lib/commands/contextual'
-import {
-  modelingBehaviorTestContext,
-  modelingTestContext,
-} from '@src/lib/kcl/modeling/testContext'
+import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import { Themes } from '@src/lib/theme'
+import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import type { ActiveSelectionItem } from '@src/lib/kcl/modeling/selection'
 import type { ModelingStatusItem } from '@src/lib/kcl/registry/contract'
 
@@ -18,12 +16,54 @@ beforeAll(async () => {
   await import('@src/lib/kcl/modeling/statusItemViews')
 })
 
+it.each(['local', 'streamed'] as const)(
+  'matches the Modeling header to the %s viewer and restores it on unmount',
+  async (presentation) => {
+    const view = modelingTestContext(presentation)
+    const settings = view.context.settings.current.peek()
+    settings.app.theme.user = Themes.Light
+    settings.modeling.viewportRendering.user = 'default'
+    const header = document.createElement('header')
+    const menu = document.createElement('div')
+    header.append(menu)
+    const mounted = render(
+      <AreaMenuTarget.Provider value={menu}>
+        <KclScene context={view.context} />
+      </AreaMenuTarget.Provider>
+    )
+    const streamed = presentation === 'streamed'
+    try {
+      expect(header.style.backgroundColor).toBe(
+        streamed ? 'rgb(249, 249, 249)' : 'rgb(250, 250, 250)'
+      )
+      await act(async () => {
+        settings.app.theme.user = Themes.Dark
+      })
+      expect(header.style.backgroundColor).toBe(
+        streamed ? 'rgb(28, 28, 28)' : 'rgb(30, 30, 30)'
+      )
+      await act(async () => {
+        settings.app.theme.user = Themes.Light
+        settings.modeling.viewportRendering.user = 'retrocad'
+      })
+      expect(header.style.backgroundColor).toBe(
+        streamed ? 'rgb(0, 0, 0)' : 'rgb(250, 250, 250)'
+      )
+      expect(header.classList.contains('dark')).toBe(streamed)
+    } finally {
+      mounted.unmount()
+      view.dispose()
+    }
+    expect(header.style.background).toBe('')
+    expect(header.classList.contains('dark')).toBe(false)
+  }
+)
+
 it('keeps camera controls and geometry picking active in Home without offering editing shortcuts', async () => {
   const view = modelingTestContext()
   const attachCamera = vi.spyOn(view.context, 'attachCameraViewport')
   const attachCommands = vi.fn(() => () => {})
   const offerCommandsInPalette = vi.fn(() => () => {})
-  view.context.docked = signal(true)
   view.context.behavior.presentation = signal({
     Component: () => null,
     pickingEnabled: signal(true),
@@ -32,7 +72,7 @@ it('keeps camera controls and geometry picking active in Home without offering e
   })
   view.preview.value = true
   try {
-    render(<KclScene context={view.context} />)
+    render(<KclScene context={view.context} workspaceRole="primary" />)
     expect(attachCamera).toHaveBeenCalledOnce()
     expect(attachCommands).not.toHaveBeenCalled()
     expect(offerCommandsInPalette).not.toHaveBeenCalled()

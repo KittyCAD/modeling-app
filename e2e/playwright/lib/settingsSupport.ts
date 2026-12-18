@@ -62,3 +62,10 @@ export async function expectKeybindingsSettingsVisible(page: Page) {
     settings.getByRole('columnheader', { name: 'Keystrokes' })
   ).toBeVisible()
 }
+
+export async function selectSettingsCategory(page: Page, name: string) {
+  const sidebar = page.getByRole('navigation', { name: 'Settings categories' })
+  const button = sidebar.getByRole('button', { name, exact: true })
+  await button.click()
+  await expect(button).toHaveAttribute('aria-current', 'true')
+}

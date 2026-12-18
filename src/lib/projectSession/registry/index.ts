@@ -1,5 +1,5 @@
 import { homePreview } from '@src/lib/projectSession/registry/homePreview'
-import { ModelingHeaderTools } from '@src/lib/projectSession/next/ModelingHeaderTools'
+import { settingsService } from '@src/registry/contracts/settings'
 import {
   createProjectHistory,
   projectHistoryService,
@@ -62,59 +62,52 @@ export const createProjectSessionExtension = (
     operations: FileOperationsRegistryService
   }> = fileOperationsExtension
 ) =>
-  withProjectShellFeature(
-    defineFactory({
-      dependencies: {
-        homePreview,
-        editors: observeService(editorsService),
-        save: observeService(editorSaveService),
-        keymap: observeService(keymapService),
-        scopes: observe(keymapScopesFacet),
-        files,
-        menuItems: observe(projectMenuItemsFacet),
-      },
-      key: id,
-      create: ({
-        homePreview,
-        editors,
-        save,
-        keymap,
-        scopes,
-        files,
-        menuItems,
-      }) => {
-        const service = createProjectSessionService(files.operations)
-        const histories = new WeakMap<OpenProjectSession, ProjectHistory>()
-        const forSession = (opening: OpenProjectSession) => {
-          const existing = histories.get(opening)
-          if (existing) return existing
-          const history = createProjectHistory(opening.signal, homePreview)
-          histories.set(opening, history)
-          return history
-        }
-        function HistoryHeader() {
-          useSignals()
-          const session = useContext(ProjectHeaderSessionContext)?.session
-          if (!session || service.currentSession.value !== session) return null
-          return createElement(
-            Suspense,
-            { fallback: null },
-            createElement(ProjectHistoryHeaderItem, {
-              session,
-              history: forSession(session),
-              editors: editors.current.value,
-              save: save.current.value,
-              keymap: keymap.current.value,
-              keymapScopes: scopes.value,
-            })
-          )
-        }
-        function ProjectMenuHeaderItem() {
-          const header = useContext(ProjectHeaderSessionContext)
-          const session = header?.session
-          useSignals()
-          if (!session || service.currentSession.value !== session) return null
-          return createElement(ProjectSessionMenu, {
+  defineFactory({
+    dependencies: {
+      homePreview,
+      settings: observeService(settingsService),
+      editors: observeService(editorsService),
+      save: observeService(editorSaveService),
+      keymap: observeService(keymapService),
+      scopes: observe(keymapScopesFacet),
+      files,
+      menuItems: observe(projectMenuItemsFacet),
+    },
+    key: id,
+    create: ({
+      homePreview,
+      editors,
+      save,
+      keymap,
+      scopes,
+      files,
+      menuItems,
+      settings,
+    }) => {
+      const reloadSettings = () => {
+        settings.current.value?.send({ type: 'reload.settings' })
+      }
+      const service = createProjectSessionService(files.operations)
+      const removals = computed(() => {
+        const session = service.currentSession.value
+        return session ? pendingFileRemovals(session).value : []
+      })
+      const histories = new WeakMap<OpenProjectSession, ProjectHistory>()
+      const forSession = (opening: OpenProjectSession) => {
+        const existing = histories.get(opening)
+        if (existing) return existing
+        const history = createProjectHistory(opening.signal, homePreview)
+        histories.set(opening, history)
+        return history
+      }
+      function HistoryHeader() {
+        useSignals()
+        const session = useContext(ProjectHeaderSessionContext)?.session
+        if (!session || service.currentSession.value !== session) return null
+        return createElement(
+          Suspense,
+          { fallback: null },
+          createElement(ProjectHistoryHeaderItem, {
             session,
             history: forSession(session),
             editors: editors.current.value,

@@ -51,7 +51,7 @@ async function prepare(
   remote.project.files = sourceFiles
   if (web) await setup(context, page, info)
   const navigate = (route: string) => navigateToAppRoute(page, route)
-  await navigate('/home')
+  await navigate('/home?workspace=home.library')
   await waitForAppLoad(page)
   await expect(page.getByTestId('home-header')).toBeVisible()
   const localSource = {
@@ -161,7 +161,7 @@ async function prepare(
       ? localSource.path
       : localDestination.path,
     renameDuplicateRoundTrip: async () => {
-      await navigate('/home')
+      await navigate('/home?workspace=home.library')
       await waitForAppLoad(page)
       await expect(page.getByTestId('home-header')).toBeVisible()
       await openProjectLibrary(page, destinationLibrary.title)

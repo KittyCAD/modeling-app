@@ -1,0 +1,129 @@
+.frame {
+  container: designArea / size;
+  @apply h-full min-h-0 min-w-0 flex-1 text-sm;
+  overflow-wrap: anywhere;
+}
+
+.libraries {
+  @apply grid h-full min-w-0 gap-1 py-1.5;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: auto;
+}
+
+.libraries > section {
+  padding-inline: 0.625rem;
+}
+
+.libraries [data-library-list] {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+
+.libraries [data-library-list] > section {
+  @apply h-auto overflow-visible pb-1;
+  margin-inline: auto;
+  max-inline-size: calc(100cqi - 1.25rem);
+}
+
+.libraries [data-library-list] > section > * {
+  margin-inline-end: 0;
+}
+
+.libraries [data-library-empty] {
+  @apply m-0 rounded-md border-0 bg-2/50 p-3 text-center text-xs text-2;
+}
+
+.libraries [data-project-cards] {
+  @apply grid grid-cols-1 gap-1;
+}
+
+.libraries
+  [data-project-cards]
+  > li
+  > a[aria-current]
+  h3
+  > span:first-child::before {
+  content: "";
+  @apply size-[6px] shrink-0 rounded-full bg-primary;
+}
+
+@container designArea (width < 28rem) {
+  .libraries [data-library-create] {
+    width: var(--button-height);
+    padding: 0;
+  }
+
+  .libraries [data-library-create] span {
+    display: none;
+  }
+}
+
+@container designArea (height < 13rem) {
+  .libraries {
+    grid-template-rows: auto minmax(6rem, 1fr);
+  }
+}
+
+.libraries [data-library-actions] > button,
+.libraries [data-library-summary],
+.libraries [data-library-summary] > a:first-child > div {
+  @apply rounded-md;
+}
+
+.libraries [data-library-controls] {
+  flex: 1 1 auto;
+}
+
+@container designArea (width < 56rem) {
+  .libraries [data-library-header] {
+    @apply flex-col items-stretch gap-2;
+  }
+
+  .libraries [data-library-header] h1 {
+    @apply truncate text-base;
+  }
+
+  .libraries [data-library-header] > div:first-child,
+  .libraries [data-library-header] > div:first-child > div {
+    @apply min-w-0 max-w-full;
+  }
+
+  .libraries [data-library-details] {
+    @apply my-1 max-h-20 overflow-auto;
+  }
+}
+
+@container designArea (width < 35rem) {
+  .libraries [data-library-details] {
+    @apply hidden;
+  }
+
+  .libraries h2 {
+    @apply text-sm font-semibold;
+  }
+
+  .libraries [data-library-summary],
+  .libraries [data-library-summary] > a {
+    @apply gap-1.5;
+  }
+
+  .libraries [data-library-summary] > a:first-child span {
+    @apply text-sm;
+  }
+
+  .libraries [data-library-description] {
+    @apply sr-only;
+  }
+}
+
+@container designArea (width < 21rem) {
+  .libraries [data-library-count] {
+    @apply hidden;
+  }
+
+  .libraries [data-library-header] h1 {
+    @apply text-sm;
+  }
+}

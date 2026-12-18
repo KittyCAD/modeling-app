@@ -1,4 +1,8 @@
-import { settingsService } from '@src/registry/contracts/settings'
+import type { WorkspaceLibrary } from '@src/lib/workspaces/library'
+import {
+  planPresentations,
+  type PresentationOwners,
+} from '@src/lib/workspaces/presentations'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { linked, placeStatus, statusKey } from '@src/lib/workspaces/status'
 import {
@@ -30,6 +34,7 @@ import {
 import { changeType, moveArea } from '@src/lib/workspaces/layoutEdits'
 import type { Arrangement } from '@src/lib/workspaces/layout'
 import styles from './AreaHeader.module.css'
+import { flushSync } from 'react-dom'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   Fragment,
@@ -37,6 +42,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type UIEvent,
   type CSSProperties,
 } from 'react'
 import {
@@ -58,12 +64,6 @@ import {
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 import {
-  WorkspaceSelectionContext,
-  workspaceSettingsHref,
-} from '@src/lib/workspaces/WorkspacePicker'
-import { routerService } from '@src/registry/contracts/router'
-import {
-  createArrangement,
   areaVisibility,
   leaves,
   updateLayout,
@@ -71,7 +71,11 @@ import {
   type Layout,
 } from '@src/lib/workspaces/layout'
 import { areaChoices } from '@src/lib/workspaces/matching'
+import { tabAreaView } from '@src/lib/workspaces/tabArea'
+
 type Host = {
+  library?: WorkspaceLibrary
+  revealHeaders?: boolean
   context: AreaContext
   areas: readonly AreaContribution[]
   update: (layout: Layout) => void
@@ -81,6 +85,7 @@ type Host = {
 
 type TreeHost = Omit<Host, 'update'> & {
   change: (id: string, change: (node: Layout) => Layout) => void
+  toggle: (item: LayoutLeaf) => void
   primary?: string
   commandOwners: Set<string>
   duplicates: Set<string>
@@ -102,14 +107,24 @@ function AreaContent({
   const { context } = host
   if (area.scope === 'global')
     return (
-      <area.Component>
-        {context.scope === 'global' ? context.content?.get(area.id) : undefined}
-      </area.Component>
+      <area.Component
+        welcome={
+          context.scope === 'global'
+            ? (context.welcome ?? context.content?.get('home.welcome'))
+            : null
+        }
+        libraries={
+          context.scope === 'global'
+            ? (context.libraries ?? context.content?.get('home.libraries'))
+            : null
+        }
+      />
     )
   if (context.scope === 'global') return null
   if (area.scope === 'project')
     return (
       <area.Component
+        sceneLifetime={context.sceneLifetime}
         opening={context.opening}
         openFile={context.openFile}
         active={context.active}
@@ -181,6 +196,23 @@ function AdditionalSurface({
   ) : null
 }
 
+function AreaToggleIcon({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg
+      aria-hidden
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    >
+      <path d="M3.75 8h8.5" />
+      {collapsed && <path d="M8 3.75v8.5" />}
+    </svg>
+  )
+}
+
 function CollapsedBadge({ area }: { area?: AreaContribution }) {
   useSignals()
   const count = area?.scope === 'global' ? area.badge?.value : undefined
@@ -241,7 +273,7 @@ function AreaHeader({
     <header
       ref={header}
       data-rail-id={layout.collapsed ? layout.id : undefined}
-      className={`flex h-9 shrink-0 items-center gap-1 border-b b-4 bg-2 p-1 ${layout.collapsed ? styles.tile : ''}`}
+      className={`flex h-9 shrink-0 items-center gap-1 px-1.5 py-1 ${layout.collapsed ? styles.tile + ' bg-default' : ''}`}
     >
       {host.edit.arranging && (
         <MoveHandle edit={host.edit} item={layout} label={label} />
@@ -307,23 +339,41 @@ function AreaHeader({
         aria-label={action}
         aria-expanded={!layout.collapsed}
         className="relative m-0 grid h-7 w-7 shrink-0 place-items-center rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
-        onClick={() =>
-          host.change(layout.id, () => ({
-            ...layout,
-            autoCollapse: undefined,
-            collapsed: !layout.collapsed,
-          }))
-        }
+        onClick={() => host.toggle(layout)}
       >
-        <CustomIcon
-          name={layout.collapsed ? 'caretDown' : 'caretUp'}
-          aria-hidden
-          className="h-4 w-4"
-        />
+        <AreaToggleIcon collapsed={!!layout.collapsed} />
         {layout.collapsed && <CollapsedBadge area={area} />}
       </button>
     </header>
   )
+}
+
+const scrollbarFades = new WeakMap<HTMLElement, Animation>()
+
+function revealScrollbar({ currentTarget, target }: UIEvent<HTMLElement>) {
+  if (!(target instanceof HTMLElement) || !currentTarget.contains(target))
+    return
+  const fade = scrollbarFades.get(target)
+  if (fade?.playState === 'running') {
+    fade.currentTime = 0
+    return
+  }
+  const reduced =
+    !!target.closest('[data-reduce-motion]') ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const animation = target.animate(
+    [
+      { scrollbarColor: 'oklch(var(--_foreground-3)) transparent' },
+      { scrollbarColor: 'transparent transparent' },
+    ],
+    {
+      delay: 650,
+      duration: reduced ? 0 : 300,
+      fill: 'backwards',
+      easing: 'ease-out',
+    }
+  )
+  scrollbarFades.set(target, animation)
 }
 
 function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
@@ -364,7 +414,10 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
     <section
       aria-label={label}
       tabIndex={-1}
-      className={`${styles.area} ${styles.tile} bg-default`}
+      data-area-id={layout.id}
+      data-area-type={layout.areaId}
+      onScrollCapture={revealScrollbar}
+      className={`${styles.area} ${styles.tile} bg-default ${host.edit.reveal && !host.edit.arranging ? styles.reveal : ''}`}
     >
       <AreaHeader host={host} layout={layout} menu={setTarget} />
       {host.edit.arranging && !host.edit.source && (
@@ -452,7 +505,7 @@ function Rail({
       role="toolbar"
       aria-label="Collapsed areas"
       aria-orientation={vertical ? 'vertical' : 'horizontal'}
-      className={`${styles.tile} flex shrink-0 gap-1 bg-2 p-1 [writing-mode:horizontal-tb] ${vertical ? 'w-9 flex-col overflow-y-auto' : 'h-9 overflow-x-auto'}`}
+      className={`${styles.tile} flex shrink-0 gap-1 bg-default p-1 [writing-mode:horizontal-tb] ${vertical ? 'w-9 flex-col overflow-y-auto' : 'h-9 overflow-x-auto'}`}
     >
       {items.map((item) => {
         const area = host.areas.find(
@@ -477,11 +530,7 @@ function Rail({
             onClick={() =>
               host.edit.source
                 ? host.edit.drop(item.id, 'swap')
-                : host.change(item.id, () => ({
-                    ...item,
-                    autoCollapse: undefined,
-                    collapsed: false,
-                  }))
+                : host.toggle(item)
             }
             className="relative m-0 flex min-h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
           >
@@ -491,12 +540,7 @@ function Rail({
               className="h-5 w-5"
             />
             <CollapsedBadge area={area} />
-            {labels && (
-              <>
-                <span>{label}</span>
-                <CustomIcon name="caretDown" aria-hidden className="h-4 w-4" />
-              </>
-            )}
+            {labels && <span>{label}</span>}
           </button>
         )
       })}
@@ -579,7 +623,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
       ref={group}
       direction={node.direction}
       style={{ gap: gutter }}
-      className="min-h-0 min-w-0 flex-1"
+      className={`${styles.surface} min-h-0 min-w-0 flex-1`}
     >
       {children.map((c) => {
         const { child, index, items } = c
@@ -614,7 +658,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
               />
             )}
             <Panel
-              className="flex min-h-0 min-w-0 flex-col"
+              className={`flex min-h-0 min-w-0 flex-col ${host.edit.arranging ? 'app-motion:transition-[flex-grow] app-motion:duration-[50ms] app-motion:ease-out' : ''}`}
               id={child.id}
               order={index}
               minSize={minimums[position]}
@@ -629,16 +673,69 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
   )
 }
 
+function toggleArea(
+  surface: HTMLElement | null,
+  item: LayoutLeaf,
+  update: () => void
+) {
+  if (
+    !surface ||
+    !('startViewTransition' in surface) ||
+    surface.matches(':active-view-transition') ||
+    surface.querySelector(':active-view-transition') ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+    return update()
+
+  const id = CSS.escape(item.id)
+  const target = () =>
+    surface
+      .querySelector(`[data-area-id="${id}"], [data-rail-id="${id}"]`)
+      ?.closest<HTMLElement>('.' + styles.tile)
+
+  const before = target()
+  if (!before) return update()
+  // A split disappears when its last expanded panel collapses.
+  const group = before.closest<HTMLElement>(
+    item.collapsed
+      ? '[data-panel-group]'
+      : '[data-panel-group]:has(> [data-layout-divider])'
+  )
+  const scope = (group ?? surface) as HTMLElement & {
+    startViewTransition: Document['startViewTransition']
+  }
+  before.style.viewTransitionName = 'toggled'
+  let after: HTMLElement | undefined | null
+  const transition = scope.startViewTransition({
+    types: [item.collapsed ? 'expand' : 'collapse'],
+    update() {
+      flushSync(update)
+      before.style.viewTransitionName = ''
+      after = target()
+      if (after) after.style.viewTransitionName = 'toggled'
+    },
+  })
+  void transition.finished.then(() => {
+    if (after) after.style.viewTransitionName = ''
+  })
+}
+
 export function WorkspaceHost({
   layout: savedLayout,
   context,
   areas,
-  update,
-  companions = [],
+  update: saveLayout,
+  library,
+  revealHeaders,
+  companions: provided,
   arrangement,
 }: Host & { layout: Layout }) {
   useSignals()
-  const layout = areaVisibility(savedLayout, areas)
+  const { layout, update } = tabAreaView(
+    arrangement,
+    areaVisibility(savedLayout, areas),
+    saveLayout
+  )
   const available =
     context.scope !== 'global' && context.active
       ? context.editors.areaState(context.active).value.available
@@ -648,6 +745,10 @@ export function WorkspaceHost({
   const [source, pick] = useState<string>()
   const arranging = arrangement?.arranging.value ?? false
   const { choices, disabled } = areaChoices(areas, context.scope, available)
+  for (const { areaId, scope } of arrangement?.definition.optionalAreas ?? []) {
+    if (!areas.some((a) => a.id === areaId && a.scope === scope))
+      disabled.add(areaId)
+  }
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
   const owners = useRef<PresentationOwners>(new Map())
@@ -659,6 +760,14 @@ export function WorkspaceHost({
   useLayoutEffect(() => {
     owners.current = nextOwners
   })
+  useLayoutEffect(() => {
+    if (!library || !arrangement) return
+    library.active.value = arrangement
+    return () => {
+      if (library.active.peek() === arrangement)
+        library.active.value = undefined
+    }
+  }, [library, arrangement])
   useLayoutEffect(() => {
     if (!arranging) pick(undefined)
   }, [arranging])
@@ -683,8 +792,8 @@ export function WorkspaceHost({
     })
     return () => cancelAnimationFrame(frame)
   }, [request, arrangement, placement, reduceMotion])
-  const companions = library?.companions.value ?? []
-  const drag = useLayoutDrag(layout, disabled, update, arrangement, companions)
+  const companions = provided ?? library?.companions.value ?? []
+  const drag = useLayoutDrag(layout, disabled, update)
   useLayoutEffect(() => {
     const surface = drag.surface.current
     if (surface)
@@ -697,6 +806,7 @@ export function WorkspaceHost({
       )
   })
   const edit: Editing = {
+    reveal: revealHeaders ?? false,
     pins(item) {
       if (!arrangement) return []
       const status = arrangement.statusBar.value
@@ -741,6 +851,16 @@ export function WorkspaceHost({
     commandOwners,
     duplicates,
     primary,
+    toggle: (item) =>
+      toggleArea(reduceMotion ? null : drag.surface.current, item, () =>
+        update(
+          updateLayout(layout, item.id, () => ({
+            ...item,
+            autoCollapse: undefined,
+            collapsed: !item.collapsed,
+          }))
+        )
+      ),
     change: (id, change) => update(updateLayout(layout, id, change)),
   }
   return (
@@ -760,7 +880,7 @@ export function WorkspaceHost({
         <div
           ref={drag.surface}
           data-layout-surface=""
-          className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]"
+          className={`${styles.surface} relative isolate flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]`}
         >
           <Tree node={layout} host={host} />
           {edit.arranging && (
@@ -780,159 +900,18 @@ export function WorkspaceHost({
           )}
         </div>
       </div>
-      {items.map((item) => (
-        <AreaPortal
-          key={item.id}
-          id={item.id}
-          placement={placement}
-          visible={!item.collapsed}
-        >
-          <Area host={host} layout={item} />
-        </AreaPortal>
-      ))}
-    </>
-  )
-}
-export function HomeWorkspace({
-  registry,
-  location,
-  header,
-  welcome,
-  children,
-}: {
-  registry: Registry
-  location: Location
-  header: ReactNode
-  welcome: ReactNode
-  children: ReactNode
-}) {
-  useSignals()
-  const tabs = registry.optional(workspaceTabsService)
-  const context = { tab: { scope: 'global' as const } }
-  const candidates = registry
-    .observe(workspaceDefinitionsFacet)
-    .value.filter((candidate) => matchesWorkspace(candidate, context))
-  const params = new URLSearchParams(location.search)
-  const defaultWorkspace = location.pathname.startsWith(PATHS.LIBRARY + '/')
-    ? 'home'
-    : 'home.composer'
-  const retained = tabs?.retainedDefinition(
-    tabs.activeId.value,
-    params.get('workspace') ?? undefined
-  )
-  if (retained && matchesWorkspace({ workspace: retained }, context))
-    candidates.push({ workspace: retained })
-  const workspace = resolveWorkspace(
-    candidates,
-    context,
-    params.get('workspace') ?? defaultWorkspace
-  )
-  const empty = location.state?.emptyWorkspace === true
-  const href = location.pathname + location.search
-  const id = workspaceTabId(location.state, location.key)
-  useLayoutEffect(() => {
-    if (!tabs) return
-    if (empty) return tabs.visitEmpty()
-    if (
-      !(
-        location.pathname === PATHS.HOME ||
-        location.pathname.startsWith(PATHS.LIBRARY + '/')
-      )
-    )
-      return
-    tabs.visitHome(href, id, location.key, workspace?.label)
-  }, [tabs, empty, href, id, location.pathname, location.key, workspace?.label])
-  if (!tabs || !workspace)
-    return (
-      <>
-        {header}
-        <div className="overflow-y-auto max-lg:grid-rows-[auto_auto_max-content] [@media(max-height:640px)]:lg:grid-rows-[auto_max-content] self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
-          {welcome}
-          {children}
-        </div>
-      </>
-    )
-  if (empty)
-    return (
-      <>
-        <WorkspaceSelectionContext.Provider value={undefined}>
-          {header}
-        </WorkspaceSelectionContext.Provider>
-        <main className="grid flex-1 place-items-center">
-          <Link
-            replace
-            to={PATHS.HOME}
-            className="rounded px-3 py-2 text-sm hover:bg-3"
+      {items
+        .filter((item) => !item.collapsed || !duplicates.has(item.id))
+        .map((item) => (
+          <AreaPortal
+            key={item.id}
+            id={item.id}
+            placement={placement}
+            visible={!item.collapsed}
           >
-            Open Home
-          </Link>
-        </main>
-      </>
-    )
-  const tabId = tabs.activeId.value
-  const areas = tabs.library.areas.value
-  const arrangement = tabId
-    ? tabs.arrangement(tabId, workspace.id, () =>
-        createArrangement(
-          workspace,
-          undefined,
-          undefined,
-          () => tabs.library.areas.value
-        )
-      )
-    : undefined
-  const layout = arrangement?.get() ?? workspace.layout
-  const select = (next: string) => {
-    const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
-    if (inSettings) params.delete('tab')
-    const pathname =
-      next === 'home.composer'
-        ? PATHS.HOME
-        : location.pathname.replace(/\/settings$/, '')
-    if (next === 'home.composer' || next === defaultWorkspace)
-      params.delete('workspace')
-    else params.set('workspace', next)
-    return registry.required(routerService).navigate(
-      {
-        pathname,
-        search: params.toString(),
-      },
-      {
-        replace: inSettings,
-        state: { ...location.state, workspaceTabId: tabId },
-      }
-    )
-  }
-  return (
-    <>
-      <WorkspaceSelectionContext.Provider
-        value={{
-          workspace,
-          settingsHref: workspaceSettingsHref(location),
-          library: tabs.library,
-          options: candidates.map((candidate) => candidate.workspace),
-          select,
-        }}
-      >
-        {header}
-      </WorkspaceSelectionContext.Provider>
-      <main className="isolate flex flex-col min-h-0 flex-1">
-        <WorkspaceHost
-          key={JSON.stringify([tabId, workspace.id])}
-          context={{ scope: 'global', welcome, libraries: children }}
-          areas={areas}
-          layout={layout}
-          revealHeaders={
-            registry.optional(settingsService)?.current.value.layout
-              .alwaysShowAreaHeaders.currentSignal.value === false
-          }
-          library={tabs.library}
-          arrangement={arrangement}
-          update={(next) => {
-            arrangement?.set(next)
-          }}
-        />
-      </main>
+            <Area host={host} layout={item} />
+          </AreaPortal>
+        ))}
     </>
   )
 }

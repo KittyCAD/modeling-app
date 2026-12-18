@@ -6,7 +6,7 @@ import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type { KeymapService } from '@src/registry/contracts/keymap'
 import type { ProjectExplorerRowContextMenuItem } from '@src/registry/contracts/projectExplorer'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { CustomIconName } from '@src/components/CustomIcon'
+import { projectFileIcon } from '@src/lib/projectExplorer/fileIcon'
 import {
   FileExplorer,
   StatusDot,
@@ -33,6 +33,7 @@ import {
 import { fsFileDeletion, fsMoveFile } from '@src/editor/plugins/fs'
 import { kclErrorsByFilename } from '@src/lang/errors'
 import { newKclFile } from '@src/lang/project'
+import { importFileExtensions } from '@src/lang/wasmFileExtensions'
 import type { App } from '@src/lib/app'
 import { useApp, useSingletons } from '@src/lib/boot'
 import type { Command } from '@src/lib/commandTypes'
@@ -265,6 +266,10 @@ export function ProjectExplorerTree({
   host,
 }: ProjectExplorerProps & { host: ProjectExplorerHost }) {
   const { commands, fileOperations, keymap, rowContextMenuItems, errors } = host
+  const importExtensions = useMemo(
+    () => importFileExtensions(wasmInstance),
+    [wasmInstance]
+  )
   const rowContextMenuContext = useMemo<
     Omit<ProjectExplorerRowContextMenuItemContext, 'row'>
   >(
@@ -1077,7 +1082,6 @@ export function ProjectExplorerTree({
     const requestedRows: FileExplorerRow[] =
       flattenedData.map((child) => {
         const isFile = child.children === null
-        const isKCLFile = isFile && child.name?.endsWith(FILE_EXT)
 
         /**
          * If any parent is closed, keep the history of open children
@@ -1095,14 +1099,11 @@ export function ProjectExplorerTree({
           (openedRowsForRender[child.parentPath] ||
             project.name === child.parentPath) &&
           !isAnyParentClosed
-        let icon: CustomIconName = 'file'
-        if (isKCLFile) {
-          icon = 'kcl'
-        } else if (!isFile && !isOpen) {
-          icon = 'folder'
-        } else if (!isFile && isOpen) {
-          icon = 'folderOpen'
-        }
+        const icon = isFile
+          ? projectFileIcon(child.name, importExtensions)
+          : isOpen
+            ? 'folderOpen'
+            : 'folder'
         const errorsAsKeyValue = Array.from(runtimeErrors, ([key, value]) => ({
           key,
           value,
@@ -1117,7 +1118,7 @@ export function ProjectExplorerTree({
         const row: FileExplorerRow = {
           // copy over all the other data that was built up to the DOM render row
           ...child,
-          icon: icon,
+          icon,
           isFolder: !isFile,
           status: hasRuntimeError ? StatusDot() : <></>,
           isOpen,
@@ -1426,7 +1427,15 @@ export function ProjectExplorerTree({
     rowsToRenderRef.current = requestedRowsToRender
     previousProject.current = project
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [project, openedRows, fakeRow, activeIndex, errors, file?.path])
+  }, [
+    project,
+    openedRows,
+    fakeRow,
+    activeIndex,
+    errors,
+    file?.path,
+    importExtensions,
+  ])
   useEffect(() => {
     if (isRenaming) {
       const fileExplorerContainerElement = fileExplorerContainer.current

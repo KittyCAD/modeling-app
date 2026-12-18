@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { signal } from '@preact/signals-core'
 import type { UserOrgInfo, UserResponse } from '@kittycad/lib'
 import {
@@ -150,6 +149,31 @@ it('offers both global areas independently and places them together in Account',
   } finally {
     await registry.dispose()
   }
+})
+
+it('keeps empty fields editable and account deletion available through a disclosure', async () => {
+  render(<AccountArea />)
+  await screen.findByText(/Confirmation pending/i)
+  expect(screen.queryByText('Phone number')).toBeNull()
+  const details = screen.getByText('Delete account').closest('details')
+  expect(details).not.toHaveAttribute('open')
+  fireEvent.click(screen.getByText('Delete account'))
+  expect(details).toHaveAttribute('open')
+  expect(
+    screen.getByRole('link', { name: /Review account deletion/ })
+  ).toHaveAttribute('href', expect.stringMatching(/account#delete-account$/))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit details' }))
+  expect(screen.getByLabelText('Phone number')).toHaveValue('')
+})
+
+it('shows an existing deletion notice without expanding the disclosure manually', async () => {
+  auth.user.value = { ...user, deletion_scheduled: true }
+  render(<AccountArea />)
+  await screen.findByText(/Confirmation pending/i)
+  expect(screen.getByText('Delete account').closest('details')).toHaveAttribute(
+    'open'
+  )
+  expect(screen.getByText(/scheduled for deletion/)).toBeVisible()
 })
 
 it('saves profile edits without dropping usage preferences or changing the login email', async () => {
