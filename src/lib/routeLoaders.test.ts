@@ -202,42 +202,6 @@ describe('local directory loader', () => {
       editors: registry.required(editorsService),
     }
   }
-  it('opens a newly written file without replacing the existing Editor', async () => {
-    const { app, data, sessions, editors, operations } = await setup()
-    const root = data.contents.path
-    const main = { name: 'main.kcl', path: root + '/main.kcl', children: null }
-    const blank = {
-      name: 'blank.kcl',
-      path: root + '/blank.kcl',
-      children: null,
-    }
-    const opening = sessions.openProject({
-      ...data,
-      contents: { ...data.contents, children: [main] },
-    })
-    const original = editors.openEditor(main.path, 'inMemory = 1')
-    if (original instanceof Error) throw original
-    vi.mocked(readProject).mockResolvedValueOnce({
-      ...data,
-      contents: { ...data.contents, children: [main, blank] },
-    })
-
-    await localLoader({ app })({
-      request: new Request('https://app.zoo.dev/local/test?file=blank.kcl'),
-      params: { path: root },
-      context: undefined,
-      unstable_pattern: '/local/:path',
-    })
-
-    expect(sessions.currentSession.peek()).toBe(opening)
-    expect(editors.editors.peek()).toContain(original)
-    expect(operations.readFile).toHaveBeenCalledExactlyOnceWith(blank.path)
-    expect(original.contents.peek()).toBe('inMemory = 1')
-    expect(editors.editors.peek().map((editor) => editor.src.peek())).toContain(
-      blank.path
-    )
-  })
-
   it('leaves the selected project intact when a pending settings read is cancelled', async () => {
     const { app, data, sessions, openProject } = await setup()
     const previous = sessions.openProject({

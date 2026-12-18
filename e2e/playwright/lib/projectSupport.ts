@@ -14,8 +14,6 @@ export async function createProject({
     await page.getByRole('button', { name: 'Create project' }).click()
     await page.getByTestId('cmd-bar-arg-value').fill(name)
     await page.getByRole('button', { name: 'Continue' }).click()
-
-    // Wait for project navigation to finish loading the scene.
     await expect(page.getByTestId('stream')).toBeVisible({ timeout: 10_000 })
 
     if (returnHome) {

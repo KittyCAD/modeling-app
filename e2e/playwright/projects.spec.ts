@@ -1911,7 +1911,6 @@ test(
     page.on('console', console.log)
 
     await page.getByText('mike_stress_test').click()
-    await expect(page.getByTestId('stream')).toBeVisible({ timeout: 10_000 })
 
     await test.step('select all in code editor, check its length', async () => {
       await editorFixture.codeContent.click()

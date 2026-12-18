@@ -164,8 +164,6 @@ export class HomePageFixture {
     await this.projectButtonNew.click()
     await this.projectTextName.fill(projectTitle)
     await this.projectButtonContinue.click()
-
-    // The stream visibility assertion also waits for project navigation.
     await expect(this.page.getByTestId('stream')).toBeVisible({
       timeout: 10_000,
     })
