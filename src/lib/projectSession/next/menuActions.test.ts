@@ -1,5 +1,5 @@
-import * as samples from '@src/lib/kclSamples'
 import '@src/lib/projectSession/next/testFeature'
+import * as samples from '@src/lib/kclSamples'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

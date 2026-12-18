@@ -1,3 +1,13 @@
+import { CodeHeaderMenu } from '@src/lib/projectSession/next/CodeHeaderMenu'
+import { FeatureTreeMenu } from '@src/lib/kcl/featureTree/FeatureTreeMenu'
+import {
+  pendingFileOpen,
+  filePreview,
+} from '@src/lib/projectSession/next/pendingFileOpen'
+import { codeErrors } from '@src/lib/editors/diagnostics'
+import { EditorView as CodeMirror } from '@codemirror/view'
+import { isPlaywright } from '@src/lib/isPlaywright'
+import { playwrightLayoutConfig } from '@src/lib/layout/configs/playwright'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { zookeeperPaneButton } from '@src/lib/zookeeper/paneStyle'
 import { ZookeeperPaneView } from '@src/lib/zookeeper/components/ZookeeperPaneView'
@@ -48,7 +58,8 @@ const ProjectZookeeperPane = lazy(() =>
   )
 )
 
-const layoutName = 'project-shell-default'
+const useTestLayout = isPlaywright()
+const layoutName = useTestLayout ? 'test' : 'project-shell-default'
 
 export interface ProjectPaneContext {
   active: EditorViewInstance | undefined
@@ -87,12 +98,14 @@ export function DockedMode({
 export function ProjectLayout({
   active,
   panes,
+  paneToolbars,
   editors,
   settings,
   actionLibrary,
   files: Files,
   projectLifetime,
 }: {
+  paneToolbars?: ProjectShellInputs['paneToolbars']['value']
   panes?: ProjectShellInputs['panes']['value']
   active?: EditorViewInstance
   editors: EditorsService
@@ -107,7 +120,9 @@ export function ProjectLayout({
   const configs = values.layout.configs.currentSignal.value
   const paneOpenBehavior = values.layout.paneOpenBehavior.currentSignal.value
   const showDebugPanel = values.debug.showPanel.currentSignal.value
-  const saved = configs[layoutName]?.layout ?? configs.default?.layout
+  const saved =
+    configs[layoutName]?.layout ??
+    (useTestLayout ? playwrightLayoutConfig : configs.default?.layout)
   const layout = useMemo(
     () => applyPaneOpenBehavior(saved ?? defaultLayoutConfig, paneOpenBehavior),
     [saved, paneOpenBehavior]
@@ -169,7 +184,11 @@ export function ProjectLayout({
     const dock = (
       mode: string,
       icon: NonNullable<AreaLibrary[string]['icon']>,
-      closeWith?: DefaultLayoutPaneID
+      options: {
+        closeWith?: DefaultLayoutPaneID
+        header?: 'primary' | 'nested'
+        Menu?: typeof CodeHeaderMenu
+      } = {}
     ) => ({
       hide: () => false,
       Component: function DockedPane({
@@ -177,6 +196,15 @@ export function ProjectLayout({
         onClose,
       }: AreaTypeComponentProps) {
         const { active } = useContext(PaneContext)
+        useSignals()
+        const loading =
+          mode === 'editors.code' && !!pendingFileOpen(projectLifetime).value
+        const candidate =
+          mode === 'editors.code'
+            ? filePreview(projectLifetime).value
+            : undefined
+        const preview =
+          candidate && candidate.owner === active?.id ? candidate : undefined
         const [actions, setActions] = useState<HTMLSpanElement | null>(null)
         return (
           <LayoutPanel
@@ -187,21 +215,68 @@ export function ProjectLayout({
             <LayoutPanelHeader
               id={layout.id}
               icon={icon}
-              Menu={<span className="contents" ref={setActions} />}
+              Menu={
+                <>
+                  {options.Menu && active && !loading && !preview?.message && (
+                    <options.Menu
+                      editor={active.editor}
+                      view={active.codeView.value}
+                    />
+                  )}
+                  <span className="contents" ref={setActions} />
+                </>
+              }
               title={layout.label}
-              onClose={onClose && (() => onClose(closeWith))}
+              className={
+                options.header === 'primary' ? 'min-h-[37px]' : undefined
+              }
+              onClose={
+                options.header !== 'nested' && onClose
+                  ? () => onClose(options.closeWith)
+                  : undefined
+              }
             />
-            <Suspense fallback={null}>
-              {active && (
-                <DockedHeaderActions.Provider value={actions}>
-                  <DockedMode
-                    editors={editors}
-                    instance={active}
-                    modeId={mode}
-                  />
-                </DockedHeaderActions.Provider>
-              )}
-            </Suspense>
+            {loading && (
+              <div role="status" aria-label="Loading file">
+                Loading file…
+              </div>
+            )}
+            {preview && (
+              <div className="flex flex-col items-start gap-2 p-3 text-sm">
+                {preview.message && <p>{preview.message}</p>}
+                {preview.openAnyway && (
+                  <button
+                    type="button"
+                    className="action-button"
+                    onClick={preview.openAnyway}
+                  >
+                    Open anyway
+                  </button>
+                )}
+                {preview.importFile && (
+                  <button
+                    type="button"
+                    className="action-button"
+                    onClick={preview.importFile}
+                  >
+                    Import in current file
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="contents" inert={loading}>
+              <Suspense fallback={null}>
+                {active && !preview?.message && (
+                  <DockedHeaderActions.Provider value={actions}>
+                    <DockedMode
+                      editors={editors}
+                      instance={active}
+                      modeId={mode}
+                    />
+                  </DockedHeaderActions.Provider>
+                )}
+              </Suspense>
+            </div>
           </LayoutPanel>
         )
       },
@@ -228,17 +303,38 @@ export function ProjectLayout({
           )
         },
       },
-      [AreaType.Code]: dock('editors.code', 'code'),
-      [AreaType.FeatureTree]: dock(
-        'kcl.feature-tree',
-        'model',
-        DefaultLayoutPaneID.FeatureTree
-      ),
-      [AreaType.Bodies]: dock(
-        'kcl.bodies',
-        'model',
-        DefaultLayoutPaneID.FeatureTree
-      ),
+      [AreaType.Code]: {
+        ...dock('editors.code', 'code', {
+          header: 'primary',
+          Menu: CodeHeaderMenu,
+        }),
+        useNotifications() {
+          useSignals()
+          const { active } = useContext(PaneContext)
+          const view = active?.codeView.value
+          if (!view) return
+          const errors = codeErrors(view).value
+          return {
+            value: errors.length,
+            onClick(event) {
+              event.preventDefault()
+              event.stopPropagation()
+              layoutActions.toggle(DefaultLayoutPaneID.Code, true)
+              const first = errors[0]
+              if (!first) return
+              view.dispatch({
+                effects: CodeMirror.scrollIntoView(first.from, { y: 'center' }),
+              })
+            },
+          }
+        },
+      },
+      [AreaType.FeatureTree]: dock('kcl.feature-tree', 'model', {
+        header: 'primary',
+        closeWith: DefaultLayoutPaneID.FeatureTree,
+        Menu: FeatureTreeMenu,
+      }),
+      [AreaType.Bodies]: dock('kcl.bodies', 'model', { header: 'nested' }),
       [AreaType.NamedViews]: dock('kcl.named-views', 'namedView'),
       [AreaType.Variables]: dock('kcl.variables', 'make-variable'),
       [AreaType.Logs]: dock('kcl.logs', 'logs'),
@@ -272,7 +368,7 @@ export function ProjectLayout({
         },
       },
     }
-  }, [projectLifetime, editors, showDebugPanel, Files])
+  }, [projectLifetime, editors, showDebugPanel, Files, layoutActions])
 
   return (
     <PaneContext.Provider
@@ -285,6 +381,7 @@ export function ProjectLayout({
     >
       <LayoutRootNode
         layout={layout}
+        paneToolbars={paneToolbars}
         paneShortcuts={panes?.shortcuts.value}
         getLayout={layoutActions.get}
         setLayout={layoutActions.set}

@@ -96,7 +96,8 @@ const publishHeader = factory({
 
     function ProjectPublishHeaderItem() {
       useSignals()
-      const opening = useContext(ProjectHeaderSessionContext)?.session
+      const header = useContext(ProjectHeaderSessionContext)
+      const opening = header?.session
       const projects = nextSession.current.value
       const account = auth.current.value
       const token = account?.token.value
@@ -142,6 +143,7 @@ const publishHeader = factory({
         return null
 
       return createElement(ProjectSessionPublishButton, {
+        hasValidModel: header.hasValidModel.value,
         session: opening,
         cloud: cloudStorage,
         editors: documents,
