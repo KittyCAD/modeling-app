@@ -439,12 +439,21 @@ test(
     )
     const instruction = 'Click Start Sketch and select the XY plane.'
     const guide = (text: string) =>
-      wire.command('application.waitForSketch', {
-        event: 'entered',
-        after: 0,
+      wire.command('application.guide', {
+        target: 'kcl.modeling.startSketch',
         instruction: text,
       })
+    expect(wire.catalog).toContainEqual(
+      expect.objectContaining({ id: 'application.guide' })
+    )
+    expect(
+      await wire.command('application.guide', {
+        target: 'kcl.modeling.exitSketch',
+        instruction: 'Exit the sketch.',
+      })
+    ).toMatchObject({ status: 'rejected' })
     expect(await guide(' ')).toMatchObject({ status: 'rejected' })
+    await expect(viewer).toHaveCount(0)
     await page.evaluate(() =>
       localStorage.setItem('zds.zookeeper.proactiveWorkspaces', 'false')
     )
@@ -464,6 +473,8 @@ test(
       exact: true,
     })
     await expect(start).toBeEnabled()
+    await expect(start).toHaveAttribute('data-guided', '')
+    await expect(start).toHaveCSS('outline-style', 'solid')
     const after = (await wire.command('workspaces.inspect'))?.result
     if (!isRecord(after)) throw new Error('Missing Workspace inspection')
     expect(after.areaContext).toContainEqual(
@@ -476,6 +487,7 @@ test(
     wire.finish('Let’s make a model together.')
     await expect(page.getByText(instruction, { exact: true })).toBeVisible()
     await start.click()
+    await expect(viewer.locator('[data-guided]')).toHaveCount(0)
     await expect(
       viewer.getByText('Select a plane or face to start sketching.')
     ).toBeVisible()
@@ -558,6 +570,23 @@ test(
     const initial = await inspectSketch()
     expect(initial).toMatchObject({ mode: 'inactive', recent: [] })
     const instruction = 'Start a sketch and pick a plane.'
+    const start = viewer.getByRole('button', {
+      name: 'Start Sketch',
+      exact: true,
+    })
+    // The model can be ready while a UI restriction still disables the button.
+    await start.evaluate((button) => button.setAttribute('disabled', ''))
+    expect(
+      await wire.command('application.guide', {
+        target: 'kcl.modeling.startSketch',
+        instruction,
+      })
+    ).toMatchObject({
+      status: 'rejected',
+      error: expect.stringContaining('disabled'),
+    })
+    await expect(chat.getByText(instruction, { exact: true })).toHaveCount(0)
+    await start.evaluate((button) => button.removeAttribute('disabled'))
     expect(
       await wire.command('application.waitForSketch', {
         event: 'entered',
@@ -570,9 +599,8 @@ test(
     })
     wire.finish('I’ll guide you through it.')
     await expect(chat).toContainText('I’ll guide you through it.')
-    await viewer
-      .getByRole('button', { name: 'Start Sketch', exact: true })
-      .click()
+    await expect(start).toHaveAttribute('data-guided', '')
+    await start.click()
     await expect(
       viewer.getByText('Select a plane or face to start sketching.')
     ).toBeVisible()
@@ -599,11 +627,9 @@ test(
       chat.getByRole('status').filter({ hasText: 'Entered sketch mode' })
     ).toBeVisible()
 
-    const editing = await inspectSketch()
     expect(
-      await wire.command('application.waitForSketch', {
-        event: 'exited',
-        after: editing.revision,
+      await wire.command('application.guide', {
+        target: 'kcl.modeling.exitSketch',
         instruction: 'Exit the sketch.',
       })
     ).toMatchObject({
@@ -612,8 +638,10 @@ test(
     })
     wire.finish('Let me know when you’re done.')
     await expect(chat).toContainText('Let me know when you’re done.')
+    await expect(exit).toHaveAttribute('data-guided', '')
     await stopGuiding.click()
     await expect(stopGuiding).toBeHidden()
+    await expect(exit).not.toHaveAttribute('data-guided', '')
     await exit.click()
     await expect(
       viewer.getByRole('button', { name: 'Start Sketch', exact: true })
