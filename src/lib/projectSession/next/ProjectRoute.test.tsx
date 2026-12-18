@@ -31,6 +31,7 @@ import {
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
+import { recentChatsArea } from '@src/lib/zookeeper/registry/recentChats'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
   commandsFacet,
@@ -899,6 +900,41 @@ describe('project screen', () => {
     expect(router.state.location.search).toBe('?workspace=manufacture')
     router.dispose()
   })
+  it('opens old Homebase links in Home with independent Areas', async () => {
+    await installHomeWorkspaces()
+    await services.replace(menuEntries, [
+      workspaces,
+      designAreas,
+      manufacture,
+      recentChatsArea,
+    ])
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home?workspace=homebase'],
+    })
+    render(<RouterProvider router={router} />)
+    expect(
+      await screen.findByRole('combobox', { name: 'Workspace' })
+    ).toHaveValue('Home')
+    expect(
+      await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
+    ).toBeEnabled()
+    for (const label of [
+      'Recent Chats',
+      'Zookeeper',
+      'Projects',
+      'Manufacturing',
+      'Interface',
+    ]) {
+      expect(
+        screen.getByRole('button', { name: 'Collapse ' + label })
+      ).toBeVisible()
+    }
+    const composer = within(screen.getByRole('region', { name: 'Zookeeper' }))
+    fireEvent.click(composer.getByRole('button', { name: 'Show area types' }))
+    expect(await screen.findByRole('option', { name: 'Welcome' })).toBeVisible()
+    expect(screen.queryByRole('option', { name: 'Welcome Area' })).toBeNull()
+    router.dispose()
+  })
   it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
     await installHomeWorkspaces()
     await services.replace(menuEntries, [workspaces, designAreas, manufacture])
@@ -938,14 +974,7 @@ describe('project screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
     expect(
       (await screen.findAllByRole('option')).map((item) => item.textContent)
-    ).toEqual([
-      'Home',
-      'Homebase',
-      'Design',
-      'Manufacture',
-      'Interface',
-      'Account',
-    ])
+    ).toEqual(['Home', 'Design', 'Manufacture', 'Interface', 'Account'])
     router.dispose()
   })
   it('opens the standalone Libraries area from Design and returns to Home on Back', async () => {

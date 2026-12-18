@@ -10,39 +10,23 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { contribute, provide, Registry, slot } from 'plankton'
-import toast from 'react-hot-toast'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import home from '@src/lib/home/registry'
 import analysis from '@src/lib/analysis/registry'
 import manufacture from '@src/lib/manufacturing/registry'
-import {
-  factoryJobsFacet,
-  personalPluginsFacet,
-} from '@src/lib/home/registry/contract'
-import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
-import { area } from '@src/lib/workspaces/presets'
+import { factoryJobsFacet } from '@src/lib/home/registry/contract'
 import workspaces from '@src/lib/workspaces/registry'
-import {
-  workspaceAreasFacet,
-  workspaceDefinitionsFacet,
-  workspaceTabsService,
-} from '@src/lib/workspaces/registry/contract'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { HomeWorkspace } from '@src/lib/workspaces/WorkspaceHost'
-import {
-  homeProjectEntriesFacet,
-  type HomeProjectEntryContribution,
-} from '@src/registry/contracts/homeProjects'
 import { routerService } from '@src/registry/contracts/router'
-import homeProjects from '@src/registry/extensions/homeProjects'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
 
 let registry: Registry
-const send = vi.fn()
 vi.mock('@src/lib/boot', () => ({
-  useApp: () => ({ registry, commands: { send }, fileOperations: {} }),
+  useApp: () => ({ registry }),
 }))
 vi.mock('@src/lib/zookeeper/components/HomeComposer', () => ({
   HomeComposer: () => <textarea aria-label="Ask Zookeeper" />,
@@ -51,7 +35,6 @@ vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
 
 beforeEach(() => {
   localStorage.removeItem('zds.workspace.design')
-  localStorage.removeItem('zds.workspace.homebase')
   registry = new Registry()
 })
 afterEach(async () => {
@@ -74,28 +57,12 @@ function Home() {
   )
 }
 
-function destination(id: string) {
-  return contribute(
-    workspaceDefinitionsFacet,
-    (): WorkspaceCandidate => ({
-      workspace: {
-        id,
-        label: id,
-        defaultScope: 'global',
-        defaultVersion: 1,
-        layout: area('home.welcome', 'global'),
-      },
-    })
-  )
-}
-
 async function setup() {
   const routes = createRouterRegistryService()
   const providers = slot([])
   await registry.configure([
     workspaces,
     home,
-    homeProjects,
     contribute(workspaceAreasFacet, () => homeComposerArea),
     providers,
     provide(routerService, routes),
@@ -112,25 +79,21 @@ async function setup() {
         ),
       },
     ],
-    { initialEntries: ['/home?workspace=homebase'] }
+    { initialEntries: ['/home?workspace=design'] }
   )
   render(<RouterProvider router={router} />)
-  await screen.findByRole('button', { name: 'New Design' })
+  await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
   return { router, providers }
 }
 
 const click = (name: string | RegExp) =>
   fireEvent.click(screen.getByRole('button', { name }))
 
-it('uses the live composer above the widgets without registering a second one', async () => {
-  const { router } = await setup()
-  const composer = screen.getByRole('region', { name: 'Zookeeper' })
-  expect(
-    await within(composer).findByRole('textbox', { name: 'Ask Zookeeper' })
-  ).toBeEnabled()
-  expect(screen.queryByRole('region', { name: 'Libraries' })).toBeNull()
-
-  await act(() => router.navigate('/home?workspace=design'))
+it('keeps the Welcome sidebar and live composer in Design', async () => {
+  await setup()
+  expect(screen.getByRole('region', { name: 'Welcome' })).toHaveTextContent(
+    'Welcome'
+  )
   expect(screen.getByRole('region', { name: 'Libraries' })).toBeVisible()
   expect(
     await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
@@ -138,7 +101,7 @@ it('uses the live composer above the widgets without registering a second one', 
   expect(await screen.findByText('Start a design')).toBeVisible()
 })
 
-it('switches between Homebase previews and keeps sample chats local', async () => {
+it('switches between the live composer and local sample chats in Design', async () => {
   const user = userEvent.setup()
   const { router } = await setup()
   const choose = async (from: string, to: string) => {
@@ -167,52 +130,14 @@ it('switches between Homebase previews and keeps sample chats local', async () =
   expect(
     await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
   ).toBeVisible()
-  expect(screen.getByRole('button', { name: 'New Design' })).toBeVisible()
-  expect(router.state.location.search).toBe('?workspace=homebase')
+  expect(router.state.location.search).toBe('?workspace=design')
 })
 
-it('places all four widgets under a single Welcome Area header', async () => {
+it('withdraws and restores the Design starters with their plugins', async () => {
   const { providers } = await setup()
-  await act(() => registry.replace(providers, [manufacture, analysis]))
-  const welcome = within(screen.getByRole('region', { name: 'Welcome Area' }))
-  expect(welcome.getAllByRole('combobox', { name: 'Area type' })).toHaveLength(
-    1
-  )
-  expect(welcome.getAllByRole('group')).toHaveLength(4)
-  for (const name of ['Design', 'Manufacture', 'Extend', 'Interface']) {
-    const widget = within(welcome.getByRole('group', { name }))
-    expect(
-      widget.getByRole('button', { name: `Open ${name} workspace` })
-    ).toBeVisible()
-  }
-  const user = userEvent.setup()
-  await user.click(welcome.getByRole('button', { name: 'Show area types' }))
-  expect(screen.getByRole('option', { name: 'Welcome Area' })).toBeVisible()
-  // The Manufacture shortcut can be placed independently of the Welcome widgets.
-  expect(screen.getByRole('option', { name: 'Manufacture' })).toBeVisible()
-  expect(
-    screen.queryByRole('option', {
-      name: /^(Design|Extend|Interface)$/,
-    })
-  ).toBeNull()
-  await user.keyboard('{Escape}')
-  click('Collapse Welcome Area')
-  expect(screen.queryByRole('button', { name: 'New Design' })).toBeNull()
-  expect(screen.getByRole('region', { name: 'Zookeeper' })).toBeVisible()
-  click('Expand Welcome Area')
-  expect(
-    await screen.findByRole('button', { name: 'New Design' })
-  ).toBeVisible()
-})
-
-it('withdraws and restores the Homebase choices and Design starters with their plugins', async () => {
-  const { router, providers } = await setup()
   const user = userEvent.setup()
   async function checkChoices(hasAnalysis: boolean, hasManufacture: boolean) {
-    const welcome = within(screen.getByRole('region', { name: 'Welcome Area' }))
-    expect(!!welcome.queryByRole('group', { name: 'Manufacture' })).toBe(
-      hasManufacture
-    )
+    const welcome = within(screen.getByRole('region', { name: 'Welcome' }))
     await user.click(welcome.getByRole('button', { name: 'Show area types' }))
     expect(!!screen.queryByRole('option', { name: 'Analysis' })).toBe(
       hasAnalysis
@@ -229,7 +154,6 @@ it('withdraws and restores the Homebase choices and Design starters with their p
   await checkChoices(false, true)
   await act(() => registry.replace(providers, [analysis, manufacture]))
   await checkChoices(true, true)
-  await act(() => router.navigate('/home?workspace=design'))
   click('Expand Analysis')
   click('Expand Manufacture')
   await screen.findByText('What do you want to test?')
@@ -242,89 +166,6 @@ it('withdraws and restores the Homebase choices and Design starters with their p
   expect(screen.getByRole('region', { name: 'Manufacture' })).toBeVisible()
 })
 
-it('offers a starting action in all four widgets and keeps Homebase open in its own Tab', async () => {
-  const { router, providers } = await setup()
-  expect(screen.getByText('No recent projects.')).toBeVisible()
-  click('New Design')
-  expect(send).toHaveBeenCalledWith({
-    type: 'Find and select command',
-    data: { groupId: 'projects', name: 'Create project' },
-  })
-  await act(() =>
-    registry.replace(providers, [
-      destination('manufacture'),
-      destination('extend'),
-    ])
-  )
-  expect(screen.getByText('No recent jobs.')).toBeVisible()
-  for (const [name, search] of [
-    ['All Projects', '?workspace=design'],
-    ['Recent Jobs', '?workspace=manufacture'],
-    ['Submit Factory Job', '?workspace=manufacture&action=new-job'],
-    ['Create a Plugin', '?workspace=extend&action=new-plugin'],
-    ['Explore APIs', '?workspace=api'],
-    ['Get API Token', '?workspace=api&action=new-token'],
-    ['AI Assistant (MCP)', '?workspace=api&guide=mcp'],
-    ['Terminal (CLI)', '?workspace=api&guide=cli'],
-    ['Editor Setup (LSP)', '?workspace=api&guide=lsp'],
-  ]) {
-    click(name)
-    expect(router.state.location.search).toBe(search)
-    expect(registry.required(workspaceTabsService).items.value[0].href).toBe(
-      '/home?workspace=homebase'
-    )
-    await act(() => router.navigate(-1))
-  }
-  await act(() => registry.replace(providers, [destination('interface')]))
-  click('Open Design workspace')
-  expect(router.state.location.search).toBe('?workspace=design')
-  await act(() => router.navigate(-1))
-  click('Open Interface workspace')
-  expect(router.state.location.search).toBe('?workspace=interface')
-  await act(() => router.navigate(-1))
-})
-
-it('links the most recently modified accessible projects to their own project route', async () => {
-  const { providers } = await setup()
-  const entries: HomeProjectEntryContribution[] = [
-    {
-      source: 'remote',
-      status: 'cloud-only',
-      readWriteAccess: true,
-      remoteProjectId: 'older',
-      name: 'Block',
-      modified: 1,
-    },
-    {
-      source: 'remote',
-      status: 'cloud-only',
-      readWriteAccess: true,
-      remoteProjectId: 'one/two',
-      name: 'bracket',
-      title: 'Bracket',
-      modified: 2,
-    },
-    {
-      source: 'local',
-      status: 'local',
-      readWriteAccess: false,
-      localProjectPath: '/private',
-      name: 'Private',
-      modified: 3,
-    },
-  ]
-  await act(() =>
-    registry.replace(providers, [
-      contribute(homeProjectEntriesFacet, () => entries),
-    ])
-  )
-  const links = within(
-    screen.getByRole('group', { name: 'Design' })
-  ).getAllByRole('link')
-  expect(links.map((item) => item.textContent)).toEqual(['Bracket', 'Block'])
-  expect(links[0]).toHaveAttribute('href', '/project/one%2Ftwo')
-})
-
 it('opens the same Factory job from Design without starting a new quote', async () => {
   const { router, providers } = await setup()
   await act(() =>
@@ -335,7 +176,6 @@ it('opens the same Factory job from Design without starting a new quote', async 
       ]),
     ])
   )
-  await act(() => router.navigate('/home?workspace=design'))
   click('Expand Manufacture')
   const pane = within(
     await screen.findByRole('region', { name: 'Manufacture' })
@@ -350,41 +190,4 @@ it('opens the same Factory job from Design without starting a new quote', async 
   expect(router.state.location.search).toBe(
     '?workspace=manufacture&job=part+%26+1'
   )
-})
-
-it('hands off the selected job or plugin and handles destinations appearing and disappearing', async () => {
-  const { router, providers } = await setup()
-  const unavailable = vi.spyOn(toast, 'error').mockReturnValue('unavailable')
-  expect(
-    screen.queryByRole('button', { name: 'Open Manufacture workspace' })
-  ).toBeNull()
-  expect(router.state.location.search).toBe('?workspace=homebase')
-  const items = [
-    destination('manufacture'),
-    destination('extend'),
-    contribute(factoryJobsFacet, () => [
-      { id: 'part & 1', title: 'Mount', status: 'Awaiting quote' },
-    ]),
-    contribute(personalPluginsFacet, () => [
-      { id: 'holes/2', title: 'Hole Pattern Builder' },
-    ]),
-  ]
-  await act(() => registry.replace(providers, items))
-  click(/Mount.*Awaiting quote/)
-  expect(router.state.location.search).toBe(
-    '?workspace=manufacture&job=part+%26+1'
-  )
-  await act(() => router.navigate(-1))
-  click(/Hole Pattern Builder/)
-  expect(router.state.location.search).toBe(
-    '?workspace=extend&plugin=holes%2F2'
-  )
-  await act(() => router.navigate(-1))
-  await act(() => registry.replace(providers, []))
-  expect(screen.queryByText('Mount')).toBeNull()
-  click('Open Extend workspace')
-  expect(unavailable).toHaveBeenCalledOnce()
-  await act(() => registry.replace(providers, items))
-  click('Open Extend workspace')
-  expect(router.state.location.search).toBe('?workspace=extend')
 })

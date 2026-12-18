@@ -14,14 +14,12 @@ import type { SetupGuide } from '@src/lib/apiAccount/Integrations'
 import { routerService } from '@src/registry/contracts/router'
 
 const destinations = {
-  Design: ['design'],
   Manufacture: ['manufacture'],
-  Extend: ['extend'],
   Interface: ['interface', 'api'],
   Account: ['account'],
 }
 
-export type Section = keyof typeof destinations
+type Section = keyof typeof destinations
 
 export type InterfaceTarget = {
   area:
@@ -39,9 +37,8 @@ type Target =
   | InterfaceTarget
   | {
       area?: never
-      action?: 'new-job' | 'new-plugin'
+      action?: 'new-job'
       job?: string
-      plugin?: string
     }
 
 export function destinationFor(

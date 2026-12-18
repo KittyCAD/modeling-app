@@ -2,13 +2,10 @@ import type { CustomIconName } from '@src/components/CustomIcon'
 import type * as Browser from '@src/lib/home/Browser'
 import { LibrariesArea } from '@src/lib/home/LibrariesArea'
 import { createElement, lazy } from 'react'
-import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
-import { area, designToolAreas } from '@src/lib/workspaces/presets'
 import { contribute } from 'plankton'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
   workspaceAreasFacet,
-  workspaceDefinitionsFacet,
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 
@@ -92,43 +89,9 @@ const homeAreas: AreaContribution[] = [
       default: (await import('@src/lib/home/ChatPreview')).ChatPreview,
     })),
   },
-  {
-    id: 'home.widgets',
-    scope: 'global',
-    label: 'Welcome Area',
-    icon: 'layout',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/home/Widgets')).WelcomeArea,
-    })),
-  },
 ]
 
 export default withProjectShellFeature(
-  [
-    ...homeAreas.map((item) => contribute(workspaceAreasFacet, () => item)),
-    contribute(
-      workspaceDefinitionsFacet,
-      (): WorkspaceCandidate => ({
-        priority: -1,
-        workspace: {
-          id: 'homebase',
-          label: 'Homebase',
-          defaultScope: 'global',
-          defaultVersion: 1,
-          optionalAreas: designToolAreas(false),
-          layout: {
-            kind: 'split',
-            id: 'homebase',
-            direction: 'vertical',
-            sizes: [70, 30],
-            children: [
-              area('home.composer', 'global'),
-              area('home.widgets', 'global'),
-            ],
-          },
-        },
-      })
-    ),
-  ],
+  homeAreas.map((item) => contribute(workspaceAreasFacet, () => item)),
   'home.areas'
 )
