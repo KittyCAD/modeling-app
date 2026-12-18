@@ -4,9 +4,10 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { useApp } from '@src/lib/boot'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import { libraryView } from '@src/lib/workspaces/presets'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { routerService } from '@src/registry/contracts/router'
 
 export function LibraryFilter({
@@ -86,10 +87,10 @@ export function LibraryFilter({
               type="button"
               className="menuButton m-0 w-full px-2 py-1.5 hover:!bg-3 focus-visible:!bg-3"
               onClick={() => {
-                void Promise.resolve(
-                  registry
-                    .required(routerService)
-                    .navigate(`${PATHS.HOME}?workspace=${libraryView.id}`)
+                void openHomeTab(
+                  registry.optional(workspaceTabsService),
+                  registry.required(routerService).navigate,
+                  libraryView.id
                 ).catch(reportRejection)
               }}
             >

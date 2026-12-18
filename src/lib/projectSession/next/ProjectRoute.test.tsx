@@ -977,11 +977,11 @@ describe('project screen', () => {
     ).toEqual(['Home', 'Design', 'Manufacture', 'Interface', 'Account'])
     router.dispose()
   })
-  it('opens the standalone Libraries area from Design and returns to Home on Back', async () => {
+  it('opens Manage Libraries in a new tab and preserves the original Home tab', async () => {
     await installHomeWorkspaces()
     const user = userEvent.setup()
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
-      initialEntries: ['/home'],
+      initialEntries: ['/home?sort_by=name'],
     })
     render(<RouterProvider router={router} />)
     await user.click(
@@ -995,6 +995,25 @@ describe('project screen', () => {
     ).toHaveTextContent('Project browser')
     expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
     expect(router.state.location.search).toBe('?workspace=home.library')
+    const strip = within(
+      screen.getByRole('navigation', { name: 'Workspace tabs' })
+    )
+    expect(strip.getByRole('link', { name: 'Libraries' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    const home = strip.getByRole('link', { name: 'Home' })
+    expect(home).toHaveAttribute('href', '/home?sort_by=name')
+    await user.click(home)
+    expect(
+      await screen.findByRole('button', { name: 'Filter libraries' })
+    ).toBeVisible()
+    expect(router.state.location.search).toBe('?sort_by=name')
+    await act(() => router.navigate(-1))
+    expect(strip.getByRole('link', { name: 'Libraries' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
     await act(() => router.navigate(-1))
     expect(
       await screen.findByRole('button', { name: 'Filter libraries' })
