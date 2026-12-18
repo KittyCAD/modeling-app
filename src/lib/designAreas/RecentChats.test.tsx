@@ -37,6 +37,7 @@ function arrangement(layout: Layout, id = 'home.dashboard') {
 }
 const chats = [{ key: 'a', projectName: 'Gear', label: 'Adjust teeth' }]
 const rows = signal(chats)
+const unread = signal(new Set<string>())
 const history = { hasMore: signal(true), loading: signal(false) }
 const active = signal(arrangement(home))
 const navigate = vi.fn()
@@ -46,7 +47,7 @@ vi.mock('@src/lib/boot', () => ({
     registry: {
       required: () => ({
         rows,
-        unread: { value: new Set() },
+        unread,
       }),
       optional: (service: unknown) => {
         if (service === workspaceTabsService)
@@ -68,6 +69,7 @@ vi.mock('@src/lib/zookeeper/components/composerDraft', () => ({
 }))
 
 beforeEach(() => {
+  unread.value = new Set()
   rows.value = chats
   history.hasMore.value = true
   history.loading.value = false
@@ -78,6 +80,33 @@ beforeEach(() => {
   active.value = arrangement(home)
 })
 afterEach(cleanup)
+
+it('keeps questions accented and tones down finished chats once read', () => {
+  const entries = ['working', 'question', 'complete'].map((status) => ({
+    key: status,
+    id: status,
+    projectName: 'Gear',
+    label: status,
+    status,
+    queuedPromptCount: status === 'working' ? 2 : 0,
+  }))
+  rows.value = entries
+  unread.value = new Set(['question', 'complete'])
+  render(<RecentChats />)
+  const working = screen.getByRole('img', { name: 'Working' })
+  expect(working).toHaveClass('text-2')
+  expect(working).toContainElement(screen.getByTestId('spinner'))
+  expect(working).toHaveTextContent('2')
+  const finished = screen.getByRole('img', { name: 'Finished' })
+  expect(finished).toHaveClass('text-chat')
+  act(() => {
+    unread.value = new Set()
+  })
+  expect(finished).toHaveClass('text-2')
+  expect(screen.getByRole('img', { name: 'Waiting for input' })).toHaveClass(
+    'text-chat'
+  )
+})
 
 it('previews an empty inbox in just one Area and restores its chats', () => {
   render(
