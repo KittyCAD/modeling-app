@@ -52,25 +52,45 @@ pub(crate) struct ExtrusionFaceSource {
     pub role: ExtrusionFaceRole,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum FaceSource {
+    Sweep(ExtrusionFaceSource),
+    ShellInner(OwnedFace),
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct BodyFaceSources {
-    faces_by_source: IndexMap<ExtrusionFaceSource, Vec<Uuid>>,
+    faces_by_source: IndexMap<FaceSource, Vec<Uuid>>,
     sources_by_face: IndexMap<Uuid, Vec<ExtrusionFaceSource>>,
 }
 
 impl BodyFaceSources {
     fn record(&mut self, face: Uuid, source: ExtrusionFaceSource) {
+        self.record_source(face, FaceSource::Sweep(source));
+    }
+
+    fn record_source(&mut self, face: Uuid, source: FaceSource) {
         let faces = self.faces_by_source.entry(source).or_default();
         if !faces.contains(&face) {
             faces.push(face);
-            self.sources_by_face.entry(face).or_default().push(source);
+            if let FaceSource::Sweep(source) = source {
+                self.sources_by_face.entry(face).or_default().push(source);
+            }
         }
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&ExtrusionFaceSource, &[Uuid])> {
-        self.faces_by_source
-            .iter()
-            .map(|(source, faces)| (source, faces.as_slice()))
+        self.faces_by_source.iter().filter_map(|(source, faces)| {
+            let FaceSource::Sweep(source) = source else { return None };
+            Some((source, faces.as_slice()))
+        })
+    }
+
+    pub(crate) fn shell_inner_faces(&self) -> impl Iterator<Item = (&OwnedFace, &[Uuid])> {
+        self.faces_by_source.iter().filter_map(|(source, faces)| match source {
+            FaceSource::ShellInner(outside) => Some((outside, faces.as_slice())),
+            FaceSource::Sweep(_) => None,
+        })
     }
 
     pub(crate) fn live_extrusions(&self) -> indexmap::IndexSet<ArtifactId> {
@@ -91,7 +111,7 @@ impl BodyFaceSources {
 
     #[allow(dead_code)]
     pub(crate) fn faces(&self, source: ExtrusionFaceSource) -> Option<&[Uuid]> {
-        self.faces_by_source.get(&source).map(Vec::as_slice)
+        self.faces_by_source.get(&FaceSource::Sweep(source)).map(Vec::as_slice)
     }
 
     #[allow(dead_code)]
@@ -131,8 +151,39 @@ pub(super) fn subtraction_sources(
     inputs: &[(Uuid, &BodyFaceSources)],
     output_owners: &[Uuid],
 ) -> Option<IndexMap<Uuid, BodyFaceSources>> {
+    remap_face_sources(report, inputs, output_owners, None)
+}
+
+pub(super) fn shell_face_sources(
+    report: &ChangeReport,
+    owner: Uuid,
+    input: &BodyFaceSources,
+) -> Option<BodyFaceSources> {
+    remap_face_sources(report, &[(owner, input)], &[owner], Some(owner))?.shift_remove(&owner)
+}
+
+fn remap_face_sources(
+    report: &ChangeReport,
+    inputs: &[(Uuid, &BodyFaceSources)],
+    output_owners: &[Uuid],
+    shell_owner: Option<Uuid>,
+) -> Option<IndexMap<Uuid, BodyFaceSources>> {
     let mut successors: HashMap<OwnedFace, Vec<OwnedFace>> = HashMap::new();
+    let mut generated = IndexMap::new();
     for change in &report.changes {
+        if let TopologyChange::Generated { sources, output } = change {
+            let owner = shell_owner?;
+            let [source] = sources.as_slice() else { return None };
+            let outside = owned_face(source)?;
+            let inside = owned_face(output)?;
+            if outside.0 != owner || inside.0 != owner || outside == inside {
+                return None;
+            }
+            if generated.insert(inside, outside).is_some() {
+                return None;
+            }
+            continue;
+        }
         let (input, outputs) = match change {
             TopologyChange::Split { input, outputs } if outputs.len() > 1 => (input, outputs.as_slice()),
             TopologyChange::Modified { input, output } => (input, std::slice::from_ref(output)),
@@ -171,10 +222,18 @@ pub(super) fn subtraction_sources(
                     .get(&input_face)
                     .map_or(std::slice::from_ref(&input_face), Vec::as_slice);
                 for &(output_owner, output_face) in outputs {
-                    bodies.get_mut(&output_owner)?.record(output_face, source);
+                    if generated.contains_key(&(output_owner, output_face)) {
+                        return None;
+                    }
+                    bodies.get_mut(&output_owner)?.record_source(output_face, source);
                 }
             }
         }
+    }
+    for ((owner, face), source) in generated {
+        bodies
+            .get_mut(&owner)?
+            .record_source(face, FaceSource::ShellInner(source));
     }
     Some(bodies)
 }
@@ -234,10 +293,10 @@ pub(super) fn copied_face_sources(
         .map(|&owner| {
             let faces = &face_copies[&owner];
             let mut output = BodyFaceSources::default();
-            for (&source, input_faces) in input_sources.iter() {
+            for (&source, input_faces) in &input_sources.faces_by_source {
                 output.faces_by_source.entry(source).or_default();
                 for face in input_faces {
-                    output.record(*faces.get(face)?, source);
+                    output.record_source(*faces.get(face)?, source);
                 }
             }
             Some((owner, output))

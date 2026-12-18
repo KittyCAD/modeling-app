@@ -4,6 +4,8 @@ use anyhow::Result;
 use kcmc::ModelingCmd;
 use kcmc::each_cmd as mcmd;
 use kcmc::length_unit::LengthUnit;
+use kcmc::ok_response::OkModelingCmdResponse;
+use kcmc::websocket::OkWebSocketResponseData;
 use kittycad_modeling_cmds as kcmc;
 
 use super::args::TyF64;
@@ -33,7 +35,7 @@ pub async fn shell(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
 }
 
 async fn inner_shell(
-    solids: Vec<Solid>,
+    mut solids: Vec<Solid>,
     thickness: TyF64,
     faces: Vec<FaceTag>,
     exec_state: &mut ExecState,
@@ -87,21 +89,43 @@ async fn inner_shell(
         )));
     }
 
-    exec_state
-        .batch_modeling_cmd(
-            ModelingCmdMeta::from_args(exec_state, &args),
-            ModelingCmd::from(
-                mcmd::Solid3dShellFace::builder()
-                    .hollow(false)
-                    .face_ids(face_ids)
-                    .object_id(solids[0].id)
-                    .shell_thickness(LengthUnit(thickness.unwrap_to_mm()))
-                    .build(),
-            ),
-        )
-        .await?;
+    let thickness = thickness.unwrap_to_mm();
+    let report_changes = exec_state.experimental_features_allowed()
+        && solids.len() == 1
+        && face_ids.len() == 1
+        && thickness > 0.0
+        && !args.ctx.no_engine_commands().await;
+    let shell = ModelingCmd::from(
+        mcmd::Solid3dShellFace::builder()
+            .hollow(false)
+            .face_ids(face_ids)
+            .object_id(solids[0].id)
+            .shell_thickness(LengthUnit(thickness))
+            .build(),
+    );
 
-    exec_state.invalidate_body_topology(solids[0].id);
+    if report_changes {
+        let id = exec_state.next_uuid();
+        let response = exec_state
+            .send_modeling_cmd_with_report(ModelingCmdMeta::from_args_id(exec_state, &args, id), shell, true)
+            .await?;
+        let OkWebSocketResponseData::Modeling {
+            modeling_response: OkModelingCmdResponse::Solid3dShellFace(_),
+            change_report,
+        } = response
+        else {
+            return Err(KclError::new_internal(KclErrorDetails::new(
+                "Failed to get the result of the shell operation.".to_owned(),
+                vec![args.source_range],
+            )));
+        };
+        exec_state.apply_shell_face_report(&mut solids[0], id.into(), change_report.as_ref());
+    } else {
+        exec_state
+            .batch_modeling_cmd(ModelingCmdMeta::from_args(exec_state, &args), shell)
+            .await?;
+        exec_state.invalidate_body_topology(solids[0].id);
+    }
     Ok(solids)
 }
 
