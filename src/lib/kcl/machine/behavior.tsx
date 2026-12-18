@@ -5,6 +5,7 @@ import { isPlaywright } from '@src/lib/isPlaywright'
 import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import { computed } from '@preact/signals-core'
 import type {
+  BlankSceneTool,
   ModelingBehavior,
   ModelingBehaviorContext,
 } from '@src/lib/kcl/modeling/behavior'
@@ -55,6 +56,15 @@ export function machinePresentation(
 ) {
   const { revealSource } = context
   return {
+    startTool: (tool: BlankSceneTool) => {
+      owner.commandSource.activate()
+      if (tool === 'sketch')
+        owner.actor.send({
+          type: 'Enter sketch',
+          data: { forceNewSketch: true },
+        })
+      else selectCommand(owner.commands.actor, tool)
+    },
     importFile: (path: string) => {
       // Files owns focus when a user accepts a preview. Resolve Import against
       // the Modeling view that will receive the new source statement.
