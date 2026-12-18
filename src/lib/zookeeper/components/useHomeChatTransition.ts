@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { Registry } from 'plankton'
 import { useApp } from '@src/lib/boot'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
+import { reportRejection } from '@src/lib/trap'
 
 export const homeSlideDuration = 320
 type Scene = 'welcome' | 'chat'
@@ -97,6 +98,11 @@ export async function returnToHomeChat(
         clearTimeout(timeout)
       }
     },
+  })
+  // Skipping a slow snapshot rejects ready even when navigation succeeds.
+  void transition.ready.catch((error: unknown) => {
+    if (!(error instanceof DOMException && error.name === 'AbortError'))
+      reportRejection(error)
   })
   await transition.updateCallbackDone
   return navigation
