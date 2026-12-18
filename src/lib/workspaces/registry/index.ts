@@ -6,8 +6,6 @@ import {
 } from '@src/registry/contracts/settings'
 import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
-import { withUserFeature } from '@src/lib/projectSession/next/feature'
-import { workspaceShellFacet } from '@src/lib/workspaces/registry/contract'
 import { projectNavigation } from '@src/lib/workspaces/navigation'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
@@ -118,9 +116,9 @@ export const presets: WorkspaceCandidate[] = [
   },
 ]
 
-export const workspaceItems = [
+export default [
+  contribute(settingsFacet, () => workspaceSettings),
   workspaceVisibility,
-  contribute(workspaceShellFacet, () => true),
   ...presets.map((candidate) =>
     contribute(workspaceDefinitionsFacet, () => candidate)
   ),
@@ -253,8 +251,4 @@ export const workspaceItems = [
       }
     },
   }),
-]
-export default [
-  contribute(settingsFacet, () => workspaceSettings),
-  withUserFeature(workspaceItems, 'zds_project_shell_refactor', 'workspaces'),
 ]

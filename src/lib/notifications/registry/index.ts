@@ -3,7 +3,6 @@ import { factory, provide } from 'plankton'
 import { authService } from '@src/lib/auth/registry/contract'
 import { runtimeService } from '@src/registry/contracts/runtime'
 import { observeService } from '@src/registry/inputs'
-import { withUserFeature } from '@src/lib/projectSession/next/feature'
 import { createHistory } from '@src/lib/notifications/history'
 import { createNotifications } from '@src/lib/notifications/notifications'
 import { toastPresenter } from '@src/lib/notifications/toastPresenter'
@@ -59,11 +58,4 @@ export const notificationPublisher = factory({
   },
 })
 
-export default [
-  notificationPublisher,
-  withUserFeature(
-    notificationHistory,
-    'zds_project_shell_refactor',
-    'notifications.history'
-  ),
-]
+export default [notificationPublisher, notificationHistory]

@@ -1,12 +1,10 @@
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
-import { authService } from '@src/lib/auth/registry/contract'
-import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
-import { projectPaneService } from '@src/lib/projectSession/registry/paneCommands'
 import { routerService } from '@src/registry/contracts/router'
 import {
   workspaceTabsService,
   navigationFacet,
 } from '@src/lib/workspaces/registry/contract'
+import { authService } from '@src/lib/auth/registry/contract'
 import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
@@ -31,13 +29,9 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import {
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
-  workspaceShellFacet,
 } from '@src/lib/workspaces/registry/contract'
 export function projectShellInputs(registry: Registry) {
   return {
-    panes: computed(() => registry.optional(projectPaneService)),
-    paneToolbars: registry.observe(layoutPaneToolbarsFacet),
-    workspaceShell: registry.observe(workspaceShellFacet),
     router: computed(() => registry.required(routerService)),
     tabs: computed(() => registry.optional(workspaceTabsService)),
     navigation: registry.observe(navigationFacet),

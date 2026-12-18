@@ -1,24 +1,18 @@
-import { DefaultLayoutPaneID as Pane } from '@src/lib/layout/configs/default'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { selectCommand } from '@src/lib/commandUtils'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
-import { ActionType, type ActionLibrary } from '@src/lib/layout/types'
+import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
+import {
+  PROJECT_IMPORT_COMMAND,
+  PROJECT_ARCHIVE_COMMAND,
+} from '@src/lib/projectSession/registry/menuCommands'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
 import type { MenuLabels } from '@src/menu/channels'
-
-const legacyPanes: Partial<Record<MenuLabels, Pane>> = {
-  'View.Panes.Feature tree': Pane.FeatureTree,
-  'View.Panes.KCL code': Pane.Code,
-  'View.Panes.Project files': Pane.Files,
-  'View.Panes.Variables': Pane.Variables,
-  'View.Panes.Logs': Pane.Logs,
-  'View.Panes.Zookeeper': Pane.Zookeeper,
-}
 
 const paneItems: Partial<Record<MenuLabels, string>> = {
   'View.Panes.Feature tree': 'kcl.feature-tree',
@@ -34,7 +28,7 @@ export function useProjectNativeMenu(
   inputs: Omit<ProjectShellInputs, 'session'>,
   session: OpenProjectSession,
   active: EditorAreaGroup | undefined,
-  actions: ActionLibrary
+  target: ModelExportTarget | undefined
 ) {
   useMenuListener(({ menuLabel }) => {
     if (
@@ -42,9 +36,6 @@ export function useProjectNativeMenu(
       inputs.projects.peek().currentSession.peek() !== session
     )
       return
-    const legacy = legacyPanes[menuLabel]
-    if (legacy && !inputs.workspaceShell.peek())
-      return inputs.panes.peek()?.setOpen(legacy, true)
     const pane = paneItems[menuLabel]
     if (pane) {
       const area = inputs.areas.peek().find((area) => area.id === pane)
@@ -100,12 +91,18 @@ export function useProjectNativeMenu(
         }),
       'File.Import project': () =>
         selectCommand(commands.actor, IMPORT_PROJECT_COMMAND),
-      'File.Add file to project': actions[ActionType.AddFile].execute,
-      'File.Export project archive':
-        actions[ActionType.ExportProjectArchive].execute,
-      'File.Export current part': actions[ActionType.Export].execute,
-      'Help.Command Palette...': actions[ActionType.CommandBar].execute,
-      'View.Command Palette...': actions[ActionType.CommandBar].execute,
+      'File.Add file to project': () =>
+        selectCommand(commands.actor, PROJECT_IMPORT_COMMAND),
+      'File.Export project archive': () =>
+        selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND),
+      'File.Export current part': () => {
+        const command = target?.prepare('Export')
+        if (!command) return
+        commands.send({ type: 'Open' })
+        commands.send({ type: 'Select command', data: { command } })
+      },
+      'Help.Command Palette...': () => commands.send({ type: 'Open' }),
+      'View.Command Palette...': () => commands.send({ type: 'Open' }),
       'File.Preferences.Theme': () =>
         selectCommand(commands.actor, {
           groupId: 'settings',
