@@ -1,4 +1,19 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  areaKeysService,
+  toggleChord,
+} from '@src/lib/workspaces/registry/areaShortcuts'
+import { Registry } from 'plankton'
+import { commandsFacet } from '@src/registry/contracts/commands'
+import workspaces from '@src/lib/workspaces/registry'
+import type { AreaKeys } from '@src/lib/workspaces/areaKeys'
+import {
+  act,
+  fireEvent,
+  cleanup,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, it } from 'vitest'
@@ -48,8 +63,10 @@ const areas: AreaContribution[] = [
   },
 ]
 function Example({
+  areaKeys,
   direction = 'horizontal',
 }: {
+  areaKeys?: AreaKeys
   direction?: 'horizontal' | 'vertical'
 }) {
   const [layout, update] = useState<Layout>({
@@ -61,6 +78,7 @@ function Example({
   })
   return (
     <WorkspaceHost
+      areaKeys={areaKeys}
       layout={layout}
       update={update}
       areas={areas}
@@ -119,12 +137,14 @@ it.each(['horizontal', 'vertical'] as const)(
     const rail = screen.getByRole('toolbar', { name: 'Collapsed areas' })
     expect(rail).toHaveAttribute('aria-orientation', direction)
     const expand = within(rail).getByRole('button', { name: 'Expand Welcome' })
+    expect(
+      within(expand).getByRole('tooltip', { hidden: true })
+    ).toHaveTextContent('Welcome')
+    expect(within(expand).getAllByText('Welcome')).toHaveLength(
+      direction === 'vertical' ? 1 : 2
+    )
     expect(screen.getByTestId('area-toggle-welcome')).toBe(expand)
     expect(expand).toHaveAttribute('data-area-instance', 'welcome')
-    expect(expand).toHaveAttribute('title', 'Welcome')
-    if (direction === 'vertical')
-      expect(expand).not.toHaveTextContent('Welcome')
-    else expect(expand).toHaveTextContent('Welcome')
     await user.click(expand)
     expect(screen.getByText('Getting started')).toBeVisible()
     expect(screen.queryByText('API calls')).toBeNull()
@@ -146,7 +166,54 @@ it.each(['horizontal', 'vertical'] as const)(
     for (const name of ['Collapse Welcome', 'Collapse Usage'])
       await user.click(screen.getByRole('button', { name }))
     const expand = screen.getByRole('button', { name: 'Expand Usage' })
-    if (direction === 'vertical') expect(expand).toHaveTextContent('Usage')
-    else expect(expand).not.toHaveTextContent('Usage')
+    expect(within(expand).getAllByText('Usage')).toHaveLength(
+      direction === 'vertical' ? 2 : 1
+    )
   }
 )
+
+it('keeps toggle keys stable from expanded Areas through a fully collapsed rail', async () => {
+  const registry = new Registry()
+  await registry.configure(workspaces)
+  const controls = registry.required(areaKeysService)
+  const view = render(<Example areaKeys={controls} />)
+  async function begin() {
+    const command = registry
+      .get(commandsFacet)
+      .find((c) => c.id === 'workspaces.toggleArea')
+    if (!command?.onSubmit) throw new Error('Missing toggle command')
+    await act(async () => {
+      await command.onSubmit?.({})
+    })
+    expect(screen.getByText('f')).toBeVisible()
+    expect(screen.getByText('j')).toBeVisible()
+  }
+  try {
+    await begin()
+    fireEvent.keyDown(window, { key: 'f' })
+    expect(screen.getByRole('button', { name: 'Expand Welcome' })).toBeVisible()
+    await begin()
+    fireEvent.keyDown(window, { key: 'j' })
+    const rail = screen.getByRole('toolbar', { name: 'Collapsed areas' })
+    expect(rail).toHaveTextContent(controls.shortcut.peek() + ' F')
+    await begin()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByText('f')).toBeNull()
+    expect(rail).toBeVisible()
+    await begin()
+    fireEvent.keyDown(window, { key: 'f' })
+    expect(
+      screen.getByRole('button', { name: 'Collapse Welcome' })
+    ).toBeVisible()
+  } finally {
+    view.unmount()
+    await registry.dispose()
+  }
+})
+
+it('uses physical Control on desktop and avoids the browser location shortcut', () => {
+  expect(toggleChord(true, true)).toBe('ctrl+l')
+  expect(toggleChord(false, true)).toBe('mod+l')
+  expect(toggleChord(false, false)).toBe('mod+;')
+  expect(toggleChord(true, false)).toBe('ctrl+l')
+})

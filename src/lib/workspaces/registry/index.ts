@@ -1,3 +1,4 @@
+import { areaShortcuts } from '@src/lib/workspaces/registry/areaShortcuts'
 import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
@@ -148,6 +149,7 @@ export const presets: WorkspaceCandidate[] = [
 export default [
   contribute(settingsFacet, () => workspaceSettings),
   workspaceVisibility,
+  areaShortcuts,
   ...presets.map((candidate) =>
     contribute(workspaceDefinitionsFacet, () => candidate)
   ),
