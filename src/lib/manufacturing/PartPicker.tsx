@@ -131,6 +131,7 @@ export function usePartPicker({ binding, select }: PickerProps) {
   }
   return {
     selected,
+    projectParts: [...paths.keys()],
     chooseProjectPart,
     chooseFile,
     busy,

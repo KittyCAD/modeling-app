@@ -1,6 +1,8 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
-import { useOpenWorkspace, destinationFor } from '@src/lib/home/openWorkspace'
+import { useOpenWorkspace } from '@src/lib/home/openWorkspace'
+import { useManufactureHandoff } from '@src/lib/manufacturing/handoff'
+import { reportRejection } from '@src/lib/trap'
 import { useInterfaceShortcuts } from '@src/lib/home/interfaceShortcuts'
 import {
   factoryJobsFacet,
@@ -10,7 +12,6 @@ import {
 import {
   type GlobalAreaProps,
   workspaceAreasFacet,
-  workspaceDefinitionsFacet,
 } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
@@ -116,6 +117,10 @@ function JobDate({ label, value }: { label: string; value: number }) {
   )
 }
 
+function jobLabel(id: string | number) {
+  return typeof id === 'number' ? 'Job #' + id : 'Factory job'
+}
+
 function liveJob(job: FactoryJob) {
   return {
     id: job.id,
@@ -134,7 +139,14 @@ export function ManufacturingArea(props: GlobalAreaProps) {
     registry.optional(routerService)?.location.value.search
   )
   // Job links still need the detail reader when Recent Jobs is outside the preset.
-  if (params.get('workspace') === 'manufacture' && params.get('job')) {
+  const workspace = params.get('workspace')
+  if (
+    (workspace === 'manufacture' ||
+      workspace === 'manufacture-project' ||
+      workspace === 'manufacture-kcl' ||
+      workspace === 'manufacture-file') &&
+    (params.get('job') || params.get('action') === 'recent-jobs')
+  ) {
     const history = registry
       .observe(workspaceAreasFacet)
       .value.find((area) => area.id === 'factory.history')
@@ -147,10 +159,8 @@ export function Manufacturing() {
   useSignals()
   const { registry } = useApp()
   const open = useOpenWorkspace('Manufacture')
-  const available = destinationFor(
-    'Manufacture',
-    registry.observe(workspaceDefinitionsFacet).value
-  )
+  const handoff = useManufactureHandoff()
+  const { account, available } = handoff
   const notice = registry.observe(factoryJobsNoticeFacet).value
   const live = registry.observe(factoryJobsFacet).value
   const [preview, setPreview] = useState<'sample' | 'empty'>()
@@ -164,12 +174,40 @@ export function Manufacturing() {
         ? []
         : live.map(liveJob)
   const openWorkspace = available ? () => open() : undefined
-  const start = available ? () => open({ action: 'new-job' }) : undefined
+  const start = available ? handoff.start : undefined
+  const failed = !preview && account?.failed.value
+  const next = !preview && account?.nextPage.value
+  const retry = failed && account?.refresh
+  const recovery = retry ? (
+    <DashboardButton
+      size="sm"
+      label="Retry loading jobs"
+      onClick={() => void retry().catch(reportRejection)}
+    />
+  ) : next && account ? (
+    <DashboardButton
+      size="sm"
+      label="Load more jobs"
+      onClick={
+        account.loading.value ? undefined : () => void account.refresh(next)
+      }
+    />
+  ) : !preview &&
+    available &&
+    account &&
+    account.history.value.length > live.length ? (
+    <DashboardButton
+      size="sm"
+      label="View all jobs"
+      onClick={handoff.history}
+    />
+  ) : null
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase()
   const matches = search
     ? jobs.filter((job) =>
         [
+          jobLabel(job.id),
           `Job #${job.id}`,
           job.name,
           Number.isFinite(job.submitted)
@@ -229,9 +267,14 @@ export function Manufacturing() {
               className="w-10 text-2"
             />
             <h2 className="text-sm font-medium">
-              {!preview && notice ? notice : 'Want to manufacture a part?'}
+              {!preview && notice
+                ? notice
+                : next
+                  ? 'More jobs available'
+                  : 'Want to manufacture a part?'}
             </h2>
             <div className="flex flex-wrap justify-center gap-3">
+              {recovery}
               <DashboardButton
                 primary
                 onClick={start}
@@ -314,9 +357,7 @@ export function Manufacturing() {
                       }
                     >
                       <span className="block text-2 tabular-nums">
-                        {typeof job.id === 'number'
-                          ? 'Job #' + job.id
-                          : 'Factory job'}
+                        {jobLabel(job.id)}
                       </span>
                       <span className="block">{job.name}</span>
                     </button>
@@ -341,8 +382,8 @@ export function Manufacturing() {
                         primary
                         size="sm"
                         onClick={
-                          typeof job.id === 'string'
-                            ? () => open({ job: String(job.id) })
+                          available && typeof job.id === 'string'
+                            ? () => handoff.showJob(String(job.id))
                             : undefined
                         }
                         label="View Job Details"
@@ -352,6 +393,12 @@ export function Manufacturing() {
                 </li>
               ))}
             </ul>
+            {recovery && (
+              <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+                {failed && <span role="alert">{notice}</span>}
+                {recovery}
+              </div>
+            )}
           </div>
         )}
       </section>

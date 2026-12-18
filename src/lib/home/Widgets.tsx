@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { useApp } from '@src/lib/boot'
+import { useManufactureHandoff } from '@src/lib/manufacturing/handoff'
 import { selectCommand } from '@src/lib/commandUtils'
 import {
   factoryJobsFacet,
@@ -226,7 +227,7 @@ export function ManufactureWidget({
   startAction?: ReactNode
 }) {
   useSignals()
-  const open = useOpenWorkspace('Manufacture')
+  const handoff = useManufactureHandoff()
   const { registry } = useApp()
   const jobs = registry.observe(factoryJobsFacet).value
   const notice = registry.observe(factoryJobsNoticeFacet).value
@@ -234,10 +235,10 @@ export function ManufactureWidget({
     <RecentWork
       beforeActions={children}
       startLabel="Submit Factory Job"
-      start={() => open({ action: 'new-job' })}
+      start={handoff.start}
       startAction={startAction}
       browseLabel="Recent Jobs"
-      browse={() => open()}
+      browse={handoff.history}
     >
       {jobs.length ? (
         jobs.map((job) => (
@@ -246,7 +247,7 @@ export function ManufactureWidget({
             key={job.id}
             title={job.title}
             className={`${styles.action} ${styles.job} flex shrink-0 items-center justify-between gap-2`}
-            onClick={() => open({ job: job.id })}
+            onClick={() => handoff.showJob(job.id)}
           >
             <span className="max-w-full truncate">{job.title}</span>
             <span

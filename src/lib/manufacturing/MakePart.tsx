@@ -18,6 +18,12 @@ import {
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import {
+  projectManufactureWorkspace,
+  projectPartHref,
+} from '@src/lib/manufacturing/handoff'
+import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
+import { routerService } from '@src/registry/contracts/router'
 import styles from './Factory.module.css'
 
 export function MakePart({ binding }: { binding?: Binding }) {
@@ -47,13 +53,10 @@ function QuoteSetup({ binding }: { binding?: Binding }) {
   const opening = binding?.opening
   const root = opening?.project.value.contents.path
   const activePath = binding?.activePath
-  const workspace = !binding
-    ? 'manufacture'
-    : !activePath
-      ? 'manufacture-project'
-      : /\.kcl$/i.test(activePath)
-        ? 'manufacture-kcl'
-        : 'manufacture-file'
+  const [choice, setChoice] = useState<string>()
+  const workspace = binding
+    ? projectManufactureWorkspace(activePath)
+    : 'manufacture'
   const available = management?.options.some(
     (option) => option.id === workspace
   )
@@ -63,9 +66,9 @@ function QuoteSetup({ binding }: { binding?: Binding }) {
   const [problem, setProblem] = useState('')
   const blocked = account?.pending.value || account?.uncertain.value
 
-  const { selected, chooseProjectPart, chooseFile, busy, error } =
+  const { selected, projectParts, chooseProjectPart, chooseFile, busy, error } =
     usePartPicker({
-      binding,
+      binding: binding && choice ? { ...binding, activePath: choice } : binding,
       select(part, projectRoot) {
         if (!projectRoot) {
           setFile(part)
@@ -78,9 +81,10 @@ function QuoteSetup({ binding }: { binding?: Binding }) {
           !opening ||
           !tab ||
           tab.id !== tabId ||
-          tab.scope !== 'file' ||
+          tab.scope === 'global' ||
           tab.opening !== opening ||
-          tab.file !== part.entry ||
+          tab.file !== activePath ||
+          part.entry !== (choice ?? activePath) ||
           opening.signal.aborted ||
           registry.required(projectSessionService).currentSession.peek() !==
             opening
@@ -93,7 +97,7 @@ function QuoteSetup({ binding }: { binding?: Binding }) {
     })
 
   const existing = draft?.receipt ? undefined : draft?.part
-  const resume = !selected && !file && existing
+  const resume = !selected && !choice && !file && existing
   const conflict =
     existing &&
     !resume &&
@@ -107,7 +111,21 @@ function QuoteSetup({ binding }: { binding?: Binding }) {
     if (!management || !available) return
     if (account && next) account.draft.value = next
     try {
-      await management.select(workspace)
+      if (
+        next?.projectRoot &&
+        next.part &&
+        opening &&
+        tabId &&
+        next.part.entry !== activePath
+      ) {
+        await registry
+          .required(routerService)
+          .navigate(projectPartHref(opening, next.part.entry), {
+            state: workspaceTabHistory(tabId),
+          })
+      } else {
+        await management.select(workspace)
+      }
     } catch {
       if (account && draft && account.draft.peek() === next)
         account.draft.value = draft
@@ -139,7 +157,13 @@ function QuoteSetup({ binding }: { binding?: Binding }) {
   }
 
   const confirming = conflict && replace === draft && !blocked
-  const model = selected ?? file?.entry ?? existing?.entry
+  const model = selected ?? choice ?? file?.entry ?? existing?.entry
+  const canChoosePart =
+    account &&
+    !blocked &&
+    !file &&
+    !resume &&
+    (!!choice || projectParts.length > (selected ? 1 : 0))
   return (
     <form
       className={styles.make}
@@ -147,6 +171,8 @@ function QuoteSetup({ binding }: { binding?: Binding }) {
         event.preventDefault()
         setProblem('')
         if (!account || resume || blocked) void open()
+        else if (choice && !selected)
+          setProblem('Choose an available project part.')
         else if (conflict && replace !== draft) setReplace(draft)
         else if (selected) chooseProjectPart()
         else prepare(file)
@@ -190,16 +216,40 @@ function QuoteSetup({ binding }: { binding?: Binding }) {
         }
       >
         <div className={styles.setup}>
-          {model ? (
+          {(model || canChoosePart) && (
             <div className={styles.model}>
               <CustomIcon
                 name="model"
                 className="h-4 w-4 shrink-0 text-2"
                 aria-hidden
               />
-              <span className="truncate" dir="rtl" title={model}>
-                <bdi>{model}</bdi>
-              </span>
+              {canChoosePart ? (
+                <select
+                  aria-label="Project part"
+                  className="min-w-0 flex-1 truncate"
+                  title={model}
+                  value={selected ?? ''}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setChoice(event.currentTarget.value)
+                    setReplace(undefined)
+                    setProblem('')
+                  }}
+                >
+                  {!selected && (
+                    <option value="" disabled>
+                      Choose a project part
+                    </option>
+                  )}
+                  {projectParts.map((path) => (
+                    <option key={path}>{path}</option>
+                  ))}
+                </select>
+              ) : (
+                <span className="truncate" dir="rtl" title={model}>
+                  <bdi>{model}</bdi>
+                </span>
+              )}
               {file && (
                 <button
                   type="button"
@@ -211,9 +261,10 @@ function QuoteSetup({ binding }: { binding?: Binding }) {
                 </button>
               )}
             </div>
-          ) : account && !blocked ? (
+          )}
+          {!model && account && !blocked && (
             <PartDropzone compact chooseFile={chooseFile} busy={busy} />
-          ) : null}
+          )}
           {blocked ? (
             <span role="status" className="text-xs text-2">
               Check the current Factory job before starting another.

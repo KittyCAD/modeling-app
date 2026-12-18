@@ -8,6 +8,8 @@ import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import workspaces from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
+import { routerService } from '@src/registry/contracts/router'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { contribute, provide, Registry } from 'plankton'
 import { afterEach, expect, it, vi } from 'vitest'
 import editors from '@src/lib/editors/registry'
@@ -88,8 +90,9 @@ it('freezes the live KCL buffer and imported bytes, leaving the rest of the proj
 })
 
 const options = { materials: ['6061 Aluminum'], finishes: ['As machined'] }
+const jobId = 'c2965d7f-9f7d-40c3-8f02-d3d6c53a8bad'
 
-async function makeFromDesign(activePath = 'flange.kcl') {
+async function makeFromDesign(activePath: string | null = 'flange.kcl') {
   registry = new Registry()
   const account = createFactoryAccount('test', false, 'Personal')
   vi.spyOn(account, 'options').mockResolvedValue(options)
@@ -99,12 +102,16 @@ async function makeFromDesign(activePath = 'flange.kcl') {
     readFile: vi.fn(async () => new TextEncoder().encode('insert')),
     writeFile: vi.fn(),
   })
+  const router = createRouterRegistryService()
+  const navigate = vi.fn()
+  router.setNavigate(navigate)
   await registry.configure([
+    provide(routerService, router),
     provide(projectSessionService, projects),
     editors,
     workspaces,
     contribute(factoryJobsFacet, () => [
-      { id: 'previous', title: 'Bracket', status: 'In production' },
+      { id: jobId, title: 'Bracket', status: 'In production' },
     ]),
     provide(factoryService, signal({ account, generation: 1 })),
   ])
@@ -133,20 +140,30 @@ async function makeFromDesign(activePath = 'flange.kcl') {
       tabs.activeId.peek()
     )
   }
-  visit(activePath)
+  if (activePath) visit(activePath)
+  else
+    tabs.visitProject(
+      { scope: 'project', project: { kind: 'local', path: '/Bracket' } },
+      opening,
+      projects.retain,
+      'project'
+    )
   const select = vi
     .fn<(id: string) => Promise<void>>()
     .mockResolvedValue(undefined)
   tabs.library.management.value = {
-    options: ['manufacture-kcl', 'manufacture-file', 'manufacture'].map(
-      (id) => ({
-        id,
-        label: 'Manufacture',
-        defaultVersion: 4,
-        defaultScope: 'file',
-        layout: area('job', 'project', 'factory.part'),
-      })
-    ),
+    options: [
+      'manufacture-project',
+      'manufacture-kcl',
+      'manufacture-file',
+      'manufacture',
+    ].map((id) => ({
+      id,
+      label: 'Manufacture',
+      defaultVersion: 4,
+      defaultScope: 'file',
+      layout: area('job', 'project', 'factory.part'),
+    })),
     select,
   }
   const editor = requireSuccess(
@@ -154,8 +171,11 @@ async function makeFromDesign(activePath = 'flange.kcl') {
       .required(editorsService)
       .openEditor('/Bracket/flange.kcl', 'unsaved flange')
   )
-  const show = () => render(<MakePart binding={{ opening, activePath }} />)
-  return { account, submit, visit, select, editor, show }
+  const show = () =>
+    render(
+      <MakePart binding={{ opening, activePath: activePath ?? undefined }} />
+    )
+  return { account, submit, visit, select, editor, show, tabs, navigate }
 }
 
 async function enterSpecs() {
@@ -203,6 +223,87 @@ it('opens the exact active part and its imports for review, without submitting',
     'insert.step',
   ])
   expect(await part?.files[0].data.text()).toBe('unsaved flange')
+  expect(submit).not.toHaveBeenCalled()
+  account.dispose()
+})
+
+it('carries a different chosen project part and its quick specs into Manufacture', async () => {
+  const { account, editor, navigate, show, submit, tabs } =
+    await makeFromDesign()
+  const view = show()
+  await enterSpecs()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Project part' }), {
+    target: { value: 'insert.step' },
+  })
+  expect(account.draft.peek()).toEqual({})
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Manufacture your design' })
+  )
+  await vi.waitFor(() =>
+    expect(navigate).toHaveBeenCalledWith(
+      '/local/%2FBracket?file=insert.step&workspace=manufacture-file',
+      { state: { workspaceTabId: tabs.activeId.peek() } }
+    )
+  )
+  expect(account.draft.peek().part?.entry).toBe('insert.step')
+  expect(await account.draft.peek().part?.files[0].data.text()).toBe('insert')
+  expect(editor.contents.value).toBe('unsaved flange')
+  view.rerender(<GlobalFactoryArea />)
+  expect(await screen.findByLabelText('Quantity')).toHaveValue(7)
+  expect(screen.getByLabelText('Material')).toHaveValue('6061 Aluminum')
+  expect(screen.getByLabelText('Finish')).toHaveValue('As machined')
+  expect(submit).not.toHaveBeenCalled()
+  account.dispose()
+})
+
+it('uses the chosen unsaved KCL model and imports with no active file', async () => {
+  const { account, navigate, show, submit, tabs } = await makeFromDesign(null)
+  show()
+  await enterSpecs()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Project part' }), {
+    target: { value: 'flange.kcl' },
+  })
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Manufacture your design' })
+  )
+  await vi.waitFor(() =>
+    expect(navigate).toHaveBeenCalledWith(
+      '/local/%2FBracket?file=flange.kcl&workspace=manufacture-kcl',
+      { state: { workspaceTabId: tabs.activeId.peek() } }
+    )
+  )
+  const { part, fields } = account.draft.peek()
+  expect(part?.files.map((file) => file.path)).toEqual([
+    'flange.kcl',
+    'insert.step',
+  ])
+  expect(await part?.files[0].data.text()).toBe('unsaved flange')
+  expect(fields?.quantity).toBe('7')
+  expect(submit).not.toHaveBeenCalled()
+  account.dispose()
+})
+
+it('opens an existing job beside the active file without replacing a quote', async () => {
+  const { account, editor, navigate, show, submit, tabs } =
+    await makeFromDesign()
+  const draft = { fields: { quantity: '3' } }
+  account.draft.value = draft
+  show()
+  await enterSpecs()
+  fireEvent.click(
+    screen.getByRole('button', { name: /Bracket.*In production/ })
+  )
+  expect(navigate).toHaveBeenCalledWith(
+    '/local/%2FBracket?file=flange.kcl&workspace=manufacture-kcl&job=' + jobId,
+    { state: { workspaceTabId: tabs.activeId.peek() } }
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Recent Jobs' }))
+  expect(navigate).toHaveBeenLastCalledWith(
+    '/local/%2FBracket?file=flange.kcl&workspace=manufacture-kcl&action=recent-jobs',
+    { state: { workspaceTabId: tabs.activeId.peek() } }
+  )
+  expect(account.draft.peek()).toBe(draft)
+  expect(editor.contents.value).toBe('unsaved flange')
   expect(submit).not.toHaveBeenCalled()
   account.dispose()
 })

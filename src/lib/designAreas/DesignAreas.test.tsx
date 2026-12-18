@@ -799,13 +799,35 @@ it('opens real jobs and new quotes from the dashboard, keeping previews separate
   fireEvent.click(screen.getByText('View Job Details'))
   expect(navigate).toHaveBeenLastCalledWith(
     '/home?workspace=manufacture&job=' + id,
-    { state: { workspaceTabId: expect.stringMatching(/^home:/) } }
+    {
+      state: {
+        workspaceTabId: expect.stringMatching(/^home:/),
+        revealArea: {
+          areaId: 'manufacturing',
+          href: '/home?workspace=manufacture&job=' + id,
+        },
+      },
+    }
   )
+  const jobTab = navigate.mock.lastCall?.[1].state.workspaceTabId
   fireEvent.click(screen.getByText('Submit a New Job'))
   expect(navigate).toHaveBeenLastCalledWith(
     '/home?workspace=manufacture&action=new-job',
-    { state: { workspaceTabId: expect.stringMatching(/^home:/) } }
+    {
+      state: {
+        workspaceTabId: expect.stringMatching(/^home:/),
+        revealArea: {
+          areaId: 'factory.jobs',
+          href: '/home?workspace=manufacture&action=new-job',
+        },
+      },
+    }
   )
+  expect(navigate.mock.lastCall?.[1].state.workspaceTabId).not.toBe(jobTab)
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'Factory job' },
+  })
+  expect(screen.getByText('Clamp plate')).toBeVisible()
 })
 
 it.each([

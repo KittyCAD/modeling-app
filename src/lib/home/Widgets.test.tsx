@@ -26,6 +26,7 @@ import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import workspaces from '@src/lib/workspaces/registry'
 import {
+  type AreaContribution,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
   workspaceTabsService,
@@ -84,6 +85,19 @@ function destination(id: string) {
     })
   )
 }
+
+const factoryPanels = ['manufacturing', 'factory.jobs'].map((id) =>
+  contribute(
+    workspaceAreasFacet,
+    (): AreaContribution => ({
+      id,
+      scope: 'global',
+      label: id,
+      icon: 'factory',
+      Component: () => null,
+    })
+  )
+)
 
 async function setup() {
   const routes = createRouterRegistryService()
@@ -248,6 +262,7 @@ it('offers a starting action in all four widgets and keeps Homebase open in its 
   })
   await act(() =>
     registry.replace(providers, [
+      ...factoryPanels,
       destination('manufacture'),
       destination('extend'),
     ])
@@ -255,7 +270,7 @@ it('offers a starting action in all four widgets and keeps Homebase open in its 
   expect(screen.getByText('No recent jobs.')).toBeVisible()
   for (const [name, search] of [
     ['All Projects', '?workspace=design'],
-    ['Recent Jobs', '?workspace=manufacture'],
+    ['Recent Jobs', '?workspace=manufacture&action=recent-jobs'],
     ['Submit Factory Job', '?workspace=manufacture&action=new-job'],
     ['Create a Plugin', '?workspace=extend&action=new-plugin'],
     ['Explore APIs', '?workspace=api'],
@@ -325,6 +340,7 @@ it('opens the same Factory job from Design without starting a new quote', async 
   const { router, providers } = await setup()
   await act(() =>
     registry.replace(providers, [
+      factoryPanels[0],
       manufacture,
       contribute(factoryJobsFacet, () => [
         { id: 'part & 1', title: 'Mount', status: 'Awaiting quote' },
@@ -356,6 +372,7 @@ it('hands off the selected job or plugin and handles destinations appearing and 
   ).toBeNull()
   expect(router.state.location.search).toBe('?workspace=homebase')
   const items = [
+    ...factoryPanels,
     destination('manufacture'),
     destination('extend'),
     contribute(factoryJobsFacet, () => [
