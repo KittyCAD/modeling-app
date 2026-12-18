@@ -172,6 +172,13 @@ extrude001 = extrude(sketch001, length = 50)
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
+    await page.evaluate(() => {
+      window.app.settings.actor.send({
+        type: 'set.debug.showPanel',
+        data: { level: 'user', value: true },
+      })
+    })
+    await expect(page.getByTestId('area-toggle-kcl.variables')).toBeVisible()
     await toolbar.openPane(DefaultLayoutPaneID.Code)
     await editor.replaceCode(
       '',
@@ -209,6 +216,13 @@ extrude001 = extrude(sketch001, length = 50)
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
+    await page.evaluate(() => {
+      window.app.settings.actor.send({
+        type: 'set.debug.showPanel',
+        data: { level: 'user', value: true },
+      })
+    })
+    await expect(page.getByTestId('area-toggle-kcl.variables')).toBeVisible()
     await toolbar.openPane(DefaultLayoutPaneID.Code)
     await editor.replaceCode('', `myVar = 5`)
     await sceneFixture.waitForSketchButtonEnabled()

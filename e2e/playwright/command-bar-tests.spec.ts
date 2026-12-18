@@ -74,8 +74,10 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     ).toBeVisible()
     // Check that Variables, Logs, and Debug panes hide together
     await expect(paneSelector).not.toBeVisible()
-    await expect(page.getByTestId('variables-pane-button')).not.toBeVisible()
-    await expect(page.getByTestId('logs-pane-button')).not.toBeVisible()
+    await expect(
+      page.getByTestId('area-toggle-kcl.variables')
+    ).not.toBeVisible()
+    await expect(page.getByTestId('area-toggle-kcl.logs')).not.toBeVisible()
 
     commandOptionInput = page.locator('[id="option-input"]')
 
