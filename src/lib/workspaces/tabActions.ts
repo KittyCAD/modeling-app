@@ -51,25 +51,35 @@ export function createTabActions(
         getRouter() === router &&
         getEditors() === editors &&
         getSave() === save
-      const dirty = () =>
-        editors?.editors
-          .peek()
-          .filter(
-            (editor) =>
-              [...retiring].some(
-                (opening) => editors.openingFor(editor) === opening
-              ) && save?.state(editor).peek().dirty
-          ) ?? []
-      for (const editor of dirty()) {
-        const error = await save?.save(editor)
+      const unsaved = () =>
+        editors?.editors.peek().filter((editor) => {
+          const opening = editors.openingFor(editor)
+          if (!opening || !retiring.has(opening)) return false
+          const state = save?.state(editor).peek()
+          return state?.dirty || state?.saving
+        }) ?? []
+      for (const editor of unsaved()) {
+        const source = editor.src.peek()
+        if (save && source && save.state(editor).peek().saving) {
+          // Undo can match the last completed save while an older edit is still writing.
+          const waiting = await save.withSourceLock([source], async () => {})
+          if (!stillCurrent()) return
+          const error = waiting ?? save.state(editor).peek().error
+          if (error instanceof Error) {
+            reportRejection(error)
+            return
+          }
+        }
+        if (!save?.state(editor).peek().dirty) continue
+        const error = await save.save(editor)
         if (!stillCurrent()) return
         if (error instanceof Error) {
           reportRejection(error)
           return
         }
       }
-      // An edit can arrive while a different document is saving.
-      if (dirty().length) return
+      // An edit or another save can start while a different document is saving.
+      if (unsaved().length) return
       const current = store.items.peek()
       const index = current.findIndex((tab) => tab.id === store.activeId.peek())
       if (index >= 0 && ids.has(current[index].id)) {
@@ -80,7 +90,7 @@ export function createTabActions(
           replace: true,
           state: neighbor ? historyForTab(neighbor) : { emptyWorkspace: true },
         })
-        if (!stillCurrent() || dirty().length) return
+        if (!stillCurrent() || unsaved().length) return
       }
       for (const id of ids) store.close(id)
     } finally {

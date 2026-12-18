@@ -1,6 +1,17 @@
+import editorsExtension from '@src/lib/editors/registry'
+import {
+  editorCapabilityFacet,
+  editorsService,
+} from '@src/lib/editors/registry/contract'
+import { requireSuccess } from '@src/lib/editors/testViews'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { createEditorSave } from '@src/lib/save/save'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { contribute, provide, Registry } from 'plankton'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 
 it('shares the scene lifetime across Home and two openings until the last claim closes', () => {
   const tabs = createWorkspaceTabs()
@@ -84,5 +95,83 @@ it('rebinds the chosen Home in place and protects its project when Back revisits
     { scope: 'global', href: '/library/first' },
   ])
   tabs.dispose()
+  expect(opening.signal.aborted).toBe(true)
+})
+
+it('waits for a pending save and persists the undone text before closing the last Tab', async () => {
+  const tabs = createWorkspaceTabs()
+  const projects = createProjectSessionService({
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+  })
+  const firstWrite = Promise.withResolvers<undefined>()
+  const persisted: string[] = []
+  const write = vi.fn(async ({ contents }: { contents: string }) => {
+    if (contents === 'edited') await firstWrite.promise
+    persisted.push(contents)
+    return undefined
+  })
+  const saving = createEditorSave(() => [
+    { id: 'test-write', matches: '*', onSave: write },
+  ])
+  const registry = new Registry()
+  onTestFinished(async () => {
+    firstWrite.resolve(undefined)
+    tabs.dispose()
+    projects.closeProject()
+    await registry.dispose()
+    saving.dispose()
+  })
+  await registry.configure([
+    editorsExtension,
+    provide(projectSessionService, projects),
+    contribute(editorCapabilityFacet, () => ({
+      id: 'test-save',
+      matches: '*' as const,
+      setup: saving.setup,
+    })),
+  ])
+  const editors = registry.required(editorsService)
+  const opening = projects.openProject({
+    contents: { name: 'Part', path: '/part', children: [] },
+    metadata: { title: 'Part', readWriteAccess: true },
+  })
+  tabs.visitProject(
+    { scope: 'project', project: { kind: 'local', path: '/part' } },
+    opening,
+    projects.retain
+  )
+  const editor = requireSuccess(
+    editors.openEditor('/part/main.kcl', 'original')
+  )
+  editor.dispatch({ changes: { from: 0, to: 8, insert: 'edited' } })
+  const inFlight = saving.service.save(editor)
+  await vi.waitFor(() => expect(write).toHaveBeenCalledOnce())
+  editor.dispatch({ changes: { from: 0, to: 6, insert: 'original' } })
+  expect(saving.service.state(editor).peek()).toMatchObject({
+    dirty: false,
+    saving: true,
+  })
+
+  const router = createRouterRegistryService()
+  const navigate = vi.fn(() => projects.suspend())
+  router.setNavigate(navigate)
+  const actions = createTabActions(
+    tabs,
+    () => router,
+    () => editors,
+    () => saving.service
+  )
+  const closing = actions.closeTab()
+  try {
+    expect(opening.signal.aborted).toBe(false)
+    expect(navigate).not.toHaveBeenCalled()
+  } finally {
+    firstWrite.resolve(undefined)
+    await Promise.all([inFlight, closing])
+  }
+
+  expect(persisted).toEqual(['edited', 'original'])
+  expect(navigate).toHaveBeenCalledOnce()
   expect(opening.signal.aborted).toBe(true)
 })
