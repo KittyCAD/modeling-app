@@ -26,13 +26,13 @@ function useModelingHeader(resource: KclSceneResource | undefined) {
       streamed && getViewportTheme(theme, viewportRendering) !== theme
     if (streamed) {
       const { r, g, b } = getViewportBackgroundColor(theme, viewportRendering)
-      header.style.background = `rgb(${r * 255}, ${g * 255}, ${b * 255})`
+      header.style.backgroundColor = `rgb(${r * 255}, ${g * 255}, ${b * 255})`
     } else {
-      header.style.background = getThemeBackgroundColor(theme)
+      header.style.backgroundColor = getThemeBackgroundColor(theme)
     }
     if (forceDark) header.classList.add('dark')
     return () => {
-      header.style.removeProperty('background')
+      header.style.removeProperty('background-color')
       if (forceDark) header.classList.remove('dark')
     }
   }, [menu, appearance, streamed])
