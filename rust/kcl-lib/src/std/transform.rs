@@ -531,13 +531,21 @@ pub async fn delete(exec_state: &mut ExecState, args: Args) -> Result<KclValue, 
 }
 
 async fn delete_inner(mut objects: HideableGeometry, exec_state: &mut ExecState, args: Args) -> Result<(), KclError> {
-    let ids = objects.ids(&args.ctx).await?.into_iter().collect();
+    let ids = objects.ids(&args.ctx).await?;
     exec_state
         .batch_modeling_cmd(
             ModelingCmdMeta::from_args(exec_state, &args),
-            ModelingCmd::from(mcmd::RemoveSceneObjects::builder().object_ids(ids).build()),
+            ModelingCmd::from(
+                mcmd::RemoveSceneObjects::builder()
+                    .object_ids(ids.iter().copied().collect())
+                    .build(),
+            ),
         )
-        .await
+        .await?;
+    for id in ids {
+        exec_state.invalidate_body_topology(id);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

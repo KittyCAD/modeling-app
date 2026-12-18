@@ -514,6 +514,86 @@ second = makeBody(5mm)
     }
 
     #[tokio::test]
+    async fn face_extrusion_only_invalidates_topology_when_it_merges() {
+        let fixture = r#"@settings(kclVersion = 3.0, defaultLengthUnit = mm)
+profile = sketch(on = XY) {
+  outer = circle(start = [5mm, 0mm], center = [0mm, 0mm])
+}
+base = extrude(region(segments = [profile.outer]), length = 4mm, method = NEW)
+boss = sketch(on = faceOf(base, face = END)) {
+  inner = circle(start = [2mm, 0mm], center = [0mm, 0mm])
+}
+bossRegion = region(segments = [boss.inner])
+"#;
+        for (method, merges) in [("NEW", false), ("MERGE", true)] {
+            let result = parse_execute(&format!(
+                "{fixture}output = extrude(bossRegion, length = 2mm, method = {method})"
+            ))
+            .await
+            .unwrap();
+            let base = result.variable("base");
+            let output = result.variable("output");
+            let base = base.as_solid().unwrap();
+            let output = output.as_solid().unwrap();
+
+            assert_eq!(base.id == output.id, merges);
+            assert_eq!(result.exec_state.body_face_sources(base).is_none(), merges);
+            assert_eq!(result.exec_state.body_face_sources(output).is_none(), merges);
+        }
+    }
+
+    #[tokio::test]
+    async fn unreported_boolean_replacements_retire_only_consumed_inputs() {
+        for (operation, keeps_tool) in [
+            ("union([first, second])", false),
+            ("intersect([first, second])", false),
+            ("split([first], tools = [second])", false),
+            ("split([first], tools = [second], keepTools = true)", true),
+        ] {
+            let result = parse_execute(&format!("{SHARED_SKETCH}\noutput = {operation}"))
+                .await
+                .unwrap();
+            let input = get_var(&result, "first");
+            let tool = get_var(&result, "second");
+            assert_eq!(
+                result.exec_state.body_topology(input.as_solid().unwrap()),
+                Some(&BodySources::Unavailable)
+            );
+            assert_eq!(
+                result.exec_state.body_face_sources(tool.as_solid().unwrap()).is_some(),
+                keeps_tool
+            );
+            for output in get_var(&result, "output").into_array() {
+                assert_eq!(
+                    result.exec_state.body_topology(output.as_solid().unwrap()),
+                    Some(&BodySources::Unavailable)
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn deleting_invalidates_topology_and_hiding_preserves_it() {
+        for operation in ["deleteFace(first, faceIndices = [0])", "delete(first)"] {
+            let result = parse_execute(&format!("{SHARED_SKETCH}\nhide(second)\n{operation}"))
+                .await
+                .unwrap();
+            let first = get_var(&result, "first");
+            let second = get_var(&result, "second");
+            assert_eq!(
+                result.exec_state.body_topology(first.as_solid().unwrap()),
+                Some(&BodySources::Unavailable)
+            );
+            assert!(
+                result
+                    .exec_state
+                    .body_face_sources(second.as_solid().unwrap())
+                    .is_some()
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn two_region_curves_from_one_segment_share_a_wall_source() {
         let result = parse_execute(SHARED_SKETCH).await.unwrap();
         let KclValue::Solid { value: mut solid } = get_var(&result, "first") else {

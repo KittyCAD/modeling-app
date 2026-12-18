@@ -90,6 +90,7 @@ export function getBodySelectionFromPrimitiveParentEntityId(
 export function getEngineTopologyFallbackNormalized(v2: Selection): {
   parentId: string
   primitiveIndex: number
+  geometryOwnerId?: string
 } | null {
   const raw =
     v2.engineTopologyFallback ??
@@ -111,5 +112,11 @@ export function getEngineTopologyFallbackNormalized(v2: Selection): {
   else if (typeof o.primitive_index === 'string')
     primitiveIndex = parseInt(String(o.primitive_index), 10)
   if (!parentId || !Number.isFinite(primitiveIndex)) return null
-  return { parentId, primitiveIndex }
+  return {
+    parentId,
+    primitiveIndex,
+    ...(typeof o.geometryOwnerId === 'string'
+      ? { geometryOwnerId: o.geometryOwnerId }
+      : {}),
+  }
 }

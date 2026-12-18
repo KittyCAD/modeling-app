@@ -131,6 +131,16 @@ fn consumed_solid_error_message(solid: &Solid, exec_state: &ExecState) -> Result
     Ok(Some(message))
 }
 
+pub(super) fn record_unreported_replacement(
+    exec_state: &mut ExecState,
+    solids: &[Solid],
+    operation: ConsumedSolidOperation,
+    output_solids: &[Solid],
+) {
+    exec_state.record_unreported_replacement(solids, output_solids);
+    record_consumed_solids(exec_state, solids, operation, output_solids);
+}
+
 pub(super) fn record_consumed_solids(
     exec_state: &mut ExecState,
     solids: &[Solid],

@@ -921,25 +921,30 @@ async fn inner_extrude(
             exec_state
                 .batch_modeling_cmds(ModelingCmdMeta::from_args_id(exec_state, &args, extrude_cmd_id), &cmds)
                 .await?;
-            solids.push(
-                do_post_extrude(
-                    &post_extr_sketch,
-                    extrude_cmd_id.into(),
-                    false,
-                    &NamedCapTags {
-                        start: tag_start.as_ref(),
-                        end: tag_end.as_ref(),
-                    },
-                    extrude_method,
-                    exec_state,
-                    &args,
-                    None,
-                    None,
-                    body_type,
-                    being_extruded,
-                )
-                .await?,
-            );
+            let solid = do_post_extrude(
+                &post_extr_sketch,
+                extrude_cmd_id.into(),
+                false,
+                &NamedCapTags {
+                    start: tag_start.as_ref(),
+                    end: tag_end.as_ref(),
+                },
+                extrude_method,
+                exec_state,
+                &args,
+                None,
+                None,
+                body_type,
+                being_extruded,
+            )
+            .await?;
+            if extrude_method == ExtrudeMethod::Merge && matches!(post_extr_sketch.on, SketchSurface::Face(_)) {
+                exec_state.invalidate_body_topology(solid.id);
+                exec_state.record_unreported_replacement(&[], std::slice::from_ref(&solid));
+            } else {
+                exec_state.record_extrusion_topology(&solid, args.source_range);
+            }
+            solids.push(solid);
         } else if is_edge {
             // Ensure that edges do not use the MERGE method.
             match extrude_method {
@@ -973,7 +978,9 @@ async fn inner_extrude(
                 Extrudable::Edge(_) => None,
                 Extrudable::EdgeSpecifier(_) => None,
             };
-            solids.push(after_surface_creation(extrude_cmd_id.into(), edge_tag, exec_state, &args).await?);
+            let solid = after_surface_creation(extrude_cmd_id.into(), edge_tag, exec_state, &args).await?;
+            exec_state.record_extrusion_topology(&solid, args.source_range);
+            solids.push(solid);
         } else {
             return Err(KclError::new_type(KclErrorDetails::new(
                 "Expected a sketch for extrusion".to_owned(),
@@ -982,9 +989,6 @@ async fn inner_extrude(
         }
     }
 
-    for solid in &solids {
-        exec_state.record_extrusion_topology(solid, args.source_range);
-    }
     Ok(solids)
 }
 

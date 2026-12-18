@@ -76,6 +76,7 @@ export type EdgeRefFromOpArgs = {
 export type EngineTopologyFallback = {
   parentId: string
   primitiveIndex: number
+  geometryOwnerId?: string
 }
 
 export interface Selection {

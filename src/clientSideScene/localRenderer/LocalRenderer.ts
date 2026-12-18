@@ -34,6 +34,13 @@ import {
   getSketchLineColor,
   getSketchSegmentEdges,
 } from '@src/clientSideScene/localRenderer/EdgeRenderer'
+import { sharedBrepEdgeIds } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import {
+  matchNativeEdgeCandidates,
+  type EdgeCandidateQuery,
+  type EdgeCandidates,
+  type NativeSelectionBody,
+} from '@src/clientSideScene/localRenderer/edgeCandidates'
 import { createRegionMeshes } from '@src/clientSideScene/localRenderer/sketchRegions'
 import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
 import { EnvMapLoader } from '@src/clientSideScene/localRenderer/EnvMapLoader'
@@ -278,6 +285,8 @@ export class LocalRenderer {
   private readonly disposers: (() => void)[] = []
   private animationFrameId = -1
   private currentModel: Object3D | null = null
+  private currentBrep: KITTYCAD_GLTF_BREP | undefined
+  private currentSelectionTopology: NativeSelectionBody[] | undefined
   /**
    * With LOCAL_WEBGPU_BATCH_FACES, what draws the model, which itself isn't
    * drawn: its faces in batches, its edges and its sketch lines.
@@ -760,9 +769,15 @@ export class LocalRenderer {
           trap(new Error('Could not find the body of the selected face'))
         }
       }
+      const data = {
+        reference,
+        ...(reference?.type === 'edge' && entityId
+          ? { entity_id: entityId }
+          : {}),
+      }
       const response = {
         type: 'query_entity_type_with_point',
-        data: { reference },
+        data,
       } satisfies Extract<
         OkModelingCmdResponse,
         { type: 'query_entity_type_with_point' }
@@ -885,6 +900,32 @@ export class LocalRenderer {
       this.loadedSceneGeneration ===
       (this.host.currentSceneGeneration() ?? this.host.sceneGeneration.peek())
     )
+  }
+
+  sharedEdgeIds(owner: string, sideFaces: readonly string[]) {
+    if (!this.currentBrep || !this.isLoadedSceneCurrent()) return
+    return sharedBrepEdgeIds(this.currentBrep, owner, sideFaces)
+  }
+
+  edgeCandidates(
+    owner: string,
+    query: EdgeCandidateQuery
+  ): EdgeCandidates | undefined {
+    if (!this.isLoadedSceneCurrent()) return
+    const nativeBody = this.currentSelectionTopology?.find(
+      (body) => body.bodyId === owner
+    )
+    if (nativeBody) return matchNativeEdgeCandidates(nativeBody, query)
+
+    const [left, right] = query.sideFaces
+    if (left.length !== 1 || right.length !== 1 || query.endFaces?.length)
+      return
+    const ids = this.sharedEdgeIds(owner, [left[0], right[0]])
+    if (!ids) return
+    return {
+      order: 'unverified',
+      edges: [...ids].map((id) => ({ owner, id })),
+    }
   }
 
   setTheme(theme: ResolvedTheme) {
@@ -1534,6 +1575,8 @@ export class LocalRenderer {
   }
 
   private clearModel() {
+    this.currentBrep = undefined
+    this.currentSelectionTopology = undefined
     const { gpu } = this
     this.modelBounds.makeEmpty()
     this.loadedSceneGeneration = null
@@ -1873,6 +1916,9 @@ export class LocalRenderer {
 
       const facePlanes = assignFaceUuids(gltf)
       this.currentModel = gltf.scene
+      this.currentBrep =
+        gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
+      this.currentSelectionTopology = gltf.userData.KITTYCAD?.selectionTopology
       for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
         gltf.scene.add(mesh)
       }

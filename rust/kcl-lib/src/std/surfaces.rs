@@ -32,7 +32,7 @@ use crate::std::args::TyF64;
 use crate::std::args::coerce_geometry_array;
 use crate::std::edge;
 use crate::std::sketch::FaceTag;
-use crate::std::solid_consumption::record_consumed_solids;
+use crate::std::solid_consumption::record_unreported_replacement;
 
 /// Flips the orientation of a surface, swapping which side is the front and which is the reverse.
 pub async fn flip_surface(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
@@ -179,9 +179,9 @@ async fn inner_delete_face(
     }
 
     // Early return for mock response, just return the same solid.
-    // If we tracked faces, we would remove some faces... but we don't really.
     let no_engine_commands = args.ctx.no_engine_commands().await;
     if no_engine_commands {
+        exec_state.invalidate_body_topology(body.id);
         return Ok(body);
     }
 
@@ -260,6 +260,8 @@ async fn inner_delete_face(
             vec![args.source_range],
         )));
     };
+
+    exec_state.invalidate_body_topology(body.id);
 
     // Return the same body, it just has fewer faces.
     // And it's _probably_ a polysurface now, because if it was a solid before,
@@ -424,6 +426,7 @@ async fn inner_join(
             .batch_modeling_cmd(ModelingCmdMeta::from_args(exec_state, &args), ModelingCmd::from(cmd))
             .await?;
 
+        exec_state.invalidate_body_topology(selection[0].id);
         Ok(selection[0].clone())
     } else {
         let body_out_id = exec_state.next_uuid();
@@ -468,7 +471,7 @@ async fn inner_join(
             sectional: false,
             meta: vec![args.source_range.into()],
         };
-        record_consumed_solids(
+        record_unreported_replacement(
             exec_state,
             &selection,
             ConsumedSolidOperation::JoinSurfaces,

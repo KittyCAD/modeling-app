@@ -645,6 +645,12 @@ impl ExecState {
         }
     }
 
+    pub(crate) fn record_unreported_replacement(&mut self, inputs: &[super::Solid], outputs: &[super::Solid]) {
+        for body in inputs.iter().chain(outputs) {
+            self.mod_local.artifacts.topology_sources.invalidate(body.into());
+        }
+    }
+
     pub(crate) fn invalidate_body_topology(&mut self, owner: Uuid) {
         let revisions: Vec<_> = self
             .topology_sources()

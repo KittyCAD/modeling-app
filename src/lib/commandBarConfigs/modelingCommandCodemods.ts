@@ -1,3 +1,4 @@
+import { getEngineTopologyFallbackNormalized } from '@src/lib/primitiveBodySelection'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { validateSolidEdgeSelections } from '@src/lang/modifyAst/validateSolidEdgeSelections'
 import type { Selections } from '@src/machines/modelingSharedTypes'
@@ -346,6 +347,80 @@ const distanceCodemod = defineModelingCodemod<
   },
 })
 
+const filletWithArtifactGraph = withArtifactGraph('Fillet', addFillet)
+const filletWithLiveEdgeLookup: ModelingCodemod<CommandArgsByName['Fillet']> = {
+  ...filletWithArtifactGraph,
+  async run(context) {
+    const { args, ast, kclManager, wasmInstance } = context
+    const [selected] = args.selection.graphSelections
+    const reference = selected?.entityRef
+    const pickedEdgeId = selected?.engineEntityId
+    if (
+      args.nodeToEdit ||
+      args.selection.graphSelections.length !== 1 ||
+      args.selection.otherSelections.length !== 0 ||
+      reference?.type !== 'edge' ||
+      reference.side_faces.length !== 2 ||
+      !pickedEdgeId
+    ) {
+      return filletWithArtifactGraph.run(context)
+    }
+
+    const topology = getEngineTopologyFallbackNormalized(selected)
+    const owner = topology?.geometryOwnerId ?? topology?.parentId
+    const renderer = kclManager.sceneInfra?.localRenderer
+    const [left, right] = reference.side_faces
+    const query = { sideFaces: [[left], [right]] } as const
+    const edges = owner
+      ? renderer?.edgeCandidates(owner, query)?.edges
+      : undefined
+    if (!topology || !owner || !edges?.some(({ id }) => id === pickedEdgeId)) {
+      return filletWithArtifactGraph.run(context)
+    }
+    const code = kclManager.code
+    const session = kclManager.engineCommandManager.engineSessionId
+    const runtimeEdge = await kclManager.rustContext.runtimeFilletEdge(
+      kclManager.ast,
+      owner,
+      reference.side_faces
+    )
+    const currentEdges = renderer?.edgeCandidates(owner, query)?.edges
+    if (
+      kclManager.code !== code ||
+      kclManager.engineCommandManager.engineSessionId !== session ||
+      kclManager.sceneInfra.localRenderer !== renderer ||
+      currentEdges?.length !== edges.length ||
+      !currentEdges.some(({ id }) => id === pickedEdgeId)
+    ) {
+      return new Error(
+        'The scene changed while resolving this edge. Select it again.'
+      )
+    }
+    if (!runtimeEdge) {
+      return edges.length === 1
+        ? filletWithArtifactGraph.run(context)
+        : new Error(
+            'Could not identify the solid for this edge. Select it again.'
+          )
+    }
+    const [body, wallTags] = runtimeEdge
+    const sideFaces = edges.length === 1 ? wallTags : null
+    const index = topology.primitiveIndex
+    if (!sideFaces && (!Number.isSafeInteger(index) || index < 0)) {
+      return new Error(
+        'The picked edge index is unavailable. Select the edge again.'
+      )
+    }
+    return addFillet({
+      ...args,
+      ast,
+      artifactGraph: kclManager.artifactGraph,
+      runtimeEdge: sideFaces ? { body, sideFaces } : { body, index },
+      wasmInstance,
+    })
+  },
+}
+
 export const modelingCommandCodemods = {
   'Named View': withArtifactGraph('Named View', addNamedView, {
     focusPath: false,
@@ -366,7 +441,7 @@ export const modelingCommandCodemods = {
   'Herringbone Gear': withAst('Herringbone Gear', addHerringboneGear),
   'Spur Gear': withAst('Spur Gear', addSpurGear),
   'Ring Gear': withAst('Ring Gear', addRingGear),
-  Fillet: withSolidEdgeSelections(withArtifactGraph('Fillet', addFillet)),
+  Fillet: withSolidEdgeSelections(filletWithLiveEdgeLookup),
   Chamfer: withSolidEdgeSelections(withArtifactGraph('Chamfer', addChamfer)),
   Appearance: withArtifactGraph('Appearance', addAppearance),
   Delete: withArtifactGraph('Delete', addDelete, {
