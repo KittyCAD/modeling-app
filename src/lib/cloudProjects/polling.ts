@@ -105,12 +105,9 @@ export function watchCloudProject({
       updates.checkNow()
     }
   })
-  return {
-    invalidate: updates.invalidate,
-    dispose() {
-      active = false
-      stopPrompt()
-      updates.dispose()
-    },
+  return () => {
+    active = false
+    stopPrompt()
+    updates.dispose()
   }
 }

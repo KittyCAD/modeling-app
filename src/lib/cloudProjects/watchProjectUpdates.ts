@@ -26,17 +26,15 @@ export function watchProjectUpdates({
     updateVisibility()
     poller.checkNow()
   }
-  const invalidate = (projectId: string) => {
+  const stopEvents = cloud.subscribeRemoteChanges((projectId) => {
     if (projectId === id) checkNow()
-  }
-  const stopEvents = cloud.subscribeRemoteChanges(invalidate)
+  })
   document.addEventListener('visibilitychange', updateVisibility)
   window.addEventListener('offline', updateVisibility)
   window.addEventListener('focus', checkNow)
   updateVisibility()
   return {
     checkNow,
-    invalidate,
     dispose() {
       poller.dispose()
       visit.abort()

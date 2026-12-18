@@ -1,14 +1,16 @@
 import { versionHistorySourcesFacet } from '@src/lib/versionControl/registry/contract'
 import { cloudVersionHistory } from '@src/lib/cloudProjects/registry/versionHistory'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
-import { effect } from '@preact/signals-core'
-import { watchProjectEvents } from '@src/lib/cloudProjects/runtime/events'
-import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
-import fsZds from '@src/lib/fs-zds'
+import { computed, effect } from '@preact/signals-core'
 import { observations as authObservations } from '@src/lib/auth/registry/contract'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
+import { connectProjectEvents } from '@src/lib/cloudProjects/userEvents'
+import fsZds from '@src/lib/fs-zds'
 import { fileOperationsMountsFacet } from '@src/registry/contracts/fileOperations'
 import { editorReadOnlyPoliciesFacet } from '@src/lib/editors/registry/contract'
 import { signal } from '@preact/signals-core'
+import { runtimeService } from '@src/registry/contracts/runtime'
+import { observeService } from '@src/registry/inputs'
 import {
   factory as defineFactory,
   contribute,
@@ -16,10 +18,16 @@ import {
   type Factory,
 } from 'plankton'
 export const cloudProjectsExtension: Factory = defineFactory({
-  dependencies: { auth: authObservations },
+  dependencies: {
+    auth: authObservations,
+    runtime: observeService(runtimeService),
+  },
   key: 'cloud-projects-storage',
-  create: ({ auth: authInputs }) => {
+  create: ({ auth: authInputs, runtime }) => {
     const auth = authInputs.authService.current
+    const apiBaseUrl = computed(
+      () => runtime.current.value?.current.value.apiBaseUrl
+    )
     const services = createCloudProjectsServices(fsZds, () => ({
       enabled: true,
       token: auth.value?.token.value,
@@ -29,11 +37,13 @@ export const cloudProjectsExtension: Factory = defineFactory({
       start: () =>
         effect(() => {
           const session = auth.value
-          if (!session?.isLoggedIn.value) return
-          return watchProjectEvents(
-            session.token.value,
-            services.notifyRemoteChange
-          )
+          const baseUrl = apiBaseUrl.value
+          if (!session?.isLoggedIn.value || !baseUrl) return
+          return connectProjectEvents({
+            baseUrl,
+            token: session.token.value,
+            onInvalidate: services.notifyRemoteChange,
+          })
         }),
       items: [
         contribute(versionHistorySourcesFacet, () =>
