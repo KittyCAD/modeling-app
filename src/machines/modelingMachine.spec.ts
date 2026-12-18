@@ -455,6 +455,7 @@ describe('modelingMachine.test.ts', () => {
             ast: { body: [] },
             code,
             editorView: { dispatch },
+            revealCodeSelection: vi.fn(),
             hidePlanes: vi.fn().mockResolvedValue(undefined),
             isShiftDown: false,
             sceneEntitiesManager: { activeSegments: {} },

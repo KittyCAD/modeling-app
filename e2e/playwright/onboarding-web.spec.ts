@@ -107,7 +107,7 @@ liveTest.describe('Local onboarding with real API routes', () => {
   liveTest(
     'Onboarding Scene creates and opens a local blank.kcl before Next advances',
     { tag: '@web' },
-    async ({ page, fs }) => {
+    async ({ page, fs, scene }) => {
       const projectPath = await fs.join(
         PLAYWRIGHT_PROJECT_DIRECTORY,
         'onboarding-local'
@@ -139,6 +139,7 @@ liveTest.describe('Local onboarding with real API routes', () => {
         timeout: 15_000,
       })
       await expect(page.getByRole('heading', { name: 'Scene' })).toBeVisible()
+      await scene.settled()
       await expect.poll(() => fs.readFile(blankPath, 'utf8')).toMatch(blankCode)
       await expect.poll(() => fs.readFile(mainPath, 'utf8')).toBe(mainCode)
       await expect

@@ -418,13 +418,13 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
           Value: '46', // Shows calculated result
         },
       })
-      await cmdBar.progressCmdBar()
+      await scene.waitForExecutionDoneAfter(() => cmdBar.progressCmdBar())
       await editor.expectEditor.toContain(editedParameterValue)
     })
 
     await test.step('Edit the parameter value in the editor', async () => {
       await scene.waitForExecutionDoneAfter(() =>
-        editor.replaceCode('23 * 2', '42')
+        editor.replaceCodeByTyping(editedParameterValue, '42')
       )
       await editor.expectEditor.toContain('= 42')
       // The parameter value should be updated in the feature tree.
