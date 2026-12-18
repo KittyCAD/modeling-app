@@ -114,6 +114,7 @@ pub(crate) async fn query_body_type(
 
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::Solid3dGetBodyType(body),
+        ..
     } = response
     else {
         return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -221,6 +222,7 @@ async fn inner_delete_face(
 
         let OkWebSocketResponseData::Modeling {
             modeling_response: OkModelingCmdResponse::Solid3dGetFaceUuid(inner_resp),
+            ..
         } = face_uuid_response
         else {
             return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -248,6 +250,7 @@ async fn inner_delete_face(
 
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::EntityDeleteChildren(mout::EntityDeleteChildren { .. }),
+        ..
     } = delete_face_response
     else {
         return Err(KclError::new_semantic(KclErrorDetails::new(

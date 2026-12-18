@@ -109,6 +109,7 @@ pub(crate) async fn inner_plane_of(
     let plane_resp = exec_state.send_modeling_cmd(meta, cmd).await?;
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::FaceIsPlanar(planar),
+        ..
     } = plane_resp
     else {
         return Err(KclError::new_semantic(KclErrorDetails::new(

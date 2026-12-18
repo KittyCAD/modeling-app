@@ -353,6 +353,7 @@ async fn inner_sweep(
             let cmds = post_extr_sketch.build_sketch_mode_cmds(
                 exec_state,
                 ModelingCmdReq {
+                    report_changes: false,
                     cmd_id: sweep_cmd_id.into(),
                     cmd,
                 },

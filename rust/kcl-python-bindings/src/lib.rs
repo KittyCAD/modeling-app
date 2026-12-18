@@ -931,6 +931,7 @@ async fn import(ctx: &ExecutorContext, filepaths: Vec<String>, format: InputForm
         .map_err(into_kcl_exception)?;
     let kittycad_modeling_cmds::websocket::OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::ImportFiles(data),
+        ..
     } = resp
     else {
         return Err(pyo3::exceptions::PyException::new_err(format!(
@@ -1153,6 +1154,7 @@ async fn snapshot(ctx: &ExecutorContext, image_format: ImageFormat, padding: f32
 
     let kittycad_modeling_cmds::websocket::OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::TakeSnapshot(data),
+        ..
     } = resp
     else {
         return Err(pyo3::exceptions::PyException::new_err(format!(
@@ -1180,7 +1182,7 @@ async fn measure_model_properties(
         )
         .await
         .map_err(into_kcl_exception)?;
-    let OkWebSocketResponseData::Modeling { modeling_response } = response else {
+    let OkWebSocketResponseData::Modeling { modeling_response, .. } = response else {
         return Err(PyException::new_err(format!(
             "Unexpected response from engine: {response:?}"
         )));
@@ -1232,6 +1234,7 @@ async fn get_bounding_box(
         .map_err(into_kcl_exception)?;
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::BoundingBox(bounding_box_resp),
+        ..
     } = bounding_box_resp
     else {
         return Err(pyo3::exceptions::PyException::new_err(format!(
