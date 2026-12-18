@@ -246,7 +246,7 @@ export function createProjectWorkspace(
           const { tabId, workspace, arrangement, options, select } =
             current.value.selection
           if (tabId && workspace && arrangement)
-            return { tabId, workspace, arrangement, options, select }
+            return { tabId, workspace, arrangement, options, select, openFile }
         })
       )
       return () => {
