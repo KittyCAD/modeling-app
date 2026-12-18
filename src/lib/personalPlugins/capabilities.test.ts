@@ -1,9 +1,15 @@
+import { isErr } from '@src/lib/trap'
+import catalogSource from '@src/lib/personalPlugins/examples/fasteners.zds.ts?raw'
+import boltSource from '@src/lib/personalPlugins/examples/bolt.zds.ts?raw'
 import { expect, it, afterEach } from 'vitest'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import { createPluginInstallations } from '@src/lib/personalPlugins/installations'
 import { compilePlugin } from '@src/lib/personalPlugins/source'
 import { pluginStorageFixture } from '@src/lib/personalPlugins/testSupport'
-import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
+import {
+  createPluginRuntime,
+  type PluginRuntime,
+} from '@src/lib/personalPlugins/runtime'
 
 function source(
   id: string,
@@ -29,11 +35,12 @@ const v2 = 'fasteners/catalog@2'
 const furniture = 'furniture/parts@1'
 
 function open(fixture = pluginStorageFixture()) {
+  const messages: string[] = []
   const live = new Map<string, PluginRuntime>()
   const manager = createPluginInstallations({
     storage: async () => fixture.storage,
     readSource: async () => '',
-    notify: () => {},
+    notify: (message) => messages.push(message),
     publish: async (id, runtime) => {
       if (runtime) live.set(id, runtime)
       else live.delete(id)
@@ -59,7 +66,7 @@ function open(fixture = pluginStorageFixture()) {
   const entry = (id: string) =>
     manager.entries.value.find((e) => e.installation.pluginId === id)!
   cleanups.push(manager.dispose)
-  return { manager, fixture, install, active, entry, live }
+  return { manager, fixture, install, active, entry, live, messages }
 }
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -236,4 +243,162 @@ it.each([
     await compilePlugin(`export interface PluginContracts { "fasteners/catalog@1": { find: (q:{}) => ${type} } }
  export default { metadata: { id:"fasteners",name:"Fasteners",apiVersion:1,permissions:[],provides:["fasteners/catalog@1"] },activate(){} }`)
   ).toBeInstanceOf(Error)
+})
+
+async function pair(provider = catalogSource, caller = boltSource) {
+  const h = open()
+  requireSuccess(await h.manager.restore())
+  for (const text of [provider, caller]) {
+    const plugin = requireSuccess(await compilePlugin(text))
+    requireSuccess(
+      await h.manager.install(
+        plugin,
+        { kind: 'snapshot' },
+        new Set(plugin.manifest.permissions)
+      )
+    )
+    await h.manager.settled()
+  }
+  const run = h.live.get(h.entry('bolt').installation.id)!.invoke
+  return { ...h, run: () => run(0) }
+}
+
+it('routes the example command across two sandboxes and stops on revocation', async () => {
+  const h = await pair()
+  expect(h.run()).toBeUndefined()
+  expect(h.messages).toEqual(['M4 × 20 mm'])
+  requireSuccess(
+    await h.manager.revokePermissions(h.entry('fasteners').installation.id)
+  )
+  expect(h.run()).toBeInstanceOf(Error)
+  expect(h.messages).toHaveLength(1)
+})
+
+it('projects requests and replies to the declared fields', async () => {
+  const h = await pair(
+    catalogSource
+      .replace('({ diameter }) =>', '(query) =>')
+      .replace('diameter === 4', "!('secret' in query)")
+      .replace('length: 20', 'length: 20, extra: 5'),
+    boltSource
+      .replace('diameter: 4', 'diameter: 4, secret: 3')
+      .replace('bolts.length ?', "bolts.length && !('extra' in bolts[0]) ?")
+  )
+  expect(h.run()).toBeUndefined()
+  expect(h.messages).toEqual(['M4 × 20 mm'])
+})
+
+it.each([
+  [
+    catalogSource,
+    boltSource.replace('diameter: 4', "diameter: '4'"),
+    'does not match',
+  ],
+  [
+    catalogSource.replace('length: 20', "length: '20'"),
+    boltSource,
+    'does not match',
+  ],
+  [catalogSource, boltSource.replace("'find',", "'other',"), 'unavailable'],
+  [catalogSource, boltSource.replace("'plugin.call', ", ''), 'approved'],
+  [
+    catalogSource.replace(
+      'diameter === 4',
+      "(() => {throw new Error('private details')})()"
+    ),
+    boltSource,
+    'could not complete',
+  ],
+])(
+  'rejects unsafe calls without notifying the user (#%#)',
+  async (provider, caller, reason) => {
+    const h = await pair(provider, caller)
+    const error = h.run()
+    expect(error?.message).toContain(reason)
+    expect(error?.message).not.toContain('private details')
+    expect(h.messages).toEqual([])
+  }
+)
+
+it('keeps document access and onward calls out of the service boundary', async () => {
+  expect(
+    await compilePlugin(boltSource.replace('ui.notify', 'document.read'))
+  ).toBeInstanceOf(Error)
+  expect(
+    await compilePlugin(
+      catalogSource.replace("'plugin.serve'", "'plugin.serve', 'plugin.call'")
+    )
+  ).toBeInstanceOf(Error)
+})
+
+it('keeps the catalog callable after restart when an update drops service access', async () => {
+  const h = await pair()
+  await h.manager.dispose()
+  const restarted = open(h.fixture)
+  requireSuccess(await restarted.manager.restore())
+  await restarted.manager.settled()
+  const update = requireSuccess(
+    await compilePlugin(catalogSource.replace("'plugin.serve'", ''))
+  )
+  const error = await restarted.manager.install(
+    update,
+    { kind: 'snapshot' },
+    new Set()
+  )
+  expect(error?.message).toContain('Bolt finder')
+  const bolt = restarted.live.get(restarted.entry('bolt').installation.id)!
+  expect(bolt.invoke(0)).toBeUndefined()
+  expect(restarted.messages).toEqual(['M4 × 20 mm'])
+})
+
+it('rejects service registration without a grant or with missing handlers', async () => {
+  for (const [text, grants] of [
+    [catalogSource, []],
+    [
+      catalogSource.replace('find: ({ diameter })', 'other: ({ diameter })'),
+      ['plugin.serve'],
+    ],
+  ] as const) {
+    const source = requireSuccess(await compilePlugin(text))
+    const result = await createPluginRuntime(source, new Set(grants), () => {})
+    expect(result).toBeInstanceOf(Error)
+  }
+})
+
+it('refuses calls before a command runs and after four requests in one command', async () => {
+  for (const [insertion, expected] of [
+    ['activate(zds) {', 0],
+    ['run() {', 4],
+  ] as const) {
+    let requests = 0
+    const text = boltSource.replace(
+      insertion,
+      insertion +
+        `
+      for(let i=0;i<5;i++) zds.services().call('fasteners/catalog@1','find',{diameter:4})
+    `
+    )
+    const source = requireSuccess(await compilePlugin(text))
+    const runtime = await createPluginRuntime(
+      source,
+      new Set(source.manifest.permissions),
+      () => {},
+      undefined,
+      () => {
+        requests++
+        return { value: [] }
+      }
+    )
+    if (isErr(runtime)) {
+      expect(expected).toBe(0)
+      expect(runtime.message).toContain('approved installed command')
+    } else {
+      try {
+        expect(runtime.invoke(0)?.message).toContain('calls remaining')
+      } finally {
+        runtime.dispose()
+      }
+    }
+    expect(requests).toBe(expected)
+  }
 })

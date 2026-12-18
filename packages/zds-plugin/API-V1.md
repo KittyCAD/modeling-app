@@ -98,3 +98,27 @@ and arrays. Use simple ASCII identifiers for fields and methods. References
 to other types, unions, overloads and generics are unsupported. Untyped
 requirements continue to check availability alone. Matching data shapes
 cannot establish units or the order in which a facet combines contributions.
+
+## Calling an installed service
+
+Install the [catalog](../../src/lib/personalPlugins/examples/fasteners.zds.ts)
+and [bolt finder](../../src/lib/personalPlugins/examples/bolt.zds.ts), then run
+**Find an M4 bolt**. Previews cannot exchange messages.
+
+1. Both files declare the TypeScript interface above. The catalog provides
+   `fasteners/catalog@1` and the finder requires it.
+2. The catalog requests only `plugin.serve`. During activation it calls
+   `zds.services<PluginContracts>().provide(id, methods)` for every service.
+   It cannot register other contributions, read documents or call plugins.
+3. The finder requests `plugin.call` and optionally `ui.notify`. From a command,
+   call `zds.services<PluginContracts>().call(id, 'find', { diameter: 4 })`.
+   ZDS checks the current grants and running provider on every call.
+
+Calls are synchronous and limited to four per command. Requests allow 16,000
+JSON characters and replies use the existing 262,144 character limit. ZDS
+bounds traversal, checks both declarations, and copies only declared fields.
+A failed call throws inside the caller without forwarding provider exceptions.
+
+Treat everything sent as shared. A provider can keep data in memory and return
+it to another approved caller. Approval covers the named local services,
+including future replacements. Only install providers you trust with the data.
