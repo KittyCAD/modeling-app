@@ -386,6 +386,7 @@ function HomeComposerContent() {
             projectPicker: <HomeProjectPicker />,
           }}
           disabled={!signedIn || busy}
+          commandPending={busy}
           contexts={[]}
           needsReconnect={false}
           onProcess={start}
