@@ -54,7 +54,7 @@ import { factory, contribute, provide } from 'plankton'
 import { createPluginPublication } from '@src/lib/personalPlugins/registry/publication'
 
 const commandAdapter: PersonalContributionAdapter = {
-  kind: 'command',
+  contract: 'command@1',
   requiredPermissions: [],
   prepare: (value, { namespace, invoke, hasCallback, manifest }) => {
     const command = readCommandContribution(value)

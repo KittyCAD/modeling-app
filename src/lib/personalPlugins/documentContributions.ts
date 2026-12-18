@@ -162,7 +162,7 @@ export function createPersonalDocumentAdapters({
   >()
   return [
     {
-      kind: 'executor',
+      contract: 'executor@1',
       requiredPermissions: ['document.read'],
       prepare(value, { namespace, invokeData, hasCallback, contributions }) {
         const item = definition(value)
@@ -223,7 +223,7 @@ export function createPersonalDocumentAdapters({
       },
     },
     {
-      kind: 'editorView',
+      contract: 'editorView@1',
       requiredPermissions: ['document.read'],
       prepare(
         value,

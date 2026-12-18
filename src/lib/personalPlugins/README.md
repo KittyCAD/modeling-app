@@ -63,12 +63,18 @@ export default {
   metadata: {
     id: 'my-plugin',
     name: 'My plugin',
+    version: '1.0.0',
     apiVersion: 1,
     permissions: [],
   },
   activate(zds) {},
 }
 ```
+
+Bundle private libraries into the file before installation. Never add a
+`dependencies` field. The optional `version` labels a release (three decimal
+components). The host pins contribution contracts through `apiVersion`.
+Changing a release label cannot select another adapter or grant access.
 
 ZDS reads the object before running the module. Write permission names as
 literal strings in the array. Add an optional `description` of up to 2,000
@@ -84,7 +90,7 @@ TypeScript semantic checking, autocomplete, or SDK installation UI. The independ
 highlighting for JavaScript, TypeScript, JSX, and TSX, including plugin sources.
 
 Sucrase strips TypeScript and emits a CommonJS module evaluated inside QuickJS.
-There is no host `require`: runtime imports fail activation. No npm installation,
+The compiler reports runtime imports before activation. QuickJS has no host module loader. No npm installation,
 build scripts, native modules, or remote modules execute on the author's behalf.
 
 ## Contribution boundary

@@ -4,6 +4,7 @@ export default {
   metadata: {
     id: 'line-count',
     name: 'Line count',
+    version: '1.0.0',
     apiVersion: 1,
     permissions: [
       'document.read',

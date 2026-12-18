@@ -25,6 +25,7 @@ export default {
     name: 'Hello plugin',
     description:
       'A small starting point for your own tools. Customize a greeting and show it from the command palette.',
+    version: '1.0.0',
     apiVersion: 1,
     permissions: ['ui.notify'],
   },

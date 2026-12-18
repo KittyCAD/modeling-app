@@ -50,6 +50,7 @@ export default {
   metadata: {
     id: "hello",
     name: "Hello",
+    version: "3.2.1",
     description: "Build your first local command.",
     apiVersion: 1,
     permissions: ["ui.notify"],
@@ -301,7 +302,13 @@ describe('Plugin Builder', () => {
     fireEvent.change(profile.getByLabelText('Plugin name'), {
       target: { value: 'Hello workshop' },
     })
+    fireEvent.change(profile.getByLabelText('Release version (optional)'), {
+      target: { value: '1.2.3' },
+    })
     fireEvent.click(profile.getByRole('button', { name: 'Save profile' }))
+    expect(
+      requireSuccess(parsePluginManifest(editor.contents.value)).version
+    ).toBe('1.2.3')
     expect(
       header.getByRole('heading', { name: 'Hello workshop' })
     ).toBeVisible()
@@ -415,6 +422,7 @@ describe('Plugin Builder', () => {
 
     const restarted = await startApp()
     expect(restarted.entries.value[0].installation.id).toBe(identity)
+    expect(restarted.entries.value[0].installation.version).toBe('3.2.1')
     expect(restarted.entries.value[0].installation.description).toBe(
       'Build your first local command.'
     )

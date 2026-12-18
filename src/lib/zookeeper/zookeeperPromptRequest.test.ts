@@ -83,6 +83,37 @@ describe('constructZookeeperUserPromptRequest', () => {
     expect(request.body).not.toHaveProperty('source_ranges')
   })
 
+  it.each(['hello.zds.ts', 'hello.zds.js'])(
+    'gives Zookeeper the single-file contract when editing %s',
+    async (name) => {
+      const request = await constructZookeeperUserPromptRequest({
+        prompt: userPrompt,
+        selections: null,
+        projectFiles: [],
+        applicationProjectDirectory: '/projects',
+        artifactGraph: new Map(),
+        projectName: 'zoo-project',
+        currentFile: {
+          entry: {
+            path: '/projects/zoo-project/' + name,
+            name,
+            children: null,
+          },
+          content: '',
+        },
+        kclVersion: '3.0.0',
+      })
+      if (isErr(request)) throw request
+      expect(request.body.prompt).toBe(userPrompt)
+      expect(request.body.source_ranges).toMatchObject([
+        {
+          file: name,
+          prompt: expect.stringContaining('Never use dependencies'),
+        },
+      ])
+    }
+  )
+
   it('builds a prompt with Markdown as the active file without engine context', async () => {
     const content = '# Design notes'
     const entry = {

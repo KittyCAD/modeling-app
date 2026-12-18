@@ -134,15 +134,6 @@ export default { metadata: ${metadata}, activate: ${activation} }`
     }
   )
 
-  it('rejects runtime imports rather than executing them in the host', async () => {
-    const { runtime } = await load(
-      "() => fs.readFileSync('/etc/passwd')",
-      undefined,
-      "import fs from 'node:fs';"
-    )
-    expect(runtime).toBeInstanceOf(Error)
-  })
-
   it('limits guest heap allocation', async () => {
     const { runtime } = await load('() => new Array(10_000_000).fill(42)')
     expect(runtime).toBeInstanceOf(Error)

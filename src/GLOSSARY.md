@@ -277,3 +277,9 @@ A running instance of a personal plugin. A startup activation preference express
 
 **Plugin permission grant:**
 A user's approval for a preview or installation to perform a particular operation within a defined scope and duration. Installation grants can survive application restarts.
+
+**Plugin release version:**
+An optional author-assigned label such as `2.4.0`. The snapshot digest identifies the reviewed bytes. The release label carries no authority.
+
+**Plugin capability contract:**
+A named interface at a specific major version. A provider can support several majors at once. A plugin's `apiVersion` separately selects the ZDS authoring API.

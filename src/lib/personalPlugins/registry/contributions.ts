@@ -6,13 +6,23 @@ import type { PluginManifest } from '@src/lib/personalPlugins/source'
 import { isErr } from '@src/lib/trap'
 import { type Extension, Facet } from 'plankton'
 
+import type { Contributions, ContributionVersions } from '@zoo/zds-plugin'
+
+/** Adding a contribution to the SDK requires choosing its major here and in the SDK. */
+const v1Contracts = {
+  command: 'command@1',
+  settings: 'settings@1',
+  executor: 'executor@1',
+  editorView: 'editorView@1',
+} satisfies { [K in keyof Contributions]: `${K}@${ContributionVersions[K]}` }
+
 export type PersonalContributionOwner =
   | { kind: 'preview' }
   | { kind: 'personal'; installationId: string }
 
 /** Trusted core features own parsing and adaptation of each public contribution point. */
 export interface PersonalContributionAdapter {
-  kind: string
+  contract: `${string}@${number}`
   requiredPermissions: readonly string[]
   prepare: (
     definition: unknown,
@@ -44,11 +54,13 @@ export function prepareContributions(
 ): Extension[] | Error {
   const items: Extension[] = []
   for (const contribution of runtime.contributions) {
-    const matches = adapters.filter(
-      (adapter) => adapter.kind === contribution.kind
-    )
+    const kind = contribution.kind
+    if (!Object.hasOwn(v1Contracts, kind))
+      return new Error(`Unknown API v1 contribution: ${kind}`)
+    const contract = v1Contracts[kind as keyof typeof v1Contracts]
+    const matches = adapters.filter((adapter) => adapter.contract === contract)
     if (matches.length !== 1)
-      return new Error(`Expected one adapter for ${contribution.kind}`)
+      return new Error(`Expected one adapter for ${contract}`)
     const adapter = matches[0]
     if (
       adapter.requiredPermissions.some(
