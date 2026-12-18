@@ -34,12 +34,16 @@ export function useWorkspace(
       : undefined
   const projects = inputs.projects.value
   const project = opening.project.value
+  // Reloading the file list replaces the project snapshot during navigation.
+  // Only a change of address should cause the Tab to publish its URL again.
+  const root = project.contents.path
+  const cloudId = project.storage?.projectId
   const ref = useMemo(
     () =>
-      project.storage
-        ? { kind: 'cloud' as const, id: project.storage.projectId }
-        : { kind: 'local' as const, path: project.contents.path },
-    [project]
+      cloudId !== undefined
+        ? { kind: 'cloud' as const, id: cloudId }
+        : { kind: 'local' as const, path: root },
+    [cloudId, root]
   )
   const url = new URL(
     location.pathname + location.search,
@@ -89,14 +93,9 @@ export function useWorkspace(
   const href = publish(binding, requested ?? workspace?.id)
 
   const base = publish({ scope: 'project', project: ref })
-  const root = project.contents.path
   const openFile = useCallback(
     (path: string, newTab = false) => {
       const relative = webSafeJoin(fsZds.relative(root, path).split(fsZds.sep))
-      const project = opening.project.peek()
-      const projectRef = project.storage
-        ? { kind: 'cloud' as const, id: project.storage.projectId }
-        : { kind: 'local' as const, path: root }
       const preferred = newTab
         ? undefined
         : tabs?.items
@@ -106,7 +105,7 @@ export function useWorkspace(
       void Promise.resolve(
         navigate(
           publish(
-            { scope: 'file', file: { project: projectRef, path: relative } },
+            { scope: 'file', file: { project: ref, path: relative } },
             preferred
           ),
           {
@@ -117,7 +116,7 @@ export function useWorkspace(
         )
       ).catch(reportRejection)
     },
-    [root, opening, navigate, publish, tabs, tabId]
+    [root, ref, navigate, publish, tabs, tabId]
   )
   useLayoutEffect(() => {
     if (
