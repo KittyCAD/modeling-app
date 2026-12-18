@@ -1,7 +1,6 @@
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
-import { closeOnboardingModalIfPresent } from '@e2e/playwright/lib/appSetup'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
 import {
   executorInputPath,
@@ -1912,7 +1911,7 @@ test(
     page.on('console', console.log)
 
     await page.getByText('mike_stress_test').click()
-    await closeOnboardingModalIfPresent(page)
+    await expect(page.getByTestId('stream')).toBeVisible({ timeout: 10_000 })
 
     await test.step('select all in code editor, check its length', async () => {
       await editorFixture.codeContent.click()

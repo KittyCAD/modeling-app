@@ -202,7 +202,7 @@ describe('local directory loader', () => {
       editors: registry.required(editorsService),
     }
   }
-  it('opens a newly written onboarding file without replacing the existing Editor', async () => {
+  it('opens a newly written file without replacing the existing Editor', async () => {
     const { app, data, sessions, editors, operations } = await setup()
     const root = data.contents.path
     const main = { name: 'main.kcl', path: root + '/main.kcl', children: null }
@@ -223,9 +223,7 @@ describe('local directory loader', () => {
     })
 
     await localLoader({ app })({
-      request: new Request(
-        'https://app.zoo.dev/local/test/onboarding/desktop/scene?file=blank.kcl'
-      ),
+      request: new Request('https://app.zoo.dev/local/test?file=blank.kcl'),
       params: { path: root },
       context: undefined,
       unstable_pattern: '/local/:path',

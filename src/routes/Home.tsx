@@ -11,7 +11,6 @@ import {
   defaultLocalStatusBarItems,
 } from '@src/components/StatusBar/defaultStatusBarItems'
 import { StatusBar } from '@src/lib/statusBar/StatusBar'
-import Tooltip from '@src/components/Tooltip'
 import { useMenuListener } from '@src/hooks/useMenu'
 import {
   type ProjectStatus,
@@ -89,12 +88,6 @@ import {
   ProjectLibraryMenuSlot,
   ProjectLibraryPreviewRow,
 } from '@src/routes/HomeProjectCards'
-import {
-  acceptOnboarding,
-  needsToOnboard,
-  onDismissOnboardingInvite,
-  reportOnboardingStartFailure,
-} from '@src/routes/Onboarding/utils'
 import type { HTMLProps, ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
@@ -577,8 +570,6 @@ const Home = () => {
   }, [apiToken, billing])
   const autoUpdateDownloadProgress = autoUpdateDownloadProgressSignal.value
   const autoUpdateReady = autoUpdateReadySignal.value
-  const onboardingStatus = settingsValues.app.onboardingStatus.current
-
   // Menu listeners
   const cb = (data: WebContentSendPayload) => {
     if (data.menuLabel === 'File.Create project') {
@@ -684,41 +675,6 @@ const Home = () => {
             }
           >
             <ul className="flex flex-col">
-              {needsToOnboard(onboardingStatus) && (
-                <li className="flex group">
-                  <ActionButton
-                    Element="button"
-                    onClick={() => {
-                      void acceptOnboarding({
-                        app,
-                        onboardingStatus,
-                        navigate,
-                      }).catch(reportOnboardingStartFailure)
-                    }}
-                    className={`${sidebarButtonClasses} !text-primary flex-1`}
-                    iconStart={{
-                      icon: 'play',
-                      bgClassName: '!bg-primary rounded-sm',
-                      iconClassName: '!text-white',
-                    }}
-                    data-testid="home-tutorial-button"
-                  >
-                    {onboardingStatus === '' ? 'Start' : 'Continue'} tutorial
-                  </ActionButton>
-                  <ActionButton
-                    Element="button"
-                    onClick={() => onDismissOnboardingInvite(settingsActor)}
-                    className={`${sidebarButtonClasses} hidden group-hover:flex flex-none ml-auto`}
-                    iconStart={{
-                      icon: 'close',
-                      bgClassName: '!bg-transparent rounded-sm',
-                    }}
-                    data-testid="onboarding-dismiss"
-                  >
-                    <Tooltip>Dismiss tutorial</Tooltip>
-                  </ActionButton>
-                </li>
-              )}
               <li className="contents">
                 <ActionButton
                   Element="button"
@@ -785,8 +741,7 @@ const Home = () => {
                   popupUserId={
                     location.pathname === PATHS.HOME &&
                     !query &&
-                    commands.actor.getSnapshot().matches('Closed') &&
-                    !needsToOnboard(onboardingStatus)
+                    commands.actor.getSnapshot().matches('Closed')
                       ? userId
                       : undefined
                   }

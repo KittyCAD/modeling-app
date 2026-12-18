@@ -339,7 +339,6 @@ export async function setup(
               theme: 'dark',
             },
             libraries: playwrightProjectLibraries(),
-            onboarding_status: 'dismissed',
           },
           project: {
             ...testProjectSettings,
@@ -560,13 +559,4 @@ function failOnConsoleErrors(page: Page, testInfo?: TestInfo) {
         })
     }
   })
-}
-
-export const closeOnboardingModalIfPresent = async (page: Page) => {
-  const onboardingNotRightNow = page.getByTestId('onboarding-not-right-now')
-  await expect(page.getByTestId('stream')).toBeVisible({ timeout: 10_000 })
-  if (await onboardingNotRightNow.isVisible()) {
-    await onboardingNotRightNow.click()
-    await expect(onboardingNotRightNow).toBeHidden()
-  }
 }
