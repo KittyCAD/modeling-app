@@ -10594,3 +10594,4 @@ block_simulation!(kcl4_blocks_pipe_explicit);
 block_simulation!(kcl4_blocks_pipe_implicit);
 block_simulation!(kcl4_blocks_pipe_local);
 block_simulation!(pipe_callback_kcl3);
+block_simulation!(sketch_block_compatibility_pipe);
