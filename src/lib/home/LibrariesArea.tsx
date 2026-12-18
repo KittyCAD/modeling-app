@@ -1,3 +1,4 @@
+import { LibraryListContext } from '@src/lib/home/LibraryNavigation'
 import { lazy } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
@@ -16,14 +17,16 @@ export function LibrariesArea({ libraries }: GlobalAreaProps) {
   const { registry } = useApp()
   const projectWorkspace = registry.observe(libraryProjectWorkspaceFacet).value
   return (
-    <div className={styles.frame}>
-      <div className={styles.libraries}>
-        {libraries == null || projectWorkspace ? (
-          <DockedLibraries projectWorkspace={projectWorkspace} />
-        ) : (
-          libraries
-        )}
+    <LibraryListContext.Provider value={true}>
+      <div className={styles.frame}>
+        <div className={styles.libraries}>
+          {libraries == null || projectWorkspace ? (
+            <DockedLibraries projectWorkspace={projectWorkspace} />
+          ) : (
+            libraries
+          )}
+        </div>
       </div>
-    </div>
+    </LibraryListContext.Provider>
   )
 }

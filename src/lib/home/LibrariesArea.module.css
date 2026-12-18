@@ -1,46 +1,82 @@
 .frame {
-  container: libraries / inline-size;
-  @apply h-full min-h-0 min-w-0 flex-1;
+  container: designArea / size;
+  @apply h-full min-h-0 min-w-0 flex-1 text-sm;
+  overflow-wrap: anywhere;
 }
 
 .libraries {
-  @apply grid h-full grid-rows-[auto_minmax(0,1fr)] gap-4 p-4 lg:p-6;
+  @apply grid h-full min-w-0 gap-1 py-1.5;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: auto;
 }
 
-.libraries [data-library-controls] {
-  @apply flex-wrap;
+.libraries > section {
+  padding-inline: 0.625rem;
 }
 
-.libraries [data-library-controls] div:has(> [data-project-search]),
+.libraries [data-library-list] {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+
+.libraries [data-library-list] > section {
+  @apply h-auto overflow-visible pb-1;
+  margin-inline: auto;
+  max-inline-size: calc(100cqi - 1.25rem);
+}
+
+.libraries [data-library-list] > section > * {
+  margin-inline-end: 0;
+}
+
+.libraries [data-library-empty] {
+  @apply m-0 rounded-md border-0 bg-2/50 p-3 text-center text-xs text-2;
+}
+
+.libraries [data-project-cards] {
+  @apply grid grid-cols-1 gap-1;
+}
+
+.libraries
+  [data-project-cards]
+  > li
+  > a[aria-current]
+  h3
+  > span:first-child::before {
+  content: "";
+  @apply size-[6px] shrink-0 rounded-full bg-primary;
+}
+
+@container designArea (width < 28rem) {
+  .libraries [data-library-create] {
+    width: var(--button-height);
+    padding: 0;
+  }
+
+  .libraries [data-library-create] span {
+    display: none;
+  }
+}
+
+@container designArea (height < 13rem) {
+  .libraries {
+    grid-template-rows: auto minmax(6rem, 1fr);
+  }
+}
+
 .libraries [data-library-actions] > button,
 .libraries [data-library-summary],
-.libraries [data-library-summary] > a:first-child > div,
-.libraries [data-project-cards] > li {
+.libraries [data-library-summary] > a:first-child > div {
   @apply rounded-md;
 }
 
-.libraries [data-project-cards] > li > a > div:first-child {
-  border-radius: 5px 5px 0 0;
+.libraries [data-library-controls] {
+  flex: 1 1 auto;
 }
 
-.libraries [data-project-cards] > li > a > div:nth-child(2) {
-  border-radius: 0 0 5px 5px;
-}
-
-.libraries [data-project-cards] > li:has(> a[aria-current]) {
-  @apply border-primary/60;
-}
-
-.libraries [data-project-cards] > li > a[aria-current] > div:nth-child(2) {
-  @apply bg-primary/10;
-}
-
-@container libraries (width < 56rem) {
-  .libraries {
-    @apply gap-3 p-3;
-  }
-
+@container designArea (width < 56rem) {
   .libraries [data-library-header] {
     @apply flex-col items-stretch gap-2;
   }
@@ -57,30 +93,9 @@
   .libraries [data-library-details] {
     @apply my-1 max-h-20 overflow-auto;
   }
-
-  .libraries [data-project-cards] {
-    grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
-    @apply gap-2;
-  }
 }
 
-@container libraries (width < 35rem) {
-  .libraries {
-    @apply gap-2 p-2;
-  }
-
-  .libraries [data-library-controls] {
-    @apply flex-col items-stretch;
-  }
-
-  .libraries [data-library-controls] > div:last-child {
-    @apply flex-wrap gap-1;
-  }
-
-  .libraries [data-library-controls] small {
-    @apply sr-only;
-  }
-
+@container designArea (width < 35rem) {
   .libraries [data-library-details] {
     @apply hidden;
   }
@@ -101,43 +116,9 @@
   .libraries [data-library-description] {
     @apply sr-only;
   }
-
-  .libraries [data-project-cards] {
-    @apply grid-cols-1 gap-1.5;
-  }
-
-  .libraries [data-project-cards] > li > a {
-    @apply min-h-0 min-w-0 flex-row items-stretch divide-y-0;
-  }
-
-  .libraries [data-project-cards] > li > a > div:first-child {
-    @apply h-auto w-16 shrink-0;
-    border-radius: 5px 0 0 5px;
-  }
-
-  .libraries [data-project-cards] > li > a > div:first-child img {
-    @apply absolute inset-0;
-  }
-
-  .libraries [data-project-cards] > li > a > div:nth-child(2) {
-    @apply min-w-0 justify-center gap-0.5 py-1.5;
-    border-radius: 0 5px 5px 0;
-  }
-
-  .libraries [data-project-view-only-badge] {
-    @apply hidden;
-  }
-
-  .libraries [data-project-view-only-icon] {
-    @apply inline-flex;
-  }
-
-  .libraries [data-project-cards] h3 {
-    @apply py-0 text-sm;
-  }
 }
 
-@container libraries (width < 21rem) {
+@container designArea (width < 21rem) {
   .libraries [data-library-count] {
     @apply hidden;
   }

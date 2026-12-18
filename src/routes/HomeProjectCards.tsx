@@ -182,6 +182,7 @@ export function ProjectLibraryPreviewRow({
       ) : (
         <p
           className="rounded-sm border border-dashed border-chalkboard-30 p-4 text-sm text-chalkboard-70 dark:border-chalkboard-70 dark:text-chalkboard-30"
+          data-library-empty
           data-testid="project-library-empty"
         >
           No projects
