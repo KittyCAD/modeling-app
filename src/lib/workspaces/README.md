@@ -88,6 +88,9 @@ the project and send the prompt. The conversation stays on Home. Zookeeper
 can open Modeling when there is geometry to show or you ask for the viewer.
 Cancel to keep the draft on Home without creating a project.
 Home clears the draft once the new project's chat accepts the prompt.
+If Zookeeper can't connect within 15 seconds, choose **Retry connection** in
+the project you just created. Your prompt and attachments stay in that project.
+Review the draft and choose **Send** when you're ready.
 If the selected library becomes unavailable, choose another destination
 and try again.
 
@@ -113,13 +116,15 @@ an existing tab for the project or opens a new one, leaving the previous tab
 open. Background agents keep working.
 
 Recent Chats starts collapsed when empty. After a manual collapse, a badge
-counts chats with unread responses, questions, or errors. Opening a chat
-clears its unread dot and bold title. Progress updates change only the status
-indicator.
+counts chats with unread responses, questions, or errors. A chat stays unread
+while Zookeeper is hidden. Showing the chat clears its dot and bold title.
+Progress updates change only the status indicator.
 
 ## Use the composer
 
 The command-palette shortcut expands Zookeeper in place and focuses the composer.
+If the composer is unavailable, including in a view-only project, the shortcut
+opens the command palette.
 Type the beginning of any word in a command name, such as `step` for **Export STEP**.
 Click a suggestion to run it, or select it with Tab or an arrow key and press
 Enter. Without a selection, Enter sends the prompt. Command dialogs open where
@@ -136,7 +141,8 @@ collapsed.
 Use the microphone to dictate at the cursor. Stop to edit, or choose **Send**
 to include the final words. Switching Workspaces while listening expands
 Zookeeper and keeps recording. Collapsing Zookeeper or changing conversations
-or projects while listening stops recording and clears the entire draft.
+or projects while listening stops recording. Your text and attachments stay in
+the original chat. Words that arrive after you leave are ignored.
 Browsers use their speech recognition service where available. Desktop dictation
 runs locally after an initial download of the English speech model (about 40 MB).
 
@@ -163,11 +169,16 @@ personal instructions** to keep Zoo's defaults and add your preferences, or
 **Replace default system prompt** to write your own. Choose **Save instructions**.
 **Use default system prompt** keeps your text available for later.
 
-On desktop, you can also edit `zookeeper.md` beside the app settings file.
-The browser keeps the text in local storage. Changes apply to your next message
-in any project, including an existing chat. If the file is missing or unreadable,
-ZDS warns you and uses Zoo's default. If the file changes while you edit it in
-Settings, discard your draft to reload the latest version.
+ZDS saves your text and prompt mode separately for each Zoo account on this
+device. On desktop, choose **Show zookeeper.md in folder** to edit your account's
+file. The browser keeps the text in local storage. ZDS leaves older instructions
+without an account ID in place. To use them, copy them into your account's
+Settings.
+
+Changes apply to your next message in any project, including an existing chat.
+If the file is missing or unreadable, ZDS warns you and uses Zoo's default. If
+the file changes while you edit it in Settings, discard your draft to reload
+the latest version.
 
 For example, try “When explaining KCL, put Code beside Modeling. Use millimeters
 unless the project specifies other units.” A direct request can override a
@@ -201,6 +212,7 @@ Zookeeper can change supported display, editor, layout and modeling preferences
 on request. For other preferences it opens Settings so you can make the change.
 
 If you're using a tool, finish or cancel it and choose **Continue** in the chat.
+Sending a new prompt removes the previous request's **Continue** button.
 Zookeeper gets a fresh view of the Workspace before continuing. A background
 conversation cannot change the active tab.
 
