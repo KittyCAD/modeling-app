@@ -1373,7 +1373,8 @@ for (const kind of storageKinds) {
           'broken.kcl': brokenCode,
           'healthy.kcl': healthyCode,
         })
-        await new SceneFixture(page).settled()
+        const scene = new SceneFixture(page)
+        await scene.settled()
         await expectEditor(page, blankCode)
         await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         const item = (name: string) =>
@@ -1389,6 +1390,8 @@ for (const kind of storageKinds) {
         await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
         await item('healthy.kcl').click()
         await expectEditor(page, healthyCode)
+        // The editor can switch files before the new scene has connected.
+        await scene.settled()
         await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
         await expect
           .poll(() =>
