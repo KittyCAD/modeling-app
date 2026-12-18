@@ -5,12 +5,16 @@ import type { ComponentType } from 'react'
 import type {
   EditorAreaContribution,
   EditorAreaGroup,
+  EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 export type ProjectAreaProps = {
   opening: OpenProjectSession
   active?: EditorAreaGroup
 }
+export type AreaContext =
+  | { scope: 'global' }
+  | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
   | EditorAreaContribution
@@ -39,3 +43,9 @@ export const workspaceDefinitionsFacet = new Facet<
   WorkspaceCandidate | readonly WorkspaceCandidate[],
   readonly WorkspaceCandidate[]
 >('workspaces.definitions', (values) => values.flat())
+
+// Third-party presets can register before the application enables the renderer.
+export const workspaceShellFacet = new Facet(
+  'workspaces.shell',
+  (items: readonly boolean[]) => items.includes(true)
+)

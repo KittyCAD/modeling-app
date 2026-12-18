@@ -1,10 +1,10 @@
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
+import { projectPaneService } from '@src/lib/projectSession/registry/paneCommands'
 import { authService } from '@src/lib/auth/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
-import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
-import { projectPaneService } from '@src/lib/projectSession/registry/paneCommands'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
+import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
@@ -23,8 +23,19 @@ import {
 } from '@src/lib/editors/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 
+import {
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+  workspaceShellFacet,
+} from '@src/lib/workspaces/registry/contract'
 export function projectShellInputs(registry: Registry) {
   return {
+    panes: computed(() => registry.optional(projectPaneService)),
+    paneToolbars: registry.observe(layoutPaneToolbarsFacet),
+    workspaceShell: registry.observe(workspaceShellFacet),
+    areas: registry.observe(workspaceAreasFacet),
+    definitions: registry.observe(workspaceDefinitionsFacet),
+    visibility: computed(() => registry.optional(workspaceVisibilityService)),
     auth: computed(() => registry.optional(authService)),
     homeProjects: registry.observe(homeProjectEntriesFacet),
     router: computed(() => registry.optional(routerService)),
@@ -39,9 +50,6 @@ export function projectShellInputs(registry: Registry) {
     save: computed(() => registry.optional(editorSaveService)),
     projects: computed(() => registry.required(projectSessionService)),
     settings: computed(() => registry.required(settingsService)),
-    paneToolbars: registry.observe(layoutPaneToolbarsFacet),
-    areas: registry.observe(workspaceAreasFacet),
-    panes: computed(() => registry.optional(projectPaneService)),
     header: {
       start: registry.observe(appHeaderStartItemsFacet),
       end: registry.observe(appHeaderEndItemsFacet),
