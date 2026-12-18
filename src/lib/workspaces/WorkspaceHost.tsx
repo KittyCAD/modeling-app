@@ -86,6 +86,7 @@ import {
 } from '@src/lib/workspaces/matching'
 import { PATHS } from '@src/lib/routePaths'
 import type { Location } from 'react-router-dom'
+import { tabAreaView } from '@src/lib/workspaces/tabArea'
 import { WorkspaceTabLink } from '@src/lib/workspaces/WorkspaceTabLink'
 import { workspaceTabId } from '@src/lib/workspaces/tabs'
 
@@ -718,13 +719,17 @@ export function WorkspaceHost({
   layout: savedLayout,
   context,
   areas,
-  update,
+  update: saveLayout,
   library,
   arrangement,
   revealHeaders,
 }: Host & { layout: Layout }) {
   useSignals()
-  const layout = areaVisibility(savedLayout, areas)
+  const { layout, update } = tabAreaView(
+    arrangement,
+    areaVisibility(savedLayout, areas),
+    saveLayout
+  )
   const available =
     context.scope !== 'global' && context.active
       ? context.editors.areaState(context.active).value.available

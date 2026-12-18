@@ -8,7 +8,7 @@ export function NewChatButton({
   inList?: boolean
   onClick: () => void
 }) {
-  const label = inList ? 'New chat in a new project' : 'New chat'
+  const label = inList ? 'New chat in this workspace' : 'New chat'
   return (
     <ActionButton
       Element="button"
