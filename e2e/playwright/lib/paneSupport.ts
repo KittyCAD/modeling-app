@@ -21,7 +21,9 @@ export function paneButton(page: Page, id: PaneId) {
 }
 
 export function paneRegion(page: Page, id: PaneId) {
-  return page.getByRole('region', { name: paneLabels[id], exact: true })
+  return page
+    .getByRole('region', { name: paneLabels[id], exact: true })
+    .filter({ has: paneButton(page, id) })
 }
 
 export async function checkIfPaneIsOpen(page: Page, id: PaneId) {
