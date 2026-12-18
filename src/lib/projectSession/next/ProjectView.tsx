@@ -144,12 +144,14 @@ export function ProjectView({
           </main>
         </ProjectConversationProvider>
       </HomePreviewContext.Provider>
-      <ProjectStatusBar
-        editor={active?.editor}
-        session={session}
-        inputs={inputs}
-        modelingStatus={modelingStatus}
-      />
+      <WorkspaceSelectionContext.Provider value={selected}>
+        <ProjectStatusBar
+          editor={active?.editor}
+          session={session}
+          inputs={inputs}
+          modelingStatus={modelingStatus}
+        />
+      </WorkspaceSelectionContext.Provider>
     </div>
   )
 }

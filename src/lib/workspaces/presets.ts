@@ -8,10 +8,10 @@ export function area(
   return { kind: 'area', id, scope, areaId, collapsed }
 }
 export const statusBar = {
-  start: [],
-  end: [
+  start: [
     { kind: 'launcher', areaType: 'activity', companionId: 'activity.unread' },
   ],
+  end: [],
   hidden: [],
 } as const
 

@@ -20,7 +20,6 @@ import {
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
 import {
   nullableStatusBarItem,
-  statusBarGlobalItemsFacet,
   statusBarLocalItemsFacet,
 } from '@src/lib/statusBar/registry/contract'
 import { observations as viewportScreenshotObservations } from '@src/registry/contracts/viewportScreenshot'
@@ -327,16 +326,14 @@ const engineSceneExtension = defineFactory({
       )
     )
     const screenshotStatusBarItem = computed(() =>
-      nullableStatusBarItem(
-        executionService.value
-          ? {
-              id: 'capture-screenshot',
-              component: EngineSceneScreenshotStatusBarItem,
-              order: 8,
-              scopes: ['file'],
-            }
-          : null
-      )
+      executionService.value
+        ? {
+            id: 'capture-screenshot',
+            component: EngineSceneScreenshotStatusBarItem,
+            order: 40,
+            scopes: ['file'],
+          }
+        : null
     )
     const selectionFilterStatusBarItem = computed(() =>
       nullableStatusBarItem(
@@ -390,7 +387,7 @@ const engineSceneExtension = defineFactory({
         provideKeymapItem(openMeasureToolKeymapItem),
         provideKeymapItem(openPhysicalAnalysisToolKeymapItem),
         contribute(
-          statusBarGlobalItemsFacet,
+          statusBarLocalItemsFacet,
           () => screenshotStatusBarItem.value
         ),
         contribute(

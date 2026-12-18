@@ -605,7 +605,20 @@ export function createArrangement(
           )
         layout = validLayout(updated) ? updated : restored
         if (parsed.version === 4) {
-          statusBar = parsed.statusBar
+          // Upgrade only the previous default. Keep customized bars intact.
+          const saved = parsed.statusBar
+          const [launcher] = saved.end
+          const previousDefault =
+            !saved.start.length &&
+            !saved.hidden.length &&
+            saved.end.length === 1 &&
+            launcher.kind === 'launcher' &&
+            launcher.companionId === 'activity.unread' &&
+            workspace.statusBar?.start.some(
+              (p) =>
+                p.kind === 'launcher' && p.companionId === launcher.companionId
+            )
+          if (!previousDefault) statusBar = saved
           for (const areaId of parsed.removedAreas ?? [])
             if (!retiredAreas.has(areaId)) removedAreas.add(areaId)
           if (parsed.removedComposer) removedAreas.add('ttc')

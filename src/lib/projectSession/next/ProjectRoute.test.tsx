@@ -83,7 +83,6 @@ import {
   type ProjectMenuItem,
 } from '@src/lib/projectSession/next/projectMenu'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
-import { settingsStatusBarItem } from '@src/lib/settings/registry'
 import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
 // eslint-disable-next-line zds/no-react-router-hooks -- The dialog stub exercises real route-close navigation.
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -279,7 +278,6 @@ describe('project screen', () => {
       editorsExtension,
       accountMenu,
       appLogoExtension,
-      settingsStatusBarItem,
       contribute(statusBarGlobalItemsFacet, () => ({
         id: 'legacy-scene',
         element: 'text' as const,
@@ -567,39 +565,6 @@ describe('project screen', () => {
       screen.getByRole('button', { name: /Manage Zoo account/ })
     ).toBeInTheDocument()
   })
-  it.each(['/project/cloud-id', '/local/%2Fprojects%2FBracket'])(
-    'opens Settings from the global status bar without replacing the project in %s',
-    async (path) => {
-      const projects = services.required(projectSessionService)
-      const loader = vi.fn(() =>
-        projects.openProject(createSession('Bracket').project.value)
-      )
-      const router = createMemoryRouter(
-        createProjectShellRoutes({
-          inputs: inputs(),
-          project: loader,
-          local: loader,
-        }),
-        { initialEntries: [path + '?pool=existing'] }
-      )
-      try {
-        render(<RouterProvider router={router} />)
-        const link = await screen.findByTestId('settings-link')
-        const opening = projects.currentSession.value
-        fireEvent.click(link)
-        expect(
-          await screen.findByRole('dialog', { name: 'Settings' })
-        ).toBeVisible()
-        expect(router.state.location.pathname).toBe(path + '/settings')
-        expect(router.state.location.search).toBe('?pool=existing')
-        expect(projects.currentSession.value).toBe(opening)
-        expect(opening?.signal.aborted).toBe(false)
-        expect(loader).toHaveBeenCalledTimes(1)
-      } finally {
-        router.dispose()
-      }
-    }
-  )
   it('offers the environment and endpoint commands from the project footer', () => {
     vi.stubEnv('VITE_ZOO_BASE_DOMAIN', 'zoo.dev')
     vi.stubEnv('VITE_KITTYCAD_WEBSOCKET_URL', 'wss://engine.example.test')
@@ -1837,10 +1802,7 @@ describe('project screen', () => {
     )
     expect(screen.getByText('View-only')).toBeInTheDocument()
     expect(screen.getByTestId('environment-subdomain-bar')).toBeInTheDocument()
-    expect(screen.getByTestId('settings-link')).toHaveAttribute(
-      'href',
-      '/settings'
-    )
+    expect(screen.queryByTestId('settings-link')).not.toBeInTheDocument()
     expect(screen.queryByText('Legacy scene control')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Help and resources/ }))
     expect(
@@ -3456,20 +3418,16 @@ describe('project screen', () => {
       { initialEntries: ['/project/cloud-id'] }
     )
     render(<RouterProvider router={router} />)
-    expect(screen.getByTestId('app-header')).toHaveClass(
-      'bg-chalkboard-10',
-      'dark:bg-chalkboard-90'
-    )
+    expect(screen.getByTestId('app-header')).toHaveClass('bg-2', 'h-9')
+    expect(screen.getByTestId('app-header')).not.toHaveClass('border-b')
     await act(async () => {
       fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
     })
     expect(projects.currentSession.value).toBeUndefined()
     expect(router.state.navigation.state).toBe('loading')
     expect(screen.getByTestId('app-header')).toBeVisible()
-    expect(screen.getByTestId('app-header')).toHaveClass(
-      'bg-chalkboard-10',
-      'dark:bg-chalkboard-90'
-    )
+    expect(screen.getByTestId('app-header')).toHaveClass('bg-2', 'h-9')
+    expect(screen.getByTestId('app-header')).not.toHaveClass('border-b')
     expect(screen.getByRole('status')).toHaveTextContent(
       'Loading Design Studio...'
     )
