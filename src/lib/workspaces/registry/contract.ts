@@ -10,11 +10,6 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 export type ProjectAreaProps = {
   opening: OpenProjectSession
   active?: EditorAreaGroup
-  Files: ComponentType<{ active: EditorAreaGroup | undefined }>
-}
-export interface GlobalAreaProps {
-  welcome: React.ReactNode
-  libraries: React.ReactNode
 }
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
@@ -31,7 +26,7 @@ export type AreaContribution =
       id: string
       label: string
       icon: CustomIconName
-      Component: ComponentType<GlobalAreaProps>
+      Component: ComponentType
     }
 
 export const workspaceAreasFacet = new Facet<

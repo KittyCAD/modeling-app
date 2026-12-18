@@ -953,9 +953,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const shouldShowWelcomeMessage = isNonNullable(props.welcomeMessage)
 
   return (
-    <div className="relative">
+    <div className="relative min-h-0 min-w-0 flex-1">
       <div className="absolute inset-0">
-        <div className="flex flex-col h-full">
+        <div className="flex h-full flex-col overflow-y-auto">
           <div className="relative flex min-h-8 flex-1 flex-col justify-end overflow-hidden">
             <div
               className={
@@ -1148,7 +1148,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               Progressively loading attachments into context...
             </div>
           ) : null}
-          <div className="flex min-h-0 flex-col border-t b-4">
+          <div className="flex shrink-0 flex-col border-t b-4">
             <ZookeeperConversationInput
               contexts={props.contexts}
               disabled={props.disabled || props.isLoading}

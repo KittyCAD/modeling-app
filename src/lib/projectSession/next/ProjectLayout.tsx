@@ -1,16 +1,10 @@
-import { CodeHeaderMenu } from '@src/lib/projectSession/next/CodeHeaderMenu'
-import { FeatureTreeMenu } from '@src/lib/kcl/featureTree/FeatureTreeMenu'
-import {
-  pendingFileOpen,
-  filePreview,
-} from '@src/lib/projectSession/next/pendingFileOpen'
+import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import { codeErrors } from '@src/lib/editors/diagnostics'
 import { EditorView as CodeMirror } from '@codemirror/view'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { playwrightLayoutConfig } from '@src/lib/layout/configs/playwright'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { zookeeperPaneButton } from '@src/lib/zookeeper/paneStyle'
-import { ZookeeperPaneView } from '@src/lib/zookeeper/components/ZookeeperPaneView'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   createContext,
@@ -22,11 +16,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import {
-  DockedHeaderActions,
-  LayoutPanel,
-  LayoutPanelHeader,
-} from '@src/components/layout/Panel'
+import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { EditorArea } from '@src/lib/editors/EditorArea'
 import type {
   EditorsService,
@@ -87,9 +77,10 @@ export function ProjectLayout({
   settings: SettingsRegistryService
   projectLifetime: AbortSignal
   actionLibrary: ActionLibrary
-  files: React.ComponentType<AreaTypeComponentProps & ProjectPaneContext>
+  files: React.ComponentType<ProjectPaneContext>
 }) {
   useSignals()
+
   const values = settings.current.value
   const configs = values.layout.configs.currentSignal.value
   const paneOpenBehavior = values.layout.paneOpenBehavior.currentSignal.value
@@ -161,7 +152,6 @@ export function ProjectLayout({
       options: {
         closeWith?: DefaultLayoutPaneID
         header?: 'primary' | 'nested'
-        Menu?: typeof CodeHeaderMenu
       } = {}
     ) => ({
       hide: () => false,
@@ -171,14 +161,6 @@ export function ProjectLayout({
       }: AreaTypeComponentProps) {
         const { active } = useContext(PaneContext)
         useSignals()
-        const loading =
-          areaId === 'editors.code' && !!pendingFileOpen(projectLifetime).value
-        const candidate =
-          areaId === 'editors.code'
-            ? filePreview(projectLifetime).value
-            : undefined
-        const preview =
-          candidate && candidate.owner === active?.id ? candidate : undefined
         const [actions, setActions] = useState<HTMLSpanElement | null>(null)
         return (
           <LayoutPanel
@@ -191,12 +173,6 @@ export function ProjectLayout({
               icon={icon}
               Menu={
                 <>
-                  {options.Menu && active && !loading && !preview?.message && (
-                    <options.Menu
-                      editor={active.editor}
-                      view={active.codeView.value}
-                    />
-                  )}
                   <span className="contents" ref={setActions} />
                 </>
               }
@@ -210,50 +186,20 @@ export function ProjectLayout({
                   : undefined
               }
             />
-            {loading && (
-              <div role="status" aria-label="Loading file">
-                Loading file…
-              </div>
-            )}
-            {preview && (
-              <div className="flex flex-col items-start gap-2 p-3 text-sm">
-                {preview.message && <p>{preview.message}</p>}
-                {preview.openAnyway && (
-                  <button
-                    type="button"
-                    className="action-button"
-                    onClick={preview.openAnyway}
-                  >
-                    Open anyway
-                  </button>
-                )}
-                {preview.importFile && (
-                  <button
-                    type="button"
-                    className="action-button"
-                    onClick={preview.importFile}
-                  >
-                    Import in current file
-                  </button>
-                )}
-              </div>
-            )}
-            <div className="contents" inert={loading}>
-              <Suspense fallback={null}>
-                {active && !preview?.message && (
-                  <DockedHeaderActions.Provider value={actions}>
-                    <EditorArea
-                      workspaceRole="primary"
-                      editors={editors}
-                      instance={active}
-                      areaId={areaId}
-                      primary={false}
-                      presentationLifetime={projectLifetime}
-                    />
-                  </DockedHeaderActions.Provider>
-                )}
-              </Suspense>
-            </div>
+            <Suspense fallback={null}>
+              {active && (
+                <AreaMenuTarget.Provider value={actions}>
+                  <EditorArea
+                    workspaceRole="primary"
+                    editors={editors}
+                    instance={active}
+                    areaId={areaId}
+                    primary={false}
+                    presentationLifetime={projectLifetime}
+                  />
+                </AreaMenuTarget.Provider>
+              )}
+            </Suspense>
           </LayoutPanel>
         )
       },
@@ -288,7 +234,6 @@ export function ProjectLayout({
       [AreaType.Code]: {
         ...dock('editors.code', 'code', {
           header: 'primary',
-          Menu: CodeHeaderMenu,
         }),
         useNotifications() {
           useSignals()
@@ -314,7 +259,6 @@ export function ProjectLayout({
       [AreaType.FeatureTree]: dock('kcl.feature-tree', 'model', {
         header: 'primary',
         closeWith: DefaultLayoutPaneID.FeatureTree,
-        Menu: FeatureTreeMenu,
       }),
       [AreaType.Bodies]: dock('kcl.bodies', 'model', { header: 'nested' }),
       [AreaType.NamedViews]: dock('kcl.named-views', 'namedView'),
@@ -327,25 +271,23 @@ export function ProjectLayout({
       [AreaType.Files]: {
         hide: () => false,
         Component: function FilesArea(props) {
-          return <Files {...props} {...useContext(PaneContext)} />
+          return (
+            <PaneFrame {...props} icon="folder">
+              <Files {...useContext(PaneContext)} />
+            </PaneFrame>
+          )
         },
       },
       [AreaType.Zookeeper]: {
         hide: () => false,
-        cssClassOverrides: {
-          button: zookeeperPaneButton,
-        },
+        cssClassOverrides: { button: zookeeperPaneButton },
         Component: function ZookeeperArea(props) {
           return (
-            <Suspense
-              fallback={
-                <ZookeeperPaneView {...props}>
-                  <p role="status">Starting Zookeeper…</p>
-                </ZookeeperPaneView>
-              }
-            >
-              <ProjectZookeeperPane {...props} />
-            </Suspense>
+            <PaneFrame {...props} icon="sparkles">
+              <Suspense fallback={<p role="status">Starting Zookeeper…</p>}>
+                <ProjectZookeeperPane />
+              </Suspense>
+            </PaneFrame>
           )
         },
       },
@@ -376,5 +318,35 @@ export function ProjectLayout({
         artifactGraph={new Map()}
       />
     </PaneContext.Provider>
+  )
+}
+
+function PaneFrame({
+  layout,
+  onClose,
+  icon,
+  children,
+}: AreaTypeComponentProps & {
+  icon: 'folder' | 'sparkles'
+  children: React.ReactNode
+}) {
+  const [target, setTarget] = useState<HTMLSpanElement | null>(null)
+  return (
+    <LayoutPanel
+      id={layout.id + '-pane'}
+      title={layout.label}
+      className="border-none"
+    >
+      <LayoutPanelHeader
+        id={layout.id}
+        title={layout.label}
+        icon={icon}
+        onClose={onClose}
+        Menu={<span className="contents" ref={setTarget} />}
+      />
+      <AreaMenuTarget.Provider value={target}>
+        {children}
+      </AreaMenuTarget.Provider>
+    </LayoutPanel>
   )
 }

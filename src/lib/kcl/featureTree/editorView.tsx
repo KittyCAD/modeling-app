@@ -1,3 +1,4 @@
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
 import { ParseFailureNotice } from '@src/lib/kcl/featureTree/ParseFailureNotice'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
@@ -8,6 +9,12 @@ import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { defineEditorArea } from '@src/lib/editors/areas'
 import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+
+const FeatureTreeMenu = lazy(() =>
+  import('@src/lib/kcl/featureTree/FeatureTreeMenu').then(
+    ({ FeatureTreeMenu }) => ({ default: FeatureTreeMenu })
+  )
+)
 
 const FeatureTreeRows = lazy(() =>
   import('@src/lib/kcl/featureTree/FeatureTreeRows').then(
@@ -109,7 +116,16 @@ export function createFeatureTreeArea(
       icon: 'model',
       matches: ({ languageId }) => languageId === 'kcl',
       priority: -130,
-      Component: FeatureTreeEditorView,
+      Component: ({ context }) => (
+        <>
+          <AreaMenu>
+            <Suspense fallback={null}>
+              <FeatureTreeMenu />
+            </Suspense>
+          </AreaMenu>
+          <FeatureTreeEditorView context={context} />
+        </>
+      ),
     }),
     attach: (
       instance: EditorAreaGroup,

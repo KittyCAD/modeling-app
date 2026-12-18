@@ -139,7 +139,10 @@ function ProjectRow({
           New chat
         </button>
       )}
-      <div className="relative col-start-2 row-start-2 aspect-square self-start rounded-md">
+      <div
+        data-project-thumbnail=""
+        className="relative col-start-2 row-start-2 aspect-square self-start rounded-md"
+      >
         <button
           type="button"
           aria-label={hasConversations ? `Open ${title}` : newChatLabel}
@@ -195,6 +198,7 @@ function ProjectRow({
         {hasConversations && <ProjectThumbnailProgress path={path} />}
       </div>
       <div
+        data-project-conversations=""
         ref={conversationList}
         className={`col-start-1 row-start-2 min-w-0 overflow-x-hidden overflow-y-auto ${compact ? 'invisible' : ''}`}
         aria-hidden={compact}

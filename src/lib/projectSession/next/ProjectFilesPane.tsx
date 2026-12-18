@@ -10,7 +10,7 @@ import {
   playwrightFileReads,
 } from '@src/lib/projectSession/next/pendingFileOpen'
 import type { FileEntry } from '@src/lib/project'
-import { batch, computed } from '@preact/signals-core'
+import { batch, computed, effect } from '@preact/signals-core'
 import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
@@ -36,18 +36,17 @@ import type {
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
+
 import type {
   OpenProjectSession,
   ProjectSessionService,
 } from '@src/lib/projectSession/next/contract'
 import { pendingFileRemovals } from '@src/lib/projectSession/next/pendingFileRemovals'
-import type { ProjectPaneContext } from '@src/lib/projectSession/next/ProjectLayout'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { PROJECT_ARCHIVE_COMMAND } from '@src/lib/projectSession/registry/menuCommands'
 import { renameDefaultFile } from '@src/lib/save/renameDefaultFile'
 import type { EditorSave } from '@src/lib/save/registry/contract'
-import { isErr, reportRejection } from '@src/lib/trap'
+import { isErr, report, reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -381,25 +380,24 @@ export function ProjectFilesPane({
   rowItems,
   getImportAction,
   active,
-  ...pane
-}: AreaTypeComponentProps &
-  ProjectPaneContext & {
-    session: OpenProjectSession
-    editors: EditorsService
-    projects: ProjectSessionService
-    files: FileOperationsRegistryService
-    commands: CommandSystemService
-    settings: SettingsRegistryService
-    wasm: Promise<ModuleType>
-    save?: EditorSave
-    history?: ProjectHistory
-    storage?: ProjectStorage
-    keymap?: KeymapService
-    getImportAction: (
-      target: EditorAreaGroup
-    ) => ((path: string) => void) | undefined
-    rowItems: readonly ProjectExplorerRowContextMenuItem[]
-  }) {
+}: {
+  active?: EditorAreaGroup
+  session: OpenProjectSession
+  editors: EditorsService
+  projects: ProjectSessionService
+  files: FileOperationsRegistryService
+  commands: CommandSystemService
+  settings: SettingsRegistryService
+  wasm: Promise<ModuleType>
+  save?: EditorSave
+  history?: ProjectHistory
+  storage?: ProjectStorage
+  keymap?: KeymapService
+  getImportAction: (
+    target: EditorAreaGroup
+  ) => ((path: string) => void) | undefined
+  rowItems: readonly ProjectExplorerRowContextMenuItem[]
+}) {
   useSignals()
   const wasmInstance = use(wasm)
   const snapshot = session.project.value
@@ -448,29 +446,58 @@ export function ProjectFilesPane({
             .findLast(
               (view) => view.editor.classification.peek()?.languageId === 'kcl'
             )
+    async function importFromPreview(target: EditorAreaGroup) {
+      const selectedPreview = preview.peek()
+      const isCurrent = () =>
+        !session.signal.aborted &&
+        !target.editor.signal.aborted &&
+        projects.currentSession.value === session &&
+        preview.value === selectedPreview &&
+        !actions.readOnly.value &&
+        !target.editor.readOnly.value &&
+        editors.areaGroups.value.includes(target)
+      if (!selectedPreview || !isCurrent()) return
+
+      editors.revealArea(target.id)
+      const isStillRevealing = () =>
+        editors.areaToReveal.value?.id === target.id && isCurrent()
+      const lifetime = AbortSignal.any([
+        session.signal,
+        target.editor.signal,
+        AbortSignal.timeout(30_000),
+      ])
+      const ready = Promise.withResolvers<ReturnType<typeof getImportAction>>()
+      const cancel = () => ready.resolve(undefined)
+      lifetime.addEventListener('abort', cancel, { once: true })
+      // Revealing the KCL editor can precede its Modeling Area mounting.
+      const stop = effect(() => {
+        if (lifetime.aborted || !isStillRevealing()) return cancel()
+        const startImport = getImportAction(target)
+        if (startImport) ready.resolve(startImport)
+      })
+      try {
+        const startImport = await ready.promise
+        if (!isStillRevealing()) return
+        if (!startImport) {
+          report(
+            'Modeling did not become ready. Open the file preview and try importing again.',
+            { showToast: true }
+          )
+          return
+        }
+        preview.value = undefined
+        startImport(toProjectRelativePath(snapshot.contents.path, path))
+      } finally {
+        stop()
+        lifetime.removeEventListener('abort', cancel)
+      }
+    }
     const importFile =
       target &&
       !readOnly &&
       isExtensionARelevantExtension(path, wasmInstance.import_file_extensions())
         ? () => {
-            if (
-              !actions.isCurrent() ||
-              target.editor.signal.aborted ||
-              actions.readOnly.peek()
-            )
-              return
-            editors.revealArea(target.id)
-            const startImport = getImportAction(target)
-            if (!startImport) {
-              reportRejection(
-                new Error(
-                  'Wait for Modeling to finish loading before importing a file.'
-                )
-              )
-              return
-            }
-            preview.value = undefined
-            startImport(toProjectRelativePath(snapshot.contents.path, path))
+            importFromPreview(target).catch(reportRejection)
           }
         : undefined
     const load = async (approvedBytes?: number) => {
@@ -504,7 +531,6 @@ export function ProjectFilesPane({
   }
   return (
     <FilesPane
-      {...pane}
       readOnly={readOnly}
       downloadProject={() =>
         selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)
