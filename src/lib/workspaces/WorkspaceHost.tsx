@@ -659,7 +659,7 @@ export function WorkspaceHost({
     })
     return () => cancelAnimationFrame(frame)
   }, [request, arrangement, placement])
-  const drag = useLayoutDrag(layout, disabled, update, arrangement, companions)
+  const drag = useLayoutDrag(layout, disabled, update)
   const edit: Editing = {
     pins(item) {
       if (!arrangement) return []

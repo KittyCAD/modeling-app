@@ -133,7 +133,7 @@ export function WorkspaceStatus({
     start.map((i) => i.id),
     end.map((i) => i.id)
   )
-  const preview = current.dropPreview.value
+  const [preview, setPreview] = useState<StatusDrop>()
   const root = useRef<HTMLDivElement>(null)
   const [search, query] = useState('')
   const [removing, remove] = useState<string>()
@@ -153,30 +153,6 @@ export function WorkspaceStatus({
     }
     focusAfterMove.current = undefined
   }, [config])
-  useLayoutEffect(() => {
-    const start = left.current
-    const end = right.current
-    if (!editing || !start || !end) return
-    current.statusTarget.value = (placement) => {
-      const chip = start.firstElementChild ?? end.firstElementChild
-      const candidates = statusCandidates(
-        layout,
-        placement,
-        {
-          start: start.getBoundingClientRect(),
-          end: end.getBoundingClientRect(),
-        },
-        chip?.getBoundingClientRect().width ?? 0
-      )
-      return (point) =>
-        current.arranging.peek() && current.statusBar.peek() === config
-          ? candidates(point, { start: start.scrollLeft, end: end.scrollLeft })
-          : []
-    }
-    return () => {
-      current.statusTarget.value = undefined
-    }
-  })
   function present(p: StatusPlacement) {
     if (p.kind === 'item') return
     const match = companions.find(
@@ -208,20 +184,34 @@ export function WorkspaceStatus({
     existing: boolean
   ) {
     const bar = root.current?.getBoundingClientRect()
-    const positions = current.statusTarget.peek()?.(p)
-    if (!bar || !positions) return
+    const start = left.current
+    const end = right.current
+    if (!bar || !start || !end) return
+    const chip = start.firstElementChild ?? end.firstElementChild
+    const positions = statusCandidates(
+      layout,
+      p,
+      {
+        start: start.getBoundingClientRect(),
+        end: end.getBoundingClientRect(),
+      },
+      chip?.getBoundingClientRect().width ?? 0
+    )
     begin(e, {
       candidates(point) {
         if (existing && (point.y < bar.top || point.y > bar.bottom))
           return [{ key: 'remove', distance: 0, value: 'remove' }]
-        return positions(point)
+        return positions(point, {
+          start: start.scrollLeft,
+          end: end.scrollLeft,
+        })
       },
       preview(result) {
-        current.dropPreview.value = result === 'remove' ? undefined : result
+        setPreview(result === 'remove' ? undefined : result)
         remove(result === 'remove' ? statusKey(p) : undefined)
       },
       clear() {
-        current.dropPreview.value = undefined
+        setPreview(undefined)
         remove(undefined)
       },
       commit(result) {

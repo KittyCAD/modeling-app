@@ -193,3 +193,20 @@ it('closes a tray when switching Tabs with the same Workspace definition', async
   })
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+it('pins an Area from its menu and discards the pin with the rest of the draft', async () => {
+  const user = userEvent.setup()
+  const { current } = setup()
+  act(() => {
+    current.revealPlacement('a')
+    current.setStatus({ ...current.statusBar.peek(), start: [] })
+    current.begin()
+  })
+  await user.click(screen.getByRole('button', { name: 'Arrange Events' }))
+  await user.click(await screen.findByText('Pin to status bar · Unread'))
+  expect(current.statusBar.value.end).toContainEqual(
+    expect.objectContaining({ kind: 'area', placementId: 'a' })
+  )
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(current.statusBar.value.end.map((p) => p.kind)).toEqual(['launcher'])
+})

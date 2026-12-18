@@ -1,9 +1,4 @@
-import {
-  prepareDrag,
-  type Candidate,
-  type Point,
-  type Rect,
-} from '@src/lib/dragging/gesture'
+import { prepareDrag, type Point, type Rect } from '@src/lib/dragging/gesture'
 import {
   placeStatus,
   sides,
@@ -76,7 +71,3 @@ export function statusCandidates(
   return (point: Point, scroll: Record<Side, number>) =>
     positions.flatMap((project, i) => project(point, scroll[sides[i]]))
 }
-
-export type StatusTarget = (
-  placement: StatusPlacement
-) => (point: Point) => Candidate<StatusDrop>[]

@@ -1,4 +1,3 @@
-import type { StatusDrop, StatusTarget } from '@src/lib/workspaces/statusDrag'
 import {
   emptyStatus,
   pruneStatus,
@@ -283,7 +282,6 @@ export function createArrangement(
     statusBar: pruneStatus(statusBar, layout),
   })
   const reveal = signal<{ placementId: string } | undefined>()
-  const dropPreview = signal<StatusDrop>()
   const history = () => ({ undo: [] as Snapshot[], redo: [] as Snapshot[] })
   const committed = history()
   // A draft belongs to this Tab. Other Tabs only inherit the last submitted layout.
@@ -365,8 +363,6 @@ export function createArrangement(
         statusBar: pruneStatus(statusBar, current.peek().root),
       })
     },
-    statusTarget: signal<StatusTarget>(),
-    dropPreview,
     reveal,
     revealPlacement(placementId: string) {
       const root = current.peek().root
