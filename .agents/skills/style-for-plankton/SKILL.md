@@ -1,6 +1,6 @@
 ---
 name: style-for-plankton
-description: Style or review Zoo Design Studio (ZDS) Workspace Areas and shared workspace chrome in modeling-app. Use for ActionButton variants, dark mode and focus, spacing and scrollbar margins, responsive lists and toolbars, empty states, tab and panel transitions, Modeling viewer chrome, and Zookeeper welcomes, prompts and chat motion.
+description: Style or review Zoo Design Studio (ZDS) Workspace Areas and shared workspace chrome in modeling-app. Use for ActionButton variants, dark mode and focus, spacing and scrollbar margins, responsive lists and toolbars, empty states, tab and panel transitions, Account and Billing forms, Modeling viewer chrome and ribbon layout, and Zookeeper welcomes, prompts and chat motion.
 ---
 
 # Style for Plankton
@@ -39,8 +39,19 @@ Inspect `src/lib/workspaces/geometry.ts`, `AreaHeader.module.css`, `WorkspaceHos
 ## Modeling
 
 - For the `kcl.modeling` Area, follow `useModelingHeader` in `src/lib/kcl/modeling/KclScene.tsx`. Replace the neutral header gradient with the viewer's flat background and retain the blue focus glow. Use `getThemeBackgroundColor` locally and `getViewportBackgroundColor` with `getViewportTheme` for streams. Retro CAD and Phosphor use black with dark-theme controls even in a light app. Scope overrides to the attached header and clean them up on detach.
-- For the floating toolbar, see `src/lib/kcl/machine/View.tsx`, `View.module.css` and `fitToolbar.ts`. Use 4px side insets, 8px at the top, a `bg-2` surface, a thin `b-4` edge, the 12px Area radius and a soft shadow. Right-align a partial last row. Fit the SVG outline to the measured rows and round both the outer corners and the inside step.
-- Check one tool on the last row, a nearly full row and a single row. Exposed canvas must accept pointer input. Keep menus and messages unclipped, preserve disabled controls and check theme changes with the viewer open.
+- Keep the floating Modeling ribbon in one rounded rectangle as it wraps. In `src/lib/kcl/machine/View.module.css`, keep the 4px side insets, 8px top inset, `bg-2` surface, thin `b-4` edge, 12px Area radius and soft shadow. Use `justify-content: center` on the toolbar’s direct flex list so partial rows center naturally. Keep the native button widths, separators and gaps from `src/components/Toolbar/ToolbarView.tsx`. Avoid fixed icon columns, row measurement and stepped outlines.
+- Resize through a single row, a nearly full last row and a lone wrapped tool. Check split buttons, grouped constraints and More/Less. Keep dropdowns and messages unclipped, disabled controls inactive and the exposed canvas interactive.
+
+## Account and Billing
+
+Use `src/lib/account/Account.module.css`, `Profile.tsx`, `Billing.tsx` and `Invoices.tsx` as the references for settings-style Areas. Keep these treatments local to the Area.
+
+- Give each pane its own full-width scroll viewport with balanced gutters. Center the content within 52rem, with 8px above and up to 16px on each side. Use 24px between sections, 12px within them and 4px between labels and values. Reserve faint separators for the balance and account deletion.
+- Lead with a 64px avatar, name, email and secondary Edit details action. Omit empty optional values in read mode and keep all fields available when editing. Group organization and sign-in details. Collapse Delete account by default and show an existing deletion notice immediately.
+- Match Settings controls and shared ActionButton variants. Use 32px `bg-2` inputs with 8px corners and a thin blue focus outline. Stack profile fields below 24rem. Keep Save changes and Cancel together in a sticky footer, returning them to normal flow below 12rem height or 15rem width so fields remain reachable.
+- Align Off/On switches to the right of their labels. Use a neutral or Zoo Blue track and 140ms ease-in-out motion that respects Reduce Motion. Keep keyboard focus visible. Email preferences act immediately. Pay-as-you-go reflects the saved value until the user confirms the change.
+- Group plan and balance in one 12px-radius `bg-2/60` panel with a restrained 10% Zoo Blue radial highlight at the upper left. Use primary Manage plan, equal-size tabular figures for available credits and recorded charges, quieter charges and smaller breakdown and renewal details.
+- Use rounded 10px hover rows for payment methods and invoices. Pair card icons with readable details, a subtle Default badge and a named ghost removal control. Pair invoice status colors with text and right-align amounts. Below 21rem stack balance figures and wrap invoice actions. Check both themes, disabled actions, pending confirmations and narrow edit mode without changing account or billing behavior.
 
 ## Scrollbars and Area margins
 
