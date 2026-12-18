@@ -77,6 +77,7 @@ function createToolHarness(
     theme: Themes.Light,
   } as any
 
+  const drawings: string[] = []
   const parentMachine = createMachine({
     types: {},
     context: {
@@ -100,12 +101,17 @@ function createToolHarness(
     },
     on: {
       'update sketch outcome': {
-        actions: assign({
-          sketchExecOutcome: ({ event }) => ({
-            sourceDelta: event.data.sourceDelta,
-            sceneGraphDelta: event.data.sceneGraphDelta,
+        actions: [
+          ({ event }) => {
+            if (event.data.drawing) drawings.push(event.data.drawing)
+          },
+          assign({
+            sketchExecOutcome: ({ event }) => ({
+              sourceDelta: event.data.sourceDelta,
+              sceneGraphDelta: event.data.sceneGraphDelta,
+            }),
           }),
-        }),
+        ],
       },
       'set draft entities': {
         actions: assign({
@@ -124,6 +130,7 @@ function createToolHarness(
 
   return {
     actor,
+    drawings,
     sceneInfra,
     sketchSolveGroup,
     getDraftEntities: ():
@@ -333,7 +340,12 @@ describe('splineTool', () => {
         appendDraftPoint: fromPromise(appendDraftPoint as any) as any,
       },
     })
-    const { actor, getCallbacks } = createToolHarness(toolMachine)
+    const { actor, getCallbacks, drawings } = createToolHarness(toolMachine)
+    const waitForOutcome = (text: string) =>
+      waitFor(
+        actor,
+        ({ context }) => context.sketchExecOutcome.sourceDelta.text === text
+      )
 
     getCallbacks().onClick({
       mouseEvent: createLeftMouseEvent(),
@@ -348,14 +360,16 @@ describe('splineTool', () => {
       intersectionPoint: { twoD: { x: 20, y: 10 } },
     })
 
-    await waitFor(actor, () => createInitialSpline.mock.calls.length === 1)
+    await waitForOutcome('initial')
+    expect(drawings).toEqual([])
 
     getCallbacks().onClick({
       mouseEvent: createLeftMouseEvent(),
       intersectionPoint: { twoD: { x: 20, y: 10 } },
     })
 
-    await waitFor(actor, () => finalizeDraftPoint.mock.calls.length === 1)
+    await waitForOutcome('finalized')
+    expect(drawings).toEqual(['spline'])
     expect(appendDraftPoint).not.toHaveBeenCalled()
 
     getCallbacks().onMove({
@@ -363,7 +377,7 @@ describe('splineTool', () => {
       intersectionPoint: { twoD: { x: 40, y: 30 } },
     })
 
-    await waitFor(actor, () => appendDraftPoint.mock.calls.length === 1)
+    await waitForOutcome('appended')
     const appendInput = (appendDraftPoint.mock.calls as any)[0]?.[0]?.input
     expect(appendInput).toBeDefined()
     expect(appendInput?.points).toEqual([
@@ -372,6 +386,12 @@ describe('splineTool', () => {
       [20, 10],
     ])
     expect(appendInput?.draftPoint).toEqual([40, 30])
+    getCallbacks().onClick({
+      mouseEvent: createLeftMouseEvent(),
+      intersectionPoint: { twoD: { x: 40, y: 30 } },
+    })
+    await waitForOutcome('finalized')
+    expect(drawings).toEqual(['spline'])
 
     actor.stop()
   })
