@@ -15,7 +15,7 @@ vi.mock('@src/hooks/useModelingContext', () => ({ useModelingContext }))
 
 // Analysis observes the active view, not its WASM-backed activation commands.
 // Both the component and tests share this real signal without loading them.
-vi.mock('@src/lib/kclNamedViewActivation', async () => {
+vi.mock('@src/lib/kcl/namedViews/legacyActivation', async () => {
   const { signal } = await import('@preact/signals-core')
   return { activeViewSignal: signal<ActiveView | null>(null) }
 })
@@ -46,10 +46,8 @@ vi.mock('@kittycad/ui-components', () => ({
 
 import { measurementToolService } from '../measurementToolService'
 import type { SceneToolsHost } from '../sceneToolsHost'
-import {
-  type ActiveView,
-  activeViewSignal,
-} from '@src/lib/kclNamedViewActivation'
+import type { ActiveView } from '@src/lib/kcl/namedViews/activation'
+import { activeViewSignal } from '@src/lib/kcl/namedViews/legacyActivation'
 import {
   PhysicalAnalysisDraggablePanel,
   PhysicalAnalysisTool,

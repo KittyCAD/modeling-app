@@ -1,4 +1,4 @@
-import { activeViewSignal } from '@src/lib/kclNamedViewActivation'
+import { activeViewSignal } from '@src/lib/kcl/namedViews/legacyActivation'
 import { useLegacySceneToolsHost } from '../useLegacySceneToolsHost'
 import {
   PhysicalAnalysisToolView,

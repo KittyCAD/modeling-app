@@ -3,7 +3,7 @@ import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import { boundSceneCommands } from '@src/lib/kcl/modeling/viewCommands'
 import { viewSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
 
-it.each(['execution', 'running', 'failed', 'scene', 'close'])(
+it.each(['execution', 'running', 'failed', 'scene', 'view', 'close'])(
   'invalidates captured physical analysis after %s changes',
   (change) => {
     const view = modelingTestContext()
@@ -23,6 +23,8 @@ it.each(['execution', 'running', 'failed', 'scene', 'close'])(
       if (change === 'running') view.resource.runtime.executing.value = true
       if (change === 'failed') view.resource.runtime.failed.value = true
       if (change === 'scene') view.context.session.resource.value = undefined
+      if (change === 'view')
+        view.activeNamedView.value = { name: 'Other body', moduleKey: 'Main' }
       if (change === 'close') view.dispose()
       expect(host.isCurrentExecution()).toBe(false)
     } finally {
