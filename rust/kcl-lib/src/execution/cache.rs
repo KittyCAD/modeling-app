@@ -155,6 +155,18 @@ impl Cache {
         if self.owns(&inner) { inner.old_ast.clone() } else { None }
     }
 
+    pub(super) async fn read_old_ast_for_scene(&self, ctx: &ExecutorContext) -> Option<GlobalState> {
+        let inner = self.storage.inner().read().await;
+        let owner = ExecutionOwner {
+            engine_session: ctx.engine.session_identity(),
+            current_file: ctx.settings.current_file.clone(),
+            project_directory: ctx.settings.project_directory.clone(),
+        };
+        (inner.owner.as_ref() == Some(&owner))
+            .then(|| inner.old_ast.clone())
+            .flatten()
+    }
+
     pub(super) async fn write_old_ast(&self, old_state: GlobalState) {
         let mut inner = self.storage.inner().write().await;
         if !self.owns(&inner) {

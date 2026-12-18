@@ -149,7 +149,7 @@ export type PrimitiveFacePlane = {
 /**
  * Engine ID of the solid which owns the face.
  */
-solidId: string, index: number, };
+solidId: string, index: number, faceId?: string, fallbackObject?: ApiObjectId, };
 
 export type Radius = { arc: ApiObjectId, radius: Number, labelPosition?: ApiPoint2d<Number>, source: ConstraintSource, };
 

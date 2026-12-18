@@ -1130,6 +1130,7 @@ export const modelingMachine = setup({
             : {
                 solidId: primitiveFaceSelection.parentEntityId,
                 index: primitiveFaceSelection.primitiveIndex,
+                faceId: primitiveFaceSelection.entityId,
               }
 
         const defaultResult = getDefaultSketchPlaneData(artifactOrPlaneId, {
@@ -1343,7 +1344,22 @@ export const modelingMachine = setup({
           }
 
           sketchArgs = {
-            on: { object: selectedSceneObject.id },
+            on:
+              primitiveFace &&
+              result.type === 'extrudeFace' &&
+              primitiveFace.faceId === result.faceId &&
+              (selectedSceneObject.kind.type === 'Wall' ||
+                selectedSceneObject.kind.type === 'Cap')
+                ? {
+                    primitiveFace: {
+                      ...primitiveFace,
+                      fallbackObject:
+                        selectedSceneObject.artifact_id === result.faceId
+                          ? selectedSceneObject.id
+                          : undefined,
+                    },
+                  }
+                : { object: selectedSceneObject.id },
           }
         }
 

@@ -607,10 +607,12 @@ impl ExecState {
 
     #[allow(dead_code)]
     pub(crate) fn body_face_sources(&self, solid: &super::Solid) -> Option<&BodyFaceSources> {
+        self.body_topology(solid).and_then(BodySources::known)
+    }
+
+    pub(super) fn body_topology(&self, solid: &super::Solid) -> Option<&BodySources> {
         let revision = solid.into();
-        self.topology_sources()
-            .find_map(|sources| sources.body(revision))
-            .and_then(BodySources::known)
+        self.topology_sources().find_map(|sources| sources.body(revision))
     }
 
     pub(crate) fn apply_subtraction_report(
