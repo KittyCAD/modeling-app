@@ -4,6 +4,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
+use kittycad_modeling_cmds::shared::EntityType;
+use kittycad_modeling_cmds::websocket::ChangeReport;
+use kittycad_modeling_cmds::websocket::TopologyChange;
+use kittycad_modeling_cmds::websocket::TopologyEntity;
 use uuid::Uuid;
 
 use super::ArtifactId;
@@ -14,7 +18,7 @@ use crate::SourceRange;
 /// An Engine UUID can outlive the KCL value that describes its topology.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct BodyRevision {
-    owner: Uuid,
+    pub(super) owner: Uuid,
     revision: Uuid,
 }
 
@@ -64,8 +68,8 @@ impl BodyFaceSources {
 
     // The runtime-lineage reader will use this pair of lookups.
     #[allow(dead_code)]
-    pub(crate) fn faces(&self, source: ExtrusionFaceSource) -> &[Uuid] {
-        self.faces_by_source.get(&source).map_or(&[], Vec::as_slice)
+    pub(crate) fn faces(&self, source: ExtrusionFaceSource) -> Option<&[Uuid]> {
+        self.faces_by_source.get(&source).map(Vec::as_slice)
     }
 
     #[allow(dead_code)]
@@ -74,9 +78,88 @@ impl BodyFaceSources {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum BodySources {
+    Known(Arc<BodyFaceSources>),
+    Unavailable,
+}
+
+impl BodySources {
+    pub(super) fn known(&self) -> Option<&BodyFaceSources> {
+        match self {
+            Self::Known(body) => Some(body),
+            Self::Unavailable => None,
+        }
+    }
+}
+
+type OwnedFace = (Uuid, Uuid);
+
+fn owned_face(face: &TopologyEntity) -> Option<OwnedFace> {
+    if face.entity_type != EntityType::Face {
+        return None;
+    }
+    Some((face.owner?, face.id))
+}
+
+/// Apply the face-identity report for one subtraction. No output is published
+/// if the report cannot account for a known input face.
+pub(super) fn subtraction_sources(
+    report: &ChangeReport,
+    inputs: &[(Uuid, &BodyFaceSources)],
+    output_owners: &[Uuid],
+) -> Option<IndexMap<Uuid, BodyFaceSources>> {
+    let mut successors: HashMap<OwnedFace, Vec<OwnedFace>> = HashMap::new();
+    for change in &report.changes {
+        let (input, outputs) = match change {
+            TopologyChange::Split { input, outputs } if outputs.len() > 1 => (input, outputs.as_slice()),
+            TopologyChange::Modified { input, output } => (input, std::slice::from_ref(output)),
+            TopologyChange::Removed { input } => (input, &[][..]),
+            _ => return None,
+        };
+        let outputs: Vec<_> = outputs.iter().map(owned_face).collect::<Option<_>>()?;
+        if successors.insert(owned_face(input)?, outputs).is_some() {
+            return None;
+        }
+    }
+    for mov in &report.face_owner_moves {
+        for &id in &mov.face_ids {
+            if successors
+                .insert((mov.from_owner, id), vec![(mov.to_owner, id)])
+                .is_some()
+            {
+                return None;
+            }
+        }
+    }
+
+    let mut bodies: IndexMap<_, _> = output_owners
+        .iter()
+        .map(|&owner| (owner, BodyFaceSources::default()))
+        .collect();
+    for &(owner, input) in inputs {
+        for (&source, faces) in &input.faces_by_source {
+            for body in bodies.values_mut() {
+                body.faces_by_source.entry(source).or_default();
+            }
+            for &face in faces {
+                let input_face = (owner, face);
+                // Omitted records are unchanged within the reporting scope.
+                let outputs = successors
+                    .get(&input_face)
+                    .map_or(std::slice::from_ref(&input_face), Vec::as_slice);
+                for &(output_owner, output_face) in outputs {
+                    bodies.get_mut(&output_owner)?.record(output_face, source);
+                }
+            }
+        }
+    }
+    Some(bodies)
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct TopologySources {
-    bodies: imbl::HashMap<BodyRevision, Arc<BodyFaceSources>>,
+    bodies: imbl::HashMap<BodyRevision, BodySources>,
     region_segments: imbl::HashMap<ArtifactId, Arc<HashMap<Uuid, Uuid>>>,
 }
 
@@ -135,12 +218,26 @@ impl TopologySources {
                 body.record(face, source(role));
             }
         }
-        self.bodies.insert(solid.into(), Arc::new(body));
+        self.publish_body(solid.into(), body);
     }
 
-    #[allow(dead_code)]
-    pub(crate) fn body(&self, revision: BodyRevision) -> Option<&BodyFaceSources> {
-        self.bodies.get(&revision).map(Arc::as_ref)
+    pub(super) fn publish_body(&mut self, revision: BodyRevision, sources: BodyFaceSources) {
+        self.bodies.insert(revision, BodySources::Known(Arc::new(sources)));
+    }
+
+    pub(super) fn invalidate(&mut self, revision: BodyRevision) {
+        self.bodies.insert(revision, BodySources::Unavailable);
+    }
+
+    pub(super) fn revisions(&self, owner: Uuid) -> impl Iterator<Item = BodyRevision> + '_ {
+        self.bodies
+            .keys()
+            .copied()
+            .filter(move |revision| revision.owner == owner)
+    }
+
+    pub(super) fn body(&self, revision: BodyRevision) -> Option<&BodySources> {
+        self.bodies.get(&revision)
     }
 
     pub(crate) fn extend(&mut self, other: Self) {
@@ -229,14 +326,14 @@ second = makeBody(5mm)
         let original = profile.paths.iter().find(|path| path.get_id() == segment).unwrap();
         assert_eq!(source_range, original.get_base().geo_meta.metadata.source_range);
 
-        assert_eq!(first_sources.faces(first_source), &[first_wall]);
-        assert_eq!(second_sources.faces(second_source), &[second_wall]);
-        assert!(second_sources.faces(first_source).is_empty());
+        assert_eq!(first_sources.faces(first_source), Some([first_wall].as_slice()));
+        assert_eq!(second_sources.faces(second_source), Some([second_wall].as_slice()));
+        assert_eq!(second_sources.faces(first_source), None);
 
         let cap = second.end_cap_id.unwrap();
         let cap_source = second_sources.sources(cap)[0];
         assert_eq!(cap_source.role, ExtrusionFaceRole::EndCap);
-        assert_eq!(second_sources.faces(cap_source), &[cap]);
+        assert_eq!(second_sources.faces(cap_source), Some([cap].as_slice()));
 
         let mut unknown_revision = (*first).clone();
         unknown_revision.value_id = Uuid::nil();
@@ -245,6 +342,175 @@ second = makeBody(5mm)
         let mut unknown_owner = (*first).clone();
         unknown_owner.id = Uuid::nil();
         assert!(result.exec_state.body_face_sources(&unknown_owner).is_none());
+    }
+
+    fn face(owner: Uuid, id: Uuid) -> TopologyEntity {
+        TopologyEntity {
+            id,
+            owner: Some(owner),
+            entity_type: EntityType::Face,
+        }
+    }
+
+    #[test]
+    fn subtraction_follows_descendants_across_owners_and_successive_cuts() {
+        let id = Uuid::from_u128;
+        let (base, tool, first_result, second_result, right) = (id(1), id(2), id(3), id(4), id(5));
+        let source = |occurrence| ExtrusionFaceSource {
+            occurrence: id(occurrence).into(),
+            operation_range: SourceRange::default(),
+            profile: id(occurrence + 20).into(),
+            role: ExtrusionFaceRole::EndCap,
+        };
+        let (wall, deleted, tool_wall) = (source(10), source(11), source(12));
+        let mut base_sources = BodyFaceSources::default();
+        base_sources.record(id(100), wall);
+        base_sources.record(id(101), deleted);
+        let mut tool_sources = BodyFaceSources::default();
+        tool_sources.record(id(102), tool_wall);
+        let cut = ChangeReport {
+            visibility_changes: vec![],
+            changes: vec![
+                TopologyChange::Split {
+                    input: face(base, id(100)),
+                    outputs: vec![face(first_result, id(100)), face(first_result, id(103))],
+                },
+                TopologyChange::Removed {
+                    input: face(base, id(101)),
+                },
+            ],
+            face_owner_moves: vec![kittycad_modeling_cmds::websocket::FaceOwnerMove {
+                from_owner: tool,
+                to_owner: first_result,
+                face_ids: vec![id(102)],
+            }],
+        };
+        let result =
+            subtraction_sources(&cut, &[(base, &base_sources), (tool, &tool_sources)], &[first_result]).unwrap();
+        let first = &result[&first_result];
+        assert_eq!(first.faces(wall), Some([id(100), id(103)].as_slice()));
+        assert_eq!(first.faces(deleted), Some([].as_slice()));
+        assert_eq!(first.faces(tool_wall), Some([id(102)].as_slice()));
+        assert_eq!(first.sources(id(102)), &[tool_wall]);
+        assert_eq!(first.faces(source(13)), None);
+
+        let split_again = ChangeReport {
+            visibility_changes: vec![],
+            changes: vec![TopologyChange::Split {
+                input: face(first_result, id(103)),
+                outputs: vec![face(second_result, id(104)), face(right, id(105))],
+            }],
+            face_owner_moves: vec![kittycad_modeling_cmds::websocket::FaceOwnerMove {
+                from_owner: first_result,
+                to_owner: second_result,
+                face_ids: vec![id(100), id(102)],
+            }],
+        };
+        let result = subtraction_sources(&split_again, &[(first_result, first)], &[second_result, right]).unwrap();
+        let left = &result[&second_result];
+        let right = &result[&right];
+        assert_eq!(left.faces(wall), Some([id(100), id(104)].as_slice()));
+        assert_eq!(right.faces(wall), Some([id(105)].as_slice()));
+        assert_eq!(right.sources(id(105)), &[wall]);
+        assert_eq!(left.faces(deleted), Some([].as_slice()));
+        assert_eq!(right.faces(tool_wall), Some([].as_slice()));
+        assert!(left.sources(id(103)).is_empty());
+
+        let empty = ChangeReport {
+            visibility_changes: vec![],
+            changes: vec![],
+            face_owner_moves: vec![],
+        };
+        assert_eq!(
+            subtraction_sources(&empty, &[(second_result, left)], &[second_result]).unwrap()[&second_result],
+            *left
+        );
+        assert!(subtraction_sources(&empty, &[(second_result, left)], &[id(6)]).is_none());
+    }
+
+    #[tokio::test]
+    async fn missing_report_and_in_place_hollow_leave_body_sources_unavailable() {
+        let program = format!("{SHARED_SKETCH}\nhollowed = hollow(first, thickness = 0.5mm)\n");
+        let mut result = parse_execute(&program).await.unwrap();
+        let KclValue::Solid { value: first } = get_var(&result, "first") else {
+            panic!("expected first extrusion");
+        };
+        let KclValue::Solid { value: second } = get_var(&result, "second") else {
+            panic!("expected second extrusion");
+        };
+        let KclValue::Solid { value: hollowed } = get_var(&result, "hollowed") else {
+            panic!("expected hollowed extrusion");
+        };
+        assert_eq!(first.id, hollowed.id);
+        assert!(result.exec_state.body_face_sources(&first).is_none());
+        assert!(result.exec_state.body_face_sources(&hollowed).is_none());
+        let second_sources = result.exec_state.body_face_sources(&second).unwrap();
+        let cap = second.end_cap_id.unwrap();
+        let cap_source = second_sources.sources(cap)[0];
+        let cap_replacement = Uuid::new_v4();
+        let mut output = (*second).clone();
+        output.id = Uuid::new_v4();
+        output.value_id = Uuid::new_v4();
+        let report = ChangeReport {
+            visibility_changes: vec![],
+            changes: vec![TopologyChange::Modified {
+                input: face(second.id, cap),
+                output: face(output.id, cap_replacement),
+            }],
+            face_owner_moves: vec![kittycad_modeling_cmds::websocket::FaceOwnerMove {
+                from_owner: second.id,
+                to_owner: output.id,
+                face_ids: second_sources
+                    .sources_by_face
+                    .keys()
+                    .copied()
+                    .filter(|&id| id != cap)
+                    .collect(),
+            }],
+        };
+        result.exec_state.apply_subtraction_report(
+            std::slice::from_ref(second.as_ref()),
+            std::slice::from_ref(&output),
+            Some(&report),
+        );
+        assert!(result.exec_state.body_face_sources(&second).is_none());
+        assert_eq!(
+            result.exec_state.body_face_sources(&output).unwrap().faces(cap_source),
+            Some([cap_replacement].as_slice()),
+        );
+
+        let mut after_unreported_cut = output.clone();
+        after_unreported_cut.value_id = Uuid::new_v4();
+        result.exec_state.apply_subtraction_report(
+            std::slice::from_ref(&output),
+            std::slice::from_ref(&after_unreported_cut),
+            None,
+        );
+        assert!(result.exec_state.body_face_sources(&output).is_none());
+        assert!(result.exec_state.body_face_sources(&after_unreported_cut).is_none());
+    }
+
+    #[tokio::test]
+    async fn unreported_edge_cuts_invalidate_in_place_body_sources() {
+        let fixture = include_str!("topology_sources/two_cut.kcl");
+        let (base_only, _) = fixture.split_once("toolSketch").unwrap();
+        let base_only = base_only.replace("length = 10mm)", "length = 10mm, tagEnd = $top)");
+        let edge = "edge = getCommonEdge(faces = [baseRegion.tags.side0, top])";
+        for cut in [
+            "fillet(base, tags = [edge], radius = 1mm)",
+            "chamfer(base, tags = [edge], length = 1mm)",
+        ] {
+            let result = parse_execute(&format!("{base_only}\n{edge}\ncut = {cut}"))
+                .await
+                .unwrap();
+            let base = result.variable("base");
+            let base = base.as_solid().unwrap();
+            let output = result.variable("cut");
+            let output = output.as_solid().unwrap();
+            assert_eq!(base.id, output.id);
+            assert!(result.exec_state.body_face_sources(base).is_none(), "{cut}");
+            assert!(result.exec_state.body_face_sources(output).is_none(), "{cut}");
+        }
     }
 
     #[tokio::test]
@@ -269,10 +535,13 @@ second = makeBody(5mm)
         let mapping = HashMap::from([(first_curve, original_segment), (second_curve, original_segment)]);
         let mut store = TopologySources::default();
         store.record_extrusion(&solid, SourceRange::default(), Some(&mapping));
-        let sources = store.body(solid.as_ref().into()).unwrap();
+        let sources = store.body(solid.as_ref().into()).unwrap().known().unwrap();
         let source = sources.sources(first_face)[0];
         assert!(matches!(source.role, ExtrusionFaceRole::Wall { segment, .. } if segment == original_segment));
-        assert_eq!(sources.faces(source), &[first_face, second_face]);
+        assert_eq!(sources.faces(source), Some([first_face, second_face].as_slice()));
         assert_eq!(sources.sources(second_face), &[source]);
     }
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod live_subtraction;

@@ -163,7 +163,7 @@ pub async fn fillet(exec_state: &mut ExecState, args: Args) -> Result<KclValue, 
     )
     .await?;
 
-    match edge_inputs {
+    let value = match edge_inputs {
         TaggedEdgeInputs::EngineRefs(edge_refs) => {
             let params = FilletEdgeRefParams {
                 radius,
@@ -174,7 +174,7 @@ pub async fn fillet(exec_state: &mut ExecState, args: Args) -> Result<KclValue, 
                 tag,
             };
             let value = inner_fillet_with_engine_refs(solid, edge_refs, params, exec_state, args).await?;
-            Ok(KclValue::Solid { value })
+            value
         }
         TaggedEdgeInputs::Tags(tags) => {
             let value = inner_fillet(
@@ -190,9 +190,11 @@ pub async fn fillet(exec_state: &mut ExecState, args: Args) -> Result<KclValue, 
                 args,
             )
             .await?;
-            Ok(KclValue::Solid { value })
+            value
         }
-    }
+    };
+    exec_state.invalidate_body_topology(value.id);
+    Ok(KclValue::Solid { value })
 }
 
 /// What version of the fillet/chamfer algorithm should this KCL version use?

@@ -12,6 +12,7 @@ use kcl_api::ObjectKind;
 use kcl_api::UnitAngle;
 use kcl_api::UnitLength;
 pub use kittycad_modeling_cmds::KclVersion;
+use kittycad_modeling_cmds::websocket::ChangeReport;
 use serde::Deserialize;
 use serde::Serialize;
 use uuid::Uuid;
@@ -55,7 +56,9 @@ use crate::execution::memory::ProgramMemory;
 use crate::execution::memory::Stack;
 use crate::execution::sketch_solve::Solved;
 use crate::execution::topology_sources::BodyFaceSources;
+use crate::execution::topology_sources::BodySources;
 use crate::execution::topology_sources::TopologySources;
+use crate::execution::topology_sources::subtraction_sources;
 use crate::execution::types::NumericType;
 use crate::id::IncIdGenerator;
 use crate::modules::ModuleId;
@@ -605,7 +608,49 @@ impl ExecState {
     #[allow(dead_code)]
     pub(crate) fn body_face_sources(&self, solid: &super::Solid) -> Option<&BodyFaceSources> {
         let revision = solid.into();
-        self.topology_sources().find_map(|sources| sources.body(revision))
+        self.topology_sources()
+            .find_map(|sources| sources.body(revision))
+            .and_then(BodySources::known)
+    }
+
+    pub(crate) fn apply_subtraction_report(
+        &mut self,
+        inputs: &[super::Solid],
+        outputs: &[super::Solid],
+        report: Option<&ChangeReport>,
+    ) {
+        let mut composed = report.and_then(|report| {
+            let known_inputs: Vec<_> = inputs
+                .iter()
+                .filter_map(|input| self.body_face_sources(input).map(|sources| (input.id, sources)))
+                .collect();
+            if known_inputs.is_empty() {
+                return None;
+            }
+            let owners: Vec<_> = outputs.iter().map(|output| output.id).collect();
+            subtraction_sources(report, &known_inputs, &owners)
+        });
+
+        let store = &mut self.mod_local.artifacts.topology_sources;
+        for input in inputs {
+            store.invalidate(input.into());
+        }
+        for output in outputs {
+            match composed.as_mut().and_then(|bodies| bodies.shift_remove(&output.id)) {
+                Some(sources) => store.publish_body(output.into(), sources),
+                None => store.invalidate(output.into()),
+            }
+        }
+    }
+
+    pub(crate) fn invalidate_body_topology(&mut self, owner: Uuid) {
+        let revisions: Vec<_> = self
+            .topology_sources()
+            .flat_map(|sources| sources.revisions(owner))
+            .collect();
+        for revision in revisions {
+            self.mod_local.artifacts.topology_sources.invalidate(revision);
+        }
     }
 
     /// Returns calculated views from the latest successful actual execution.
