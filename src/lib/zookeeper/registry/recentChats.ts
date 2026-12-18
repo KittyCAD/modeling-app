@@ -124,6 +124,7 @@ export const recentChatsArea = factory({
     const autoCollapsed = signal(true)
     const area = {
       id: 'zookeeper.recent',
+      zookeeper: { placement: 'left' },
       scope: 'global',
       label: 'Recent Chats',
       icon: 'chat',

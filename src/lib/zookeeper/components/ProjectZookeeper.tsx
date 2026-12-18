@@ -1,3 +1,4 @@
+import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
 import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
 import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
@@ -96,6 +97,7 @@ export function ProjectZookeeperConnection({
     const path = opening.project.peek().contents.path
     if (readOnly) {
       connections.close(path)
+      homePrompts?.cancel(selection)
       return
     }
     if (opening.signal.aborted) return
@@ -122,7 +124,11 @@ export function ProjectZookeeperConnection({
       lifetime.abort()
       output.value = undefined
     }
-    opening.signal.addEventListener('abort', stop, { once: true })
+    const close = () => {
+      stop()
+      homePrompts?.cancel(selection)
+    }
+    opening.signal.addEventListener('abort', close, { once: true })
     void (async () => {
       const refreshProject = async () => {
         if (opening.signal.aborted) return
@@ -163,7 +169,7 @@ export function ProjectZookeeperConnection({
             commands &&
             ((current) =>
               connectApplication(commands, {
-                registry,
+                inputs: applicationInputs(registry),
                 activity,
                 files,
                 conversationId: () =>
@@ -231,12 +237,13 @@ export function ProjectZookeeperConnection({
         lifetime.signal,
         () => projects.retain(opening)
       )
-      if (!controller || lifetime.signal.aborted) return
-      const prompt = homePrompts?.take(path)
-      if (prompt) {
-        if (composerOrigin) composerOrigin.current = prompt.composerTop
-        controller.sendOrQueue(prompt.text, prompt.mode, prompt.attachments)
+      if (lifetime.signal.aborted) return
+      if (!controller) {
+        homePrompts?.cancel(selection)
+        return
       }
+      if (composerOrigin && initial === null)
+        composerOrigin.current = selection?.composerTop
       output.value = controller
       const stopKey = effect(() => {
         if (!homePrompts) return
@@ -252,9 +259,12 @@ export function ProjectZookeeperConnection({
         },
         { once: true }
       )
-    })().catch(reportRejection)
+    })().catch((error) => {
+      if (!lifetime.signal.aborted) homePrompts?.cancel(selection)
+      reportRejection(error)
+    })
     return () => {
-      opening.signal.removeEventListener('abort', stop)
+      opening.signal.removeEventListener('abort', close)
       stop()
     }
   }, [
@@ -300,8 +310,8 @@ export function ProjectZookeeperPane({
   const { registry } = useApp()
   const sessions = registry.optional(homeComposerPrompts)
   const modeling =
-    registry.optional(workspaceTabsService)?.library.active.value?.definition
-      .id === 'modeling'
+    registry.optional(workspaceTabsService)?.selection.value?.workspace.id ===
+    'modeling'
   const loggedIn = chat?.auth.value?.isLoggedIn.value
   const document = chat?.document.value
   const selections = document?.selectionRanges.value ?? emptySelection

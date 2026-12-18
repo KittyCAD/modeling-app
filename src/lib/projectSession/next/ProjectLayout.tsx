@@ -1,17 +1,9 @@
 import { workspaceAreas } from '@src/lib/workspaces/matching'
-import { area, newProjectHome } from '@src/lib/workspaces/presets'
-import {
-  isDictating,
-  discardDictation,
-} from '@src/lib/zookeeper/components/ComposerDictation'
+import { newProjectHome } from '@src/lib/workspaces/presets'
 import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 
-import {
-  createArrangement,
-  leaves,
-  revealArea,
-} from '@src/lib/workspaces/layout'
+import { createArrangement, leaves } from '@src/lib/workspaces/layout'
 import {
   resolveWorkspace,
   type WorkspaceCandidate,
@@ -113,35 +105,6 @@ export function ProjectLayout({
       shared.set(startingLayout)
   }, [shared, startingLayout])
 
-  const hasComposer = areas.some(
-    (area) => area.id === 'ttc' && area.scope === 'project'
-  )
-  useLayoutEffect(() => {
-    if (!arrangement || !hasComposer || arrangement.arranging.peek()) return
-    const root = arrangement.get()
-    const listening = isDictating()
-    if (leaves(root).some((item) => item.areaId === 'ttc')) {
-      if (listening) arrangement.set(revealArea(root, 'ttc'))
-      return
-    }
-    const collapsed = !listening && arrangement.composerWasRemoved()
-    arrangement.set({
-      kind: 'split',
-      id: crypto.randomUUID(),
-      direction: 'horizontal',
-      sizes: [70, 30],
-      children: [root, area(crypto.randomUUID(), 'project', 'ttc', collapsed)],
-    })
-  }, [arrangement, hasComposer])
-  useEffect(() => {
-    if (!arrangement || arrangement.arranging.value) return
-    if (
-      !leaves(arrangement.get()).some(
-        (item) => item.areaId === 'ttc' && !item.collapsed
-      )
-    )
-      discardDictation()
-  }, [layout, arrangement, arrangement?.arranging.value])
   const reveal = editors.areaToReveal.value
   useEffect(() => {
     if (
@@ -166,7 +129,7 @@ export function ProjectLayout({
       companions={companions}
       arrangement={arrangement}
       areas={workspaceAreas(areas, workspace?.id)}
-      library={selected?.tabs?.library}
+      selection={selected?.tabs?.selection}
       context={{
         scope: active ? 'file' : 'project',
         openFile: selected?.tabs ? selected.openFile : undefined,

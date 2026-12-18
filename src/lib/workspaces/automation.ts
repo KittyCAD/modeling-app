@@ -1,3 +1,13 @@
+import type {
+  EditorsService,
+  EditorAreaGroup,
+} from '@src/lib/editors/registry/contract'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { areaChoices, workspaceAreas } from '@src/lib/workspaces/matching'
+import type {
+  ActiveWorkspace,
+  createWorkspaceTabs,
+} from '@src/lib/workspaces/tabs'
 import { isDesktop } from '@src/lib/isDesktop'
 import { measureLayout } from '@src/lib/workspaces/geometry'
 import {
@@ -18,6 +28,35 @@ export type AvailableArea = Pick<
   'id' | 'label' | 'scope' | 'zookeeper'
 >
 
+/** Workspace commands and Area actions must agree on what this opening can use. */
+export function workspaceCommandAreas({
+  tabs,
+  selection,
+  opening,
+  group,
+  editors,
+  areas,
+}: {
+  tabs: Pick<ReturnType<typeof createWorkspaceTabs>, 'items'>
+  selection: ActiveWorkspace
+  opening: OpenProjectSession
+  group?: EditorAreaGroup
+  editors?: EditorsService
+  areas: readonly AreaContribution[]
+}) {
+  if (opening.signal.aborted) return
+  const tab = tabs.items.peek().find((item) => item.id === selection.tabId)
+  if (!tab || tab.scope === 'global' || tab.opening !== opening) return
+  const available =
+    tab.scope === 'file' && group
+      ? editors?.areaState(group).peek().available
+      : []
+  if (!available) return
+  const contributions = workspaceAreas(areas, selection.workspace.id)
+  const { choices } = areaChoices(contributions, tab.scope, available)
+  return { tab, areas: contributions, choices }
+}
+
 function surface() {
   if (typeof document === 'undefined') return
   const box = document
@@ -32,17 +71,7 @@ function surface() {
 export function placementHint(choice: AvailableArea): Edge {
   const hint = choice.zookeeper?.placement
   if (hint) return hint === 'top' ? 'above' : hint === 'bottom' ? 'below' : hint
-  switch (choice.id) {
-    case 'files':
-    case 'zookeeper.recent':
-    case 'kcl.feature-tree':
-      return 'left'
-    case 'kcl.logs':
-    case 'kcl.debug':
-      return 'below'
-    default:
-      return 'right'
-  }
+  return 'right'
 }
 
 export function workspaceView() {

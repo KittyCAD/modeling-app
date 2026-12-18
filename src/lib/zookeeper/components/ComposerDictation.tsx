@@ -78,6 +78,9 @@ const current = signal<Session | undefined>()
 export function isDictating() {
   return !!current.peek()
 }
+export function stopDictation() {
+  current.peek()?.dispose(false)
+}
 export function discardDictation() {
   current.peek()?.dispose(true)
 }

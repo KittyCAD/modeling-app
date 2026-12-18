@@ -1,11 +1,17 @@
 import { setComposerDraftUser } from '@src/lib/zookeeper/components/composerDraft'
-import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
+import {
+  type ChatSelection,
+  homeComposerPrompts,
+} from '@src/lib/zookeeper/registry/composer'
 import { observeService } from '@src/registry/inputs'
 import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
-import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { observations as shellObservations } from '@src/lib/projectSession/next/contract'
+import {
+  type OpenProjectSession,
+  observations as shellObservations,
+} from '@src/lib/projectSession/next/contract'
+import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
@@ -103,6 +109,7 @@ import {
 import {
   ZOOKEEPER_PROJECT_DRAWER,
   zookeeperHomeService,
+  type HomePrompt,
   zookeeperQuickPromptService,
   projectConnectionsService,
   conversationKey,
@@ -957,7 +964,11 @@ const conversationDirectory = defineFactory({
         layout.peek()?.togglePane(DefaultLayoutPaneID.Zookeeper)
       }
     }
-    const projectController = signal<ZookeeperSessionController>()
+    const presentation = signal<{
+      controller: ZookeeperSessionController
+      opening?: OpenProjectSession
+    }>()
+    const projectController = computed(() => presentation.value?.controller)
     const selection = createConversationSelection(
       computed(() => projectController.value ?? runtime.session.value)
     )
@@ -1074,13 +1085,22 @@ const conversationDirectory = defineFactory({
         catalog,
         selection,
         projectController,
+        presentation,
+        accountId,
+        composer,
+        opening: computed(
+          () => shell.projectSessionService.current.value?.currentSession.value
+        ),
         currentProject,
         shellProject,
         drawerCount,
         isPaneOpen,
       },
       start: () => {
-        stopDraftUser = effect(() => setComposerDraftUser(accountId.value))
+        stopDraftUser = effect(() => {
+          setComposerDraftUser(accountId.value)
+          return composer.current.value?.reset
+        })
         runtime.start()
         let previousAccount: string | undefined
         stopConnections = effect(() => {
@@ -1195,6 +1215,10 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       catalog,
       selection,
       projectController,
+      presentation,
+      accountId,
+      composer,
+      opening,
       currentProject,
       shellProject,
       drawerCount,
@@ -1217,7 +1241,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       if (!path) return
       const token = Symbol()
       openingRequest = token
-      pendingDestination.value = undefined
+      cancelDestination()
       if (path === shellProject.peek()?.path) {
         home.selectConversation(path, conversationId)
         return
@@ -1234,7 +1258,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       )
         return
       await navigateToConversation(
-        result.address,
+        projectRoute(result.address),
         result.localProjectPath ?? path,
         { type: 'select', conversationId }
       )
@@ -1389,33 +1413,57 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     type Intent =
       | { type: 'select'; conversationId?: string }
       | { type: 'prompt'; prompt: string }
-    const pendingDestination = signal<{
+      | {
+          type: 'compose'
+          prompt: HomePrompt
+          selection: ChatSelection
+          resolve: (accepted: boolean) => void
+        }
+    type Destination = {
       id: string
       projectPath: string
       intent: Intent
-      fromKey: string
-    }>()
-    async function navigateToConversation(
-      address: ProjectAddress,
+      fromKey?: string
+      account: string | undefined
+      opening?: OpenProjectSession
+    }
+    const pendingDestination = signal<Destination>()
+    function cancelDestination() {
+      const intent = pendingDestination.peek()?.intent
+      pendingDestination.value = undefined
+      if (intent?.type === 'compose') {
+        composer.current.peek()?.cancel(intent.selection)
+        intent.resolve(false)
+      }
+    }
+    function navigateToConversation(
+      href: string,
       projectPath: string,
-      intent: Intent
+      intent: Intent,
+      state?: object
     ) {
       openingRequest = undefined
+      cancelDestination()
       const router = routerInputs.routerService.required()
-      const request = {
-        id: crypto.randomUUID(),
+      const id = crypto.randomUUID()
+      pendingDestination.value = {
+        id,
         projectPath,
         intent,
         fromKey: router.getLocation().key,
+        account: accountId.peek(),
       }
-      pendingDestination.value = request
+      // A blocked router can outlive both the account and its files. Only retain
+      // the request ID while waiting for navigation to finish.
+      return navigate(id, href, state)
+    }
+    async function navigate(id: string, href: string, state?: object) {
       try {
-        await router.navigate(projectRoute(address), {
-          state: { zookeeperQuickPrompt: request.id },
+        await routerInputs.routerService.required().navigate(href, {
+          state: { ...state, zookeeperQuickPrompt: id },
         })
       } catch (error) {
-        if (pendingDestination.peek() === request)
-          pendingDestination.value = undefined
+        if (pendingDestination.peek()?.id === id) cancelDestination()
         return Promise.reject(error)
       }
     }
@@ -1442,7 +1490,20 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           const request = pendingDestination.value
           const location =
             routerInputs.routerService.current.value?.location.value
-          if (!request || !location || location.key === request.fromKey) return
+          if (!request) return
+          const { intent } = request
+          if (
+            !location ||
+            request.account !== accountId.value ||
+            (intent.type === 'compose' &&
+              composer.current.value?.selection.value !== intent.selection)
+          ) {
+            cancelDestination()
+            return
+          }
+          if (location.key === request.fromKey) return
+          // Back to the original entry is a cancellation once we have left it.
+          request.fromKey = undefined
           const state: unknown = location.state
           if (
             typeof state !== 'object' ||
@@ -1450,31 +1511,61 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             !('zookeeperQuickPrompt' in state) ||
             state.zookeeperQuickPrompt !== request.id
           ) {
-            pendingDestination.value = undefined
+            cancelDestination()
             return
           }
           const controller = projectController.value
+          if (intent.type === 'compose') {
+            const current = opening.value
+            // The loader opens the project before the router commits its URL.
+            // An error page can commit that same URL without an opening.
+            if (
+              !current ||
+              (request.opening && request.opening !== current) ||
+              current.project.value.contents.path !== request.projectPath ||
+              current.signal.aborted ||
+              !current.project.value.metadata.readWriteAccess ||
+              !matchesChatProject(
+                current.project.value,
+                intent.selection.project
+              )
+            ) {
+              cancelDestination()
+              return
+            }
+            request.opening = current
+            if (
+              !controller ||
+              presentation.value?.opening !== current ||
+              controller.projectPath !== request.projectPath
+            )
+              return
+            pendingDestination.value = undefined
+            const { text, mode, attachments } = intent.prompt
+            try {
+              intent.resolve(controller.sendOrQueue(text, mode, attachments))
+              home.setPaneOpen(true)
+            } catch (error) {
+              intent.resolve(false)
+              reportRejection(error)
+            }
+            return
+          }
           if (controller?.projectPath !== request.projectPath) return
           pendingDestination.value = undefined
-          if (request.intent.type === 'select') {
-            home.selectConversation(
-              request.projectPath,
-              request.intent.conversationId
-            )
+          if (intent.type === 'select') {
+            home.selectConversation(request.projectPath, intent.conversationId)
             return
           }
           home.setPaneOpen(true)
           const mode = settingsInputs.settingsService.current
             .peek()
             ?.current.peek().app.zookeeperMode
-          controller.sendOrQueue(
-            request.intent.prompt,
-            mode?.project ?? mode?.user,
-            []
-          )
+          controller.sendOrQueue(intent.prompt, mode?.project ?? mode?.user, [])
         })
         return () => {
           stopDestination?.()
+          cancelDestination()
           openingRequest = undefined
           projectSwitch.value = undefined
         }
@@ -1496,15 +1587,29 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           Component: ProjectDrawer,
         })),
         provide(zookeeperQuickPromptService, {
-          attach(controller) {
-            projectController.value = controller
+          attach(controller, session) {
+            const current = { controller, opening: session }
+            presentation.value = current
             return () => {
-              if (projectController.peek() === controller)
-                projectController.value = undefined
+              if (presentation.peek() === current)
+                presentation.value = undefined
             }
           },
+          async openOnHome(destination, prompt) {
+            const selected = composer.current.peek()?.selection.peek()
+            if (!accountId.peek() || selected?.conversationId !== null)
+              return false
+            const { promise, resolve } = Promise.withResolvers<boolean>()
+            void navigateToConversation(
+              destination.href,
+              prompt.projectPath,
+              { type: 'compose', prompt, resolve, selection: selected },
+              { ...destination.state, newHomeProject: true }
+            ).catch(reportRejection)
+            return promise
+          },
           openWithPrompt(projectPath, prompt, address) {
-            return navigateToConversation(address, projectPath, {
+            return navigateToConversation(projectRoute(address), projectPath, {
               type: 'prompt',
               prompt,
             })

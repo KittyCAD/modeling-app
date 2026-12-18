@@ -6,6 +6,10 @@ import { reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { revealArea } from '@src/lib/workspaces/layout'
+import {
+  type HomePrompt,
+  zookeeperQuickPromptService,
+} from '@src/lib/zookeeper/registry/contract'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
@@ -27,7 +31,7 @@ export function useRecentChatNavigation() {
   const tabs = registry.optional(workspaceTabsService)
   const router = registry.optional(routerService)
   function reveal(areaId: string) {
-    const active = tabs?.library.active.peek()
+    const active = tabs?.selection.peek()?.arrangement
     if (!active || active.arranging.peek()) return
     const root = active.get()
     const visible = revealArea(root, areaId)
@@ -35,18 +39,17 @@ export function useRecentChatNavigation() {
   }
   async function openProject(
     project: ChatProject,
-    {
-      conversationId,
-      newProject,
-    }: { conversationId?: string; newProject?: boolean }
+    { conversationId, prompt }: { conversationId?: string; prompt?: HomePrompt }
   ) {
     if (!tabs || !router || !sessions) return false
-    const { href, state } = chatDestination(tabs, project, home)
-    sessions.select(project, conversationId)
+    const destination = chatDestination(tabs, project, home)
+    sessions.select(project, conversationId, prompt?.composerTop)
     const request = sessions.selection.peek()
-    await router.navigate(href, {
-      state: newProject ? { ...state, newHomeProject: true } : state,
-    })
+    if (prompt) {
+      const handoff = registry.required(zookeeperQuickPromptService)
+      return handoff.openOnHome(destination, prompt)
+    }
+    await router.navigate(destination.href, { state: destination.state })
     if (sessions.selection.peek() !== request) return false
     reveal('ttc')
     return true
@@ -57,7 +60,7 @@ export function useRecentChatNavigation() {
       if (
         !home ||
         preview ||
-        tabs.library.active.peek()?.definition.id !== 'home.composer'
+        tabs.selection.peek()?.workspace.id !== 'home.composer'
       ) {
         await router.navigate(PATHS.HOME, {
           state: workspaceTabHistory(homeTabId(tabs)),
@@ -97,8 +100,8 @@ export function useRecentChatNavigation() {
   return {
     open,
     newChat,
-    openNewProject: (project: ChatProject) =>
-      openProject(project, { newProject: true }),
+    openNewProject: (project: ChatProject, prompt: HomePrompt) =>
+      openProject(project, { prompt }),
     activeKey: sessions?.activeKey.value,
   }
 }

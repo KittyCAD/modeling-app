@@ -12,28 +12,18 @@ import { useCommandPanel } from '@src/lib/commandBar/useCommandPanel'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { Registry } from 'plankton'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
-import type { ContextualCommandSource } from '@src/lib/commands/contextual'
 import type { Command } from '@src/lib/commandTypes'
 import { isCommandSubmitPromise } from '@src/lib/commandUtils'
 import { matchComposerCommands } from '@src/lib/zookeeper/components/composerCommands'
 import {
   commandKey,
-  commandScopesFacet,
-  commandScopeService,
-  contextualCommandsService,
-  getCommandPaletteScopes,
-  getEffectiveCommandScopeSet,
-  isCommandSearchable,
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
-
-function available(command: Command) {
-  return (
-    !command.disabled &&
-    (command.machineActor?.getSnapshot().can({ type: command.name }) ?? true)
-  )
-}
+import {
+  canRunCommand,
+  paletteCommands,
+  paletteContext,
+} from '@src/lib/zookeeper/registry/applicationInputs'
 
 export function useComposerCompletions(
   registry: Registry,
@@ -50,10 +40,7 @@ export function useComposerCompletions(
   const [dismissed, dismiss] = useState(false)
   const [commandPrompt, setCommandPrompt] = useState<string>()
   const [executing, setExecuting] = useState(false)
-  const [scope, setScope] = useState<{
-    ids: readonly string[]
-    source: ContextualCommandSource | undefined
-  }>()
+  const [scope, setScope] = useState<ReturnType<typeof paletteContext>>()
   const actor = commandSystem?.actor
   const subscribe = useCallback(
     (notify: () => void) => {
@@ -66,21 +53,6 @@ export function useComposerCompletions(
   const commandState = useSyncExternalStore(subscribe, snapshot, snapshot)
   const commandOpen =
     commandState?.context.selectedCommand?.commandBarAnchor === anchor
-  const scopes = enabled
-    ? getEffectiveCommandScopeSet(
-        scope?.ids ?? [],
-        registry.observe(commandScopesFacet).value
-      )
-    : new Set<string>()
-  const source = scope?.source
-  const commands = [
-    ...new Map(
-      [
-        ...(commandState?.context.commands ?? []),
-        ...(source?.commands.value ?? []),
-      ].map((command) => [commandKey(command), command])
-    ).values(),
-  ]
   const options =
     enabled &&
     !executing &&
@@ -88,12 +60,7 @@ export function useComposerCompletions(
     commandState?.matches('Closed') &&
     !dismissed
       ? matchComposerCommands(
-          commands.filter(
-            (command) =>
-              isCommandVisibleInSearch(command) &&
-              isCommandSearchable(command, scopes) &&
-              available(command)
-          ),
+          paletteCommands(registry, commandState.context.commands, scope),
           prompt
         )
       : []
@@ -110,12 +77,7 @@ export function useComposerCompletions(
     visiblePrompt: commandOpen && commandPrompt === prompt ? '' : prompt,
     focus() {
       if (!enabled) return
-      setScope({
-        ids: getCommandPaletteScopes(
-          registry.optional(commandScopeService)?.getCurrentScopes() ?? []
-        ),
-        source: registry.optional(contextualCommandsService)?.active.peek(),
-      })
+      setScope(paletteContext(registry))
     },
     blur(this: void) {
       setScope(undefined)
@@ -131,7 +93,7 @@ export function useComposerCompletions(
         !commandSystem ||
         executing ||
         !actor?.getSnapshot().matches('Closed') ||
-        !available(command)
+        !canRunCommand(command)
       )
         return
       const selected = command.prepare ? command.prepare() : command

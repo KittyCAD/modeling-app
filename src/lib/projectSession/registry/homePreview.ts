@@ -8,9 +8,7 @@ export const homePreview = factory({
   dependencies: { tabs: observeService(workspaceTabsService) },
   create: ({ tabs }) => ({
     exports: computed(
-      () =>
-        tabs.current.value?.library.active.value?.definition.id ===
-        'home.preview'
+      () => tabs.current.value?.selection.value?.workspace.id === 'home.preview'
     ),
   }),
 })

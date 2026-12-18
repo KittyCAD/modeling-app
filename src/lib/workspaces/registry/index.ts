@@ -1,8 +1,5 @@
 import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { effect } from '@preact/signals-core'
-import { createWorkspaceLibrary } from '@src/lib/workspaces/library'
-import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
@@ -166,7 +163,6 @@ export default [
   factory({
     dependencies: {
       areas: observe(workspaceAreasFacet),
-      companions: observe(companionsFacet),
       projects: observeService(projectSessionService),
       definitions: observe(workspaceDefinitionsFacet),
       router: observeService(routerService),
@@ -181,32 +177,12 @@ export default [
       settings,
       areas,
       definitions,
-      companions,
       projects,
     }) => {
-      const library = createWorkspaceLibrary(
-        undefined,
-        companions,
-        areas,
-        (value) => {
-          const service = settings.current.peek()
-          if (!service?.current.peek().layout.workspaces) return false
-          service.send({
-            type: 'set.layout.workspaces',
-            data: { level: 'user', value },
-          })
-          return true
-        },
-        () =>
-          definitions
-            .peek()
-            .map(({ workspace }) => workspace)
-            .filter((w) => !w.id.startsWith('user.'))
-      )
       const shared = projectDefinitions(
         () => projects.current.value?.currentSession.value
       )
-      const store = createWorkspaceTabs(library)
+      const store = createWorkspaceTabs()
       const actions = createTabActions(
         store,
         () => router.current.value,
@@ -255,7 +231,28 @@ export default [
       return {
         items: [
           provide(workspaceTabsService, tabs),
-          workspaceCommandProvider(tabs, () => editors.current.value),
+          workspaceCommandProvider(
+            tabs,
+            () => editors.current.value,
+            areas,
+            () => {
+              const service = settings.current.peek()
+              const field = service?.current.peek().layout.workspaces
+              if (!service || !field) return
+              return {
+                definitions: field.currentSignal.peek(),
+                presets: definitions
+                  .peek()
+                  .map(({ workspace }) => workspace)
+                  .filter((w) => !w.id.startsWith('user.')),
+                update: (value) =>
+                  service.send({
+                    type: 'set.layout.workspaces',
+                    data: { level: 'user', value },
+                  }),
+              }
+            }
+          ),
           contribute(appHeaderStartItemsFacet, () => ({
             id: 'workspace.tabs',
             order: -100,
@@ -289,7 +286,7 @@ export default [
           contribute(workspaceDefinitionsFacet, () =>
             (
               settings.current.value?.current.value.layout.workspaces
-                ?.currentSignal.value ?? library.definitions.value
+                ?.currentSignal.value ?? []
             ).map((workspace) => ({
               workspace,
               priority: workspace.fileRules?.length ? 2 : -1,
@@ -299,7 +296,7 @@ export default [
           contribute(workspaceDefinitionsFacet, () => shared.candidates.value),
           ...(['arrange', 'undo', 'redo'] as const).map((action) =>
             contribute(commandsFacet, () => {
-              const current = library.active.value
+              const current = tabs.selection.value?.arrangement
               if (!current) return
               const title =
                 action === 'arrange'
@@ -329,18 +326,7 @@ export default [
             })
           ),
         ],
-        start() {
-          const stopShared = shared.start()
-          const stopSettings = effect(() => {
-            const field =
-              settings.current.value?.current.value.layout.workspaces
-            if (field) library.definitions.value = field.currentSignal.value
-          })
-          return () => {
-            stopSettings()
-            stopShared()
-          }
-        },
+        start: shared.start,
         dispose: tabs.dispose,
       }
     },

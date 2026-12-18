@@ -1,12 +1,9 @@
-import {
-  createWorkspaceLibrary,
-  type WorkspaceManagement,
-} from '@src/lib/workspaces/library'
+import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
 import {
   batch,
-  computed,
   effect,
+  type ReadonlySignal,
   type Signal,
   signal,
 } from '@preact/signals-core'
@@ -121,21 +118,21 @@ export type ActiveWorkspace = WorkspaceManagement & {
   workspace: Workspace
   arrangement: Arrangement
 }
+export type WorkspaceSelection = ReadonlySignal<ActiveWorkspace | undefined>
 
-export function createWorkspaceTabs(library = createWorkspaceLibrary()) {
-  const source = signal<() => ActiveWorkspace | undefined>()
+export function createWorkspaceTabs() {
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
-  const selection = computed(() => {
-    const selected = source.value?.()
-    return selected?.tabId === activeId.value ? selected : undefined
-  })
-  const stopSelection = effect(() => {
-    const current = selection.value
-    library.active.value = current?.arrangement
-    library.management.value = current
-  })
+  // Resolving a route can create an Arrangement. Publish it before any Facet
+  // reads the selection, since combining contributions must be side-effect free.
+  const selection = signal<ActiveWorkspace>()
+  let stopSelection: (() => void) | undefined
+  function disconnectSelection() {
+    stopSelection?.()
+    stopSelection = undefined
+    selection.value = undefined
+  }
   // Bare Home and library links have no Tab ID. Remember which Home owned
   // each history entry so Back can distinguish identical /home destinations.
   const homeEntries = new Map<string, string>()
@@ -190,7 +187,6 @@ export function createWorkspaceTabs(library = createWorkspaceLibrary()) {
   }
 
   return {
-    library,
     items,
     reorder(id: string, index: number) {
       const next = items.peek().slice()
@@ -201,11 +197,19 @@ export function createWorkspaceTabs(library = createWorkspaceLibrary()) {
       items.value = next
     },
     activeId,
-    selection,
+    get selection(): WorkspaceSelection {
+      return selection
+    },
     connectSelection(read: () => ActiveWorkspace | undefined) {
-      source.value = read
+      stopSelection?.()
+      const stop = effect(() => {
+        const current = read()
+        selection.value =
+          current?.tabId === activeId.value ? current : undefined
+      })
+      stopSelection = stop
       return () => {
-        if (source.peek() === read) source.value = undefined
+        if (stopSelection === stop) disconnectSelection()
       }
     },
     get sceneLifetime() {
@@ -373,8 +377,7 @@ export function createWorkspaceTabs(library = createWorkspaceLibrary()) {
     },
     close,
     dispose: () => {
-      source.value = undefined
-      stopSelection()
+      disconnectSelection()
       for (const { id } of items.peek()) close(id)
     },
   }

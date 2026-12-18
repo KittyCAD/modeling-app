@@ -2,22 +2,17 @@ import { Socket } from '@src/lib/socket'
 import { withZookeeperWebSocketURL } from '@src/lib/withBaseURL'
 import { decodeZookeeperSocketMessage } from '@src/lib/zookeeper/replayProtocol'
 import { parseMlCopilotModesResult } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import { commandKey } from '@src/lib/commandUtils'
-import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
-import type { ProjectsCommandSchema } from '@src/lib/homeProjects/commands'
+import {
+  createProjectForm,
+  createProjectInLibrary,
+  type ProjectDetails,
+} from '@src/lib/homeProjects/createProject'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Spinner } from '@src/components/Spinner'
 import { useApp } from '@src/lib/boot'
-import {
-  DEFAULT_PROJECT_NAME,
-  MAX_PROJECT_NAME_LENGTH,
-  PROJECT_ENTRYPOINT,
-} from '@src/lib/constants'
-import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
-import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
-import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
+import { DEFAULT_PROJECT_NAME } from '@src/lib/constants'
 import { err } from '@src/lib/trap'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
@@ -44,15 +39,6 @@ type ProjectActivity = {
   message: string
 }
 
-async function validateTitle({ data }: { data: { name?: string } }) {
-  const title = data.name?.trim()
-  if (!title) return 'Enter a project title.'
-  const folder = getProjectDirectoryNameFromTitle(title, DEFAULT_PROJECT_NAME)
-  if (folder.length > MAX_PROJECT_NAME_LENGTH)
-    return `Project names can have up to ${MAX_PROJECT_NAME_LENGTH} characters.`
-  return true
-}
-
 export function HomeComposer() {
   // Choose the static or animated entrance before the composer's first paint.
   const preference = useContext(ReduceMotionContext)
@@ -64,17 +50,13 @@ function HomeComposerContent() {
   const app = useApp()
   const navigation = useRecentChatNavigation()
   const sessions = app.registry.optional(homeComposerPrompts)
-  useLayoutEffect(() => {
-    sessions?.setActiveKey(firstPromptKey())
-    return () => {
-      if (sessions?.activeKey.peek() === firstPromptKey())
-        sessions.setActiveKey(undefined)
-      discardDictation()
-    }
-  }, [sessions])
+  useLayoutEffect(
+    () => sessions?.attachHome(firstPromptKey(), discardDictation),
+    [sessions]
+  )
   const layout = app.registry
     .optional(workspaceTabsService)
-    ?.library.active.value?.get()
+    ?.selection.value?.arrangement.get()
   const collapsed =
     layout &&
     !leaves(layout).some(
@@ -105,9 +87,12 @@ function HomeComposerContent() {
   const launcher = app.registry.optional(composerLauncherService)
   useLayoutEffect(
     () =>
-      launcher?.attach(() =>
-        container.current?.querySelector('textarea')?.focus()
-      ),
+      launcher?.attach(() => {
+        const input = container.current?.querySelector('textarea')
+        if (!input?.checkVisibility({ visibilityProperty: true })) return false
+        input.focus()
+        return document.activeElement === input
+      }),
     [launcher]
   )
 
@@ -160,21 +145,23 @@ function HomeComposerContent() {
     }
   }, [signedIn, token])
 
+  function defaultUnits() {
+    return app.settings.current
+      .peek()
+      .modeling.defaultUnit.getFallback('project')
+  }
+
   function askForProject() {
     const commands = app.commands
-    const state = commands.actor.getSnapshot()
-    if (!state.matches('Closed')) return
-    const command = state.context.commands.find(
-      (candidate) => commandKey(candidate) === 'projects:Create project'
-    )
-    const name = command?.args?.name
-    if (!command || name?.inputType !== 'string')
-      return new Error('The Create project command is unavailable.')
-
-    // Use the normal command form, but open the result as a Home preview.
-    const details = Promise.withResolvers<
-      ProjectsCommandSchema['Create project'] | undefined
-    >()
+    if (!commands.actor.getSnapshot().matches('Closed')) return
+    const details = Promise.withResolvers<ProjectDetails | undefined>()
+    const command = createProjectForm({
+      getTargets: app.getCreateProjectLibraryTargets,
+      getCurrentLibraryId: () => app.currentProjectLibraryIdSignal.peek(),
+      getDefaultUnits: defaultUnits,
+      commandBarAnchor: container,
+      onSubmit: details.resolve,
+    })
     commands.send({ type: 'Open' })
     const subscription = commands.actor.subscribe((snapshot) => {
       if (snapshot.matches('Closed')) {
@@ -182,30 +169,7 @@ function HomeComposerContent() {
         details.resolve(undefined)
       }
     })
-    commands.send({
-      type: 'Select command',
-      data: {
-        command: {
-          ...command,
-          commandBarAnchor: container,
-          args: {
-            ...command.args,
-            name: { ...name, defaultValue: '', validation: validateTitle },
-          },
-          onSubmit(record) {
-            if (typeof record?.name !== 'string') return
-            details.resolve({
-              name: record.name.trim(),
-              libraryId:
-                typeof record.libraryId === 'string'
-                  ? record.libraryId
-                  : undefined,
-              units: baseUnitsUnion.find((unit) => unit === record.units),
-            })
-          },
-        },
-      },
-    })
+    commands.send({ type: 'Select command', data: { command } })
     return details.promise
   }
 
@@ -234,19 +198,6 @@ function HomeComposerContent() {
     }
     const details = await askForProject()
     if (!details || !isCurrent()) return false
-    if (details instanceof Error) {
-      showError(details.message)
-      return false
-    }
-
-    const targets = app.getCreateProjectLibraryTargets()
-    const target = details.libraryId
-      ? targets.find((t) => t.library.id === details.libraryId)
-      : targets[0]
-    if (!target) {
-      showError('The selected project library is no longer available.')
-      return false
-    }
 
     creating.current = revision
     setProjectActivity({
@@ -254,56 +205,39 @@ function HomeComposerContent() {
       kind: 'working',
       message: 'Creating project…',
     })
-    let discard: (() => void) | undefined
     let opened = false
     try {
       await loadProjectChat()
       if (!isCurrent()) return false
-      const title = details.name
-      const units =
-        details.units ??
-        app.settings.current.peek().modeling.defaultUnit.getFallback('project')
-      const project = await target.createProject.run({
-        library: target.library,
-        requestedProjectName: getProjectDirectoryNameFromTitle(
-          title,
-          DEFAULT_PROJECT_NAME
-        ),
-        requestedProjectTitle: title,
-        initialProject: {
-          entrypointFilePath: PROJECT_ENTRYPOINT,
-          files: [
-            {
-              requestedFileName: PROJECT_ENTRYPOINT,
-              requestedData: new TextEncoder().encode(
-                `@settings(defaultLengthUnit = ${units}, kclVersion = ${DEFAULT_KCL_VERSION})\n`
-              ),
-            },
-          ],
-        },
-      })
+      const project = await createProjectInLibrary(
+        details,
+        app.getCreateProjectLibraryTargets(),
+        DEFAULT_PROJECT_NAME,
+        defaultUnits()
+      )
+      if (project instanceof Error) {
+        showError(project.message)
+        return false
+      }
       if (!project?.default_file) {
         showError('Could not create the project. Your prompt is still here.')
         return false
       }
       if (!isCurrent()) return false
       const ref =
-        target.library.type === CLOUD_PROJECT_LIBRARY_TYPE &&
-        project.cloudProjectId
-          ? { kind: 'cloud' as const, id: project.cloudProjectId }
-          : { kind: 'local' as const, path: project.path }
-      discard = handoff.store(project.path, {
+        project.address.type === 'cloud'
+          ? { kind: 'cloud' as const, id: project.address.projectId }
+          : { kind: 'local' as const, path: project.address.path }
+      opened = await navigation.openNewProject(ref, {
+        projectPath: project.path,
         text,
         mode,
         attachments,
         composerTop: getHomePromptTop(container.current),
       })
-      opened = await navigation.openNewProject(ref)
-      if (!opened) discard()
       return opened
     } catch (cause) {
       err(cause)
-      discard?.()
       showError('Could not open the new project. Your prompt is still here.')
       return false
     } finally {

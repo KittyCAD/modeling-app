@@ -1,4 +1,3 @@
-import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
 import type { Command, CommandArgument } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import { getPropertyByPath } from '@src/lib/objectPropertyByPath'
@@ -18,22 +17,16 @@ import {
 import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import {
   commandKey,
-  commandScopesFacet,
-  commandScopeService,
-  commandSystemService,
-  contextualCommandsService,
-  getCommandPaletteScopes,
-  getEffectiveCommandScopeSet,
-  isCommandSearchable,
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
-import { routerService } from '@src/registry/contracts/router'
-import { settingsService } from '@src/registry/contracts/settings'
-import type { Registry } from 'plankton'
+import type { ApplicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
 import { waitFor } from 'xstate'
 
 type Dependencies = {
-  registry: Registry
+  inputs: Pick<
+    ApplicationInputs,
+    'commandSystem' | 'palette' | 'router' | 'settings'
+  >
   isCurrent: () => boolean
   canUndo?: () => boolean
   activity: (label: string, undo?: () => boolean | Promise<boolean>) => void
@@ -128,31 +121,6 @@ function permission(command: Command) {
     return 'proactive'
   // New commands are discoverable immediately but cannot mutate data proactively.
   return 'explicit'
-}
-
-function palette(registry: Registry, system: CommandSystemService) {
-  const contextual = registry.optional(contextualCommandsService)
-  const source = contextual?.active.peek() ?? contextual?.paletteFallback.peek()
-  const scopes = getEffectiveCommandScopeSet(
-    getCommandPaletteScopes([
-      ...(registry.optional(commandScopeService)?.getCurrentScopes() ?? []),
-      ...(source?.scopes.peek() ?? []),
-    ]),
-    registry.get(commandScopesFacet)
-  )
-  const all = [
-    ...system.actor.getSnapshot().context.commands,
-    ...(source?.commands.peek() ?? []),
-  ]
-  return [
-    ...new Map(all.map((command) => [commandKey(command), command])).values(),
-  ].filter(
-    (command) =>
-      isCommandVisibleInSearch(command) &&
-      isCommandSearchable(command, scopes) &&
-      !command.disabled &&
-      (command.machineActor?.getSnapshot().can({ type: command.name }) ?? true)
-  )
 }
 
 function options(
@@ -278,7 +246,7 @@ async function showSettings(
   tab: unknown = 'user',
   section: unknown = ''
 ) {
-  const router = deps.registry.optional(routerService)
+  const router = deps.inputs.router()
   if (!router?.isReady.peek())
     return new ClientCommandError('Settings navigation is unavailable.')
   if (
@@ -318,7 +286,7 @@ function settingChange(
   if (command.groupId !== 'settings') return
   const path = approvedPreferences.find((key) => key === command.name)
   const level = data?.level
-  const service = deps.registry.optional(settingsService)
+  const service = deps.inputs.settings()
   if (!path || !service || (level !== 'user' && level !== 'project'))
     return new ClientCommandError('This preference needs user input.')
   const context = service.actor.getSnapshot().context
@@ -350,6 +318,7 @@ function settingChange(
       }
       if (
         !(deps.canUndo ?? deps.isCurrent)() ||
+        deps.inputs.settings() !== service ||
         !service.actor.getSnapshot().matches('idle') ||
         getPropertyByPath(service.current.peek(), path) !== setting ||
         setting[level] !== after ||
@@ -383,7 +352,11 @@ function invoke(
     needsReview: selected.needsReview || form,
     async onSubmit(data) {
       subscription.unsubscribe()
-      if (!deps.isCurrent() || selected.disabled) {
+      if (
+        !deps.isCurrent() ||
+        deps.inputs.commandSystem() !== system ||
+        selected.disabled
+      ) {
         done.resolve(
           new ClientCommandError('The active project or conversation changed.')
         )
@@ -446,10 +419,10 @@ export async function executeApplicationCommand(
   const args = request.arguments
   if (request.command_id === 'application.settings')
     return showSettings(deps, args.tab, args.section)
-  const system = deps.registry.optional(commandSystemService)
+  const system = deps.inputs.commandSystem()
   if (!system)
     return new ClientCommandError('The command palette is unavailable.')
-  const commands = palette(deps.registry, system)
+  const commands = deps.inputs.palette(system)
   if (request.command_id === 'application.search') {
     const terms =
       typeof args.query === 'string'

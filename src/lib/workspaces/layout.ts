@@ -112,6 +112,8 @@ const workspaceDocument = Schema.Union(
   Schema.Struct({
     ...metadata,
     version: Schema.Literal(4),
+    removedAreas: Schema.optional(Schema.Array(id)),
+    // Older v4 layouts recorded removal only for Zookeeper.
     removedComposer: Schema.optional(Schema.Boolean),
     manualCollapses: Schema.optional(Schema.Array(id)),
     root: layoutSchema,
@@ -374,7 +376,7 @@ export function createArrangement(
   namespace?: string
 ) {
   const key = 'zds.workspace.' + arrangementKey(workspace, namespace)
-  let removedComposer = false
+  const removedAreas = new Set<string>()
   const manualCollapses = new Set<string>()
   let layout = structuredClone(workspace.layout)
   let statusBar = workspace.statusBar ?? emptyStatus
@@ -425,7 +427,9 @@ export function createArrangement(
         }
         if (parsed.version === 4) {
           statusBar = parsed.statusBar
-          removedComposer = !!parsed.removedComposer
+          for (const areaId of parsed.removedAreas ?? [])
+            removedAreas.add(areaId)
+          if (parsed.removedComposer) removedAreas.add('ttc')
           for (const id of parsed.manualCollapses ?? []) manualCollapses.add(id)
         }
       } else writable = false
@@ -475,10 +479,12 @@ export function createArrangement(
   )
   function apply(next: Snapshot) {
     if (!draft.peek()) {
-      const previous = leaves(current.peek().root)
-      if (leaves(next.root).some((a) => a.areaId === 'ttc'))
-        removedComposer = false
-      else if (previous.some((a) => a.areaId === 'ttc')) removedComposer = true
+      const remaining = new Set(leaves(next.root).map((item) => item.areaId))
+      for (const { areaId } of leaves(current.peek().root)) {
+        if (areaId !== emptyId && !remaining.has(areaId))
+          removedAreas.add(areaId)
+      }
+      for (const areaId of remaining) removedAreas.delete(areaId)
     }
     current.value = next
     if (draft.peek() || !writable || !storage) return
@@ -496,7 +502,7 @@ export function createArrangement(
         key,
         JSON.stringify({
           version: 4,
-          removedComposer: removedComposer || undefined,
+          removedAreas: removedAreas.size ? [...removedAreas] : undefined,
           manualCollapses: collapsed.length ? collapsed : undefined,
           workspace: workspace.id,
           defaultVersion: workspace.defaultVersion,
@@ -619,7 +625,7 @@ export function createArrangement(
       navigationRevision.value++
       return handle(entry)
     },
-    composerWasRemoved: () => removedComposer,
+    wasRemoved: (areaId: string) => removedAreas.has(areaId),
     get: () => current.value.root,
     statusBar: computed(() => current.value.statusBar),
     setStatus(statusBar: StatusLayout) {

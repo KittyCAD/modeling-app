@@ -225,7 +225,7 @@ export interface ZookeeperSessionController {
     prompt: string,
     mode: MlCopilotModeId | undefined,
     attachments: File[]
-  ): void
+  ): boolean
   steer(id: string): void
   updateAuthToken(apiToken: string): void
 }
@@ -783,7 +783,7 @@ class SessionController implements ZookeeperSessionController {
     mode: MlCopilotModeId | undefined,
     attachments: File[]
   ) {
-    this.enqueuePrompt(prompt, mode, attachments)
+    return this.enqueuePrompt(prompt, mode, attachments)
   }
 
   private enqueuePrompt(
@@ -796,7 +796,7 @@ class SessionController implements ZookeeperSessionController {
     }: Pick<QueuedPrompt, 'quickConversationId' | 'migration'> = {}
   ) {
     if (!this.active || this.isClearingChatSignal.peek()) {
-      return
+      return false
     }
 
     const project = this.getReadyZdsProject()
@@ -824,6 +824,7 @@ class SessionController implements ZookeeperSessionController {
       this.markPendingTurn(snapshot, message)
     }
     this.flushQueue(snapshot)
+    return true
   }
 
   migrateKcl() {

@@ -39,9 +39,9 @@ export function ProjectConversationProvider({
     () =>
       effect(() => {
         const current = controller.value
-        if (current) return inputs.prompts.value?.attach(current)
+        if (current) return inputs.prompts.value?.attach(current, opening)
       }),
-    [controller, inputs]
+    [controller, inputs, opening]
   )
   const chat = useMemo(
     () => ({

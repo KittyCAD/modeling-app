@@ -63,16 +63,31 @@ export const projectConnectionsService = service<
   ReturnType<typeof createProjectConnections>
 >('zookeeper.projectConnections')
 
+export interface HomePrompt {
+  projectPath: string
+  text: string
+  mode?: string
+  attachments: File[]
+  composerTop?: number
+}
+
 export const zookeeperQuickPromptService = service<{
+  openOnHome: (
+    destination: { href: string; state: object },
+    prompt: HomePrompt
+  ) => Promise<boolean>
   openWithPrompt: (
     projectPath: string,
     prompt: string,
     address: ProjectAddress
   ) => Promise<void>
-  attach: (controller: ZookeeperSessionController) => () => void
+  attach: (
+    controller: ZookeeperSessionController,
+    opening?: OpenProjectSession
+  ) => () => void
 }>('zookeeper.quickPrompt')
 
-export const projectClientCommandsService = service<{
+export interface ProjectClientCommands {
   connect: (context: {
     automation?: ApplicationAutomation
     opening: OpenProjectSession
@@ -81,4 +96,8 @@ export const projectClientCommandsService = service<{
     getApiToken: () => string
     confirm: (message: string) => boolean
   }) => ClientCommandTransport
-}>('zookeeper.projectClientCommands')
+}
+
+export const projectClientCommandsService = service<ProjectClientCommands>(
+  'zookeeper.projectClientCommands'
+)

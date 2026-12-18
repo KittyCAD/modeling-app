@@ -1,21 +1,14 @@
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
 import { isRecord } from '@src/lib/utils'
-import type { Registry } from 'plankton'
-import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import type { ApplicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
+import type { ProjectClientCommands } from '@src/lib/zookeeper/registry/contract'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import {
-  commandScopeService,
-  commandSystemService,
   SKETCH_COMMAND_SCOPES,
   MODELING_DIALOG_FOCUSED_COMMAND_SCOPE,
   PROJECT_EXPLORER_RENAMING_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
-import { routerService } from '@src/registry/contracts/router'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { areaChoices, workspaceAreas } from '@src/lib/workspaces/matching'
 import { leaves } from '@src/lib/workspaces/layout'
-import { editorsService } from '@src/lib/editors/registry/contract'
-import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import {
   ClientCommandError,
   type ApplicationAutomation,
@@ -36,11 +29,8 @@ import type {
   ActivityTurn,
 } from '@src/lib/zookeeper/applicationActivity'
 
-type Provider = NonNullable<
-  ProjectShellInputs['conversation']['projectClientCommands']['value']
->
-type Options = Parameters<Provider['connect']>[0] & {
-  registry: Registry
+type Options = Parameters<ProjectClientCommands['connect']>[0] & {
+  inputs: ApplicationInputs
   activity: ReturnType<typeof createApplicationActivity>
   files: FileOperationsRegistryService
   conversationId: () => string | undefined
@@ -82,20 +72,18 @@ const commands: ClientCommandDefinition[] = [
 ]
 
 function activeInteraction(
-  { registry, activeGroup }: Options,
+  { inputs, activeGroup }: Options,
   sketchRequest = false
 ) {
-  const palette = registry.optional(commandSystemService)?.actor.getSnapshot()
+  const palette = inputs.commandSystem()?.actor.getSnapshot()
   if (palette && !palette.matches('Closed')) return 'the command form'
-  const scopes =
-    registry.optional(commandScopeService)?.getCurrentScopes() ?? []
+  const scopes = inputs.scopes()
   if (scopes.includes(PROJECT_EXPLORER_RENAMING_COMMAND_SCOPE))
     return 'file rename'
   if (scopes.includes(MODELING_DIALOG_FOCUSED_COMMAND_SCOPE))
     return 'a modeling dialog'
   const group = activeGroup()
-  const view =
-    group && registry.optional(modelingViewContextsService)?.peek().get(group)
+  const view = group && inputs.modelingView(group)
   const sketch = view?.interactions.active.peek()?.id === 'kcl.sketch'
   if (
     !(sketchRequest && sketch) &&
@@ -109,23 +97,16 @@ function activeInteraction(
     return 'a modeling tool'
   if (view?.measurement.isOpen.peek()) return 'the measurement tool'
   if (view?.physicalAnalysis.isOpen.peek()) return 'physical analysis'
-  if (
-    registry
-      .optional(workspaceTabsService)
-      ?.library.active.peek()
-      ?.arranging.peek()
-  )
-    return 'Arrange'
+  if (inputs.arrangement()?.arranging.peek()) return 'Arrange'
   if (document.activeElement?.closest('.cm-content[contenteditable=true]'))
     return 'the code editor'
 }
 
 export function connectApplication(
-  provider: Provider,
+  provider: ProjectClientCommands,
   deps: Options
 ): ClientCommandTransport {
-  const { registry, activity, files } = deps
-  const tabs = registry.optional(workspaceTabsService)
+  const { inputs, activity, files } = deps
   let origin: string | undefined
   let conversation = ''
   let turn: ActivityTurn | undefined
@@ -135,35 +116,21 @@ export function connectApplication(
     deps.isCurrent() &&
     !!conversation &&
     conversation === deps.conversationId() &&
-    origin === tabs?.activeId.peek()
+    origin === inputs.tabId()
   function available() {
-    const group = deps.activeGroup()
-    const tab = tabs?.items.peek().find((t) => t.id === tabs.activeId.peek())
-    if (!tab || tab.scope === 'global' || tab.opening !== deps.opening)
-      return []
-    const choices =
-      group &&
-      registry.optional(editorsService)?.areaState(group).peek().available
-    return areaChoices(
-      workspaceAreas(
-        tabs?.library.areas.peek() ?? [],
-        tabs?.library.active.peek()?.definition.id
-      ),
-      tab.scope,
-      choices ?? []
-    ).choices
+    return inputs.areas(deps.opening, deps.activeGroup())
   }
   function snapshot() {
     if (!current()) return undefined
     const group = deps.activeGroup()
-    const layout = tabs?.library.active.peek()?.get()
+    const layout = inputs.arrangement()?.get()
     const visible = new Set(
       layout &&
         leaves(layout)
           .filter((leaf) => !leaf.collapsed)
           .map((leaf) => leaf.areaId)
     )
-    const location = registry.optional(routerService)?.location.peek()
+    const location = inputs.router()?.location.peek()
     return {
       interaction: activeInteraction(deps),
       settingsSection: location?.pathname.endsWith('/settings')
@@ -185,7 +152,7 @@ export function connectApplication(
     conversation: () => conversation,
     proactive: proactiveWorkspaceChanges,
     acceptTab() {
-      origin = tabs?.activeId.peek()
+      origin = inputs.tabId()
     },
     isCurrent: current,
     record(action) {
@@ -269,7 +236,7 @@ export function connectApplication(
             'Choose a compatible Area action and intent.'
           )
         const visible = () => {
-          const layout = tabs?.library.active.peek()?.get()
+          const layout = inputs.arrangement()?.get()
           return (
             layout &&
             leaves(layout).some(
@@ -322,7 +289,7 @@ export function connectApplication(
       }
       if (id.startsWith('application.')) {
         return executeApplicationCommand(request, {
-          registry,
+          inputs,
           canUndo: deps.isCurrent,
           isCurrent,
           activity: (label, undo) => actionTurn.record({ label, undo }),
@@ -347,7 +314,7 @@ export function connectApplication(
   return {
     ...transport,
     async prepareTurn(requestId, conversationId) {
-      origin = tabs?.activeId.peek()
+      origin = inputs.tabId()
       conversation = conversationId
       turn = activity.turn(conversationId, requestId)
       transport.beginTurn?.()

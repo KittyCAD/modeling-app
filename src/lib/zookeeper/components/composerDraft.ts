@@ -6,6 +6,7 @@ import {
   type ReadonlySignal,
 } from '@preact/signals-core'
 import { isArray, isRecord } from '@src/lib/utils'
+import { stopDictation } from '@src/lib/zookeeper/components/ComposerDictation'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { useSyncExternalStore, useMemo, type SetStateAction } from 'react'
 
@@ -66,7 +67,9 @@ export function draftAccount() {
 }
 
 export function setComposerDraftUser(userId?: string) {
-  if (draftAccount() !== userId) current.value = newStore(userId)
+  if (draftAccount() === userId) return
+  stopDictation()
+  current.value = newStore(userId)
 }
 
 const subscribeStore = (notify: () => void) => current.subscribe(notify)

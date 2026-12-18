@@ -12,6 +12,7 @@ import {
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
+import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
 import { composerLauncherService } from '@src/lib/zookeeper/registry/composer'
 
 const Composer = lazy(() =>
@@ -28,6 +29,11 @@ export function ProjectComposerLauncher({ children }: { children: ReactNode }) {
   const tabs = registry.optional(workspaceTabsService)
   const [open, setOpen] = useState(false)
 
+  function close() {
+    discardDictation()
+    setOpen(false)
+  }
+
   useLayoutEffect(
     () =>
       launch?.attach(() => {
@@ -38,13 +44,13 @@ export function ProjectComposerLauncher({ children }: { children: ReactNode }) {
         ].find((input) => input.checkVisibility({ visibilityProperty: true }))
         if (field) field.focus()
         else {
-          const active = tabs?.library.active.peek()
+          const active = tabs?.selection.peek()?.arrangement
           if (
             !active ||
             !leaves(active.get()).some((a) => a.areaId === 'ttc')
           ) {
             setOpen(true)
-            return
+            return true
           }
           active.set(revealArea(active.get(), 'ttc'))
           const focus = () => {
@@ -62,6 +68,7 @@ export function ProjectComposerLauncher({ children }: { children: ReactNode }) {
           focus()
           setTimeout(() => observer.disconnect(), 5000)
         }
+        return true
       }),
     [launch, tabs]
   )
@@ -73,7 +80,7 @@ export function ProjectComposerLauncher({ children }: { children: ReactNode }) {
       </div>
       <Dialog
         open={open}
-        onClose={setOpen}
+        onClose={close}
         className="fixed inset-0 z-30 overflow-y-auto"
       >
         <div className="fixed inset-0 bg-black/40" aria-hidden="true" />
@@ -87,7 +94,7 @@ export function ProjectComposerLauncher({ children }: { children: ReactNode }) {
                 type="button"
                 aria-label="Close Composer"
                 className="rounded border-0 bg-transparent p-1 hover:bg-2"
-                onClick={() => setOpen(false)}
+                onClick={close}
               >
                 <span aria-hidden="true">
                   <CustomIcon name="close" className="h-4 w-4" />
@@ -101,7 +108,7 @@ export function ProjectComposerLauncher({ children }: { children: ReactNode }) {
                 </p>
               }
             >
-              <Composer autoFocus onCommand={() => setOpen(false)} />
+              <Composer autoFocus onCommand={close} />
             </Suspense>
           </Dialog.Panel>
         </div>

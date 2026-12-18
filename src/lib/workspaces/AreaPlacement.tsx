@@ -1,13 +1,13 @@
 import { createPortal } from 'react-dom'
 import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react'
 import { emptyId, type LayoutLeaf } from '@src/lib/workspaces/layout'
-import type { WorkspaceLibrary } from '@src/lib/workspaces/library'
+import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
 
 const easing = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
 
-// The host remounts on navigation. Only the library survives across routes.
+// The host remounts on navigation. The Tab selection signal survives across routes.
 const lastLayout = new WeakMap<
-  WorkspaceLibrary | HTMLElement,
+  WorkspaceSelection | HTMLElement,
   { workspace: string | undefined; visible: Map<string, string> }
 >()
 
@@ -15,10 +15,14 @@ function isHome(id: string | undefined) {
   return id === 'home.composer' || id === 'home.preview'
 }
 
-function slideDirection(library: WorkspaceLibrary, from: string, to: string) {
+function slideDirection(
+  selection: WorkspaceSelection,
+  from: string,
+  to: string
+) {
   if (isHome(to)) return -1
   if (isHome(from)) return 1
-  const options = library.management.peek()?.options ?? []
+  const options = selection.peek()?.options ?? []
   const start = options.findIndex((item) => item.id === from)
   const end = options.findIndex((item) => item.id === to)
   return end < start ? -1 : 1
@@ -45,10 +49,10 @@ export function createAreaPlacement() {
       surface: HTMLElement,
       items: readonly LayoutLeaf[],
       reduceMotion: boolean,
-      library?: WorkspaceLibrary,
+      selection?: WorkspaceSelection,
       workspace?: string
     ) {
-      const owner = library && workspace ? library : surface
+      const owner = selection && workspace ? selection : surface
       const previous = lastLayout.get(owner)
       const visible = new Map<string, string>()
       for (const item of items) {
@@ -63,13 +67,17 @@ export function createAreaPlacement() {
         isHome(previous.workspace) &&
         isHome(workspace)
       if (
-        library &&
+        selection &&
         previous.workspace &&
         workspace &&
         previous.workspace !== workspace &&
         !changingPreview
       ) {
-        const direction = slideDirection(library, previous.workspace, workspace)
+        const direction = slideDirection(
+          selection,
+          previous.workspace,
+          workspace
+        )
         slide = surface.animate?.(
           [
             { transform: `translateX(${direction * 7}%)`, opacity: 0.35 },

@@ -1,8 +1,12 @@
-import { batch } from '@preact/signals-core'
+import { batch, type ReadonlySignal } from '@preact/signals-core'
 import { provide } from 'plankton'
 import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
-import type { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import type {
+  ActiveWorkspace,
+  WorkspaceSelection,
+  createWorkspaceTabs,
+} from '@src/lib/workspaces/tabs'
 import * as Schema from 'effect/Schema'
 import {
   createClientCommands,
@@ -20,15 +24,13 @@ import {
   type Arrangement,
   type Workspace,
 } from '@src/lib/workspaces/layout'
-import type { WorkspaceLibrary } from '@src/lib/workspaces/library'
-import {
-  areaChoices,
-  workspaceAreas,
-  WorkspaceFileRule,
-} from '@src/lib/workspaces/matching'
+import { saveWorkspace } from '@src/lib/workspaces/library'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import { WorkspaceFileRule } from '@src/lib/workspaces/matching'
 import {
   type AvailableArea,
   type Intent,
+  workspaceCommandAreas,
   workspaceView,
   placementHint,
   openLayout,
@@ -47,15 +49,24 @@ import {
   type StatusPlacement,
 } from '@src/lib/workspaces/status'
 
+type PersonalWorkspaces = {
+  definitions: readonly Workspace[]
+  presets: readonly Workspace[]
+  update(value: readonly Workspace[]): void
+}
+
 type Context = {
   tab: { id: string; file?: string; scope: 'file' | 'project' }
-  library: WorkspaceLibrary
+  areas: readonly AreaContribution[]
+  library?: PersonalWorkspaces
   choices: readonly AvailableArea[]
 }
 
 export function workspaceCommandProvider(
   tabs: ReturnType<typeof createWorkspaceTabs>,
-  getEditors: () => EditorsService | undefined
+  getEditors: () => EditorsService | undefined,
+  areas: ReadonlySignal<readonly AreaContribution[]>,
+  getLibrary: () => PersonalWorkspaces | undefined
 ) {
   return provide(projectClientCommandsService, {
     connect: ({
@@ -70,33 +81,18 @@ export function workspaceCommandProvider(
         getApiToken,
         automation,
         confirm,
-        context: () => {
-          if (!isCurrent() || opening.signal.aborted) return
-          const tab = tabs.items
-            .peek()
-            .find((t) => t.id === tabs.activeId.peek())
-          if (!tab || tab.scope === 'global' || tab.opening !== opening) return
-          const selection = tabs.selection.peek()
-          if (
-            !selection ||
-            selection.arrangement !== tabs.library.active.peek()
-          )
-            return
-          const group = activeGroup()
-          const available =
-            tab.scope === 'file' && group
-              ? getEditors()?.areaState(group).peek().available
-              : []
-          if (!available) return
-          const { choices } = areaChoices(
-            workspaceAreas(
-              tabs.library.areas.peek(),
-              tabs.library.active.peek()?.definition.id
-            ),
-            tab.scope,
-            available
-          )
-          return { tab, library: tabs.library, choices }
+        selection: tabs.selection,
+        context: (selection) => {
+          if (!isCurrent()) return
+          const context = workspaceCommandAreas({
+            tabs,
+            selection,
+            opening,
+            group: activeGroup(),
+            editors: getEditors(),
+            areas: areas.peek(),
+          })
+          if (context) return { ...context, library: getLibrary() }
         },
       }),
   })
@@ -267,16 +263,33 @@ function readLayout(
 /** A proposal belongs to the inspected Tab, file, arrangement and library, even when several Tabs share a connection. */
 export function createWorkspaceCommands(deps: {
   automation?: ApplicationAutomation
-  context: () => Context | undefined
+  selection: WorkspaceSelection
+  context: (selection: ActiveWorkspace) => Context | undefined
   getApiToken: () => string
   confirm: (message: string) => boolean
 }) {
   let inspected: { token: string; current: () => boolean } | undefined
-  const { automation } = deps
-  function snapshot() {
-    const context = deps.context()
-    const active = context?.library.active.peek()
-    if (!active || !context || (automation && !automation.isCurrent())) return
+  const { automation, selection } = deps
+  function currentContext() {
+    const current = selection.peek()
+    if (!current) return
+    const context = deps.context(current)
+    if (
+      !context ||
+      current.tabId !== context.tab.id ||
+      current.workspace.defaultScope !== context.tab.scope
+    )
+      return
+    // Home preview also offers global destinations in the header. Project
+    // commands must stay on the same binding so the switch can be undone.
+    const options = current.options.filter(
+      (w) => w.defaultScope === context.tab.scope
+    )
+    return { ...context, current, options }
+  }
+  function snapshot(context = currentContext()) {
+    if (!context || (automation && !automation.isCurrent())) return
+    const active = context.current.arrangement
     const { undone } = workspacePreferences(
       active,
       automation?.conversation() ?? ''
@@ -284,12 +297,10 @@ export function createWorkspaceCommands(deps: {
     return {
       active: active.definition.id,
       scope: context.tab.scope,
-      layout: areaVisibility(active.get(), context.library.areas.peek()),
+      layout: areaVisibility(active.get(), context.areas),
       statusBar: active.statusBar.peek(),
       arranging: active.arranging.peek(),
-      compatible: context.library.management
-        .peek()
-        ?.options.map(({ id, label }) => ({ id, label })),
+      compatible: context.options.map(({ id, label }) => ({ id, label })),
       areas: context.choices.map((choice) => ({
         areaId: choice.id,
         label: choice.label,
@@ -317,23 +328,19 @@ export function createWorkspaceCommands(deps: {
       return new ClientCommandError(
         'Check the required fields and pass only the listed string arguments.'
       )
-    const context = deps.context()
+    const context = currentContext()
     if (!context || (automation && !automation.isCurrent()))
       return new ClientCommandError('This project is no longer active.')
-    const { tab, library, choices } = context
-    const active = library.active.peek()
-    const management = library.management.peek()
-    if (!active || !management || active.definition.defaultScope !== tab.scope)
-      return new ClientCommandError('Wait for the Workspace to finish opening.')
+    const { tab, library, choices, current, options } = context
+    const active = current.arrangement
     const preferences = workspacePreferences(
       active,
       automation?.conversation() ?? ''
     )
     const layout = active.get()
     const statusBar = active.statusBar.peek()
-    const personal = library.definitions.peek()
-    const options = management.options
-    const own = personal.find((w) => w.id === args.workspace_id)
+    const personal = library?.definitions
+    const own = personal?.find((w) => w.id === args.workspace_id)
     const selected = options.find((w) => w.id === args.workspace_id)
     const widgets = new Map<
       string,
@@ -363,15 +370,14 @@ export function createWorkspaceCommands(deps: {
       inspected = {
         token,
         current: () => {
-          const next = deps.context()
+          const next = currentContext()
           return (
             next?.tab.id === tab.id &&
             next.tab.file === tab.file &&
-            next.library === library &&
-            library.active.peek() === active &&
+            next.current.arrangement === active &&
             active.get() === layout &&
             active.statusBar.peek() === statusBar &&
-            library.definitions.peek() === personal &&
+            next.library?.definitions === personal &&
             deps.getApiToken() === account
           )
         },
@@ -384,13 +390,13 @@ export function createWorkspaceCommands(deps: {
       })
       return {
         token,
-        ...snapshot(),
+        ...snapshot(context),
         widgets: [...widgets].map(([widget, { label }]) => ({
           widget,
           label,
         })),
         compatible: options.map(summary),
-        personal: personal.map(summary),
+        personal: personal?.map(summary) ?? [],
         definition: own ?? selected,
         areas: [
           ...choices.map((choice) => ({
@@ -401,8 +407,8 @@ export function createWorkspaceCommands(deps: {
           })),
           { areaId: emptyId, scope: 'global', label: 'Empty space' },
         ],
-        canShare: !!management.share,
-        warning: library.problem.peek() ?? active.problem.peek(),
+        canShare: !!current.share,
+        warning: active.problem.peek(),
       }
     }
     if (!inspected || args.token !== inspected.token || !inspected.current())
@@ -448,8 +454,6 @@ export function createWorkspaceCommands(deps: {
       keys: string[],
       label: string
     ) {
-      if (!active)
-        return new ClientCommandError('This Workspace is no longer active.')
       if (blocked(keys))
         return new ClientCommandError(
           'The user undid this action. Do not repeat it unless explicitly asked.'
@@ -475,12 +479,13 @@ export function createWorkspaceCommands(deps: {
       const entry = active.automate(root, status, changed)
       if (!entry) return new ClientCommandError('Could not apply this layout.')
       changed(true)
-      const current = () =>
-        library.active.value === active && deps.context()?.tab.id === tab.id
+      const isActive = () =>
+        selection.value?.arrangement === active &&
+        currentContext()?.tab.id === tab.id
       automation?.record({
         label,
-        canUndo: () => current() && entry.canUndo(),
-        undo: () => current() && entry.undo(),
+        canUndo: () => isActive() && entry.canUndo(),
+        undo: () => isActive() && entry.undo(),
       })
     }
     if (command_id === 'workspaces.open') {
@@ -547,10 +552,10 @@ export function createWorkspaceCommands(deps: {
         return new ClientCommandError(
           'The user undid this switch. Wait for an explicit request.'
         )
-      await management.select(selected.id)
+      await current.select(selected.id)
       if (automation && active.definition.id !== selected.id) {
-        const next = await selectedArrangement(library, selected.id)
-        if (!next || deps.context()?.tab.id !== tab.id)
+        const next = await selectedArrangement(selection, selected.id)
+        if (!next || currentContext()?.tab.id !== tab.id)
           return new ClientCommandError('The Workspace is no longer active.')
         automation.acceptTab()
         workspacePreferences(next, automation.conversation())
@@ -558,16 +563,16 @@ export function createWorkspaceCommands(deps: {
         changed(true)
         let entry = next.navigationStep('new', navigate, changed)
         function navigate(direction: 'undo' | 'redo'): boolean {
-          if (!next || !active || !management) return false
+          if (!next) return false
           const source = direction === 'undo' ? next : active
           const target = direction === 'undo' ? active : next
           if (
-            library.active.peek() !== source ||
-            deps.context()?.tab.id !== tab.id ||
+            selection.peek()?.arrangement !== source ||
+            currentContext()?.tab.id !== tab.id ||
             target.arranging.peek()
           )
             return false
-          void Promise.resolve(management.select(target.definition.id)).catch(
+          void Promise.resolve(current.select(target.definition.id)).catch(
             reportRejection
           )
           entry = target.navigationStep(
@@ -579,22 +584,25 @@ export function createWorkspaceCommands(deps: {
         }
         automation.record({
           label: 'Switched to ' + selected.label,
-          canUndo: () => library.active.value === next && entry.canUndo(),
+          canUndo: () =>
+            selection.value?.arrangement === next && entry.canUndo(),
           undo: () => entry.undo(),
         })
       }
       return { selected: selected.id }
     }
     if (command_id === 'workspaces.delete') {
+      if (!library)
+        return new ClientCommandError('Workspace Settings are unavailable.')
       if (!own)
         return new ClientCommandError(
           'Only personal Workspaces can be deleted.'
         )
       if (!deps.confirm('Delete personal Workspace “' + own.label + '”?'))
         return new ClientCommandError('Deletion cancelled.')
-      library.remove(own.id)
+      library.update(library.definitions.filter((item) => item.id !== own.id))
       automation?.record({ label: 'Deleted personal Workspace ' + own.label })
-      return { deleted: own.id, warning: library.problem.peek() }
+      return { deleted: own.id }
     }
     const scope = args.scope ?? own?.defaultScope ?? tab.scope
     if (!Schema.is(Scope)(scope))
@@ -664,7 +672,7 @@ export function createWorkspaceCommands(deps: {
           : undefined,
     }
     if (command_id === 'workspaces.share') {
-      if (!management.share)
+      if (!current.share)
         return new ClientCommandError(
           'This Project does not support sharing Workspaces.'
         )
@@ -674,7 +682,7 @@ export function createWorkspaceCommands(deps: {
         )
       )
         return new ClientCommandError('Sharing cancelled.')
-      const id = await management.share(item)
+      const id = await current.share(item)
       if (!id || id instanceof Error)
         return new ClientCommandError(
           'Could not save the Workspace to this Project.'
@@ -687,10 +695,13 @@ export function createWorkspaceCommands(deps: {
       command_id !== 'workspaces.update'
     )
       return new ClientCommandError('Unknown client command.')
-    const error = library.save(item)
-    if (error) return new ClientCommandError(error.message)
+    if (!library)
+      return new ClientCommandError('Workspace Settings are unavailable.')
+    const updated = saveWorkspace(library.definitions, item, library.presets)
+    if (updated instanceof Error) return new ClientCommandError(updated.message)
+    library.update(updated)
     automation?.record({ label: (own ? 'Updated ' : 'Created ') + name })
-    return { id: item.id, name, warning: library.problem.peek() }
+    return { id: item.id, name }
   }
   const transport = createClientCommands(
     commands,
@@ -723,13 +734,13 @@ export function createWorkspaceCommands(deps: {
 }
 
 // Selecting a route can finish before React mounts the destination Workspace.
-async function selectedArrangement(library: WorkspaceLibrary, id: string) {
-  const current = library.active.peek()
+async function selectedArrangement(selection: WorkspaceSelection, id: string) {
+  const current = selection.peek()?.arrangement
   if (current?.definition.id === id) return current
   const { promise, resolve } = Promise.withResolvers<Arrangement | undefined>()
   const timer = setTimeout(() => resolve(undefined), 3000)
-  const unsubscribe = library.active.subscribe((active) => {
-    if (active?.definition.id === id) resolve(active)
+  const unsubscribe = selection.subscribe((selected) => {
+    if (selected?.workspace.id === id) resolve(selected.arrangement)
   })
   try {
     return await promise

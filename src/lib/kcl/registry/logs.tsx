@@ -7,6 +7,7 @@ export function createLogsView(readTheme: () => ResolvedTheme) {
   const logs = createExecutionLogs()
   const view = defineEditorArea(({ editor }) => logs.messages(editor))({
     id: 'kcl.logs',
+    zookeeper: { placement: 'bottom' },
     label: 'Logs',
     icon: 'logs',
     matches: ({ languageId }) => languageId === 'kcl',
