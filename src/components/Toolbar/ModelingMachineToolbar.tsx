@@ -48,6 +48,7 @@ import type { SnapshotFrom } from 'xstate'
 
 export type ModelingMachineToolbarProps = {
   isExecuting: boolean
+  readOnly?: boolean
   disableModelingForUnrenderedChanges: boolean
 } & Omit<ReturnType<typeof useModelingContext>, 'theProject'> &
   Pick<
@@ -112,6 +113,7 @@ export function ModelingMachineToolbar(
     (props.overallState !== NetworkHealthState.Ok &&
       props.overallState !== NetworkHealthState.Weak) ||
     props.isExecuting ||
+    props.readOnly ||
     props.disableModelingForUnrenderedChanges ||
     props.immediateState.type !==
       EngineConnectionStateType.ConnectionEstablished ||
