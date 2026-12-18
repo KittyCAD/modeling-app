@@ -99,6 +99,15 @@ test(
     expect(attachments[0]?.get('zookeeper.md')).toBe('Use blue fasteners.')
     const usage = attachments[0]?.get('APP_USAGE.md')
     expect(usage).toContain('workspaces.inspect')
+    expect(usage).toContain('workspaces.open')
+    for (const term of [/\bviewer\b/i, /\bmodeling\b/i, /\bworkspace\b/i]) {
+      expect(catalog).toContainEqual(
+        expect.objectContaining({
+          id: 'workspaces.open',
+          description: expect.stringMatching(term),
+        })
+      )
+    }
     expect(usage).toContain('docs.search')
     expect(catalog).toContainEqual(
       expect.objectContaining({ id: 'docs.search' })
