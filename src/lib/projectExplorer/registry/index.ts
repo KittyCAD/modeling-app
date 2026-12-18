@@ -64,7 +64,7 @@ export default factory({
           .find(Boolean),
         rowItems: observed.rowItems.value,
         getImportAction: (target) =>
-          observed.models.current.peek()?.peek().get(target)?.importFile,
+          observed.models.current.value?.value.get(target)?.importFile,
       })
     }
     return {

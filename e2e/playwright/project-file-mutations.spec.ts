@@ -1,9 +1,12 @@
+import { readFile } from 'node:fs/promises'
 import { expectActiveFile } from '@e2e/playwright/lib/editorTestUtils'
 import { expect, test as browserTest } from '@e2e/playwright/base-test'
 import { test as appTest } from '@e2e/playwright/zoo-test'
 import { prepareStorage } from '@e2e/playwright/lib/projectStorageFixture'
 import { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import { FileTreeFixture } from '@e2e/playwright/fixtures/fileTreeFixture'
+import { CmdBarFixture } from '@e2e/playwright/fixtures/cmdBarFixture'
+import { testsInputPath } from '@e2e/playwright/lib/testPaths'
 
 const web = process.env.TARGET === 'web'
 const storageBrowserTest = browserTest.extend<{
@@ -20,6 +23,73 @@ const storageBrowserTest = browserTest.extend<{
 const test = web ? storageBrowserTest : appTest
 
 const code = '@settings(kclVersion = 3.0)\nvalue = 100\n'
+
+storageBrowserTest(
+  'imports a STEP preview into the selected KCL file and saves it',
+  { tag: '@web' },
+  async ({ context, page, fileTree, editor }, testInfo) => {
+    const storage = await prepareStorage('cloud', page, context, testInfo, {
+      modeling: true,
+    })
+    const assembly = '@settings(kclVersion = 3.0)\nassemblyValue = 24\n'
+    const root = await storage.seedAndOpen('STEP preview import', code, {
+      'assembly.kcl': assembly,
+      'cube.step': await readFile(testsInputPath('cube.step'), 'utf8'),
+    })
+    const cmdBar = new CmdBarFixture(page)
+
+    await fileTree.openPane()
+    await editor.openPaneAndRevealCode()
+    await fileTree.openFile('assembly.kcl')
+    await expectActiveFile(page, 'assembly.kcl')
+    await fileTree.openFile('cube.step')
+    await expectActiveFile(page, 'cube.step')
+    await page
+      .getByRole('button', { name: 'Import in current file', exact: true })
+      .click()
+
+    await expectActiveFile(page, 'assembly.kcl')
+    await expect
+      .poll(() => cmdBar.getState())
+      .toMatchObject({
+        stage: 'arguments',
+        currentArgKey: 'localName',
+        headerArguments: { Path: 'cube.step' },
+      })
+    await cmdBar.currentArgumentInput.fill('previewCube')
+    await cmdBar.continue()
+    await expect
+      .poll(() => cmdBar.getState())
+      .toMatchObject({
+        stage: 'arguments',
+        currentArgKey: 'Representation',
+      })
+    await cmdBar.continue()
+    await expect
+      .poll(() => cmdBar.getState())
+      .toMatchObject({
+        stage: 'review',
+        headerArguments: { Path: 'cube.step', LocalName: 'previewCube' },
+      })
+    await cmdBar.submit()
+
+    const importStatement = 'import "cube.step" as previewCube'
+    await expect
+      .poll(() => storage.read(root, 'assembly.kcl'))
+      .toContain(importStatement)
+    expect(await storage.read(root, 'assembly.kcl')).toContain(
+      'assemblyValue = 24'
+    )
+    expect(await storage.read(root, 'main.kcl')).toBe(code)
+
+    await storage.refresh()
+    await fileTree.openPane()
+    await fileTree.openFile('assembly.kcl')
+    await expect(page.locator('#code-pane .cm-content')).toContainText(
+      importStatement
+    )
+  }
+)
 
 appTest(
   'moves the only visible root file into a new folder and back to the root',
