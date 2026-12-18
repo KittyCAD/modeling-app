@@ -56,6 +56,24 @@ export class HomePageFixture {
   private _serialiseSortBy = async (): Promise<
     HomePageState['sortBy'] | null
   > => {
+    // Workspace Libraries use ListSortControls (select + direction button).
+    const listSortSelect = this.page.getByLabel('Sort by', { exact: true })
+    if (await listSortSelect.isVisible()) {
+      const field = await listSortSelect.inputValue()
+      // Button label is the next action, so "Sort descending" means currently ascending.
+      const ascending = await this.page
+        .getByRole('button', { name: 'Sort descending' })
+        .isVisible()
+      if (field === 'recent') {
+        return ascending ? 'last-modified-asc' : 'last-modified-desc'
+      }
+      if (field === 'name') {
+        // name:desc maps to ascending=true in ListSortControls / HomeHeader.
+        return ascending ? 'name-desc' : 'name-asc'
+      }
+      return null
+    }
+
     const [dateBtnDesc, dateBtnAsc, nameBtnDesc, nameBtnAsc] =
       await Promise.all([
         this.sortByDateBtn.getByLabel('arrow down').isVisible(),
