@@ -494,6 +494,33 @@ export default {
       }
     ]
   },
+  "assembly::edgeDirection": {
+    "name": "edgeDirection",
+    "preferredName": "assembly::edgeDirection",
+    "qualName": "std::assembly::edgeDirection",
+    "moduleName": "assembly",
+    "returnType": "AnchorOrientation",
+    "addedIn": "4.0",
+    "summary": "Orient an anchor along an edge.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "edge",
+        "ty": "Edge",
+        "docs": "The edge that determines the anchor direction.",
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "assert": {
     "name": "assert",
     "preferredName": "assert",

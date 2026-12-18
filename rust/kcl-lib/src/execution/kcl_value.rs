@@ -193,6 +193,9 @@ pub enum KclValue {
     Sheet {
         value: Box<crate::std::drawing::Sheet>,
     },
+    AnchorOrientation {
+        value: Box<crate::std::assembly::AnchorOrientation>,
+    },
     ImportedGeometry(ImportedGeometry),
     Block {
         #[serde(skip)]
@@ -797,6 +800,7 @@ impl From<KclValue> for Vec<SourceRange> {
             KclValue::NamedView { value } => to_vec_sr(value.meta()),
             KclValue::Block { value } => vec![value.source_range],
             KclValue::Sheet { value } => to_vec_sr(value.meta()),
+            KclValue::AnchorOrientation { value } => to_vec_sr(value.meta()),
             KclValue::ImportedGeometry(i) => to_vec_sr(&i.meta),
             KclValue::Function { meta, .. } => to_vec_sr(&meta),
             KclValue::Plane { value } => to_vec_sr(&value.meta),
@@ -837,6 +841,7 @@ impl From<&KclValue> for Vec<SourceRange> {
             KclValue::NamedView { value } => to_vec_sr(value.meta()),
             KclValue::Block { value } => vec![value.source_range],
             KclValue::Sheet { value } => to_vec_sr(value.meta()),
+            KclValue::AnchorOrientation { value } => to_vec_sr(value.meta()),
             KclValue::ImportedGeometry(i) => to_vec_sr(&i.meta),
             KclValue::Function { meta, .. } => to_vec_sr(meta),
             KclValue::Plane { value } => to_vec_sr(&value.meta),
@@ -895,6 +900,7 @@ impl KclValue {
                 source_range: value.source_range,
             }],
             KclValue::Sheet { value } => value.meta().to_vec(),
+            KclValue::AnchorOrientation { value } => value.meta().to_vec(),
             KclValue::ImportedGeometry(x) => x.meta.clone(),
             KclValue::Function { meta, .. } => meta.clone(),
             KclValue::Module { meta, .. } => meta.clone(),
@@ -937,6 +943,7 @@ impl KclValue {
             | KclValue::NamedView { .. }
             | KclValue::Block { .. }
             | KclValue::Sheet { .. }
+            | KclValue::AnchorOrientation { .. }
             | KclValue::ImportedGeometry(_)
             | KclValue::Function { .. }
             | KclValue::Module { .. }
@@ -961,6 +968,7 @@ impl KclValue {
             KclValue::NamedView { .. } => "a named view".to_owned(),
             KclValue::Block { .. } => "a block".to_owned(),
             KclValue::Sheet { .. } => "a drawing sheet".to_owned(),
+            KclValue::AnchorOrientation { .. } => "an anchor orientation".to_owned(),
             KclValue::ImportedGeometry(_) => "an imported geometry".to_owned(),
             KclValue::Function { .. } => "a function".to_owned(),
             KclValue::Plane { .. } => "a plane".to_owned(),
@@ -1501,6 +1509,7 @@ impl KclValue {
             | KclValue::NamedView { .. }
             | KclValue::Block { .. }
             | KclValue::Sheet { .. }
+            | KclValue::AnchorOrientation { .. }
             | KclValue::ImportedGeometry(_)
             | KclValue::Function { .. }
             | KclValue::Plane { .. }
