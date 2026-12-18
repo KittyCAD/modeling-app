@@ -18,10 +18,11 @@ use crate::std::Args;
 const SEGMENT_MUST_HAVE_TAG_ERROR: &str =
     "Face specifier must have a tag. For sketch block segments, assign the segment to a variable.";
 
-/// Specifies a face of a `Solid` either by a tag or by a segment.
+/// Specifies a face of a `Solid` by tag, segment, or resolved geometry.
 pub(crate) enum FaceSpecifier {
     FaceTag(FaceTag),
     Segment(Box<Segment>),
+    Resolved(Box<Face>),
 }
 
 impl FaceSpecifier {
@@ -32,6 +33,7 @@ impl FaceSpecifier {
         match self {
             FaceSpecifier::FaceTag(face_tag) => Some(face_tag.to_string()),
             FaceSpecifier::Segment(segment) => segment.tag.as_ref().map(|tag| tag.to_string()),
+            FaceSpecifier::Resolved(face) => Some(face.value.clone()),
         }
     }
 
@@ -44,6 +46,15 @@ impl FaceSpecifier {
     ) -> Result<Uuid, KclError> {
         match self {
             FaceSpecifier::FaceTag(face_tag) => face_tag.get_face_id(solid, exec_state, args, must_be_planar).await,
+            FaceSpecifier::Resolved(face) => {
+                if face.parent_solid.solid_id != solid.id {
+                    return Err(KclError::new_semantic(KclErrorDetails::new(
+                        "The selected face belongs to a different solid.".to_owned(),
+                        vec![args.source_range],
+                    )));
+                }
+                Ok(face.id)
+            }
             FaceSpecifier::Segment(segment) => {
                 let tag_id = segment.tag.as_ref().ok_or_else(|| {
                     KclError::new_semantic(KclErrorDetails::new(

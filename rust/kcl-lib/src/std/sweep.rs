@@ -334,6 +334,31 @@ async fn inner_sweep(
                 .build(),
         );
 
+        if let Extrudable::Face(face) = sketch {
+            exec_state
+                .flush_batch_for_face_parent_solids(
+                    ModelingCmdMeta::from_args(exec_state, &args),
+                    std::slice::from_ref(&face.parent_solid),
+                )
+                .await?;
+            exec_state
+                .batch_modeling_cmd(ModelingCmdMeta::from_args_id(exec_state, &args, sweep_cmd_id), cmd)
+                .await?;
+            let solid = swept_face_body(
+                sweep_cmd_id,
+                face,
+                body_type,
+                sectional.unwrap_or(false),
+                tag_start.as_ref(),
+                tag_end.as_ref(),
+                exec_state,
+                &args,
+            )
+            .await?;
+            solids.push(solid);
+            continue;
+        }
+
         let being_extruded = match sketch {
             Extrudable::Sketch(..) => BeingExtruded::Sketch,
             Extrudable::FaceTag(face_tag) => {
@@ -574,4 +599,60 @@ sweep(profile, path = pathSketch{extra_args})
             })
             .expect("sweep should emit a Sweep command")
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn swept_face_body(
+    id: uuid::Uuid,
+    face: &crate::execution::Face,
+    body_type: BodyType,
+    sectional: bool,
+    tag_start: Option<&TagNode>,
+    tag_end: Option<&TagNode>,
+    exec_state: &mut ExecState,
+    args: &Args,
+) -> Result<Solid, KclError> {
+    use crate::execution::ExtrudePlane;
+    use crate::execution::ExtrudeSurface;
+    use crate::execution::GeoMeta;
+    use crate::execution::SolidCreator;
+
+    let faces = super::extrude::query_swept_faces(exec_state, args, id, None).await?;
+    let mut value = Vec::new();
+    for (cap, tag) in [(faces.start_cap_id, tag_start), (faces.end_cap_id, tag_end)] {
+        let Some(tag) = tag else { continue };
+        let face_id = cap.ok_or_else(|| {
+            KclError::new_type(KclErrorDetails::new(
+                format!("No cap was produced for tag `{}`", tag.name),
+                vec![args.source_range],
+            ))
+        })?;
+        value.push(ExtrudeSurface::ExtrudePlane(ExtrudePlane {
+            face_id,
+            tag: Some(tag.clone()),
+            geo_meta: GeoMeta {
+                id: face_id,
+                metadata: args.source_range.into(),
+            },
+        }));
+    }
+    Ok(Solid {
+        id,
+        value_id: id,
+        topology_id: id,
+        tag_update_source_artifact_id: None,
+        pattern_source_artifact_id: None,
+        best_guess_body_type: Some(body_type),
+        artifact_id: id.into(),
+        value,
+        faces: Default::default(),
+        meta: vec![args.source_range.into()],
+        units: face.units,
+        sectional,
+        creator: SolidCreator::Procedural,
+        start_cap_id: faces.start_cap_id,
+        end_cap_id: faces.end_cap_id,
+        edge_cuts: Vec::new(),
+        pending_edge_cut_ids: Vec::new(),
+    })
 }

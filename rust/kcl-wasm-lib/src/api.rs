@@ -261,6 +261,27 @@ impl Context {
         Ok(js_value_from_serde(&reference))
     }
 
+    #[wasm_bindgen]
+    pub async fn runtime_fillet_face_queries(
+        &self,
+        program_json: &str,
+        owner: &str,
+        faces_json: &str,
+        settings: &str,
+    ) -> Result<JsValue, JsValue> {
+        let program: Program = serde_json::from_str(program_json).map_err(|error| error.to_string())?;
+        let program = program.fill_node_paths();
+        let owner = owner.parse().map_err(|error: uuid::Error| error.to_string())?;
+        let faces: Vec<uuid::Uuid> = serde_json::from_str(faces_json).map_err(|error| error.to_string())?;
+        let (guard, ctx) = self
+            .executor_for_operation(settings, None, ExecutionMode::Engine)
+            .await
+            .map_err(|error| js_value_from_serde(&error))?;
+        Ok(js_value_from_serde(
+            &guard.runtime_fillet_face_queries(&ctx, &program, owner, &faces).await,
+        ))
+    }
+
     /// Create new sketch and enter sketch mode.
     #[wasm_bindgen]
     pub async fn new_sketch(

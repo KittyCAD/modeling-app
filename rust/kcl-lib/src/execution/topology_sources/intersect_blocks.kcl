@@ -26,6 +26,7 @@ otherRegion = region(
 other = extrude(otherRegion, length = 12mm) |> translate(z = 4mm)
 common = intersect([base, other])[0]
 
-top = capsOf(common, from = common.tags.baseExtrude, side = END)
-left = wallsOf(common, from = common.tags.otherOutline, segment = otherSketch.left)
-baseLeftRemoved = wallsOf(common, from = common.tags.baseOutline, segment = baseSketch.left)
+top = capsOf(common, from = common.tags.baseExtrude, side = END, expectCount = 1)
+left = wallsOf(common, from = common.tags.otherOutline, segment = otherSketch.left, expectCount = 1)
+sharedEdge = edgesOf(common, sideFaces = [top, left], expectCount = 1)
+baseLeftRemoved = wallsOf(common, from = common.tags.baseOutline, segment = baseSketch.left, expectCount = 0)

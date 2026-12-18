@@ -5,6 +5,7 @@ pub mod args;
 pub mod array;
 pub mod assert;
 pub mod axis_or_reference;
+mod body_queries;
 pub mod chamfer;
 pub mod clone;
 pub mod constraints;
@@ -619,9 +620,17 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
             |e, a| Box::pin(crate::std::planes::plane_of(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::sketch::planeOf"),
         ),
+        ("solid", "bodyOf") => (
+            |e, a| Box::pin(async move { body_queries::body_of(e, a).map(KclValue::normal) }),
+            StdFnProps::default("std::solid::bodyOf"),
+        ),
         ("solid", "wallsOf") => (
             |e, a| Box::pin(async move { face_queries::walls_of(e, a).map(KclValue::normal) }),
             StdFnProps::default("std::solid::wallsOf"),
+        ),
+        ("solid", "revolveIndex") => (
+            |e, a| Box::pin(async move { face_queries::revolve_index(e, a).map(KclValue::normal) }),
+            StdFnProps::default("std::solid::revolveIndex"),
         ),
         ("solid", "chamferIndex") => (
             |e, a| Box::pin(async move { face_queries::chamfer_index(e, a).map(KclValue::normal) }),
@@ -631,13 +640,13 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
             |e, a| Box::pin(async move { face_queries::fillet_index(e, a).map(KclValue::normal) }),
             StdFnProps::default("std::solid::filletIndex"),
         ),
+        ("solid", "adjacentFaces") => (
+            |e, a| Box::pin(face_queries::adjacent_faces(e, a).map(|r| r.map(KclValue::normal))),
+            StdFnProps::default("std::solid::adjacentFaces"),
+        ),
         ("solid", "edgeCutFacesOf") => (
             |e, a| Box::pin(async move { face_queries::edge_cut_faces_of(e, a).map(KclValue::normal) }),
             StdFnProps::default("std::solid::edgeCutFacesOf"),
-        ),
-        ("solid", "revolveIndex") => (
-            |e, a| Box::pin(async move { face_queries::revolve_index(e, a).map(KclValue::normal) }),
-            StdFnProps::default("std::solid::revolveIndex"),
         ),
         ("solid", "capsOf") => (
             |e, a| Box::pin(async move { face_queries::caps_of(e, a).map(KclValue::normal) }),

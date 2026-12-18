@@ -85,15 +85,6 @@ pub(crate) fn add_annotation_owner(exec_state: &mut ExecState, annotation_id: Uu
     exec_state.global.gdt_transforms.owners.insert(annotation_id, owner_id);
 }
 
-// The engine moves an annotation with the solid that owns its face. Uses the
-// lookup that resolved the face: a tag saved before extrusion still has its
-// sketch's info.
-pub(crate) fn follow_face(exec_state: &mut ExecState, args: &Args, face: &TagIdentifier, annotation_id: Uuid) {
-    if let Some(owner) = face_owner(exec_state, args, face) {
-        add_annotation_owner(exec_state, annotation_id, owner);
-    }
-}
-
 // The engine moves a distance's frame plane with its solid only when both ends
 // are on it. With ends on two solids, only the moved end follows, which the
 // B-rep the local renderer measures already shows.

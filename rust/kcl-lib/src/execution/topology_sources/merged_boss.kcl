@@ -26,6 +26,7 @@ bossRegion = region(
 )
 raised = extrude(bossRegion, length = bossHeight, method = MERGE, tag = $bossExtrude, hideSeams = true)
 
-fromBase = wallsOf(raised, from = raised.tags.baseOutline, segment = baseSketch.front)
-fromBoss = wallsOf(raised, from = raised.tags.bossOutline, segment = bossSketch.front)
-bossTop = capsOf(raised, from = raised.tags.bossExtrude, side = END)
+fromBase = wallsOf(raised, from = raised.tags.baseOutline, segment = baseSketch.front, expectCount = 1)
+fromBoss = wallsOf(raised, from = raised.tags.bossOutline, segment = bossSketch.front, expectCount = 1)
+bossTop = capsOf(raised, from = raised.tags.bossExtrude, side = END, expectCount = 1)
+bossEdge = edgesOf(raised, sideFaces = [fromBoss, bossTop], expectCount = 1)

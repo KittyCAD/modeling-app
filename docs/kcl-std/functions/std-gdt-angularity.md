@@ -10,7 +10,7 @@ GD&T angularity annotation specifying how much faces or edges may deviate from a
 ```kcl
 gdt::angularity(
   tolerance: number(Length),
-  faces?: [TaggedFace; 1+],
+  faces?: [Face | TaggedFace; 1+],
   edges?: [Edge | any; 1+],
   datums?: [string; 1+],
   precision?: number(_),
@@ -35,7 +35,7 @@ omitting both is an error.
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
 | `tolerance` | [`number(Length)`](/docs/kcl-std/types/std-types-number) | The tolerance zone size for orientation at a basic angle. | Yes |
-| `faces` | [[`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace); 1+] | The faces to be annotated. At least one of `faces` or `edges` must be supplied. | No |
+| `faces` | [[`Face`](/docs/kcl-std/types/std-types-Face) or [`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace); 1+] | The faces to be annotated. At least one of `faces` or `edges` must be supplied. | No |
 | `edges` | [[`Edge`](/docs/kcl-std/types/std-types-Edge) or [`any`](/docs/kcl-std/types/std-types-any); 1+] | The edges to be annotated. At least one of `faces` or `edges` must be supplied. | No |
 | `datums` | [[`string`](/docs/kcl-std/types/std-types-string); 1+] | The datum references to display in the feature control frame. Supports up to primary, secondary, and tertiary datums. | No |
 | `precision` | [`number(_)`](/docs/kcl-std/types/std-types-number) | The number of decimal places to display. The default is `3`. Must be greater than or equal to `0` and less than or equal to `9`. | No |

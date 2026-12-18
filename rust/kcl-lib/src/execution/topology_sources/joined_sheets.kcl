@@ -15,9 +15,10 @@ sideSketch = sketch(on = sidePlane) {
 }
 frontSheet = extrude(frontSketch.span, length = height, bodyType = SURFACE, tag = $frontSweep)
 sideSheet = extrude(sideSketch.span, length = height, bodyType = SURFACE, tag = $sideSweep)
-originalFront = wallsOf(frontSheet, from = frontSheet.tags.frontSweep)
-originalSide = wallsOf(sideSheet, from = sideSheet.tags.sideSweep)
+originalFront = wallsOf(frontSheet, from = frontSheet.tags.frontSweep, expectCount = 1)
+originalSide = wallsOf(sideSheet, from = sideSheet.tags.sideSweep, expectCount = 1)
 stitched = joinSurfaces([frontSheet, sideSheet])
 
-front = wallsOf(stitched, from = stitched.tags.frontSweep)
-side = wallsOf(stitched, from = stitched.tags.sideSweep)
+front = wallsOf(stitched, from = stitched.tags.frontSweep, expectCount = 1)
+side = wallsOf(stitched, from = stitched.tags.sideSweep, expectCount = 1)
+seam = edgesOf(stitched, sideFaces = [front, side], expectCount = 1)

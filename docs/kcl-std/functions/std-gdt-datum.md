@@ -9,7 +9,7 @@ GD&T datum feature.
 
 ```kcl
 gdt::datum(
-  face: TaggedFace,
+  face: Face | TaggedFace,
   name: string,
   framePosition?: Point2d,
   framePlane?: Plane,
@@ -25,7 +25,7 @@ This is part of model-based definition (MBD).
 
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
-| `face` | [`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace) | The face to be annotated. | Yes |
+| `face` | [`Face`](/docs/kcl-std/types/std-types-Face) or [`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace) | The face to be annotated. | Yes |
 | `name` | [`string`](/docs/kcl-std/types/std-types-string) | The name of the datum. | Yes |
 | `framePosition` | [`Point2d`](/docs/kcl-std/types/std-types-Point2d) | The position of the feature control frame relative to the leader arrow. The default is `[100mm, 100mm]`. | No |
 | `framePlane` | [`Plane`](/docs/kcl-std/types/std-types-Plane) | The plane in which to display the feature control frame. The default is `XY`. Other standard planes like `XZ` and `YZ` can also be used. The frame may be displayed in a plane parallel to the given plane. | No |

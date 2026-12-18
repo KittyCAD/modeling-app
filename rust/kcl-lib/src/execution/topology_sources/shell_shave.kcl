@@ -14,9 +14,10 @@ baseRegion = region(segments = [baseSketch.line1, baseSketch.line2, baseSketch.l
 base = extrude(baseRegion, length = 12mm)
 outer = wallsOf(base, from = baseRegion, segment = baseSketch.line1)
 cap = capsOf(base, from = extrudeIndex(0), side = END)
-tray = shell(base, thickness = 3mm, faces = [END])[0]
+tray = shell(base, thickness = 3mm, faces = [END])
 inner = innerFacesOf(tray, correspondingTo = outer)
 rim = capsOf(tray, from = extrudeIndex(0), side = END)
+rimEdge = edgesOf(tray, sideFaces = [rim, inner])
 noInsideCap = innerFacesOf(tray, correspondingTo = cap)
 
 shave = sketch(on = XY) {
@@ -31,6 +32,6 @@ shave = sketch(on = XY) {
 }
 shaveRegion = region(segments = [shave.line1, shave.line2, shave.line3, shave.line4])
 tool = extrude(shaveRegion, length = 16mm) |> translate(z = -2mm)
-trimmed = subtract([tray], tools = [tool])[0]
+trimmed = subtract([tray], tools = [tool])
 liveOuter = wallsOf(trimmed, from = baseRegion, segment = baseSketch.line1)
 survivingInner = innerFacesOf(trimmed, correspondingTo = outer)

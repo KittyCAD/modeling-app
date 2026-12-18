@@ -539,6 +539,7 @@ pub(super) fn build_artifact_graph(
                 artifact_command,
                 report.walls.iter().copied(),
                 caps,
+                None,
             )? {
                 merge_artifact_into_map(&mut map, artifact);
             }
@@ -558,6 +559,7 @@ fn project_swept_faces(
     artifact_command: &ArtifactCommand,
     walls: impl Iterator<Item = (Uuid, Uuid)>,
     caps: impl Iterator<Item = (Uuid, CapSubType)>,
+    direct_sweep_id: Option<ArtifactId>,
 ) -> Result<Vec<Artifact>, KclError> {
     let id = ArtifactId::new(artifact_command.cmd_id);
     let range = artifact_command.range;
@@ -622,22 +624,10 @@ fn project_swept_faces(
             return_arr.push(Artifact::Sweep(new_sweep));
         }
     }
-    if let Some(path) = last_path {
+    let cap_sweep_id = last_path.and_then(|path| path.sweep_id).or(direct_sweep_id);
+    if let Some(path_sweep_id) = cap_sweep_id {
         for (face, sub_type) in caps {
             let face_id = ArtifactId::new(face);
-            let Some(path_sweep_id) = path.sweep_id else {
-                // If the path doesn't have a sweep ID, check if it's a
-                // hole.
-                if path.outer_path_id.is_some() {
-                    continue; // hole not handled
-                }
-                return Err(KclError::new_internal(KclErrorDetails::new(
-                    format!(
-                        "Expected a sweep ID on the path when projecting the cap, but we have none:\n{id:#?}\n{path:#?}"
-                    ),
-                    vec![range],
-                )));
-            };
             let extra_artifact = exec_artifacts.values().find(|a| {
                 if let Artifact::StartSketchOnFace(s) = a {
                     s.face_id == face_id
@@ -2411,7 +2401,7 @@ fn artifacts_to_update(
             }
             return Ok(return_arr);
         }
-        ModelingCmd::Solid3dGetExtrusionFaceInfo(_) => {
+        ModelingCmd::Solid3dGetExtrusionFaceInfo(info) => {
             let Some(OkModelingCmdResponse::Solid3dGetExtrusionFaceInfo(face_info)) = response else {
                 return Ok(Vec::new());
             };
@@ -2429,7 +2419,22 @@ fn artifacts_to_update(
                 };
                 Some((face.face_id?, kind))
             });
-            return project_swept_faces(artifacts, exec_artifacts, artifact_command, walls, caps);
+            // A face-profile sweep creates new trim curves rather than reusing
+            // sketch segments. The queried body still owns the reported caps.
+            let body = ArtifactId::new(info.object_id);
+            let direct_sweep_id = matches!(
+                artifacts.get(&body),
+                Some(Artifact::Sweep(sweep)) if sweep.sub_type == SweepSubType::Sweep
+            )
+            .then_some(body);
+            return project_swept_faces(
+                artifacts,
+                exec_artifacts,
+                artifact_command,
+                walls,
+                caps,
+                direct_sweep_id,
+            );
         }
         ModelingCmd::Solid3dGetAdjacencyInfo(kcmc::Solid3dGetAdjacencyInfo { .. }) => {
             let Some(OkModelingCmdResponse::Solid3dGetAdjacencyInfo(info)) = response else {

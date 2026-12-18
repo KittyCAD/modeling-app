@@ -19,7 +19,7 @@ use crate::execution::topology_sources::GeneratedFaceKind;
 use crate::execution::types::ArrayLen;
 use crate::execution::types::RuntimeType;
 use crate::std::Args;
-use crate::std::sketch::FaceTag;
+use crate::std::faces::FaceSpecifier;
 
 /// Create a shell.
 pub async fn shell(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
@@ -27,7 +27,7 @@ pub async fn shell(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     let thickness: TyF64 = args.get_kw_arg("thickness", &RuntimeType::length(), exec_state)?;
     let faces = args.get_kw_arg(
         "faces",
-        &RuntimeType::Array(Box::new(RuntimeType::tagged_face()), ArrayLen::Minimum(1)),
+        &RuntimeType::Array(Box::new(RuntimeType::face_or_tagged_face()), ArrayLen::Minimum(1)),
         exec_state,
     )?;
 
@@ -38,7 +38,7 @@ pub async fn shell(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
 async fn inner_shell(
     mut solids: Vec<Solid>,
     thickness: TyF64,
-    faces: Vec<FaceTag>,
+    faces: Vec<FaceSpecifier>,
     exec_state: &mut ExecState,
     args: Args,
 ) -> Result<Vec<Solid>, KclError> {
@@ -68,7 +68,7 @@ async fn inner_shell(
             .await?;
 
         for tag in &faces {
-            let extrude_plane_id = tag.get_face_id(solid, exec_state, &args, false).await?;
+            let extrude_plane_id = tag.face_id(solid, exec_state, &args, false).await?;
 
             face_ids.push(extrude_plane_id);
         }

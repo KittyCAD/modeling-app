@@ -983,9 +983,230 @@ pub enum ContextType {
 pub(crate) enum SketchFaceReference {
     StartCap,
     EndCap,
-    RegionWall { region: String, tag: String },
+    RegionWall {
+        region: String,
+        tag: String,
+    },
+    CapQuery {
+        from: FaceQuerySource,
+        end: bool,
+    },
+    WallQuery {
+        from: FaceQuerySource,
+        segment: Option<(String, String)>,
+    },
+    EdgeCutQuery {
+        from: FaceQuerySource,
+    },
+    InnerQuery {
+        outer: Box<SketchFaceReference>,
+    },
     IndexedFace,
     Untracked,
+}
+
+pub(crate) enum FaceQuerySource {
+    ScopedTag(String),
+    CapturedTag {
+        binding: String,
+        output_index: Option<usize>,
+        tag: String,
+    },
+    RegionBinding(String),
+    OperationIndex {
+        helper: &'static str,
+        index: usize,
+    },
+}
+
+fn scoped_face_query_source(
+    state: &ExecState,
+    sources: &topology_sources::BodyFaceSources,
+    operation: ArtifactId,
+) -> Option<FaceQuerySource> {
+    let tag = state.topology_tag(operation)?;
+    let conflicts = sources
+        .taggable_operations()
+        .any(|other| other.operation != operation && state.topology_tag(other.operation) == Some(tag));
+    (!conflicts).then(|| FaceQuerySource::ScopedTag(tag.to_owned()))
+}
+
+fn captured_wall_source(
+    state: &ExecState,
+    source: topology_sources::ExtrusionFaceSource,
+    variables: &IndexMap<String, KclValue>,
+) -> Option<FaceQuerySource> {
+    let target = kcl_value::OperationTagTarget {
+        operation: source.profile,
+        copy_occurrence: Some(source.copy_occurrence?),
+    };
+    let tag = state.topology_tag(target.operation)?;
+    let refers_to_copy = |value: &KclValue| {
+        let Some(targets) = value.as_solid().and_then(|solid| state.body_operation_tags(solid)) else {
+            return false;
+        };
+        let mut named = targets
+            .into_iter()
+            .filter(|candidate| state.topology_tag(candidate.operation) == Some(tag));
+        named.next() == Some(target) && named.all(|candidate| candidate == target)
+    };
+    variables.iter().find_map(|(binding, value)| {
+        let output_index = if refers_to_copy(value) {
+            None
+        } else {
+            Some(value.as_slice()?.iter().position(refers_to_copy)?)
+        };
+        Some(FaceQuerySource::CapturedTag {
+            binding: binding.to_owned(),
+            output_index,
+            tag: tag.to_owned(),
+        })
+    })
+}
+
+fn experimental_face_reference(
+    state: &ExecState,
+    sources: &topology_sources::BodyFaceSources,
+    source: topology_sources::ExtrusionFaceSource,
+    variables: &IndexMap<String, KclValue>,
+) -> Option<(SketchFaceReference, Vec<uuid::Uuid>)> {
+    use topology_sources::ExtrusionFaceRole;
+    use topology_sources::SweepKind;
+
+    match source.role {
+        ExtrusionFaceRole::StartCap | ExtrusionFaceRole::EndCap => {
+            let end = source.role == ExtrusionFaceRole::EndCap;
+            let from = scoped_face_query_source(state, sources, source.occurrence).or_else(|| {
+                let helper = match source.kind {
+                    SweepKind::Extrude => "extrudeIndex",
+                    SweepKind::Revolve => "revolveIndex",
+                    SweepKind::Sweep => return None,
+                };
+                let index = sources.live_sweeps(source.kind).get_index_of(&source.occurrence)?;
+                Some(FaceQuerySource::OperationIndex { helper, index })
+            })?;
+            Some((
+                SketchFaceReference::CapQuery { from, end },
+                sources
+                    .iter()
+                    .filter(|(other, _)| other.occurrence == source.occurrence && other.role == source.role)
+                    .flat_map(|(_, ids)| ids.iter().copied())
+                    .collect(),
+            ))
+        }
+        ExtrusionFaceRole::Wall { segment, .. } => {
+            let from = scoped_face_query_source(state, sources, source.profile)
+                .or_else(|| {
+                    let (region, _) = variables.iter().find(|(_, value)| {
+                        value
+                            .as_sketch()
+                            .is_some_and(|region| region.artifact_id == source.profile)
+                    })?;
+                    Some(FaceQuerySource::RegionBinding(region.clone()))
+                })
+                .or_else(|| {
+                    let helper = "regionIndex";
+                    let index = sources.live_wall_profiles().get_index_of(&source.profile)?;
+                    Some(FaceQuerySource::OperationIndex { helper, index })
+                })?;
+            let segment_binding = variables.iter().find_map(|(sketch, value)| {
+                let (name, _) = value
+                    .as_object()?
+                    .iter()
+                    .find(|(_, value)| value.as_segment().is_some_and(|value| value.id == segment))?;
+                Some((sketch.clone(), name.clone()))
+            });
+            let segment_id = segment_binding.as_ref().map(|_| segment);
+            let mut matches: indexmap::IndexSet<_> = sources.wall_faces(source.profile, segment_id, None).collect();
+            let from = if matches.len() > 1
+                && let Some(captured) = captured_wall_source(state, source, variables)
+            {
+                matches = sources
+                    .wall_faces(source.profile, segment_id, source.copy_occurrence)
+                    .collect();
+                captured
+            } else {
+                from
+            };
+            if segment_binding.is_none() && matches.len() != 1 {
+                return None;
+            }
+            Some((
+                SketchFaceReference::WallQuery {
+                    from,
+                    segment: segment_binding,
+                },
+                matches.into_iter().collect(),
+            ))
+        }
+    }
+}
+
+fn experimental_edge_cut_reference(
+    state: &ExecState,
+    sources: &topology_sources::BodyFaceSources,
+    face: uuid::Uuid,
+) -> Option<(SketchFaceReference, Vec<uuid::Uuid>)> {
+    use topology_sources::GeneratedFaceKind;
+
+    sources
+        .generated_faces()
+        .filter(|(_, faces)| faces.contains(&face))
+        .filter_map(|(source, _)| {
+            let helper = match source.kind {
+                GeneratedFaceKind::Chamfer => "chamferIndex",
+                GeneratedFaceKind::Fillet => "filletIndex",
+                GeneratedFaceKind::ShellInner => return None,
+            };
+            let same_kind = || sources.generated_faces().filter(|(other, _)| other.kind == source.kind);
+            let from = scoped_face_query_source(state, sources, source.occurrence).or_else(|| {
+                let index = same_kind()
+                    .filter(|(_, faces)| !faces.is_empty())
+                    .map(|(other, _)| other.occurrence)
+                    .collect::<indexmap::IndexSet<_>>()
+                    .get_index_of(&source.occurrence)?;
+                Some(FaceQuerySource::OperationIndex { helper, index })
+            })?;
+            let matches: indexmap::IndexSet<_> = same_kind()
+                .filter(|(other, _)| other.occurrence == source.occurrence)
+                .flat_map(|(_, faces)| faces.iter().copied())
+                .collect();
+            Some((
+                SketchFaceReference::EdgeCutQuery { from },
+                matches.into_iter().collect::<Vec<_>>(),
+            ))
+        })
+        .min_by_key(|(_, matches)| matches.len())
+}
+
+fn experimental_shell_inner_reference(
+    state: &ExecState,
+    sources: &topology_sources::BodyFaceSources,
+    owner: uuid::Uuid,
+    face: uuid::Uuid,
+    variables: &IndexMap<String, KclValue>,
+) -> Option<(SketchFaceReference, Vec<uuid::Uuid>)> {
+    use topology_sources::{GeneratedFaceKind, GeneratedFrom};
+
+    sources
+        .generated_faces()
+        .filter(|(source, faces)| source.kind == GeneratedFaceKind::ShellInner && faces.contains(&face))
+        .filter_map(|(source, _)| match source.source {
+            GeneratedFrom::Face { owner: outer_owner, id } if outer_owner == owner => Some(id),
+            _ => None,
+        })
+        .flat_map(|outer| sources.sources(outer))
+        .filter_map(|source| {
+            let (outer, matches) = experimental_face_reference(state, sources, *source, variables)?;
+            let matches = sources.shell_inner_faces(&matches.into_iter().map(|id| (owner, id)).collect());
+            matches.contains(&face).then(|| {
+                (
+                    SketchFaceReference::InnerQuery { outer: Box::new(outer) },
+                    matches.into_iter().collect::<Vec<_>>(),
+                )
+            })
+        })
+        .min_by_key(|(_, matches)| matches.len())
 }
 
 /// The executor context.
@@ -1883,6 +2104,7 @@ impl ExecutorContext {
         output_index: Option<usize>,
         owner: uuid::Uuid,
         face: uuid::Uuid,
+        experimental_queries: bool,
     ) -> Option<SketchFaceReference> {
         use topology_sources::ExtrusionFaceRole;
 
@@ -1909,10 +2131,27 @@ impl ExecutorContext {
         let Some(sources) = topology.known() else {
             return Some(SketchFaceReference::IndexedFace);
         };
+        if experimental_queries {
+            let variables = cached.main.exec_state.variables(cached.main.result_env).ok()?;
+            if let Some(reference) = sources.sources(face).iter().find_map(|source| {
+                let (reference, matches) = experimental_face_reference(&state, sources, *source, &variables)?;
+                (matches == [face]).then_some(reference)
+            }) {
+                return Some(reference);
+            }
+            if let Some((reference, matches)) = experimental_edge_cut_reference(&state, sources, face)
+                .or_else(|| experimental_shell_inner_reference(&state, sources, owner, face, &variables))
+                && matches == [face]
+            {
+                return Some(reference);
+            }
+        }
         let [source] = sources.sources(face) else {
             return Some(SketchFaceReference::IndexedFace);
         };
-        if sources.faces(*source)? != [face] {
+        if sources.faces(*source)? != [face]
+            || (experimental_queries && matches!(source.role, ExtrusionFaceRole::StartCap | ExtrusionFaceRole::EndCap))
+        {
             return Some(SketchFaceReference::IndexedFace);
         }
         let named_reference = match source.role {
@@ -1942,6 +2181,67 @@ impl ExecutorContext {
             _ => None,
         };
         Some(named_reference.unwrap_or(SketchFaceReference::IndexedFace))
+    }
+
+    pub(crate) async fn cached_fillet_face_queries(
+        &self,
+        program: &crate::Program,
+        solid_name: &str,
+        output_index: Option<usize>,
+        owner: uuid::Uuid,
+        picked_faces: &[uuid::Uuid],
+    ) -> Option<Vec<Option<(SketchFaceReference, Vec<uuid::Uuid>)>>> {
+        let cached = self.cache.read_old_ast_for_scene(self).await?;
+        if cached.main.ast != program.ast || cached.kcl_version != program.kcl_version {
+            return None;
+        }
+        let state = cached.reconstitute_exec_state(self);
+        let value = state
+            .stack()
+            .memory
+            .get_from_owned(solid_name, cached.main.result_env, SourceRange::default(), 0)
+            .ok()?;
+        let solid = match output_index {
+            Some(index) => value.as_slice()?.get(index)?.as_solid()?,
+            None => value.as_solid()?,
+        };
+        if solid.id != owner {
+            return None;
+        }
+
+        let sources = state.body_face_sources(solid)?;
+        let variables = cached.main.exec_state.variables(cached.main.result_env).ok()?;
+        Some(
+            picked_faces
+                .iter()
+                .map(|face| {
+                    let mut best: Option<(SketchFaceReference, Vec<uuid::Uuid>)> = None;
+                    for source in sources.sources(*face) {
+                        let Some(candidate) = experimental_face_reference(&state, sources, *source, &variables) else {
+                            continue;
+                        };
+                        if candidate.1 == [*face] {
+                            return Some(candidate);
+                        }
+                        if candidate.1.contains(face)
+                            && best
+                                .as_ref()
+                                .is_none_or(|(_, matches)| candidate.1.len() < matches.len())
+                        {
+                            best = Some(candidate);
+                        }
+                    }
+                    [
+                        best,
+                        experimental_edge_cut_reference(&state, sources, *face),
+                        experimental_shell_inner_reference(&state, sources, owner, *face, &variables),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .min_by_key(|(_, matches)| matches.len())
+                })
+                .collect(),
+        )
     }
 
     /// Plan, execute, and save in separate phases so cache-management stack

@@ -813,6 +813,17 @@ async fn inner_extrude(
                             .build(),
                     )
                 }
+                Point3dAxis3dOrGeometryReference::ResolvedFace(face) => ModelingCmd::from(
+                    mcmd::ExtrudeToReference::builder()
+                        .target(concrete_target()?.into())
+                        .reference(ExtrudeReference::EntityReference {
+                            entity_id: Some(face.id),
+                            entity_reference: None,
+                        })
+                        .extrude_method(extrude_method)
+                        .body_type(body_type)
+                        .build(),
+                ),
                 Point3dAxis3dOrGeometryReference::Sketch(sketch_ref) => ModelingCmd::from(
                     mcmd::ExtrudeToReference::builder()
                         .target(concrete_target()?.into())
@@ -1157,7 +1168,6 @@ pub(crate) async fn after_surface_creation(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) async fn report_profile_edge(
     sketch: &Sketch,
     exec_state: &ExecState,
@@ -1181,6 +1191,7 @@ pub(crate) async fn report_profile_edge(
         .map(|path| path.get_id())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn do_post_extrude<'a>(
     sketch: &Sketch,
     extrude_cmd_id: ArtifactId,
@@ -1317,28 +1328,7 @@ pub(crate) async fn do_post_extrude<'a>(
             end_cap_id: report.end,
         }
     } else {
-        let solid3d_info = exec_state
-            .send_modeling_cmd(
-                ModelingCmdMeta::from_args(exec_state, args),
-                ModelingCmd::from(
-                    mcmd::Solid3dGetExtrusionFaceInfo::builder()
-                        .maybe_edge_id(extrusion_info_edge_id)
-                        .object_id(sketch_id)
-                        .build(),
-                ),
-            )
-            .await?;
-
-        let face_infos = if let OkWebSocketResponseData::Modeling {
-            modeling_response: OkModelingCmdResponse::Solid3dGetExtrusionFaceInfo(data),
-            ..
-        } = solid3d_info
-        {
-            data.faces
-        } else {
-            vec![]
-        };
-        analyze_faces(exec_state, args, face_infos).await
+        query_swept_faces(exec_state, args, sketch_id, extrusion_info_edge_id).await?
     };
 
     // Only do this if we need the artifact graph.
@@ -1587,14 +1577,44 @@ pub(crate) async fn do_post_extrude<'a>(
     Ok(solid)
 }
 
+pub(crate) async fn query_swept_faces(
+    exec_state: &mut ExecState,
+    args: &Args,
+    body_id: Uuid,
+    edge_id: Option<Uuid>,
+) -> Result<Faces, KclError> {
+    let solid3d_info = exec_state
+        .send_modeling_cmd(
+            ModelingCmdMeta::from_args(exec_state, args),
+            ModelingCmd::from(
+                mcmd::Solid3dGetExtrusionFaceInfo::builder()
+                    .maybe_edge_id(edge_id)
+                    .object_id(body_id)
+                    .build(),
+            ),
+        )
+        .await?;
+
+    let face_infos = if let OkWebSocketResponseData::Modeling {
+        modeling_response: OkModelingCmdResponse::Solid3dGetExtrusionFaceInfo(data),
+        ..
+    } = solid3d_info
+    {
+        data.faces
+    } else {
+        vec![]
+    };
+    Ok(analyze_faces(exec_state, args, face_infos).await)
+}
+
 #[derive(Debug, Default)]
-struct Faces {
+pub(crate) struct Faces {
     /// Maps curve ID to face ID for each side.
     sides: HashMap<Uuid, Option<Uuid>>,
     /// Top face ID.
-    end_cap_id: Option<Uuid>,
+    pub(crate) end_cap_id: Option<Uuid>,
     /// Bottom face ID.
-    start_cap_id: Option<Uuid>,
+    pub(crate) start_cap_id: Option<Uuid>,
 }
 
 async fn analyze_faces(exec_state: &mut ExecState, args: &Args, face_infos: Vec<ExtrusionFaceInfo>) -> Faces {

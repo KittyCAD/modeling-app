@@ -1108,6 +1108,14 @@ fn type_check_params_kw(
                     ),
                 ));
                 result.unlabeled = vec![(Some(name.clone()), arg)];
+            } else if let Some(default) = fn_def.ast.params.first().and_then(|param| param.default_value.as_ref()) {
+                result.unlabeled = vec![(
+                    None,
+                    Arg {
+                        value: KclValue::from_default_param(default.clone(), exec_state),
+                        source_range: default.source_range(),
+                    },
+                )];
             } else {
                 // Just missing
                 return Err(KclError::new_argument(KclErrorDetails::new(
