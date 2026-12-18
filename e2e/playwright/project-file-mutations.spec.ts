@@ -160,6 +160,7 @@ for (const backing of storageKinds) {
       testInfo
     ) => {
       const storage = await prepareStorage(backing, page, context, testInfo)
+      if (!web) await page.setBodyDimensions({ width: 1200, height: 800 })
       const root = await storage.seedAndOpen('Mutation test', code, {
         'parts/component.kcl': code,
         'parts-extra/live.kcl': code,
@@ -243,11 +244,9 @@ for (const backing of storageKinds) {
           .poll(() => read('components/live.kcl'))
           .toContain('saved after moving')
         await page.reload()
-        await expectActiveFile(page, 'main.kcl')
+        await expectActiveFile(page, 'components/live.kcl')
         await fileTreeFixture.openPane()
         await fileTreeFixture.ensureFolderOpen(row('components'), true)
-        await fileTreeFixture.openFile('live.kcl')
-        await expectActiveFile(page, 'components/live.kcl')
         await expect(editor).toContainText('saved after moving')
       })
       await test.step('an empty folder survives reloading either backing', async () => {

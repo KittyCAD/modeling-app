@@ -482,6 +482,8 @@ export function ProjectFilesPane({
         editors.areaGroups.value.includes(target)
       if (!selectedPreview || !isCurrent()) return
 
+      const source = target.editor.src.peek()
+      if (source && selectedPreview.owner !== target.id) openFile?.(source)
       editors.revealArea(target.id)
       const isStillRevealing = () =>
         editors.areaToReveal.value?.id === target.id && isCurrent()
