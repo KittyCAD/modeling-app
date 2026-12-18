@@ -52,6 +52,7 @@ extrude001 = extrude(region001, length = 10mm)`
 
   test('When error is not in view you can click the badge to scroll to it', async ({
     page,
+    scene,
     homePage,
     folderSetupFn,
     editor,
@@ -68,6 +69,7 @@ extrude001 = extrude(region001, length = 10mm)`
 
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.openProject('long-file')
+    await scene.settled({ expectError: true })
 
     // Ensure badge is present
     const badge = page.getByRole('button', { name: 'Show first code error' })
@@ -162,6 +164,7 @@ middle()`
   test('KCL errors from imported files show the import backtrace', async ({
     page,
     toolbar,
+    scene,
     homePage,
     folderSetupFn,
   }) => {
@@ -189,12 +192,9 @@ middle()`
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     await homePage.openProject('broken-import')
+    await scene.settled({ expectError: true })
 
-    await test.step('Wait for execution to report the error', async () => {
-      await expect(page.locator('.cm-lint-marker-error').first()).toBeVisible({
-        timeout: 20_000,
-      })
-    })
+    await expect(page.locator('.cm-lint-marker-error').first()).toBeVisible()
 
     // This shows all the diagnostics in a way that doesn't require the mouse
     // pointer hovering over a coordinate, which would be brittle.
