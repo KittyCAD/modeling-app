@@ -3167,6 +3167,20 @@ export class KclManager extends File {
       settings?.defaultLengthUnit || DEFAULT_DEFAULT_LENGTH_UNIT
   }
 
+  get explicitLengthUnit(): BaseUnit | undefined {
+    const resolved = this.fileSettings.defaultLengthUnit
+    const declaration = this.ast.innerAttrs
+      ?.filter((attr) => attr.name?.name === 'settings')
+      .flatMap((attr) => attr.properties ?? [])
+      .findLast((property) => property.key.name === 'defaultLengthUnit')?.value
+    const name =
+      declaration?.type === 'Name' ? declaration.name.name : undefined
+    return this.code === this.lastExecutedCode &&
+      (name === resolved || (name === 'inch' && resolved === 'in'))
+      ? resolved
+      : undefined
+  }
+
   get editorView() {
     return this._editorView
   }
