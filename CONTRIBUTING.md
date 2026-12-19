@@ -216,8 +216,8 @@ database performance. They use disposable local projects and do not send generat
 #### Desktop tests (Electron on all platforms)
 
 ```
-npm run playwright -- install chromium
-npm run test:e2e:desktop:local
+npx playwright install
+npm run test:e2e:desktop
 ```
 
 You may use `-- -g "my test"` to match specific test titles, or `-- path/to/file.spec.ts` for a test file.
@@ -225,12 +225,12 @@ You may use `-- -g "my test"` to match specific test titles, or `-- path/to/file
 #### Web tests (Google Chrome on all platforms)
 
 ```
+npx playwright install
 npm run test:e2e:web
 ```
 
-CI builds the web app once and shares it across the web and snapshot jobs. Tests
-serve that build without running Vite's development server. To use the same path
-locally after preparing Wasm and installing dependencies:
+To run local tests against a built app instead of the Vite development server,
+after preparing Wasm and installing dependencies:
 
 ```sh
 npm run build:e2e:web
@@ -238,9 +238,9 @@ E2E_USE_PREBUILT_APP=1 npm run test:e2e:web
 ```
 
 The build keeps the development environment settings. Test credentials are read
-by Playwright at runtime; the CI build does not embed an API token. Rebuild after
-changing application code. Without `E2E_USE_PREBUILT_APP=1`, local tests continue
-to use the development server. The flag also works with WebKit and snapshot tests.
+by Playwright at runtime. Rebuild after changing application code. Without
+`E2E_USE_PREBUILT_APP=1`, local tests continue to use the development server.
+The flag also works with WebKit and snapshot tests.
 
 #### Web tests (WebKit on macOS)
 

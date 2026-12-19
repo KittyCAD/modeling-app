@@ -32,7 +32,7 @@ test('Units menu', { tag: '@desktop' }, async ({ page, homePage, scene }) => {
 
 test(
   'Successful export shows a success toast',
-  { tag: ['@desktop', '@skipLocalEngine'] },
+  { tag: '@desktop' },
   async (
     { page, homePage, cmdBar, tronApp, scene, folderSetupFn },
     testInfo
