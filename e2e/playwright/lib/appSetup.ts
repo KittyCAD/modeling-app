@@ -136,8 +136,14 @@ export async function waitForAuthentication(page: Page) {
   ).toBe('loggedIn')
 }
 
+export function homeComposerPrompt(page: Page) {
+  return page
+    .getByTestId('area-home.composer')
+    .getByRole('textbox', { name: 'Ask Zookeeper' })
+}
+
 export async function waitForAppLoad(page: Page) {
-  const home = page.getByTestId('home-section')
+  const home = page.getByTestId('home-section').or(homeComposerPrompt(page))
   // Code and Project Workspaces can load without a Modeling Area.
   const project = page
     .getByRole('main', { name: 'Editor views' })

@@ -30,6 +30,12 @@ export interface WorkspaceCandidate {
   readonly priority?: number
 }
 
+export function globalWorkspaceOptions(
+  candidates: readonly WorkspaceCandidate[]
+) {
+  return candidates.map(({ workspace }) => workspace)
+}
+
 export function matchesWorkspace(
   candidate: WorkspaceCandidate,
   context: WorkspaceMatchContext
@@ -103,6 +109,17 @@ export function resolveWorkspace(
 }
 
 const scopeOrder = { file: 0, project: 1, global: 2 }
+
+export function workspaceAreas(
+  areas: readonly AreaContribution[],
+  workspaceId?: string
+) {
+  return workspaceId === 'home.preview'
+    ? areas.filter((area) =>
+        ['ttc', 'zookeeper.recent', 'kcl.modeling'].includes(area.id)
+      )
+    : areas
+}
 
 export function areaChoices(
   areas: readonly AreaContribution[],

@@ -191,7 +191,7 @@ export async function getRemoteProject(
   return cloudCall(
     config,
     (client) => projects.get_project({ client, id: projectId }),
-    { signal }
+    { signal, cache: 'no-store' }
   )
 }
 

@@ -997,6 +997,7 @@ for (const kind of storageKinds) {
         test.setTimeout(180_000)
         const storage = await prepareStorage(kind, page, context, testInfo, {
           modeling: true,
+          notifyOnReplace: true,
         })
         const scene = new SceneFixture(page)
         const toolbar = new ToolbarFixture(page)
@@ -1068,6 +1069,7 @@ for (const kind of storageKinds) {
         }, testInfo) => {
           const storage = await prepareStorage(kind, page, context, testInfo, {
             modeling: true,
+            notifyOnReplace: removal === 'storage',
           })
           const scene = new SceneFixture(page)
           const toolbar = new ToolbarFixture(page)

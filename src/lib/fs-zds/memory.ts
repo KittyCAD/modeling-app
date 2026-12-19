@@ -15,6 +15,7 @@ interface MemoryEntry {
 export function createMemoryFileSystem(
   paths: IZooDesignStudioFS
 ): IZooDesignStudioFS & {
+  peekText: (path: string) => string | undefined
   replaceDirectory: (
     root: string,
     files: readonly { path: string; data: Uint8Array }[]
@@ -135,6 +136,10 @@ export function createMemoryFileSystem(
   return {
     ...paths,
     isSameEntry: undefined,
+    peekText: (path) => {
+      const data = entries.get(key(path))?.data
+      return data && new TextDecoder().decode(data)
+    },
     replaceDirectory: (root, files) => {
       root = key(root)
       for (let ancestor = root; ; ancestor = paths.dirname(ancestor)) {

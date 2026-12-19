@@ -182,6 +182,27 @@ describe('memory cloud storage', () => {
     expect(diskWrite).not.toHaveBeenCalled()
   })
 
+  it('refreshes the mounted model from the current cloud revision without uploading it', async () => {
+    const { storage, storageFor } = setup()
+    const root = await storage.openProject('one')
+    const binding = storageFor(root)
+    if (!binding) throw new Error('Missing project storage')
+    vi.mocked(api.getRemoteProject).mockResolvedValue({
+      ...remote,
+      revision: '3',
+      files: [{ id: 'main-3', relative_path: 'main.kcl', byte_size: 7 }],
+    })
+    vi.mocked(parseProjectArchive).mockResolvedValueOnce([
+      { relativePath: 'main.kcl', data: new TextEncoder().encode('compact') },
+    ])
+    expect(await binding.refresh(() => true)).toMatchObject({ refreshed: true })
+    expect(storage.projects.peek()[0].revision).toBe('3')
+    expect(await storage.readFile(posix.join(root, 'main.kcl'), 'utf8')).toBe(
+      'compact'
+    )
+    expect(api.updateRemoteProject).not.toHaveBeenCalled()
+  })
+
   it('keeps all content off disk and resolves writes after cloud acknowledgement', async () => {
     const { storage, diskWrite } = setup()
     const root = await storage.openProject('one')

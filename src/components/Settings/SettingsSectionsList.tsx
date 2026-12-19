@@ -49,6 +49,18 @@ export function SettingsSectionsList({
           {formatSettingsLabel(category)}
         </button>
       ))}
+      {searchParamTab === 'user' && (
+        <button
+          onClick={() =>
+            scrollRef.current
+              ?.querySelector('#category-zookeeper')
+              ?.scrollIntoView({ block: 'start', behavior: 'instant' })
+          }
+          className="capitalize text-left border-none px-1"
+        >
+          Zookeeper
+        </button>
+      )}
       <button
         onClick={() =>
           scrollRef.current?.querySelector(`#settings-resets`)?.scrollIntoView({

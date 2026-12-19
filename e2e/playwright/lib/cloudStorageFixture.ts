@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { BrowserContext, Route } from '@playwright/test'
+import type { BrowserContext, Page, Route } from '@playwright/test'
 import {
   cloudProjectResponse,
   projectToml,
@@ -10,7 +10,51 @@ import {
 } from '@e2e/playwright/lib/cloudProjectTestUtils'
 
 const projectId = '12902000-0000-4000-8000-000000000091'
+const userId = '12902000-0000-4000-8000-000000000001'
 const mockedModelingContexts = new WeakSet<BrowserContext>()
+
+export async function mockProjectEvents(page: Page) {
+  await page.addInitScript(() => {
+    const fetch = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (!url.endsWith('/user/events')) return fetch(input, init)
+      const stream = new ReadableStream({
+        start(controller) {
+          const send = (data: string) =>
+            controller.enqueue(new TextEncoder().encode(data))
+          send('event: ready\ndata: {}\n\n')
+          const change = (event: Event) => {
+            if (event instanceof CustomEvent)
+              send(
+                'event: project_changed\ndata: ' +
+                  JSON.stringify(event.detail) +
+                  '\n\n'
+              )
+          }
+          window.addEventListener('test-project-change', change, {
+            signal: init?.signal ?? undefined,
+          })
+        },
+      })
+      return new Response(stream, {
+        headers: { 'Content-Type': 'text/event-stream' },
+      })
+    }
+  })
+  return (projectId: string) =>
+    page.evaluate((id) => {
+      window.dispatchEvent(
+        new CustomEvent('test-project-change', {
+          detail: {
+            type: 'project_changed',
+            project_id: id,
+            revision: 'an older notification',
+          },
+        })
+      )
+    }, projectId)
+}
 
 export async function uploadedProject(route: Route) {
   const request = route.request()
@@ -113,10 +157,13 @@ export async function mockCloudStorage(
     const key = `${entry.id}/${entry.revision}`
     if (!versions.has(key)) versions.set(key, structuredClone(entry))
   }
+  await context.route('**/user/events', (route) =>
+    route.fulfill({ status: 204 })
+  )
   await context.route('**/user', (route) =>
     route.fulfill({
       json: {
-        id: '12902000-0000-4000-8000-000000000001',
+        id: userId,
         username: 'playwright',
         name: 'Playwright',
         email: 'playwright@example.com',
@@ -219,6 +266,7 @@ export async function mockCloudStorage(
     return route.fulfill({ json: cloudProjectResponse(requestedProject) })
   })
   return {
+    userId,
     reads,
     deletions,
     project,

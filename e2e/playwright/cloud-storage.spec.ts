@@ -20,7 +20,10 @@ import {
   setup,
   waitForAppLoad,
 } from '@e2e/playwright/lib/appSetup'
-import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
+import {
+  mockCloudStorage,
+  mockProjectEvents,
+} from '@e2e/playwright/lib/cloudStorageFixture'
 import {
   CLOUD_ENVIRONMENT,
   cloudProjectResponse,
@@ -28,67 +31,101 @@ import {
   zipProject,
 } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import type { ConversationResultsPage } from '@kittycad/lib'
-import { decode } from '@msgpack/msgpack'
-import type { Page } from '@playwright/test'
+import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 
+const librariesUrl = '/home?workspace=home'
 const projectId = '12902000-0000-4000-8000-000000000091'
 const isProjectUrl = (url: URL) => url.pathname === `/project/${projectId}`
+const otherProjectId = '12902000-0000-4000-8000-000000000093'
+
+async function mockSavedCloudChat(
+  context: BrowserContext,
+  page: Page,
+  testInfo: TestInfo
+) {
+  const conversationId = '12902000-0000-4000-8000-000000000094'
+  const title = 'Gear rack'
+  const prompt = 'Add relief holes'
+  const settings = setZookeeperConversationInProjectTomlContents(
+    projectToml(title),
+    CLOUD_ENVIRONMENT,
+    conversationId
+  )
+  if (settings instanceof Error) throw settings
+  await mockClientErrorReports(context)
+  await mockCloudStorage(context, {
+    // File units stay disabled until the modeling scene is ready.
+    mockModeling: !testInfo.tags.includes('@live-modeling'),
+    additionalProjects: [
+      {
+        id: otherProjectId,
+        title,
+        revision: '1',
+        files: {
+          'main.kcl': '@settings(kclVersion = 3.0)\n',
+          'project.toml': settings,
+        },
+      },
+    ],
+  })
+  await context.route('**/user/project-libraries**', (route) =>
+    route.fulfill({ json: { items: [], next_page: null } })
+  )
+  await page.route('**/ml/conversations?**', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: conversationId,
+            first_prompt: prompt,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+            user_id: '12902000-0000-4000-8000-000000000001',
+          },
+        ],
+      } satisfies ConversationResultsPage,
+    })
+  )
+  await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+}
+
+test(
+  'Recent Chats shows another project’s saved chat when opening a project URL and after reload',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ context, page }, testInfo) => {
+    await mockSavedCloudChat(context, page, testInfo)
+    await setup(context, page, testInfo, [], {
+      reload: false,
+      useDefaultWorkspace: true,
+    })
+    async function expectProjectAndChat() {
+      await expect(
+        page.getByRole('heading', { name: 'Cloud memory model', level: 1 })
+      ).toBeVisible({ timeout: 45_000 })
+      await expect(
+        page
+          .getByRole('region', { name: 'Recent Chats' })
+          .getByRole('button', { name: /Gear rack.*Add relief holes/ })
+      ).toBeVisible({ timeout: 15_000 })
+    }
+    await page.goto(`/project/${projectId}`)
+    await expectProjectAndChat()
+    await page.reload()
+    await expectProjectAndChat()
+  }
+)
 
 test.describe(
   'Modeling project drawer',
   { tag: ['@web', '@zookeeper'] },
   () => {
-    const otherProjectId = '12902000-0000-4000-8000-000000000093'
     const drawer = (page: Page) =>
       page.getByRole('complementary', { name: 'Project drawer' })
     const otherProject = (page: Page) =>
       drawer(page).getByRole('button', { name: 'Open Gear rack' })
 
     test.beforeEach(async ({ context, page }, testInfo) => {
-      const conversationId = '12902000-0000-4000-8000-000000000094'
-      const title = 'Gear rack'
-      const prompt = 'Add relief holes'
-      const settings = setZookeeperConversationInProjectTomlContents(
-        projectToml(title),
-        CLOUD_ENVIRONMENT,
-        conversationId
-      )
-      if (settings instanceof Error) throw settings
-      await mockClientErrorReports(context)
-      await mockCloudStorage(context, {
-        // File units stay disabled until the modeling scene is ready.
-        mockModeling: !testInfo.tags.includes('@live-modeling'),
-        additionalProjects: [
-          {
-            id: otherProjectId,
-            title,
-            revision: '1',
-            files: {
-              'main.kcl': '@settings(kclVersion = 3.0)\n',
-              'project.toml': settings,
-            },
-          },
-        ],
-      })
-      await context.route('**/user/project-libraries**', (route) =>
-        route.fulfill({ json: { items: [], next_page: null } })
-      )
-      await page.route('**/ml/conversations?**', (route) =>
-        route.fulfill({
-          json: {
-            items: [
-              {
-                id: conversationId,
-                first_prompt: prompt,
-                created_at: '2026-01-01T00:00:00Z',
-                updated_at: '2026-01-01T00:00:00Z',
-                user_id: '12902000-0000-4000-8000-000000000001',
-              },
-            ],
-          } satisfies ConversationResultsPage,
-        })
-      )
-      await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+      await mockSavedCloudChat(context, page, testInfo)
       await setup(context, page, testInfo, [], {
         reload: false,
         useDefaultWorkspace: true,
@@ -216,7 +253,7 @@ test(
       })
     )
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await page
       .getByRole('link', { name: 'Open Shared Designs library' })
       .click({ timeout: 90_000 })
@@ -304,7 +341,7 @@ test(
       return route.fallback()
     })
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await waitForAppLoad(page)
     await expect(
       page.getByTestId('project-status-badge').filter({ hasText: 'View-only' })
@@ -328,6 +365,10 @@ test(
     await expect(
       zookeeper.getByTestId('ml-ephant-conversation-input')
     ).toBeHidden()
+    await page.keyboard.press('ControlOrMeta+k')
+    await expect(page.getByTestId('command-bar-wrapper')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('command-bar-wrapper')).toBeHidden()
     await notice
       .getByRole('button', { name: 'Create an editable copy' })
       .click()
@@ -377,7 +418,7 @@ test(
     await setup(context, page, testInfo)
 
     try {
-      await page.goto('/home')
+      await page.goto(librariesUrl)
       const firstProject = page.getByText(project.title, { exact: true })
       const loading = page.getByRole('status', { name: 'Loading projects' })
       await expect(firstProject).toBeVisible({ timeout: 20_000 })
@@ -432,7 +473,7 @@ for (const startEmpty of [false, true]) {
         await route.fallback()
       })
       try {
-        await page.goto('/home')
+        await page.goto(librariesUrl)
         await waitForAppLoad(page)
         const loading = page.getByRole('status', { name: 'Loading projects' })
         const cloudLibraries = page.getByRole('region', {
@@ -481,7 +522,7 @@ test(
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await waitForAppLoad(page)
     const refresh = page.getByRole('button', { name: 'Refresh projects' })
     await expect(refresh).toHaveAttribute('aria-busy', 'false')
@@ -525,7 +566,7 @@ test(
 )
 
 test(
-  'polls revisions and reflects remote edits and deletions without reloading the page',
+  'picks up missed edits and deletions on return without checking while idle',
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
@@ -538,9 +579,7 @@ test(
     await installPausedClock(page)
     const initialReads = { ...remote.reads }
     await page.clock.runFor(8_000)
-    await expect
-      .poll(() => remote.reads.metadata)
-      .toBeGreaterThan(initialReads.metadata)
+    expect(remote.reads.metadata).toBe(initialReads.metadata)
     expect(remote.reads.downloads).toBe(initialReads.downloads)
 
     remote.project.files['main.kcl'] =
@@ -548,7 +587,6 @@ test(
     remote.project.files['new.kcl'] =
       '@settings(kclVersion = 3.0)\n// new remote file\n'
     remote.project.revision = 'remote-edit'
-    // Refocusing performs an immediate check even after backing off.
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await page.clock.runFor(1)
     await expect(page.locator('.cm-content').first()).toContainText(
@@ -560,9 +598,7 @@ test(
     expect(remote.reads.downloads).toBe(initialReads.downloads + 1)
     const metadataAfterChange = remote.reads.metadata
     await page.clock.runFor(4_000)
-    await expect
-      .poll(() => remote.reads.metadata)
-      .toBeGreaterThan(metadataAfterChange)
+    expect(remote.reads.metadata).toBe(metadataAfterChange)
 
     await page.getByRole('treeitem', { name: 'new.kcl', exact: true }).click()
     await expectActiveFile(page, 'new.kcl')
@@ -596,6 +632,7 @@ test(
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
+    const notifyChange = await mockProjectEvents(page)
     remote.project.files['dependency.kcl'] = '@settings(kclVersion = 3.0)\n'
     await setup(context, page, testInfo)
     await page.goto(`/project/${projectId}`)
@@ -620,15 +657,13 @@ test(
         '@settings(kclVersion = 3.0)\n// first external save\n'
       remote.project.revision = 'save-1'
       const firstDownload = remote.reads.downloads + 1
-      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await notifyChange(projectId)
       await expect.poll(() => remote.reads.downloads).toBe(firstDownload)
-      await page.clock.install()
       for (let save = 2; save <= 3; save++) {
         remote.project.files['main.kcl'] =
           `@settings(kclVersion = 3.0)\n// external save ${save}\n`
         remote.project.revision = `save-${save}`
-        // Keep the rebuild blocked through seven seconds of browser time.
-        await page.clock.fastForward(7_000)
+        await notifyChange(projectId)
         // New remote revisions must remain observable while Rust rebuilding is blocked.
         await expect
           .poll(() => remote.reads.downloads, {
@@ -648,7 +683,7 @@ test(
 )
 
 test(
-  'pauses cloud polling while hidden or offline and checks immediately on return',
+  'checks once when the tab becomes visible and stays idle when the network reconnects',
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
     await page.clock.install()
@@ -718,9 +753,9 @@ test(
           }
         }, state)
         await page.clock.runFor(1)
-        await expect
-          .poll(() => probes.evaluate((probes) => probes.count()))
-          .toBeGreaterThan(before)
+        expect(await probes.evaluate((probes) => probes.count())).toBe(
+          state === 'hidden' ? before + 1 : before
+        )
       }
     } finally {
       await probes.evaluate((probes) => probes.restore())
@@ -729,7 +764,7 @@ test(
 )
 
 test(
-  'detects remote revisions during Zookeeper work or unsaved edits and applies them when safe',
+  'applies cloud saves during a Zookeeper prompt but keeps unsaved local edits',
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
@@ -746,23 +781,17 @@ test(
     remote.project.files['main.kcl'] =
       '@settings(kclVersion = 3.0)\n// remote while busy\n'
     remote.project.revision = 'remote-busy'
-    const initialDownloads = remote.reads.downloads
-    const initialMetadata = remote.reads.metadata
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect
-      .poll(() => remote.reads.metadata)
-      .toBeGreaterThan(initialMetadata)
-    expect(remote.reads.downloads).toBe(initialDownloads)
-    await expect(page.locator('.cm-content').first()).not.toContainText(
-      'remote while busy'
-    )
-    await promptState.evaluate((state) => {
-      state.value = false
-    })
     await expect(page.locator('.cm-content').first()).toContainText(
       'remote while busy'
     )
+    expect(remote.downloadRequests.at(-1)?.revision).toBe('remote-busy')
+    await promptState.evaluate((state) => {
+      state.value = false
+    })
 
+    // Keep autosave from turning the local edit into a conflicting write.
+    await installPausedClock(page)
     await page.getByTestId('native-file-menu').evaluate((element) => {
       const editor = element.playwrightProject!.editor!
       editor.dispatch({
@@ -778,6 +807,7 @@ test(
     remote.project.revision = 'remote-dirty'
     const before = { ...remote.reads }
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.clock.runFor(1)
     await expect
       .poll(() => remote.reads.metadata)
       .toBeGreaterThan(before.metadata)
@@ -950,7 +980,7 @@ test(
           response.request().headers().authorization
         )
     })
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await expect(page.getByTestId('home-header')).toBeVisible({
       timeout: 30_000,
     })
@@ -1046,7 +1076,7 @@ test(
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await page
       .getByTestId('project-link')
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
@@ -1120,7 +1150,7 @@ test(
     remote.project.files['other.kcl'] =
       '@settings(kclVersion = 3.0)\n// target buffer\n'
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await waitForAppLoad(page)
     await applyTestSceneMode(page)
     await page
@@ -1216,74 +1246,32 @@ test(
 )
 
 test(
-  'cloud MCP updates refresh authoritative files without uploading them',
+  'cloud project events update the editor and file tree without uploading the changes',
   { tag: ['@web', '@zookeeper'] },
   async ({ context, page }, testInfo) => {
     test.setTimeout(180_000)
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
-    let connected = false
-    let send: (message: object) => void = () => {
-      throw new Error('Zookeeper socket has not connected')
-    }
-    await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
-      send = (message) => socket.send(JSON.stringify(message))
-      socket.onMessage((message) => {
-        const request =
-          typeof message === 'string' ? JSON.parse(message) : decode(message)
-        if (
-          request &&
-          typeof request === 'object' &&
-          'type' in request &&
-          request.type === 'list_modes'
-        ) {
-          connected = true
-          send({
-            conversation_id: {
-              conversation_id: '12902000-0000-4000-8000-000000000092',
-            },
-          })
-        }
-        if (
-          request &&
-          typeof request === 'object' &&
-          'type' in request &&
-          request.type === 'ping'
-        )
-          send({ pong: {} })
-      })
-    })
-    await setup(context, page, testInfo)
-    await page.goto('/home')
-    await page
-      .getByTestId('project-link')
-      .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
-      .click()
-    await expect(page).toHaveURL(isProjectUrl)
+    const notifyChange = await mockProjectEvents(page)
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(`/project/${projectId}?file=main.kcl`)
+    await waitForAppLoad(page)
     await expectActiveFile(page, 'main.kcl')
-    await expect.poll(() => connected, { timeout: 30_000 }).toBe(true)
     await expect
       .poll(() => page.evaluate(() => window.app.fileOperations.pending()), {
         timeout: 30_000,
       })
       .toBe(0)
+    await installPausedClock(page)
     const initialUploads = remote.uploads.length
     remote.project.files['main.kcl'] =
       '@settings(kclVersion = 3.0)\nwidth = 42\n'
     remote.project.files['new/data.bin'] = 'binary import'
     delete remote.project.files['parts/note.md']
     remote.project.revision = String(Number(remote.project.revision) + 1)
-    send({
-      tool_output: {
-        result: {
-          type: 'project_write_file',
-          call_id: 'cloud-write-1',
-          project_id: `cloud:${projectId}`,
-          ok: true,
-          output: cloudProjectResponse(remote.project),
-        },
-      },
-    })
+    await notifyChange(projectId)
+    await page.clock.runFor(5)
     await expect
       .poll(() => readEditorCode(page), {
         timeout: 30_000,
@@ -1317,17 +1305,8 @@ test(
     const downloadsBeforeDeletion = remote.downloads.length
     delete remote.project.files['main.kcl']
     remote.project.revision = String(Number(remote.project.revision) + 1)
-    send({
-      tool_output: {
-        result: {
-          type: 'project_rm',
-          call_id: 'cloud-remove-1',
-          project_id: `cloud:${projectId}`,
-          ok: true,
-          output: cloudProjectResponse(remote.project),
-        },
-      },
-    })
+    await notifyChange(projectId)
+    await page.clock.runFor(5)
     await expect
       .poll(() =>
         page

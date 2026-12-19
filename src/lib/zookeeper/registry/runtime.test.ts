@@ -1,4 +1,17 @@
+import {
+  recentChatsArea,
+  recentChatsService,
+} from '@src/lib/zookeeper/registry/recentChats'
+import {
+  homeComposerHandoff,
+  homeComposerPrompts,
+} from '@src/lib/zookeeper/registry/composer'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import {
+  composerDrafts,
+  composerDraftService,
+} from '@src/lib/zookeeper/registry/drafts'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import {
   workspaceVisibility,
@@ -29,9 +42,11 @@ import type { ProjectOperationsService } from '@src/lib/projectSession/projectOp
 import type { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/ZookeeperProjectDrawer'
 import {
   ZOOKEEPER_PROJECT_DRAWER,
+  zookeeperHomeService,
   zookeeperQuickPromptService,
   projectConnectionsService,
 } from '@src/lib/zookeeper/registry/contract'
+import { ControllableSetupWebSocket } from '@src/lib/zookeeper/testUtils'
 import type {
   ZookeeperSessionController,
   ZookeeperSessionControllerDependencies,
@@ -239,6 +254,326 @@ async function startRuntime(
   return { ...loader, runtime }
 }
 
+async function homePromptFixture(registry: Registry) {
+  const router = createRouterRegistryService()
+  const projects = createProjectSessionService(testFileOperations)
+  const { services, isLoggedIn } = createServices()
+  const user = signal<{ id: string }>({ id: crypto.randomUUID() })
+  const auth = { ...services.auth.peek(), user } as AuthRegistryService
+  router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
+    router.setLocation({
+      ...router.getLocation(),
+      key: 'project',
+      pathname: String(to),
+      state: options?.state,
+    })
+  })
+  await registry.configure([
+    zookeeperRuntimeRegistryItem,
+    homeComposerHandoff,
+    composerDrafts,
+    provide(shellSession, projects),
+    provide(routerService, router),
+    provide(authService, auth),
+  ])
+  const prompts = registry.required(zookeeperQuickPromptService)
+  const sessions = registry.required(homeComposerPrompts)
+  const path = '/shared'
+  const project = { kind: 'local', path } as const
+  const attachment = new File(['private'], 'drawing.txt')
+  const open = () =>
+    projects.openProject({
+      contents: { path, name: 'Shared', children: [] },
+      metadata: { title: 'Shared', readWriteAccess: true },
+    })
+  function send() {
+    sessions.select(project)
+    return prompts.openOnHome(
+      {
+        href: '/local/%2Fshared?workspace=home.preview',
+        state: { workspaceTabId: 'home' },
+      },
+      {
+        projectPath: path,
+        text: 'Private instructions',
+        mode: 'fast',
+        attachments: [attachment],
+      }
+    )
+  }
+  const sendOrQueue = vi
+    .fn<ZookeeperSessionController['sendOrQueue']>()
+    .mockReturnValue(true)
+  const controller = { ...createController(path).controller, sendOrQueue }
+  return {
+    router,
+    open,
+    send,
+    project,
+    projects,
+    prompts,
+    sessions,
+    controller,
+    sendOrQueue,
+    attachment,
+    isLoggedIn,
+    user,
+  }
+}
+
+it('only loads reasoning modes on demand and discards them on account changes and sign-out', async () => {
+  vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+  ControllableSetupWebSocket.instances = []
+  try {
+    await using registry = new Registry()
+    const { user, isLoggedIn } = await homePromptFixture(registry)
+    const modes = registry.required(zookeeperHomeService).reasoningModes
+    const sockets = ControllableSetupWebSocket.instances
+    const listModes = JSON.stringify({ type: 'list_modes' })
+    const response = {
+      modes_response: {
+        default_mode: 'deep',
+        modes: [
+          { id: 'deep', label: 'Deep', description: 'Thorough', icon: 'brain' },
+        ],
+      },
+    }
+    expect(sockets).toHaveLength(0)
+    modes?.value?.loadFromHome('token')
+    modes?.value?.loadFromHome('token')
+    expect(sockets).toHaveLength(1)
+    sockets[0].open()
+    await vi.waitFor(() => expect(sockets[0].sentPayloads).toContain(listModes))
+    user.value = { id: 'second' }
+    expect(sockets[0].close).toHaveBeenCalled()
+    sockets[0].receive(response)
+    expect(modes?.value?.current.value).toBeUndefined()
+
+    modes?.value?.loadFromHome('next')
+    sockets[1].open()
+    await vi.waitFor(() => expect(sockets[1].sentPayloads).toContain(listModes))
+    sockets[1].receive(response, 'msgpack')
+    expect(modes?.value?.current.value?.defaultMode).toBe('deep')
+    expect(sockets[1].close).toHaveBeenCalled()
+    modes?.value?.loadFromHome('next')
+    expect(sockets).toHaveLength(2)
+    isLoggedIn.value = false
+    expect(modes?.value).toBeUndefined()
+    isLoggedIn.value = true
+    expect(modes?.value?.current.value).toBeUndefined()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('discards an interrupted quick prompt on sign-out even if the same account returns', async () => {
+  await using registry = new Registry()
+  const { prompts, project, controller, isLoggedIn, sendOrQueue } =
+    await homePromptFixture(registry)
+  await prompts.openWithPrompt(project.path, 'Private instructions', {
+    type: 'local',
+    path: project.path,
+  })
+  isLoggedIn.value = false
+  isLoggedIn.value = true
+  prompts.attach(controller)
+  expect(sendOrQueue).not.toHaveBeenCalled()
+})
+
+it('releases a pending Home send on sign-out even when project navigation is blocked', async () => {
+  await using registry = new Registry()
+  const { send, router, isLoggedIn, open, prompts, controller, sendOrQueue } =
+    await homePromptFixture(registry)
+  const blocked = Promise.withResolvers<undefined>()
+  router.setNavigate(async (_to: To | number, options?: NavigateOptions) => {
+    await blocked.promise
+    router.setLocation({
+      ...router.getLocation(),
+      key: 'late-project',
+      state: options?.state,
+    })
+  })
+  const done = send()
+  isLoggedIn.value = false
+  expect(await done).toBe(false)
+  isLoggedIn.value = true
+  blocked.resolve(undefined)
+  await blocked.promise
+  prompts.attach(controller, open())
+  expect(sendOrQueue).not.toHaveBeenCalled()
+})
+
+it.each(['failed load', 'Back before chat connects'])(
+  'does not send a pending Home draft on Forward after %s',
+  async (reason) => {
+    await using registry = new Registry()
+    const { router, send, open, prompts, controller, sendOrQueue, sessions } =
+      await homePromptFixture(registry)
+    const home = router.getLocation()
+    const opening = reason === 'failed load' ? undefined : open()
+    const done = send()
+    const destination = router.getLocation()
+    if (!opening) expect(sessions.selection.peek()).toBeUndefined()
+    router.setLocation(home)
+    const reopened = opening ?? open()
+    router.setLocation(destination)
+    prompts.attach(controller, reopened)
+    expect(sendOrQueue).not.toHaveBeenCalled()
+    expect(await done).toBe(false)
+  }
+)
+
+it.each(['timeout', 'failed connection'] as const)(
+  'keeps the first prompt in the created project after a %s without a late send',
+  async (reason) => {
+    await using registry = new Registry()
+    const {
+      open,
+      send,
+      prompts,
+      controller,
+      sendOrQueue,
+      attachment,
+      sessions,
+      project,
+      router,
+    } = await homePromptFixture(registry)
+    const drafts = registry.required(composerDraftService).current.peek()
+    const home = drafts.get(firstPromptKey())
+    home.setText('Private instructions')
+    home.setAttachments([{ file: attachment, isPastedText: false }])
+    const opening = open()
+    vi.useFakeTimers()
+    try {
+      const done = send()
+      const location = router.getLocation()
+      const selected = sessions.selection.peek()
+      if (reason === 'timeout') await vi.advanceTimersByTimeAsync(15_000)
+      else sessions.fail(selected)
+      expect(sessions.failed.value).toBe(selected)
+      expect(await done).toBe(false)
+      const draft = drafts.get(firstPromptKey(project.path))
+      expect(draft.text()).toBe('Private instructions')
+      expect(draft.attachments()[0].file).toBe(attachment)
+      expect(home.text()).toBe('')
+      sessions.retry(selected)
+      expect(sessions.selection.peek()).not.toBe(selected)
+      expect(sessions.selection.peek()?.project).toEqual(project)
+      expect(router.getLocation()).toBe(location)
+      prompts.attach(controller, opening)
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(sessions.failed.value).toBeUndefined()
+      expect(sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)
+
+it('keeps newer Home edits separate from a prompt the new project rejected', async () => {
+  await using registry = new Registry()
+  const { open, send, prompts, controller, sendOrQueue, attachment, project } =
+    await homePromptFixture(registry)
+  const drafts = registry.required(composerDraftService).current.peek()
+  const opening = open()
+  const done = send()
+  const home = drafts.get(firstPromptKey())
+  home.setText('A different design')
+  sendOrQueue.mockReturnValue(false)
+  prompts.attach(controller, opening)
+  expect(await done).toBe(false)
+  expect(home.text()).toBe('A different design')
+  const draft = drafts.get(firstPromptKey(project.path))
+  expect(draft.text()).toBe('Private instructions')
+  expect(draft.attachments()[0].file).toBe(attachment)
+})
+
+it.each([true, false])(
+  'acknowledges a Home draft only after its controller answers (accepted: %s)',
+  async (accepted) => {
+    await using registry = new Registry()
+    const { open, send, router, prompts, controller, sendOrQueue, attachment } =
+      await homePromptFixture(registry)
+    const answered = vi.fn()
+    const opening = open()
+    const done = send().then(answered)
+    expect(router.getLocation().state).toMatchObject({
+      workspaceTabId: 'home',
+      newHomeProject: true,
+    })
+    await Promise.resolve()
+    expect(answered).not.toHaveBeenCalled()
+    sendOrQueue.mockReturnValue(accepted)
+    const detach = prompts.attach(controller, opening)
+    await done
+    expect(answered).toHaveBeenCalledExactlyOnceWith(accepted)
+    detach()
+    prompts.attach(controller, opening)
+    expect(sendOrQueue).toHaveBeenCalledExactlyOnceWith(
+      'Private instructions',
+      'fast',
+      [attachment]
+    )
+  }
+)
+
+it.each([
+  'account',
+  'sign-out',
+  'opening',
+  'conversation',
+  'redirect',
+  'failure',
+])(
+  'keeps the Home draft out of another chat when interrupted by %s',
+  async (reason) => {
+    await using registry = new Registry()
+    const {
+      open,
+      send,
+      project,
+      projects,
+      router,
+      user,
+      isLoggedIn,
+      prompts,
+      sessions,
+      controller,
+      sendOrQueue,
+    } = await homePromptFixture(registry)
+    const opening = open()
+    const done = send()
+    switch (reason) {
+      case 'account':
+        user.value = { id: 'second' }
+        break
+      case 'sign-out':
+        isLoggedIn.value = false
+        break
+      case 'opening':
+        projects.suspend()
+        break
+      case 'conversation':
+        sessions.select(project, 'existing')
+        break
+      case 'redirect':
+        router.setLocation({
+          ...router.getLocation(),
+          key: 'other',
+          state: null,
+        })
+        break
+      case 'failure':
+        sessions.cancel(sessions.selection.peek())
+        break
+    }
+    expect(await done).toBe(false)
+    isLoggedIn.value = true
+    prompts.attach(controller, opening.signal.aborted ? open() : opening)
+    expect(sendOrQueue).not.toHaveBeenCalled()
+  }
+)
+
 it.each([
   [
     '/projects/Bracket A',
@@ -361,6 +696,65 @@ it.each([true, false])(
   }
 )
 
+it('lists a new project in Recent Chats while its turn continues away from the tab', async () => {
+  await using registry = new Registry()
+  await registry.configure([zookeeperRuntimeRegistryItem, recentChatsArea])
+  const sessions = registry.required(projectConnectionsService)
+  const chats = registry.required(recentChatsService)
+  const lifetime = new AbortController()
+  const path = '/new-bracket'
+  const opening = {}
+  const { controller, hasPendingWork } = createController(path)
+  hasPendingWork.value = true
+  const details = signal(
+    new Map([
+      [
+        'turn',
+        {
+          status: 'working' as const,
+          summary: 'Sketch a bracket',
+          updatedAt: 1,
+        },
+      ],
+    ])
+  )
+  const deps = {
+    projectReference: {
+      path,
+      name: 'new-bracket',
+      title: 'Bracket',
+      readWriteAccess: true,
+    },
+    projectHost: { identity: () => opening },
+  } as Extract<ZookeeperSessionControllerDependencies, { projectHost: unknown }>
+  await sessions.connect(
+    deps,
+    () => ({
+      ...controller,
+      currentConversationId: signal('turn'),
+      conversationIds: signal(['turn']),
+      conversationDetails: details,
+      quickPromptPreview: signal(undefined),
+      queuedPromptCounts: signal(new Map()),
+      isResumingInterruptedTurn: signal(false),
+    }),
+    lifetime.signal,
+    () => () => {}
+  )
+  lifetime.abort()
+  await Promise.resolve()
+  expect(chats.rows.value).toMatchObject([
+    {
+      projectName: 'Bracket',
+      label: 'Sketch a bracket',
+      status: 'working',
+      project: { localProjectPath: path },
+    },
+  ])
+  hasPendingWork.value = false
+  await vi.waitFor(() => expect(chats.rows.value).toEqual([]))
+})
+
 it('keeps Home prompts running independently and reconnects the original project on return', async () => {
   const registry = new Registry()
   const router = createRouterRegistryService()
@@ -389,6 +783,7 @@ it('keeps Home prompts running independently and reconnects the original project
         hasPendingWork,
         sendOrQueue: vi.fn(() => {
           hasPendingWork.value = true
+          return true
         }),
       }
     }
@@ -883,6 +1278,35 @@ describe('Zookeeper runtime', () => {
     )
 
     await runtime.dispose()
+  })
+
+  it('keeps project modes on token refresh and replaces them on account switch', async () => {
+    const { services, token } = createServices()
+    const user = signal({ id: 'first' })
+    services.auth.value = {
+      ...services.auth.value,
+      user,
+    } as AuthRegistryService
+    const { runtime, createZookeeperSessionController, controllers } =
+      await startRuntime(services)
+    try {
+      const first = createZookeeperSessionController.mock.calls[0][0]
+      expect(first.reasoningModes).toBeDefined()
+      token.value = 'refreshed'
+      expect(runtime.reasoningModes.value).toBe(first.reasoningModes)
+      expect(controllers[0].dispose).not.toHaveBeenCalled()
+
+      user.value = { id: 'second' }
+      expect(controllers[0].dispose).toHaveBeenCalledOnce()
+      await vi.waitFor(() =>
+        expect(createZookeeperSessionController).toHaveBeenCalledTimes(2)
+      )
+      const next = createZookeeperSessionController.mock.calls[1][0]
+      expect(next.reasoningModes).not.toBe(first.reasoningModes)
+      expect(next.reasoningModes).toBe(runtime.reasoningModes.value)
+    } finally {
+      await runtime.dispose()
+    }
   })
 
   it('starts a session only while the project is editable', async () => {

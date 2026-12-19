@@ -70,6 +70,7 @@ import {
   type ProjectLibrary,
 } from '@src/lib/projectLibraries'
 import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
+import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
 import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { observations as authObservations } from '@src/lib/auth/registry/contract'
@@ -169,8 +170,10 @@ export default defineFactory({
     const libraryIds = computed(() => libraries.value.map(({ id }) => id))
     const projectListingRoute = computed(() => {
       const path = pathname.value
-      if (path?.startsWith(`${PATHS.PROJECT}/`)) return PATHS.PROJECT
-      if (path === PATHS.HOME || path?.startsWith(`${PATHS.LIBRARY}/`))
+      if (!path) return
+      // Recent Chats needs the full project list, even when a URL bypasses Home.
+      if (getProjectShellBasePath(path)) return PATHS.PROJECT
+      if (path === PATHS.HOME || path.startsWith(`${PATHS.LIBRARY}/`))
         return path
     })
     let disposed = false

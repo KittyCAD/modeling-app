@@ -1,5 +1,6 @@
 import { observeService } from '@src/registry/inputs'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { homePreview } from '@src/lib/projectSession/registry/homePreview'
 import { effect, untracked } from '@preact/signals-core'
 import { contribute, factory } from 'plankton'
 import type { Command } from '@src/lib/commandTypes'
@@ -38,6 +39,7 @@ const PROJECT_MENU_SCOPE = 'project-session.actions'
 export const projectMenuCommands = factory({
   dependencies: {
     tabs: observeService(workspaceTabsService),
+    homePreview,
     projectsInput,
     editorsInput,
     filesInput,
@@ -46,6 +48,7 @@ export const projectMenuCommands = factory({
   },
   create: ({
     tabs,
+    homePreview,
     projectsInput,
     editorsInput,
     filesInput,
@@ -97,6 +100,7 @@ export const projectMenuCommands = factory({
           if (action === 'import')
             return {
               ...createSessionImportCommand(session, {
+                homePreview,
                 projects,
                 files,
                 destination: () => tabs.current.peek()?.selection.peek(),
