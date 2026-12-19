@@ -18,6 +18,7 @@ import {
   saveUser,
   Section,
   useResource,
+  useSharedResource,
 } from '@src/lib/account/resources'
 import { Invoices, money } from '@src/lib/account/Invoices'
 import styles from './Account.module.css'
@@ -81,7 +82,11 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
   const api = admin ? organization : personal
   const subscription = useResource(token, api.subscription)
   const balance = useResource(token, api.balance)
-  const methods = useResource(token, api.methods)
+  const methods = useSharedResource(
+    props,
+    admin ? 'organizationCards' : 'personalCards',
+    api.methods
+  )
   const prepaid = useResource(token, org ? undefined : usesPrepaidCredits)
   const plan = subscription.data?.modeling_app
   const canRemoveCard =
@@ -280,7 +285,7 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
             account={props}
             api={api}
             canRemove={canRemoveCard}
-            refresh={methods.retry}
+            refresh={methods.refreshAll}
           />
         ) : (
           <LoadStatus {...methods} label="payment methods" />

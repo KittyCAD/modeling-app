@@ -769,3 +769,44 @@ it.each(['consent', 'card'])(
     expect(sessionExpiredNotice.peek()).toBeUndefined()
   }
 )
+
+it('refreshes email consent in both Account Areas after opting out', async () => {
+  render(
+    <>
+      <AccountArea />
+      <AccountArea />
+    </>
+  )
+  const boxes = await screen.findAllByRole('checkbox')
+  expect(boxes).toHaveLength(2)
+  request.mockResolvedValueOnce(new Response(null, { status: 204 }))
+  for (let n = 0; n < 2; n++)
+    request.mockResolvedValueOnce(
+      Response.json({ status: 'declined', is_subscribed: false })
+    )
+  fireEvent.click(boxes[0])
+  await waitFor(() =>
+    expect(screen.getAllByRole('checkbox', { checked: false })).toHaveLength(2)
+  )
+})
+
+it('removes a deleted card from both Billing Areas', async () => {
+  organization.current.value = member
+  render(
+    <>
+      <BillingArea />
+      <BillingArea />
+    </>
+  )
+  const buttons = await screen.findAllByRole('button', { name: /Remove card/ })
+  expect(buttons).toHaveLength(2)
+  fireEvent.click(buttons[0])
+  request
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ items: [] }))
+    .mockResolvedValueOnce(Response.json({ items: [] }))
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm removal' }))
+  await waitFor(() =>
+    expect(screen.getAllByText('No saved payment methods.')).toHaveLength(2)
+  )
+})

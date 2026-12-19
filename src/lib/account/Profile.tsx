@@ -11,6 +11,7 @@ import {
   saveUser,
   Section,
   useResource,
+  useSharedResource,
 } from '@src/lib/account/resources'
 import styles from './Account.module.css'
 
@@ -215,8 +216,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
 }
 
 function Preferences(props: AccountProps) {
-  const { token } = props
-  const preference = useResource(token, consent)
+  const preference = useSharedResource(props, 'consent', consent)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
   const state = preference.data
@@ -235,7 +235,7 @@ function Preferences(props: AccountProps) {
           ? users.user_email_marketing_consent_request_post({ client })
           : users.user_email_marketing_consent_decline_post({ client })
       )
-      if (saved) preference.retry()
+      if (saved) preference.refreshAll()
     } catch {
       setError(true)
     } finally {

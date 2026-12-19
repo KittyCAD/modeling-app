@@ -13,12 +13,35 @@ import { ActionButton } from '@src/components/ActionButton'
 import type { ActionButtonVariant } from '@src/components/actionButtonStyles'
 import styles from './Account.module.css'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
 
 export interface AccountProps {
   auth: AuthRegistryService
   user: UserResponse
   token: string
+}
+
+// Duplicated Areas keep independent presentation but refresh the same
+// account resource after a successful write, even if the writer closed.
+const refreshes = new WeakMap<AuthRegistryService, EventTarget>()
+
+export function useSharedResource<T>(
+  { auth, token }: AccountProps,
+  name: 'consent' | 'personalCards' | 'organizationCards',
+  load: (client: Client) => Promise<T>
+) {
+  const resource = useResource(token, load)
+  const { retry } = resource
+  useEffect(() => {
+    const events = refreshes.get(auth) ?? new EventTarget()
+    refreshes.set(auth, events)
+    events.addEventListener(name, retry)
+    return () => events.removeEventListener(name, retry)
+  }, [auth, name, retry])
+  return {
+    ...resource,
+    refreshAll: () => refreshes.get(auth)?.dispatchEvent(new Event(name)),
+  }
 }
 
 export function useResource<T>(
@@ -46,7 +69,8 @@ export function useResource<T>(
     )
     return () => controller.abort()
   }, [token, load, attempt])
-  return { ...result, retry: () => setAttempt((n) => n + 1) }
+  const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  return { ...result, retry }
 }
 
 export function LoadStatus({
