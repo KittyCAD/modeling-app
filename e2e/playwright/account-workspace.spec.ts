@@ -14,6 +14,7 @@ test(
     )
     const responses: Record<string, unknown> = {
       '/user/oauth2/providers': ['github'],
+      '/user/billing/bundles': { prepaid: false, offers: [], purchases: [] },
       '/user/email-marketing-consent': {
         status: 'confirmed',
         is_subscribed: true,
@@ -57,7 +58,7 @@ test(
       '/user/factory/invoices': { items: [] },
     }
     await page.route(
-      /\/user\/(oauth2\/providers|email-marketing-consent|payment\/(subscriptions|balance|methods|invoices)|factory\/invoices)(\?|$)/,
+      /\/user\/(oauth2\/providers|email-marketing-consent|billing\/bundles|payment\/(subscriptions|balance|methods|invoices)|factory\/invoices)(\?|$)/,
       (route) =>
         route.fulfill({
           json: responses[new URL(route.request().url()).pathname],
@@ -69,6 +70,9 @@ test(
     await expect(page).toHaveURL(/\/home\?workspace=account/)
     await page.getByRole('button', { name: 'Edit details' }).waitFor()
     await expect(page.getByText('$16.25')).toBeVisible()
+    await expect(
+      page.getByRole('switch', { name: 'Pay-as-you-go usage' })
+    ).toBeVisible()
     await expect(page.getByText('INV-0132')).toBeVisible()
     const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
     await expect(

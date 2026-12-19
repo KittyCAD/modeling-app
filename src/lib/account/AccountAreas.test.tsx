@@ -61,7 +61,9 @@ vi.mock('@src/lib/kcClient', async () => {
   return { createKCClient: () => new Client({ fetch: globalThis.fetch }) }
 })
 const request = vi.fn<typeof fetch>()
+const bundleOverview = vi.fn(async () => Response.json({ prepaid: false }))
 beforeEach(() => {
+  bundleOverview.mockReset()
   auth.user.value = user
   auth.isLoggedIn.value = true
   organization.current.value = undefined
@@ -77,6 +79,7 @@ beforeEach(() => {
       })
     if (pathname === '/user' && init?.method === 'PUT')
       return Response.json({ ...user, ...JSON.parse(String(init.body)) })
+    if (pathname === '/user/billing/bundles') return bundleOverview()
     if (pathname.endsWith('/subscriptions'))
       return Response.json({
         modeling_app: {
@@ -181,6 +184,48 @@ it('saves profile edits without sending pay-as-you-go consent or the login email
   expect(body).not.toHaveProperty('allow_pay_as_you_go')
   expect(body).not.toHaveProperty('email')
 })
+
+it('waits for billing mode and hides pay-as-you-go after switching to prepaid', async () => {
+  const pending = Promise.withResolvers<Response>()
+  bundleOverview.mockReturnValueOnce(pending.promise)
+  render(<BillingArea />)
+  const plan = billingSection('Your plan')
+  expect(await plan.findByText('Pro')).toBeVisible()
+  expect(plan.getByText(/Loading billing mode/)).toBeVisible()
+  expect(plan.queryByRole('switch')).toBeNull()
+
+  pending.resolve(Response.json({ prepaid: false }))
+  expect(await plan.findByRole('switch')).toBeVisible()
+  bundleOverview.mockResolvedValueOnce(Response.json({ prepaid: true }))
+  fireEvent.click(plan.getByRole('button', { name: 'Refresh' }))
+  await waitFor(() =>
+    expect(plan.queryByText(/Loading billing mode/)).toBeNull()
+  )
+  expect(plan.queryByText('Pay-as-you-go usage')).toBeNull()
+  expect(plan.queryByRole('switch')).toBeNull()
+  expect(await screen.findByText('$15.50')).toBeVisible()
+})
+
+it('keeps pay-as-you-go hidden until a failed billing mode check succeeds', async () => {
+  bundleOverview.mockResolvedValueOnce(new Response(null, { status: 503 }))
+  render(<BillingArea />)
+  const plan = billingSection('Your plan')
+  expect(await plan.findByRole('alert')).toHaveTextContent(/billing mode/)
+  expect(plan.queryByRole('switch')).toBeNull()
+  fireEvent.click(plan.getByRole('button', { name: 'Try again' }))
+  expect(await plan.findByRole('switch')).toBeChecked()
+})
+
+it.each([403, 404])(
+  'keeps pay-as-you-go when bundles are unavailable (%i)',
+  async (status) => {
+    bundleOverview.mockResolvedValueOnce(new Response(null, { status }))
+    render(<BillingArea />)
+    expect(
+      await screen.findByRole('switch', { name: 'Pay-as-you-go usage' })
+    ).toBeChecked()
+  }
+)
 
 it('waits for confirmation and preserves concurrent profile edits when changing paid usage', async () => {
   render(
@@ -287,6 +332,7 @@ it('lets a member remove a personal card while the organization has a paid plan'
   const balance = billingSection('Organization balance')
   expect(await balance.findByText('$15.50')).toBeVisible()
   const personal = billingSection('Personal billing')
+  expect(bundleOverview).not.toHaveBeenCalled()
   expect(
     personal.getByRole('switch', { name: 'Pay-as-you-go usage' })
   ).toBeChecked()
@@ -370,6 +416,7 @@ it('waits for membership, then lets an admin view personal invoices separately',
   const cards = billingSection('Organization payment methods')
   expect(cards.getByRole('button', { name: /Remove card/ })).toBeDisabled()
   const personal = billingSection('Personal billing')
+  expect(bundleOverview).not.toHaveBeenCalled()
   expect(
     personal.getByRole('switch', { name: 'Pay-as-you-go usage' })
   ).toBeChecked()
