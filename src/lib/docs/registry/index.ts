@@ -1,8 +1,14 @@
 import { signal } from '@preact/signals-core'
 import { createElement, lazy } from 'react'
 import type { DocsReader } from '@src/lib/docs/Docs'
-import { isDocsQuery } from '@src/lib/docs/command'
-import { contribute, factory } from 'plankton'
+import { areaLookupsFacet } from '@src/lib/zookeeper/registry/contract'
+import instructions from '@src/lib/docs/APP_USAGE.md?raw'
+import {
+  docsCommand,
+  searchDocumentation,
+  isDocsQuery,
+} from '@src/lib/docs/command'
+import { contribute, factory, type InputOf } from 'plankton'
 import {
   workspaceAreasFacet,
   type AreaContribution,
@@ -74,6 +80,23 @@ function createDocsArea(): AreaContribution {
 export default factory({
   create() {
     const area = createDocsArea()
-    return { items: [contribute(workspaceAreasFacet, () => area)] }
+    const search: InputOf<typeof areaLookupsFacet> = {
+      command: docsCommand,
+      instructions: instructions.trim(),
+      async lookup(args) {
+        const result = await searchDocumentation(args)
+        if (result instanceof Error) return result
+        return {
+          result,
+          display: { area_id: area.id, action: 'search', value: result.query },
+        }
+      },
+    }
+    return {
+      items: [
+        contribute(workspaceAreasFacet, () => area),
+        contribute(areaLookupsFacet, () => search, { key: docsCommand.id }),
+      ],
+    }
   },
 })

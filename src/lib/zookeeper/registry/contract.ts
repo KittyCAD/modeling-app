@@ -1,6 +1,8 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import type {
   ApplicationAutomation,
+  ClientCommandDefinition,
+  ClientCommandError,
   ClientCommandTransport,
 } from '@src/lib/zookeeper/clientCommands'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
@@ -12,7 +14,7 @@ import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabiliti
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
 import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
-import { contract, service } from 'plankton'
+import { contract, Facet, service } from 'plankton'
 
 export const ZOOKEEPER_PROJECT_DRAWER = 'zookeeper.projectDrawer'
 
@@ -102,4 +104,23 @@ export interface ProjectClientCommands {
 
 export const projectClientCommandsService = service<ProjectClientCommands>(
   'zookeeper.projectClientCommands'
+)
+
+/** Lookups can return reference data during editing. Only Zookeeper may
+ * present the result, after checking the active turn and user permissions. */
+type AreaLookup = {
+  command: ClientCommandDefinition
+  instructions: string
+  lookup: (args: Record<string, unknown>) => Promise<
+    | ClientCommandError
+    | {
+        result: Record<string, unknown>
+        display: { area_id: string; action: string; value: string }
+      }
+  >
+}
+
+export const areaLookupsFacet = new Facet<AreaLookup, readonly AreaLookup[]>(
+  'zookeeper.areaLookups',
+  (lookups) => lookups
 )

@@ -1,6 +1,5 @@
 import { proactiveWorkspaceChanges } from '@src/lib/zookeeper/workspacePreferences'
 import { effect, signal, type ReadonlySignal } from '@preact/signals-core'
-import { docsCommand, searchDocumentation } from '@src/lib/docs/command'
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
 import { isRecord } from '@src/lib/utils'
 import type { ApplicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
@@ -43,7 +42,6 @@ type Options = Parameters<ProjectClientCommands['connect']>[0] & {
 
 const commands: ClientCommandDefinition[] = [
   ...applicationCommands,
-  docsCommand,
   {
     id: 'application.area',
     title: 'Run an Area action',
@@ -175,7 +173,9 @@ export function connectApplication(
     }
   }
   const automation: ApplicationAutomation = {
-    commands,
+    get commands() {
+      return [...commands, ...inputs.lookups.value.map((item) => item.command)]
+    },
     conversation: () => conversation,
     proactive: () => proactiveWorkspaceChanges(accountId),
     acceptTab() {
@@ -187,7 +187,10 @@ export function connectApplication(
     },
     async execute(request, next, connected) {
       const actionTurn = turn.peek()
+      const { command_id: id, arguments: args } = request
+      const lookup = inputs.lookups.value.find((item) => item.command.id === id)
       const isCurrent = () =>
+        (!lookup || inputs.lookups.value.includes(lookup)) &&
         current() &&
         actionTurn === turn.value &&
         deps.isResponding() &&
@@ -196,15 +199,12 @@ export function connectApplication(
         return new ClientCommandError(
           'The originating response or tab is no longer active. Discard this action.'
         )
-      const { command_id: id, arguments: args } = request
       if (args.intent === 'standing' && !personal)
         return new ClientCommandError(
           'There are no active personal instructions granting permission.'
         )
       const canRunDuringInteraction =
-        id === 'application.search' ||
-        id === 'workspaces.inspect' ||
-        id === docsCommand.id
+        id === 'application.search' || id === 'workspaces.inspect' || !!lookup
       const sketchRequest =
         id === 'application.area' &&
         args.area_id === 'kcl.modeling' &&
@@ -330,9 +330,10 @@ export function connectApplication(
         return { completed: true }
       }
       if (id === 'application.area') return runArea(args)
-      if (id === docsCommand.id) {
-        const result = await searchDocumentation(args)
-        if (result instanceof Error) return result
+      if (lookup) {
+        const response = await lookup.lookup(args)
+        if (response instanceof Error) return response
+        const { result, display } = response
         if (!isCurrent())
           return new ClientCommandError(
             'The originating response or tab is no longer active.'
@@ -345,9 +346,7 @@ export function connectApplication(
         )
           return { ...result, displayed: false }
         const shown = await runArea({
-          area_id: 'docs',
-          action: 'search',
-          value: result.query,
+          ...display,
           intent: 'proactive',
         })
         if (!isCurrent())
@@ -390,7 +389,11 @@ export function connectApplication(
       transport.beginTurn?.()
       const settings = await getApplicationInstructions(deps.accountId, files)
       personal = !!settings.personalText
-      return settings
+      const guidance = inputs.lookups.value.map((item) => item.instructions)
+      return {
+        ...settings,
+        instructions: [settings.instructions, ...guidance].join('\n\n'),
+      }
     },
   }
 }

@@ -1,6 +1,7 @@
 import { setProactiveWorkspaceChanges } from '@src/lib/zookeeper/workspacePreferences'
 import { signal } from '@preact/signals-core'
-import { Registry } from 'plankton'
+import docs from '@src/lib/docs/registry'
+import { Registry, slot, contribute, type InputOf } from 'plankton'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
@@ -9,7 +10,10 @@ import { area } from '@src/lib/workspaces/presets'
 import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
 import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
 import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
-import type { ProjectClientCommands } from '@src/lib/zookeeper/registry/contract'
+import {
+  areaLookupsFacet,
+  type ProjectClientCommands,
+} from '@src/lib/zookeeper/registry/contract'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -97,6 +101,8 @@ async function startChat() {
     )
   }
   return {
+    registry,
+    automation,
     startSketch,
     tab,
     loaded,
@@ -196,5 +202,85 @@ it('rechecks permission after waiting for an Area to load', async () => {
   expect(await waiting).toMatchObject({
     message: expect.stringContaining('disabled'),
   })
+  expect(action.run).not.toHaveBeenCalled()
+})
+
+it('advertises and executes the installed lookup on an existing chat and withdraws its guidance on removal', async () => {
+  const { registry, automation, transport, arrangement } = await startChat()
+  const features = slot([docs])
+  await registry.configure([features])
+  expect(automation?.commands?.map((command) => command.id)).toContain(
+    'docs.search'
+  )
+  expect(
+    (await transport.prepareTurn?.('second', 'chat'))?.instructions
+  ).toContain('docs.search')
+  arrangement.begin()
+  const request = {
+    command_id: 'docs.search',
+    arguments: { query: 'extrude solid' },
+  }
+  const fallback = vi.fn(async () => 'unavailable')
+  expect(
+    await automation?.execute?.(request, fallback, () => true)
+  ).toMatchObject({
+    displayed: false,
+    results: expect.arrayContaining([
+      expect.objectContaining({ title: 'Extrude Solid' }),
+    ]),
+  })
+  expect(fallback).not.toHaveBeenCalled()
+  arrangement.cancel()
+  await registry.replace(features, [])
+  expect(automation?.commands?.map((command) => command.id)).not.toContain(
+    'docs.search'
+  )
+  expect(
+    (await transport.prepareTurn?.('third', 'chat'))?.instructions
+  ).not.toContain('docs.search')
+  expect(await automation?.execute?.(request, fallback, () => true)).toBe(
+    'unavailable'
+  )
+})
+
+it('discards results when a lookup is removed before it finishes', async () => {
+  const { registry, automation, action, loaded } = await startChat()
+  loaded.value = true
+  const waiting = Promise.withResolvers<undefined>()
+  const lookup: InputOf<typeof areaLookupsFacet> = {
+    command: {
+      id: 'example.search',
+      title: 'Example',
+      description: 'Example',
+      input_schema: {
+        type: 'object',
+        properties: {},
+        required: [],
+        additionalProperties: false,
+      },
+    },
+    instructions: 'Example',
+    async lookup() {
+      await waiting.promise
+      return {
+        result: {},
+        display: {
+          area_id: 'kcl.modeling',
+          action: 'sketchToolbar',
+          value: '',
+        },
+      }
+    },
+  }
+  const features = slot([contribute(areaLookupsFacet, () => lookup)])
+  await registry.configure([features])
+  const result = automation?.execute?.(
+    { command_id: 'example.search', arguments: {} },
+    vi.fn(),
+    () => true
+  )
+  await registry.replace(features, [])
+  waiting.resolve(undefined)
+  expect(await result).toBeInstanceOf(Error)
   expect(action.run).not.toHaveBeenCalled()
 })
