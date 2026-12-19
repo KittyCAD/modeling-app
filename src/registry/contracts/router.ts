@@ -3,6 +3,9 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import { contract, service } from 'plankton'
 import type { Location, NavigateFunction } from 'react-router-dom'
 
+// Confirming returns a commit action. Only the navigation that is still active may invoke it.
+export type NavigationDecision = Promise<(() => boolean) | undefined>
+
 export type RouterRuntimeValues = {
   location: Location
   navigate: NavigateFunction

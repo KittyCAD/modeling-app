@@ -5,9 +5,14 @@ import { reportRejection } from '@src/lib/trap'
 import {
   type createWorkspaceTabs,
   historyForTab,
+  newWorkspaceTabHistory,
   type WorkspaceTab,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
+import {
+  prepareProjectSwitch,
+  type ProjectSwitchGuard,
+} from '@src/lib/workspaces/projectSwitch'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
 
 export function showsWorkspaceTabs(path: string | undefined) {
@@ -25,10 +30,14 @@ export function createTabActions(
   store: ReturnType<typeof createWorkspaceTabs>,
   getRouter: () => RouterRegistryService | undefined,
   getEditors: () => EditorsService | undefined,
-  getSave: () => EditorSave | undefined
+  getSave: () => EditorSave | undefined,
+  getSwitchGuards: () => readonly ProjectSwitchGuard[] = () => []
 ) {
   let closing = false
-  async function close(targets: readonly WorkspaceTab[]) {
+  async function leaveTabs(
+    targets: readonly WorkspaceTab[],
+    replacement?: string
+  ) {
     const router = getRouter()
     if (!router || !targets.length || closing) return
     closing = true
@@ -80,12 +89,44 @@ export function createTabActions(
       }
       // An edit or another save can start while a different document is saving.
       if (unsaved().length) return
+      if (replacement) {
+        const target = targets[0]
+        if (store.activeId.peek() !== target.id) return
+        await router.navigate(replacement, {
+          state: { ...workspaceTabHistory(target.id), replaceProject: true },
+        })
+        return
+      }
       const current = store.items.peek()
       const index = current.findIndex((tab) => tab.id === store.activeId.peek())
       if (index >= 0 && ids.has(current[index].id)) {
         const neighbor =
           current.slice(index + 1).find((tab) => !ids.has(tab.id)) ??
           current.slice(0, index).findLast((tab) => !ids.has(tab.id))
+        // React Router returns from a blocked navigation before the answer.
+        // Keep the closing tab and confirm before navigating to its neighbor.
+        const location = router.getLocation()
+        const decision =
+          neighbor && neighbor.scope !== 'global'
+            ? prepareProjectSwitch(
+                getSwitchGuards,
+                location.pathname,
+                new URL(neighbor.href, 'https://app.zoo.dev').pathname
+              )
+            : undefined
+        if (decision) {
+          const commit = await decision
+          if (
+            !commit ||
+            !stillCurrent() ||
+            unsaved().length ||
+            router.getLocation().key !== location.key ||
+            store.activeId.peek() !== current[index].id ||
+            (neighbor && !store.items.peek().includes(neighbor)) ||
+            !commit()
+          )
+            return
+        }
         await router.navigate(neighbor?.href ?? PATHS.HOME, {
           replace: true,
           state: neighbor ? historyForTab(neighbor) : { emptyWorkspace: true },
@@ -99,6 +140,13 @@ export function createTabActions(
   }
 
   return {
+    openProject: async (href: string) => {
+      const tab = store.items
+        .peek()
+        .find((item) => item.id === store.activeId.peek())
+      if (tab) return leaveTabs([tab], href)
+      await getRouter()?.navigate(href, { state: newWorkspaceTabHistory })
+    },
     newTab: async () => {
       const router = getRouter()
       if (!router) return
@@ -108,7 +156,7 @@ export function createTabActions(
       })
     },
     closeTab: (id = store.activeId.peek()) =>
-      close(store.items.peek().filter((tab) => tab.id === id)),
-    closeAll: () => close(store.items.peek()),
+      leaveTabs(store.items.peek().filter((tab) => tab.id === id)),
+    closeAll: () => leaveTabs(store.items.peek()),
   }
 }

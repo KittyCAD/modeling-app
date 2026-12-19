@@ -136,6 +136,8 @@ export function createWorkspaceTabs() {
   // Bare Home and library links have no Tab ID. Remember which Home owned
   // each history entry so Back can distinguish identical /home destinations.
   const homeEntries = new Map<string, string>()
+  // Back and Forward can replay history state; only a pending request reveals a pane.
+  let pendingReveal: string | undefined
   const layouts = new Map<string, Map<string, Arrangement>>()
   const presentations = new Map<string, Map<symbol, EditorAreaGroup>>()
   const owners = new Map<EditorAreaGroup, EditorsService>()
@@ -199,6 +201,15 @@ export function createWorkspaceTabs() {
     activeId,
     get selection(): WorkspaceSelection {
       return selection
+    },
+    requestArea(href: string, areaId: string) {
+      pendingReveal = crypto.randomUUID()
+      return { href, areaId, requestId: pendingReveal }
+    },
+    consumeAreaRequest(requestId: string) {
+      if (!pendingReveal || requestId !== pendingReveal) return false
+      pendingReveal = undefined
+      return true
     },
     connectSelection(read: () => ActiveWorkspace | undefined) {
       stopSelection?.()

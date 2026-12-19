@@ -79,6 +79,7 @@ type Host = {
 }
 
 type TreeHost = Omit<Host, 'update'> & {
+  pickerOptions: readonly AreaContribution[]
   change: (id: string, change: (node: Layout) => Layout) => void
   primary?: string
   commandOwners: Set<string>
@@ -263,8 +264,8 @@ function AreaHeader({
     const box = button.getBoundingClientRect()
     controls.current?.openAt(box.left, box.top)
   }
-  const options = host.areas
-  const area = options.find((a) => a.id === layout.areaId)
+  const options = host.pickerOptions
+  const area = host.areas.find((a) => a.id === layout.areaId)
   const label = area?.label ?? layout.areaId
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
   return (
@@ -329,7 +330,7 @@ function AreaHeader({
         ref={controls}
         edit={host.edit}
         item={layout}
-        areas={host.areas}
+        areas={host.pickerOptions}
         label={label}
       />
       <button
@@ -391,7 +392,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
               <AreaControls
                 item={layout}
                 edit={host.edit}
-                areas={host.areas}
+                areas={host.pickerOptions}
                 label="Empty Area"
               />
             </div>
@@ -710,7 +711,12 @@ export function WorkspaceHost({
   const reduceMotion = useReducedMotion()
   const [source, pick] = useState<string>()
   const arranging = arrangement?.arranging.value ?? false
-  const { choices, disabled } = areaChoices(areas, context.scope, available)
+  const { compatible, choices, disabled } = areaChoices(
+    areas,
+    context.scope,
+    available,
+    arrangement?.definition.id
+  )
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
   const owners = useRef<PresentationOwners>(new Map())
@@ -797,7 +803,8 @@ export function WorkspaceHost({
   const host: TreeHost = {
     context,
     arrangement,
-    areas: choices,
+    areas: compatible,
+    pickerOptions: choices,
     disabled,
     edit,
     placement,

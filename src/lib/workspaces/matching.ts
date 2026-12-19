@@ -124,14 +124,15 @@ export function workspaceAreas(
 export function areaChoices(
   areas: readonly AreaContribution[],
   scope: TabBinding['scope'],
-  available: readonly { id: string }[]
+  available: readonly { id: string }[],
+  workspaceId?: string
 ) {
   const disabled = new Set(
     areas
       .filter((a) => a.scope === 'file' && a.enabled && !a.enabled())
       .map((a) => a.id)
   )
-  const choices = areas
+  const compatible = areas
     .filter(
       (a) =>
         a.scope === 'global' ||
@@ -141,5 +142,16 @@ export function areaChoices(
               available.some((item) => item.id === a.id))))
     )
     .sort((a, b) => scopeOrder[a.scope] - scopeOrder[b.scope])
-  return { choices, disabled }
+  // A saved layout can contain a starter even after its live counterpart becomes available.
+  // Filter the picker only; the existing placement must still be able to render.
+  const choices = compatible.filter((area) => {
+    if (area.scope !== 'global') return true
+    if (area.availableIn && (!workspaceId || !area.availableIn(workspaceId)))
+      return false
+    return (
+      !area.fallbackFor ||
+      !compatible.some((other) => other.id === area.fallbackFor)
+    )
+  })
+  return { compatible, choices, disabled }
 }

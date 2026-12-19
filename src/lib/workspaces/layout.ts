@@ -22,6 +22,9 @@ import { Scope } from '@src/lib/workspaces/scope'
 export const emptyId = 'workspace.empty'
 
 export interface Workspace {
+  /** The corresponding global workspace and the destination for project opens. */
+  globalId?: string
+  projectWorkspaceId?: string
   id: string
   label: string
   defaultScope: Scope

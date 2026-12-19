@@ -46,6 +46,7 @@ import {
   workspaceDefinitionsFacet,
   workspaceTabsService,
   navigationFacet,
+  projectSwitchGuardsFacet,
 } from '@src/lib/workspaces/registry/contract'
 
 const Tabs = lazy(async () => ({
@@ -184,12 +185,14 @@ export default [
       projects: observeService(projectSessionService),
       definitions: observe(workspaceDefinitionsFacet),
       router: observeService(routerService),
+      switchGuard: observe(projectSwitchGuardsFacet),
       settings: observeService(settingsService),
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
     },
     create: ({
       router,
+      switchGuard,
       editors,
       save,
       settings,
@@ -205,7 +208,8 @@ export default [
         store,
         () => router.current.value,
         () => editors.current.value,
-        () => save.current.value
+        () => save.current.value,
+        () => switchGuard.peek()
       )
       const tabs = Object.assign(store, actions)
       const commands = (
