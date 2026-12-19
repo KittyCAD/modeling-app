@@ -143,8 +143,8 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
   for (let i = 0; i < 2; i++) {
     await registry.replace(extensions, manufacture)
     expect(areas.value.map((area) => area.id)).toEqual([
-      'cad',
-      'manufacturing',
+      'factory.projects',
+      'factory.job-list',
       'factory.files',
       'factory.viewer',
       'factory.jobs',
@@ -157,8 +157,8 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
         [],
         id
       ).choices.map(({ id }) => id)
-      expect(available).toContain('manufacturing')
-      expect(available).not.toContain('cad')
+      expect(available).not.toContain('factory.job-list')
+      expect(available).not.toContain('factory.projects')
       expect(available).not.toContain('factory.files')
       expect(available).not.toContain('factory.viewer')
     }
@@ -187,7 +187,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
               direction: 'vertical',
               sizes: [77.356, 22.644],
               children: [
-                { areaId: 'cad' },
+                { areaId: 'factory.projects' },
                 {
                   areaId: scope === 'global' ? 'factory.files' : 'files',
                   scope,
@@ -199,7 +199,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
               direction: 'vertical',
               sizes: [50, 50],
               children: [
-                { areaId: 'manufacturing' },
+                { areaId: 'factory.job-list' },
                 {
                   areaId: scope === 'global' ? 'factory.jobs' : 'factory.part',
                   scope,
@@ -228,7 +228,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
         [],
         workspace.id
       ).choices.map(({ id }) => id)
-      expect(areaIds).toContain('cad')
+      expect(areaIds).toContain('factory.projects')
       expect(areaIds).toContain('factory.files')
       expect(areaIds).toContain('factory.viewer')
       expect(workspace.globalId).toBe('manufacture')

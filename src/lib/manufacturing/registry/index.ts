@@ -1,3 +1,8 @@
+import {
+  factoryJobsFacet,
+  factoryJobsNoticeFacet,
+  libraryProjectWorkspaceFacet,
+} from '@src/lib/home/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
 import { projectRoute } from '@src/lib/routePaths'
@@ -47,6 +52,18 @@ const account = factory({
     return {
       items: [
         provide(factoryService, state),
+        contribute(factoryJobsFacet, () => {
+          const value = state.value
+          return 'account' in value ? value.account.history.value : []
+        }),
+        contribute(factoryJobsNoticeFacet, () => {
+          const value = state.value
+          if ('message' in value) return value.message
+          if (value.account.loading.value) return 'Loading Manufacturing jobs…'
+          if (value.account.failed.value)
+            return 'Could not load Manufacturing jobs.'
+          return undefined
+        }),
         provide(projectSwitchGuardService, {
           beforeSwitch(from, to) {
             const value = state.peek()
@@ -131,7 +148,7 @@ function inManufacture(workspace: string) {
 
 const areas: AreaContribution[] = [
   {
-    id: 'cad',
+    id: 'factory.projects',
     availableIn: inManufacture,
     scope: 'global',
     label: 'Projects',
@@ -139,7 +156,8 @@ const areas: AreaContribution[] = [
     Component: lazy(() => import('@src/lib/manufacturing/Projects')),
   },
   {
-    id: 'manufacturing',
+    id: 'factory.job-list',
+    availableIn: inManufacture,
     scope: 'global',
     label: 'Manufacturing',
     icon: 'factory',
@@ -208,7 +226,7 @@ function manufactureWorkspace(
     direction: 'vertical',
     sizes: [77.356, 22.644],
     children: [
-      area('cad', 'global'),
+      area('cad', 'global', 'factory.projects'),
       hasProject
         ? area('files', 'project')
         : area('files', 'global', 'factory.files'),
@@ -220,7 +238,7 @@ function manufactureWorkspace(
     direction: 'vertical',
     sizes: [50, 50],
     children: [
-      area('manufacturing', 'global'),
+      area('manufacturing', 'global', 'factory.job-list'),
       hasProject
         ? area('job', 'project', 'factory.part')
         : area('job', 'global', 'factory.jobs'),
@@ -288,6 +306,11 @@ const navigation = factory({
           )
         },
       })),
+      contribute(libraryProjectWorkspaceFacet, () => {
+        const search = router.current.value?.location.value.search
+        const id = new URLSearchParams(search).get('workspace')
+        return id && inManufacture(id) ? 'manufacture-project' : undefined
+      }),
       contribute(navigationFacet, () => ({
         read(url) {
           const workspace = url.searchParams.get('workspace')

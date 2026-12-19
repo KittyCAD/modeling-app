@@ -1,16 +1,18 @@
+import type { Workspace } from '@src/lib/workspaces/layout'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
-import { PATHS } from '@src/lib/routePaths'
 import type { EditorSave } from '@src/lib/save/registry/contract'
+import type { RouterRegistryService } from '@src/registry/contracts/router'
+import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
+import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import {
-  type createWorkspaceTabs,
   historyForTab,
-  newWorkspaceTabHistory,
-  type WorkspaceTab,
+  recentProjectHref,
   workspaceTabHistory,
+  type WorkspaceTab,
+  type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
 import type { ProjectSwitchGuardService } from '@src/lib/workspaces/registry/contract'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
 
 export function showsWorkspaceTabs(path: string | undefined) {
   return (
@@ -20,6 +22,20 @@ export function showsWorkspaceTabs(path: string | undefined) {
         path.startsWith(prefix + '/')
       ))
   )
+}
+
+function projectWorkspace(active?: Workspace) {
+  if (!active) return
+  if (active.defaultScope === 'project') return active.id
+  switch (active.id) {
+    case 'design':
+    case 'modeling':
+    case 'code':
+      return 'design'
+    case 'api':
+    case 'interface-file':
+      return 'interface-project'
+  }
 }
 
 /** The strip and keymap share one close operation, including saves for the last claim. */
@@ -84,7 +100,7 @@ export function createTabActions(
           return
         }
       }
-      // An edit or another save can start while a different document is saving.
+      // An edit can arrive while a different document is saving.
       if (unsaved().length) return
       if (replacement) {
         const target = targets[0]
@@ -125,9 +141,14 @@ export function createTabActions(
           )
             return
         }
-        await router.navigate(neighbor?.href ?? PATHS.HOME, {
-          replace: true,
-          state: neighbor ? historyForTab(neighbor) : { emptyWorkspace: true },
+        await transitionTab(store, neighbor ?? 'empty', () => {
+          if (!stillCurrent() || unsaved().length) return
+          return router.navigate(neighbor?.href ?? PATHS.HOME, {
+            replace: true,
+            state: neighbor
+              ? historyForTab(neighbor)
+              : { emptyWorkspace: true },
+          })
         })
         if (!stillCurrent() || unsaved().length) return
       }
@@ -138,20 +159,35 @@ export function createTabActions(
   }
 
   return {
-    openProject: async (href: string) => {
+    openProject: async (
+      entry: string | Parameters<typeof recentProjectHref>[0],
+      contributedWorkspace?: string
+    ) => {
+      const router = getRouter()
+      if (!router) return
       const tab = store.items
         .peek()
         .find((item) => item.id === store.activeId.peek())
-      if (tab) return leaveTabs([tab], href)
-      await getRouter()?.navigate(href, { state: newWorkspaceTabHistory })
+      const active = store.selection.peek()?.workspace
+      const workspace = contributedWorkspace ?? projectWorkspace(active)
+      const href =
+        typeof entry === 'string'
+          ? entry
+          : recentProjectHref(entry, workspace ?? 'design')
+      if (!href) return
+      if (tab && (typeof entry === 'string' || workspace))
+        return leaveTabs([tab], href)
+      return openNewTab(store, router.navigate, href)
     },
     newTab: async () => {
       const router = getRouter()
       if (!router) return
-      await router.navigate(PATHS.HOME, {
-        replace: !store.items.peek().length,
-        state: workspaceTabHistory('home:' + crypto.randomUUID()),
-      })
+      await transitionTab(store, 'new', () =>
+        router.navigate(PATHS.HOME, {
+          replace: !store.items.peek().length,
+          state: workspaceTabHistory('home:' + crypto.randomUUID()),
+        })
+      )
     },
     closeTab: (id = store.activeId.peek()) =>
       leaveTabs(store.items.peek().filter((tab) => tab.id === id)),

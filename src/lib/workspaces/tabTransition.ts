@@ -106,7 +106,10 @@ export function openHomeTab(
   )
   return transitionTab(tabs, existing ?? 'new', () =>
     navigate(href, {
-      state: areaId ? { ...state, revealArea: { href, areaId } } : state,
+      state:
+        areaId && tabs
+          ? { ...state, revealArea: tabs.requestArea(href, areaId) }
+          : state,
     })
   )
 }
