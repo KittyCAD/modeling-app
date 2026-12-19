@@ -2711,6 +2711,10 @@ export class LocalRenderer {
       console.info('[Follow preview] retaining mesh for final execution')
   }
 
+  clearRetainedFollowMesh() {
+    if (this.retainingFollowMesh) this.setFollowMesh(null)
+  }
+
   setFollowMesh(
     mesh: { positions: Float32Array; normals: Float32Array } | null
   ) {

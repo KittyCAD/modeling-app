@@ -1,7 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
-import { useSingletons } from '@src/lib/boot'
 import { useFollowSession } from '@src/lib/zookeeper/useFollowSession'
 
 export function FollowToggle({
@@ -13,7 +12,6 @@ export function FollowToggle({
 }) {
   useSignals()
   const follow = useFollowSession()
-  const { kclManager } = useSingletons()
   if (!follow) return null
 
   const checked = follow.following.value
@@ -34,12 +32,7 @@ export function FollowToggle({
       aria-checked={checked}
       aria-describedby={status ? 'follow-zookeeper-status' : undefined}
       className={`m-1 flex h-8 shrink-0 items-center justify-center gap-1 rounded-md border-0 p-0 text-xs font-semibold focus-visible:outline focus-visible:outline-primary ${checked ? 'bg-ml-green text-black hover:bg-ml-green/90' : 'bg-3 text-2 hover:bg-2'}`}
-      onClick={() => {
-        if (checked && follow.handingOff.peek()) {
-          kclManager.sceneInfra.localRenderer?.setFollowMesh(null)
-        }
-        follow.setFollow(!checked)
-      }}
+      onClick={() => follow.setFollow(!checked)}
     >
       <CustomIcon
         name={checked ? 'eyeOpen' : 'eyeCrossedOut'}

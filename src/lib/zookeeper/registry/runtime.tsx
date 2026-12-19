@@ -5,7 +5,14 @@ import {
 import { observeService } from '@src/registry/inputs'
 import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
-import { editorsService } from '@src/lib/editors/registry/contract'
+import {
+  editorReadOnlyPoliciesFacet,
+  editorsService,
+} from '@src/lib/editors/registry/contract'
+import {
+  modelingViewportLayersFacet,
+  type ModelingViewportLayer,
+} from '@src/lib/kcl/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import {
   type OpenProjectSession,
@@ -881,6 +888,11 @@ export function ZookeeperPaneOutlet({
     </Suspense>
   )
 }
+const FollowScenePreview = lazy(async () => ({
+  default: (await import('@src/lib/zookeeper/components/FollowZooKeeper'))
+    .FollowScenePreview,
+}))
+
 const FollowZooKeeper = lazy(async () => ({
   default: (await import('@src/lib/zookeeper/components/FollowZooKeeper'))
     .FollowZooKeeper,
@@ -1259,6 +1271,39 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         ? controller.follow
         : undefined
     })
+    const following = computed(() => {
+      const session = follow.value
+      return !!(session?.running.value && session.following.value)
+    })
+    const belongsToProject = (src: string | undefined) => {
+      const path = currentProject.value?.path
+      return !!(
+        src &&
+        path &&
+        getRelativePathIfContained(path, src) !== undefined
+      )
+    }
+    const viewportLayer: ModelingViewportLayer = {
+      id: 'zookeeper.follow',
+      blocksEditing: (context) =>
+        following.value && belongsToProject(context.executor.editor.src.value),
+      Component: function FollowViewportLayer({
+        context,
+        infra,
+        localRenderer,
+      }) {
+        useSignals()
+        const session = follow.value
+        return session &&
+          belongsToProject(context.executor.editor.src.value) ? (
+          <FollowScenePreview
+            follow={session}
+            infra={infra}
+            localRenderer={localRenderer}
+          />
+        ) : null
+      },
+    }
     const followLayer = defineEngineSceneStreamLayer({
       id: 'zookeeper.follow',
       wrapperClassName: 'pointer-events-none',
@@ -1639,6 +1684,14 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       },
       items: [
         provide(zookeeperFollowService, { current: follow }),
+        contribute(editorReadOnlyPoliciesFacet, () => ({
+          id: 'zookeeper.follow',
+          matches: ({ src }) => belongsToProject(src),
+          readOnly: following,
+        })),
+        contribute(modelingViewportLayersFacet, () => viewportLayer, {
+          key: viewportLayer.id,
+        }),
         contribute(engineSceneStreamLayersFacet, () => followLayer, {
           key: followLayer.id,
         }),

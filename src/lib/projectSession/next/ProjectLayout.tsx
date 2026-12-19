@@ -1,4 +1,3 @@
-import { useFollowSession } from '@src/lib/zookeeper/useFollowSession'
 import { workspaceAreas } from '@src/lib/workspaces/matching'
 import { newProjectHome } from '@src/lib/workspaces/presets'
 import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
@@ -46,8 +45,6 @@ export function ProjectLayout({
   const values = settings.current.value
   const configs = values.layout.configs.currentSignal.value
   const project = opening.project.value
-  const follow = useFollowSession()
-  const tracking = follow?.running.value && follow.following.value
   const ref = project.storage
     ? { kind: 'cloud' as const, id: project.storage.projectId }
     : { kind: 'local' as const, path: project.contents.path }
@@ -126,31 +123,22 @@ export function ProjectLayout({
   if (!arrangement || !layout)
     return <p role="status">No compatible Workspace is available.</p>
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <WorkspaceHost
-        key={workspace?.id}
-        layout={layout}
-        companions={companions}
-        arrangement={arrangement}
-        areas={workspaceAreas(areas, workspace?.id)}
-        selection={selected?.tabs?.selection}
-        context={{
-          scope: active ? 'file' : 'project',
-          openFile: selected?.tabs ? selected.openFile : undefined,
-          sceneLifetime: selected?.tabs?.sceneLifetime,
-          opening,
-          active,
-          editors,
-        }}
-        update={arrangement.set}
-      />
-      {tracking && (
-        <div
-          aria-hidden="true"
-          data-testid="follow-zookeeper-outline"
-          className="pointer-events-none absolute inset-0 z-40 shadow-[inset_0_0_0_3px_theme(colors.ml-green)]"
-        />
-      )}
-    </div>
+    <WorkspaceHost
+      key={workspace?.id}
+      layout={layout}
+      companions={companions}
+      arrangement={arrangement}
+      areas={workspaceAreas(areas, workspace?.id)}
+      selection={selected?.tabs?.selection}
+      context={{
+        scope: active ? 'file' : 'project',
+        openFile: selected?.tabs ? selected.openFile : undefined,
+        sceneLifetime: selected?.tabs?.sceneLifetime,
+        opening,
+        active,
+        editors,
+      }}
+      update={arrangement.set}
+    />
   )
 }

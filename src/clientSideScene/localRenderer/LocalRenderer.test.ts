@@ -1375,7 +1375,7 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
-  it.each(['file switch', 'parse error'])(
+  it.each(['file switch', 'parse error', 'unfollow'])(
     'releases the last ZooKeeper preview on %s',
     (reason) => {
       const f = fixture()
@@ -1387,8 +1387,10 @@ describe('local GLB loading', () => {
       if (reason === 'file switch') {
         f.manager.path = '/other.kcl'
         f.manager.dispatchEvent(new CustomEvent('file-changed'))
-      } else {
+      } else if (reason === 'parse error') {
         f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
+      } else {
+        f.renderer.clearRetainedFollowMesh()
       }
       expect(f.gpu.scene.children).toHaveLength(0)
       f.renderer.dispose()

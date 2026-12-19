@@ -162,7 +162,7 @@ function LocalPreview({
     const target = controls.target.clone()
     return () => {
       controls.cancelZoomToFit()
-      if (follow.handingOff.peek()) {
+      if (follow.handingOff.peek() && follow.following.peek()) {
         renderer?.retainFollowMeshUntilReplacement()
         return
       }
@@ -217,7 +217,11 @@ export function FollowScenePreview({
   const [local] = useState(
     () => settingsValues.modeling.useLocalRenderer.current
   )
-  if (!following.value || !running.value || follow.stopping.value) return null
+  const enabled = following.value
+  useEffect(() => {
+    if (!enabled) infra.localRenderer?.clearRetainedFollowMesh()
+  }, [enabled, infra])
+  if (!enabled || !running.value || follow.stopping.value) return null
   return (
     <div className="pointer-events-none absolute inset-0 z-40">
       {display.value ? (
