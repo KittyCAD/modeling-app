@@ -2,7 +2,7 @@ import { batch, signal, type ReadonlySignal } from '@preact/signals-core'
 import { ml } from '@kittycad/lib'
 import { createKCClient, kcCall } from '@src/lib/kcClient'
 import { isErr } from '@src/lib/trap'
-import { summarizePrompt } from '@src/lib/zookeeper/conversationStatus'
+import { conversationPromptLabel } from '@src/lib/zookeeper/conversationStatus'
 
 export interface ConversationSummary {
   summary: string
@@ -45,8 +45,7 @@ export function createConversationCatalog() {
         const next = new Map(entries.peek())
         for (const conversation of page) {
           next.set(conversation.id, {
-            summary:
-              summarizePrompt(conversation.first_prompt)?.slice(0, 140) ?? '',
+            summary: conversationPromptLabel(conversation.first_prompt) ?? '',
             updatedAt: Date.parse(conversation.updated_at) || 0,
           })
         }

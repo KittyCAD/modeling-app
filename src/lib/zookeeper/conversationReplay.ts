@@ -4,7 +4,7 @@ import { isRecord } from '@src/lib/utils'
 import { withZookeeperWebSocketURL } from '@src/lib/withBaseURL'
 import {
   completedConversationState,
-  summarizePrompt,
+  conversationPromptLabel,
   type ConversationStatus,
 } from '@src/lib/zookeeper/conversationStatus'
 import {
@@ -115,7 +115,7 @@ function summarizeReplay(
       return {
         ...latest,
         status: latest?.status ?? 'working',
-        summary: summarizePrompt(message.content)?.slice(0, 140),
+        summary: conversationPromptLabel(message.content),
       }
     }
     if (latest) continue
