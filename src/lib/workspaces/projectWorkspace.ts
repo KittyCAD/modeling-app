@@ -1,8 +1,10 @@
 import { projectOrigin } from '@src/lib/projectSession/next/types'
+import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
   saveToProject,
   projectKey,
 } from '@src/lib/workspaces/projectDefinitions'
+import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
 import {
   globalWorkspaceOptions,
   matchesWorkspace,
@@ -25,7 +27,6 @@ import {
   workspaceHistory,
   workspaceTabHistory,
   workspaceTabId,
-  newWorkspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import type { TabBinding } from '@src/lib/workspaces/scope'
@@ -131,10 +132,22 @@ export function createProjectWorkspace(
           ? { ...candidate, workspace: newProjectHome }
           : candidate
       )
+    const destination =
+      target.workspace === 'design'
+        ? binding.scope === 'project'
+          ? 'project'
+          : candidates.some(
+                (candidate) =>
+                  candidate.workspace.id === 'modeling' &&
+                  matchesWorkspace(candidate, context)
+              )
+            ? 'modeling'
+            : 'code'
+        : target.workspace
     const preference: unknown =
       location.state?.automaticWorkspace === target.workspace
         ? location.state?.preferredWorkspace
-        : target.workspace
+        : destination
     const requested = typeof preference === 'string' ? preference : undefined
     const { workspace, options } = workspaceChoices(
       candidates,
@@ -155,7 +168,6 @@ export function createProjectWorkspace(
               !options.some(
                 (item) => item.globalId === candidate.workspace.id
               ) &&
-              candidate.workspace.id !== 'home.composer' &&
               candidate.workspace.id !== 'api'
           )
         : []
@@ -303,6 +315,8 @@ export function createProjectWorkspace(
         arrangement,
         shared,
         options: [...options, ...globalWorkspaceOptions(globals)],
+        settingsHref: workspaceSettingsHref(location),
+        projectProblem: tabs?.projectProblem?.value,
         share: project.metadata.readWriteAccess
           ? (item: Workspace) =>
               saveToProject(
@@ -348,18 +362,14 @@ export function createProjectWorkspace(
       : tabs?.items
           .peek()
           .find((tab) => tab.id === tabId && tab.scope !== 'global')?.preferred
+    const destination = publish(
+      { scope: 'file', file: { project: ref, path: relative } },
+      preferred
+    )
     void Promise.resolve(
-      navigate(
-        publish(
-          { scope: 'file', file: { project: ref, path: relative } },
-          preferred
-        ),
-        {
-          state: newTab
-            ? newWorkspaceTabHistory
-            : workspaceTabHistory(tabId ?? ''),
-        }
-      )
+      newTab
+        ? openNewTab(tabs, navigate, destination)
+        : navigate(destination, { state: workspaceTabHistory(tabId ?? '') })
     ).catch(reportRejection)
   }
   return {
@@ -368,8 +378,15 @@ export function createProjectWorkspace(
       const stop = effect(() => untracked(current.value.synchronize))
       const disconnect = effect(() =>
         inputs.tabs.value?.connectSelection(() => {
-          const { tabId, workspace, arrangement, options, select, share } =
-            current.value.selection
+          const {
+            tabId,
+            workspace,
+            arrangement,
+            options,
+            select,
+            share,
+            projectProblem,
+          } = current.value.selection
           if (tabId && workspace && arrangement)
             return {
               tabId,
@@ -379,6 +396,7 @@ export function createProjectWorkspace(
               select,
               openFile,
               share,
+              projectProblem,
             }
         })
       )

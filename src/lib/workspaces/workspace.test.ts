@@ -1,23 +1,25 @@
-import { areaChoices } from '@src/lib/workspaces/matching'
-import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { LayoutType, type Layout } from '@src/lib/layout/types'
 import {
   createArrangement,
+  emptyId,
   updateLayout,
   leaves,
   type Layout as WorkspaceLayout,
   type Workspace,
 } from '@src/lib/workspaces/layout'
-import { resolveWorkspace } from '@src/lib/workspaces/matching'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import { areaChoices, resolveWorkspace } from '@src/lib/workspaces/matching'
 import {
   area,
   homeComposer as home,
   modeling,
-  withProjectDrawer,
   recentChats,
 } from '@src/lib/workspaces/presets'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
+import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import { vi } from 'vitest'
 
 vi.mock('@src/lib/fs-zds', async () => ({
@@ -103,6 +105,78 @@ function memory(initial: string | null = null) {
   }
 }
 describe('Workspace arrangements', () => {
+  it('removes retired file panes without losing other pane weights or a temporarily missing plugin', () => {
+    const other = area('extra', 'file', 'other.plugin')
+    const editor = area('code', 'file', 'editors.code')
+    const retired = area('instructions', 'file', 'assembly-instructions.guide')
+    const stored = memory(
+      JSON.stringify({
+        version: 3,
+        workspace: workspace.id,
+        defaultVersion: workspace.defaultVersion,
+        root: {
+          kind: 'split',
+          direction: 'horizontal',
+          id: 'custom',
+          sizes: [31, 40, 29],
+          children: [other, retired, editor],
+        },
+      })
+    )
+    const tab = createArrangement(workspace, undefined, stored)
+    expect(tab.get()).toMatchObject({
+      children: [other, editor],
+      sizes: [31, 29],
+    })
+    tab.reset({
+      ...workspace,
+      layout: area('solo', 'file', 'assembly-instructions'),
+    })
+    expect(tab.get()).toEqual(area('solo', 'global', emptyId))
+  })
+
+  it.each([
+    area('shortcut', 'project', 'factory.make', true),
+    area('shortcut', 'global', 'home.manufacture'),
+  ])(
+    'retires $areaId and moves job history to Manufacturing without changing pane sizes',
+    (shortcut) => {
+      const history = area('history', 'global', 'factory.history', true)
+      const form = area('job', 'project', 'factory.part')
+      const stored = memory(
+        JSON.stringify({
+          version: 4,
+          statusBar: { start: [], end: [], hidden: [] },
+          removedAreas: [shortcut.areaId],
+          workspace: workspace.id,
+          defaultVersion: workspace.defaultVersion,
+          root: {
+            kind: 'split',
+            direction: 'horizontal',
+            id: 'custom',
+            sizes: [16, 23, 61],
+            children: [history, shortcut, form],
+          },
+        })
+      )
+      const open = () =>
+        createArrangement(workspace, undefined, stored, [
+          { id: 'factory.part', scope: 'project' },
+          { id: 'manufacturing', scope: 'global' },
+        ])
+      const tab = open()
+      expect(tab.get()).toMatchObject({
+        children: [{ ...history, areaId: 'manufacturing' }, form],
+        sizes: [16, 61],
+      })
+      expect(tab.wasRemoved(shortcut.areaId)).toBe(false)
+      tab.set(form)
+      expect(open().get()).toEqual(form)
+      tab.reset({ ...workspace, layout: shortcut })
+      expect(open().get()).toEqual(area('shortcut', 'global', 'manufacturing'))
+    }
+  )
+
   const composer = area('home.composer', 'global')
 
   it('adds Recent Chats to a composer-only Home once, keeping the status bar and later edits', () => {
@@ -226,21 +300,57 @@ it('prefers compatible choices and breaks equal priorities in registration order
   expect(resolveWorkspace(candidates, context, 'code')?.id).toBe('code')
   expect(resolveWorkspace(candidates, { tab }, 'modeling')?.id).toBe('code')
 })
-it('imports the former split sizes beside the new Global drawer', () => {
-  const previous = structuredClone(legacy)
-  previous.sizes = [37, 63]
-  const arrangement = createArrangement(
-    { ...workspace, layout: withProjectDrawer(workspace.layout) },
-    previous,
-    { getItem: () => null, setItem: vi.fn() }
+it('shares only the active file and Workspace and distinguishes explicit Project from entrypoint discovery', () => {
+  const path = 'parts/gear #2.kcl'
+  const snapshot = {
+    contents: {
+      path: '/root',
+      name: 'root',
+      children: [
+        { name: 'main.kcl', path: '/root/main.kcl', children: null },
+        { name: 'gear #2.kcl', path: '/root/' + path, children: null },
+      ],
+    },
+    metadata: { title: 'Gear', readWriteAccess: true },
+  }
+  const url = new URL(
+    projectWorkspaceHref({ ...tab, file: { project, path } }, 'modeling'),
+    'https://app.zoo.dev'
   )
-  expect(arrangement.get()).toMatchObject({
-    children: [
-      { sizes: [37, 63] },
-      { areaId: 'zookeeper.projectDrawer', scope: 'global' },
-    ],
+  expect(url.pathname).toBe('/project/cloud-id')
+  expect([...url.searchParams]).toEqual([
+    ['file', path],
+    ['workspace', 'modeling'],
+  ])
+  expect(projectRouteFile(resolveNavigation(url).target, snapshot)).toEqual({
+    path: '/root/' + path,
+    relative: path,
   })
+  for (const workspace of ['project', 'interface-project']) {
+    url.search = '?workspace=' + workspace
+    expect(
+      projectRouteFile(resolveNavigation(url).target, snapshot)
+    ).toBeUndefined()
+  }
+  url.search = ''
+  expect(
+    projectRouteFile(resolveNavigation(url).target, snapshot)
+  ).toMatchObject({
+    relative: 'main.kcl',
+  })
+  for (const invalid of [
+    '../main.kcl',
+    '/main.kcl',
+    'missing.kcl',
+    'a\\b.kcl',
+  ]) {
+    url.searchParams.set('file', invalid)
+    expect(
+      projectRouteFile(resolveNavigation(url).target, snapshot)
+    ).toBeInstanceOf(Error)
+  }
 })
+
 it('retains split weights when arbitrary Areas collapse and expand', () => {
   fc.assert(
     fc.property(

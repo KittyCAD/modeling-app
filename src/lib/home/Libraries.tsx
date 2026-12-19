@@ -1,3 +1,5 @@
+import styles from './LibrariesArea.module.css'
+import { libraryView } from '@src/lib/workspaces/presets'
 import {
   refreshProjectLibraries,
   visibleLibraries as filterVisibleLibraries,
@@ -273,6 +275,7 @@ export default function Libraries() {
     router,
     onHome,
     selectLibrary,
+    openCreateProjectCommand,
   } = useHomeLibraries()
   const keymap = registry.optional(keymapService)
   const [readWriteProjectDir, setReadWriteProjectDir] = useState<{
@@ -444,88 +447,98 @@ export default function Libraries() {
   }, [directoryLibraryIds, libraryId, projectLibraryRealizations])
 
   return (
-    <div className="grid h-full grid-rows-[auto_minmax(0,1fr)] gap-4 p-4 lg:p-6">
-      <HomeHeader
-        selectLibrary={selectLibrary}
-        data-testid="home-header"
-        onRefresh={refreshProjectList}
-        isRefreshing={!projectsLoaded}
-        title={
-          selectedProjectLibrary
-            ? selectedProjectLibrary.title
-            : libraryId
-              ? 'Library not found'
-              : 'Project Libraries'
-        }
-        library={selectedProjectLibrary}
-        isOverview={!libraryId}
-        showLibraryBackLink={Boolean(selectedProjectLibrary)}
-        libraryMenu={
-          selectedProjectLibrary && (
-            <ProjectLibraryMenuSlot
-              library={selectedProjectLibrary}
+    <div className={styles.frame}>
+      <div className={styles.libraries}>
+        <HomeHeader
+          list
+          onCreateProject={openCreateProjectCommand}
+          allLibrariesHref={PATHS.HOME + '?workspace=' + libraryView.id}
+          selectLibrary={selectLibrary}
+          data-testid="home-header"
+          onRefresh={refreshProjectList}
+          isRefreshing={!projectsLoaded}
+          title={
+            selectedProjectLibrary
+              ? selectedProjectLibrary.title
+              : libraryId
+                ? 'Library not found'
+                : 'Project Libraries'
+          }
+          library={selectedProjectLibrary}
+          isOverview={!libraryId}
+          showLibraryBackLink={Boolean(selectedProjectLibrary)}
+          libraryMenu={
+            selectedProjectLibrary && (
+              <ProjectLibraryMenuSlot
+                library={selectedProjectLibrary}
+                projectLibraryTypes={projectLibraryTypes}
+              />
+            )
+          }
+          query={query}
+          setQuery={setQuery}
+          sort={sort}
+          setSearchParams={setSearchParams}
+          readWriteProjectDir={readWriteProjectDir}
+          projectSearchKeybinding={projectSearchKeybinding}
+          libraryDetails={
+            selectedProjectLibrary && LibraryDetails ? (
+              <LibraryDetails
+                library={selectedProjectLibrary}
+                registry={registry}
+              />
+            ) : undefined
+          }
+        />
+        <div
+          data-library-list
+          className={`home-project-list min-h-0 ${
+            selectedProjectLibrary &&
+            projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
+              ? 'rounded-sm ring-2 ring-inset ring-primary/30'
+              : ''
+          }`}
+          {...(selectedProjectLibrary &&
+            projectLibraryDrag.getLibraryDropTargetProps(
+              selectedProjectLibrary
+            ))}
+        >
+          {libraryId ? (
+            <ProjectGrid
+              focusProjectId={
+                query ? undefined : location.state?.focusProjectId
+              }
+              searchResults={searchResults ?? []}
+              projects={scopedHomeProjectEntries}
+              projectsLoaded={projectsInitiallyLoaded}
+              query={query}
+              sort={sort}
+              projectStatuses={projectStatuses}
+              projectActions={homeProjectActions}
+              fileOperations={app.fileOperations}
+              onDuplicateToLibrary={duplicateProjectToLibrary}
+              projectLibraryEmptyTestId="project-library-empty"
+            />
+          ) : (
+            <ProjectLibraryOverview
+              selectLibrary={selectLibrary}
+              libraries={visibleLibraries}
+              searchResults={searchResults ?? []}
+              projects={scopedHomeProjectEntries}
+              projectsLoaded={projectsInitiallyLoaded}
+              settledLibraryIds={settledLibraryIds}
+              query={query}
+              sort={sort}
+              projectStatuses={projectStatuses}
+              projectActions={homeProjectActions}
+              fileOperations={app.fileOperations}
+              onDuplicateToLibrary={duplicateProjectToLibrary}
+              projectLibraryDrag={projectLibraryDrag}
               projectLibraryTypes={projectLibraryTypes}
+              librarySections={librarySections}
             />
-          )
-        }
-        query={query}
-        setQuery={setQuery}
-        sort={sort}
-        setSearchParams={setSearchParams}
-        readWriteProjectDir={readWriteProjectDir}
-        projectSearchKeybinding={projectSearchKeybinding}
-        libraryDetails={
-          selectedProjectLibrary && LibraryDetails ? (
-            <LibraryDetails
-              library={selectedProjectLibrary}
-              registry={registry}
-            />
-          ) : undefined
-        }
-      />
-      <div
-        className={`home-project-list min-h-0 ${
-          selectedProjectLibrary &&
-          projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
-            ? 'rounded-sm ring-2 ring-inset ring-primary/30'
-            : ''
-        }`}
-        {...(selectedProjectLibrary &&
-          projectLibraryDrag.getLibraryDropTargetProps(selectedProjectLibrary))}
-      >
-        {libraryId ? (
-          <ProjectGrid
-            focusProjectId={query ? undefined : location.state?.focusProjectId}
-            searchResults={searchResults ?? []}
-            projects={scopedHomeProjectEntries}
-            projectsLoaded={projectsInitiallyLoaded}
-            query={query}
-            sort={sort}
-            projectStatuses={projectStatuses}
-            projectActions={homeProjectActions}
-            fileOperations={app.fileOperations}
-            onDuplicateToLibrary={duplicateProjectToLibrary}
-            projectLibraryEmptyTestId="project-library-empty"
-          />
-        ) : (
-          <ProjectLibraryOverview
-            selectLibrary={selectLibrary}
-            libraries={visibleLibraries}
-            searchResults={searchResults ?? []}
-            projects={scopedHomeProjectEntries}
-            projectsLoaded={projectsInitiallyLoaded}
-            settledLibraryIds={settledLibraryIds}
-            query={query}
-            sort={sort}
-            projectStatuses={projectStatuses}
-            projectActions={homeProjectActions}
-            fileOperations={app.fileOperations}
-            onDuplicateToLibrary={duplicateProjectToLibrary}
-            projectLibraryDrag={projectLibraryDrag}
-            projectLibraryTypes={projectLibraryTypes}
-            librarySections={librarySections}
-          />
-        )}
+          )}
+        </div>
       </div>
     </div>
   )
@@ -638,6 +651,7 @@ function ProjectLibraryOverview({
           <h2 className="text-2xl font-bold">{title}</h2>
           {actions && (
             <div
+              data-library-actions
               role="group"
               aria-label="Library actions"
               className="ml-auto flex flex-wrap items-center justify-end gap-2"
@@ -662,6 +676,7 @@ function ProjectLibraryOverview({
       <div className="flex flex-col gap-8">
         {projectsLoaded && libraryRows.length === 0 && (
           <p
+            data-library-empty
             data-testid="projects-none"
             className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
           >
@@ -745,6 +760,7 @@ function ProjectGrid({
             />
           ) : projectsLoaded ? (
             <p
+              data-library-empty
               data-testid="projects-none"
               className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
             >

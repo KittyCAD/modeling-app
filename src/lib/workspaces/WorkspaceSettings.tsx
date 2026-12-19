@@ -50,6 +50,7 @@ function WorkspaceManager({
 }) {
   useSignals()
   const current = selection?.arrangement
+  const share = selection?.share
   const [editingId, edit] = useState<string>()
   const editing = definitions.find((w) => w.id === editingId)
   const workspace = definitions.find((w) => w.id === selection?.workspace.id)
@@ -74,7 +75,8 @@ function WorkspaceManager({
     setConfirm(undefined)
   }
   const scope = editing?.defaultScope ?? selection?.workspace.defaultScope
-  function save() {
+  const [saving, setSaving] = useState(false)
+  function save(shared = false) {
     const name = label.trim()
     if (!scope) return
     const source =
@@ -100,6 +102,21 @@ function WorkspaceManager({
     const next = saveWorkspace(definitions, item, presets)
     if (next instanceof Error) {
       setError(next.message)
+      return
+    }
+    if (shared && share) {
+      setSaving(true)
+      void share(item)
+        .then((id) => {
+          if (id instanceof Error) setError(id.message)
+          else if (id) begin()
+        })
+        .catch((err: unknown) =>
+          setError(
+            err instanceof Error ? err.message : 'Could not save Workspace'
+          )
+        )
+        .finally(() => setSaving(false))
       return
     }
     updateValue(next)
@@ -198,7 +215,18 @@ function WorkspaceManager({
                 Cancel
               </button>
             )}
+            {share && !editing && (
+              <button
+                type="button"
+                className={button}
+                disabled={saving}
+                onClick={() => save(true)}
+              >
+                Save to Project
+              </button>
+            )}
             <button
+              disabled={saving}
               type="submit"
               className={button + ' !bg-primary !text-white'}
             >

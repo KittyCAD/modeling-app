@@ -98,13 +98,13 @@ async function setup() {
             <RouterServiceSync router={routes} />
             <HomeWorkspace
               controller={controller}
-              header={<WorkspaceTabs store={tabs} />}
+              header={<WorkspaceTabs />}
             />
           </>
         ),
       },
     ],
-    { initialEntries: ['/home?workspace=home'] }
+    { initialEntries: ['/home?workspace=home.dashboard'] }
   )
   render(<RouterProvider router={router} />)
   const create = async () => {
@@ -135,7 +135,7 @@ async function setup() {
           state: { workspaceTabId: 'home:second' },
         })
       ),
-    libraries: () => visit('Libraries'),
+    home: () => visit('Home'),
     back: () => visit('Interface'),
     posts: () => posts,
     finish: async () => {
@@ -150,7 +150,7 @@ it('consumes Create once, keeps the tab and other parameters, and accepts a fres
   expect(flow.router.state.location.search).toBe('?workspace=api')
   expect(flow.router.state.location.state).toEqual({ workspaceTabId: flow.id })
   click('Cancel')
-  await flow.libraries()
+  await flow.home()
   await flow.back()
   expect(screen.queryByLabelText('Token label')).toBeNull()
   expect(flow.router.state.location.search).toBe('?workspace=api')
@@ -161,7 +161,7 @@ it('consumes Create once, keeps the tab and other parameters, and accepts a fres
       state: { workspaceTabId: flow.id },
     })
   )
-  await flow.libraries()
+  await flow.home()
   await flow.create()
   expect(flow.router.state.location.search).toBe('?workspace=api&guide=cli')
   expect(screen.getByLabelText('Token label')).toHaveFocus()
@@ -174,7 +174,7 @@ it.each(['before', 'after'])(
     const flow = await setup()
     click('Generate token')
     if (timing === 'after') await flow.finish()
-    await flow.libraries()
+    await flow.home()
     if (timing === 'before') await flow.finish()
     expect(screen.queryByText(example.token)).toBeNull()
     await flow.back()
@@ -186,7 +186,7 @@ it.each(['before', 'after'])(
     expect(JSON.stringify(localStorage)).not.toContain(example.token)
     expect(JSON.stringify(sessionStorage)).not.toContain(example.token)
     click('Done')
-    await flow.libraries()
+    await flow.home()
     await flow.back()
     expect(await screen.findByText('****1234')).toBeVisible()
     expect(screen.queryByLabelText('Token label')).toBeNull()
@@ -236,7 +236,7 @@ it('only opens the first visible token pane and synchronizes the masked lists', 
 it('drops pending results when the user signs out, even after signing back in', async () => {
   const flow = await setup()
   click('Generate token')
-  await flow.libraries()
+  await flow.home()
   await act(async () => {
     flow.user.value = undefined
   })
@@ -252,7 +252,7 @@ it('drops pending results when the user signs out, even after signing back in', 
 it('keeps generation pending on return and prevents a second submission', async () => {
   const flow = await setup()
   click('Generate token')
-  await flow.libraries()
+  await flow.home()
   await flow.back()
   const pending = await screen.findByRole('button', { name: 'Generating...' })
   expect(pending).toBeDisabled()
@@ -284,7 +284,7 @@ it('keeps the one-time view out of another Interface tab and clears it when its 
   expect(screen.queryByText(example.token)).toBeNull()
 })
 
-it('reuses Interface for each shortcut in Libraries without creating a key', async () => {
+it('reuses the Interface tab for each Home shortcut without creating a key', async () => {
   const flow = await setup()
   click('Cancel')
   for (const [label, pane, heading] of [
@@ -296,8 +296,8 @@ it('reuses Interface for each shortcut in Libraries without creating a key', asy
     ['Editor Setup (LSP)', 'Integrations', 'KCL in VS Code'],
     ['Analytics', 'Analytics'],
   ]) {
-    await flow.libraries()
-    expect(screen.getByText('Projects')).toBeVisible()
+    await flow.home()
+    expect(screen.getByRole('region', { name: 'Interface' })).toBeVisible()
     expect(
       screen.queryByRole('button', { name: /Account Settings|Billing/ })
     ).toBeNull()
@@ -332,7 +332,7 @@ it('expands a saved guide pane without overwriting its siblings or targeting ano
   )
   const flow = await setup()
   click('Cancel')
-  await flow.libraries()
+  await flow.home()
   click('Terminal (CLI)')
   expect(await screen.findByRole('heading', { name: 'Zoo CLI' })).toBeVisible()
   expect(flow.tabs.selection.peek()?.arrangement.get()).toEqual({

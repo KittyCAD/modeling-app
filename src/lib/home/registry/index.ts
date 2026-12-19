@@ -17,7 +17,7 @@ const homeAreas: AreaContribution[] = [
     id: 'home.libraries',
     scope: 'global',
     label: 'Libraries',
-    icon: 'folder',
+    icon: 'library',
     Component: lazy(() => import('@src/lib/home/Libraries')),
   },
 ]

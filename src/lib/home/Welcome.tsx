@@ -27,24 +27,22 @@ export default function Welcome() {
   const apiToken = auth.useToken()
   const userId = auth.useUser()?.id
   const homeSidebarItems = registry.observe(homeSidebarItemsFacet).value
-  const sidebarButtonClasses =
-    'flex items-center p-2 gap-2 leading-tight border-transparent dark:border-transparent enabled:dark:border-transparent enabled:hover:border-primary/50 enabled:dark:hover:border-inherit active:border-primary dark:bg-transparent hover:bg-transparent'
+  const sidebarButtonClasses = '!justify-start text-left'
   return (
     <div className="h-full overflow-auto p-4 lg:p-6">
       <aside
         data-testid="home-sidebar"
         className="flex min-h-full flex-col justify-between gap-6"
       >
-        <ul className="flex flex-col">
+        <ul className="flex flex-col gap-1">
           <li className="contents">
             <ActionButton
+              variant="primary"
+              size="md"
               Element="button"
               onClick={openCreateProjectCommand}
               className={sidebarButtonClasses}
-              iconStart={{
-                icon: 'plus',
-                bgClassName: '!bg-transparent rounded-sm',
-              }}
+              iconStart={{ icon: 'plus' }}
               data-testid="home-new-file"
             >
               Create project
@@ -53,14 +51,13 @@ export default function Welcome() {
           {projectLibraries.some(canCreateInLibrary) && (
             <li className="contents">
               <ActionButton
+                variant="secondary"
+                size="md"
                 Element="button"
                 tabIndex={0}
                 onClick={openImportProjectCommand}
                 className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'importFolder',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
+                iconStart={{ icon: 'importFolder' }}
               >
                 Import project
               </ActionButton>
@@ -68,6 +65,8 @@ export default function Welcome() {
           )}
           <li className="contents">
             <ActionButton
+              variant="secondary"
+              size="md"
               Element="button"
               onClick={() =>
                 selectCommand(commands, {
@@ -84,17 +83,14 @@ export default function Welcome() {
                 })
               }
               className={sidebarButtonClasses}
-              iconStart={{
-                icon: 'importFile',
-                bgClassName: '!bg-transparent rounded-sm',
-              }}
+              iconStart={{ icon: 'importFile' }}
               data-testid="home-create-from-sample"
             >
               Create from a sample
             </ActionButton>
           </li>
         </ul>
-        <ul className="flex flex-col">
+        <ul className="flex flex-col gap-1">
           <li className="contents">
             <Announcements
               token={apiToken}
@@ -117,16 +113,15 @@ export default function Welcome() {
             ))}
           <li className="contents">
             <ActionButton
+              variant="ghost"
+              size="md"
               Element="externalLink"
               to={withSiteBaseURL('/account')}
               onClick={openExternalBrowserIfDesktop(
                 withSiteBaseURL('/account')
               )}
               className={sidebarButtonClasses}
-              iconStart={{
-                icon: 'person',
-                bgClassName: '!bg-transparent rounded-sm',
-              }}
+              iconStart={{ icon: 'person' }}
               data-testid="home-account"
             >
               View your account
@@ -134,14 +129,13 @@ export default function Welcome() {
           </li>
           <li className="contents">
             <ActionButton
+              variant="ghost"
+              size="md"
               Element="externalLink"
               to={withSiteBaseURL('/blog')}
               onClick={openExternalBrowserIfDesktop(withSiteBaseURL('/blog'))}
               className={sidebarButtonClasses}
-              iconStart={{
-                icon: 'glasses',
-                bgClassName: '!bg-transparent rounded-sm',
-              }}
+              iconStart={{ icon: 'glasses' }}
               data-testid="home-blog"
             >
               Read the Zoo blog

@@ -1,4 +1,7 @@
 import { paneRegion } from '@e2e/playwright/lib/paneSupport'
+import { selectProjectLibraries } from '@e2e/playwright/lib/appTestUtils'
+import { playwrightProjectLibraries } from '@e2e/playwright/storageStates'
+import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
@@ -31,6 +34,89 @@ import { PNG } from 'pngjs'
 import { NIL as uuidNIL } from 'uuid'
 
 type ProjectCardContextMenuAction = 'rename' | 'delete'
+
+test.describe('Design project creation', () => {
+  test.use({
+    userFeatures: [],
+    context: async ({ context }, provide) => {
+      await mockCloudStorage(context, { startEmpty: true })
+      await provide(context)
+    },
+  })
+
+  test(
+    'Libraries creates projects from Design and in the selected library of an open project',
+    { tag: ['@web', '@zookeeper'] },
+    async ({ page, homePage, fs }) => {
+      await page.setBodyDimensions({ width: 1400, height: 900 })
+      const other = {
+        title: 'Client Projects',
+        path: '/documents/client-projects',
+        type: 'directory',
+      }
+      await fs.mkdir(other.path, { recursive: true })
+      await selectProjectLibraries(page, [
+        ...playwrightProjectLibraries(),
+        other,
+      ])
+      await page
+        .getByRole('combobox', { name: 'Workspace', exact: true })
+        .press('ArrowDown')
+      await page.getByRole('option', { name: 'Design', exact: true }).click()
+      const libraries = page.getByRole('region', {
+        name: 'Libraries',
+        exact: true,
+      })
+      const create = libraries.getByRole('button', {
+        name: 'Create project',
+        exact: true,
+      })
+      await create.click()
+      await homePage.projectTextName.fill('Library bracket')
+      await homePage.projectButtonContinue.click()
+
+      await expect(page).toHaveURL(/\/local\/.*library-bracket.*file=main\.kcl/)
+      await libraries
+        .getByRole('link', { name: 'Open Client Projects library' })
+        .click()
+      await expect(
+        libraries.getByRole('heading', { name: other.title })
+      ).toBeVisible()
+      await create.click()
+      await homePage.projectTextName.fill('Client hinge')
+      await homePage.projectButtonContinue.click()
+      await expect(page).toHaveURL(
+        /\/local\/.*client-projects.*client-hinge.*file=main\.kcl/
+      )
+    }
+  )
+
+  test(
+    'Create Project opens a local project in a new workspace tab',
+    { tag: ['@web', '@zookeeper', '@default-workspace'] },
+    async ({ page, homePage }) => {
+      await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+      const design = page.locator('[data-area-type="cad"]')
+      await design
+        .getByRole('button', { name: 'Create Project', exact: true })
+        .click()
+      await homePage.projectTextName.fill('Test bracket')
+      await homePage.projectButtonContinue.click()
+
+      await expect(page).toHaveURL(/\/local\/.*test-bracket.*file=main\.kcl/)
+      const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+      await expect(tabs.getByRole('link')).toHaveCount(2)
+      await expect(
+        page.locator('[data-area-type="kcl.modeling"]')
+      ).toBeVisible()
+      await expect(page.locator('[data-area-type="ttc"]')).toBeVisible()
+      await tabs.getByRole('link', { name: 'Home' }).click()
+      await expect(
+        design.getByText('Test bracket', { exact: true })
+      ).toBeVisible()
+    }
+  )
+})
 
 test(
   'Create project units default to user settings and can be overridden',
@@ -1965,8 +2051,13 @@ test(
 
       await page.getByTestId('user-settings').click()
 
-      await page.getByTestId('app-theme').selectOption('light')
-      await expect(page.getByTestId('app-theme')).toHaveValue('light')
+      await page
+        .getByTestId('app-theme')
+        .getByRole('radio', { name: 'Light' })
+        .check()
+      await expect(
+        page.getByTestId('app-theme').getByRole('radio', { name: 'Light' })
+      ).toBeChecked()
 
       await page.waitForFunction(
         () =>
@@ -1980,7 +2071,9 @@ test(
       await page.setBodyDimensions({ width: 1200, height: 500 })
 
       page.on('console', console.log)
-      await expect(page.getByTestId('app-theme')).toHaveValue('light')
+      await expect(
+        page.getByTestId('app-theme').getByRole('radio', { name: 'Light' })
+      ).toBeChecked()
     })
   }
 )

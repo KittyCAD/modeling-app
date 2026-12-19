@@ -1,3 +1,6 @@
+import { libraryView } from '@src/lib/workspaces/presets'
+import { globalWorkspaceOptions } from '@src/lib/workspaces/matching'
+import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
 import type { Companion } from '@src/lib/workspaces/registry/companions'
 import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
 import { PATHS } from '@src/lib/routePaths'
@@ -35,15 +38,19 @@ export function createHomeWorkspace({
   const route = computed(() => {
     const location = router.value.location.value
     const requested =
-      new URLSearchParams(location.search).get('workspace') ??
-      (location.pathname.startsWith(PATHS.LIBRARY + '/') || !hasComposer.value
-        ? 'home'
-        : 'home.composer')
+      new URLSearchParams(location.search).get('workspace') ?? undefined
     const store = tabs.value
+    const defaultToLibraries =
+      location.pathname.startsWith(PATHS.LIBRARY + '/') ||
+      (!requested && !hasComposer.value)
+    const candidates =
+      defaultToLibraries || requested === libraryView.id
+        ? [{ workspace: libraryView }, ...definitions.value]
+        : definitions.value
     const choices = workspaceChoices(
-      definitions.value,
+      candidates,
       { tab: { scope: 'global' } },
-      requested,
+      requested ?? (defaultToLibraries ? libraryView.id : 'home.dashboard'),
       store.retainedDefinition(
         workspaceTabId(location.state, location.key) ?? store.activeId.peek(),
         requested
@@ -97,14 +104,24 @@ export function createHomeWorkspace({
       : undefined
     const select = (next: string, areaId?: string) => {
       const params = new URLSearchParams(location.search)
-      if (next === 'home.composer') params.delete('workspace')
+      const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
+      if (inSettings) params.delete('tab')
+      const pathname =
+        next === 'home.dashboard'
+          ? PATHS.HOME
+          : location.pathname.replace(/\/settings$/, '')
+      if (
+        next === 'home.dashboard' ||
+        (next === libraryView.id && pathname.startsWith(PATHS.LIBRARY + '/'))
+      )
+        params.delete('workspace')
       else params.set('workspace', next)
-      const pathname = next === 'home.composer' ? PATHS.HOME : location.pathname
       const search = params.toString()
       const href = search ? pathname + '?' + search : pathname
       return router.value.navigate(
         { ...location, pathname, search },
         {
+          replace: inSettings,
           state: {
             ...location.state,
             workspaceTabId: tabId,
@@ -119,7 +136,11 @@ export function createHomeWorkspace({
       arrangement,
       selection: {
         workspace,
-        options,
+        options: globalWorkspaceOptions(
+          options.map((workspace) => ({ workspace }))
+        ),
+        settingsHref: workspaceSettingsHref(location),
+        arrangement,
         select,
       },
     }
