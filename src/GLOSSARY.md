@@ -30,7 +30,11 @@ The interface within Design Studio where users can choose which project to open,
 
 ## Project Browser
 
-The element found in the middle of the Home interface. It shows projects available to be opened in an area on the right, and a sidebar on the left with action buttons to create blank, generated, or sample projects.
+The Libraries Area on Home lists projects. Opening a project replaces the current Tab’s binding. Opening it in a new Tab leaves the original Tab in place.
+
+## Tab
+
+A place in the application that keeps its identity when the user opens another file. Each Tab has a Global, Project, or File binding and its own [Workspace](#workspace). Two Tabs can share an Editor while keeping different layouts.
 
 ## Workspace
 
@@ -46,9 +50,13 @@ A named preset that supplies a default [Layout](#layout) and rules for when the 
 
 **Search anchors:** `workspaceDefinitionsFacet` in the [Workspace contract](lib/workspaces/registry/contract.ts), `WorkspaceCandidate` and `resolveWorkspace` in [matching.ts](lib/workspaces/matching.ts).
 
-## Workbench
+## Arrange mode
 
-An older name for a configuration of the CAD interface. The Workspace model calls the preset a [Workspace definition](#workspace-definition).
+A temporary editing session for one Workspace. Submit saves the draft as one undoable layout change. Cancel restores the arrangement and its prior history.
+
+## Area companion
+
+A status item linked to a specific [Area placement](#area-placement). Selecting it reveals that Area. A launcher can open a floating Area without a placement.
 
 ## Layout
 
@@ -70,7 +78,7 @@ A kind of Layout that consists of two or more Layouts divided, with a draggable 
 
 ## Panes
 
-A kind of Split Layout that lets users toggle which Layout elements are active within it. It consists of a pane control bar and a Split Layout of all active panes.
+A layout type found in older saved configurations. Workspace layouts use Splits that become rails when all their Areas collapse. It consists of a pane control bar and a Split Layout of all active panes.
 
 **Related:** the [Editors pane](#editors-pane) is an [Area](#areas) containing editor tabs. Editor tabs select Editor Area groups within that Area; the Panes Layout toggles which Layout elements are active.
 

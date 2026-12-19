@@ -2159,6 +2159,7 @@ export class KclManager extends File {
     providedEditor.cancelThumbnailCapture?.()
     providedEditor.cancelThumbnailCapture = undefined
     providedEditor.path = file.path
+    providedEditor.dispatchEvent(new CustomEvent(KclManagerEvents.FileChanged))
     providedEditor.id = file.id
     providedEditor.sourceWithSavedThumbnail = sourceWithSavedThumbnail
     providedEditor.codeSignal.value = initialCode
@@ -2487,16 +2488,16 @@ export class KclManager extends File {
       this._userDocumentVersion !== version
     )
       return null
+    this._astParseFailed = false
     this.setSketchSolveDiagnostics([])
     this.diagnostics = []
-    this._astParseFailed = false
 
     if (err(result)) {
       this._kclProgramVersion.value = null
       const kclError: KCLError = result as KCLError
+      this._astParseFailed = true
       this.diagnostics = kclErrorsToDiagnostics([kclError], code)
       this.logs = executionDiagnosticMessages([kclError])
-      this._astParseFailed = true
 
       return null
     }
@@ -2511,11 +2512,11 @@ export class KclManager extends File {
       ? result.kclVersion
       : null
 
+    this._astParseFailed = result.errors.length > 0
     this.addDiagnostics(compilationIssuesToDiagnostics(result.errors, code))
     this.addDiagnostics(compilationIssuesToDiagnostics(result.warnings, code))
-    if (result.errors.length > 0) {
+    if (this._astParseFailed) {
       this.logs = executionDiagnosticMessages(result.errors)
-      this._astParseFailed = true
 
       return null
     }

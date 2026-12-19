@@ -1,5 +1,6 @@
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { projectRoute } from '@src/lib/routePaths'
+import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import fsZds from '@src/lib/fs-zds'
@@ -109,6 +110,7 @@ export function createProjectCommands({
   getDefaultProjectUnits,
   getProjectLibraries,
   getCreateProjectLibraryTargets,
+  workspaceNavigation,
   getHomeProjectActions,
   getHomeProjectEntries,
 }: {
@@ -128,6 +130,9 @@ export function createProjectCommands({
   getDefaultProjectUnits: () => BaseUnit
   getProjectLibraries?: () => readonly ProjectLibrary[]
   getCreateProjectLibraryTargets?: () => readonly CreateProjectLibraryTarget[]
+  workspaceNavigation?: () =>
+    | ((href: string) => void | Promise<void>)
+    | undefined
   getHomeProjectActions?: () => HomeProjectActionsService | undefined
   getHomeProjectEntries?: () => readonly HomeProjectEntry[] | undefined
 }) {
@@ -162,7 +167,11 @@ export function createProjectCommands({
   ) => {
     switch (action) {
       case 'open':
-        return actions.canOpen(project)
+        return !!homeProjectOpenTarget(
+          project,
+          actions,
+          workspaceNavigation?.()
+        )
       case 'rename':
         return actions.canRename(project)
       case 'delete':
@@ -357,8 +366,20 @@ export function createProjectCommands({
     needsReview: false,
     onSubmit: (record) => {
       if (record) {
-        const target = selectedHomeProjectTarget(record.name, 'open')
-        if (target) {
+        const targets = homeProjectCommandTargets('open')
+        if (targets) {
+          // A stale library id is not a directory name.
+          const target = targets.find(
+            ({ project }) => project.id === record.name
+          )
+          if (!target) return
+          const destination = homeProjectOpenTarget(
+            target.project,
+            target.actions,
+            workspaceNavigation?.()
+          )
+          if (!destination) return
+          if (destination.kind === 'workspace') return destination.open()
           return target.actions.open(target.project).then((result) => {
             if (result?.defaultFile) {
               navigateToProject(result.address)

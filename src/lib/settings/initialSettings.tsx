@@ -1,3 +1,4 @@
+import type { Workspace } from '@src/lib/workspaces/layout'
 import type { CameraOrbitType } from '@rust/kcl-lib/bindings/CameraOrbitType'
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
@@ -5,8 +6,6 @@ import type {
   LayoutsWithMetadata,
   PaneOpenBehavior,
 } from '@src/lib/layout/types'
-import type { OnboardingStatus } from '@src/lib/onboardingPaths'
-
 import { NIL as uuidNIL } from 'uuid'
 
 import type { CameraSystem } from '@src/lib/cameraControls'
@@ -163,13 +162,6 @@ function createCoreSettings() {
         defaultValue: false,
         description: 'Toggle free camera while in sketch mode.',
         validate: (v) => typeof v === 'boolean',
-      }),
-      onboardingStatus: new Setting<OnboardingStatus>({
-        defaultValue: '',
-        // TODO: this could be better but we don't have a TS side real enum
-        // for this yet
-        validate: (v) => typeof v === 'string',
-        hideOnPlatform: 'both',
       }),
       projectDirectory: new Setting<string>({
         defaultValue: '', // gets set async in settingsUtils.ts
@@ -773,6 +765,9 @@ function instantiateExtensionSettings(
 type CoreSettingsType = ReturnType<typeof createCoreSettings>
 
 export type SettingsType = CoreSettingsType & {
+  layout: CoreSettingsType['layout'] & {
+    workspaces: Setting<readonly Workspace[]>
+  }
   textEditor: CoreSettingsType['textEditor'] & { autosave: Setting<boolean> }
   app: CoreSettingsType['app'] & {
     libraries: Setting<ProjectLibrarySetting[]>

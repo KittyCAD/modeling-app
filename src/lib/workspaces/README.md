@@ -1,0 +1,58 @@
+# Workspace arrangement and authoring
+
+For the current contribution contract and responsive design guidance, see [Author an Area type](../../../docs/app/authoring-areas.md).
+
+## What an edit preserves
+
+A Tab supplies the resource binding and owns its live Workspace. The Workspace definition supplies the starting Layout. A user's saved arrangement applies to future Tabs, including for built-in Workspaces. Editing one Tab leaves other open Tabs alone.
+
+| Operation | Expected result |
+| --- | --- |
+| Move or resize | Keep the placement ID, presentation, and resource binding. |
+| Duplicate | Allocate a new placement ID and independent presentation. Share the underlying resource. |
+| Collapse | Keep the placement and its size. A fully collapsed Split presents as a rail. |
+| Change type | Keep the placement. Release the old type's presentation and bind the replacement. |
+| Remove | Remove only the chosen placement. Preserve the Tab's project and Editor. |
+
+**Clear Area** replaces a placement with `workspace.empty`. It keeps its size and shows **Add Area** during arrangement. The host mounts no resource in that position. **Remove Area** reclaims the space. A missing contribution retains its original type ID so it can return.
+
+## Shared interactions
+
+Implement layout operations as ordinary functions on the Layout document. Header menus, keyboard commands, drag targets, and a dedicated **Arrange mode** should all invoke the same operations. Keep previews transient. A completed gesture makes one layout history entry. Cancel restores the previous arrangement. Document undo stays independent.
+
+Area headers stay visible. In **Arrange**, drag an Area by its header to move it within the layout. To pin an Area, choose **Pin to status bar** in its menu. Drag a status item to reorder it or move it to the other side of the bar.
+
+## Where changes live
+
+- [Layout edits](layoutEdits.ts) operate on stable placement IDs. [Area placement](AreaPlacement.tsx) moves a mounted body between slots so a move preserves component state. A duplicate gets a fresh ID.
+- [Arrangements](layout.ts) keep up to 50 undo steps per open Workspace. The version 4 document stores the Split tree and both groups of status items under `zds.workspace.<id>`. If a saved contribution is missing, the Tab can still change its layout without overwriting the saved tree.
+- [Workspace settings](registry/settings.ts) store personal definitions in the user’s settings file under `[settings.layout]`. [The library](library.ts) checks names and layouts before saving. Renaming a definition keeps its ID. Edits to a personal Workspace stay in the current Tab until **Update default** saves the arrangement for future Tabs and resets.
+- [Workspace contributions](registry/index.ts) give matching user file rules priority over automatic built-in matches. A compatible explicit choice wins. [Workspace settings](WorkspaceSettings.tsx) let users match any file, language, extension, or exact project-relative path.
+- Navigation carries the Workspace ID. Other devices without that definition select a compatible fallback.
+
+## Status items and Activity
+
+The [status arrangement](status.ts) orders standalone items, linked companions, and floating launchers. A linked companion names a leaf, its expected type, and its scope. Moving the leaf preserves the link. Removing it or switching its type prunes the link in the same undo step. IDs are local to each arrangement, so a copied tree and its links can retain the same IDs. An unavailable provider leaves the configuration intact.
+
+Contribute a compact presentation through [companionsFacet](registry/companions.ts). Read signals from the bound resource. A collapsed Area may never have mounted. The Area menu lists all matching companions. Global companions can opt into a floating launcher that renders the contributed Area without allocating a leaf.
+
+[Activity](../activity/registry/index.ts) displays one notification history in the tray and in each Activity Area. Extensions and plugins [publish through the notification service](../notifications/README.md). Notification text stays out of Workspace definitions.
+
+## Dragging
+
+[Pointer capture](../dragging/pointer.ts) tracks one pointer. [Model-driven dragging](../dragging/README.md) chooses among the legal outcomes supplied by each feature. [Tab reordering](tabDrag.ts) measures the strip once. [Area placement](areaDrag.ts) evaluates possible Split trees as rectangles. Only the overlay subscribes to pointer movement. A canceled gesture leaves history untouched.
+
+Pull the lower-right corner inward to create space. Move an Area within a Split whose other children are empty to reposition it freely. Crossing into another occupied Area previews a swap or insertion. Dividers snap to common proportions, nearby aligned dividers and, in Arrange mode, the square grid. Hold Alt or Option to bypass snapping. Only Split weights persist.
+
+## Ask Zookeeper to arrange a Workspace
+
+In a writable Project, open Zookeeper and try one of these requests.
+
+- “Preview Project Files on the left, Modeling in the center, and Code above Zookeeper on the right.”
+- “Save this as a personal Workspace called Review and match it to .kcl files.”
+- “Rename Review to Design Review and switch to it.”
+- “Create a Global Workspace with Libraries and Activity side by side.”
+
+A preview opens Arrange. Choose **Submit** to keep it or **Cancel** to restore the previous layout. Finish an existing draft before asking for another change. Creating or editing a personal definition saves it immediately. Switching Workspaces uses the active Tab. Deleting a personal definition requires confirmation.
+
+The [Workspace client commands](registry/clientCommands.ts) use the same Area choices as the header picker. Zookeeper starts with `workspaces.inspect` and uses the returned token for one change. If the Tab, file, layout, account, or personal library changes, Zookeeper must inspect again.

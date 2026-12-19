@@ -1,7 +1,11 @@
-import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
-import { projectPaneService } from '@src/lib/projectSession/registry/paneCommands'
-import { authService } from '@src/lib/auth/registry/contract'
+import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
+import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 import { routerService } from '@src/registry/contracts/router'
+import {
+  workspaceTabsService,
+  navigationFacet,
+} from '@src/lib/workspaces/registry/contract'
+import { authService } from '@src/lib/auth/registry/contract'
 import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
@@ -26,19 +30,19 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import {
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
-  workspaceShellFacet,
 } from '@src/lib/workspaces/registry/contract'
 export function projectShellInputs(registry: Registry) {
   return {
-    panes: computed(() => registry.optional(projectPaneService)),
-    paneToolbars: registry.observe(layoutPaneToolbarsFacet),
-    workspaceShell: registry.observe(workspaceShellFacet),
+    router: computed(() => registry.required(routerService)),
+    tabs: computed(() => registry.optional(workspaceTabsService)),
+    navigation: registry.observe(navigationFacet),
     areas: registry.observe(workspaceAreasFacet),
+    companions: registry.observe(companionsFacet),
     definitions: registry.observe(workspaceDefinitionsFacet),
     visibility: computed(() => registry.optional(workspaceVisibilityService)),
     auth: computed(() => registry.optional(authService)),
     homeProjects: registry.observe(homeProjectEntriesFacet),
-    router: computed(() => registry.optional(routerService)),
+    projectMenu: registry.observe(projectMenuItemsFacet),
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),

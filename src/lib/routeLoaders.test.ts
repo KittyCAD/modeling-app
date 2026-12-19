@@ -202,44 +202,6 @@ describe('local directory loader', () => {
       editors: registry.required(editorsService),
     }
   }
-  it('opens a newly written onboarding file without replacing the existing Editor', async () => {
-    const { app, data, sessions, editors, operations } = await setup()
-    const root = data.contents.path
-    const main = { name: 'main.kcl', path: root + '/main.kcl', children: null }
-    const blank = {
-      name: 'blank.kcl',
-      path: root + '/blank.kcl',
-      children: null,
-    }
-    const opening = sessions.openProject({
-      ...data,
-      contents: { ...data.contents, children: [main] },
-    })
-    const original = editors.openEditor(main.path, 'inMemory = 1')
-    if (original instanceof Error) throw original
-    vi.mocked(readProject).mockResolvedValueOnce({
-      ...data,
-      contents: { ...data.contents, children: [main, blank] },
-    })
-
-    await localLoader({ app })({
-      request: new Request(
-        'https://app.zoo.dev/local/test/onboarding/desktop/scene?file=blank.kcl'
-      ),
-      params: { path: root },
-      context: undefined,
-      unstable_pattern: '/local/:path',
-    })
-
-    expect(sessions.currentSession.peek()).toBe(opening)
-    expect(editors.editors.peek()).toContain(original)
-    expect(operations.readFile).toHaveBeenCalledExactlyOnceWith(blank.path)
-    expect(original.contents.peek()).toBe('inMemory = 1')
-    expect(editors.editors.peek().map((editor) => editor.src.peek())).toContain(
-      blank.path
-    )
-  })
-
   it('leaves the selected project intact when a pending settings read is cancelled', async () => {
     const { app, data, sessions, openProject } = await setup()
     const previous = sessions.openProject({
@@ -310,16 +272,41 @@ describe('local directory loader', () => {
       library: undefined,
     })
   })
+  it('rejects a file outside the requested project before switching projects', async () => {
+    const { app, sessions, data, operations } = await setup()
+    const previous = sessions.openProject({
+      ...data,
+      contents: { ...data.contents, path: '/projects/previous' },
+    })
+    data.metadata.defaultFile = 'main.kcl'
+    data.contents.children = [
+      {
+        name: 'main.kcl',
+        path: data.contents.path + '/main.kcl',
+        children: null,
+      },
+    ]
+    vi.mocked(readProject).mockResolvedValueOnce(data)
+    const loading = localLoader({ app })({
+      request: new Request(
+        'https://app.zoo.dev/local/test?file=../outside.kcl'
+      ),
+      params: { path: data.contents.path },
+      context: undefined,
+      unstable_pattern: '/local/:path',
+    })
+    await expect(loading).rejects.toThrow(
+      'Expected a project-relative file path'
+    )
+    expect(sessions.currentSession.peek()).toBe(previous)
+    expect(previous.signal.aborted).toBe(false)
+    expect(operations.readFile).not.toHaveBeenCalled()
+  })
   it.each([
     {
       requested: 'other.kcl',
       configured: 'main.kcl',
       expected: 'other.kcl',
-    },
-    {
-      requested: '../outside.kcl',
-      configured: 'main.kcl',
-      expected: 'main.kcl',
     },
     {
       configured: 'nested/notes.md',
@@ -386,11 +373,6 @@ describe('local directory loader', () => {
   )
   it('falls back to the first KCL path alphabetically regardless of listing order', async () => {
     const { app, data, editors } = await setup()
-    await registry.configure([
-      editorsExtension,
-      projectSessionExtension,
-      provide(projectSettingsService, { prepare: prepareSettings }),
-    ])
     data.contents.children = [
       {
         name: 'wheel.kcl',
@@ -398,9 +380,15 @@ describe('local directory loader', () => {
         children: null,
       },
       {
-        name: 'part.kcl',
-        path: `${data.contents.path}/part.kcl`,
-        children: null,
+        name: 'nested',
+        path: `${data.contents.path}/nested`,
+        children: [
+          {
+            name: 'part.kcl',
+            path: `${data.contents.path}/nested/part.kcl`,
+            children: null,
+          },
+        ],
       },
     ]
     vi.mocked(readProject).mockResolvedValueOnce(data)
@@ -414,9 +402,9 @@ describe('local directory loader', () => {
       context: undefined,
       unstable_pattern: '/local/:path',
     })
-    expect(editors.editors.peek()[0].src.peek()).toBe(
-      `${data.contents.path}/part.kcl`
-    )
+    expect(editors.editors.peek().map((editor) => editor.src.peek())).toEqual([
+      `${data.contents.path}/nested/part.kcl`,
+    ])
   })
   it.each(['cancel', 'replace'] as const)(
     'does not open stale editors when a default-file read is superseded: %s',

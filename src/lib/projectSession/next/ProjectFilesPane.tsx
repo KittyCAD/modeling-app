@@ -54,6 +54,8 @@ import type { KeymapService } from '@src/registry/contracts/keymap'
 import type { ProjectExplorerRowContextMenuItem } from '@src/registry/contracts/projectExplorer'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 
+type FileOpenIntent = 'open' | 'revealCode' | 'newTab'
+
 export function createProjectPaneFiles(
   session: OpenProjectSession,
   projects: ProjectSessionService,
@@ -61,7 +63,8 @@ export function createProjectPaneFiles(
   files: FileOperationsRegistryService,
   save?: EditorSave,
   history?: ProjectHistory,
-  storage?: ProjectStorage
+  storage?: ProjectStorage,
+  navigateFile?: (path: string, newTab?: boolean) => void
 ) {
   const root = session.project.peek().contents.path
   const isCurrent = () =>
@@ -93,11 +96,29 @@ export function createProjectPaneFiles(
   }
   const open = async (
     path: string,
-    areaId?: string,
-    approvedBytes?: number
+    {
+      intent,
+      approvedBytes,
+      active,
+    }: {
+      intent?: FileOpenIntent
+      active?: EditorAreaGroup
+      approvedBytes?: number
+    } = {}
   ) => {
     if (!isCurrent()) return
     openRequest.peek()?.abort()
+    // Reopening the same URL won't remount the Workspace. Reveal Code in
+    // this Tab's presentation, even if another Tab shares the Editor.
+    if (
+      intent !== 'newTab' &&
+      active?.editor.src.peek() === path &&
+      (intent === 'revealCode' ||
+        active.editor.classification.peek()?.languageId !== 'kcl')
+    ) {
+      editors.revealArea(active.id, 'editors.code')
+      return active
+    }
     const controller = new AbortController()
     openRequest.value = controller
     try {
@@ -121,12 +142,17 @@ export function createProjectPaneFiles(
         editors.areaGroups.peek().find((view) => view.editor === editor) ??
         editors.createAreaGroup(editor)
       if (isErr(view)) return Promise.reject(view)
+      // The route loader reuses this editor once the preview has been approved.
+      if (navigateFile) {
+        navigateFile(path, intent === 'newTab')
+        return view
+      }
       editors.revealArea(
         view.id,
-        areaId ??
-          (editor.classification.peek()?.languageId === 'kcl'
-            ? undefined
-            : 'editors.code')
+        intent === 'revealCode' ||
+          editor.classification.peek()?.languageId !== 'kcl'
+          ? 'editors.code'
+          : undefined
       )
       return view
     } finally {
@@ -278,7 +304,14 @@ export function createProjectPaneFiles(
       if (!isCurrent()) {
         return
       }
+      // Publish the deletion and close its Editors together. Otherwise the
+      // Workspace can try to reopen a deleted entrypoint before the next scan.
       batch(() => {
+        const error = projects.applyFileMutation(session, {
+          type: 'deleted',
+          path,
+        })
+        if (isErr(error)) reportRejection(error)
         for (const editor of related()) {
           editors.closeEditor(editor.id)
         }
@@ -379,6 +412,7 @@ export function ProjectFilesPane({
   keymap,
   rowItems,
   getImportAction,
+  openFile,
   active,
 }: {
   active?: EditorAreaGroup
@@ -396,6 +430,7 @@ export function ProjectFilesPane({
   getImportAction: (
     target: EditorAreaGroup
   ) => ((path: string) => void) | undefined
+  openFile?: (path: string, newTab?: boolean) => void
   rowItems: readonly ProjectExplorerRowContextMenuItem[]
 }) {
   useSignals()
@@ -411,9 +446,10 @@ export function ProjectFilesPane({
         files,
         save,
         history,
-        storage
+        storage,
+        openFile
       ),
-    [session, projects, editors, files, save, history, storage]
+    [session, projects, editors, files, save, history, storage, openFile]
   )
   const readOnly = actions.readOnly.value
   const visible = useRef(active)
@@ -430,14 +466,9 @@ export function ProjectFilesPane({
       project: withCreationPlaceholders(project),
     }
   }, [projects, snapshot, showAllFiles])
-  const open = (
-    entry: { path: string; children: unknown },
-    revealCode = false
-  ) => {
-    if (entry.children !== null) return
+  const open = (path: string, intent: FileOpenIntent = 'open') => {
     const preview = filePreview(session.signal)
     preview.value = undefined
-    const path = entry.path
     const target =
       active?.editor.classification.peek()?.languageId === 'kcl'
         ? active
@@ -458,6 +489,8 @@ export function ProjectFilesPane({
         editors.areaGroups.value.includes(target)
       if (!selectedPreview || !isCurrent()) return
 
+      const source = target.editor.src.peek()
+      if (source && selectedPreview.owner !== target.id) openFile?.(source)
       editors.revealArea(target.id)
       const isStillRevealing = () =>
         editors.areaToReveal.value?.id === target.id && isCurrent()
@@ -501,11 +534,7 @@ export function ProjectFilesPane({
           }
         : undefined
     const load = async (approvedBytes?: number) => {
-      const result = await actions.open(
-        path,
-        revealCode ? 'editors.code' : undefined,
-        approvedBytes
-      )
+      const result = await actions.open(path, { intent, approvedBytes, active })
       if (!result || !actions.isCurrent()) return
       if (result instanceof FilePreviewRequired) {
         if (!active) return Promise.reject(result)
@@ -529,6 +558,9 @@ export function ProjectFilesPane({
     }
     load().catch(reportRejection)
   }
+  const openEntry = (entry: FileEntry, intent: FileOpenIntent = 'open') => {
+    if (entry.children === null) open(entry.path, intent)
+  }
   return (
     <FilesPane
       readOnly={readOnly}
@@ -542,9 +574,9 @@ export function ProjectFilesPane({
             wasmInstance={wasmInstance}
             project={project}
             file={entries.find(({ path }) => path === activeSrc)}
-            onRowClicked={(entry) => open(entry)}
-            onRowDoubleClicked={(entry) => open(entry, true)}
-            onRowEnter={(entry) => open(entry)}
+            onRowClicked={(entry) => openEntry(entry)}
+            onRowDoubleClicked={(entry) => openEntry(entry, 'revealCode')}
+            onRowEnter={(entry) => openEntry(entry)}
             canNavigate
             readOnly={readOnly}
             host={{
@@ -552,9 +584,19 @@ export function ProjectFilesPane({
               commands,
               keymap,
               fileOperations: files,
-              rowContextMenuItems: rowItems.filter(
-                ({ id }) => id !== 'import-in-current-file'
-              ),
+              rowContextMenuItems: [
+                ...rowItems.filter(({ id }) => id !== 'import-in-current-file'),
+                ...(openFile
+                  ? [
+                      {
+                        id: 'workspace.open-new-tab',
+                        label: 'Open in new Tab',
+                        isVisible: ({ row }) => !row.isFake && !row.isFolder,
+                        onSelect: ({ row }) => open(row.path, 'newTab'),
+                      } satisfies ProjectExplorerRowContextMenuItem,
+                    ]
+                  : []),
+              ],
               defaultUnit:
                 settings.current.value.modeling.defaultUnit.currentSignal
                   .value ?? DEFAULT_DEFAULT_LENGTH_UNIT,

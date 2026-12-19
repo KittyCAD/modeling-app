@@ -53,7 +53,12 @@ export function ProjectConversationProvider({
   return (
     <ProjectZookeeperContext.Provider value={chat}>
       <Suspense fallback={null}>
-        <Connection opening={opening} inputs={inputs} output={controller} />
+        <Connection
+          activeGroup={active}
+          opening={opening}
+          inputs={inputs}
+          output={controller}
+        />
       </Suspense>
       {children}
     </ProjectZookeeperContext.Provider>

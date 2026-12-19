@@ -1,7 +1,7 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
-import { closeOnboardingModalIfPresent } from '@e2e/playwright/lib/appSetup'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
 import {
   executorInputPath,
@@ -1273,7 +1273,7 @@ test(
     await expect(editorFixture.codeContent).toContainText('templateGap')
     await expect(editorFixture.codeContent).toContainText('minClampingDistance')
 
-    await page.getByRole('switch', { name: 'Project Files' }).click()
+    await fileTree.openPane()
     await fileTree.openFile('otherThingToClickOn.kcl')
 
     await expect(editorFixture.codeContent).toContainText(
@@ -1341,7 +1341,7 @@ test(
     await fileTreeFixture.openPane()
 
     // Find the current file
-    const filesPane = page.locator('#files-pane')
+    const filesPane = paneRegion(page, 'files')
     // Open the directory
     const nestedFolder = filesPane
       .getByTestId('file-pane-scroll-container')
@@ -1870,7 +1870,7 @@ test(
 
       await scene.settled()
 
-      await page.getByTestId('files-pane-button').click()
+      await fileTreeFixture.openPane()
     })
 
     await test.step('check the last file is out of view initially, and can be scrolled to', async () => {
@@ -1912,7 +1912,6 @@ test(
     page.on('console', console.log)
 
     await page.getByText('mike_stress_test').click()
-    await closeOnboardingModalIfPresent(page)
 
     await test.step('select all in code editor, check its length', async () => {
       await editorFixture.codeContent.click()

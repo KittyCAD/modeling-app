@@ -1,3 +1,4 @@
+import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 
 import { createArrangement } from '@src/lib/workspaces/layout'
@@ -18,16 +19,20 @@ import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 
 export function ProjectLayout({
+  selected,
   opening,
   visibility,
   areas,
+  companions,
   definitions,
   active,
   editors,
   settings,
 }: {
+  selected?: ProjectWorkspaceSelection
   opening: OpenProjectSession
   visibility?: ProjectShellInputs['visibility']['value']
+  companions?: ProjectShellInputs['companions']['value']
   areas: readonly AreaContribution[]
   definitions: readonly WorkspaceCandidate[]
   active?: EditorAreaGroup
@@ -41,37 +46,41 @@ export function ProjectLayout({
   const ref = project.storage
     ? { kind: 'cloud' as const, id: project.storage.projectId }
     : { kind: 'local' as const, path: project.contents.path }
-  const workspace = resolveWorkspace(definitions, {
-    tab: active
-      ? {
-          scope: 'file',
-          file: {
-            project: ref,
-            path: fsZds.relative(
-              project.contents.path,
-              active.editor.src.value ?? project.contents.path
-            ),
-          },
-        }
-      : { scope: 'project', project: ref },
-    ...active?.editor.classification.value,
-    available: active ? editors.areaState(active).value.available : [],
-  })
+  const workspace = selected?.tabs
+    ? selected.workspace
+    : resolveWorkspace(definitions, {
+        tab: active
+          ? {
+              scope: 'file',
+              file: {
+                project: ref,
+                path: fsZds.relative(
+                  project.contents.path,
+                  active.editor.src.value ?? project.contents.path
+                ),
+              },
+            }
+          : { scope: 'project', project: ref },
+        ...active?.editor.classification.value,
+        available: active ? editors.areaState(active).value.available : [],
+      })
   const saved =
     configs['project-shell-default']?.layout ?? configs.default?.layout
   const contributions = useRef(areas)
   contributions.current = areas
-  const arrangement = useMemo(
+  const fallback = useMemo(
     () =>
-      workspace &&
-      createArrangement(
-        workspace,
-        workspace.id === 'modeling' ? saved : undefined,
-        undefined,
-        () => contributions.current
-      ),
-    [workspace, saved]
+      !selected?.arrangement && workspace
+        ? createArrangement(
+            workspace,
+            workspace.id === 'modeling' ? saved : undefined,
+            undefined,
+            () => contributions.current
+          )
+        : undefined,
+    [workspace, saved, selected?.arrangement]
   )
+  const arrangement = selected?.arrangement ?? fallback
   useLayoutEffect(
     () => arrangement && visibility?.attach(arrangement),
     [arrangement, visibility]
@@ -98,9 +107,13 @@ export function ProjectLayout({
     <WorkspaceHost
       key={workspace?.id}
       layout={layout}
+      companions={companions}
+      arrangement={arrangement}
       areas={areas}
       context={{
         scope: active ? 'file' : 'project',
+        openFile: selected?.tabs ? selected.openFile : undefined,
+        sceneLifetime: selected?.tabs?.sceneLifetime,
         opening,
         active,
         editors,

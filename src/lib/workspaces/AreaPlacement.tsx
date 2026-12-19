@@ -13,6 +13,21 @@ export function createAreaPlacement() {
   }
 
   return {
+    focus(id: string) {
+      const region = areas.get(id)?.querySelector<HTMLElement>('section')
+      if (!region?.isConnected) return false
+      if (!region.contains(document.activeElement))
+        region.focus({ preventScroll: true })
+      if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+        region.animate?.(
+          [
+            { boxShadow: 'inset 0 0 0 2px #4070ff' },
+            { boxShadow: 'inset 0 0 0 2px transparent' },
+          ],
+          { duration: 750 }
+        )
+      return true
+    },
     attach(id: string, area: HTMLElement) {
       areas.set(id, area)
       place(id)

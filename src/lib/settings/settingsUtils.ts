@@ -470,10 +470,6 @@ function mergeSettingsSectionMaps(
 // plugin-owned settings bundles as well.
 const USER_APP_ONLY_SETTINGS_SECTIONS = [
   defineAppOnlySection('app', [
-    defineStringAppOnlyField(
-      { category: 'app', field: 'onboardingStatus' },
-      'onboarding_status'
-    ),
     defineBooleanAppOnlyField(
       { category: 'app', field: 'allowOrbitInSketchMode' },
       'allow_orbit_in_sketch_mode'
@@ -603,10 +599,6 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
 
 const PROJECT_APP_ONLY_SETTINGS_SECTIONS = [
   defineAppOnlySection('app', [
-    defineStringAppOnlyField(
-      { category: 'app', field: 'onboardingStatus' },
-      'onboarding_status'
-    ),
     defineBooleanAppOnlyField(
       { category: 'app', field: 'allowOrbitInSketchMode' },
       'allow_orbit_in_sketch_mode'

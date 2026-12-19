@@ -49,7 +49,6 @@ async function openEditor(initialEntry = '/local/main.kcl') {
         element: <EditorRoute />,
         children: [
           { path: 'settings', element: <h2>Settings</h2>, action },
-          { path: 'onboarding', element: <h2>Onboarding</h2> },
           { path: 'telemetry', element: <h2>Telemetry</h2> },
         ],
       },
@@ -134,16 +133,13 @@ describe('project route Settings revalidation', () => {
     expect(loader).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['onboarding', 'telemetry'])(
-    'keeps default loading for the %s child route',
-    async (child) => {
-      const { router, loader } = await openEditor(
-        '/local/main.kcl/settings?tab=user'
-      )
-      await act(() => router.navigate(`/local/main.kcl/${child}`))
-      expect(loader).toHaveBeenCalledTimes(2)
-    }
-  )
+  it('keeps default loading for the telemetry child route', async () => {
+    const { router, loader } = await openEditor(
+      '/local/main.kcl/settings?tab=user'
+    )
+    await act(() => router.navigate('/local/main.kcl/telemetry'))
+    expect(loader).toHaveBeenCalledTimes(2)
+  })
 
   it('reloads explicit revalidation', async () => {
     const { router, loader } = await openEditor(

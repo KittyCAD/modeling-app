@@ -100,6 +100,14 @@ it.each(['horizontal', 'vertical'] as const)(
     render(<Example direction={direction} />)
     const click = (name: string) =>
       user.click(screen.getByRole('button', { name }))
+    expect(screen.getByTestId('area-welcome')).toHaveAttribute(
+      'data-area-instance',
+      'welcome'
+    )
+    expect(screen.getByTestId('area-toggle-welcome')).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    )
     await click('Collapse Welcome')
     expect(screen.getByText('API calls')).toBeVisible()
     if (direction === 'vertical') {
@@ -111,6 +119,8 @@ it.each(['horizontal', 'vertical'] as const)(
     const rail = screen.getByRole('toolbar', { name: 'Collapsed areas' })
     expect(rail).toHaveAttribute('aria-orientation', direction)
     const expand = within(rail).getByRole('button', { name: 'Expand Welcome' })
+    expect(screen.getByTestId('area-toggle-welcome')).toBe(expand)
+    expect(expand).toHaveAttribute('data-area-instance', 'welcome')
     expect(expand).toHaveAttribute('title', 'Welcome')
     if (direction === 'vertical')
       expect(expand).not.toHaveTextContent('Welcome')

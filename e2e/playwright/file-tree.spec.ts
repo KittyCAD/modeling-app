@@ -1,3 +1,4 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { PLAYWRIGHT_TEST_SCOPE_KEY } from '@e2e/playwright/lib/appSetup'
@@ -67,7 +68,7 @@ test(
     await toolbar.openPane(DefaultLayoutPaneID.Files)
     await toolbar.closePane(DefaultLayoutPaneID.Code)
 
-    const textEditor = page.locator('#code-pane').getByRole('textbox')
+    const textEditor = paneRegion(page, 'code').getByRole('textbox')
     await fileTree.openFile('config.toml')
     await expect(textEditor).toContainText('title = "Example"')
     await textEditor.press('ControlOrMeta+End')
@@ -93,9 +94,10 @@ test(
       })
     ).toBeVisible()
     await expect(
-      page
-        .locator('#code-pane')
-        .getByRole('button', { name: 'Import in current file', exact: true })
+      paneRegion(page, 'code').getByRole('button', {
+        name: 'Import in current file',
+        exact: true,
+      })
     ).not.toBeVisible()
 
     await fileTree.openFile('large.csv')
@@ -115,12 +117,14 @@ test(
 
     await fileTree.openFile('sample.step')
     await expect(textEditor).toContainText('ISO-10303-21;')
-    await page
-      .locator('#code-pane')
+    await paneRegion(page, 'code')
       .getByRole('button', { name: 'Import in current file', exact: true })
       .click({ trial: true })
 
     await fileTree.openFile('main.kcl')
+    // Returning to Modeling restores its own arrangement, where Code was closed.
+    await expect(page.getByTestId('area-kcl.modeling')).toBeVisible()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
     await expect(page.locator('.cm-content[data-language="kcl"]')).toBeVisible()
   }
 )
@@ -192,7 +196,7 @@ test(
 
       await expect(importedFile).toBeEnabled()
       await importedFile.click()
-      await expect(page.locator('#code-pane').getByRole('textbox')).toHaveText(
+      await expect(paneRegion(page, 'code').getByRole('textbox')).toHaveText(
         contents
       )
     } finally {
@@ -289,11 +293,12 @@ test.describe(
         'parts',
         'existing.kcl'
       )
-      const openingUrl = page.url()
+      const expectedUrl = new URL(page.url())
       await filePaneScroll
         .getByRole('treeitem', { name: 'existing.kcl', exact: true })
         .click()
-      await expect(page).toHaveURL(openingUrl)
+      expectedUrl.searchParams.set('file', 'parts/existing.kcl')
+      await expect(page).toHaveURL(expectedUrl.href)
       await page.evaluate(() => window.app.projectLibraries.refreshProjects())
 
       // Reusing a name allocates a sibling and leaves the original bytes intact.
@@ -307,7 +312,8 @@ test.describe(
           exact: true,
         })
       ).toBeEnabled({ timeout: 30_000 })
-      await expect(page).toHaveURL(openingUrl)
+      expectedUrl.searchParams.set('file', 'parts/existing-1.kcl')
+      await expect(page).toHaveURL(expectedUrl.href)
       expect(await fs.readFile(startingFilePath, 'utf8')).toBe(existingContents)
       await expect(
         filePaneScroll.getByRole('treeitem', {
@@ -1367,10 +1373,11 @@ test.describe(
         // Ensure the content in the editor changed.
         const newContent = await editorFixture.codeContent.innerText()
 
-        expect(originalText !== newContent)
+        expect(newContent).not.toBe(originalText)
       })
 
       await test.step('navigate to other.kcl', async () => {
+        await page.keyboard.press('Escape')
         await fileTreeFixture.openPane()
 
         await otherFile.click()

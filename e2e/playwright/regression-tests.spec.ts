@@ -1,3 +1,4 @@
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import { expectActiveFile } from '@e2e/playwright/lib/editorTestUtils'
 import { TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR } from '@e2e/playwright/storageStates'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
@@ -122,9 +123,9 @@ extrude001 = extrude(sketch001, length = 50)
     await sceneFixture.waitForSketchButtonEnabled()
 
     await test.step('Check arrow down works', async () => {
-      // Open export via the sidebar control so we get format options even when
+      // Open export via the project menu so we get format options even when
       // the command is filtered out of the command-bar search list.
-      await page.getByTestId('export-pane-button').click()
+      await selectProjectAction(page, 'Export 3D model')
 
       // press arrow down key twice
       await page.keyboard.press('ArrowDown')
@@ -183,8 +184,7 @@ extrude001 = extrude(sketch001, length = 50)
     await sceneFixture.waitForSketchButtonEnabled()
 
     // expand variables section
-    const variablesTabButton = page.getByTestId('variables-pane-button')
-    await variablesTabButton.click()
+    await toolbar.openVariablesPane()
 
     // can find sketch001 in the variables summary (pretty-json-container, makes sure we're not looking in the code editor)
     // sketch001 only shows up in the variables summary if it's been executed
@@ -213,8 +213,7 @@ extrude001 = extrude(sketch001, length = 50)
     await editor.replaceCode('', `myVar = 5`)
     await sceneFixture.waitForSketchButtonEnabled()
 
-    const variablesTabButton = page.getByTestId('variables-pane-button')
-    await variablesTabButton.click()
+    await toolbar.openVariablesPane()
     // expect to see "myVar:5"
     await expect(
       // There's a double quote before the number value since the units are
@@ -319,8 +318,7 @@ extrude001 = extrude(sketch001, length = 50)
     // This bug happens when there is a diagnostic in the editor and you try to
     // edit text below it.
     // Or delete a huge chunk of text and then try to edit below it.
-    await page.keyboard.press('ControlOrMeta+ArrowDown')
-    await page.keyboard.press('End')
+    await page.keyboard.press('ControlOrMeta+End')
     await page.keyboard.down('Shift')
     await page.keyboard.press('ArrowUp')
     await page.keyboard.press('ArrowUp')
@@ -366,7 +364,7 @@ extrude001 = extrude(sketch001, length = 50)
 
       // An empty scene is valid glTF, but STEP requires geometry.
       const exportStep = async () => {
-        await page.getByTestId('export-pane-button').click()
+        await selectProjectAction(page, 'Export 3D model')
         const stepOption = cmdBar.selectOption({ name: 'STEP' })
         await expect(stepOption).toBeVisible()
         await stepOption.click()

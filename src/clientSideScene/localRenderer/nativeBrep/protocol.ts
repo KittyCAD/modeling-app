@@ -1,3 +1,9 @@
+export const MAX_PREVIEW_BYTES = 32 * 1024 * 1024
+
+export function isPreviewFile(file: { name: string }) {
+  return file.name.endsWith('.3dm') || file.name.endsWith('.3dm.zst')
+}
+
 export interface TessellationRequest {
   id: number
   snapshot: string | Uint8Array
@@ -12,4 +18,4 @@ export type TessellationResponse =
       faceCount: number
       omittedBodies?: string[]
     }
-  | { id: number; error: string; unsupportedExport?: true }
+  | { id: number; error: string }

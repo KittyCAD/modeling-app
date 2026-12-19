@@ -1,0 +1,338 @@
+import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
+import { batch, computed, type Signal, signal } from '@preact/signals-core'
+import type {
+  EditorAreaGroup,
+  EditorsService,
+} from '@src/lib/editors/registry/contract'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { PATHS } from '@src/lib/routePaths'
+import type { TabBinding } from '@src/lib/workspaces/scope'
+
+type ProjectBinding = Exclude<TabBinding, { scope: 'global' }>
+
+export type WorkspaceTab =
+  | {
+      readonly id: string
+      readonly href: string
+      readonly scope: 'global'
+      readonly label: string
+      readonly query: Signal<string>
+      readonly preferred?: never
+    }
+  | {
+      readonly id: string
+      readonly href: string
+      readonly scope: 'project' | 'file'
+      readonly opening: OpenProjectSession
+      readonly file?: string
+      readonly preferred?: string
+    }
+
+function homeTab(id: string, href: string, label = 'Home'): WorkspaceTab {
+  return { id, href, label, scope: 'global', query: signal('') }
+}
+export function projectWorkspaceHref(
+  binding: ProjectBinding,
+  requestedWorkspace?: string
+) {
+  const project =
+    binding.scope === 'project' ? binding.project : binding.file.project
+  const file = binding.scope === 'project' ? undefined : binding.file.path
+  const base =
+    project.kind === 'cloud'
+      ? `${PATHS.PROJECT}/${encodeURIComponent(project.id)}`
+      : `${PATHS.LOCAL}/${encodeURIComponent(project.path)}`
+  const search = new URLSearchParams()
+  if (file) {
+    search.set('file', file)
+  }
+  if (requestedWorkspace) search.set('workspace', requestedWorkspace)
+  return search.size ? `${base}?${search}` : base
+}
+
+// A File tab can visit several files. Browser history keeps the tab ID while
+// the shareable URL continues to describe only the current destination.
+export function workspaceTabHistory(tabId: string) {
+  return { workspaceTabId: tabId }
+}
+
+/** A shared URL names the visible Workspace. Only this window remembers
+ * a different preference while a file cannot use it. */
+export function workspaceHistory(
+  id: string,
+  workspace: string | null,
+  preferred?: string
+) {
+  return {
+    ...workspaceTabHistory(id),
+    automaticWorkspace: preferred === workspace ? undefined : workspace,
+    preferredWorkspace: preferred,
+  }
+}
+
+export function historyForTab(tab: WorkspaceTab) {
+  const workspace = new URLSearchParams(tab.href.split('?')[1]).get('workspace')
+  return workspaceHistory(tab.id, workspace, tab.preferred)
+}
+export const newWorkspaceTabHistory = { newWorkspaceTab: true }
+
+export function workspaceTabId(state: unknown, locationKey: string) {
+  if (
+    state &&
+    typeof state === 'object' &&
+    'workspaceTabId' in state &&
+    typeof state.workspaceTabId === 'string'
+  ) {
+    return state.workspaceTabId
+  }
+  if (
+    state &&
+    typeof state === 'object' &&
+    'newWorkspaceTab' in state &&
+    state.newWorkspaceTab === true
+  ) {
+    return `file-tab:${locationKey}`
+  }
+}
+
+/** One connected route supplies the picker and Settings with the same live Tab. */
+export type ActiveWorkspace = {
+  tabId: string
+  openFile?: (path: string) => void
+  workspace: Workspace
+  arrangement: Arrangement
+  options: readonly Workspace[]
+  select: (id: string) => void | Promise<void>
+}
+
+export function createWorkspaceTabs() {
+  const source = signal<() => ActiveWorkspace | undefined>()
+  const initialHome = homeTab('home', PATHS.HOME)
+  const items = signal<readonly WorkspaceTab[]>([initialHome])
+  const activeId = signal<string>()
+  // Bare Home and library links have no Tab ID. Remember which Home owned
+  // each history entry so Back can distinguish identical /home destinations.
+  const homeEntries = new Map<string, string>()
+  const layouts = new Map<string, Map<string, Arrangement>>()
+  const presentations = new Map<string, Map<symbol, EditorAreaGroup>>()
+  const owners = new Map<EditorAreaGroup, EditorsService>()
+  let scenes: AbortController | undefined
+
+  const releases = new Map<string, () => void>()
+  function activate(tab: WorkspaceTab) {
+    const previous = items.peek()
+    batch(() => {
+      items.value = previous.some(({ id }) => id === tab.id)
+        ? previous.map((item) => (item.id === tab.id ? tab : item))
+        : [...previous, tab]
+      activeId.value = tab.id
+    })
+  }
+
+  function close(id: string) {
+    batch(() => {
+      items.value = items.peek().filter((tab) => tab.id !== id)
+      if (activeId.peek() === id) activeId.value = undefined
+    })
+    for (const [key, owner] of homeEntries)
+      if (owner === id) homeEntries.delete(key)
+    const release = releases.get(id)
+    layouts.delete(id)
+    const views = presentations.get(id)
+    presentations.delete(id)
+    for (const view of views?.values() ?? []) {
+      const editors = owners.get(view)
+      owners.delete(view)
+      // Closing the last presentation also closes its buffer. Keep that buffer
+      // until the opening retires so a later Tab can recover unsaved work.
+      if (
+        editors?.areaGroups
+          .peek()
+          .some((other) => other !== view && other.editor === view.editor)
+      )
+        editors.closeAreaGroup(view.id)
+    }
+    releases.delete(id)
+    release?.()
+    if (!releases.size) {
+      scenes?.abort()
+      scenes = undefined
+    }
+  }
+
+  return {
+    items,
+    reorder(id: string, index: number) {
+      const next = items.peek().slice()
+      const from = next.findIndex((t) => t.id === id)
+      if (from < 0 || from === index || index < 0 || index >= next.length)
+        return
+      next.splice(index, 0, ...next.splice(from, 1))
+      items.value = next
+    },
+    activeId,
+    selection: computed(() => {
+      const selection = source.value?.()
+      return selection?.tabId === activeId.value ? selection : undefined
+    }),
+    connectSelection(read: () => ActiveWorkspace | undefined) {
+      source.value = read
+      return () => {
+        if (source.peek() === read) source.value = undefined
+      }
+    },
+    get sceneLifetime() {
+      scenes ??= new AbortController()
+      return scenes.signal
+    },
+    presentation(tab: string, editorId: symbol) {
+      return presentations.get(tab)?.get(editorId)
+    },
+    bindPresentation(
+      tab: string,
+      view: EditorAreaGroup,
+      editors: EditorsService
+    ) {
+      let owned = presentations.get(tab)
+      if (!owned) {
+        owned = new Map()
+        presentations.set(tab, owned)
+      }
+      if (owned.has(view.editor.id)) return
+      const shared = [...presentations.values()].some(
+        (other) => other.get(view.editor.id) === view
+      )
+      const instance = shared ? editors.createAreaGroup(view.editor) : view
+      if (instance instanceof Error) return instance
+      owners.set(instance, editors)
+      owned.set(view.editor.id, instance)
+    },
+    retainedDefinition(
+      tab: string | undefined,
+      id: string | undefined,
+      file?: string
+    ) {
+      if (!tab || !id?.startsWith('user.')) return
+      const owner = items.peek().find((item) => item.id === tab)
+      if (!owner || (owner.scope !== 'global' && owner.file !== file)) return
+      return layouts.get(tab)?.get(id)?.definition
+    },
+    arrangement(tab: string, workspace: string, create: () => Arrangement) {
+      let saved = layouts.get(tab)
+      if (!saved) {
+        saved = new Map()
+        layouts.set(tab, saved)
+      }
+      let current = saved.get(workspace)
+      if (!current) {
+        current = create()
+        saved.set(workspace, current)
+      }
+      return current
+    },
+    visitEmpty() {
+      if (!activeId.peek() && items.peek()[0] === initialHome)
+        close(initialHome.id)
+      activeId.value = undefined
+    },
+    visitHome(
+      href: string,
+      requestedId?: string,
+      locationKey?: string,
+      label = 'Home'
+    ) {
+      const current = items.peek()
+      const entry = locationKey ? homeEntries.get(locationKey) : undefined
+      const requested =
+        requestedId === 'home' || requestedId?.startsWith('home:')
+          ? requestedId
+          : undefined
+      const candidate =
+        entry ??
+        requested ??
+        current.find(
+          (tab) => tab.id === activeId.peek() && tab.scope === 'global'
+        )?.id ??
+        current.find((tab) => tab.scope === 'global')?.id ??
+        'home'
+      const previous = current.find((tab) => tab.id === candidate)
+      // Back may point at a Home now occupied by a project. Keep its claim
+      // and leave any other Home tabs at their own library destinations.
+      const id =
+        previous && previous.scope !== 'global'
+          ? 'home:' + crypto.randomUUID()
+          : candidate
+      if (locationKey && id !== requested) homeEntries.set(locationKey, id)
+      const destination =
+        previous?.scope === 'global'
+          ? { ...previous, href, label }
+          : homeTab(id, href, label)
+      // A reload can land on a second Home's history entry. Adopt its ID
+      // before publishing the initial strip.
+      if (!activeId.peek() && items.peek()[0] === initialHome)
+        items.value = [destination]
+      activate(destination)
+    },
+    visitProject(
+      binding: ProjectBinding,
+      opening: OpenProjectSession,
+      retain: (session: OpenProjectSession) => (() => void) | Error,
+      requestedWorkspace?: string,
+      previousTabId?: string,
+      publish = projectWorkspaceHref,
+      preferred?: string
+    ) {
+      const href = publish(binding, requestedWorkspace)
+      const previousTab = items.peek().find((tab) => tab.id === previousTabId)
+      const file = binding.scope === 'file' ? binding.file.path : undefined
+      const id =
+        previousTab &&
+        (previousTab.scope === 'global' || previousTab.opening === opening)
+          ? previousTab.id
+          : previousTabId?.startsWith('file-tab:')
+            ? previousTabId
+            : (items
+                .peek()
+                .find(
+                  (tab) =>
+                    tab.scope !== 'global' &&
+                    tab.opening === opening &&
+                    tab.file === file
+                )?.id ?? 'tab:' + crypto.randomUUID())
+      const existing = items.peek().find((tab) => tab.id === id)
+      if (
+        existing &&
+        existing.scope !== 'global' &&
+        existing.opening !== opening
+      )
+        close(id)
+      if (!releases.has(id)) {
+        const release = retain(opening)
+        if (release instanceof Error) return
+        const retire = () => close(id)
+        opening.signal.addEventListener('abort', retire, { once: true })
+        releases.set(id, () => {
+          opening.signal.removeEventListener('abort', retire)
+          release()
+        })
+      }
+      // Router updates can repeat a destination while a dialog opens or a link is normalized.
+      if (
+        existing &&
+        existing.scope !== 'global' &&
+        existing.opening === opening &&
+        existing.href === href &&
+        existing.preferred === preferred &&
+        existing.file === file &&
+        activeId.peek() === id
+      )
+        return
+      activate({ id, href, opening, scope: binding.scope, file, preferred })
+    },
+    close,
+    dispose: () => {
+      source.value = undefined
+      for (const { id } of items.peek()) close(id)
+    },
+  }
+}

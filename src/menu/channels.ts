@@ -5,7 +5,6 @@ import type { MenuItemConstructorOptions } from 'electron'
 export type MenuLabels =
   | 'Help.Command Palette...'
   | 'Help.Report a bug'
-  | 'Help.Replay onboarding tutorial'
   | 'Edit.Undo'
   | 'Edit.Redo'
   | 'Edit.Rename project'
