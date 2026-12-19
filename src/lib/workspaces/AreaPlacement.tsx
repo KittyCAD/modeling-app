@@ -1,5 +1,12 @@
 import { createPortal } from 'react-dom'
-import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useCallback,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+} from 'react'
 import { emptyId, type LayoutLeaf } from '@src/lib/workspaces/layout'
 import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
 
@@ -173,6 +180,13 @@ export function AreaSlot({
   )
 }
 
+// A collapsed portal retains its children while its DOM is detached.
+const AreaVisibility = createContext(true)
+
+export function useAreaVisibility() {
+  return useContext(AreaVisibility)
+}
+
 export function AreaPortal({
   id,
   placement,
@@ -194,5 +208,12 @@ export function AreaPortal({
     if (visible) setOpened(true)
   }, [visible])
   useLayoutEffect(() => placement.attach(id, element), [id, placement, element])
-  return visible || opened ? createPortal(children, element) : null
+  return visible || opened
+    ? createPortal(
+        <AreaVisibility.Provider value={visible}>
+          {children}
+        </AreaVisibility.Provider>,
+        element
+      )
+    : null
 }

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useAreaVisibility } from '@src/lib/workspaces/AreaPlacement'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { renderSafeMarkdown } from '@src/lib/markdown'
@@ -128,8 +129,10 @@ export default function Docs({
   const open = (next: View) => setHistory((previous) => [...previous, next])
   const input = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (!root.current || !register) return
+  const visible = useAreaVisibility()
+  // The parent portal attaches its container during layout effects.
+  useEffect(() => {
+    if (!visible || !root.current || !register) return
     return register({
       element: root.current,
       search(query) {
@@ -157,7 +160,7 @@ export default function Docs({
         })
       },
     })
-  }, [register])
+  }, [register, visible])
   const search = (value: string) => {
     if (!value.trim() && !page && !query) return
     if (!value && query) {

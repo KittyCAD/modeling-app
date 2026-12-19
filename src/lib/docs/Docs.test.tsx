@@ -7,6 +7,11 @@ import {
   screen,
   within,
 } from '@testing-library/react'
+import {
+  AreaPortal,
+  AreaSlot,
+  createAreaPlacement,
+} from '@src/lib/workspaces/AreaPlacement'
 import { Registry, slot } from 'plankton'
 import { afterEach, expect, it } from 'vitest'
 import docs from '@src/lib/docs/registry'
@@ -221,4 +226,46 @@ it('keeps the open article and Back history when another slot changes', async ({
   expect(screen.getByRole('article', { name: 'Extrude Solid' })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Back' }))
   expect(screen.getByRole('searchbox')).toHaveValue('extrude solid')
+})
+
+it('signals readiness after a cached reader attaches and on each reveal', async ({
+  onTestFinished,
+}) => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  await registry.configure([docs])
+  const area = registry.get(workspaceAreasFacet)[0]
+  if (area.scope !== 'global') throw new Error('Missing Docs area')
+  const { Component } = area
+  const warm = render(<Component />)
+  await screen.findByRole('searchbox')
+  warm.unmount()
+  const action = area.zookeeper?.actions?.find((action) => action.id === 'open')
+  let ready: boolean | undefined
+  onTestFinished(
+    effect(() => {
+      ready = action?.ready?.(undefined)
+    })
+  )
+  const placement = createAreaPlacement()
+  const portal = (visible: boolean) => (
+    <>
+      {visible && <AreaSlot id="reader" placement={placement} />}
+      <AreaPortal id="reader" placement={placement} visible={visible}>
+        <Component />
+      </AreaPortal>
+    </>
+  )
+  const { rerender, unmount } = render(portal(true))
+  expect(ready).toBe(true)
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'sketch' },
+  })
+  rerender(portal(false))
+  expect(ready).toBe(false)
+  rerender(portal(true))
+  expect(ready).toBe(true)
+  expect(screen.getByRole('searchbox')).toHaveValue('sketch')
+  unmount()
+  expect(ready).toBe(false)
 })
