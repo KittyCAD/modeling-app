@@ -152,7 +152,6 @@ export function CommandComposer({
         }
       }
       placeholder="Search or ask"
-      autoFocus={!inline}
       commands={{
         options,
         currentOptions: () => catalog.current,

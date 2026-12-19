@@ -175,9 +175,10 @@ export function useAttachments(
       </div>
     ),
     menu: menus.length > 0 && (
-      <Menu as="div" className="shrink-0">
+      <Menu as="div" className={styles.attachmentMenu}>
         <input
           hidden
+          tabIndex={-1}
           type="file"
           multiple
           ref={picker}

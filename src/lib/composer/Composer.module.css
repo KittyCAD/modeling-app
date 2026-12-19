@@ -156,7 +156,15 @@
   align-items: center;
   gap: 0.375rem;
 }
-.editor:first-child {
+/* Keep the editor first in keyboard order while the menu leads visually. */
+.attachmentMenu,
+.pins {
+  order: -1;
+}
+.attachmentMenu {
+  flex-shrink: 0;
+}
+.editor:not(:has(+ .attachmentMenu)) {
   margin-left: 0.5rem;
 }
 .pill[data-dragging="true"] {

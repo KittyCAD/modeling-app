@@ -416,15 +416,14 @@ export function Composer(props: Props) {
         onPasteCapture={props.onPasteCapture}
         {...attachments.events}
       >
-        {attachments.chips}
         <div className={styles.row}>
-          {attachments.menu}
           <div
             className={styles.editor}
             ref={root}
             onFocus={() => dismiss(false)}
             onPointerDown={() => dismiss(false)}
           />
+          {attachments.menu}
           {props.controls?.map(({ id, Component }) => (
             <Component
               key={id}
@@ -500,6 +499,7 @@ export function Composer(props: Props) {
               </button>
             ))}
         </div>
+        {attachments.chips}
       </div>
       {props.mode && (
         <div

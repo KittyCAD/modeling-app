@@ -1,4 +1,4 @@
-import { Dialog, Popover } from '@headlessui/react'
+import { Dialog, FocusTrap, Popover } from '@headlessui/react'
 import CommandBarArgument from '@src/components/CommandBar/CommandBarArgument'
 import CommandBarReview from '@src/components/CommandBar/CommandBarReview'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
@@ -206,13 +206,15 @@ export const CommandBar = () => {
         data-testid="command-bar"
       >
         {selectingCommand ? (
-          <CommandComposer
-            options={commands.filter(
-              (command: Command) =>
-                isCommandVisibleInSearch(command) &&
-                isCommandSearchable(command, effectiveCommandScopes)
-            )}
-          />
+          <FocusTrap features={FocusTrap.features.InitialFocus}>
+            <CommandComposer
+              options={commands.filter(
+                (command: Command) =>
+                  isCommandVisibleInSearch(command) &&
+                  isCommandSearchable(command, effectiveCommandScopes)
+              )}
+            />
+          </FocusTrap>
         ) : commandBarState.matches('Gathering arguments') ? (
           <CommandBarArgument stepBack={stepBack} />
         ) : (
