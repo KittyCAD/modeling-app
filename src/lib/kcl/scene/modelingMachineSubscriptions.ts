@@ -64,9 +64,7 @@ export function bindEngineConnectionSubscriptions({
   const clearHoverRanges = () => {
     if (
       !kclManager.highlightRange ||
-      (kclManager.highlightRange[0] &&
-        kclManager.highlightRange[0][0] !== 0 &&
-        kclManager.highlightRange[0][1] !== 0)
+      (kclManager.highlightRange[0] && kclManager.highlightRange[0][1] !== 0)
     ) {
       kclManager.setHighlightRange([defaultSourceRange()])
     }

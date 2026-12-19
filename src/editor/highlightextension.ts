@@ -27,7 +27,7 @@ export const lineHighlightField = StateField.define({
         for (let index = 0; index < e.value.length; index++) {
           const highlightRange = e.value[index]
           const [from, to] = highlightRange || [0, 0]
-          if (from && to && !(from === to && from === 0)) {
+          if (from >= 0 && from < to) {
             lines = lines.update({ add: [matchDeco.range(from, to)] })
             deco.push(matchDeco.range(from, to))
           }
