@@ -1,5 +1,5 @@
-import { provide } from 'plankton'
-import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
+import { contribute } from 'plankton'
+import { projectCommandsFacet } from '@src/lib/zookeeper/registry/contract'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type {
   ActiveWorkspace,
@@ -8,7 +8,7 @@ import type {
 import * as Schema from 'effect/Schema'
 import { batch } from '@preact/signals-core'
 import {
-  createClientCommands,
+  type ClientCommandGroup,
   ClientCommandError,
   type ClientCommandDefinition,
 } from '@src/lib/zookeeper/clientCommands'
@@ -44,35 +44,38 @@ export function workspaceCommandProvider(
     | (PersonalWorkspaces & { areas: readonly AreaContribution[] })
     | undefined
 ) {
-  return provide(projectClientCommandsService, {
-    connect: ({ opening, activeGroup, isCurrent, getApiToken, confirm }) =>
-      createWorkspaceCommands({
-        getApiToken,
-        confirm,
-        context: () => {
-          if (!isCurrent() || opening.signal.aborted) return
-          const tab = tabs.items
-            .peek()
-            .find((t) => t.id === tabs.activeId.peek())
-          if (!tab || tab.scope === 'global' || tab.opening !== opening) return
-          const selection = tabs.selection.peek()
-          const workspaces = getWorkspaces()
-          if (!selection || !workspaces) return
-          const group = activeGroup()
-          const available =
-            tab.scope === 'file' && group
-              ? getEditors()?.areaState(group).peek().available
-              : []
-          if (!available) return
-          const { choices } = areaChoices(
-            workspaces.areas,
-            tab.scope,
-            available
-          )
-          return { tab, ...workspaces, selection, choices }
-        },
-      }),
-  })
+  return contribute(
+    projectCommandsFacet,
+    () =>
+      ({ opening, activeGroup, isCurrent, getApiToken, confirm }) =>
+        createWorkspaceCommands({
+          getApiToken,
+          confirm,
+          context: () => {
+            if (!isCurrent() || opening.signal.aborted) return
+            const tab = tabs.items
+              .peek()
+              .find((t) => t.id === tabs.activeId.peek())
+            if (!tab || tab.scope === 'global' || tab.opening !== opening)
+              return
+            const selection = tabs.selection.peek()
+            const workspaces = getWorkspaces()
+            if (!selection || !workspaces) return
+            const group = activeGroup()
+            const available =
+              tab.scope === 'file' && group
+                ? getEditors()?.areaState(group).peek().available
+                : []
+            if (!available) return
+            const { choices } = areaChoices(
+              workspaces.areas,
+              tab.scope,
+              available
+            )
+            return { tab, ...workspaces, selection, choices }
+          },
+        })
+  )
 }
 
 const layoutHelp =
@@ -207,11 +210,11 @@ export function createWorkspaceCommands(deps: {
   context: () => Context | undefined
   getApiToken: () => string
   confirm: (message: string) => boolean
-}) {
+}): ClientCommandGroup {
   let inspected: { token: string; current: () => boolean } | undefined
-  return createClientCommands(
+  return {
     commands,
-    async ({ command_id, arguments: args }) => {
+    execute: async ({ command_id, arguments: args }) => {
       const command = commands.find((c) => c.id === command_id)
       if (!command) return new ClientCommandError('Unknown client command.')
       const { required, properties } = command.input_schema
@@ -378,7 +381,5 @@ export function createWorkspaceCommands(deps: {
       context.update(next)
       return { id: item.id, name }
     },
-    deps.getApiToken,
-    'Could not complete the Workspace command.'
-  )
+  }
 }

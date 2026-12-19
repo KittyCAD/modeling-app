@@ -20,5 +20,8 @@ A collection has a stable namespace, a label and a directory capability. `person
 
 - `resources/zookeeper.conversations/<environment>/<account>/<project-id>.json` holds conversation IDs and completed text exchanges. Older project links are still read. The server remains authoritative for replay, attachments and tool activity. This is local plaintext, so treat it as sensitive.
 - `resources/zookeeper.skills/<environment>/<account>/metric.md` can contain instructions such as “Use millimeters and show the dimensions.” Refocus the window to refresh the list. Type `$metric` in a message. The editor decorates the reference and reads the Markdown on submission. The instructions become part of the prompt sent to Zookeeper.
+- `.zoo/zookeeper.skills/metric.md` belongs to the open project. Use `$project:metric` to include it. This explicit prefix prevents a project from replacing personal instructions of the same name.
+
+Ask Zookeeper to create a skill in a project conversation. The `skills.create` client command requires `scope` (user or project), `name` (up to 64 letters, digits, hyphens or underscores, starting with a letter or digit) and `instructions` (up to 4,000 characters). Zookeeper proposes a scope from the request. The client shows the destination and text before creating a Markdown file. Existing files are never replaced. Saving refreshes the Composer automatically.
 
 Skills are instructions. They do not grant tools, execute scripts or change project permissions.

@@ -1,3 +1,5 @@
+import { projectCommands } from '@src/lib/zookeeper/registry/projectCommands'
+import { connectClientCommands } from '@src/lib/zookeeper/clientCommands'
 import { ControllableSetupWebSocket } from '@src/lib/zookeeper/testUtils'
 import {
   createZookeeperManagerActor,
@@ -57,11 +59,16 @@ function setup() {
     ] as const,
   }
   const account = { token: 'private' }
-  const commands = createWorkspaceCommands({
-    context: () => context,
-    confirm,
-    getApiToken: () => account.token,
-  })
+  const commands = connectClientCommands(
+    [
+      createWorkspaceCommands({
+        context: () => context,
+        confirm,
+        getApiToken: () => account.token,
+      }),
+    ],
+    () => account.token
+  )
   return {
     commands,
     active,
@@ -122,7 +129,11 @@ it('publishes command edits through user Settings and rejects a stale edit after
     )
       field.user = event.data.value
   })
-  await registry.configure([workspaces, provide(settingsService, settings)])
+  await registry.configure([
+    projectCommands,
+    workspaces,
+    provide(settingsService, settings),
+  ])
   onTestFinished(() => registry.dispose())
   const tabs = registry.required(workspaceTabsService)
   const projects = createProjectSessionService({

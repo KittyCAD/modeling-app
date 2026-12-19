@@ -1,12 +1,17 @@
+import { PROJECT_ARTIFACTS_DIRECTORY } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
+import {
+  FileAlreadyExists,
+  FileNotFound,
+} from '@src/lib/fileSystem/fileOperations'
 
 type Files = Pick<
   FileOperationsRegistryService,
   | 'stat'
   | 'readDirectory'
   | 'readFile'
+  | 'createFile'
   | 'writeFile'
   | 'createDirectory'
   | 'remove'
@@ -26,7 +31,28 @@ export function personalDirectory(
   namespace: string,
   scope: readonly string[] = []
 ) {
-  const components = ['resources', namespace, ...scope]
+  return resourceDirectory(files, async () => {
+    const { getAppSettingsFilePath } = await import('@src/lib/desktop')
+    return fsZds.dirname(await getAppSettingsFilePath())
+  }, ['resources', namespace, ...scope])
+}
+
+export function projectDirectory(
+  files: Files,
+  root: string,
+  namespace: string
+) {
+  return resourceDirectory(files, async () => root, [
+    PROJECT_ARTIFACTS_DIRECTORY,
+    namespace,
+  ])
+}
+
+function resourceDirectory(
+  files: Files,
+  base: () => Promise<string>,
+  components: readonly string[]
+) {
   async function kind(path: string) {
     try {
       return (await files.stat(path, { followSymlinks: false })).kind
@@ -36,10 +62,9 @@ export function personalDirectory(
     }
   }
   async function directory(create: boolean) {
-    if (!components.every(resourceName))
+    if (!components.every((name, index) => index === 0 || resourceName(name)))
       return Promise.reject(new Error('Invalid resource namespace'))
-    const { getAppSettingsFilePath } = await import('@src/lib/desktop')
-    let path = fsZds.dirname(await getAppSettingsFilePath())
+    let path = await base()
     for (const part of components) {
       path = fsZds.join(path, part)
       let type = await kind(path)
@@ -78,6 +103,19 @@ export function personalDirectory(
       return path
         ? new TextDecoder().decode(await files.readFile(path))
         : undefined
+    },
+    /** Exclusive creation keeps concurrent requests from replacing a personal document. */
+    async create(name: string, text: string): Promise<boolean> {
+      const path = await locate(name, true)
+      if (!path)
+        return Promise.reject(new Error('Resource directory unavailable'))
+      try {
+        await files.createFile(path, new TextEncoder().encode(text))
+        return true
+      } catch (error) {
+        if (error instanceof FileAlreadyExists) return false
+        return Promise.reject(error)
+      }
     },
     async write(name: string, text: string): Promise<void> {
       const path = await locate(name, true)

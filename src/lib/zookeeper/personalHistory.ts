@@ -35,7 +35,7 @@ export type Turn = typeof Turn.Type
 // Serialize read-modify-write across controllers for the same personal file.
 const writes = new Map<string, Promise<void>>()
 export function personalHistory(
-  directory: ResourceDirectory,
+  directory: Pick<ResourceDirectory, 'read' | 'write'>,
   legacyIds: (projectId: string) => Promise<readonly string[]>
 ): ZookeeperConversationStore {
   async function read(projectId: string) {

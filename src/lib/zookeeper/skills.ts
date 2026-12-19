@@ -3,14 +3,21 @@ import type { ComposerBehavior } from '@src/lib/composer/registry/contract'
 import type { ResourceDirectory } from '@src/lib/resources/directory'
 
 export const skillsNamespace = 'zookeeper.skills'
-const token = /(?:^|\s)\$([a-zA-Z0-9_-]+)(?![a-zA-Z0-9_-])/g
+const token = /(?:^|\s)\$((?:project:)?[a-zA-Z0-9_-]+)(?![a-zA-Z0-9_:-])/g
 
 /** Keep references editable. Only resolve a skill when sending a message. */
 export function skillBehavior(
   names: readonly string[],
-  directory: ResourceDirectory
+  directory: Pick<ResourceDirectory, 'read'>,
+  project?: {
+    names: readonly string[]
+    directory: Pick<ResourceDirectory, 'read'>
+  }
 ): ComposerBehavior {
-  const available = new Set(names)
+  const available = new Set([
+    ...names,
+    ...(project?.names.map((name) => 'project:' + name) ?? []),
+  ])
   const decoration = Decoration.mark({ class: 'cm-composer-chip' })
   return {
     id: 'zookeeper.skills',
@@ -26,14 +33,16 @@ export function skillBehavior(
       }),
     ],
     actions({ text, insert }) {
-      const prefix = text.match(/(?:^|\s)\$([a-zA-Z0-9_-]*)$/)?.[1]
+      const prefix = text.match(/(?:^|\s)\$((?:project:)?[a-zA-Z0-9_-]*)$/)?.[1]
       if (prefix === undefined || available.has(prefix)) return []
-      return names
+      return Array.from(available)
         .filter((name) => name.startsWith(prefix))
         .map((name) => ({
           id: 'skill:' + name,
           label: '$' + name,
-          description: 'Include personal instructions with your message',
+          description: name.startsWith('project:')
+            ? 'Include project instructions with your message'
+            : 'Include personal instructions with your message',
           run: () => {
             insert(text.length - prefix.length, text.length, name + ' ')
             return false
@@ -48,10 +57,12 @@ export function skillBehavior(
       )
       let prompt = text
       for (const name of references) {
-        const instructions = await directory.read(name + '.md')
+        const instructions = name.startsWith('project:')
+          ? await project?.directory.read(name.slice('project:'.length) + '.md')
+          : await directory.read(name + '.md')
         if (!instructions?.trim())
           return Promise.reject(
-            new Error('Cannot read $' + name + '. Check your personal skills.')
+            new Error('Cannot read $' + name + '. Check your skills.')
           )
         prompt += '\n\nInstructions for $' + name + ':\n' + instructions
       }

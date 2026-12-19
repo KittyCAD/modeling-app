@@ -1,3 +1,6 @@
+import { projectCommandsFacet } from '@src/lib/zookeeper/registry/contract'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { skillCommands } from '@src/lib/zookeeper/skillCommand'
 import { factory, contribute } from 'plankton'
 import { effect, signal } from '@preact/signals-core'
 import env, {
@@ -8,7 +11,10 @@ import { observeService } from '@src/registry/inputs'
 import { authService } from '@src/lib/auth/registry/contract'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { personalCollectionsFacet } from '@src/lib/resources/registry/contract'
-import { personalDirectory } from '@src/lib/resources/directory'
+import {
+  personalDirectory,
+  projectDirectory,
+} from '@src/lib/resources/directory'
 import {
   composerBehaviorsFacet,
   type ComposerBehavior,
@@ -22,8 +28,9 @@ export const personalResources = factory({
   dependencies: {
     auth: observeService(authService),
     files: observeService(fileOperationsService),
+    projects: observeService(projectSessionService),
   },
-  create({ auth, files }) {
+  create({ auth, files, projects }) {
     const environment = signal(getEnvironmentNameFromEnv(env()))
     function collection(id: string, label: string) {
       return {
@@ -42,6 +49,7 @@ export const personalResources = factory({
     const skills = collection(skillsNamespace, 'Personal skills')
     const conversations = collection(conversationsNamespace, 'Conversations')
     const current = signal<ComposerBehavior>({ id: skillsNamespace })
+    const revision = signal(0)
     let stop: (() => void) | undefined
     let unsubscribe: (() => void) | undefined
     return {
@@ -50,21 +58,40 @@ export const personalResources = factory({
           environment.value = getEnvironmentNameFromEnv(env())
         })
         stop = effect(() => {
+          const generation = revision.value
           const directory = skills.directory()
+          const root =
+            projects.current.value?.currentSession.value?.project.value.contents
+              .path
+          const storage = files.current.value
+          const project =
+            root && storage
+              ? projectDirectory(storage, root, skillsNamespace)
+              : undefined
           current.value = { id: skillsNamespace }
           if (!directory) return
           let request = 0
           const refresh = () => {
             const version = ++request
-            void directory
-              .list()
-              .then((files) => {
-                if (version !== request) return
-                const names = files
-                  .filter((name) => /^[a-zA-Z0-9_-]+\.md$/.test(name))
-                  .map((name) => name.slice(0, -3))
-                  .sort()
-                current.value = skillBehavior(names, directory)
+            void Promise.all([
+              directory.list().catch(() => []),
+              project?.list().catch(() => []) ?? [],
+            ])
+              .then(([personal, local]) => {
+                if (version !== request || generation !== revision.peek())
+                  return
+                const names = (files: string[]) =>
+                  files
+                    .filter((name) => /^[a-zA-Z0-9_-]+\.md$/.test(name))
+                    .map((name) => name.slice(0, -3))
+                    .sort()
+                current.value = skillBehavior(
+                  names(personal),
+                  directory,
+                  project
+                    ? { names: names(local), directory: project }
+                    : undefined
+                )
               })
               .catch(reportRejection)
           }
@@ -81,6 +108,32 @@ export const personalResources = factory({
         unsubscribe?.()
       },
       items: [
+        contribute(
+          projectCommandsFacet,
+          () => (context) =>
+            skillCommands(
+              context,
+              (scope) => {
+                if (
+                  projects.current.peek()?.currentSession.peek() !==
+                  context.opening
+                )
+                  return
+                const user = skills.directory()
+                if (!user || scope === 'user') return user
+                const storage = files.current.peek()
+                if (storage)
+                  return projectDirectory(
+                    storage,
+                    context.opening.project.peek().contents.path,
+                    skillsNamespace
+                  )
+              },
+              () => {
+                revision.value = revision.peek() + 1
+              }
+            )
+        ),
         contribute(personalCollectionsFacet, () => skills),
         contribute(personalCollectionsFacet, () => conversations),
         contribute(composerBehaviorsFacet, () => current.value),

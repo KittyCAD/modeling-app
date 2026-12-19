@@ -39,6 +39,7 @@ function setup() {
   const files = {
     stat,
     readFile: vi.fn(),
+    createFile: vi.fn(),
     writeFile: vi.fn(),
     remove: vi.fn(),
     readDirectory: vi.fn(),

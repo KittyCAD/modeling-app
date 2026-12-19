@@ -1,3 +1,4 @@
+import { projectCommands } from '@src/lib/zookeeper/registry/projectCommands'
 import { projectProvidersFacet } from '@src/lib/projectSession/registry/providers'
 import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 import { personalResources } from '@src/lib/zookeeper/registry/resources'
@@ -64,6 +65,7 @@ const zookeeper = createZdsPlugin({
   description: 'AI-assisted modeling conversation and project editing tools.',
   items: [
     zookeeperRuntimeRegistryItem,
+    projectCommands,
     personalResources,
     chatBehavior,
     zookeeperCreditsStatusBarItem,

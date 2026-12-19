@@ -8,9 +8,6 @@ it('completes an editable reference and reads its instructions only on send', as
   const send = vi.fn()
   const skills = skillBehavior(['metric'], {
     read,
-    write: vi.fn(),
-    remove: vi.fn(),
-    list: vi.fn(),
   })
   render(
     <Composer
