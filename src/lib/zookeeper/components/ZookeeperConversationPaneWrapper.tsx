@@ -15,6 +15,9 @@ import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import { useModelingContext } from '@src/hooks/useModelingContext'
+import { FollowToggle } from '@src/lib/zookeeper/components/FollowToggle'
+import { findLayoutParentNode } from '@src/lib/layout/utils'
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
 import { useApp } from '@src/lib/boot'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import type { LayoutPanelProps } from '@src/components/layout/Panel'
@@ -40,7 +43,7 @@ export function ZookeeperConversationPaneWrapper(
   )
 ) {
   useSignals()
-  const { auth, settings, registry, projectSignal } = useApp()
+  const { auth, settings, registry, layout, projectSignal } = useApp()
   const canMigrateKcl =
     projectSignal.value?.executingEditor.value?.kclProgramVersionSignal
       .value === '2.0'
@@ -63,7 +66,16 @@ export function ZookeeperConversationPaneWrapper(
       {content}
     </LayoutPanel>
   )
-  const { readOnlyProjectPath } = props
+  const { controller, readOnlyProjectPath } = props
+  const root = controller?.follow?.available.value && layout.signal.value
+  const parent =
+    root &&
+    findLayoutParentNode({ rootLayout: root, targetNodeId: props.layout.id })
+  const hasDrawer =
+    parent &&
+    'controlBar' in parent &&
+    parent.controlBar.type === 'contributed' &&
+    parent.controlBar.id === ZOOKEEPER_PROJECT_DRAWER
   if (readOnlyProjectPath !== undefined) {
     const onCopy = getEditableCopyAction(
       findHomeProjectByPath(
@@ -79,6 +91,7 @@ export function ZookeeperConversationPaneWrapper(
     <ZookeeperPane
       renderFrame={renderFrame}
       controller={props.controller}
+      showFollowToggle={Boolean(root && !hasDrawer)}
       canMigrateKcl={canMigrateKcl}
       selectionRanges={contextModeling.selectionRanges}
       zookeeperMode={settingsValues.app.zookeeperMode}
@@ -96,6 +109,7 @@ export function ZookeeperConversationPaneWrapper(
 type ConversationProps = React.ComponentProps<typeof ZookeeperConversationPane>
 export function ZookeeperPane(
   props: {
+    showFollowToggle?: boolean
     renderFrame?: (
       menu: React.ReactNode,
       content: React.ReactNode
@@ -146,10 +160,17 @@ export function ZookeeperPane(
     </div>
   )
   return props.renderFrame ? (
-    props.renderFrame(menu, content)
+    props.renderFrame(
+      menu,
+      <>
+        {props.showFollowToggle && <FollowToggle expanded compact={false} />}
+        {content}
+      </>
+    )
   ) : (
     <>
       <AreaMenu>{menu}</AreaMenu>
+      {props.showFollowToggle && <FollowToggle expanded compact={false} />}
       {content}
     </>
   )

@@ -1,3 +1,4 @@
+import { useIsFollowingZooKeeper } from '@src/lib/zookeeper/useFollowSession'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ContextMenuItem } from '@src/components/ContextMenu'
 import { RowItemWithIconMenuAndToggle } from '@src/components/RowItemWithIconMenuAndToggle'
@@ -40,10 +41,13 @@ type BodiesHost = Pick<
 }
 
 export function BodiesPane(props: AreaTypeComponentProps) {
+  useSignals()
+  const tracking = useIsFollowingZooKeeper()
   const { kclManager } = useSingletons()
   const modeling = useModelingContext()
   return (
     <LayoutPanel
+      inert={tracking}
       title={props.layout.label}
       id={`${props.layout.id}-pane`}
       className="border-none"

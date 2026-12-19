@@ -6,7 +6,14 @@ import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
-import { useEffect, useRef, Suspense } from 'react'
+import { useEffect, useRef, Suspense, lazy } from 'react'
+import { useFollowSession } from '@src/lib/zookeeper/useFollowSession'
+
+const FollowScenePreview = lazy(() =>
+  import('@src/lib/zookeeper/components/FollowZooKeeper').then((module) => ({
+    default: module.FollowScenePreview,
+  }))
+)
 
 const hiddenPlanes = { xy: false, xz: false, yz: false }
 
@@ -28,6 +35,11 @@ export function KclScene({
   const container = useRef<HTMLDivElement>(null)
   const { session, attachScene, attachCameraViewport } = context
   const resource = session.resource.value
+  const follow = useFollowSession()
+  const tracking =
+    workspaceRole === 'primary' &&
+    follow?.following.value &&
+    follow.running.value
   useEffect(() => {
     const element = viewport.current
     if (!element || !resource || !isPlaywright()) return
@@ -67,13 +79,13 @@ export function KclScene({
       )
   }, [attachCameraViewport, session])
   useEffect(() => {
-    if (viewport.current && behavior && !preview)
+    if (viewport.current && behavior && !preview && !tracking)
       return behavior.attachCommands(viewport.current)
-  }, [behavior, preview])
+  }, [behavior, preview, tracking])
   useEffect(() => {
-    if (workspaceRole === 'primary' && !preview)
+    if (workspaceRole === 'primary' && !preview && !tracking)
       return behavior?.offerCommandsInPalette?.()
-  }, [behavior, workspaceRole, preview])
+  }, [behavior, workspaceRole, preview, tracking])
   useEffect(() => {
     // Starting a sketch from the Feature Tree leaves focus on the plane
     // button. Give tool shortcuts to the viewport that opened the sketch.
@@ -101,9 +113,10 @@ export function KclScene({
             fixedSizeGrid={preferences.fixedSizeGrid}
             backfaceColor={preferences.backfaceColor}
             pickingEnabled={
-              behavior
+              !tracking &&
+              (behavior
                 ? behavior.pickingEnabled.value
-                : (selection?.pickingEnabled.value ?? false)
+                : (selection?.pickingEnabled.value ?? false))
             }
             defaultPlaneVisibility={
               context.interactions.active.value?.defaultPlanes.value ??
@@ -128,6 +141,15 @@ export function KclScene({
             shortcuts={context.cameraShortcuts.value}
             selectionActions={behavior?.selectionActions?.value}
           />
+        )}
+        {workspaceRole === 'primary' && follow && resource?.sceneInfra && (
+          <Suspense fallback={null}>
+            <FollowScenePreview
+              follow={follow}
+              infra={resource.sceneInfra}
+              localRenderer={!!resource.localHost}
+            />
+          </Suspense>
         )}
         <KclConnectionStatus session={session} />
       </div>

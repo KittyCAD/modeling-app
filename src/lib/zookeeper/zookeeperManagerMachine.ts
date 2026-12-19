@@ -1,3 +1,4 @@
+import type { FollowSession } from '@src/lib/zookeeper/follow'
 import {
   instructionFiles,
   isInstructionFile,
@@ -226,6 +227,33 @@ const ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON =
 class ZookeeperProjectTooLargeError extends Error {
   constructor() {
     super(ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON)
+  }
+}
+
+async function sendProjectRequest(
+  ws: WebSocket,
+  request: MlCopilotClientMessageWithDiscoveredMode,
+  session: FollowSession | undefined,
+  signal: AbortSignal,
+  continueMessage?: string
+) {
+  signal.throwIfAborted()
+  const follow = session?.start(ws)
+  let sent = false
+  try {
+    const encoded = msgpackEncode(
+      follow ? { ...request, ...follow } : request,
+      { ignoreUndefined: true }
+    )
+    if (encoded.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
+      return Promise.reject(new ZookeeperProjectTooLargeError())
+    }
+    if (continueMessage) ws.send(continueMessage)
+    ws.send(encoded)
+    sent = true
+    if (follow) session?.requestFirst()
+  } finally {
+    if (!sent) session?.finish(ws)
   }
 }
 
@@ -528,6 +556,7 @@ export interface ZookeeperManagerContext {
   projectPath?: string
   clientCommands?: ClientCommandTransport
   reasoningModes?: ReasoningModes
+  follow?: FollowSession
   ws?: WebSocket
   abruptlyClosed: boolean
   setupFailed: boolean
@@ -566,12 +595,14 @@ export const zookeeperDefaultContext = (args: {
     projectPath?: string
     clientCommands?: ClientCommandTransport
     reasoningModes?: ReasoningModes
+    follow?: FollowSession
   } | null
 }): ZookeeperManagerContext => ({
   apiToken: args.input?.apiToken ?? '',
   projectPath: args.input?.projectPath,
   clientCommands: args.input?.clientCommands,
   reasoningModes: args.input?.reasoningModes,
+  follow: args.input?.follow,
   ws: undefined,
   abruptlyClosed: false,
   setupFailed: false,
@@ -1050,7 +1081,11 @@ export const zookeeperManagerMachine = setup({
     context: {} as ZookeeperManagerContext,
     input: {} as Pick<
       ZookeeperManagerContext,
-      'apiToken' | 'clientCommands' | 'projectPath' | 'reasoningModes'
+      | 'apiToken'
+      | 'clientCommands'
+      | 'projectPath'
+      | 'reasoningModes'
+      | 'follow'
     >,
     events: {} as ZookeeperManagerEvents,
   },
@@ -1777,6 +1812,14 @@ export const zookeeperManagerMachine = setup({
               }
             }
 
+            if (args.input.context.follow?.handleMessage(ws, response)) return
+
+            if (
+              isRecord(response) &&
+              ('end_of_stream' in response || 'error' in response)
+            ) {
+              args.input.context.follow?.finish(ws, 'end_of_stream' in response)
+            }
             if (!setupResolved) {
               theRefParentSend({
                 type: ZookeeperManagerTransitions.SetupProgress,
@@ -2245,13 +2288,12 @@ export const zookeeperManagerMachine = setup({
           },
         }
       }
-      const encodedRequest = msgpackEncode(wireRequest, {
-        ignoreUndefined: true,
-      })
-      if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
-        return Promise.reject(new ZookeeperProjectTooLargeError())
-      }
-      context.ws.send(encodedRequest)
+      await sendProjectRequest(
+        context.ws,
+        wireRequest,
+        event.migration ? undefined : context.follow,
+        args.signal
+      )
       recordMigrationRestoreCandidate(
         event.projectForPromptOutput.path,
         event.migration?.request_id
@@ -2324,14 +2366,13 @@ export const zookeeperManagerMachine = setup({
         command: 'continue',
       }
 
-      const encodedRequest = msgpackEncode(requestProjectContext, {
-        ignoreUndefined: true,
-      })
-      if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
-        return Promise.reject(new ZookeeperProjectTooLargeError())
-      }
-      context.ws.send(JSON.stringify(requestContinue))
-      context.ws.send(encodedRequest)
+      await sendProjectRequest(
+        context.ws,
+        requestProjectContext,
+        context.follow,
+        args.signal,
+        JSON.stringify(requestContinue)
+      )
 
       return {
         awaitingResponse: true,
@@ -2352,6 +2393,7 @@ export const zookeeperManagerMachine = setup({
         command: 'cancel',
       }
       context.ws.send(JSON.stringify(request))
+      context.follow?.requestStop(context.ws)
 
       return {}
     }),
@@ -2369,6 +2411,7 @@ export const zookeeperManagerMachine = setup({
         command: 'interrupt',
       }
       context.ws.send(JSON.stringify(request))
+      context.follow?.requestStop(context.ws)
 
       return {}
     }),
@@ -2999,10 +3042,11 @@ export function createZookeeperManagerActor(
   apiToken: string,
   clientCommands?: ClientCommandTransport,
   projectPath?: string,
-  reasoningModes?: ReasoningModes
+  reasoningModes?: ReasoningModes,
+  follow?: FollowSession
 ): ZookeeperManagerActor {
   return createActor(zookeeperManagerMachine, {
-    input: { apiToken, clientCommands, projectPath, reasoningModes },
+    input: { apiToken, clientCommands, projectPath, reasoningModes, follow },
   }).start()
 }
 

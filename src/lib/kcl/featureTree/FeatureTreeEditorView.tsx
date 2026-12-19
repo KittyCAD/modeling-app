@@ -1,3 +1,4 @@
+import { useIsFollowingZooKeeper } from '@src/lib/zookeeper/useFollowSession'
 // The read-only tree first renders when the scene disconnects, often offline.
 import { FeatureTreeRows } from '@src/lib/kcl/featureTree/FeatureTreeRows'
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
@@ -17,11 +18,12 @@ export function FeatureTreeEditorView({
   context: FeatureTreeEditorContext
 }) {
   useSignals()
+  const tracking = useIsFollowingZooKeeper()
   const surface = context.surface.value
   const Tree = surface?.tree.value
   if (surface && Tree)
     return (
-      <div className="relative flex min-h-0 min-w-0 flex-1">
+      <div className="relative flex min-h-0 min-w-0 flex-1" inert={tracking}>
         <Tree
           execution={surface.execution}
           fileOperations={surface.fileOperations}

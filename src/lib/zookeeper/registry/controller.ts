@@ -19,6 +19,10 @@ import { BillingTransition } from '@src/lib/billing'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import fsZds from '@src/lib/fs-zds'
+import {
+  createFollowSession,
+  type FollowSession,
+} from '@src/lib/zookeeper/follow'
 import { getParentAbsolutePath } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import { beginProjectThumbnailGeneration } from '@src/lib/projectThumbnailRevision'
@@ -188,6 +192,7 @@ interface QuickPromptPreview {
 
 export interface ZookeeperSessionController {
   readonly activity?: ReturnType<typeof createApplicationActivity>
+  readonly follow?: FollowSession
   readonly actor: ZookeeperManagerActor
   readonly conversationIds: ReadonlySignal<readonly string[]>
   readonly currentConversationId: ReadonlySignal<string | undefined>
@@ -249,6 +254,7 @@ type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
 const runningByBilling = new Map<BillingRegistryService, number>()
 
 class SessionController implements ZookeeperSessionController {
+  readonly follow = createFollowSession()
   readonly actor: ZookeeperManagerActor
   readonly projectPath: string
 
@@ -431,7 +437,8 @@ class SessionController implements ZookeeperSessionController {
       deps.apiToken,
       clientCommands,
       this.projectPath,
-      deps.reasoningModes
+      deps.reasoningModes,
+      this.follow
     )
     this.legacyHistory = this.createEditHistory()
     this.legacyFileRequestProcessor = this.createFileRequestProcessor()
@@ -501,6 +508,7 @@ class SessionController implements ZookeeperSessionController {
     const deps = this.deps
     return new ZookeeperFileRequestProcessor({
       initialLastMessageId,
+      previewTurn: this.follow,
       getProject: () => this.getProject(),
       history: this.legacyHistory,
       isEditorCurrent: () => {
@@ -1163,6 +1171,7 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.thumbnailRender?.abort()
+    this.follow.finish()
     this.active = false
     this.lifetime.abort()
     this.clearOperationGeneration += 1

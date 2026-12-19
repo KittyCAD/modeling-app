@@ -1,3 +1,5 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import { useIsFollowingZooKeeper } from '@src/lib/zookeeper/useFollowSession'
 import { Dialog, Popover } from '@headlessui/react'
 import CommandBarArgument from '@src/components/CommandBar/CommandBarArgument'
 import CommandBarReview from '@src/components/CommandBar/CommandBarReview'
@@ -26,11 +28,16 @@ import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 
 export const CommandBar = () => {
+  useSignals()
+  const tracking = useIsFollowingZooKeeper()
   const { pathname } = useLocation()
   const { commands: cmd, project, registry } = useApp()
   const commandScopes = registry.optional(commandScopeService)
   const commandBarState = cmd.useState()
   const isCommandBarOpen = !commandBarState.matches('Closed')
+  useEffect(() => {
+    if (tracking && isCommandBarOpen) cmd.send({ type: 'Close' })
+  }, [cmd, isCommandBarOpen, tracking])
   const [modalCommandBarHost, setModalCommandBarHost] =
     useState<HTMLElement | null>(null)
   const [commandPaletteSession, setCommandPaletteSession] = useState(() => ({
@@ -64,7 +71,7 @@ export const CommandBar = () => {
     },
   } = commandBarState
   const isPaletteVisible =
-    isCommandBarOpen && !isModelingDialogCommand(selectedCommand)
+    isCommandBarOpen && !tracking && !isModelingDialogCommand(selectedCommand)
   const anchor = selectedCommand?.commandBarAnchor
   const [panel, setPanel] = useState<HTMLDivElement | null>(null)
   useCommandPanel(anchor, panel, 'dialog')
