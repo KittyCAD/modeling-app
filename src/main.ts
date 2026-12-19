@@ -127,6 +127,7 @@ if (
 configureSystemCertificates()
 
 let mainWindow: BrowserWindow | null = null
+let firstWindow = true
 let isInstallingUpdate = false
 /** All Electron windows will share this WASM module */
 const initPromise = initialiseWasmNode()
@@ -319,6 +320,7 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
       x,
       y,
       webPreferences: {
+        additionalArguments: firstWindow ? ['--zoo-first-window'] : [],
         nodeIntegration: false, // do not give the application implicit system access
         contextIsolation: true, // expose system functions in preload
         sandbox: false, // expose nodejs in preload
@@ -331,6 +333,7 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
       titleBarStyle: 'hiddenInset',
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#1C1C1C' : '#FCFCFC',
     })
+    firstWindow = false
     // This is only needed on windows, but it doesn't do any harm on other platforms.
     // On windows the initial width, height supplied above cannot be larger than screen resolution which causes
     // some weird border to appear when the last window size was close to full screen.

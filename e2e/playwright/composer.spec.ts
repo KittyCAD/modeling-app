@@ -1,3 +1,4 @@
+import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import { setup } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -30,6 +31,9 @@ test.beforeEach(async ({ context, page }, info) => {
     reload: false,
     useDefaultWorkspace: true,
   })
+  if (info.tags.includes('@cold-start')) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+  }
   await page.goto('/home')
   await page.getByRole('textbox', { name: 'Ask Zookeeper' }).waitFor()
 })
@@ -38,7 +42,6 @@ test(
   'Reduce motion shows the entire composer immediately and stays on after reload',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
-    const settings = page.getByTestId('settings-link')
     const toggle = page.getByTestId('reduceMotion').getByRole('checkbox')
     const close = page
       .getByRole('dialog')
@@ -47,7 +50,7 @@ test(
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
-    await settings.click()
+    await openUserSettings(page)
     await expect(toggle).not.toBeChecked()
     await toggle.press('Space')
     await expect(toggle).toBeChecked()
@@ -98,7 +101,7 @@ test(
         )
       )
       .toBe('true')
-    await settings.click()
+    await openUserSettings(page)
     await expect(toggle).toBeChecked()
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await toggle.press('Space')
@@ -132,7 +135,7 @@ test(
     ]
     await expect.poll(durations).toEqual(['0.14s', '0.14s, 0.14s', '0.15s'])
     async function toggleMotion() {
-      await page.getByTestId('settings-link').click()
+      await openUserSettings(page)
       await page
         .getByTestId('reduceMotion')
         .getByRole('checkbox')
@@ -177,41 +180,134 @@ test(
 )
 
 test(
-  'Home draws Zoo, reveals the controls and settles on the elephant without moving the field',
-  { tag: ['@web', '@zookeeper'] },
+  'Home centers Zoo alone before sliding the full welcome up from below',
+  { tag: ['@web', '@zookeeper', '@cold-start'] },
   async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    await page.reload()
     const intro = page.getByTestId('composer-intro')
     const field = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
     await expect(intro.locator('svg')).toBeVisible()
-    await expect(send).toBeHidden()
-    await expect(
-      page.getByRole('button', { name: 'Attach files' })
-    ).toBeVisible()
-    await expect(send).toBeVisible()
-    const position = await field.boundingBox()
+    const area = page.locator('[data-zookeeper-home="welcome"]')
+    const column = area.locator('[data-zookeeper-column]')
+    const bounds = await area.boundingBox()
+    const logo = await intro.locator('svg').boundingBox()
+    if (!bounds || !logo) throw new Error('Missing composer or logo')
+    expect(logo.y + logo.height / 2).toBeCloseTo(
+      bounds.y + bounds.height / 2,
+      0
+    )
+    await expect(column).not.toBeInViewport()
+    const outline = page.getByTestId('zookeeper-prompt-outline')
+    await expect(outline).toBeHidden()
+    // Catch the incoming column between the bottom edge and its resting place.
+    await page.waitForFunction(() => {
+      const home = document.querySelector('[data-zookeeper-home="welcome"]')
+      const content = home?.querySelector('[data-zookeeper-column]')
+      const mark = home?.querySelector('[data-testid="composer-intro"] svg')
+      if (!home || !content || !mark) return false
+      const pane = home.getBoundingClientRect()
+      const incoming = content.getBoundingClientRect()
+      return (
+        mark.getBoundingClientRect().bottom <= pane.top + 1 &&
+        incoming.top < pane.bottom &&
+        incoming.bottom > pane.bottom
+      )
+    })
     await expect(intro).toHaveCount(0)
+    await expect(field).not.toBeFocused()
+    await expect(outline).toHaveCSS('opacity', '1')
     await expect(
       page.getByRole('img', { name: 'Zookeeper', exact: true })
     ).toBeVisible()
     await expect(
-      page.getByRole('heading', { level: 3, name: 'Analyze geometry' })
+      page.getByRole('heading', { level: 3, name: "Here's what's new in Zoo:" })
     ).toBeVisible()
     await expect(field).toHaveAttribute(
       'placeholder',
       'What would you like to do?'
     )
-    expect(await field.boundingBox()).toEqual(position)
+    await expect(send).toBeInViewport()
+    await expect(field).toBeInViewport()
+    await expect(
+      page.getByRole('button', { name: 'Attach files' })
+    ).toBeInViewport()
+    await expect(outline).toBeHidden()
+    await page.reload()
+    await expect(field).toBeInViewport()
+    await expect(intro).toHaveCount(0)
+    await expect(outline).toBeHidden()
   }
 )
 test(
-  'Typing during the intro immediately enables the controls and preserves the draft',
-  { tag: ['@web', '@zookeeper'] },
+  'Dismissing announcements centers the greeting without moving the prompt',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
-    await page.reload()
+    const welcome = page.locator('[data-zookeeper-welcome]')
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const panel = welcome.getByRole('region', {
+      name: "Here's what's new in Zoo:",
+    })
+    await expect(panel).toBeVisible()
+    const before = await welcome.boundingBox()
+    const field = await prompt.boundingBox()
+    if (!before || !field) throw new Error('Missing welcome or prompt')
+    await panel.getByRole('button', { name: 'Dismiss announcements' }).click()
+    await expect(panel).toBeHidden()
+    await expect(welcome.getByRole('heading', { level: 3 })).toBeHidden()
+    await expect(welcome.getByRole('heading', { level: 2 })).toBeFocused()
+    await expect
+      .poll(async () => {
+        const greeting = await welcome.locator(':scope > div').boundingBox()
+        return greeting && greeting.y + greeting.height / 2
+      })
+      .toBeCloseTo(before.y + before.height / 2, 0)
+    expect((await prompt.boundingBox())?.y).toBeCloseTo(field.y, 0)
+  }
+)
+
+test(
+  'Simulations on Pro fills the prompt without sending or losing draft details',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page }) => {
+    const panel = page.getByRole('region', {
+      name: "Here's what's new in Zoo:",
+    })
+    const field = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await expect(
+      panel.getByRole('heading', { level: 4, name: 'NEW Simulations on Pro' })
+    ).toBeVisible()
+    await expect(
+      page.getByRole('img', { name: 'Zookeeper', exact: true })
+    ).toBeInViewport({ ratio: 1 })
+    await expect(
+      panel.getByRole('button', { name: 'How far will it bend?' })
+    ).toBeInViewport({ ratio: 1 })
+    const details = 'Use aluminum.'
+    await field.fill(details)
+    await panel.getByRole('button', { name: 'How far will it bend?' }).click()
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue(/static load.*\nUse aluminum\./)
+    const drag = panel.getByRole('button', {
+      name: 'How much drag will it create?',
+    })
+    await drag.click()
+    await expect(field).toHaveValue(/^How much drag.*\nUse aluminum\./)
+    await expect(drag).toHaveAttribute('aria-pressed', 'true')
+    await drag.click()
+    await expect(field).toHaveValue(details)
+    await page.setViewportSize({ width: 540, height: 850 })
+    await panel
+      .getByRole('button', { name: 'What’s the pressure drop?' })
+      .click()
+    await expect(field).toHaveValue(/inlet and outlet.*\nUse aluminum\./)
+  }
+)
+
+test(
+  'Typing during the intro immediately enables the controls and preserves the draft',
+  { tag: ['@web', '@zookeeper', '@cold-start'] },
+  async ({ page }) => {
     const intro = page.getByTestId('composer-intro')
     await expect(intro).toBeVisible()
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -561,7 +657,7 @@ test(
 )
 
 test(
-  'prompt focus sweeps once, then pulses and fades without changing the field',
+  'every prompt focus pulses and fades without changing the field',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -584,11 +680,6 @@ test(
       expect(await send.boundingBox()).toEqual(before)
     }
 
-    await prompt.focus()
-    await expect.poll(sweep).toBeGreaterThan(0)
-    await expect(outline).toHaveCSS('opacity', '1')
-    await expectSettled()
-
     for (let i = 0; i < 2; i++) {
       await prompt.blur()
       await prompt.focus()
@@ -598,6 +689,37 @@ test(
     }
   }
 )
+test(
+  'Home places Activity beside Environment and Capture screenshot beside Help',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const left = page.locator('#statusbar-globals')
+    const right = page.locator('#statusbar-locals')
+    const activity = left.locator('[title^="Activity tray"]')
+    const environment = left.getByTestId('environment-subdomain-bar')
+    await expect(environment).toBeAttached()
+    await expect(activity).toBeVisible()
+    await expect(
+      left.locator('li:has([data-testid="environment-subdomain-bar"]) + li')
+    ).toContainText('Activity')
+    await expect(page.getByTestId('settings-link')).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Capture screenshot' })
+    ).toHaveCount(0)
+    await activity.click()
+    await expect(page.getByRole('dialog', { name: 'Activity' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(
+      right
+        .locator('li:has(+ li [data-testid="help-button"])')
+        .getByRole('button', { name: 'Capture screenshot' })
+    ).toBeVisible()
+    await expect(activity).toBeVisible()
+  }
+)
+
 test(
   'Home keeps Design, Manufacturing and Interface below the chat and preview',
   { tag: ['@web', '@zookeeper'] },
@@ -763,5 +885,46 @@ test(
     await expect(prompt).toBeEditable()
     await expect(prompt).toHaveValue('create project')
     await expect(prompt).toBeFocused()
+  }
+)
+
+test(
+  'Polished Area headers follow Light, Dark and System settings',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    const header = page.locator('[data-area-type="cad"] header').first()
+    await openUserSettings(page)
+    await page
+      .getByTestId('app-shininess')
+      .getByRole('radio', { name: 'Polished' })
+      .click()
+    const theme = page.getByTestId('app-theme')
+    for (const name of ['Dark', 'Light', 'System']) {
+      await theme.getByRole('radio', { name }).click()
+      await expect(header).toHaveCSS(
+        'background-image',
+        name === 'Light' ? /115deg/ : /128, 138, 156, 0\.07/
+      )
+    }
+
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'close' })
+      .click()
+    await page
+      .getByRole('button', { name: 'Collapse Manufacturing', exact: true })
+      .click()
+    const rail = page.getByRole('toolbar', { name: 'Collapsed areas' }).filter({
+      has: page.getByRole('button', { name: 'Expand Manufacturing' }),
+    })
+    await expect(rail).toHaveCSS('background-image', /128, 138, 156, 0\.07/)
+    await page
+      .locator('[data-area-type="cad"]')
+      .getByRole('button', { name: /Cloud memory model/ })
+      .first()
+      .dblclick()
+    const modeling = page.locator('[data-area-type="kcl.modeling"] > header')
+    await expect(modeling).toHaveCSS('background-image', /128, 138, 156, 0\.07/)
   }
 )

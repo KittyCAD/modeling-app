@@ -109,6 +109,7 @@ it.each(['local', 'streamed'] as const)(
       expect(header.style.backgroundColor).toBe(
         streamed ? 'rgb(0, 0, 0)' : 'rgb(250, 250, 250)'
       )
+      expect(header.style.backgroundImage).toBe('')
       expect(header.classList.contains('dark')).toBe(streamed)
     } finally {
       mounted.unmount()

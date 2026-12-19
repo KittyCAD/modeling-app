@@ -633,9 +633,9 @@ function Libraries({
         {libraryId ? (
           <ProjectGrid
             focusProjectId={
-              query
+              docked || query
                 ? undefined
-                : registry.optional(routerService)?.location.value.state
+                : registry.required(routerService).location.value.state
                     ?.focusProjectId
             }
             searchResults={searchResults ?? []}
@@ -1187,8 +1187,8 @@ interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
   projectActions: HomeProjectActionsService
   fileOperations: FileOperationsRegistryService
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
-  focusProjectId?: string
   projectLibraryEmptyTestId?: string
+  focusProjectId?: string
 }
 function ProjectGrid({
   searchResults,
@@ -1200,8 +1200,8 @@ function ProjectGrid({
   projectActions,
   fileOperations,
   onDuplicateToLibrary,
-  focusProjectId,
   projectLibraryEmptyTestId,
+  focusProjectId,
   ...rest
 }: ProjectGridProps) {
   const sortedSearchResults = searchResults.toSorted(getSortFunction(sort))
@@ -1218,8 +1218,8 @@ function ProjectGrid({
         <>
           {searchResults.length > 0 ? (
             <ProjectCardList
-              focusProjectId={focusProjectId}
               projects={sortedSearchResults}
+              focusProjectId={focusProjectId}
               projectStatuses={projectStatuses}
               projectActions={projectActions}
               fileOperations={fileOperations}

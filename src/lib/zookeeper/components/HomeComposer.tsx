@@ -28,6 +28,7 @@ import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/Zook
 import { loadProjectChat } from '@src/lib/zookeeper/components/ProjectChat'
 import styles from './Composer.module.css'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import { useComposerPrompt } from '@src/lib/zookeeper/components/composerDraft'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
 import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
@@ -51,21 +52,24 @@ export function HomeComposer() {
   return preference === null ? null : <HomeComposerContent />
 }
 
-const introduced = new WeakSet<object>()
-
 function HomeComposerContent() {
   useSignals()
   const app = useApp()
   const reducedMotion = useReducedMotion()
   const area = useHomeChatTransition('welcome')
-  const [intro, setIntro] = useState(
-    () => !introduced.has(app.registry) && !reducedMotion
-  )
+  const launcher = app.registry.optional(composerLauncherService)
+  const [intro, setIntro] = useState(false)
+  const [sweep, setSweep] = useState(false)
+  const settle = useCallback(() => setSweep(true), [])
   const finishIntro = useCallback(() => setIntro(false), [])
-  useEffect(() => {
-    introduced.add(app.registry)
-    if (reducedMotion) finishIntro()
-  }, [app.registry, reducedMotion, finishIntro])
+  const skipIntro = useCallback(() => {
+    setIntro(false)
+    setSweep(false)
+  }, [])
+  useLayoutEffect(() => {
+    if (launcher?.takeIntro() && !reducedMotion) setIntro(true)
+    if (reducedMotion) skipIntro()
+  }, [launcher, reducedMotion, skipIntro])
   const navigation = useRecentChatNavigation()
   const sessions = app.registry.optional(homeComposerPrompts)
   useLayoutEffect(
@@ -86,7 +90,9 @@ function HomeComposerContent() {
   const signedIn = app.auth.isLoggedIn.value
   const [projectActivity, setProjectActivity] = useState<ProjectActivity>()
   const creating = useRef<number>(undefined)
+  const column = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
+  const prompt = useComposerPrompt(firstPromptKey())
   const homeChat = sessions?.homeChat.value
   const activity =
     projectActivity?.revision === homeChat?.revision
@@ -97,28 +103,27 @@ function HomeComposerContent() {
     if (!sessions || !homeChat?.focus || collapsed || !signedIn || busy) return
     // The tab switch can remount Home before the browser paints it.
     const frame = requestAnimationFrame(() => {
-      container.current?.querySelector('textarea')?.focus()
+      prompt.field.current?.focus()
       sessions.clearHomeFocus()
     })
     return () => cancelAnimationFrame(frame)
-  }, [sessions, homeChat, collapsed, signedIn, busy])
-  const launcher = app.registry.optional(composerLauncherService)
+  }, [sessions, homeChat, collapsed, signedIn, busy, prompt.field])
   useLayoutEffect(
     () =>
       launcher?.attach(() => {
-        const input = container.current?.querySelector('textarea')
+        const input = prompt.field.current
         if (!input?.checkVisibility({ visibilityProperty: true })) return false
         input.focus()
         return document.activeElement === input
       }),
-    [launcher]
+    [launcher, prompt.field]
   )
 
   const discovery =
     app.registry.optional(zookeeperHomeService)?.reasoningModes?.value
   const modes = discovery?.current.value
   function handleInteraction() {
-    finishIntro()
+    skipIntro()
     if (signedIn) discovery?.loadFromHome(app.auth.token.peek() ?? '')
   }
 
@@ -238,14 +243,22 @@ function HomeComposerContent() {
       onFocusCapture={handleInteraction}
       onPointerDownCapture={handleInteraction}
     >
-      <div data-zookeeper-column="" className={styles.conversation}>
+      {intro && !activity && !reducedMotion && (
+        <ComposerLogo
+          column={column}
+          onSettle={settle}
+          onFinish={finishIntro}
+        />
+      )}
+      <div
+        ref={column}
+        data-zookeeper-column=""
+        className={styles.conversation}
+      >
         <div className={styles.welcomeScroll}>
           <div className={styles.welcome} data-busy={!!activity || undefined}>
-            <ZookeeperConversationWelcome variant="global" />
+            <ZookeeperConversationWelcome variant="global" prompt={prompt} />
           </div>
-          {intro && !activity && !reducedMotion && (
-            <ComposerLogo onFinish={finishIntro} />
-          )}
           {activity && (
             <section
               aria-label="Zookeeper activity"
@@ -269,11 +282,12 @@ function HomeComposerContent() {
         <ZookeeperConversationInput
           className={styles.input}
           composerBoxRef={container}
-          draftKey={firstPromptKey()}
+          prompt={prompt}
           composer={{
             autoFocus: false,
             onNewChat: navigation.newChat,
             home: true,
+            onIntroSweepEnd: sweep ? skipIntro : undefined,
             projectPicker: <HomeProjectPicker />,
           }}
           disabled={!signedIn || busy}

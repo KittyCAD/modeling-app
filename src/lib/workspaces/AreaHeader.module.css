@@ -30,13 +30,96 @@
   isolation: isolate;
   background-image: linear-gradient(
     to bottom,
-    rgb(128 138 156 / var(--header-tint, 3%)),
+    rgb(128 138 156 / 3%),
     transparent
   );
 }
 
-:global(.dark) .area:not(:focus-within) > header {
-  --header-tint: 2%;
+.area[data-area-type="kcl.modeling"] > header,
+:global(:root[data-shininess="flat"]) .area > header {
+  background-image: none;
+}
+
+@media (forced-colors: none) {
+  :global(:root[data-shininess="polished"] body) {
+    --rim-light: white;
+    --rim-shadow: rgb(76 76 76 / 60%);
+    --edge-fade: linear-gradient(
+      to bottom,
+      rgb(135 135 135 / 17%),
+      transparent
+    );
+    --reflection-mask: linear-gradient(
+      115deg,
+      black 12%,
+      rgb(0 0 0 / 10%) 36%,
+      black 57%
+    );
+    --header-sheen:
+      linear-gradient(
+        115deg,
+        transparent 12%,
+        rgb(255 255 255 / 90%) 36%,
+        transparent 57%
+      ), var(--edge-fade);
+  }
+
+  :global(:root[data-shininess="polished"] .dark),
+  :global(:root[data-shininess="polished"]) .area:has(> header:global(.dark)) {
+    --reflection-mask: none;
+    --header-sheen: var(--edge-fade);
+    --edge-fade: linear-gradient(to bottom, rgb(128 138 156 / 7%), transparent);
+    --rim-light: rgb(255 255 255 / 14%);
+    --rim-shadow: rgb(0 0 0 / 42%);
+  }
+
+  :global(:root[data-shininess="polished"])
+    :is(.area > header, header.tile, .tile[role="toolbar"]) {
+    background-image: var(--header-sheen);
+  }
+
+  :global(:root[data-shininess="polished"])
+    :is(header.tile, .tile[role="toolbar"]) {
+    position: relative;
+    outline: none;
+    background-size: 100% min(50%, 2.25rem);
+    background-repeat: no-repeat;
+  }
+
+  :global(:root[data-shininess="polished"])
+    :is(.area, header.tile, .tile[role="toolbar"])::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: min(50%, 2.25rem);
+    z-index: 1;
+    pointer-events: none;
+    border-radius: var(--area-radius) var(--area-radius) 0 0;
+    background-image: var(--edge-fade);
+    mask-image: var(--reflection-mask);
+    transform: scaleY(-1);
+  }
+
+  :global(:root[data-shininess="polished"])
+    :is(.area, header.tile, .tile[role="toolbar"])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 31;
+    pointer-events: none;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      to bottom,
+      var(--rim-light),
+      var(--rim-shadow) 35% 65%,
+      var(--rim-light)
+    );
+    mask:
+      linear-gradient(white 0 0) content-box,
+      linear-gradient(white 0 0);
+    mask-composite: exclude;
+  }
 }
 
 .area > header::before {
@@ -54,7 +137,11 @@
   opacity: 0;
 }
 
-.area:is([data-area-type="home.composer"], [data-area-type="ttc"])
+.area:is(
+    [data-area-type="home.composer"],
+    [data-area-type="ttc"],
+    [data-area-type="zookeeper.recent"]
+  )
   > header::before {
   @apply text-chat;
 }
