@@ -64,7 +64,6 @@ for (const destination of ['new', 'existing']) {
       const sent: Record<string, unknown>[] = []
       const save = Promise.withResolvers<undefined>()
       let saving = false
-      let connected = false
       await context.route('**/user/projects/*', async (route) => {
         if (route.request().method() === 'PUT') {
           const upload = await uploadedProject(route)
@@ -81,7 +80,6 @@ for (const destination of ['new', 'existing']) {
             typeof frame === 'string' ? JSON.parse(frame) : decode(frame)
           if (!isRecord(message)) return
           if (message.type === 'headers') {
-            connected = true
             socket.send(
               JSON.stringify({
                 conversation_id: {
@@ -101,13 +99,18 @@ for (const destination of ['new', 'existing']) {
       await setup(context, page, info, [], { useDefaultWorkspace: true })
       await page.goto('/home')
       await waitForAppLoad(page)
+      const picker = page.getByRole('combobox', {
+        name: 'Project',
+        exact: true,
+      })
       if (destination === 'existing') {
-        await page
-          .getByRole('combobox', { name: 'Project', exact: true })
-          .click()
+        await picker.click()
         await page.getByRole('option', { name: remote.project.title }).click()
-        await expect.poll(() => connected).toBe(true)
       }
+      // The socket can connect while Home still shows the previous draft.
+      await expect(picker).toHaveValue(
+        destination === 'existing' ? remote.project.title : 'New project'
+      )
       await page
         .getByRole('textbox', { name: 'Ask Zookeeper' })
         .fill('Explain this model')
