@@ -542,6 +542,22 @@ describe('testing simulateOnMouseDragMatch', () => {
     expect(actual).toStrictEqual(expected)
   })
 
+  it.each([
+    ['a = 10-2', 'a = 10-5'],
+    ['a = 10 - 2', 'a = 10 - 5'],
+    ['a = width -2', 'a = width -5'],
+    ['a = (10)-2', 'a = (10)-5'],
+    ['a = sizes[0]-2', 'a = sizes[0]-5'],
+    ['a = -2', 'a = 1'],
+    ['return -2', 'return 1'],
+    ['var -2', 'var 1'],
+  ])('drags the last number in %s three pixels right', (code, expected) => {
+    const text = simulateOnMouseDragMatch(code)?.at(-1) ?? ''
+    const drag = new MouseEvent('mousemove', { movementX: 3 })
+    const value = onDragNumberCalculation(text, drag)
+    expect(code.replace(text, value ?? text)).toBe(expected)
+  })
+
   it('works with =-500', () => {
     const actual = simulateOnMouseDragMatch('=-500')
     const expected = ['-500']
