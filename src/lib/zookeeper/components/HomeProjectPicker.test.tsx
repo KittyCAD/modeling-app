@@ -24,6 +24,7 @@ const { open, entries } = vi.hoisted(() => ({
   entries: [
     {
       id: 'pin',
+      libraryIds: ['hidden', 'personal'],
       title: 'Hinge pin',
       localProjectPath: '/pin',
       readWriteAccess: true,
@@ -35,12 +36,22 @@ const { open, entries } = vi.hoisted(() => ({
       readWriteAccess: true,
     },
     {
+      id: 'hidden',
+      title: 'Hidden project',
+      localProjectPath: '/hidden',
+      readWriteAccess: true,
+      libraryIds: ['hidden'],
+    },
+    {
       id: 'private',
       title: 'View only',
       localProjectPath: '/readonly',
       readWriteAccess: false,
     },
   ],
+}))
+vi.mock('@src/lib/homeProjects/visibility', () => ({
+  visibleHomeLibraries: () => ({ ids: new Set(['personal']) }),
 }))
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
@@ -71,6 +82,8 @@ it('searches writable projects and keeps the draft visible until the destination
   fireEvent.click(input)
   expect(await screen.findByRole('option', { name: 'Hinge pin' })).toBeVisible()
   expect(screen.queryByRole('option', { name: 'View only' })).toBeNull()
+  expect(screen.queryByRole('option', { name: 'Hidden project' })).toBeNull()
+  expect(screen.getByRole('option', { name: 'Box' })).toBeVisible()
   fireEvent.change(input, { target: { value: 'Box' } })
   expect(screen.queryByRole('option', { name: 'Hinge pin' })).toBeNull()
   fireEvent.click(screen.getByRole('option', { name: 'Box' }))

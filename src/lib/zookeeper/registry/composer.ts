@@ -68,7 +68,6 @@ export const composerLauncher = factory({
 export type ChatSelection = {
   project: ChatProject
   conversationId: string | null
-  composerTop?: number
 }
 
 const connectionTimeoutMs = 15_000
@@ -152,16 +151,8 @@ export function createComposerSessions(isPaneOpen = () => true) {
     setActiveKey(key?: string) {
       projectKey.value = key
     },
-    select(
-      project: ChatProject,
-      conversationId?: string,
-      composerTop?: number
-    ) {
-      selection.value = {
-        project,
-        conversationId: conversationId ?? null,
-        composerTop,
-      }
+    select(project: ChatProject, conversationId?: string) {
+      selection.value = { project, conversationId: conversationId ?? null }
       stopWaiting()
     },
     takeSelection(request: ChatSelection | undefined) {

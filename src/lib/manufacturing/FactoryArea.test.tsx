@@ -1316,7 +1316,6 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   settings.app.zookeeperMode.user = 'user-mode'
   const chat: NonNullable<ContextType<typeof ProjectZookeeperContext>> = {
     opening: view.props.opening,
-    composerOrigin: { current: undefined },
     editor: signal(view.props.active.editor),
     auth: signal({ isLoggedIn: signal(true) } as AuthRegistryService),
     settings: signal({ current: signal(settings) } as SettingsRegistryService),
