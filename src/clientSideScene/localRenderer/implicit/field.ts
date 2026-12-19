@@ -26,20 +26,20 @@ type Curve =
   | ['line', XY, XY]
   | ['circle', XY, number]
   | ['arc', XY, number, number, number]
+type Sweep = {
+  op: 'base' | 'union' | 'subtract'
+  x: XYZ
+  y: XYZ
+  normal: XYZ
+  length: number
+}
+type Turn = { op: 'revolve'; axis: XYZ }
 type Snapshot = {
   version: number
   revision: number
   body: string
   bounds: [XYZ, XYZ]
-  nodes: {
-    op: string
-    origin: XYZ
-    x: XYZ
-    y: XYZ
-    normal: XYZ
-    length: number
-    curves: Curve[]
-  }[]
+  nodes: ((Sweep | Turn) & { origin: XYZ; curves: Curve[] })[]
 }
 function finite(n: number) {
   return Number.isFinite(n) && Math.abs(n) <= 1e5
@@ -63,15 +63,26 @@ function validate(s: Snapshot) {
     throw Error('Invalid snapshot')
   }
   for (const n of s.nodes) {
+    const turn = n.op === 'revolve'
     if (
-      !['base', 'subtract', 'union'].includes(n.op) ||
-      ![n.origin, n.x, n.y, n.normal].every((a) => vector(a)) ||
-      !finite(n.length) ||
+      turn &&
+      (s.nodes.length !== 1 ||
+        !vector(n.axis) ||
+        Math.abs(Math.hypot(...n.axis) - 1) > 1e-5)
+    ) {
+      throw Error('Invalid revolution')
+    }
+    if (
+      !vector(n.origin) ||
+      (!turn &&
+        (!['base', 'subtract', 'union'].includes(n.op) ||
+          ![n.x, n.y, n.normal].every((a) => vector(a)) ||
+          !finite(n.length))) ||
       !Array.isArray(n.curves) ||
       !n.curves.length ||
-      n.curves.length > 11
+      n.curves.length > (turn ? 64 : 11)
     ) {
-      throw Error('Invalid extrusion')
+      throw Error('Invalid field node')
     }
     for (const c of n.curves) {
       if (!Array.isArray(c) || !vector(c[1], 2)) {
@@ -99,7 +110,7 @@ function validate(s: Snapshot) {
 }
 const march = wgslFn(source)
 
-// One row per extrusion. Four frame texels, then pairs of curve endpoints and arc parameters.
+// One row per sweep or full turn. Four frame texels, then pairs of curve endpoints and arc parameters.
 export function packField(input: unknown) {
   const {
     bounds: [low, high],
@@ -108,32 +119,44 @@ export function packField(input: unknown) {
   if (low.some((v, i) => v >= high[i])) {
     throw Error('Empty field bounds')
   }
-  const data = new Float32Array(28 * 4 * nodes.length)
-  nodes.forEach(({ op, origin, x, y, normal, length, curves }, i) => {
-    const axes = [x, y, normal].map((a) => new Vector3(...a))
-    if (
-      (i === 0) !== (op === 'base') ||
-      !length ||
-      axes.some((a, j) =>
-        axes.some((b, k) => Math.abs(a.dot(b) - Number(j === k)) > 1e-5)
+  // Preserve the compact extrusion rows. A standalone meridian can be longer.
+  const width = Math.max(28, 6 + 2 * nodes[0].curves.length)
+  const stride = width * 4
+  const data = new Float32Array(stride * nodes.length)
+  nodes.forEach((node, i) => {
+    const { op, origin, curves } = node
+    const row = i * stride
+    if (op === 'revolve') {
+      data.set(origin, row)
+      data[row + 7] = curves.length
+      data.set(node.axis, row + 8)
+      data[row + 15] = 2
+    } else {
+      const { x, y, normal, length } = node
+      const axes = [x, y, normal].map((a) => new Vector3(...a))
+      if (
+        (i === 0) !== (op === 'base') ||
+        !length ||
+        axes.some((a, j) =>
+          axes.some((b, k) => Math.abs(a.dot(b) - Number(j === k)) > 1e-5)
+        )
+      ) {
+        throw Error('Invalid field frame or operation')
+      }
+      data.set(
+        [
+          ...origin,
+          length,
+          ...x,
+          curves.length,
+          ...y,
+          op === 'subtract' ? -1 : 1,
+          ...normal,
+          0,
+        ],
+        row
       )
-    ) {
-      throw Error('Invalid field frame or operation')
     }
-    const row = i * 112
-    data.set(
-      [
-        ...origin,
-        length,
-        ...x,
-        curves.length,
-        ...y,
-        op === 'subtract' ? -1 : 1,
-        ...normal,
-        0,
-      ],
-      row
-    )
     curves.forEach((c, j) => {
       const at = row + 16 + j * 8
       if (c[0] === 'circle') {
@@ -141,7 +164,7 @@ export function packField(input: unknown) {
           throw Error('Compound circle')
         }
         data.set([...c[1], c[2], 1], row + 16)
-        data[row + 15] = 1
+        data[row + 15] += 1
       } else if (c[0] === 'line') {
         if (c[1][0] === c[2][0] && c[1][1] === c[2][1]) {
           throw Error('Empty segment')
@@ -149,7 +172,7 @@ export function packField(input: unknown) {
         data.set([...c[1], ...c[2]], at)
       } else {
         const [, center, r, start, sweep] = c
-        // Split at quadrant boundaries before extending this fixture format to wider arcs.
+        // Engine splits the display copy at quadrant boundaries.
         const quadrant = Math.floor((start + sweep / 2) / (Math.PI / 2))
         if (
           !sweep ||
@@ -180,16 +203,16 @@ export function packField(input: unknown) {
   // of their circle distances once. Never regroup across another operation.
   let used = 0
   for (let i = 0; i < nodes.length; i++) {
-    const row = i * 112
-    const dest = used * 112
+    const row = i * stride
+    const dest = used * stride
     if (row !== dest) {
-      data.copyWithin(dest, row, row + 112)
+      data.copyWithin(dest, row, row + stride)
     }
     used++
-    if (data[dest + 15] !== 1 || nodes[i].op !== 'subtract') {
+    const frame = nodes[i]
+    if (data[dest + 15] !== 1 || frame.op !== 'subtract') {
       continue
     }
-    const frame = nodes[i]
     for (let count = 1; count < 22 && i + 1 < nodes.length; count++) {
       const next = nodes[i + 1]
       if (
@@ -202,22 +225,22 @@ export function packField(input: unknown) {
       ) {
         break
       }
-      const src = ++i * 112 + 16
+      const src = ++i * stride + 16
       data.copyWithin(dest + 16 + count * 4, src, src + 4)
       data[dest + 7]++
     }
   }
-  data.set(low, 104)
-  data.set(high, 108)
-  return { data: data.subarray(0, used * 112), low, high }
+  data.set(low, stride - 8)
+  data.set(high, stride - 4)
+  return { data: data.subarray(0, used * stride), low, high, width }
 }
 
 export function fieldMesh(input: unknown) {
-  const { data, low, high } = packField(input)
+  const { data, low, high, width } = packField(input)
   const map = new DataTexture(
     data,
-    28,
-    data.length / 112,
+    width,
+    data.length / (4 * width),
     RGBAFormat,
     FloatType
   )

@@ -5,12 +5,15 @@ fn march(rows: texture_2d<f32>, back: vec3f, world: mat4x4f, view: mat4x4f, proj
     let dir = vec3f(ray.x,-ray.z,ray.y);
     let exitPoint = vec3f(back.x,-back.z,back.y)*1000.0;
     // Start at the front of the proxy, clamped to the camera for inside views.
-    let lo = textureLoad(rows,vec2i(26,0),0).xyz - 0.1;
-    let hi = textureLoad(rows,vec2i(27,0),0).xyz + 0.1;
+    let width = i32(textureDimensions(rows).x);
+    let lo = textureLoad(rows,vec2i(width-2,0),0).xyz - 0.1;
+    let hi = textureLoad(rows,vec2i(width-1,0),0).xyz + 0.1;
     let span = (exitPoint-select(hi,lo,dir>=vec3f(0.0)))/select(dir,vec3f(1e-12),abs(dir)<vec3f(1e-12));
     var t = min(min(span.x,span.y),span.z);
     if perspective { t = min(t,distance(eye,back)*1000.0); }
-    for(var step=0; step<512; step++){
+    // Grazing a curved silhouette can take longer than a planar sweep.
+    let budget=select(512,1024,textureLoad(rows,vec2i(3,0),0).w>=2.0);
+    for(var step=0; step<budget; step++){
         if t < -0.001 { discard; }
         let p = exitPoint-dir*t;
         let d = field(rows,p,dir);
@@ -38,9 +41,15 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
         let y=textureLoad(rows,vec2i(2,i),0);
         let z=textureLoad(rows,vec2i(3,i),0);
         let v=p-base.xyz;
-        let q=vec2f(dot(v,x.xyz),dot(v,y.xyz));
+        let turn=z.w>=2.0;
+        var q=vec2f(dot(v,x.xyz),dot(v,y.xyz));
+        if turn { q.x=length(cross(v,y.xyz)); }
         var profile=1e10;
-        if z.w==1.0 {
+        // On a turn, radial and axial travel are separately bounded. A
+        // parallel ray can skip a long shaft without tiny near-wall steps.
+        let speed=max(vec2f(length(cross(ray,y.xyz)),abs(dot(ray,y.xyz))),vec2f(1e-6));
+        let advancing=turn && any(ray!=vec3f(0.0));
+        if z.w==1.0 || z.w==3.0 {
             for(var j=0;j<i32(x.w);j++){
                 let c=textureLoad(rows,vec2i(4+j,i),0);
                 profile=min(profile,length(q-c.xy)-c.z);
@@ -65,12 +74,18 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
                     profile=min(profile,d);
                     if crosses && u.x<arc.w*sqrt(max(0.0,r*r-u.y*u.y)){inside=!inside;}
                 } else {
-                    profile=min(profile,length(q-a-ab*clamp(dot(q-a,ab)/dot(ab,ab),0.0,1.0)));
+                    var d=length(q-a-ab*clamp(dot(q-a,ab)/dot(ab,ab),0.0,1.0));
+                    if advancing {
+                        let gap=max(min(a,b)-q,q-max(a,b))/speed;
+                        d=max(d,max(gap.x,gap.y));
+                    }
+                    profile=min(profile,d);
                     if crosses && q.x<a.x+(q.y-a.y)*ab.x/ab.y {inside=!inside;}
                 }
             }
             if inside {profile=-profile;}
         }
+        if turn { return profile; }
         let h=abs(dot(v,z.xyz)-0.5*base.w)-0.5*abs(base.w);
         // The profile and slab constraints change at different rates along
         // a ray. Bound each separately so parallel rays can skip empty space

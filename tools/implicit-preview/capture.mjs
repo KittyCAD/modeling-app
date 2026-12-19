@@ -86,6 +86,33 @@ async function compare(page, name, suffix) {
     delta.data[i + 3] = 255
   }
   await writeFile(`${output}/${name}-diff${suffix}.png`, PNG.sync.write(delta))
+  const stats = { material, mismatch, large, exhausted }
+  results.views[name + suffix] = stats
+  if (name === 'bike-hub-washer' && suffix === '-top') {
+    // Keep the common silhouette gate. Diagnose faceting separately by
+    // comparing both masks with the original sample's analytical annulus.
+    stats.annulus = images.map((image) => {
+      let errors = 0,
+        maxDeviationMm = 0
+      for (let i = 0; i < image.width * image.height; i++) {
+        const radius =
+          (Math.hypot(
+            (i % image.width) + 0.5 - image.width / 2,
+            Math.floor(i / image.width) + 0.5 - image.height / 2
+          ) *
+            36) /
+          image.height
+        if (image.data[4 * i] < 215 !== (radius >= 7.8 && radius <= 14.5)) {
+          errors++
+          maxDeviationMm = Math.max(
+            maxDeviationMm,
+            Math.min(Math.abs(radius - 7.8), Math.abs(radius - 14.5))
+          )
+        }
+      }
+      return { errors, maxDeviationMm }
+    })
+  }
   if (material < 10000 || mismatch / material > 0.01) {
     throw Error(`Bad silhouette ${name}${suffix}`)
   }
@@ -115,7 +142,6 @@ async function compare(page, name, suffix) {
       }
     }
   }
-  results.views[name + suffix] = { material, mismatch, large, exhausted }
   console.log(name + suffix, results.views[name + suffix])
 }
 try {
@@ -149,19 +175,24 @@ try {
       await p.close()
     }
   }
-  for (const pose of ['top', '', 'perspective', 'detail']) {
+  const turns = process.argv.includes('--revolve')
+  for (const pose of turns
+    ? ['', 'perspective', 'top']
+    : ['top', '', 'perspective', 'detail']) {
     const p = await open(pose)
-    for (const name of pose === 'detail'
-      ? ['stopped']
-      : [
-          'angled',
-          'stopped',
-          'hundred',
-          'one',
-          'edit',
-          'ten',
-          'hundred-edit',
-        ]) {
+    for (const name of turns
+      ? ['cone', 'golf-tee', 'engine-valve', 'bike-hub-washer']
+      : pose === 'detail'
+        ? ['stopped']
+        : [
+            'angled',
+            'stopped',
+            'hundred',
+            'one',
+            'edit',
+            'ten',
+            'hundred-edit',
+          ]) {
       await compare(p, name, pose ? `-${pose}` : '')
     }
     await p.close()

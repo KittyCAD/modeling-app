@@ -79,3 +79,25 @@ it('groups only consecutive circle cuts with identical frames and signed lengths
   expect(data[224 + 7]).toBe(1)
   expect(data[336 + 3]).toBe(-5)
 })
+
+it('keeps the full meridian separate from bounds and rejects mixed turns', () => {
+  const base = fixture()
+  const turn = {
+    op: 'revolve',
+    axis: [0, 0, 1],
+    origin: [0, 0, 0],
+    curves: Array.from({ length: 22 }, (_, i) => ['line', [i, 0], [i + 1, 1]]),
+  }
+  const { data, width } = packField({ ...base, nodes: [turn] })
+  expect(width).toBe(50)
+  expect(data[15]).toBe(2)
+  expect(data.slice(184, 188)).toEqual(new Float32Array([21, 0, 22, 1]))
+  expect(data.slice(192, 195)).toEqual(new Float32Array(base.bounds[0]))
+  for (const nodes of [
+    [turn, turn],
+    [{ ...turn, axis: [0, 0, 0] }],
+    [{ ...turn, curves: Array(65).fill(turn.curves[0]) }],
+  ]) {
+    expect(() => packField({ ...base, nodes })).toThrow()
+  }
+})

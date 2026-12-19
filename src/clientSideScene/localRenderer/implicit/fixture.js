@@ -84,13 +84,21 @@ const show = async (name, mode) => {
 }
 async function setCamera(name) {
   const stopped = name === 'stopped'
+  const turn = new Map([
+    ['cone', [4, 7]],
+    ['engine-valve', [40, 49]],
+    ['golf-tee', [35, 40]],
+    ['bike-hub-washer', [2.75, 18]],
+  ]).get(name)
   controls.target.set(
-    ...(stopped ? [30, 20, 17.5] : [0, 0, name === 'angled' ? 0 : 6])
+    ...(stopped
+      ? [30, 20, 17.5]
+      : [0, 0, turn?.[0] ?? (name === 'angled' ? 0 : 6)])
   )
   if (stopped && q.has('detail')) {
     controls.target.set(13, 13, 8)
   }
-  const h = stopped ? (q.has('detail') ? 11 : 45) : 43,
+  const h = turn ? turn[1] : stopped ? (q.has('detail') ? 11 : 45) : 43,
     w = (h * innerWidth) / innerHeight
   const camera = q.has('perspective')
     ? new PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 10000)
@@ -103,10 +111,12 @@ async function setCamera(name) {
         ? [0, -0.001, 1]
         : stopped
           ? [1, 1.6, 1.15]
-          : [0.45, -1, 1.65])
+          : turn && name !== 'bike-hub-washer'
+            ? [0.45, -1, 0.42]
+            : [0.45, -1, 1.65])
     )
     .normalize()
-    .multiplyScalar(145)
+    .multiplyScalar(turn && q.has('perspective') ? h * 3.5 : 145)
     .add(controls.target)
   view.updateLocalCamera()
   await frame()

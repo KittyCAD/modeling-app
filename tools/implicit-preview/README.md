@@ -83,3 +83,16 @@ node tools/implicit-preview/pacing-report.mjs target/pacing
 ```
 
 The monitor records callbacks the fixture already requests, plus document focus and visibility. The lightweight run retains the full-resolution screenshot and pixel assertions but has no compositor presentation measurement. Its screenshot-receipt timing is a proxy. The trace-only run verifies each trace thumbnail and omits the separate CDP capture. The DOM controls omit Engine, WebGPU and tracing. Flag overrides apply only to the launched browser process and produce diagnostic measurements.
+
+### Full-turn samples
+
+From modeling-app with the Engine runtime environment and current release example, use the same Vite server and Chrome configuration as the fixture viewer.
+
+```sh
+node tools/implicit-preview/revolve.mjs ../kcl-corpus/corpus/modeling-app-samples
+node tools/implicit-preview/capture.mjs tmp/revolve 0 --revolve
+```
+
+The worker loads four original KCL files. The GPU receives a standalone meridian of up to 64 monotone pieces and an axis. The shader evaluates the profile at the radius and axial height. The Engine excludes collapsed axis segments and splits arcs only for display. These fixtures have no selection or editor integration.
+
+The top-view bike hub washer exceeded the 1% silhouette gate on the first run. The capture retains the failure and writes both masks' deviations from the original sample's nominal radii in `report.json`, ordered native then field. The annulus diagnostic assumes the original dimensions, 36 mm orthographic view height and near-axial camera.
