@@ -426,6 +426,7 @@ export function createZookeeperRuntime(
       Boolean(executingFile?.path) &&
       kclManager.path === executingFile?.path
     const apiToken = auth?.token.value ?? ''
+
     const isLoggedIn = auth?.isLoggedIn.value ?? false
     if (!isLoggedIn) {
       deactivateAll()
@@ -518,6 +519,7 @@ export function createZookeeperRuntime(
     projectReference: Project,
     background?: LegacyZookeeperSessionControllerDependencies['background']
   ) => {
+    const resourceAccount = services.auth.peek()?.user.peek()?.id
     const { projectPath } = next
     activations.set(projectPath, next)
     next.ready = loadController()
@@ -548,7 +550,8 @@ export function createZookeeperRuntime(
             fileOperations,
             next.projectPath,
             getEnvironmentNameFromEnv(env()),
-            next.projectSettingsPath
+            next.projectSettingsPath,
+            resourceAccount
           ),
           fileOperations,
           libraryProjects: services.libraryProjects,
@@ -685,7 +688,8 @@ export function createZookeeperRuntime(
         fileOperations,
         projectPath,
         getEnvironmentNameFromEnv(env()),
-        entry.projectSettingsPath
+        entry.projectSettingsPath,
+        auth.user.peek()?.id
       )
       const history = await conversationStore.readHistory(project.projectId)
       if (!history.includes(conversationId))

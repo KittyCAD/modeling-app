@@ -123,7 +123,9 @@ export function ProjectZookeeperConnection({
           conversationStore: makeProjectZookeeperConversationStore(
             files,
             path,
-            getEnvironmentNameFromEnv(env())
+            getEnvironmentNameFromEnv(env()),
+            undefined,
+            accountId
           ),
           fileOperations: files,
           projectId: project.peek()?.projectId,

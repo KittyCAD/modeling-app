@@ -1594,6 +1594,8 @@ class SessionController implements ZookeeperSessionController {
     }
   }
 
+  private lastArchivedExchange?: object
+
   private saveConversationId(snapshot: ZookeeperSnapshot) {
     const projectId = this.projectId
     const conversationId = snapshot.context.conversationId
@@ -1601,7 +1603,34 @@ class SessionController implements ZookeeperSessionController {
       this.isClearingChatSignal.peek() ||
       projectId === undefined ||
       projectId === uuidNIL ||
-      conversationId === undefined ||
+      conversationId === undefined
+    )
+      return
+    const { conversation, lastMessageType, awaitingResponse } = snapshot.context
+    const last = conversation?.exchanges.at(-1)
+    const store = this.deps.conversationStore
+    if (
+      store.saveTranscript &&
+      conversation &&
+      last &&
+      last !== this.lastArchivedExchange &&
+      !awaitingResponse &&
+      lastMessageType === 'end_of_stream'
+    ) {
+      this.lastArchivedExchange = last
+      const turns = conversation.exchanges.map(
+        ({ request, deltasAggregated }) => ({
+          prompt: request?.type === 'user' ? request.content : '',
+          answer: deltasAggregated,
+        })
+      )
+      void this.trackPersistence(
+        store
+          .saveTranscript(projectId, conversationId, turns)
+          .catch(reportRejection)
+      )
+    }
+    if (
       conversationId === this.lastSavedConversationId ||
       this.savingConversationIds.has(conversationId)
     ) {
