@@ -27,6 +27,7 @@ interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
   library?: ProjectLibrary
   isOverview?: boolean
   showLibraryBackLink?: boolean
+  query?: string
   setQuery: (query: string) => void
   sort: string
   setSearchParams: (params: Record<string, string>) => void
@@ -43,6 +44,7 @@ export function HomeHeader({
   library,
   isOverview = false,
   showLibraryBackLink = false,
+  query,
   setQuery,
   sort,
   setSearchParams,
@@ -72,7 +74,7 @@ export function HomeHeader({
           <div className="flex flex-col gap-1">
             {library && showLibraryBackLink && (
               <Link
-                to={PATHS.HOME}
+                to={PATHS.HOME + '?workspace=home'}
                 className="inline-flex items-center gap-1 text-sm text-chalkboard-70 underline underline-offset-2 dark:text-chalkboard-30"
               >
                 <CustomIcon
@@ -107,6 +109,7 @@ export function HomeHeader({
           }`}
         >
           <ProjectSearchBar
+            query={query}
             setQuery={setQuery}
             keybinding={projectSearchKeybinding}
           />

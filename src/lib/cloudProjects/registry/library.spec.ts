@@ -72,6 +72,62 @@ afterEach(async () => {
   clearSessionExpiredNotice()
 })
 
+it('omits root .zoo artifacts from the cloud duplicate archive', async () => {
+  const stop = new Error('Stop after checking the upload')
+  const createProject = vi.fn().mockRejectedValue(stop)
+  registry = new Registry()
+  await registry.configure([
+    cloudProjects,
+    provide(cloudStorageService, {
+      createProject,
+    } as unknown as CloudStorageService),
+  ])
+  const type = registry.get(projectLibraryTypesFacet).get('cloud')
+  const library = type?.libraries?.find(
+    ({ id }) => id === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
+  )
+  if (!library) throw new Error('Expected the Personal Cloud library')
+  const duplicate = getProjectLibraryOperation(type, library, 'cloneProjectTo')
+  if (!duplicate) throw new Error('Expected the cloud clone operation')
+  const encoder = new TextEncoder()
+  const files = [
+    ['main.kcl', '// project'],
+    ['.gitignore', 'ignored.kcl\n'],
+    ['ignored.kcl', '// project dependency'],
+    ['parts/.zoo/notes.txt', 'user file'],
+  ].map(([relativePath, text]) => ({
+    relativePath,
+    data: encoder.encode(text),
+  }))
+  await expect(
+    duplicate.run({
+      library,
+      sourceLibrary: library,
+      project: {
+        id: 'cloud:original',
+        name: 'Original',
+        source: 'remote',
+        status: 'cloud-only',
+        remoteProjectId: 'original',
+        libraryIds: [library.id],
+        readWriteAccess: true,
+      },
+      source: {
+        localProjectPath: '/__zoo_cloud__/original',
+        localProjectName: 'Original',
+        files: [
+          ...files,
+          { relativePath: '.zoo/.gitignore', data: encoder.encode('*\n') },
+          { relativePath: '.zoo/thumbnail.png', data: new Uint8Array([1]) },
+        ],
+      },
+    })
+  ).rejects.toBe(stop)
+  expect(createProject).toHaveBeenCalledExactlyOnceWith('Original', files, {
+    libraryId: undefined,
+  })
+})
+
 it.each(['success', 'failure', 'superseded success'] as const)(
   'edits populated libraries and keeps Delete visible after project list %s',
   async (initialListing) => {

@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { signal } from '@preact/signals-core'
 import { Registry } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
@@ -30,7 +29,7 @@ it('routes Render to the focused editor, retains the palette target, and release
   const first = requireSuccess(editors.createEditor('first'))
   const second = requireSuccess(editors.createEditor('second'))
   const views = [first, second].map((editor) => {
-    const view = requireSuccess(editors.createView(editor, 'editors.code'))
+    const view = requireSuccess(editors.createAreaGroup(editor, 'editors.code'))
     const element = document.createElement('div')
     element.tabIndex = -1
     document.body.append(element)

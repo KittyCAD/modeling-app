@@ -1,8 +1,10 @@
-import { editorViewForTarget } from '@src/lib/editors/focus'
+import { observeService } from '@src/registry/inputs'
+import { commandLauncherService } from '@src/lib/commands/launcher'
+import { areaGroupForTarget } from '@src/lib/editors/focus'
 import { observations as editorsObservations } from '@src/lib/editors/registry/contract'
 import { computed, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { Command, CommandScopes } from '@src/lib/commandTypes'
 import { selectCommand } from '@src/lib/commandUtils'
 import { PATHS, buildDialogUrl } from '@src/lib/routePaths'
@@ -43,7 +45,7 @@ import {
   normalizePersistedKeymap,
   resolveKeymapItems,
 } from '@src/registry/contracts/keymap'
-import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
+import { statusBarLocalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { defaultKeymapItem } from '@src/registry/extensions/keymap/defaultKeymap'
 import {
   readUserKeymapFile,
@@ -68,6 +70,7 @@ const keymapExtension: Factory = defineFactory({
     fileOperations: fileOperationsObservations,
     keymap: keymapObservations,
     commands: commandsObservations,
+    launcher: observeService(commandLauncherService),
     editors: editorsObservations,
   },
   key: 'keymap-extension',
@@ -75,6 +78,7 @@ const keymapExtension: Factory = defineFactory({
     fileOperations: fileOperationsInputs,
     keymap: keymapInputs,
     commands: commandsInputs,
+    launcher,
     editors: editorsInputs,
   }) => {
     const fileOperations = () =>
@@ -100,10 +104,12 @@ const keymapExtension: Factory = defineFactory({
         'zds.commandPalette.open',
         {
           scopes: GLOBAL_COMMAND_SCOPES,
-          run: () =>
+          run: () => {
+            if (launcher.current.value?.open()) return
             commandsInputs.commandSystemService.current.value?.send({
               type: 'Open',
-            }),
+            })
+          },
         },
       ],
       [
@@ -180,8 +186,8 @@ const keymapExtension: Factory = defineFactory({
         nextFocusScope = EDITABLE_FOCUSED_COMMAND_SCOPE
       }
       const editorFocused =
-        editorViewForTarget(
-          editorsInputs.editorsService.current.value?.views.peek() ?? [],
+        areaGroupForTarget(
+          editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
           target
         ) !== undefined
       const nextFocusScopes = editorFocused
@@ -495,10 +501,13 @@ const keymapExtension: Factory = defineFactory({
       syncFocusScopeFromEventTarget(event.composedPath()[0] ?? event.target)
     }
     const handleGlobalPointerDown = (event: PointerEvent) => {
-      if (shouldPreserveFocusScope(event.target)) {
-        return
-      }
-      syncFocusScopeFromEventTarget(event.target)
+      // Blurring the editor can leave focus on the document body without a
+      // focusin event. Capture the actual origin before the palette takes focus.
+      syncFocusScopeFromEventTarget(
+        shouldPreserveFocusScope(event.target)
+          ? document.activeElement
+          : event.target
+      )
     }
     return {
       start: () => {
@@ -636,10 +645,16 @@ function isEventFromFormControl(target: EventTarget | null) {
   )
 }
 function getFocusedModelingDialogForm(target: EventTarget | null) {
-  const selection =
-    target === document.body
-      ? document.querySelector('[data-modeling-dialog-selection="true"]')
-      : target
+  // Picking moves focus to this scene's canvas. Enter still belongs to
+  // its active collector, even if another view also has an open dialog.
+  const scene =
+    target instanceof HTMLCanvasElement
+      ? target.closest('[data-modeling-viewport]')
+      : null
+  const scope = target === document.body ? document : scene
+  const selection = scope
+    ? scope.querySelector('[data-modeling-dialog-selection="true"]')
+    : target
   return selection instanceof HTMLButtonElement &&
     selection.dataset.modelingDialogSelection === 'true' &&
     !selection.disabled
@@ -665,14 +680,7 @@ function openSettings() {
     typeof window === 'undefined'
       ? ''
       : (getHashRouterPath()?.search ?? window.location.search)
-  pushRouterPath(
-    buildDialogUrl(
-      basePath,
-      PATHS.SETTINGS,
-      search,
-      pathname.includes(PATHS.FILE) ? 'project' : undefined
-    )
-  )
+  pushRouterPath(buildDialogUrl(basePath, PATHS.SETTINGS, search))
 }
 function updateSettingsTab(tab: SettingsKeymapTab) {
   updateRouterSearchParams((searchParams) => {

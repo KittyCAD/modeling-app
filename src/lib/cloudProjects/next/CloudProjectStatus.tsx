@@ -1,3 +1,4 @@
+import { SaveFeedback } from '@src/lib/save/SaveFeedback'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { CloudSaveState } from '@src/lib/cloudProjects/runtime'
 
@@ -24,19 +25,9 @@ export function CloudProjectStatus({
         Offline
       </span>
     )
-  if (status === 'saving')
-    return (
-      <span role="status" className={className}>
-        Saving…
-      </span>
-    )
-  if (status !== 'failed') return null
   return (
-    <div role="status" className={className}>
-      <span title="Your edits remain local.">Save failed</span>
-      <button type="button" className="underline" onClick={onRetry}>
-        Retry
-      </button>
+    <div className="flex h-7 w-36 shrink-0 justify-end">
+      <SaveFeedback status={status} onRetry={onRetry} className={className} />
     </div>
   )
 }

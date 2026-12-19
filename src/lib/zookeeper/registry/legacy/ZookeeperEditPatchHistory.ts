@@ -53,10 +53,6 @@ type CompleteZookeeperHistoryWriteProps = {
 }
 
 type ZookeeperManagerSnapshot = ReturnType<ZookeeperManagerActor['getSnapshot']>
-const recordingHistories = new WeakMap<
-  ZookeeperHistoryEditor,
-  Set<ZookeeperEditPatchHistory>
->()
 
 export class ZookeeperEditPatchHistory {
   private readonly pendingByExchange = new Map<
@@ -143,7 +139,7 @@ export class ZookeeperEditPatchHistory {
 
     const pending = this.pendingByExchange.get(exchangeId)
     if (!pending) {
-      this.clearRecordingFlagIfIdle()
+      this.releaseHistoryIfIdle()
       return
     }
 
@@ -159,7 +155,7 @@ export class ZookeeperEditPatchHistory {
       this.tryFlush(exchangeId)
     }
 
-    this.clearRecordingFlagIfIdle()
+    this.releaseHistoryIfIdle()
   }
 
   async complete({
@@ -286,7 +282,7 @@ export class ZookeeperEditPatchHistory {
 
     this.pendingByExchange.clear()
     this.lastMessageId = undefined
-    this.clearRecordingFlagIfIdle()
+    this.releaseHistoryIfIdle()
   }
 
   dispose() {
@@ -296,7 +292,7 @@ export class ZookeeperEditPatchHistory {
 
     this.disposed = true
     this.pendingByExchange.clear()
-    this.clearRecordingFlagIfIdle()
+    this.releaseHistoryIfIdle()
   }
 
   private captureActiveEditorState(
@@ -312,21 +308,16 @@ export class ZookeeperEditPatchHistory {
     }
   }
 
+  private releaseHistory?: () => void
+
   private markRecording() {
-    const owners = recordingHistories.get(this.kclManager) ?? new Set()
-    owners.add(this)
-    recordingHistories.set(this.kclManager, owners)
-    this.kclManager.zookeeperHistoryRecordingInProgress = true
+    this.releaseHistory ??= this.kclManager.deferFileReload('history')
   }
 
-  private clearRecordingFlagIfIdle() {
+  private releaseHistoryIfIdle() {
     if (this.pendingByExchange.size !== 0) return
-    const owners = recordingHistories.get(this.kclManager)
-    owners?.delete(this)
-    if (!owners?.size) {
-      recordingHistories.delete(this.kclManager)
-      this.kclManager.zookeeperHistoryRecordingInProgress = false
-    }
+    this.releaseHistory?.()
+    this.releaseHistory = undefined
   }
 
   private tryFlush(exchangeId: number) {
@@ -345,7 +336,7 @@ export class ZookeeperEditPatchHistory {
       !pending.activeFilePath
     ) {
       this.pendingByExchange.delete(exchangeId)
-      this.clearRecordingFlagIfIdle()
+      this.releaseHistoryIfIdle()
       return
     }
 
@@ -364,7 +355,7 @@ export class ZookeeperEditPatchHistory {
         snapshotFiles: getReadyZookeeperSnapshotFiles(pending),
       })
     } finally {
-      this.clearRecordingFlagIfIdle()
+      this.releaseHistoryIfIdle()
     }
   }
 
@@ -382,6 +373,9 @@ export class ZookeeperEditPatchHistory {
       codeChangeRequestedCode !== undefined &&
       this.kclManager.path === codeChangeFilePath
     ) {
+      // The write publishes its output before completing history. A later
+      // edit can arrive while the remaining files or the reply are pending.
+      if (!isCodeTheSame(this.kclManager.code, codeChangeRequestedCode)) return
       const codeChangePreviousCode =
         getZookeeperSnapshotPreviousCode(
           pending.snapshotFiles,
@@ -396,13 +390,12 @@ export class ZookeeperEditPatchHistory {
       // recorded. Restore the captured state so this edit joins its undo stack.
       if (
         pending.activeEditorState &&
+        pending.activeFilePath === codeChangeFilePath &&
         codeChangePreviousCode !== undefined &&
         isCodeTheSame(
           pending.activeEditorState.doc.toString(),
           codeChangePreviousCode
-        ) &&
-        (isCodeTheSame(this.kclManager.code, codeChangePreviousCode) ||
-          isCodeTheSame(this.kclManager.code, codeChangeRequestedCode))
+        )
       ) {
         this.kclManager.restoreEditorHistoryState(pending.activeEditorState)
       }

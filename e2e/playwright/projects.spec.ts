@@ -1,7 +1,7 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
-import { closeOnboardingModalIfPresent } from '@e2e/playwright/lib/appSetup'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
 import {
   executorInputPath,
@@ -273,7 +273,7 @@ test(
       await expect(async () => {
         const thumbnail = PNG.sync.read(
           Buffer.from(
-            await fs.readFile(path.join(bracketDir, PROJECT_IMAGE_NAME))
+            await fs.readFile(path.join(bracketDir, '.zoo', PROJECT_IMAGE_NAME))
           )
         )
         expect(thumbnail.width).toBeGreaterThan(0)
@@ -738,6 +738,7 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
     folderSetupFn,
   }, testInfo) => {
     const projectName = `my_project_to_rename`
+    const projectTitle = 'Project to rename'
     const { dir } = await folderSetupFn(async (dir) => {
       await fs.mkdir(`${dir}/${projectName}`, { recursive: true })
       const testFileData = await nodeFs.readFile(
@@ -747,16 +748,16 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
         `${dir}/${projectName}/main.kcl`,
         new Uint8Array(testFileData)
       )
+      await fs.writeFile(
+        `${dir}/${projectName}/project.toml`,
+        new TextEncoder().encode(`title = "${projectTitle}"\n`)
+      )
     })
 
     // Constants and locators
     const projectHomeLink = page.getByTestId('project-link')
 
-    const commandButton = page.getByRole('button', { name: 'Commands' })
-    const commandOption = page.getByRole('option', {
-      name: 'rename project',
-    })
-    const projectNameOption = page.getByRole('option', { name: projectName })
+    const projectSidebarToggle = page.getByTestId('project-sidebar-toggle')
     const projectRenamedName = `my_project_after_rename_from_project`
     const commandContinueButton = page.getByRole('button', {
       name: 'Continue',
@@ -771,14 +772,24 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       await scene.settled()
     })
 
-    await test.step(`Run rename command via command palette`, async () => {
-      await commandButton.click()
-      await commandOption.click()
-      await projectNameOption.click()
+    await test.step('Rename from the project menu', async () => {
+      const renameProject = page.getByRole('button', { name: 'Rename project' })
+      await projectSidebarToggle.focus()
+      await page.keyboard.press('Enter')
+      await expect(renameProject).toBeVisible()
+      await page.keyboard.press('Tab')
+      await expect(renameProject).toBeFocused()
+      await page.keyboard.press('Enter')
 
-      // Fill in the new project name
+      const projectTab = page
+        .getByTestId('cmd-bar-input-tab')
+        .filter({ has: page.getByTestId('arg-name-oldname') })
+      await expect(projectTab.getByTestId('header-arg-value')).toHaveText(
+        projectTitle
+      )
+
       const newNameInput = page.getByTestId('cmd-bar-arg-value')
-      await expect(newNameInput).toBeVisible()
+      await expect(newNameInput).toHaveValue(projectTitle)
       await newNameInput.fill(projectRenamedName)
 
       await expect(commandContinueButton).toBeVisible()
@@ -789,7 +800,6 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       await expect(toastMessage).toBeVisible()
     })
 
-    const projectSidebarToggle = page.getByTestId('project-sidebar-toggle')
     await test.step(`Check the project was renamed (check breadcrumb)`, async () => {
       await expect(projectSidebarToggle).toBeVisible()
       await expect(projectSidebarToggle).toContainText(projectRenamedName)
@@ -1263,7 +1273,7 @@ test(
     await expect(editorFixture.codeContent).toContainText('templateGap')
     await expect(editorFixture.codeContent).toContainText('minClampingDistance')
 
-    await page.getByRole('switch', { name: 'Project Files' }).click()
+    await fileTree.openPane()
     await fileTree.openFile('otherThingToClickOn.kcl')
 
     await expect(editorFixture.codeContent).toContainText(
@@ -1331,7 +1341,7 @@ test(
     await fileTreeFixture.openPane()
 
     // Find the current file
-    const filesPane = page.locator('#files-pane')
+    const filesPane = paneRegion(page, 'files')
     // Open the directory
     const nestedFolder = filesPane
       .getByTestId('file-pane-scroll-container')
@@ -1860,7 +1870,7 @@ test(
 
       await scene.settled()
 
-      await page.getByTestId('files-pane-button').click()
+      await fileTreeFixture.openPane()
     })
 
     await test.step('check the last file is out of view initially, and can be scrolled to', async () => {
@@ -1902,7 +1912,6 @@ test(
     page.on('console', console.log)
 
     await page.getByText('mike_stress_test').click()
-    await closeOnboardingModalIfPresent(page)
 
     await test.step('select all in code editor, check its length', async () => {
       await editorFixture.codeContent.click()
@@ -2057,17 +2066,15 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     context,
     homePage,
     folderSetupFn,
-    scene: sceneFixture,
   }, testInfo) => {
     const { dir } = await folderSetupFn(async () => {})
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await createProject({ name: 'new-project', page, returnHome: true })
     await homePage.goToModelingScene()
-    await sceneFixture.waitForSketchButtonEnabled()
 
     await test.step('Open the project settings modal', async () => {
       await toolbar.projectSidebarToggle.click()
-      await page.getByTestId('project-settings').click()
+      await page.getByRole('button', { name: 'Project settings' }).click()
       await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
       await expect(page.getByTestId('project-id')).toHaveCount(0)
     })
@@ -2092,7 +2099,6 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     homePage,
     fs,
     folderSetupFn,
-    scene: sceneFixture,
   }, testInfo) => {
     const { dir } = await folderSetupFn(async () => {})
     await page.setBodyDimensions({ width: 1200, height: 500 })
@@ -2100,11 +2106,9 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     await createProject({ name: 'new-project', page, returnHome: true })
     await homePage.goToModelingScene()
 
-    await sceneFixture.waitForSketchButtonEnabled()
-
     await test.step('Open the project settings modal', async () => {
       await toolbar.projectSidebarToggle.click()
-      await page.getByTestId('project-settings').click()
+      await page.getByRole('button', { name: 'Project settings' }).click()
       await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
       await expect(page.getByTestId('project-id')).toHaveCount(0)
     })

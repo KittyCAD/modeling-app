@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 
@@ -16,7 +15,7 @@ import kclExtension from '@src/lib/kcl/registry'
 import {
   codeEditorsExtensionFacet,
   editorLanguagesFacet,
-  editorViewsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
 
 it('discovers KCL Code and Modeling contributions without the legacy app or generated artifacts', async () => {
@@ -32,9 +31,9 @@ it('discovers KCL Code and Modeling contributions without the legacy app or gene
         .get(codeEditorsExtensionFacet)
         .some((extension) => extension.id === 'editors.kcl')
     ).toBe(true)
-    expect(
-      registry.get(editorViewsFacet).some((view) => view.id === 'kcl.modeling')
-    ).toBe(true)
+    expect(registry.get(workspaceAreasFacet).map(({ id }) => id)).toEqual(
+      expect.arrayContaining(['kcl.modeling', 'kcl.feature-tree'])
+    )
   } finally {
     await registry.dispose()
   }

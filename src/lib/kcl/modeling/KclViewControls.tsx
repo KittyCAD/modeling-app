@@ -1,10 +1,14 @@
+import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { lazy, Suspense } from 'react'
 import type { RefObject } from 'react'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import { createCameraViewMenuItems } from '@src/components/CameraViewMenu'
+import {
+  sketchGridMenuItems,
+  createCameraViewMenuItems,
+} from '@src/components/CameraViewMenu'
 import {
   ContextMenu,
   ContextMenuItem,
@@ -30,11 +34,15 @@ export interface KclViewControlHost {
 }
 
 export function KclViewControls({
+  settings,
+  sketching,
   resource,
   target,
   shortcuts,
   selectionActions,
 }: {
+  settings: SettingsRegistryService
+  sketching: boolean
   resource: KclSceneResource
   shortcuts?: CameraShortcutHints
   selectionActions?: ModelingSelectionActions
@@ -46,6 +54,7 @@ export function KclViewControls({
   const selected = resource.selection.displayed.value.length > 0
   const camera = host?.sceneInfra.camControls
   if (!host || !camera) return null
+  const { showSketchGrid, snapToGrid } = settings.current.value.modeling
   const items = [
     ...createCameraViewMenuItems({
       camera,
@@ -76,10 +85,17 @@ export function KclViewControls({
     >
       Start sketch on selection
     </ContextMenuItem>,
+    ...sketchGridMenuItems(
+      settings,
+      sketching,
+      showSketchGrid.currentSignal.value,
+      snapToGrid.currentSignal.value
+    ),
   ]
   return (
     <>
       <ContextMenu
+        data-testid="view-controls-menu"
         key={host.id}
         menuTargetElement={target}
         event="mouseup"

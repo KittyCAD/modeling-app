@@ -348,6 +348,14 @@ pub struct ModuleArtifactState {
     pub(crate) gdt_edge_owners: GdtEdgeOwners,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum EngineRestriction {
+    #[default]
+    None,
+    Stdlib,
+    SketchBlock,
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct ModuleState {
     /// The id of this module.
@@ -1054,8 +1062,16 @@ impl ExecState {
             .map(|anchor| &anchor.target)
     }
 
-    pub(super) fn is_in_sketch_block(&self) -> bool {
-        self.mod_local.sketch_block.is_some()
+    pub(super) fn engine_restriction(&self) -> EngineRestriction {
+        // The module path changes for initialization and stays with the caller
+        // when it invokes a standard library function.
+        if matches!(self.mod_local.path, ModulePath::Std { .. }) {
+            EngineRestriction::Stdlib
+        } else if self.mod_local.sketch_block.is_some() {
+            EngineRestriction::SketchBlock
+        } else {
+            EngineRestriction::None
+        }
     }
 
     pub(crate) fn sketch_block_mut(&mut self) -> Option<&mut SketchBlockState> {

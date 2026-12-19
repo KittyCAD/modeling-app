@@ -70,25 +70,24 @@ async function prepareTooltipModel({
   await homePage.openProject('tooltip-interactions')
   await scene.connectionEstablished()
   await scene.settled()
-  await page.evaluate(async () => {
-    const editor = window.app.project?.executingEditor.value
-    if (!editor) throw new Error('No executing editor')
-    await editor.flushPendingEditorExecution()
-  })
   await expect
     .poll(() =>
-      page.evaluate(() => {
-        const editor = window.app.project?.executingEditor.value
-        if (!editor) return undefined
+      page.getByTestId('stream').evaluate((element) => {
+        const scene = element.playwrightScene
+        const view = element.playwrightModeling
+        const manager = scene?.machineInput?.manager
+        if (!scene || !view || !manager) return undefined
+        const execution = view.viewExecution.state.value
+        const successful = execution.successfulSources
         return {
-          code: editor.code,
-          lastSuccessfulCode: editor.lastSuccessfulCode,
-          isExecuting: editor.isExecuting,
-          hasErrors: editor.hasErrors(),
-          boxType: editor.variables.boxVisible?.type,
-          pendingCommands: Object.keys(
-            editor.engineCommandManager.pendingCommands
-          ).length,
+          code: view.executor.editor.contents.value,
+          lastSuccessfulCode:
+            successful &&
+            new TextDecoder().decode(successful.files.get(successful.src)),
+          isExecuting: execution.running,
+          hasErrors: scene.runtime.failed.value,
+          boxType: scene.runtime.state.value.variables.boxVisible?.type,
+          pendingCommands: Object.keys(manager.pendingCommands).length,
         }
       })
     )
@@ -181,7 +180,9 @@ test.describe(
       await toolbar.featureTreePane
         .getByRole('button', { name: '28 Parameters', exact: true })
         .click()
-      const scroller = toolbar.featureTreePane.getByTestId('debug-panel')
+      const scroller = toolbar.featureTreePane.getByTestId(
+        'feature-tree-scroller'
+      )
       await expect
         .poll(() =>
           scroller.evaluate((node) => node.scrollHeight - node.clientHeight)

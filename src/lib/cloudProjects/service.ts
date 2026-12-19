@@ -6,11 +6,13 @@ import type {
   RemoteProjectSummary,
 } from '@src/lib/cloudProjects/runtime/types'
 import { createCloudProjectRuntime } from '@src/lib/cloudProjects/runtime'
+import { createCloudVersions } from '@src/lib/cloudProjects/versions'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import type { FileOperationsMount } from '@src/lib/fileSystem/mounts'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { reportRejection } from '@src/lib/trap'
+import { subscribeToSet } from '@src/lib/utils'
 
 import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
@@ -26,7 +28,9 @@ export function createCloudProjectsServices(
   config: () => CloudApiConfig
 ) {
   const fileSystem = createCloudProjectRuntime(paths, config)
+  const history = createCloudVersions(paths, config)
   const { projects } = fileSystem
+  const remoteChanges = new Set<(projectId: string) => void>()
   const scheduler = createFileOperationsScheduler(fileSystem, {
     // Cloud paths remain case-sensitive on every desktop platform.
     pathLockKey: (path) => path,
@@ -172,6 +176,9 @@ export function createCloudProjectsServices(
   }
   const cloud = {
     ...fileSystem,
+    versions: history.versions,
+    subscribeRemoteChanges: (listener: (projectId: string) => void) =>
+      subscribeToSet(remoteChanges, listener),
     projects,
     thumbnails,
     watchThumbnail: (id: string) => {
@@ -344,11 +351,17 @@ export function createCloudProjectsServices(
   return {
     cloud,
     mount,
+    versionMount: history.mount,
+    notifyRemoteChange: (projectId: string) => {
+      for (const listener of remoteChanges) listener(projectId)
+    },
     dispose: async () => {
       disposed = true
+      remoteChanges.clear()
       stopThumbnailWatcher()
       for (const id of pendingPreviews.keys()) clearPendingPreview(id)
       await fileSystem.detach()
+      await history.dispose()
       await scheduler.dispose()
     },
   }

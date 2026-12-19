@@ -64,10 +64,12 @@ function createProject(path = '/project/parts/main.kcl') {
   const filePath = signal(path)
   const flush = vi.fn(async () => true)
   const resetForFileSwitch = vi.fn()
+  const dispatchEvent = vi.fn(() => true)
   const editor = {
     path,
     flushWriteToFile: flush,
     resetForFileSwitch,
+    dispatchEvent,
   } as unknown as KclManager
   const project = {
     path: '/project',
@@ -81,6 +83,7 @@ function createProject(path = '/project/parts/main.kcl') {
     filePath,
     flush,
     resetForFileSwitch,
+    dispatchEvent,
   }
 }
 // The project storage watcher runs for every open project, so cloud fixtures
@@ -386,10 +389,10 @@ describe('direct project session file actions', () => {
         clearProjectId: true,
       })
       .then(complete)
-    expect(s.resetForFileSwitch).toHaveBeenCalledOnce()
+    expect(s.resetForFileSwitch).not.toHaveBeenCalled()
     expect(s.navigate).toHaveBeenCalledWith(
-      expect.stringContaining('?keep=value'),
-      expect.anything()
+      '/local/%2Fproject?keep=value&file=new.kcl',
+      undefined
     )
     expect(s.navigate.mock.calls[0][0]).not.toContain('project-id=')
     expect(complete).not.toHaveBeenCalled()
@@ -412,6 +415,9 @@ describe('direct project session file actions', () => {
     const s = await setup()
     await s.session.rename('/project/parts/main.kcl', '/project/moved.kcl')
     expect(s.project.executingEditor.peek()!.path).toBe('/project/moved.kcl')
+    expect(s.dispatchEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'file-renamed' })
+    )
     expect(s.filePath.value).toBe('/project/moved.kcl')
   })
   it('does not rebind an active file when an unrelated sibling prefix is renamed', async () => {
@@ -479,6 +485,9 @@ describe('direct project session file actions', () => {
       '/cloud/project/components/main.kcl'
     )
     expect(s.filePath.value).toBe('/cloud/project/components/main.kcl')
+    expect(s.dispatchEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'file-renamed' })
+    )
     persisted.resolve(undefined)
     await moving
     vi.useRealTimers()

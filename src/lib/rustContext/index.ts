@@ -301,8 +301,12 @@ class RustContext {
   }
 
   /** The current project source, including edits awaiting registration in Wasm. */
-  get projectSourceFiles(): readonly Readonly<ApiFile>[] {
-    return this.projectSnapshot?.files ?? []
+  get projectSourceFiles(): readonly Readonly<
+    Pick<ApiFile, 'path' | 'text'>
+  >[] {
+    return (
+      this.nativeHost?.projectSourceFiles() ?? this.projectSnapshot?.files ?? []
+    )
   }
 
   /** Helper to verify the state on the WASM side, useful for testing */

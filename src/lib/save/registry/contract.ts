@@ -37,6 +37,11 @@ export interface EditorSave {
   /** Advance the baseline after an authoritative remote snapshot is adopted. */
   adopt: (editor: Editor, contents: string) => Error | undefined
   save: (editor: Editor) => Promise<undefined | Error>
+  /** Wait for pending writes, then hold new saves until the source mutation finishes. */
+  withSourceLock: <T>(
+    sources: readonly string[],
+    operation: () => Promise<T>
+  ) => Promise<T | Error>
 }
 
 /** Policies may force autosave for a backing independently of the user preference. */

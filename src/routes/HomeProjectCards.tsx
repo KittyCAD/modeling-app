@@ -46,7 +46,6 @@ interface ProjectLibraryPreviewRowProps {
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
-  projectShellEnabled?: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
@@ -78,7 +77,6 @@ export function ProjectLibraryPreviewRow({
   projectStatuses,
   projectActions,
   fileOperations,
-  projectShellEnabled = false,
   onDuplicateToLibrary,
   projectLibraryDrag,
   projectLibraryTypes,
@@ -167,7 +165,6 @@ export function ProjectLibraryPreviewRow({
           projectStatuses={projectStatuses}
           projectActions={projectActions}
           fileOperations={fileOperations}
-          projectShellEnabled={projectShellEnabled}
           onDuplicateToLibrary={onDuplicateToLibrary}
           projectLibraryDrag={projectLibraryDrag}
           density="compact"
@@ -190,7 +187,6 @@ interface ProjectCardListProps {
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
-  projectShellEnabled?: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   density?: 'default' | 'compact'
@@ -202,7 +198,6 @@ export function ProjectCardList({
   projectStatuses,
   projectActions,
   fileOperations,
-  projectShellEnabled = false,
   onDuplicateToLibrary,
   projectLibraryDrag,
   density = 'default',
@@ -226,7 +221,6 @@ export function ProjectCardList({
                 : undefined
             }
             density={density}
-            projectShellEnabled={projectShellEnabled}
             onDuplicateToLibrary={onDuplicateToLibrary}
             {...projectDragProps}
           />

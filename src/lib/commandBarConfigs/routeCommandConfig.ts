@@ -1,12 +1,10 @@
-import type { Location, NavigateFunction } from 'react-router-dom'
+import type { NavigateFunction } from 'react-router-dom'
 
 import type { Command } from '@src/lib/commandTypes'
 import { PATHS, webSafeJoin } from '@src/lib/paths'
 
 export function createRouteCommands(
   navigate: NavigateFunction,
-  location: Location,
-  filePath: string,
   scopes: Command['scopes']
 ) {
   const RouteTelemetryCommand: Command = {
@@ -18,10 +16,7 @@ export function createRouteCommands(
     icon: 'settings',
     needsReview: false,
     onSubmit: (_data) => {
-      const path = webSafeJoin([
-        location.pathname.includes(PATHS.FILE) ? filePath : PATHS.HOME,
-        PATHS.TELEMETRY,
-      ])
+      const path = webSafeJoin([PATHS.HOME, PATHS.TELEMETRY])
       void navigate(path)
     },
   }
@@ -48,10 +43,7 @@ export function createRouteCommands(
     icon: 'settings',
     needsReview: false,
     onSubmit: (_data) => {
-      const path = location.pathname.includes(PATHS.FILE)
-        ? filePath + PATHS.SETTINGS + '?tab=project'
-        : PATHS.HOME + PATHS.SETTINGS
-      void navigate(path)
+      void navigate(PATHS.HOME_SETTINGS)
     },
   }
 

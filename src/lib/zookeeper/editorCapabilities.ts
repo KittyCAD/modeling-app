@@ -1,31 +1,28 @@
 import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
 
 export type ZookeeperHistoryEditor = Pick<
-  KclManager,
+  ModelingEditor,
   | 'path'
   | 'code'
   | 'captureEditorHistoryState'
   | 'restoreEditorHistoryState'
   | 'addGlobalHistoryEvent'
   | 'addGlobalHistoryEventWithCodeChange'
-  | 'zookeeperHistoryRecordingInProgress'
+  | 'deferFileReload'
 >
 
 export type ZookeeperFileEditEditor = Pick<
-  KclManager,
+  ModelingEditor,
   | 'path'
   | 'code'
-  | 'engineCommandManager'
-  | 'modelingState'
-  | 'scheduleCurrentCodeExecution'
-  | 'updateCodeEditor'
-  | 'zookeeperManagerMachineBulkManipulatingFileSystem'
+  | 'hasUnsavedLocalChanges'
+  | 'clearModelSelection'
+  | 'refreshAfterEdit'
+  | 'applyProjectCode'
+  | 'deferFileReload'
 >
 
-/** The session retains the editor's identity across prompt preparation and legacy edits. */
-export type ZookeeperSessionEditor = ZookeeperHistoryEditor &
-  ZookeeperFileEditEditor &
-  Pick<
-    KclManager,
-    'ast' | 'artifactGraph' | 'codeSignal' | 'execState' | 'wasmInstancePromise'
-  >
+/** Only the legacy project runtime boots from an executing editor's WASM instance. */
+export type ZookeeperSessionEditor = ModelingEditor &
+  Pick<KclManager, 'wasmInstancePromise'>

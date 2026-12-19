@@ -1,3 +1,7 @@
+import type { AreaAutomation } from '@src/lib/workspaces/areaAutomation'
+import type { CustomIconName } from '@src/components/CustomIcon'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+export { workspaceAreasFacet }
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { inputs, observe, observeService } from '@src/registry/inputs'
 import type {
@@ -53,15 +57,16 @@ export interface Editor {
   readonly signal: AbortSignal
   dispatch: (...specs: TransactionSpec[]) => void
   subscribe: (listener: (update: EditorUpdate) => void) => () => void
+  /** Replay this document only. User commands may coordinate several documents. */
   undo: () => boolean
   redo: () => boolean
 }
 
-/** One presentation of a backing editor, with an independent mode and Code surface. */
-export interface EditorViewInstance {
+/** One presentation of an Editor. Its Areas share a model and have their own Code surface. */
+export interface EditorAreaGroup {
   readonly id: symbol
   readonly editor: Editor
-  /** The mounted host of any mode; undefined while the view is detached. */
+  /** The mounted primary Area host; undefined while the view is detached. */
   readonly element: ReadonlySignal<HTMLElement | undefined>
   readonly codeView: ReadonlySignal<EditorView | undefined>
 }
@@ -81,50 +86,62 @@ export interface EditorLanguage {
   priority?: number
 }
 
-/** Context resources belong to a mode instance, independently of its React mount. */
+/** Context resources belong to a bound Area, independently of its React mount. */
 export interface EditorResourceHost {
   editor: Editor
   /**
    * Runs once in reverse registration order when this resource owner closes or initialization fails.
-   * Synchronous setup and cleanup cannot change editor/view ownership, sources, or mode choices.
+   * Synchronous setup and cleanup cannot change Editor ownership, sources, or Area choices.
    * Cleanup owns resources, not other buffers; one failure does not skip later callbacks.
    * Register synchronous ownership here, including cleanup for asynchronous work.
    */
   onDispose: (dispose: () => void) => void
 }
-/** Mode contexts are owned by this presentation rather than every view of the document. */
-export interface EditorViewHost extends EditorResourceHost {
-  instance: EditorViewInstance
+/** Area contexts are owned by this presentation rather than every view of the document. */
+export interface EditorAreaHost extends EditorResourceHost {
+  instance: EditorAreaGroup
 }
 /** Only Code-surface contributions receive a native CodeMirror view. */
-export interface CodeEditorHost extends EditorViewHost {
+export interface CodeEditorHost extends EditorAreaHost {
   view: EditorView
 }
 /** Props the pane supplies; contributed context is bound separately. */
 export interface EditorSurfaceProps {
   editor: Editor
-  instance: EditorViewInstance
+  instance: EditorAreaGroup
   active: boolean
+  /** Shared by successive documents occupying one surface. Omit for independent surfaces. */
+  presentationLifetime?: AbortSignal
+  /** One visible placement per Area type supplies Workspace commands. Standalone views omit this. */
+  workspaceRole?: 'primary' | 'additional'
 }
-export interface EditorViewProps<C> extends EditorSurfaceProps {
+export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
-export interface EditorViewMetadata {
+export interface EditorAreaMetadata {
+  /** A compact action that stays available when the primary Area collapses. */
+  Indicator?: ComponentType<{ instance: EditorAreaGroup; reveal: () => void }>
+  zookeeper?: AreaAutomation
+  enabled?: () => boolean
+  focusPriority?: number
+  independentSurface?: boolean
+  icon?: CustomIconName
   id: string
   label: string
   matches: EditorMatcher
-  /** Optional filename hint when this mode saves an unnamed buffer; explicit extensions always win. */
+  /** Optional filename hint when this Area saves an unnamed buffer; explicit extensions always win. */
   defaultExtension?: `.${string}`
   /** Higher priorities are preferred by default; ties retain registration order. */
   priority?: number
 }
-/** A mode binds its typed context once; the registry stores its uniform rendering interface. */
-export interface EditorViewContribution extends EditorViewMetadata {
-  bind: (host: EditorViewHost) => ComponentType<EditorSurfaceProps> | Error
+/** A file Area binds its typed context once; the registry stores its uniform rendering interface. */
+export interface EditorAreaContribution extends EditorAreaMetadata {
+  scope: 'file'
+  bind: (host: EditorAreaHost) => ComponentType<EditorSurfaceProps> | Error
 }
 
 /** Binding is deferred during CodeMirror updates; failed providers carry no renderable component. */
-export type EditorViewBinding =
+export type EditorAreaBinding =
   | {
       type: 'unbound'
     }
@@ -138,10 +155,10 @@ export type EditorViewBinding =
     }
 
 /** An explicit choice wins while it matches; otherwise the highest-priority view is used. */
-export interface EditorViewState {
-  available: readonly EditorViewContribution[]
-  selected: EditorViewContribution | undefined
-  binding: EditorViewBinding
+export interface EditorAreaState {
+  available: readonly EditorAreaContribution[]
+  selected: EditorAreaContribution | undefined
+  binding: EditorAreaBinding
 }
 
 /** Document behavior is acquired once per matching editor and released on withdrawal or close. */
@@ -154,9 +171,13 @@ export interface EditorCapability {
 
 /** Native CodeMirror behavior is installed separately in every matching Code surface. */
 export interface CodeEditorExtension {
+  /** Attached extensions leave with the pane. Other extensions stay with its retained CodeMirror state. */
+  lifetime?: 'surface' | 'attached'
   id: string
   matches: EditorMatcher
-  extensions: Extension | ((host: CodeEditorHost) => Extension | Error)
+  extensions:
+    | Extension
+    | ((host: CodeEditorHost) => Extension | ReadonlySignal<Extension> | Error)
 }
 
 /** A backing or extension can prohibit document edits across every presentation. */
@@ -172,7 +193,7 @@ export interface EditorTabIndicator {
   order?: number
   component: ComponentType<{
     editor: Editor
-    instance: EditorViewInstance
+    instance: EditorAreaGroup
   }>
 }
 
@@ -196,16 +217,26 @@ export interface EditorNaming {
 /** Owns open editors independently of executors and mounted editor panes. */
 export interface EditorsService {
   editors: ReadonlySignal<readonly Editor[]>
-  views: ReadonlySignal<readonly EditorViewInstance[]>
-  /** Live views owned by this opening. Defaults to the current project opening. */
-  viewsForProject: (
+  /** The opening captured at creation, independent of project selection. */
+  openingFor: (editor: Editor) => OpenProjectSession | undefined
+  areaGroups: ReadonlySignal<readonly EditorAreaGroup[]>
+  /** Live Area groups owned by this opening. Defaults to the current project opening. */
+  areaGroupsForProject: (
     opening?: OpenProjectSession
-  ) => readonly EditorViewInstance[]
+  ) => readonly EditorAreaGroup[]
   /** A request to select a particular presentation in the pane showing it. */
-  viewToReveal: ReadonlySignal<{ id: symbol } | undefined>
-  revealView: (id: symbol) => void
-  createView: (editor: Editor, modeId?: string) => EditorViewInstance | Error
-  closeView: (id: symbol) => Error | undefined
+  /** A visible duplicate can receive commands while document selection stays on the original group. */
+  attachAreaTarget: (
+    owner: EditorAreaGroup,
+    areaId: string,
+    target: EditorAreaGroup
+  ) => () => void
+  areaTarget: (ownerId: symbol, areaId: string) => EditorAreaGroup | undefined
+  areaToReveal: ReadonlySignal<{ id: symbol; areaId?: string } | undefined>
+  revealArea: (id: symbol, areaId?: string) => void
+  consumeAreaReveal?: (request: { id: symbol; areaId?: string }) => boolean
+  createAreaGroup: (editor: Editor, areaId?: string) => EditorAreaGroup | Error
+  closeAreaGroup: (id: symbol) => Error | undefined
   /** Create an unsaved buffer, without reading or creating a file. */
   createEditor: (contents?: string) => Editor | Error
   /** Synchronously create an independent document from contents already loaded by the caller. */
@@ -214,10 +245,16 @@ export interface EditorsService {
   setSource: (id: symbol, src: string) => Error | undefined
   /** Explicitly choose a registered language, or clear the choice to resume source classification. */
   setLanguage: (id: symbol, languageId: string | undefined) => Error | undefined
-  /** Observe the modes and choice of one presentation, independently of React mounts. */
-  viewState: (instance: EditorViewInstance) => ReadonlySignal<EditorViewState>
+  /** Observe the compatible Areas and selection of one presentation, independently of React mounts. */
+  areaState: (instance: EditorAreaGroup) => ReadonlySignal<EditorAreaState>
+  /** Retain another surface of this presentation for a simultaneously visible pane. */
+  bindArea?: (instance: EditorAreaGroup, areaId: string) => void
+  observeBinding?: (
+    instance: EditorAreaGroup,
+    areaId: string
+  ) => ReadonlySignal<EditorAreaBinding | undefined>
   /** Choose a matching surface without replacing the buffer or its capabilities. */
-  setView: (id: symbol, viewId: string) => Error | undefined
+  selectArea: (id: symbol, viewId: string) => Error | undefined
   closeEditor: (id: symbol) => Error | undefined
 }
 export const editorsContract = contract({
@@ -230,10 +267,6 @@ export const editorsContract = contract({
     'editors.languages',
     (inputs) => inputs
   ),
-  editorViewsFacet: new Facet<
-    EditorViewContribution,
-    readonly EditorViewContribution[]
-  >('editors.views', (inputs) => inputs),
   editorTabIndicatorsFacet: new Facet<
     EditorTabIndicator,
     readonly EditorTabIndicator[]
@@ -255,7 +288,6 @@ export const {
   editorReadOnlyPoliciesFacet,
   editorCapabilityFacet,
   editorTabIndicatorsFacet,
-  editorViewsFacet,
   codeEditorsExtensionFacet,
 } = editorsContract
 
@@ -263,7 +295,7 @@ export const observations = inputs({
   editorsService: observeService(editorsService),
   editorReadOnlyPoliciesFacet: observe(editorReadOnlyPoliciesFacet),
   editorCapabilityFacet: observe(editorCapabilityFacet),
-  editorViewsFacet: observe(editorViewsFacet),
+  workspaceAreasFacet: observe(workspaceAreasFacet),
   codeEditorsExtensionFacet: observe(codeEditorsExtensionFacet),
   editorLanguagesFacet: observe(editorLanguagesFacet),
 })

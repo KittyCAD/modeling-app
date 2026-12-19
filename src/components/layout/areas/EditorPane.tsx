@@ -17,7 +17,6 @@ import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
-import { RouteProviderContext } from '@src/components/RouteProvider'
 import { Spinner } from '@src/components/Spinner'
 import {
   editorMarkdownHighlight,
@@ -31,6 +30,7 @@ import {
   activeTextFileSignal,
   clearActiveTextFile,
   flushActiveTextFileWrite,
+  openActiveTextFile,
   scheduleActiveTextFileWrite,
 } from '@src/lib/activeTextFile'
 import { useApp, useSingletons } from '@src/lib/boot'
@@ -52,7 +52,7 @@ import {
 } from '@src/registry/contracts/keymap'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-import { use, useContext, useEffect, useRef } from 'react'
+import { use, useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import styles from './KclEditorMenu.module.css'
 
@@ -94,8 +94,7 @@ export const EditorPaneContents = () => {
     : false
   const editorPath = kclManager.path
   const activeTextFile = activeTextFileSignal.value
-  const { isFileLoading } = useContext(RouteProviderContext)
-  const loading = isFileLoading || activeTextFile?.status === 'loading'
+  const loading = activeTextFile?.status === 'loading'
   const editorParent = useRef<HTMLDivElement>(null)
   useEffect(() => {
     kclManager.editorView.dispatch({
@@ -297,60 +296,87 @@ function TextFileEditor({
   if (activeTextFile.status === 'loading') {
     return null
   }
-  if (activeTextFile.status === 'error') {
-    const currentProject = project?.projectIORefSignal.value
-    const currentFile = project?.executingFileEntry.value
-    const wasmPromise = registry.observe(wasmPromiseFacet).value
-    const wasm = wasmPromise ? use(wasmPromise) : undefined
-    const canImport =
-      currentProject?.readWriteAccess &&
-      currentFile &&
-      currentFile.path !== activeTextFile.path &&
-      wasm &&
-      isExtensionARelevantExtension(activeTextFile.path, [
-        'kcl',
-        ...wasm.import_file_extensions(),
-      ])
-    return (
-      <div className="h-full p-3 text-sm">
-        {canImport ? (
+  const currentProject = project?.projectIORefSignal.value
+  const currentFile = project?.executingFileEntry.value
+  const wasmPromise =
+    !readOnly && currentProject?.readWriteAccess && currentFile
+      ? registry.observe(wasmPromiseFacet).value
+      : undefined
+  const wasm = wasmPromise ? use(wasmPromise) : undefined
+  const canImport =
+    currentProject &&
+    currentFile &&
+    currentFile.path !== activeTextFile.path &&
+    wasm &&
+    isExtensionARelevantExtension(activeTextFile.path, [
+      'kcl',
+      ...wasm.import_file_extensions(),
+    ])
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {canImport && (
+        <div className="flex shrink-0 flex-col items-start gap-2 border-b b-4 p-3">
+          <p className="text-sm text-2">
+            You can import this file into the current KCL file.
+          </p>
           <ActionButton
             Element="button"
+            type="button"
             className="py-2"
             tabIndex={0}
             onClick={() => {
-              commands.send({
-                type: 'Find and select command',
-                data: {
-                  name: 'Import',
-                  groupId: 'code',
-                  argDefaultValues: {
-                    path: toProjectRelativePath(
-                      currentProject.path,
-                      activeTextFile.path
-                    ),
-                  },
+              selectCommand(commands, {
+                name: 'Import',
+                groupId: 'code',
+                argDefaultValues: {
+                  path: toProjectRelativePath(
+                    currentProject.path,
+                    activeTextFile.path
+                  ),
                 },
               })
             }}
           >
             Import in current file
           </ActionButton>
-        ) : (
-          <p className="text-destroy-80">
-            Failed to open {activeTextFile.name}: {activeTextFile.error}
+        </div>
+      )}
+      {activeTextFile.status === 'error' && !canImport && (
+        <p className="p-3 text-sm text-destroy-80">
+          Failed to open {activeTextFile.name}: {activeTextFile.error}
+        </p>
+      )}
+      {activeTextFile.status === 'too-large' && (
+        <div className="flex flex-col items-start gap-2 p-3 text-sm">
+          <p className="text-2">
+            This file is large and may slow down the editor. You can also ask
+            Zookeeper to read it.
           </p>
-        )}
-      </div>
-    )
-  }
-  return (
-    <div className="relative h-full">
-      <div
-        id="code-mirror-override"
-        className="absolute inset-0 pr-1"
-        ref={editorParent}
-      />
+          <ActionButton
+            Element="button"
+            type="button"
+            className="py-2"
+            tabIndex={0}
+            onClick={() => {
+              openActiveTextFile(fileOperations, activeTextFile.path, {
+                approvedBytes: activeTextFile.size,
+              }).catch(reportRejection)
+            }}
+          >
+            Open anyway
+          </ActionButton>
+        </div>
+      )}
+      {activeTextFile.status === 'ready' && (
+        <div className="relative min-h-0 flex-1">
+          <div
+            id="code-mirror-override"
+            className="absolute inset-0 pr-1"
+            ref={editorParent}
+          />
+        </div>
+      )}
     </div>
   )
 }
@@ -453,24 +479,29 @@ const KclEditorKclMenu = () => {
           </button>
         </Menu.Item>
       )}
-      <Menu.Item>
-        <a
-          className={styles.button}
-          href={withSiteBaseURL('/docs/kcl-lang')}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={openExternalBrowserIfDesktop()}
-        >
-          <span>Read the KCL docs</span>
-          <small>
-            zoo.dev
-            <CustomIcon
-              name="link"
-              className="inline-block ml-1 text-align-top w-3 h-3 text-chalkboard-70 dark:text-chalkboard-40"
-            />
-          </small>
-        </a>
-      </Menu.Item>
+      {[
+        { label: 'Read the KCL docs', path: '/docs/kcl-lang' },
+        { label: 'Read the KCL Book', path: '/docs/kcl-book/intro.html' },
+      ].map(({ label, path }) => (
+        <Menu.Item key={path}>
+          <a
+            className={styles.button}
+            href={withSiteBaseURL(path)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={openExternalBrowserIfDesktop()}
+          >
+            <span>{label}</span>
+            <small>
+              zoo.dev
+              <CustomIcon
+                name="link"
+                className="inline-block ml-1 text-align-top w-3 h-3 text-chalkboard-70 dark:text-chalkboard-40"
+              />
+            </small>
+          </a>
+        </Menu.Item>
+      ))}
       <Menu.Item>
         <button
           type="button"

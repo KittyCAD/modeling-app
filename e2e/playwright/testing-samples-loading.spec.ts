@@ -1,3 +1,4 @@
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import { join } from 'node:path'
 import fsSync from 'node:fs'
 import { FILE_EXT } from '@src/lib/constants'
@@ -80,7 +81,6 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
     page,
     scene,
     cmdBar,
-    toolbar,
     folderSetupFn,
     fs,
     fileTree: fileTreeFixture,
@@ -102,8 +102,8 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
       folderName1: 'ball-bearing-1',
     }
     const projectCard = page.getByRole('link', { name: 'bracket' })
-    const loadSampleFromToolbar = async () => {
-      await toolbar.loadButton.click()
+    const loadSampleFromProjectMenu = async () => {
+      await selectProjectAction(page, 'Add file to project')
       await cmdBar.expectCommandName('Add file to project')
       await expect(page.getByTestId('cmd-bar-arg-name')).toHaveText('source')
       await expect(page.getByTestId('cmd-bar-arg-value')).toHaveAttribute(
@@ -120,7 +120,7 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
     await scene.settled()
 
     await test.step('Load a KCL sample with the command palette', async () => {
-      await loadSampleFromToolbar()
+      await loadSampleFromProjectMenu()
     })
 
     await test.step('Ensure we made and opened a new file', async () => {
@@ -129,12 +129,15 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
         page.getByTestId('file-tree-item').getByText(sampleOne.folderName)
       ).toBeVisible()
       // The folder can appear before navigation closes the command bar.
-      await expect(page).toHaveURL(/ball-bearing(?:%2F|%5C)main\.kcl$/)
+      await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
+        'title',
+        /^ball-bearing[\\/]main\.kcl$/
+      )
       await scene.settled()
     })
 
     await test.step('Load a KCL sample with the command palette', async () => {
-      await loadSampleFromToolbar()
+      await loadSampleFromProjectMenu()
     })
 
     await test.step('Ensure we made and opened a new file with a unique name', async () => {
@@ -142,7 +145,10 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
       await expect(
         page.getByTestId('file-tree-item').getByText(sampleOne.folderName1)
       ).toBeVisible()
-      await expect(page).toHaveURL(/ball-bearing-1(?:%2F|%5C)main\.kcl$/)
+      await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
+        'title',
+        /^ball-bearing-1[\\/]main\.kcl$/
+      )
     })
   })
 })
@@ -154,8 +160,10 @@ test.describe('Query parameter command', { tag: '@web' }, () => {
   }) => {
     await page.goto('/?cmd=set-layout&groupId=application&layoutId=ttc')
 
-    // Home creates and opens a project before the file route applies its layout.
-    await page.waitForURL('**/file/**', { waitUntil: 'domcontentloaded' })
+    // Home creates and opens a project before the project route applies its layout.
+    await page.waitForURL(/\/(?:local|project)\//, {
+      waitUntil: 'domcontentloaded',
+    })
 
     await expect
       .poll(() =>
@@ -187,9 +195,17 @@ test.describe('Query parameter command', { tag: '@web' }, () => {
     await test.step(
       'Open the created sample',
       async () => {
-        await expect(page).toHaveURL(/socket-head-cap-screw%2Fmain\.kcl$/, {
-          timeout: sampleLoadTimeout,
-        })
+        await expect(page.getByTestId('app-header-project-name')).toHaveText(
+          sampleTitle,
+          { timeout: sampleLoadTimeout }
+        )
+        await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
+          'title',
+          'main.kcl',
+          {
+            timeout: sampleLoadTimeout,
+          }
+        )
         await toolbar.openPane(DefaultLayoutPaneID.Code)
         await editor.expectEditor.toContain(sampleTitle, {
           timeout: sampleLoadTimeout,

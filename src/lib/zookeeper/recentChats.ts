@@ -1,0 +1,107 @@
+import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import {
+  firstPromptKey,
+  type FirstPrompt,
+} from '@src/lib/zookeeper/composerDrafts'
+import { summarizePrompt } from '@src/lib/zookeeper/conversationStatus'
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
+import {
+  conversationProjectPath,
+  type ProjectConversationSummary,
+} from '@src/lib/zookeeper/registry/projectConversations'
+import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+
+export interface RecentChat {
+  key: string
+  project?: HomeProjectEntry
+  projectName: string
+  id?: string
+  label: string
+  status: ProjectConversationSummary['status']
+  queuedPromptCount?: number
+  updatedAt: number
+}
+
+export function chatRows(
+  projects: readonly HomeProjectEntry[],
+  summaries: (
+    project: HomeProjectEntry
+  ) => readonly ProjectConversationSummary[],
+  drafts: readonly FirstPrompt[]
+) {
+  const rows = new Map<string, RecentChat>()
+  const byPath = new Map<string, HomeProjectEntry>()
+  for (const project of projects) {
+    const path = conversationProjectPath(project)
+    if (!path) continue
+    byPath.set(path, project)
+    for (const chat of summaries(project)) {
+      const previous = rows.get(chat.id)
+      if (previous && previous.updatedAt > chat.updatedAt) continue
+      rows.set(chat.id, {
+        ...chat,
+        key: conversationKey(path, chat.id),
+        project,
+        projectName: getHomeProjectDisplayName(project),
+      })
+    }
+  }
+  for (const draft of drafts) {
+    const project = draft.projectPath
+      ? byPath.get(draft.projectPath)
+      : undefined
+    if (draft.projectPath && !project) continue
+    const key = firstPromptKey(draft.projectPath)
+    rows.set(key, {
+      key,
+      project,
+      projectName: project ? getHomeProjectDisplayName(project) : 'New project',
+      label: summarizePrompt(draft.text) ?? 'Attachment',
+      status: 'idle',
+      updatedAt: draft.updatedAt,
+    })
+  }
+  return [...rows.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export function filterChats(rows: readonly RecentChat[], search: string) {
+  const query = search.trim().toLowerCase()
+  if (!query) return rows
+  return rows.filter(
+    ({ label, projectName }) =>
+      label.toLowerCase().includes(query) ||
+      projectName.toLowerCase().includes(query)
+  )
+}
+
+// Historical responses are a baseline, including replays that resolve an unknown status.
+export function trackUnread() {
+  let previous = new Map<string, RecentChat>()
+  let unread = new Set<string>()
+  return {
+    update(rows: readonly RecentChat[], activeKey?: string) {
+      const next = new Set<string>()
+      for (const row of rows) {
+        if (!row.id || row.key === activeKey) continue
+        const prior = previous.get(row.id)
+        const outcome =
+          row.status === 'complete' ||
+          row.status === 'question' ||
+          row.status === 'error'
+        if (
+          unread.has(row.key) ||
+          (prior &&
+            prior.status !== 'unknown' &&
+            outcome &&
+            (prior.status !== row.status || prior.updatedAt < row.updatedAt))
+        )
+          next.add(row.key)
+      }
+      previous = new Map(
+        rows.flatMap((row) => (row.id ? [[row.id, row] as const] : []))
+      )
+      unread = next
+      return next
+    },
+  }
+}

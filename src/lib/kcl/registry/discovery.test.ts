@@ -1,7 +1,7 @@
 import { Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 import { kclEditorsExtension } from '@src/lib/kcl/registry'
-import { editorViewsFacet } from '@src/lib/editors/registry/contract'
+import { workspaceAreasFacet } from '@src/lib/editors/registry/contract'
 
 // Keep the scene and renderer imports real so discovery exercises their module dependencies.
 // Discovery runs before the global App is constructed. An import back into
@@ -20,11 +20,14 @@ it('discovers the real Modeling presentation without starting the app or WASM', 
   const registry = new Registry()
   try {
     await registry.configure([kclEditorsExtension])
-    expect(registry.get(editorViewsFacet).map((view) => view.id)).toEqual(
+    expect(registry.get(workspaceAreasFacet).map((view) => view.id)).toEqual(
       expect.arrayContaining([
         'kcl.modeling',
         'kcl.variables',
+        'kcl.feature-tree',
+        'kcl.bodies',
         'kcl.logs',
+        'kcl.named-views',
         'kcl.debug',
       ])
     )

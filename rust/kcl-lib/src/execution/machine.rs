@@ -159,7 +159,6 @@ use crate::execution::KclValue;
 use crate::execution::KclValueControlFlow;
 use crate::execution::KclVersion;
 use crate::execution::Metadata;
-use crate::execution::ModelingCmdMeta;
 use crate::execution::SketchSurface;
 use crate::execution::cad_op::Operation;
 use crate::execution::exec_ast::Property;
@@ -668,12 +667,16 @@ pub(super) async fn run_block(
     if matches!(body_type, BodyType::Root) {
         // Flush after unwinding so sketch-block state has been restored.
         // Errors return above and skip this flush.
-        exec_state
+        // Bypass EngineRestriction::Stdlib for this automatic flush. In KCL 2
+        // and earlier, finishing stdlib initialization must flush the caller's
+        // deferred fillets and chamfers.
+        ctx.engine
             .flush_batch(
-                ModelingCmdMeta::new(exec_state, ctx, block_range),
+                &ctx.engine_batch,
                 // True here tells the engine to flush all the end commands as well like fillets
                 // and chamfers where the engine would otherwise eat the ID of the segments.
                 true,
+                block_range,
             )
             .await?;
     }

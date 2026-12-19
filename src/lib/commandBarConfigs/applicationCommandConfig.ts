@@ -1,9 +1,12 @@
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
-import { getFileRoute } from '@src/lib/paths'
+import { projectRoute } from '@src/lib/routePaths'
 import { selectCommand } from '@src/lib/commandUtils'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
-import env from '@src/env'
+import env, {
+  getBrowserApiOverrideDomain,
+  getApiSubdomainOverride,
+} from '@src/env'
 import type { App } from '@src/lib/app'
 import type { Command } from '@src/lib/commandTypes'
 import {
@@ -13,6 +16,7 @@ import {
 } from '@src/lib/constants'
 import {
   isPathNotFoundError,
+  applyApiSubdomainOverride,
   writeEnvironmentConfigurationKittycadWebSocketUrl,
   writeEnvironmentConfigurationZookeeperWebSocketUrl,
   writeEnvironmentFile,
@@ -306,7 +310,7 @@ export function createApplicationCommands({
 
             void app.registry
               .required(routerService)
-              .navigate(getFileRoute(project.default_file))
+              .navigate(projectRoute(project.address))
           })
           .catch((error: unknown) => {
             trap(
@@ -425,6 +429,30 @@ export function createApplicationCommands({
           Other variants: **wss://api.dev.zoo.dev/ws/modeling/commands?pool=LABEL**
         `.trim(),
         defaultValue: () => env().VITE_KITTYCAD_WEBSOCKET_URL ?? '',
+      },
+    },
+  }
+
+  const overrideApiCommand: Command = {
+    scopes: GLOBAL_COMMAND_SCOPES,
+    name: 'override-api',
+    displayName: 'Override API',
+    description: 'Route API requests to a custom API subdomain',
+    icon: 'gear',
+    groupId: 'application',
+    needsReview: false,
+    onSubmit: (data) =>
+      applyApiSubdomainOverride(app.fileOperations, data?.subdomain ?? ''),
+    args: {
+      subdomain: {
+        inputType: 'text',
+        allowEmpty: true,
+        hideInputLabel: true,
+        required: true,
+        displayName: 'API hostname or subdomain',
+        description:
+          'Use a hostname or a subdomain like api-pr-1234. Leave blank for the default API.',
+        defaultValue: getApiSubdomainOverride,
       },
     },
   }
@@ -582,6 +610,9 @@ export function createApplicationCommands({
     setLayoutCommand,
     createASample,
     switchEnvironmentsCommand,
+    ...(isDesktop() || getBrowserApiOverrideDomain()
+      ? [overrideApiCommand]
+      : []),
     overrideEngineCommand,
     overrideZookeeperCommand,
   ]

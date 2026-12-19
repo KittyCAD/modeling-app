@@ -9,10 +9,10 @@ test.describe('Legacy sketch mode', { tag: '@web' }, () => {
     scene,
     editor,
     toolbar,
+    cmdBar,
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
 
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode(
@@ -44,6 +44,21 @@ profile001 = startProfile(sketch001, at = [0, 0])
       await expect(
         page.getByText(LEGACY_SKETCH_MODE_REMOVED_MESSAGE)
       ).toBeVisible()
+    })
+
+    await test.step('Running Enter sketch from the command palette shows a toast', async () => {
+      const removedMessage = page.getByText(LEGACY_SKETCH_MODE_REMOVED_MESSAGE)
+      await expect(removedMessage).toBeHidden({ timeout: 10_000 })
+      await page.getByText('startProfile').first().click()
+      // The palette only lists modeling commands while the code editor is unfocused.
+      await page.evaluate(() =>
+        (document.activeElement as HTMLElement | null)?.blur()
+      )
+      await cmdBar.openCmdBar()
+      await cmdBar.cmdSearchInput.fill('Enter sketch')
+      await cmdBar.cmdOptions.getByText('Enter sketch', { exact: true }).click()
+      await expect(removedMessage).toBeVisible()
+      await expect(page.getByTestId('sketch-exit')).toBeHidden()
     })
   })
 })
@@ -108,7 +123,6 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [seg02, capEnd001] }])
     await test.step('Initial test setup', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )

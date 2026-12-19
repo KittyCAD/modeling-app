@@ -1,3 +1,4 @@
+import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import toast from 'react-hot-toast'
 import { markProjectThumbnailWritten } from '@src/lib/projectThumbnailRevision'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
@@ -7,7 +8,11 @@ import { users } from '@kittycad/lib'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import type { ProjectConfiguration } from '@rust/kcl-lib/bindings/ProjectConfiguration'
 import type { JsonValue } from '@rust/kcl-lib/bindings/serde_json/JsonValue'
-import env, { getEnvironmentNameFromEnv } from '@src/env'
+import env, {
+  getEnvironmentNameFromEnv,
+  normalizeApiSubdomainOverride,
+  saveBrowserApiSubdomain,
+} from '@src/env'
 import { newKclFile } from '@src/lang/project'
 import {
   defaultAppSettings,
@@ -22,6 +27,7 @@ import {
   ENVIRONMENT_FILE_NAME,
   PROJECT_ENTRYPOINT,
   PROJECT_FOLDER,
+  PROJECT_ARTIFACTS_DIRECTORY,
   PROJECT_IMAGE_NAME,
   PROJECT_SETTINGS_FILE_NAME,
   SETTINGS_FILE_NAME,
@@ -538,8 +544,11 @@ const collectAllFilesRecursiveFrom = async (
     }
     const isEDir = eStats.kind === 'directory'
     const relativePath = fsZds.relative(projectRoot, ePath).replace(/\\/g, '/')
-
-    if (isPathIgnoredByGitignore(gitignoreStack, relativePath, isEDir)) {
+    const isArtifacts = relativePath.startsWith(PROJECT_ARTIFACTS_DIRECTORY)
+    if (
+      !(showAllFiles && isArtifacts) &&
+      isPathIgnoredByGitignore(gitignoreStack, relativePath, isEDir)
+    ) {
       continue
     }
 
@@ -1160,6 +1169,38 @@ export const writeEnvironmentConfigurationKittycadWebSocketUrl = async (
   })
 }
 
+export const writeEnvironmentConfigurationApiSubdomain = async (
+  fileOperations: FileOperationsRegistryService,
+  environmentName: string,
+  apiSubdomain: string
+) => {
+  apiSubdomain = apiSubdomain.trim()
+  return updateEnvironmentConfiguration(fileOperations, environmentName, {
+    apiSubdomain,
+  })
+}
+
+export async function applyApiSubdomainOverride(
+  fileOperations: FileOperationsRegistryService,
+  value: string
+) {
+  if (window.electron) {
+    const domain = env().VITE_ZOO_BASE_DOMAIN
+    if (!domain) return new Error('No API environment is selected.')
+    const subdomain = normalizeApiSubdomainOverride(value, domain)
+    if (subdomain instanceof Error) return subdomain
+    await writeEnvironmentConfigurationApiSubdomain(
+      fileOperations,
+      domain,
+      subdomain
+    )
+  } else {
+    const error = saveBrowserApiSubdomain(value)
+    if (error) return error
+  }
+  window.location.reload()
+}
+
 export const getEnvironmentConfigurationObject = async (
   fileOperations: FileOperationsRegistryService,
   environmentName: string
@@ -1204,6 +1245,20 @@ export const readEnvironmentConfigurationKittycadWebSocketUrl = async (
     return ''
   }
   return environmentConfiguration.kittycadWebSocketUrl.trim()
+}
+
+export const readEnvironmentConfigurationApiSubdomain = async (
+  fileOperations: FileOperationsRegistryService,
+  environmentName: string
+) => {
+  const environmentConfiguration = await readEnvironmentConfigurationFile(
+    fileOperations,
+    environmentName
+  )
+  const value = environmentConfiguration?.apiSubdomain
+  if (typeof value !== 'string') return ''
+  const subdomain = normalizeApiSubdomainOverride(value, environmentName)
+  return typeof subdomain === 'string' ? subdomain : ''
 }
 
 export const writeEnvironmentConfigurationZookeeperWebSocketUrl = async (
@@ -1356,17 +1411,23 @@ export const writeProjectThumbnailFile = async (
   fileOperations: FileOperationsRegistryService,
   pngBytes: Uint8Array,
   projectDirectoryPath: string
-) => {
-  const filePath = fsZds.join(projectDirectoryPath, PROJECT_IMAGE_NAME)
-
-  // Configure Git to ignore the generated thumbnail
-  const gitignorePath = fsZds.join(projectDirectoryPath, '.gitignore')
+): Promise<void> => {
+  const directory = fsZds.join(
+    projectDirectoryPath,
+    PROJECT_ARTIFACTS_DIRECTORY
+  )
+  const filePath = fsZds.join(directory, PROJECT_IMAGE_NAME)
+  await assertProjectPathWithoutSymlinks(
+    fileOperations,
+    projectDirectoryPath,
+    filePath
+  )
+  await ensureDirectory(fileOperations, directory)
   try {
-    await fileOperations.stat(gitignorePath)
-  } catch {
-    await fileOperations.writeFile(gitignorePath, `${PROJECT_IMAGE_NAME}\n`)
+    await fileOperations.createFile(fsZds.join(directory, '.gitignore'), '*\n')
+  } catch (error) {
+    if (!(error instanceof FileAlreadyExists)) return Promise.reject(error)
   }
-
   await fileOperations.writeFile(filePath, pngBytes)
   markProjectThumbnailWritten(projectDirectoryPath)
 }

@@ -13,6 +13,20 @@
   line-height: 1.25rem;
 }
 
+.markdown-editor .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 0.75rem 0.25rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.markdown-editor .ProseMirror h1 {
+  font-size: 1.25em;
+}
+
+.markdown-editor .ProseMirror h2 {
+  font-size: 1.125em;
+}
+
 .markdown-editor .ProseMirror ul,
 .markdown-editor .ProseMirror ol {
   margin-block: 0.5rem;

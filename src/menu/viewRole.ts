@@ -1,13 +1,55 @@
-import type { BrowserWindow } from 'electron'
-
+import { closeWindowItem } from '@src/menu/fileRole'
 import { sendMenuAction } from '@src/menu/channels'
 import type { ZooMenuItemConstructorOptions } from '@src/menu/roles'
 import { isMac } from '@src/menu/utils'
+import type { BrowserWindow } from 'electron'
+
+const panesMenu = (
+  mainWindow: BrowserWindow
+): ZooMenuItemConstructorOptions => ({
+  label: 'Panes',
+  submenu: [
+    {
+      label: 'Feature tree',
+      id: 'View.Panes.Feature tree',
+      click: sendMenuAction(mainWindow, 'View.Panes.Feature tree'),
+    },
+    {
+      label: 'KCL code',
+      id: 'View.Panes.KCL code',
+      click: sendMenuAction(mainWindow, 'View.Panes.KCL code'),
+    },
+    {
+      label: 'Project files',
+      id: 'View.Panes.Project files',
+      click: sendMenuAction(mainWindow, 'View.Panes.Project files'),
+    },
+    {
+      label: 'Variables',
+      id: 'View.Panes.Variables',
+      click: sendMenuAction(mainWindow, 'View.Panes.Variables'),
+    },
+    {
+      label: 'Logs',
+      id: 'View.Panes.Logs',
+      click: sendMenuAction(mainWindow, 'View.Panes.Logs'),
+    },
+    {
+      label: 'Zookeeper',
+      id: 'View.Panes.Zookeeper',
+      click: sendMenuAction(mainWindow, 'View.Panes.Zookeeper'),
+    },
+  ],
+})
 
 export const projectViewRole = (
-  mainWindow: BrowserWindow
+  mainWindow: BrowserWindow,
+  tabbed = false,
+  editor = false
 ): ZooMenuItemConstructorOptions => {
-  let extraBits: ZooMenuItemConstructorOptions[] = [{ role: 'close' }]
+  let extraBits: ZooMenuItemConstructorOptions[] = [
+    closeWindowItem(mainWindow, tabbed),
+  ]
   if (isMac) {
     extraBits = [
       { type: 'separator' },
@@ -24,6 +66,7 @@ export const projectViewRole = (
         id: 'View.Command Palette...',
         click: sendMenuAction(mainWindow, 'View.Command Palette...'),
       },
+      ...(editor ? [panesMenu(mainWindow)] : []),
       {
         label: 'Appearance',
         submenu: [
@@ -159,41 +202,7 @@ export const modelingViewRole = (
         ],
       },
       { type: 'separator' },
-      {
-        label: 'Panes',
-        submenu: [
-          {
-            label: 'Feature tree',
-            id: 'View.Panes.Feature tree',
-            click: sendMenuAction(mainWindow, 'View.Panes.Feature tree'),
-          },
-          {
-            label: 'KCL code',
-            id: 'View.Panes.KCL code',
-            click: sendMenuAction(mainWindow, 'View.Panes.KCL code'),
-          },
-          {
-            label: 'Project files',
-            id: 'View.Panes.Project files',
-            click: sendMenuAction(mainWindow, 'View.Panes.Project files'),
-          },
-          {
-            label: 'Variables',
-            id: 'View.Panes.Variables',
-            click: sendMenuAction(mainWindow, 'View.Panes.Variables'),
-          },
-          {
-            label: 'Logs',
-            id: 'View.Panes.Logs',
-            click: sendMenuAction(mainWindow, 'View.Panes.Logs'),
-          },
-          {
-            label: 'Zookeeper',
-            id: 'View.Panes.Zookeeper',
-            click: sendMenuAction(mainWindow, 'View.Panes.Zookeeper'),
-          },
-        ],
-      },
+      panesMenu(mainWindow),
       {
         label: 'Appearance',
         submenu: [

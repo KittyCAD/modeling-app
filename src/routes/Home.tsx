@@ -1,16 +1,16 @@
+import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { Announcements } from '@src/components/Announcements'
-import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
 import { useProjectSearch } from '@src/components/ProjectSearchBar'
 import { Spinner } from '@src/components/Spinner'
 import {
   defaultGlobalStatusBarItems,
   defaultLocalStatusBarItems,
 } from '@src/components/StatusBar/defaultStatusBarItems'
-import { StatusBar } from '@src/components/StatusBar/StatusBar'
-import Tooltip from '@src/components/Tooltip'
+import { StatusBar } from '@src/lib/statusBar/StatusBar'
 import { useMenuListener } from '@src/hooks/useMenu'
 import {
   type ProjectStatus,
@@ -22,7 +22,7 @@ import {
   autoUpdateReadySignal,
 } from '@src/lib/autoUpdate'
 import { BillingTransition } from '@src/lib/billing'
-import { useApp, useSingletons } from '@src/lib/boot'
+import { useApp } from '@src/lib/boot'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConfig'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -42,7 +42,6 @@ import {
   type ProjectLibrary,
   projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
-import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { getSortFunction } from '@src/lib/sorting'
 import { reportRejection, trap } from '@src/lib/trap'
 import { platform } from '@src/lib/utils'
@@ -78,7 +77,7 @@ import {
   filterStatusBarItemsForScopes,
   statusBarGlobalItemsFacet,
   statusBarLocalItemsFacet,
-} from '@src/registry/contracts/statusBar'
+} from '@src/lib/statusBar/registry/contract'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { HomeHeader } from '@src/routes/HomeHeader'
 import {
@@ -89,18 +88,10 @@ import {
   ProjectLibraryMenuSlot,
   ProjectLibraryPreviewRow,
 } from '@src/routes/HomeProjectCards'
-import {
-  acceptOnboarding,
-  needsToOnboard,
-  onDismissOnboardingInvite,
-  reportOnboardingStartFailure,
-} from '@src/routes/Onboarding/utils'
 import type { HTMLProps, ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import {
-  // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useLocation).
-  useLocation,
   // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useNavigate).
   useNavigate,
   // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useParams).
@@ -305,13 +296,8 @@ function useProjectLibraryDrag({
 const Home = () => {
   useSignals()
   const app = useApp()
-  const projectShellEnabled = app.userFeatures.useHas(
-    PROJECT_SHELL_FEATURE,
-    false
-  )
   const { auth, billing, commands, settings, registry } = app
   const keymap = registry.optional(keymapService)
-  const { kclManager } = useSingletons()
   const settingsActor = settings.actor
   useQueryParamEffects()
   useEffect(() => {
@@ -324,7 +310,6 @@ const Home = () => {
     }
   }, [keymap])
   const navigate = useNavigate()
-  const location = useLocation()
   const [readWriteProjectDir, setReadWriteProjectDir] = useState<{
     value: boolean
     error: unknown
@@ -347,7 +332,7 @@ const Home = () => {
   }, [app, directory])
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const apiToken = auth.useToken()
-  const networkMachineStatus = useNetworkMachineStatus()
+  const userId = auth.useUser()?.id
   const homeProjectEntries = registry.observe(homeProjectEntriesFacet).value
   const projectStatuses = useProjectStatuses(
     registry.required(cloudStorageService),
@@ -456,9 +441,11 @@ const Home = () => {
             visibleLibraries.some((library) => library.id === id)
           )
         )
-  const { searchResults, query, setQuery } = useProjectSearch(
-    scopedHomeProjectEntries
-  )
+  const home = useMemo(() => homeWorkspaceFor(registry), [registry])
+  const tabs = home.tabs.value
+  const workspaceSelection = tabs?.selection.value
+  const { query, setQuery } = home
+  const searchResults = useProjectSearch(scopedHomeProjectEntries, query)
   const projectSearchKeybinding = keymapKeystrokesDisplay(
     keymap
       ? findKeymapItemForCommand(
@@ -546,8 +533,6 @@ const Home = () => {
   useEffect(() => {
     const { RouteTelemetryCommand, RouteSettingsCommand } = createRouteCommands(
       navigate,
-      location,
-      '',
       [HOME_COMMAND_SCOPE]
     )
     commands.send({
@@ -564,7 +549,7 @@ const Home = () => {
         },
       })
     }
-  }, [navigate, location, commands])
+  }, [navigate, commands])
 
   // Only create the native file menus on desktop
   useEffect(() => {
@@ -585,9 +570,6 @@ const Home = () => {
   }, [apiToken, billing])
   const autoUpdateDownloadProgress = autoUpdateDownloadProgressSignal.value
   const autoUpdateReady = autoUpdateReadySignal.value
-  const machineApiEnabled = settingsValues.app.machineApi.current
-  const onboardingStatus = settingsValues.app.onboardingStatus.current
-
   // Menu listeners
   const cb = (data: WebContentSendPayload) => {
     if (data.menuLabel === 'File.Create project') {
@@ -600,14 +582,9 @@ const Home = () => {
         name: 'Open project',
       })
     } else if (data.menuLabel === 'Edit.Rename project') {
-      const currentProject = settingsActor.getSnapshot().context.currentProject
       selectCommand(commands, {
         groupId: 'projects',
         name: 'Rename project',
-        argDefaultValues: {
-          oldName: currentProject?.name,
-          newName: currentProject?.name,
-        },
       })
     } else if (data.menuLabel === 'Edit.Delete project') {
       const currentProject = settingsActor.getSnapshot().context.currentProject
@@ -673,11 +650,9 @@ const Home = () => {
     })
   useMenuListener(cb)
 
-  // Cancel all KCL executions while on the home page
   useEffect(() => {
     markOnce('code/didLoadHome')
-    kclManager.cancelAllExecutions()
-  }, [kclManager])
+  }, [])
   useHotkeys('backspace', (e) => {
     e.preventDefault()
   })
@@ -687,151 +662,132 @@ const Home = () => {
       data-testid="native-file-menu"
       data-native-file-menu={nativeFileMenuCreated}
     >
-      <HomeAppHeader registry={registry} />
-      <div className="overflow-y-auto max-lg:grid-rows-[auto_auto_max-content] [@media(max-height:640px)]:lg:grid-rows-[auto_max-content] self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
-        <aside
-          data-testid="home-sidebar"
-          className="grid sm:grid-cols-2 lg:row-span-2 lg:mb-12 lg:flex flex-col justify-between"
-        >
-          <ul className="flex flex-col">
-            {needsToOnboard(onboardingStatus) && (
-              <li className="flex group">
-                <ActionButton
-                  Element="button"
-                  onClick={() => {
-                    void acceptOnboarding({
-                      app,
-                      onboardingStatus,
-                      navigate,
-                    }).catch(reportOnboardingStartFailure)
-                  }}
-                  className={`${sidebarButtonClasses} !text-primary flex-1`}
-                  iconStart={{
-                    icon: 'play',
-                    bgClassName: '!bg-primary rounded-sm',
-                    iconClassName: '!text-white',
-                  }}
-                  data-testid="home-tutorial-button"
-                >
-                  {onboardingStatus === '' ? 'Start' : 'Continue'} tutorial
-                </ActionButton>
-                <ActionButton
-                  Element="button"
-                  onClick={() => onDismissOnboardingInvite(settingsActor)}
-                  className={`${sidebarButtonClasses} hidden group-hover:flex flex-none ml-auto`}
-                  iconStart={{
-                    icon: 'close',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
-                  data-testid="onboarding-dismiss"
-                >
-                  <Tooltip>Dismiss tutorial</Tooltip>
-                </ActionButton>
-              </li>
-            )}
-            <li className="contents">
-              <ActionButton
-                Element="button"
-                onClick={openCreateProjectCommand}
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'plus',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-new-file"
-              >
-                Create project
-              </ActionButton>
-            </li>
-            {projectLibraries.some(canCreateInLibrary) && (
+      <HomeWorkspace
+        controller={home}
+        header={<HomeAppHeader registry={registry} />}
+        welcome={
+          <aside
+            data-testid="home-sidebar"
+            className="flex min-h-full flex-col justify-between gap-6"
+          >
+            <ul className="flex flex-col">
               <li className="contents">
                 <ActionButton
                   Element="button"
-                  tabIndex={0}
-                  onClick={openImportProjectCommand}
+                  onClick={openCreateProjectCommand}
                   className={sidebarButtonClasses}
                   iconStart={{
-                    icon: 'importFolder',
+                    icon: 'plus',
                     bgClassName: '!bg-transparent rounded-sm',
                   }}
+                  data-testid="home-new-file"
                 >
-                  Import project
+                  Create project
                 </ActionButton>
               </li>
-            )}
-            <li className="contents">
-              <ActionButton
-                Element="button"
-                onClick={() =>
-                  selectCommand(commands, {
-                    groupId: 'application',
-                    name: 'create-a-sample',
-                    argDefaultValues: {
-                      source: 'kcl-samples',
-                      ...(selectedProjectLibrary
-                        ? {
-                            libraryId: selectedProjectLibrary.id,
-                          }
-                        : {}),
-                    },
-                  })
-                }
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'importFile',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-create-from-sample"
-              >
-                Create from a sample
-              </ActionButton>
-            </li>
-          </ul>
-          <ul className="flex flex-col">
-            <li className="contents">
-              <Announcements token={apiToken} />
-            </li>
-            {homeSidebarItems
-              .filter((item) => item.isVisible?.() ?? true)
-              .map(({ id, Component }) => (
-                <li key={id} className="contents">
-                  <Component className={sidebarButtonClasses} />
+              {projectLibraries.some(canCreateInLibrary) && (
+                <li className="contents">
+                  <ActionButton
+                    Element="button"
+                    tabIndex={0}
+                    onClick={openImportProjectCommand}
+                    className={sidebarButtonClasses}
+                    iconStart={{
+                      icon: 'importFolder',
+                      bgClassName: '!bg-transparent rounded-sm',
+                    }}
+                  >
+                    Import project
+                  </ActionButton>
                 </li>
-              ))}
-            <li className="contents">
-              <ActionButton
-                Element="externalLink"
-                to={withSiteBaseURL('/account')}
-                onClick={openExternalBrowserIfDesktop(
-                  withSiteBaseURL('/account')
-                )}
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'person',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-account"
-              >
-                View your account
-              </ActionButton>
-            </li>
-            <li className="contents">
-              <ActionButton
-                Element="externalLink"
-                to={withSiteBaseURL('/blog')}
-                onClick={openExternalBrowserIfDesktop(withSiteBaseURL('/blog'))}
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'glasses',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-blog"
-              >
-                Read the Zoo blog
-              </ActionButton>
-            </li>
-          </ul>
-        </aside>
+              )}
+              <li className="contents">
+                <ActionButton
+                  Element="button"
+                  onClick={() =>
+                    selectCommand(commands, {
+                      groupId: 'application',
+                      name: 'create-a-sample',
+                      argDefaultValues: {
+                        source: 'kcl-samples',
+                        ...(selectedProjectLibrary
+                          ? {
+                              libraryId: selectedProjectLibrary.id,
+                            }
+                          : {}),
+                      },
+                    })
+                  }
+                  className={sidebarButtonClasses}
+                  iconStart={{
+                    icon: 'importFile',
+                    bgClassName: '!bg-transparent rounded-sm',
+                  }}
+                  data-testid="home-create-from-sample"
+                >
+                  Create from a sample
+                </ActionButton>
+              </li>
+            </ul>
+            <ul className="flex flex-col">
+              <li className="contents">
+                <Announcements
+                  token={apiToken}
+                  suspendShortcuts={keymap?.suspendListening}
+                  popupUserId={
+                    location.pathname === PATHS.HOME &&
+                    !query &&
+                    commands.actor.getSnapshot().matches('Closed')
+                      ? userId
+                      : undefined
+                  }
+                />
+              </li>
+              {homeSidebarItems
+                .filter((item) => item.isVisible?.() ?? true)
+                .map(({ id, Component }) => (
+                  <li key={id} className="contents">
+                    <Component className={sidebarButtonClasses} />
+                  </li>
+                ))}
+              <li className="contents">
+                <ActionButton
+                  Element="externalLink"
+                  to={withSiteBaseURL('/account')}
+                  onClick={openExternalBrowserIfDesktop(
+                    withSiteBaseURL('/account')
+                  )}
+                  className={sidebarButtonClasses}
+                  iconStart={{
+                    icon: 'person',
+                    bgClassName: '!bg-transparent rounded-sm',
+                  }}
+                  data-testid="home-account"
+                >
+                  View your account
+                </ActionButton>
+              </li>
+              <li className="contents">
+                <ActionButton
+                  Element="externalLink"
+                  to={withSiteBaseURL('/blog')}
+                  onClick={openExternalBrowserIfDesktop(
+                    withSiteBaseURL('/blog')
+                  )}
+                  className={sidebarButtonClasses}
+                  iconStart={{
+                    icon: 'glasses',
+                    bgClassName: '!bg-transparent rounded-sm',
+                  }}
+                  data-testid="home-blog"
+                >
+                  Read the Zoo blog
+                </ActionButton>
+              </li>
+            </ul>
+          </aside>
+        }
+      >
         <HomeHeader
           data-testid="home-header"
           onRefresh={refreshProjectList}
@@ -854,6 +810,7 @@ const Home = () => {
               />
             )
           }
+          query={query}
           setQuery={setQuery}
           sort={sort}
           setSearchParams={setSearchParams}
@@ -867,10 +824,9 @@ const Home = () => {
               />
             ) : undefined
           }
-          className="lg:col-start-2 lg:-col-end-1"
         />
         <div
-          className={`home-project-list min-h-0 lg:col-start-2 lg:-col-end-1 ${
+          className={`home-project-list min-h-0 ${
             selectedProjectLibrary &&
             projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
               ? 'rounded-sm ring-2 ring-inset ring-primary/30'
@@ -883,7 +839,6 @@ const Home = () => {
         >
           {libraryId ? (
             <ProjectGrid
-              projectShellEnabled={projectShellEnabled}
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
               projectsLoaded={projectsInitiallyLoaded}
@@ -897,7 +852,6 @@ const Home = () => {
             />
           ) : (
             <ProjectLibraryOverview
-              projectShellEnabled={projectShellEnabled}
               libraries={visibleLibraries}
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
@@ -915,10 +869,19 @@ const Home = () => {
             />
           )}
         </div>
-      </div>
+      </HomeWorkspace>
       <StatusBar
+        workspace={
+          workspaceSelection?.arrangement
+            ? {
+                tabId: workspaceSelection.tabId,
+                arrangement: workspaceSelection.arrangement,
+                areas: home.areas.value,
+                companions: home.companions.value,
+              }
+            : undefined
+        }
         globalItems={[
-          ...(isDesktop() && machineApiEnabled ? [networkMachineStatus] : []),
           ...defaultGlobalStatusBarItems({
             autoUpdateDownloadProgress,
             autoUpdateReady,
@@ -955,7 +918,6 @@ function ProjectsLoading() {
   )
 }
 interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
-  projectShellEnabled: boolean
   libraries: ProjectLibrary[]
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
@@ -976,7 +938,6 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   }[]
 }
 function ProjectLibraryOverview({
-  projectShellEnabled,
   libraries,
   searchResults,
   projects,
@@ -1021,7 +982,6 @@ function ProjectLibraryOverview({
     projects,
   }: (typeof libraryRows)[number]) => (
     <ProjectLibraryPreviewRow
-      projectShellEnabled={projectShellEnabled}
       key={library.id}
       library={library}
       projects={projects}
@@ -1108,7 +1068,6 @@ function ProjectLibraryOverview({
   )
 }
 interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
-  projectShellEnabled: boolean
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
   projectsLoaded: boolean
@@ -1121,7 +1080,6 @@ interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
   projectLibraryEmptyTestId?: string
 }
 function ProjectGrid({
-  projectShellEnabled,
   searchResults,
   projects,
   projectsLoaded,
@@ -1148,7 +1106,6 @@ function ProjectGrid({
         <>
           {searchResults.length > 0 ? (
             <ProjectCardList
-              projectShellEnabled={projectShellEnabled}
               projects={sortedSearchResults}
               projectStatuses={projectStatuses}
               projectActions={projectActions}

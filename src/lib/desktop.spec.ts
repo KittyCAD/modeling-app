@@ -13,6 +13,8 @@ import {
   writeEnvironmentConfigurationToken,
   writeEnvironmentConfigurationKittycadWebSocketUrl,
   writeEnvironmentConfigurationZookeeperWebSocketUrl,
+  readEnvironmentConfigurationApiSubdomain,
+  writeEnvironmentConfigurationApiSubdomain,
   readEnvironmentConfigurationFile,
   readEnvironmentConfigurationToken,
   readEnvironmentFile,
@@ -117,10 +119,12 @@ describe('desktop utilities', () => {
       '.gitignore',
       'file3.kcl',
       '.hidden-dir',
+      '.zoo',
       'directory1',
       'dist',
     ],
     '/test/projects/valid-project/.hidden-dir': ['secret.txt'],
+    '/test/projects/valid-project/.zoo': ['.gitignore', 'thumbnail.png'],
     '/test/projects/valid-project/directory1': [],
     '/test/projects/valid-project/dist': ['ignored.kcl'],
     '/test/projects/project-without-kcl-files': ['file3.glb'],
@@ -247,6 +251,9 @@ describe('desktop utilities', () => {
     mockElectron.readFile.mockImplementation(async (path: string) => {
       if (path === '/test/projects/valid-project/.gitignore') {
         return 'dist\nnotes.txt\n'
+      }
+      if (path === '/test/projects/valid-project/.zoo/.gitignore') {
+        return '*\n'
       }
 
       return ''
@@ -578,13 +585,16 @@ describe('desktop utilities', () => {
       expect(project.cloudProjectId).toBe('project-123')
     })
 
-    it('shows config and dot files when app settings enable all files', async () => {
+    it('shows config, dot files, and .zoo artifacts when app settings enable all files', async () => {
       mockElectron.readFile.mockImplementation(async (path: string) => {
         if (path === '/appData/settings.toml') {
           return '[settings.app]\nshow_all_files = true\n'
         }
         if (path === '/test/projects/valid-project/.gitignore') {
           return 'dist\nnotes.txt\n'
+        }
+        if (path === '/test/projects/valid-project/.zoo/.gitignore') {
+          return '*\n'
         }
 
         return ''
@@ -615,8 +625,14 @@ describe('desktop utilities', () => {
         'environment.txt',
         '.gitignore',
         '.hidden-dir',
+        '.zoo',
         'directory1',
       ])
+      expect(
+        project.children
+          ?.find((child) => child.name === '.zoo')
+          ?.children?.map((child) => child.name)
+      ).toEqual(['.gitignore', 'thumbnail.png'])
     })
   })
 
@@ -772,6 +788,12 @@ describe('desktop utilities', () => {
         environment: ' development ',
       },
       {
+        setter: writeEnvironmentConfigurationApiSubdomain,
+        field: 'apiSubdomain',
+        value: 'value',
+        environment: ' development ',
+      },
+      {
         setter: writeEnvironmentConfigurationZookeeperWebSocketUrl,
         field: 'zookeeperWebSocketUrl',
         value: 'value',
@@ -781,6 +803,7 @@ describe('desktop utilities', () => {
     const original = {
       domain: 'existing-domain',
       token: 'old-token',
+      apiSubdomain: 'api-pr-3072',
       kittycadWebSocketUrl: 'old-engine',
       zookeeperWebSocketUrl: 'old-zookeeper',
     }
@@ -871,5 +894,23 @@ describe('desktop utilities', () => {
       mockElectron.packageJson.name = ''
       expect(actual).toBe(expected)
     })
+  })
+
+  it.each([
+    ['https://api-pr-3072.dev.zoo.dev', 'api-pr-3072'],
+    ['api/path', ''],
+  ])('validates a stored API override: %s', async (value, expected) => {
+    mockElectron.exists.mockResolvedValue(true)
+    mockElectron.readFile.mockResolvedValue(
+      JSON.stringify({ apiSubdomain: value })
+    )
+    mockElectron.packageJson.name = 'zoo-modeling-app'
+    expect(
+      await readEnvironmentConfigurationApiSubdomain(
+        testFileOperations,
+        'dev.zoo.dev'
+      )
+    ).toBe(expected)
+    mockElectron.packageJson.name = ''
   })
 })

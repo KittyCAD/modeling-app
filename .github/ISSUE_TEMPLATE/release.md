@@ -69,7 +69,7 @@ Assign someone to each section of the manual checklist.
 * [ ] Install and run it (ignore the status bar update)
 * [ ] Create a new project
 * [ ] Send and queue two basic Zookeeper prompts
-* [ ] Confirm the result is viewable in an engine stream
+* [ ] Confirm the result is viewable in the scene
 * [ ] Click **Restart to update** in the status bar
 * [ ] Complete the installation wizard steps
 * [ ] Confirm the app launches to the previous version
@@ -80,7 +80,7 @@ Assign someone to each section of the manual checklist.
 * [ ] Install and run it (ignore the status bar update)
 * [ ] Create a new project
 * [ ] Send and queue two basic Zookeeper prompts
-* [ ] Confirm the result is viewable in an engine stream
+* [ ] Confirm the result is viewable in the scene
 * [ ] Click **Restart to update** in the status bar
 * [ ] Confirm the app launches to the previous version
 
@@ -90,9 +90,9 @@ Assign someone to each section of the manual checklist.
 * [ ] Install and run it (ignore the status bar update)
 * [ ] Create a new project
 * [ ] Send and queue two basic Zookeeper prompts
-* [ ] Confirm the result is viewable in an engine stream
+* [ ] Confirm the result is viewable in the scene
 * [ ] Click **Restart to update** in the status bar
-* [ ] Close the app and run the newly downloaded file
+* [ ] Run the newly downloaded application file
 * [ ] Confirm the app launches to the previous version
 
 

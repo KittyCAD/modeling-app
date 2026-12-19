@@ -237,7 +237,7 @@ export const ChatBubble = (props: {
       className={`flex justify-end items-end gap-2 w-full ${props.side === 'right' ? 'flex-row' : 'flex-row-reverse'}`}
       data-testid={props.dataTestId}
     >
-      <div className="flex flex-col items-end gap-2 w-full">
+      <div className="flex min-w-0 flex-col items-end gap-2 w-full">
         <div style={{ wordBreak: 'break-word' }} className={cssRequest}>
           {hasVisibleChildren(props.children) ? (
             props.children
@@ -407,6 +407,7 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
       <MarkdownText
         key="response"
         text={props.deltasAggregated}
+        as="div"
         className="whitespace-normal"
       />
     ) : null
@@ -418,7 +419,9 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
 
   const children = [
     maybeError ? <MaybeError key="error" maybeError={maybeError} /> : null,
-    deltasAggregatedMarkdown,
+    props.deltasAggregated === maybeError?.error.detail
+      ? null
+      : deltasAggregatedMarkdown,
     exportDownloadFiles.length > 0 ? (
       <ExportDownloadFiles
         key="downloads"
@@ -596,7 +599,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
           {!showActivity ? (
             <button
               type="button"
-              className={`${activityCardClass} w-full cursor-pointer bg-transparent text-left hover:bg-transparent`}
+              className={`${activityCardClass} mx-0 w-full cursor-pointer bg-transparent text-left hover:bg-transparent`}
               data-testid="zookeeper-activity-card"
               aria-expanded={false}
               onClick={onToggleActivity}

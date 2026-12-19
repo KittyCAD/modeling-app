@@ -1,3 +1,5 @@
+import { isPlaywright } from '@src/lib/isPlaywright'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
@@ -10,22 +12,53 @@ const hiddenPlanes = { xy: false, xz: false, yz: false }
 
 /**
  * Renders one Modeling view using the session supplied by its mode context.
- * The effect's cleanup detaches presentation through `session.attach`; the mode
- * context owns the connection and native runtime independently of sibling views.
  */
-export function KclScene({ context }: { context: ModelingViewContext }) {
+export function KclScene({
+  context,
+  workspaceRole,
+  presentationLifetime,
+}: {
+  context: ModelingViewContext
+  instance?: EditorAreaGroup
+  workspaceRole?: 'primary' | 'additional'
+  presentationLifetime?: AbortSignal
+}) {
   useSignals()
   const viewport = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
-  const { session, attachCameraViewport } = context
+  const { session, attachScene, attachCameraViewport } = context
   const resource = session.resource.value
+  useEffect(() => {
+    const element = viewport.current
+    if (!element || !resource || !isPlaywright()) return
+    // Keep automation scoped to the viewport, including across reconnects.
+    Object.defineProperty(element, 'playwrightScene', {
+      value: resource,
+      configurable: true,
+    })
+    Object.defineProperty(element, 'playwrightModeling', {
+      value: context,
+      configurable: true,
+    })
+    return () => {
+      Reflect.deleteProperty(element, 'playwrightModeling')
+      Reflect.deleteProperty(element, 'playwrightScene')
+    }
+  }, [context, resource])
   const behavior = context.behavior.presentation.value
+  const interaction = context.interactions.active.value
+  const editingSketch =
+    interaction?.id === 'kcl.sketch' && interaction.viewActive?.value
+  const preview =
+    context.preview?.value &&
+    context.interactions.active.value?.id !== 'kcl.sketch'
   const BehaviorView = behavior?.Component
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
   useEffect(() => {
-    if (container.current) return session.attach(container.current)
-  }, [session])
+    if (container.current)
+      return attachScene(container.current, presentationLifetime)
+  }, [attachScene, presentationLifetime])
   useEffect(() => {
     if (viewport.current)
       return attachCameraViewport(
@@ -34,12 +67,29 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
       )
   }, [attachCameraViewport, session])
   useEffect(() => {
-    if (viewport.current && behavior)
+    if (viewport.current && behavior && !preview)
       return behavior.attachCommands(viewport.current)
-  }, [behavior])
+  }, [behavior, preview])
+  useEffect(() => {
+    if (workspaceRole === 'primary' && !preview)
+      return behavior?.offerCommandsInPalette?.()
+  }, [behavior, workspaceRole, preview])
+  useEffect(() => {
+    // Starting a sketch from the Feature Tree leaves focus on the plane
+    // button. Give tool shortcuts to the viewport that opened the sketch.
+    if (editingSketch) viewport.current?.focus({ preventScroll: true })
+  }, [editingSketch])
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      <div ref={viewport} className="relative min-h-0 flex-1 overflow-hidden">
+      <div
+        ref={viewport}
+        data-testid="stream"
+        data-modeling-viewport=""
+        tabIndex={-1}
+        data-connection-state={session.state.value.type}
+        className="relative min-h-0 flex-1 overflow-hidden"
+      >
         <div ref={container} className="absolute inset-0" />
         {resource?.localHost && preferences && (
           <LocalWebGPUSceneView
@@ -71,6 +121,8 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
         )}
         {resource && (
           <KclViewControls
+            settings={context.settings}
+            sketching={interaction?.id === 'kcl.sketch'}
             resource={resource}
             target={viewport}
             shortcuts={context.cameraShortcuts.value}
@@ -79,7 +131,7 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
         )}
         <KclConnectionStatus session={session} />
       </div>
-      <ModelingStatusBar context={context} />
+      {!workspaceRole && <ModelingStatusBar context={context} />}
     </div>
   )
 }

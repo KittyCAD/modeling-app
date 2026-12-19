@@ -1,10 +1,22 @@
+import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
+import type { Command } from '@src/lib/commandTypes'
+import type { MachineManager } from '@src/lib/MachineManager'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { commandBarMachine } from '@src/machines/commandBarMachine'
+import {
+  GLOBAL_COMMAND_SCOPES,
+  type CommandSystemService,
+} from '@src/registry/contracts/commands'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
 import { createActor, waitFor as waitForActor } from 'xstate'
 import {
   ControllableSetupWebSocket,
   encodeReplayMessage,
+  mockMicrophone,
 } from '@src/lib/zookeeper/testUtils'
+import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
+import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
 import {
   zookeeperManagerMachine,
   hasBeenInterruptedOnLast,
@@ -23,6 +35,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const bootMockState = vi.hoisted<{
   registry: Registry | undefined
+  commands?: CommandSystemService
 }>(() => ({
   registry: undefined,
 }))
@@ -44,7 +57,10 @@ vi.mock('@src/lib/desktop', () => ({
 // Mock useSingletons which requires heavy initialization
 vi.mock('@src/lib/boot', () => ({
   useApp: () => {
-    return { registry: bootMockState.registry }
+    return {
+      registry: bootMockState.registry,
+      commands: bootMockState.commands,
+    }
   },
   useSingletons: () => ({
     kclManager: {
@@ -81,6 +97,7 @@ const captureViewportScreenshot = vi.fn<() => string>()
 const configureTestRegistry = async () => {
   const registry = new Registry()
   await registry.configure([
+    composerDrafts,
     provide(viewportScreenshotService, { capture: captureViewportScreenshot }),
     defineFactory({
       ...engineSceneRuntimeExtensionsSlot,
@@ -139,7 +156,232 @@ describe('ZookeeperConversation', () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
   })
 
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(async () => {
+    await bootMockState.registry?.dispose()
+    bootMockState.commands?.actor.stop()
+    bootMockState.commands = undefined
+    vi.restoreAllMocks()
+  })
+
+  function renderComposer(
+    commands: Command[],
+    props: Partial<ZookeeperConversationProps> = {}
+  ) {
+    const actor = createActor(commandBarMachine, {
+      input: {
+        commands,
+        wasmInstancePromise: Promise.resolve({} as ModuleType),
+        machineManager: {} as MachineManager,
+      },
+    }).start()
+    bootMockState.commands = {
+      actor,
+      send: (event) => actor.send(event),
+      useState: () => actor.getSnapshot(),
+    }
+    const onProcess = vi.fn()
+    render(
+      <ZookeeperConversation
+        composer={{ autoFocus: true }}
+        isLoading={false}
+        conversation={{ exchanges: [] }}
+        contexts={[]}
+        onProcess={onProcess}
+        onCancel={vi.fn()}
+        onReconnect={vi.fn()}
+        needsReconnect={false}
+        hasPromptCompleted
+        isProcessing={false}
+        queue={[]}
+        onRemoveFromQueue={vi.fn()}
+        onSteer={vi.fn()}
+        {...props}
+      />
+    )
+    return {
+      onProcess,
+      prompt: screen.getByRole('textbox', { name: 'Ask Zookeeper' }),
+    }
+  }
+
+  test('leaving dictation keeps the original chat’s prompt and screenshot and ignores late transcripts', async () => {
+    const audio = mockMicrophone()
+    try {
+      const { prompt } = renderComposer([], { draftKey: 'bracket' })
+      fireEvent.change(prompt, { target: { value: 'Trace this bracket' } })
+      const image = new File(['image'], 'bracket.png', { type: 'image/png' })
+      fireEvent.paste(prompt, { clipboardData: { files: [image] } })
+      const preview = await screen.findByRole('img', {
+        name: 'Attachment preview',
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+      await screen.findByText('Listening for dictation')
+      const lateResult = audio.recognition.onresult
+      act(() => discardDictation())
+      act(() =>
+        lateResult?.({
+          resultIndex: 0,
+          results: [{ isFinal: true, 0: { transcript: 'late words' } }],
+        })
+      )
+
+      expect(audio.stopTrack).toHaveBeenCalledOnce()
+      expect(prompt).toHaveValue('Trace this bracket')
+      expect(preview).toBeInTheDocument()
+    } finally {
+      discardDictation()
+      audio.restore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test('Home skips a brief queue flash but lets you remove a stalled first message', async () => {
+    const onRemoveFromQueue = vi.fn()
+    renderComposer([], {
+      composer: { autoFocus: false, home: true },
+      queue: [{ id: 'first', text: 'A bracket', attachments: [] }],
+      onRemoveFromQueue,
+    })
+    expect(screen.queryByText('Queued')).not.toBeInTheDocument()
+    const remove = await screen.findByRole('button', {
+      name: 'Remove queued message 1',
+    })
+    fireEvent.click(remove)
+    expect(onRemoveFromQueue).toHaveBeenCalledWith('first')
+  })
+
+  test('New chat uses the current project without sending the draft', () => {
+    const onNewChat = vi.fn()
+    const { prompt, onProcess } = renderComposer([], {
+      composer: { autoFocus: false, onNewChat },
+    })
+    fireEvent.change(prompt, { target: { value: 'A bracket' } })
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    expect(onNewChat).toHaveBeenCalledOnce()
+    expect(onProcess).not.toHaveBeenCalled()
+  })
+
+  test('the effort menu marks just the selected mode when reopened', () => {
+    renderComposer([], {
+      initialMlCopilotMode: 'standard',
+      modeOptions: SERVER_MODE_OPTIONS,
+    })
+    const effort = screen.getByRole('button', { name: 'Reasoning effort' })
+    fireEvent.click(effort)
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(
+      'Standard'
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Deep/ }))
+    fireEvent.click(effort)
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(
+      'Deep'
+    )
+  })
+
+  test.each([
+    { workspace: 'Home', home: true },
+    { workspace: 'Modeling', home: false },
+  ])(
+    'the $workspace composer lets you change reasoning effort while drafting a prompt',
+    ({ home }) => {
+      const { prompt, onProcess } = renderComposer([], {
+        composer: { autoFocus: true, home },
+        initialMlCopilotMode: 'standard',
+        modeOptions: SERVER_MODE_OPTIONS,
+      })
+      const effort = { name: 'Reasoning effort' }
+      fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
+      fireEvent.click(screen.getByRole('button', effort))
+      fireEvent.click(screen.getByRole('button', { name: /Deep/ }))
+      expect(prompt).toHaveValue('Make a bracket')
+      expect(screen.getByRole('button', effort)).toHaveTextContent('Deep')
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(onProcess).toHaveBeenCalledWith('Make a bracket', 'deep', [])
+      expect(screen.getByRole('button', effort)).toHaveTextContent('Deep')
+    }
+  )
+
+  test.each(['Tab', 'ArrowDown'])(
+    'Composer only runs an exact command after selection with %s',
+    (key) => {
+      const arrange = vi.fn()
+      const { prompt, onProcess } = renderComposer([
+        {
+          name: 'Arrange Workspace',
+          groupId: 'workspaces',
+          scopes: GLOBAL_COMMAND_SCOPES,
+          needsReview: false,
+          onSubmit: arrange,
+        },
+      ])
+      expect(prompt).toHaveFocus()
+      fireEvent.change(prompt, {
+        target: { value: 'Arrange a little shelf' },
+      })
+      expect(
+        screen.queryByRole('listbox', { name: 'Command completions' })
+      ).not.toBeInTheDocument()
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(onProcess.mock.calls).toEqual([
+        ['Arrange a little shelf', undefined, []],
+      ])
+      fireEvent.change(prompt, { target: { value: 'Arrange Workspace' } })
+      expect(
+        screen.getByRole('option', { name: 'Arrange Workspace' })
+      ).toBeVisible()
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(arrange).not.toHaveBeenCalled()
+      expect(onProcess.mock.calls.at(-1)).toEqual([
+        'Arrange Workspace',
+        undefined,
+        [],
+      ])
+      fireEvent.change(prompt, { target: { value: 'Arrange w' } })
+      fireEvent.keyDown(prompt, { key })
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(arrange).toHaveBeenCalledOnce()
+      expect(onProcess).toHaveBeenCalledTimes(2)
+    }
+  )
+
+  test.each(['succeeds', 'fails'])(
+    'the prompt stays locked until an asynchronous command %s',
+    async (outcome) => {
+      const creation = Promise.withResolvers<undefined>()
+      const { prompt, onProcess } = renderComposer([
+        {
+          name: 'Create project',
+          groupId: 'projects',
+          scopes: GLOBAL_COMMAND_SCOPES,
+          needsReview: false,
+          onSubmit: () => creation.promise,
+        },
+      ])
+      fireEvent.change(prompt, { target: { value: 'create project' } })
+      fireEvent.keyDown(prompt, { key: 'Tab' })
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(prompt).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+      expect(
+        screen.getByRole('button', { name: 'Attach files' })
+      ).toBeDisabled()
+      fireEvent.drop(prompt, {
+        dataTransfer: { files: [new File(['notes'], 'notes.txt')] },
+      })
+      expect(screen.queryByText('notes.txt')).not.toBeInTheDocument()
+      expect(onProcess).not.toHaveBeenCalled()
+
+      await act(async () => {
+        if (outcome === 'fails') creation.reject(new Error('Creation failed'))
+        else creation.resolve(undefined)
+      })
+      expect(prompt).toBeEnabled()
+      fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(onProcess).toHaveBeenCalledWith('Make a bracket', undefined, [])
+    }
+  )
 
   test('submits the chat prompt with Enter after text composition finishes', () => {
     const onProcess = vi.fn()
@@ -863,8 +1105,19 @@ describe('ZookeeperConversation', () => {
       />
     )
 
-    expect(screen.getByRole('alert')).toHaveTextContent(title)
-    expect(screen.getByRole('link', { name: actionLabel })).toBeInTheDocument()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent(title)
+    expect(alert).toHaveTextContent(
+      code === 'pay_as_you_go_disabled'
+        ? OUT_OF_CREDITS_BILLING_GUIDANCE
+        : title
+    )
+    expect(screen.getByRole('link', { name: actionLabel })).toHaveAttribute(
+      'href',
+      actionLabel === 'Contact support'
+        ? 'https://community.zoo.dev/'
+        : withSiteBaseURL('/account/billing')
+    )
   })
 
   test('allows migration while busy and follows ordinary input availability', () => {
@@ -1972,9 +2225,7 @@ describe('ZookeeperConversation', () => {
       )
     })
 
-    test('adds annotated viewport screenshot as an attachment', async () => {
-      const handleProcess = vi.fn()
-      const OriginalImage = globalThis.Image
+    const mockZoodleImage = () => {
       class MockImage {
         onload: (() => void) | null = null
         onerror: (() => void) | null = null
@@ -1989,10 +2240,16 @@ describe('ZookeeperConversation', () => {
         }
       }
 
-      const drawImageSpy = vi
-        .spyOn(CanvasRenderingContext2D.prototype, 'drawImage')
-        .mockImplementation(() => {})
-      globalThis.Image = MockImage as typeof Image
+      vi.spyOn(
+        CanvasRenderingContext2D.prototype,
+        'drawImage'
+      ).mockImplementation(() => {})
+      vi.stubGlobal('Image', MockImage)
+    }
+
+    test('stages multiple Zoodles with Attach to chat', async () => {
+      const handleProcess = vi.fn()
+      mockZoodleImage()
       try {
         renderConversation(handleProcess)
 
@@ -2036,24 +2293,121 @@ describe('ZookeeperConversation', () => {
           screen.getByTestId('viewport-annotation-tool-erase')
         ).toHaveAttribute('aria-pressed', 'true')
 
-        const sendButton = screen.getByTestId('viewport-annotation-send-button')
-        await waitFor(() => expect(sendButton).not.toBeDisabled())
-        fireEvent.click(sendButton)
+        const attachButton = screen.getByRole('button', {
+          name: 'Attach to chat',
+        })
+        await waitFor(() => expect(attachButton).toBeEnabled())
+        fireEvent.click(attachButton)
 
         expect(
           await screen.findByRole('img', { name: 'Attachment preview' })
         ).toBeInTheDocument()
+        await waitFor(() => expect(attachButton).not.toBeInTheDocument())
+        fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+        const secondAttachButton = await screen.findByRole('button', {
+          name: 'Attach to chat',
+        })
+        await waitFor(() => expect(secondAttachButton).toBeEnabled())
+        fireEvent.click(secondAttachButton)
+        expect(handleProcess).not.toHaveBeenCalled()
+        expect(
+          screen.getAllByRole('img', { name: 'Attachment preview' })
+        ).toHaveLength(2)
+
         fireEvent.click(
           screen.getByTestId('ml-ephant-conversation-input-button')
         )
-        expect(handleProcess.mock.calls[0][2][0].name).toMatch(
-          /^annotated-viewport-screenshot-[0-9a-f-]{36}\.png$/
-        )
+        const files: File[] = handleProcess.mock.calls[0][2]
+        expect(files).toHaveLength(2)
+        for (const file of files) {
+          expect(file.name).toMatch(
+            /^annotated-viewport-screenshot-[0-9a-f-]{36}\.png$/
+          )
+        }
+        expect(files[0].name).not.toBe(files[1].name)
       } finally {
-        drawImageSpy.mockRestore()
-        globalThis.Image = OriginalImage
+        vi.unstubAllGlobals()
       }
     })
+
+    test.each(['marked', 'empty', 'cleared', 'erased'] as const)(
+      'submits chat with an open Zoodle that is %s',
+      async (drawing) => {
+        const handleProcess = vi.fn()
+        mockZoodleImage()
+        try {
+          renderConversation(handleProcess)
+          const zoodleButton = screen.getByRole('button', { name: 'Zoodle' })
+          fireEvent.click(zoodleButton)
+          const attachButton = await screen.findByRole('button', {
+            name: 'Attach to chat',
+          })
+          await waitFor(() => expect(attachButton).toBeEnabled())
+
+          if (drawing !== 'empty') {
+            const canvas = screen.getByTestId<HTMLCanvasElement>(
+              'viewport-annotation-canvas'
+            )
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('Expected Zoodle canvas context')
+            fireEvent.pointerDown(canvas, { button: 0, pointerId: 1 })
+            fireEvent.pointerMove(canvas, { clientX: 3, clientY: 3 })
+
+            const pixels = new ImageData(16, 16)
+            if (drawing !== 'erased') pixels.data[3] = 1
+            vi.spyOn(context, 'getImageData').mockReturnValue(pixels)
+
+            if (drawing === 'cleared') {
+              fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+            } else if (drawing === 'erased') {
+              fireEvent.click(screen.getByRole('button', { name: 'Erase' }))
+              fireEvent.pointerMove(canvas, { clientX: 0, clientY: 0 })
+            }
+          }
+
+          const input = screen.getByTestId('ml-ephant-conversation-input')
+          fireEvent.change(input, { target: { value: 'Make this part' } })
+          if (drawing === 'marked') {
+            fireEvent.click(
+              screen.getByRole('button', {
+                name: 'Capture viewport screenshot',
+              })
+            )
+            fireEvent.click(
+              screen.getByTestId('ml-ephant-conversation-input-button')
+            )
+          } else {
+            fireEvent.keyDown(input, { key: 'Enter' })
+          }
+
+          expect(handleProcess).toHaveBeenCalledExactlyOnceWith(
+            'Make this part',
+            undefined,
+            drawing === 'marked'
+              ? [
+                  expect.objectContaining({
+                    name: expect.stringMatching(/^viewport-screenshot-/),
+                  }),
+                  expect.objectContaining({
+                    name: expect.stringMatching(
+                      /^annotated-viewport-screenshot-[0-9a-f-]{36}\.png$/
+                    ),
+                    type: 'image/png',
+                  }),
+                ]
+              : []
+          )
+          if (drawing === 'marked') {
+            await waitFor(() => expect(attachButton).not.toBeInTheDocument())
+          } else {
+            expect(zoodleButton).toHaveAttribute('aria-pressed', 'true')
+            expect(attachButton).toBeEnabled()
+          }
+        } finally {
+          vi.unstubAllGlobals()
+        }
+      }
+    )
 
     test('shows attached files when files are added via drag and drop', async () => {
       renderConversation()
