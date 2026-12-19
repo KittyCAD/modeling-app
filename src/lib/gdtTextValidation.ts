@@ -1,7 +1,8 @@
-/** GDT command text is written as a double-quoted KCL string literal. */
-export async function validateGdtText({ data }: { data: unknown }) {
+export async function validateGdtText(arg: { data: unknown; isNote?: true }) {
+  const { data, isNote } = arg
   if (typeof data !== 'string') return 'Enter GD&T text to continue.'
-  if (data.includes('"')) {
+  if (data.includes('"') && (!isNote || data.includes("'"))) {
+    if (isNote) return 'Use either single or double quotes in a note.'
     return 'Double quotes are not supported in GD&T text. Remove them to continue.'
   }
   if (data.includes('\\')) {

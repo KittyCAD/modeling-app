@@ -3,6 +3,22 @@ import { describe, expect, it } from 'vitest'
 
 describe('GD&T command text', () => {
   it.each([
+    null,
+    undefined,
+    42,
+    {},
+    `a"'b`,
+    '"a"\\b',
+    '"a"\nb',
+    '"a"\rb',
+    '"a"\tb',
+  ])('rejects unsupported note input: %s', async (data) => {
+    expect(await validateGdtText({ data, isNote: true })).toEqual(
+      expect.any(String)
+    )
+  })
+
+  it.each([
     'Use "datum A" after polish',
     'C:\\parts',
     'line\nbreak',

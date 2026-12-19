@@ -1,5 +1,5 @@
-import { getNextAvailableDatumName } from '@src/lang/modifyAst/gdt'
-import { type Artifact, assertParse } from '@src/lang/wasm'
+import { addNoteGdt, getNextAvailableDatumName } from '@src/lang/modifyAst/gdt'
+import { type Artifact, assertParse, recast } from '@src/lang/wasm'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import {
   extrudeSelectionRequiresBodyType,
@@ -179,14 +179,40 @@ gdt::datum(face = capEnd001, name = "A")`
   })
 })
 
+const gdtTextCases = [
+  ['GDT Note', 'note', `Use the part's "datum A"`, 'Use "datum A"'],
+  ['GDT Annotation', 'annotation', 'Use "datum A"', "Use the part's datum"],
+  ['GDT Datum', 'name', 'Use "datum A"', "Use the part's datum"],
+] as const
+
 describe('GDT text input validation', () => {
-  it.each([
-    ['GDT Note', 'note'],
-    ['GDT Annotation', 'annotation'],
-    ['GDT Datum', 'name'],
-  ] as const)(
+  it('preserves double quotes when creating and editing a note', async () => {
+    const { instance } = await buildTheWorldAndNoEngineConnection()
+    const created = addNoteGdt({
+      ast: assertParse('@settings(kclVersion = 3.0)', instance),
+      note: 'Use "datum A" after polish',
+      wasmInstance: instance,
+    })
+    if (created instanceof Error) throw created
+    const code = recast(created.modifiedAst, instance)
+    if (code instanceof Error) throw code
+    expect(code).toContain(`gdt::note(note = 'Use "datum A" after polish')`)
+
+    const edited = addNoteGdt({
+      ast: assertParse(code, instance),
+      nodeToEdit: created.pathToNode,
+      note: 'Use "datum B" after polish',
+      wasmInstance: instance,
+    })
+    if (edited instanceof Error) throw edited
+    expect(recast(edited.modifiedAst, instance)).toBe(
+      code.replace('datum A', 'datum B')
+    )
+  })
+
+  it.each(gdtTextCases)(
     'rejects unsupported quotes in %s',
-    async (commandName, argName) => {
+    async (commandName, argName, invalid, valid) => {
       const config = modelingMachineCommandConfig[commandName]
       if (!config || isArray(config))
         throw new Error('Expected a command config')
@@ -198,17 +224,17 @@ describe('GDT text input validation', () => {
       }
       expect(
         await arg.validation({
-          data: { [argName]: 'Use "datum A"' },
+          data: { [argName]: invalid },
           context: {} as CommandBarContext,
         })
       ).toEqual(expect.any(String))
       expect(
         await arg.validation({
-          data: 'Use "datum A"',
+          data: invalid,
           context: {} as CommandBarContext,
         })
       ).toEqual(expect.any(String))
-      for (const data of ['Use datum A', { [argName]: 'Use datum A' }]) {
+      for (const data of [valid, { [argName]: valid }]) {
         expect(
           await arg.validation({ data, context: {} as CommandBarContext })
         ).toBe(true)
@@ -218,13 +244,9 @@ describe('GDT text input validation', () => {
 })
 
 describe('GDT dialog text validation', () => {
-  it.each([
-    ['GDT Note', 'note'],
-    ['GDT Annotation', 'annotation'],
-    ['GDT Datum', 'name'],
-  ] as const)(
+  it.each(gdtTextCases)(
     'keeps invalid %s text editable and submits the corrected draft',
-    async (commandName, argName) => {
+    async (commandName, argName, invalid, valid) => {
       const config = modelingMachineCommandConfig[commandName]
       if (!config || isArray(config)) throw new Error('Expected GDT config')
       const arg = Object.entries(config.args ?? {}).find(
@@ -265,17 +287,12 @@ describe('GDT dialog text validation', () => {
             name: command.name,
             groupId: command.groupId,
             argDefaultValues: {
-              [argName]: 'Use "datum A"',
+              [argName]: invalid,
               nodeToEdit: [1, 2],
             },
           },
         })
-        for (const text of [
-          'Use "datum A"',
-          'C:\\parts',
-          'line\nbreak',
-          'tab\there',
-        ]) {
+        for (const text of [invalid, 'C:\\parts', 'line\nbreak', 'tab\there']) {
           actor.send({
             type: 'Submit command from dialog',
             data: { argumentsToSubmit: { [argName]: text, framePlane: 'XZ' } },
@@ -298,14 +315,14 @@ describe('GDT dialog text validation', () => {
           type: 'Submit command from dialog',
           data: {
             argumentsToSubmit: {
-              [argName]: "Use the part's datum",
+              [argName]: valid,
               framePlane: 'XZ',
             },
           },
         })
         await vi.waitFor(() =>
           expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
-            [argName]: "Use the part's datum",
+            [argName]: valid,
             framePlane: 'XZ',
             nodeToEdit: [1, 2],
           })
