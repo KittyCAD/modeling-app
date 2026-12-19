@@ -33,6 +33,7 @@ import {
 import type { ConversationResultsPage } from '@kittycad/lib'
 import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 
+const librariesUrl = '/home?workspace=home'
 const projectId = '12902000-0000-4000-8000-000000000091'
 const isProjectUrl = (url: URL) => url.pathname === `/project/${projectId}`
 const otherProjectId = '12902000-0000-4000-8000-000000000093'
@@ -252,7 +253,7 @@ test(
       })
     )
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await page
       .getByRole('link', { name: 'Open Shared Designs library' })
       .click({ timeout: 90_000 })
@@ -340,7 +341,7 @@ test(
       return route.fallback()
     })
     await setup(context, page, testInfo)
-    await page.goto('/home?workspace=home')
+    await page.goto(librariesUrl)
     await waitForAppLoad(page)
     await expect(
       page.getByTestId('project-status-badge').filter({ hasText: 'View-only' })
@@ -417,7 +418,7 @@ test(
     await setup(context, page, testInfo)
 
     try {
-      await page.goto('/home')
+      await page.goto(librariesUrl)
       const firstProject = page.getByText(project.title, { exact: true })
       const loading = page.getByRole('status', { name: 'Loading projects' })
       await expect(firstProject).toBeVisible({ timeout: 20_000 })
@@ -472,7 +473,7 @@ for (const startEmpty of [false, true]) {
         await route.fallback()
       })
       try {
-        await page.goto('/home')
+        await page.goto(librariesUrl)
         await waitForAppLoad(page)
         const loading = page.getByRole('status', { name: 'Loading projects' })
         const cloudLibraries = page.getByRole('region', {
@@ -521,7 +522,7 @@ test(
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await waitForAppLoad(page)
     const refresh = page.getByRole('button', { name: 'Refresh projects' })
     await expect(refresh).toHaveAttribute('aria-busy', 'false')
@@ -984,7 +985,7 @@ test(
           response.request().headers().authorization
         )
     })
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await expect(page.getByTestId('home-header')).toBeVisible({
       timeout: 30_000,
     })
@@ -1080,7 +1081,7 @@ test(
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await page
       .getByTestId('project-link')
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
@@ -1154,7 +1155,7 @@ test(
     remote.project.files['other.kcl'] =
       '@settings(kclVersion = 3.0)\n// target buffer\n'
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await waitForAppLoad(page)
     await applyTestSceneMode(page)
     await page
