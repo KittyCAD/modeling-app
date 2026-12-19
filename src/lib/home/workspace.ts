@@ -40,11 +40,16 @@ export function createHomeWorkspace({
     )
     return tab?.scope === 'global' ? tab.query : localSearch
   })
+  const hasComposer = computed(() =>
+    areas.value.some(
+      (area) => area.scope === 'global' && area.id === 'home.composer'
+    )
+  )
   const route = computed(() => {
     const location = router.value.location.value
     const requested =
       new URLSearchParams(location.search).get('workspace') ??
-      (location.pathname.startsWith(PATHS.LIBRARY + '/')
+      (location.pathname.startsWith(PATHS.LIBRARY + '/') || !hasComposer.value
         ? 'home'
         : 'home.composer')
     const store = tabs.value
