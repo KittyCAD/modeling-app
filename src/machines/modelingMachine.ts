@@ -243,7 +243,10 @@ async function enterSketchSolveFromSketchBlockArtifact({
     kclManager.sceneInfra.camControls,
     planeData.type === 'extrudeFace'
   )
-  if (engineCommandManager.geometryOnly) {
+  if (
+    kclManager.sceneInfra.camControls.localCameraMode ||
+    engineCommandManager.geometryOnly
+  ) {
     await positionLocalSketchSolveCamera(kclManager, planeData, signal)
   }
   kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
@@ -1380,7 +1383,10 @@ export const modelingMachine = setup({
           kclManager.sceneInfra.camControls,
           result.type === 'extrudeFace'
         )
-        if (engineCommandManager.geometryOnly) {
+        if (
+          kclManager.sceneInfra.camControls.localCameraMode ||
+          engineCommandManager.geometryOnly
+        ) {
           await positionLocalSketchSolveCamera(kclManager, result, signal)
         }
 

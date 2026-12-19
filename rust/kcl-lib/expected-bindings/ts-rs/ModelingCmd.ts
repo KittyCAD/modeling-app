@@ -1863,7 +1863,7 @@ format: Export3dFormat,
  */
 kcl_source?: KclProject | null, 
 /**
- * Optional compression for the binary response. Defaults to uncompressed.
+ * Optional compression of the complete binary MessagePack response. Defaults to uncompressed.
  */
 compression?: CompressionType | null, };
 
@@ -2186,6 +2186,12 @@ extras: Array<GltfExportExtra>,
  * Tessellation to use when this export needs to generate a display mesh.
  */
 tessellation?: TessellationOptions, 
+/**
+ * Include offline Studio viewport data, including hidden bodies and their IDs,
+ * native selection topology, and sketch frames. Applies to full-scene visual
+ * exports with geometry UUIDs, sketches, and regions enabled.
+ */
+studio_viewport?: boolean, 
 /**
  * Named views in the scene.
  */
