@@ -1,4 +1,4 @@
-import type { NativeSelectionBody } from './SelectionTopology'
+import type { NativeSelectionBody } from '@src/clientSideScene/localRenderer/SelectionTopology'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader'
 
 export type KITTYCAD_GLTF = GLTF & {
@@ -66,6 +66,7 @@ type KITTYCAD_GLTF_SOLID = {
   extras: {
     KITTYCAD: {
       material: number
+      uuid?: string
     }
   }
 }

@@ -35,7 +35,7 @@ import type { KclManager } from '@src/lang/KclManager'
 import type RustContext from '@src/lib/rustContext'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { Themes, getResolvedTheme } from '@src/lib/theme'
-import { reportRejection } from '@src/lib/trap'
+import { reject, reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { CommandBarActorType } from '@src/machines/commandBarMachine'
 import type {
@@ -351,7 +351,7 @@ export class SceneEntities {
     // Some planar faces need the engine to change their parameterization
     // before computing the sketch frame. The current model must still be live.
     if (renderer && !this.engineCommandManager.isReady) {
-      throw new Error('The sketch frame is unavailable for this face.')
+      return reject(new Error('The sketch frame is unavailable for this face.'))
     }
     const enabled = await this.engineCommandManager.sendSceneCommand({
       type: 'modeling_cmd_req',
@@ -366,7 +366,7 @@ export class SceneEntities {
     })
     const enableResponse = isArray(enabled) ? enabled[0] : enabled
     if (!enableResponse?.success) {
-      throw new Error('Could not enter sketch mode on this face.')
+      return reject(new Error('Could not enter sketch mode on this face.'))
     }
 
     try {
@@ -380,7 +380,9 @@ export class SceneEntities {
         const result = singleResponse.resp.data.modeling_response
         if (result.type === 'get_sketch_mode_plane') return result.data
       }
-      throw new Error('The engine did not return a sketch frame for this face.')
+      return reject(
+        new Error('The engine did not return a sketch frame for this face.')
+      )
     } finally {
       await this.engineCommandManager.sendSceneCommand({
         type: 'modeling_cmd_req',

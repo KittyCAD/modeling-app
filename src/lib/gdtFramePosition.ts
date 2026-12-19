@@ -1349,11 +1349,10 @@ export async function getDistanceFrameDefaults({
   let sceneBounds: Promise<BoundingBox | undefined> | undefined
   const boundingBox: DistanceBoundsQuery = (entityIds) => {
     if (!entityIds.length && sceneBounds) return sceneBounds
-    const query = getBoundingBoxForGdtEntities({
-      engineCommandManager: engine,
-      entityIds,
-      outputUnit,
-      includeEntireScene: true,
+    const query = getGeometryData(engine, {
+      type: 'bounding_box',
+      entity_ids: entityIds,
+      output_unit: outputUnit,
     })
     if (!entityIds.length) sceneBounds = query
     return query

@@ -601,12 +601,10 @@ export class LocalRenderer {
     const { planeRenderer, edgeRenderer, sketchLineRenderer } = gpu
     planeRenderer.updateDefaultPlanes(this.host.defaultPlanes())
     planeRenderer.setDefaultVisibility(this.settings.defaultPlaneVisibility)
-    const targets = Array.from(planeRenderer.planes, ([id, plane]) => {
-      if (!plane.defaultPlane && this.hiddenObjects.has(id)) {
-        plane.group.visible = !this.hiddenObjects.get(id)
-      }
-      return plane.meshes
-    }).flat()
+    const targets = Array.from(
+      planeRenderer.planes.values(),
+      (plane) => plane.meshes
+    ).flat()
 
     // Rebuild lookups
     this.targetsByEntityId.clear()
@@ -849,6 +847,8 @@ export class LocalRenderer {
       }
     }
 
+    // Unhandled commands fall through to the live Engine.
+    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
     switch (cmd.type) {
       case 'select_entity':
         this.selectedEntityIds = [
@@ -2347,7 +2347,7 @@ export class LocalRenderer {
     // The faces are all the model draws: the engine exports only triangles.
     // Edges and sketch lines are built from its B-rep data, in drawnModel.
     const faces: Mesh[] = []
-    currentModel.traverse((object) => {
+    currentModel.traverseVisible((object) => {
       // Faces, but not regions, which are never drawn.
       if (object instanceof Mesh && !object.userData.isSketchRegion) {
         faces.push(object)
