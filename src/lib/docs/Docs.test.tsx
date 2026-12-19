@@ -269,3 +269,14 @@ it('signals readiness after a cached reader attaches and on each reveal', async 
   unmount()
   expect(ready).toBe(false)
 })
+
+it('edits one search entry and restores the previous topic when cleared', () => {
+  render(<Docs />)
+  fireEvent.click(screen.getByRole('button', { name: /CLI manual/ }))
+  const field = screen.getByRole('searchbox')
+  for (const value of ['sk', 'sketch', ''])
+    fireEvent.change(field, { target: { value } })
+  expect(screen.getByRole('heading', { name: 'CLI manual' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(screen.getByRole('heading', { name: 'Browse by topic' })).toBeVisible()
+})

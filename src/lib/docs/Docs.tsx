@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useReducer } from 'react'
 import { useAreaVisibility } from '@src/lib/workspaces/AreaPlacement'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -14,15 +14,7 @@ import {
 } from '@src/lib/docs/catalog'
 import styles from './Docs.module.css'
 
-type View = {
-  query: string
-  topic?: string
-  page?: Page
-  hash?: string
-  limit?: number
-}
-
-const home: View = { query: '' }
+import { navigate, pageSize, type View } from '@src/lib/docs/navigation'
 
 function Article({
   page,
@@ -88,9 +80,9 @@ function Article({
         ) {
           event.preventDefault()
           open({
+            kind: 'article',
             page: target,
-            hash: target.path.includes('#') ? '' : url.hash,
-            query: '',
+            hash: target.path.includes('#') ? undefined : url.hash || undefined,
           })
         } else if (window.electron) {
           event.preventDefault()
@@ -123,10 +115,12 @@ export default function Docs({
 }: {
   register?: (reader: DocsReader) => () => void
 }) {
-  const [history, setHistory] = useState<View[]>([home])
+  const [history, open] = useReducer(navigate, [{ kind: 'home' }])
   const view = history[history.length - 1]
-  const { page, query, topic, limit = 40 } = view
-  const open = (next: View) => setHistory((previous) => [...previous, next])
+  const query = view.kind === 'search' ? view.query : ''
+  const topic = view.kind === 'topic' ? view.topic : undefined
+  const limit =
+    view.kind === 'search' || view.kind === 'topic' ? view.limit : pageSize
   const input = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const visible = useAreaVisibility()
@@ -136,11 +130,7 @@ export default function Docs({
     return register({
       element: root.current,
       search(query) {
-        setHistory((previous) =>
-          previous[previous.length - 1].query === query
-            ? previous
-            : [...previous, { query }]
-        )
+        open({ kind: 'search', query, limit: pageSize })
       },
       show(url) {
         const target = url.startsWith('https://zoo.dev/docs/')
@@ -150,28 +140,11 @@ export default function Docs({
           return new Error(
             'Use a Zoo documentation URL returned by docs.search.'
           )
-        setHistory((previous) => {
-          const current = previous[previous.length - 1]
-          if (
-            target ? current.page === target && !current.hash : current === home
-          )
-            return previous
-          return [...previous, target ? { page: target, query: '' } : home]
-        })
+        open(target ? { kind: 'article', page: target } : { kind: 'home' })
       },
     })
   }, [register, visible])
-  const search = (value: string) => {
-    if (!value.trim() && !page && !query) return
-    if (!value && query) {
-      setHistory((previous) => previous.slice(0, -1))
-      return
-    }
-    const next = { query: value }
-    setHistory((previous) =>
-      query ? [...previous.slice(0, -1), next] : [...previous, next]
-    )
-  }
+  const search = (query: string) => open({ kind: 'edit', query })
   const hits = useMemo(
     () =>
       query.trim()
@@ -185,7 +158,7 @@ export default function Docs({
   )
   const show = (path: string) => {
     const found = byPath.get(path)
-    if (found) open({ page: found, query: '' })
+    if (found) open({ kind: 'article', page: found })
   }
   return (
     <div ref={root} className={styles.area} data-reading-surface>
@@ -198,7 +171,7 @@ export default function Docs({
             iconOnly
             aria-label="Back"
             title="Back"
-            onClick={() => setHistory((previous) => previous.slice(0, -1))}
+            onClick={() => open({ kind: 'back' })}
           >
             <CustomIcon name="arrowLeft" aria-hidden="true" />
           </ActionButton>
@@ -229,10 +202,10 @@ export default function Docs({
             }}
           />
         </label>
-        {page && (
+        {view.kind === 'article' && (
           <ActionButton
             Element="externalLink"
-            to={'https://zoo.dev' + page.path + (view.hash ?? '')}
+            to={'https://zoo.dev' + view.page.path + (view.hash ?? '')}
             variant="secondary"
             size="sm"
             iconOnly
@@ -244,8 +217,8 @@ export default function Docs({
           </ActionButton>
         )}
       </div>
-      {page ? (
-        <Article page={page} hash={view.hash} open={open} />
+      {view.kind === 'article' ? (
+        <Article page={view.page} hash={view.hash} open={open} />
       ) : (
         <div key={query || topic} className={styles.scroll}>
           <div className={styles.inner}>
@@ -285,12 +258,7 @@ export default function Docs({
                           Element="button"
                           size="sm"
                           variant="secondary"
-                          onClick={() =>
-                            setHistory((previous) => [
-                              ...previous.slice(0, -1),
-                              { ...view, limit: limit + 40 },
-                            ])
-                          }
+                          onClick={() => open({ kind: 'more' })}
                         >
                           Show more
                         </ActionButton>
@@ -328,7 +296,13 @@ export default function Docs({
                       <button
                         type="button"
                         className={styles.topic}
-                        onClick={() => open({ query: '', topic: item.name })}
+                        onClick={() =>
+                          open({
+                            kind: 'topic',
+                            topic: item.name,
+                            limit: pageSize,
+                          })
+                        }
                       >
                         <span className="font-medium tracking-tight">
                           {item.name}
