@@ -125,6 +125,24 @@ const setup = (accountId?: () => string) => {
 }
 
 describe('memory cloud storage', () => {
+  it('retires mounted versions on account changes even if the account signs back in', async () => {
+    const account = signal('alice')
+    const { storage } = setup(() => account.value)
+    vi.mocked(parseProjectArchive).mockResolvedValueOnce([
+      { relativePath: 'main.kcl', data: new TextEncoder().encode('private') },
+    ])
+    const saved = await storage.versions.open(
+      'one',
+      'previous',
+      new AbortController().signal
+    )
+    if (saved === 'current') throw new Error('Expected a saved version')
+    account.value = 'bob'
+    account.value = 'alice'
+    expect(saved.signal.aborted).toBe(true)
+    expect(await storage.operations.exists(saved.path)).toBe(false)
+  })
+
   it('mounts the requested version read-only without replacing the live project', async () => {
     const { storage, diskWrite } = setup()
     const live = await storage.openProject('one')
@@ -146,7 +164,7 @@ describe('memory cloud storage', () => {
       'one',
       'previous',
       undefined,
-      signal
+      expect.any(AbortSignal)
     )
     const file = posix.join(saved.path, 'parts/main.kcl')
     const { operations } = storage

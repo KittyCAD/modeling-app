@@ -6,14 +6,9 @@ import type {
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { PATHS } from '@src/lib/routePaths'
-import { PUBLISHED_VERSION } from '@src/lib/constants'
 import type { TabBinding } from '@src/lib/workspaces/scope'
 
 type ProjectBinding = Exclude<TabBinding, { scope: 'global' }>
-
-export function versionLabel(id: string) {
-  return id === PUBLISHED_VERSION ? 'Published' : '@' + id.slice(-8)
-}
 
 export type WorkspaceTab =
   | {
@@ -48,8 +43,7 @@ export function projectWorkspaceHref(
       ? `${PATHS.PROJECT}/${encodeURIComponent(project.id)}`
       : `${PATHS.LOCAL}/${encodeURIComponent(project.path)}`
   const search = new URLSearchParams()
-  if (project.kind === 'cloud' && project.versionId)
-    search.set('version', project.versionId)
+  if (project.versionId) search.set('version', project.versionId)
   if (file) {
     search.set('file', file)
   }

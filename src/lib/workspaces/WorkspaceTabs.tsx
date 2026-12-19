@@ -7,11 +7,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import type { CapabilityOf } from 'plankton'
 import { reportRejection } from '@src/lib/trap'
 import type { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import {
-  historyForTab,
-  versionLabel,
-  type WorkspaceTab,
-} from '@src/lib/workspaces/tabs'
+import { historyForTab, type WorkspaceTab } from '@src/lib/workspaces/tabs'
 import { Link } from 'react-router-dom'
 
 const tabIcons = {
@@ -23,7 +19,7 @@ const tabIcons = {
 function tabLabel(tab: WorkspaceTab, showProject: boolean) {
   if (tab.scope === 'global') return tab.label
   const { metadata, version } = tab.opening.project.value
-  const prefix = version ? versionLabel(version.versionId) + ' ' : ''
+  const prefix = version ? `${version.label} ` : ''
   const project = prefix + metadata.title
   if (tab.scope !== 'file' || !tab.file) return project
   const name = posix.basename(tab.file)

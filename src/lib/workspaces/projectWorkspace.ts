@@ -1,3 +1,4 @@
+import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import { PATHS } from '@src/lib/routePaths'
@@ -47,15 +48,19 @@ export function createProjectWorkspace(
     const projects = inputs.projects.value
     const project = opening.project.value
     const root = project.contents.path
-    const cloudId = (project.version ?? project.storage)?.projectId
+    const origin = projectOrigin(project)
     const ref =
-      cloudId !== undefined
+      origin.type === 'cloud'
         ? {
             kind: 'cloud' as const,
-            id: cloudId,
+            id: origin.projectId,
             versionId: project.version?.versionId,
           }
-        : { kind: 'local' as const, path: root }
+        : {
+            kind: 'local' as const,
+            path: origin.path,
+            versionId: project.version?.versionId,
+          }
     const url = new URL(
       location.pathname + location.search,
       'https://app.zoo.dev'
@@ -137,8 +142,7 @@ export function createProjectWorkspace(
     const base = new URL(publish({ scope: 'project', project: ref }), url)
       .pathname
     const onProjectRoute =
-      (ref.kind !== 'cloud' ||
-        (url.searchParams.get('version') ?? undefined) === ref.versionId) &&
+      (url.searchParams.get('version') ?? undefined) === ref.versionId &&
       (location.pathname === base ||
         decodeURI(location.pathname) === decodeURI(base))
     function synchronize() {

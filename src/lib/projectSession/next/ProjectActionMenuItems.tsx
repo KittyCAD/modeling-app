@@ -1,3 +1,4 @@
+import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import usePlatform from '@src/hooks/usePlatform'
@@ -177,11 +178,11 @@ export function OpenDesktopMenuItem({
   className,
   close,
 }: ProjectMenuItemProps) {
-  const { storage, version } = session.project.value
+  const project = session.project.value
   return (
     <OpenInDesktopAppLink
-      id={(version ?? storage)?.projectId}
-      versionId={version?.versionId}
+      id={cloudProjectId(project)}
+      versionId={project.version?.versionId}
       className={className}
       close={close}
     />

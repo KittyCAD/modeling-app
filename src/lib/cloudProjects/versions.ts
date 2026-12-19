@@ -1,4 +1,5 @@
-import { computed } from '@preact/signals-core'
+import { cloudRevisionLabel } from '@src/lib/cloudProjects/revisionLabel'
+import { computed, effect } from '@preact/signals-core'
 import { PUBLISHED_VERSION } from '@src/lib/constants'
 import {
   type createCloudProjectRuntime,
@@ -12,10 +13,7 @@ import {
   listRemoteProjectVersions,
 } from '@src/lib/cloudProjects/runtime/api'
 import { parseProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
-import type {
-  CloudApiConfig,
-  ProjectArchiveFile,
-} from '@src/lib/cloudProjects/runtime/types'
+import type { CloudApiConfig } from '@src/lib/cloudProjects/runtime/types'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
@@ -43,16 +41,78 @@ export function createCloudVersions(
     operations: { ...scheduler.operations, canReadWrite: async () => false },
   }
 
+  // A retained Tab can outlive the sign-in that authorized its download.
+  let owner = new AbortController()
+  let stop: (() => void) | undefined
+  function observeOwner() {
+    let account = config().accountId
+    return effect(() => {
+      const next = config().accountId
+      if (next === account) return
+      account = next
+      const previous = owner
+      owner = new AbortController()
+      previous.abort()
+    })
+  }
+
   async function open(
     projectId: string,
     versionId: string,
     signal: AbortSignal,
     username?: string
   ) {
-    signal.throwIfAborted()
-    if (versionId === PUBLISHED_VERSION)
-      return openPublished(projectId, username, signal)
+    stop ??= observeOwner()
     const session = config()
+    const lifetime = owner.signal
+    signal = AbortSignal.any([signal, lifetime])
+    signal.throwIfAborted()
+    const snapshot =
+      versionId === PUBLISHED_VERSION
+        ? await downloadPublished(session, projectId, username, signal)
+        : await downloadSaved(session, projectId, versionId, signal)
+    signal.throwIfAborted()
+    if (snapshot === 'current') return snapshot
+    const { files, ...metadata } = snapshot
+    const path = paths.join(root, crypto.randomUUID())
+    let released = false
+    const release = () => {
+      if (released) return
+      released = true
+      lifetime.removeEventListener('abort', release)
+      void memory
+        .rm(path, { recursive: true, force: true })
+        .catch(reportRejection)
+    }
+    try {
+      await hydrateCloudProject(memory, path, files)
+      signal.throwIfAborted()
+    } catch (error) {
+      release()
+      return Promise.reject(error)
+    }
+    if (session.accountId !== config().accountId) {
+      release()
+      return Promise.reject(
+        new Error('The cloud account changed while opening this version.')
+      )
+    }
+    lifetime.addEventListener('abort', release, { once: true })
+    return {
+      signal: lifetime,
+      caseSensitive: true,
+      ...metadata,
+      path,
+      release,
+    }
+  }
+
+  async function downloadSaved(
+    session: CloudApiConfig,
+    projectId: string,
+    versionId: string,
+    signal: AbortSignal
+  ) {
     const version = await getRemoteProjectVersion(
       session,
       { id: projectId },
@@ -72,19 +132,20 @@ export function createCloudVersions(
     signal.throwIfAborted()
     const files = await parseProjectArchive(archive)
     return {
-      ...(await mountSnapshot(session, signal, files)),
+      files,
+      label: `@${cloudRevisionLabel(versionId)}`,
       title: version.title,
       defaultFile: version.entrypoint_path,
       canOpenWorkingCopy: false,
     }
   }
 
-  async function openPublished(
+  async function downloadPublished(
+    session: CloudApiConfig,
     projectId: string,
     username: string | undefined,
     signal: AbortSignal
   ) {
-    const session = config()
     const { getPublishedProjectInfo, downloadProjectById } = await import(
       '@src/lib/cloudProjects/runtime/project'
     )
@@ -123,44 +184,21 @@ export function createCloudVersions(
       data: file.requestedData,
     }))
     return {
-      ...(await mountSnapshot(session, signal, files)),
+      files,
+      label: 'Published',
       title: info.title,
       defaultFile: download.entrypointFilePath,
       canOpenWorkingCopy,
     }
   }
 
-  async function mountSnapshot(
-    session: CloudApiConfig,
-    signal: AbortSignal,
-    files: ProjectArchiveFile[]
-  ) {
-    signal.throwIfAborted()
-    const path = paths.join(root, crypto.randomUUID())
-    const release = () => {
-      void memory
-        .rm(path, { recursive: true, force: true })
-        .catch(reportRejection)
-    }
-    try {
-      await hydrateCloudProject(memory, path, files)
-      signal.throwIfAborted()
-    } catch (error) {
-      release()
-      return Promise.reject(error)
-    }
-    if (session.accountId !== config().accountId) {
-      release()
-      return Promise.reject(
-        new Error('The cloud account changed while opening this version.')
-      )
-    }
-    return { path, release }
-  }
-
   return {
     mount,
-    dispose: scheduler.dispose,
+    dispose: () => {
+      stop?.()
+      owner.abort()
+      return scheduler.dispose()
+    },
     versions: {
       accountId: computed(() => {
         // Cloud storage uses the token as a temporary owner until the profile loads.

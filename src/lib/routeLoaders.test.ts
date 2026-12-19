@@ -206,6 +206,19 @@ describe('local directory loader', () => {
       editors: registry.required(editorsService),
     }
   }
+  it('never opens a writable directory for an unsupported revision link', async () => {
+    const { app, openProject } = await setup()
+    await expect(
+      localLoader({ app })({
+        request: new Request('https://app.zoo.dev/local/test?version=abc'),
+        params: { path: 'test' },
+        context: undefined,
+        unstable_pattern: '/local/:path',
+      })
+    ).rejects.toThrow('Local project versions are unavailable')
+    expect(openProject).not.toHaveBeenCalled()
+  })
+
   it('leaves the selected project intact when a pending settings read is cancelled', async () => {
     const { app, data, sessions, openProject } = await setup()
     const previous = sessions.openProject({
@@ -607,8 +620,12 @@ describe('cloud project loader', () => {
       provide(projectSettingsService, { prepare: prepareSettings }),
     ])
     const path = '/__zoo_cloud__/api-id'
+    const account = new AbortController()
     const snapshot = {
       path: '/snapshots/old',
+      signal: account.signal,
+      caseSensitive: true,
+      label: 'old',
       title: 'Earlier bracket',
       release: vi.fn(),
     }
@@ -669,10 +686,26 @@ describe('cloud project loader', () => {
       projects,
       readFile,
       loadTab,
+      account,
       snapshot,
       closeProject: vi.spyOn(app, 'closeProject'),
     }
   }
+
+  it('drops a retained snapshot when its owner expires and loads the next account afresh', async () => {
+    const { registry, loadTab, account, snapshot, cloud, projects } =
+      await setupCloud()
+    onTestFinished(() => registry.dispose())
+    const saved = await loadTab('old')
+    const live = await loadTab()
+    account.abort()
+    expect(saved.signal.aborted).toBe(true)
+    expect(snapshot.release).toHaveBeenCalledOnce()
+    expect(projects.currentSession.peek()).toBe(live)
+    snapshot.signal = new AbortController().signal
+    expect(await loadTab('old')).not.toBe(saved)
+    expect(cloud.versions.open).toHaveBeenCalledTimes(2)
+  })
 
   it('keeps file navigation in a saved version separate from the live project', async () => {
     const { registry, cloud, projects, loadTab, snapshot, readFile } =

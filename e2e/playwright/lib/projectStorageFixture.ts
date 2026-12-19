@@ -3,6 +3,7 @@ import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 import { expect } from '@playwright/test'
 import { FsFixture } from '@e2e/playwright/fixtures/fsFixture'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
+import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { projectToml } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import {
@@ -50,6 +51,7 @@ export async function prepareStorage(
   const navigate = (route: string) => navigateToAppRoute(page, route)
   await navigate('/home')
   await waitForAppLoad(page)
+  if (process.env.TARGET === 'web') await applyTestSceneMode(page)
   const home = new HomePageFixture(page)
   await expect(page.getByTestId('home-header')).toBeVisible()
   const fs = FsFixture(page)

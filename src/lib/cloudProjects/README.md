@@ -84,10 +84,15 @@ Signed-out browser users return to that project link after signing in.
 Sharing a project link does not change who can access it.
 
 The `versionControl` extension contributes **Version history** to the Area picker.
+Cloud projects contribute a history source through `versionHistorySourcesFacet`.
+That source translates API pages into revisions and supplies the destination
+for each row. Other providers can supply their own labels and pagination.
+
 Opening a save adds `?version=<id>` to the project URL and opens a separate tab.
 **Project Files** shows the entire saved tree and the same short version ID as
 the tab. Switching files, opening another tab from the tree, and reloading keep
 that version. The session releases its isolated, read-only mount when it closes.
+Signing out or switching accounts also closes saved versions, even in background tabs.
 
 Opening a Personal Cloud card takes you to `/project/:id`. The loader waits for auth, opens the cloud storage mount,
 reads the project, and opens its initial editor

@@ -1,3 +1,5 @@
+import { versionHistorySourcesFacet } from '@src/lib/versionControl/registry/contract'
+import { cloudVersionHistory } from '@src/lib/cloudProjects/registry/versionHistory'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
 import fsZds from '@src/lib/fs-zds'
@@ -23,6 +25,9 @@ export const cloudProjectsExtension: Factory = defineFactory({
     }))
     return {
       items: [
+        contribute(versionHistorySourcesFacet, () =>
+          cloudVersionHistory(services.cloud.versions)
+        ),
         contribute(fileOperationsMountsFacet, () => services.mount),
         contribute(fileOperationsMountsFacet, () => services.versionMount),
         contribute(editorReadOnlyPoliciesFacet, () => ({

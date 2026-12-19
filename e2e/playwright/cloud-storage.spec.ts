@@ -1,4 +1,5 @@
 import { paneRegion } from '@e2e/playwright/lib/paneSupport'
+import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import {
   expectActiveFile,
   projectHistoryButtons,
@@ -93,6 +94,11 @@ test.describe(
         useDefaultWorkspace: true,
       })
 
+      if (testInfo.tags.includes('@live-modeling')) {
+        await page.goto('/home')
+        await waitForAppLoad(page)
+        await applyTestSceneMode(page)
+      }
       await page.goto(`/project/${projectId}`)
       await expectSavedChat(page)
     })
@@ -1249,6 +1255,8 @@ test(
       '@settings(kclVersion = 3.0)\n// target buffer\n'
     await setup(context, page, testInfo)
     await page.goto('/home')
+    await waitForAppLoad(page)
+    await applyTestSceneMode(page)
     await page
       .getByTestId('project-link')
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })

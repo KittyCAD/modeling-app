@@ -18,6 +18,7 @@ import {
   editorReadOnlyPoliciesFacet,
 } from '@src/lib/editors/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import {
   editorSaveService,
   editorAutosavePoliciesFacet,
@@ -73,6 +74,8 @@ const extension = factory({
       const project = session?.project.value
       const cloud = observed.cloud.current.value
       if (!session || !project || !cloud) return null
+      const id = cloudProjectId(project)
+      if (!id) return null
       const { version } = project
       if (version?.versionId === PUBLISHED_VERSION) {
         const router = observed.router.current.value
@@ -81,7 +84,7 @@ const extension = factory({
           className,
           label: version.canOpenWorkingCopy ? 'Open working copy' : undefined,
           onClick: async () => {
-            let projectId = version.projectId
+            let projectId = id
             if (!version.canOpenWorkingCopy) {
               const copy = await cloud.copyPublishedProject(
                 project.contents.path,
@@ -97,8 +100,7 @@ const extension = factory({
           },
         })
       }
-      const id = project.storage?.projectId
-      if (!cloudProject.value || !id) return null
+      if (!cloudProject.value) return null
       if (!project.metadata.readWriteAccess) {
         const onClick = getEditableCopyAction(
           findHomeProjectByPath(observed.entries.value, project.contents.path),
