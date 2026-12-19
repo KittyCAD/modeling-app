@@ -1,0 +1,52 @@
+# Cached native ZDS editor benchmark
+
+This opt-in runner opens a local OPFS project in the regular ZDS application. It dispatches one transaction to the same editor document for each text edit. The unchanged case invokes the view's normal Render action. The application owns the WASM interpreter cache, WebSocket, native Engine session, and loaded model. Command summaries and browser signals are observed from Playwright. The runner does not replace the modeling transport.
+
+## Local services
+
+Build and start the native Engine from the Engine checkout with its normal local SDK/runtime shell. Use a licensed HOOPS runtime, the normal GLB exporter and a geometry-only session. Provision the license through the local Engine launcher. Turn off external telemetry and relay endpoints for this run.
+
+```sh
+cargo build --locked --release --no-default-features --bin engine-api
+env -u DEV -u OTEL_EXPORTER_OTLP_ENDPOINT -u STUNNER_AUTH_URL ZOO_ENV=Development \
+  target/release/engine-api server --public-address 127.0.0.1:8092 \
+  --metrics-address 127.0.0.1:8093 --geometry-only
+```
+
+Start a dedicated Vite process from modeling-app. The localhost token string is the application's local-development sentinel. The browser allows HTTP only to the specified local Vite origin and modeling WebSocket traffic only to the specified native Engine endpoint.
+
+```sh
+BROWSER=none VITE_ZOO_API_TOKEN=localhost VITE_ZOO_BASE_DOMAIN=localhost \
+VITE_ZOO_API_BASE_URL=http://127.0.0.1:5190 \
+VITE_KITTYCAD_WEBSOCKET_URL=ws://127.0.0.1:8092/ws/modeling/commands \
+VITE_ZOOKEEPER_WEBSOCKET_URL=ws://127.0.0.1:5190/local-disabled \
+VITE_ZOO_SITE_BASE_URL=http://127.0.0.1:5190 \
+VITE_ZOO_SITE_APP_URL=http://127.0.0.1:5190 VITE_WASM_URL= \
+node_modules/.bin/vite --host 127.0.0.1 --port 5190 --strictPort --bypass-lock
+```
+
+Run in fresh output directories. Generate the one-hole smoke input with the [existing Engine fixture command](README.md). The full run uses the frozen Phase 6B.1b KCL inputs. Chrome launches with normal pacing.
+
+```sh
+export CHROME_BIN=/run/current-system/sw/bin/google-chrome-stable
+export ZDS_URL=http://127.0.0.1:5190
+export EDITOR_ENGINE_WS=ws://127.0.0.1:8092/ws/modeling/commands
+out=../implicit-results/phase-6b1b-editor
+node tools/implicit-preview/editor.mjs "$out/smoke-radius"
+EDITOR_WORKLOAD=full EDITOR_REPEATS=2 node tools/implicit-preview/editor.mjs "$out/native-paced"
+```
+
+After either run, validate the live native boundary exports and create the per-transition summary. The Python verifier uses NumPy and rhino3dm 8.17.0. Substitute `smoke-radius` below for the one-hole run.
+
+```sh
+python3 tools/implicit-preview/verify-editor-boundaries.py "$out/native-paced"
+node tools/implicit-preview/editor-summary.mjs "$out/native-paced"
+```
+
+The cold measurement starts at navigation and includes app/editor setup. Warm measurements start at editor dispatch. A renderer settlement observation is separate from runtime completion and verified presentation. A preview qualifies only when the per-revision draw and presentation feedback match an image that passes the bore checks. Otherwise the presentation field is null. The same applies to selectable geometry when no matching model is installed. Screenshots and Rhino exports outside the timed window independently show partial previews and verify the native geometry. The command list retains direct and batched operations and counts SetKclVersion as a clear because the Engine removes the scene objects on this command.
+
+The runner requires a matching selectable GLB at cold settlement and on both sides of each edit, including preparation edits. A changed generation must also have a matching successful GLB reply in the wire trace. For unlicensed diagnostics only, set `EDITOR_ALLOW_EXPORT_FAILURE=1`. Unchanged Render and comment revisions can retain the existing selectable model. They do not acquire a new selectable timing unless the generation changes.
+
+Frame observation continues for 1.6 seconds after settlement on traced edits to allow a naturally scheduled draw. That window is excluded from settlement and selectable measurements. The selectable time is the first observation from a browser-side 25 ms check or the settlement check, whichever comes first. It measures readiness to select, separately from presentation. The trace counts renderer markers, compositor screenshots, draws and presentation feedback separately. A passing post-settlement PNG is a screenshot witness and never supplies a presentation timestamp.
+
+The local wire recorder stores only known command types, request and batch member IDs, the batch response flag, response types, error codes and timestamps. It decodes ordinary and zstd-framed MessagePack replies in the Node harness and discards export payloads. The geometry witness is the separate untessellated Rhino export captured after timing.
