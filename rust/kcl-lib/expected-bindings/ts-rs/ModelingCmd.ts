@@ -1863,7 +1863,7 @@ format: Export3dFormat,
  */
 kcl_source?: KclProject | null, 
 /**
- * Optional compression for the binary response. Defaults to uncompressed.
+ * Optional compression of the complete binary MessagePack response. Defaults to uncompressed.
  */
 compression?: CompressionType | null, };
 
@@ -2191,7 +2191,7 @@ tessellation?: TessellationOptions,
  * native selection topology, and sketch frames. Applies to full-scene visual
  * exports with geometry UUIDs, sketches, and regions enabled.
  */
-studio_viewport?: boolean,
+studio_viewport?: boolean, 
 /**
  * Named views in the scene.
  */
