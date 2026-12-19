@@ -1964,6 +1964,10 @@ export class LocalRenderer {
       geometry,
       new MeshStandardMaterial({ color: '#9da7b0', side: DoubleSide })
     )
+    this.installExecutionPreview(model, version)
+  }
+
+  private installExecutionPreview(model: Object3D, version: number) {
     this.clearExecutionPreview()
     this.executionPreviewModel = model
     this.container.dataset.executionPreview = 'true'

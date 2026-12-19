@@ -1,0 +1,173 @@
+// Vite-only fixture host. Exercise the same renderer and preview lifetime as local KCL.
+import { signal } from '@preact/signals-core'
+import { OrthographicCamera, PerspectiveCamera, Vector3 } from 'three'
+import { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
+import { Themes } from '@src/lib/theme'
+import { fieldMesh } from './field'
+if (!import.meta.env.DEV) {
+  throw Error('Development only')
+}
+const q = new URLSearchParams(location.search)
+const container = document.querySelector('#viewport')
+const events = new EventTarget()
+const noop = () => {}
+const controls = {
+  camera: new OrthographicCamera(),
+  target: new Vector3(),
+  zoomInteractionRevision: 0,
+  cancelZoomToFit: noop,
+  domElement: container,
+  cameraChange: { add: () => noop },
+}
+const host = {
+  executionEvents: events,
+  executing: signal(true),
+  sceneGeneration: signal(null),
+  currentSceneGeneration: () => null,
+  selectionFilter: signal([]),
+  commands: { setLocalSelectionCommandHandler: () => noop },
+  sceneInfra: {
+    baseUnitMultiplier: 1,
+    baseUnitChange: { add: () => noop },
+    camControls: controls,
+  },
+  artifacts: () => new Map(),
+  defaultPlanes: () => ({}),
+  claimInitialCameraFrame: () => false,
+  hasErrors: () => false,
+}
+const view = new LocalRenderer(container, host, {
+  theme: Themes.Light,
+  enableSSAO: false,
+  viewportRendering: 'default',
+  shouldHighlightEdges: false,
+  fixedSizeGrid: true,
+  backfaceColor: '#00D5FF',
+  onModelLoadSettled: noop,
+  onRendererFailed: console.error,
+})
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+while (!view.gpu) {
+  if (view.initializationFailed) {
+    throw Error('Renderer initialization failed')
+  }
+  await frame()
+}
+view.setDefaultPlaneVisibility({ xy: false, xz: false, yz: false })
+if (!view.gpu.device) {
+  throw Error('WebGPU required for the field preview')
+}
+const bytes = async (path) => {
+  if (!/^[a-z-]+[.](3dm|json)$/.test(path)) {
+    throw Error('Invalid fixture path')
+  }
+  const response = await fetch(`/target/implicit-fixtures/${path}`)
+  if (!response.ok) {
+    throw Error(`Missing fixture ${path}`)
+  }
+  return new Uint8Array(await response.arrayBuffer())
+}
+let generation = 0
+const show = async (name, mode) => {
+  const revision = ++generation
+  const version = view.executionVersion
+  const data = mode === 'native' ? null : await bytes(`${name}.json`)
+  const native = mode === 'native' ? await bytes(`${name}.3dm`) : null
+  if (revision !== generation || !view.canAcceptPreview(version)) {
+    throw Error('Superseded preview')
+  }
+  const stopped = name === 'stopped'
+  controls.target.set(
+    ...(stopped ? [30, 20, 17.5] : [0, 0, name === 'angled' ? 0 : 6])
+  )
+  if (stopped && q.has('detail')) {
+    controls.target.set(13, 13, 8)
+  }
+  const h = stopped ? (q.has('detail') ? 11 : 45) : 43,
+    w = (h * innerWidth) / innerHeight
+  const camera = q.has('perspective')
+    ? new PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 10000)
+    : new OrthographicCamera(-w, w, h, -h, 0.1, 10000)
+  controls.camera = camera
+  camera.up.set(0, 0, 1)
+  camera.position
+    .set(
+      ...(q.has('top')
+        ? [0, -0.001, 1]
+        : stopped
+          ? [1, 1.6, 1.15]
+          : [0.45, -1, 1.65])
+    )
+    .normalize()
+    .multiplyScalar(145)
+    .add(controls.target)
+  view.updateLocalCamera()
+  await frame()
+  // Do not charge redraw of the prior camera/model to the incoming payload.
+  await view.gpu.device.queue.onSubmittedWorkDone()
+  if (revision !== generation || !view.canAcceptPreview(version)) {
+    throw Error('Superseded preview')
+  }
+  const start = performance.now()
+  const old = view.executionPreviewModel
+  const submitted = new Promise((resolve, reject) => {
+    const off = view.subscribeFrames(() => {
+      if (!view.executionPreviewModel || view.executionPreviewModel === old) {
+        return
+      }
+      off()
+      clearTimeout(timeout)
+      resolve(performance.now() - start)
+    })
+    const timeout = setTimeout(() => {
+      off()
+      reject(Error(`No preview for ${name}`))
+    }, 15000)
+  })
+  if (native) {
+    view.submitNativePreview(native, view.executionVersion, undefined)
+  } else {
+    view.installExecutionPreview(
+      fieldMesh(JSON.parse(new TextDecoder().decode(data))),
+      view.executionVersion
+    )
+  }
+  const submittedMs = await submitted
+  let pending = true
+  const completed = view.gpu.device.queue.onSubmittedWorkDone().finally(() => {
+    pending = false
+  })
+  const tick = () => {
+    if (pending) {
+      requestAnimationFrame(tick)
+    }
+  }
+  tick()
+  await completed
+  return { submittedMs, completeMs: performance.now() - start }
+}
+window.orbit = async () => {
+  const dt = []
+  const axis = new Vector3(0, 0, 1)
+  for (let i = 0; i < 30; i++) {
+    const start = performance.now()
+    controls.camera.position
+      .sub(controls.target)
+      .applyAxisAngle(axis, Math.PI / 60)
+      .add(controls.target)
+    await new Promise((resolve) => {
+      const off = view.subscribeFrames(() => {
+        off()
+        resolve()
+      })
+      view.updateLocalCamera()
+    })
+    await view.gpu.device.queue.onSubmittedWorkDone()
+    dt.push(performance.now() - start)
+  }
+  return dt
+}
+window.show = show
+window.first = await show(q.get('case') || 'angled', q.get('mode') || 'field')
+window.ready = true
+window.addEventListener('pagehide', () => view.dispose(), { once: true })
