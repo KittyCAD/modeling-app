@@ -584,7 +584,7 @@ export const FileExplorerRowElement = ({
       )}
       <CustomIcon
         name={row.icon}
-        className="inline-block w-4 text-current mr-1"
+        className="inline-block h-4 w-4 shrink-0 text-current mr-1"
       />
       {!isMyRowRenaming && !row.isFake ? (
         <span className="overflow-hidden whitespace-nowrap text-ellipsis">

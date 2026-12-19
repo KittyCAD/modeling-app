@@ -177,14 +177,14 @@ function ShareProjectDialog({
                 onFocus={(event) => event.currentTarget.select()}
               />
               <ActionButton
+                variant="primary"
+                size="sm"
                 Element="button"
                 type="button"
-                tabIndex={0}
                 iconStart={{
                   icon: copied ? 'clipboardCheckmark' : 'clipboard',
-                  bgClassName: '!bg-transparent',
                 }}
-                className="min-w-24 shrink-0 self-stretch justify-center whitespace-nowrap !rounded"
+                className="min-w-24 shrink-0 self-stretch whitespace-nowrap"
                 onClick={() => void copyLink(url)}
               >
                 {copied ? 'Copied' : 'Copy link'}
@@ -214,10 +214,12 @@ function ShareProjectDialog({
             </dl>
             {moveProject && (
               <ActionButton
+                variant="secondary"
+                size="sm"
                 Element="button"
                 type="button"
-                iconStart={{ icon: 'folder', bgClassName: '!bg-transparent' }}
-                className="mt-2 w-fit !rounded"
+                iconStart={{ icon: 'folder' }}
+                className="mt-2 w-fit"
                 onClick={() => {
                   onClose()
                   moveProject()
