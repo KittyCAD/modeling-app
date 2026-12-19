@@ -35,6 +35,7 @@
     "@codemirror/state": "^6.5.4",
     "@codemirror/theme-one-dark": "^6.1.3",
     "@csstools/postcss-oklab-function": "^4.0.12",
+    "@floating-ui/dom": "^1.7.6",
     "@headlessui/react": "^1.7.19",
     "@headlessui/tailwindcss": "^0.2.2",
     "@jitl/quickjs-singlefile-cjs-release-sync": "^0.32.0",

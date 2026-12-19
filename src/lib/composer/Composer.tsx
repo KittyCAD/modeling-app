@@ -1,3 +1,4 @@
+import { autoUpdate } from '@floating-ui/dom'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   ComposerDictation,
@@ -69,6 +70,10 @@ export function Composer(props: Props) {
   const [pending, setPending] = useState(false)
   const [dictating, setDictating] = useState(false)
   const [error, setError] = useState('')
+  const [dismissed, dismiss] = useState(false)
+  const sendButton = useRef<HTMLButtonElement>(null)
+  const pill = useRef<HTMLDivElement>(null)
+  const results = useRef<HTMLDivElement>(null)
   const list = useId()
   const root = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | undefined>(undefined)
@@ -131,7 +136,68 @@ export function Composer(props: Props) {
     selected !== undefined && actions[selected] && !actions[selected].disabled
       ? selected
       : first
-  const active = actions[index]
+  const open =
+    !dismissed &&
+    !dictating &&
+    !pending &&
+    (actions.length > 0 || surface === 'palette')
+  // The attachment menu dismisses suggestions, but the draft still has
+  // a send destination. Never execute a hidden command.
+  const active = dismissed
+    ? actions.find((action) => action.message && !action.disabled)
+    : actions[index]
+  useLayoutEffect(() => {
+    const anchor = pill.current
+    const panel = results.current
+    if (!open || !anchor || !panel) return
+    // A top-layer popover escapes Area clipping without moving the list
+    // outside the command dialog's focus boundary.
+    panel.showPopover?.()
+    const visibility =
+      typeof IntersectionObserver === 'undefined'
+        ? undefined
+        : new IntersectionObserver(([entry]) => {
+            panel.style.visibility = entry.isIntersecting ? 'visible' : 'hidden'
+          })
+    visibility?.observe(anchor)
+    const cleanup = autoUpdate(anchor, panel, () => {
+      const rect = anchor.getBoundingClientRect()
+      const above = rect.top - 14
+      const below = window.innerHeight - rect.bottom - 14
+      const up =
+        surface === 'conversation'
+          ? above >= 180 || above > below
+          : below < 180 && above > below
+      Object.assign(panel.style, {
+        left: rect.left + 'px',
+        width: rect.width + 'px',
+        top: up ? 'auto' : rect.bottom + 6 + 'px',
+        bottom: up ? window.innerHeight - rect.top + 6 + 'px' : 'auto',
+        maxHeight: Math.max(0, Math.min(320, up ? above : below)) + 'px',
+      })
+    })
+    const outside = (event: Event) => {
+      if (
+        event.target instanceof Node &&
+        !panel.contains(event.target) &&
+        !root.current?.contains(event.target) &&
+        !sendButton.current?.contains(event.target)
+      ) {
+        dismiss(true)
+        select(undefined)
+      }
+    }
+    if (surface !== 'palette') {
+      document.addEventListener('pointerdown', outside, true)
+      document.addEventListener('focusin', outside, true)
+    }
+    return () => {
+      visibility?.disconnect()
+      cleanup()
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('focusin', outside, true)
+    }
+  }, [open, surface])
   async function execute(action?: ComposerAction) {
     if (
       attachments.loading ||
@@ -203,6 +269,7 @@ export function Composer(props: Props) {
           compartment.of(options(p)),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
+              dismiss(false)
               setText(update.state.doc.toString())
               initial.current.onDraftChange?.(update.state.doc.toString())
               select(undefined)
@@ -246,7 +313,7 @@ export function Composer(props: Props) {
     dom.setAttribute('role', 'textbox')
     dom.setAttribute('aria-multiline', 'true')
     if (testId) dom.dataset.testid = testId
-    if (active) {
+    if (active && open) {
       dom.setAttribute('aria-controls', list)
       dom.setAttribute('aria-activedescendant', list + '-' + index)
       if (selected !== undefined)
@@ -272,6 +339,12 @@ export function Composer(props: Props) {
       }
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
         return false
+      if (event.key === 'Escape' && open) {
+        event.stopPropagation()
+        dismiss(true)
+        select(undefined)
+        return true
+      }
       if (event.key === 'Enter') {
         if (!event.repeat) void execute(active)
         return true
@@ -282,6 +355,7 @@ export function Composer(props: Props) {
         event.key === 'ArrowUp' ||
         (selected !== undefined && ['End', 'Home'].includes(event.key))
       ) {
+        dismiss(false)
         const down = event.key === 'ArrowDown' || event.key === 'Home'
         let pos =
           event.key === 'End'
@@ -301,6 +375,7 @@ export function Composer(props: Props) {
   return (
     <div className={styles.composer} aria-busy={pending || attachments.loading}>
       <div
+        ref={pill}
         className={styles.pill}
         onPasteCapture={props.onPasteCapture}
         {...attachments.events}
@@ -308,7 +383,12 @@ export function Composer(props: Props) {
         {attachments.chips}
         <div className={styles.row}>
           {attachments.menu}
-          <div className={styles.editor} ref={root} />
+          <div
+            className={styles.editor}
+            ref={root}
+            onFocus={() => dismiss(false)}
+            onPointerDown={() => dismiss(false)}
+          />
           {props.controls?.map(({ id, Component }) => (
             <Component
               key={id}
@@ -334,6 +414,7 @@ export function Composer(props: Props) {
           {!props.hideSend && (
             <button
               type="button"
+              ref={sendButton}
               className={styles.send}
               disabled={
                 attachments.loading ||
@@ -362,13 +443,17 @@ export function Composer(props: Props) {
           )}
         </div>
       </div>
-      {actions.length > 0 ? (
+      {open && (
         <div
+          ref={results}
+          popover="manual"
+          data-html2canvas-ignore=""
           className={styles.results}
           id={list}
           role="listbox"
           aria-label="Suggestions"
         >
+          {!actions.length && <p className="px-3 text-2">No results found</p>}
           {actions.map((a, i) => (
             <div
               className={styles.option}
@@ -389,8 +474,6 @@ export function Composer(props: Props) {
             </div>
           ))}
         </div>
-      ) : (
-        surface === 'palette' && <p className="px-3 text-2">No results found</p>
       )}
       {error && (
         <p className="px-2 text-sm" role="alert">

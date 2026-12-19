@@ -52,3 +52,31 @@ it('keeps newly typed text while an earlier submission finishes', async () => {
   await waitFor(() => expect(input).toHaveTextContent('second'))
   expect(send).toHaveBeenCalledWith('first')
 })
+
+it('dismisses floating results without losing the inline draft or running a hidden command', () => {
+  const run = vi.fn()
+  render(
+    <Composer
+      surface="inline"
+      label="Welcome"
+      initialText="draw"
+      behaviors={[
+        { id: 'draw', actions: () => [{ id: 'draw', label: 'Draw', run }] },
+      ]}
+    />
+  )
+  const input = screen.getByRole('textbox', { name: 'Welcome' })
+  const list = screen.getByRole('listbox')
+  expect(list).toHaveAttribute('popover', 'manual')
+  expect(input).toHaveAttribute('aria-controls', list.id)
+  fireEvent.keyDown(input, { key: 'Escape' })
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(input).not.toHaveAttribute('aria-activedescendant')
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(run).not.toHaveBeenCalled()
+  fireEvent.keyDown(input, { key: 'ArrowDown' })
+  expect(screen.getByRole('option')).toHaveAttribute('aria-selected', 'true')
+  fireEvent.pointerDown(document.body)
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(input).toHaveTextContent('draw')
+})
