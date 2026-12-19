@@ -56,21 +56,21 @@ impl ExecutorContext {
         let range = SourceRange::synthetic();
         self.cache.bump_engine_scene_generation().await;
         let engine_scene_generation = self.cache.engine_scene_generation().await;
-        let response = self
-            .engine
-            .transport
-            .inner_send_modeling_cmd(
-                id,
-                range,
-                WebSocketRequest::exec_kcl_project(
-                    id,
-                    project.request.clone(),
-                    kittycad_modeling_cmds::exec_kcl::ExecKclParams::default(),
-                ),
-                Default::default(),
-            )
-            .await
-            .map_err(KclErrorWithOutputs::no_outputs)?;
+        let request = WebSocketRequest::exec_kcl_project(
+            id,
+            project.request.clone(),
+            kittycad_modeling_cmds::exec_kcl::ExecKclParams::default(),
+        );
+        let transport = &self.engine.transport;
+        let response = match self.engine_batch.execution_preview.as_deref() {
+            Some(preview) => transport.execute_kcl_with_previews(id, range, request, preview).await,
+            None => {
+                transport
+                    .inner_send_modeling_cmd(id, range, request, Default::default())
+                    .await
+            }
+        }
+        .map_err(KclErrorWithOutputs::no_outputs)?;
         let response = self
             .engine
             .parse_websocket_response(response, range)

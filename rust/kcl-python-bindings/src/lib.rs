@@ -447,8 +447,7 @@ struct ExecutedKcl {
     filename: String,
 }
 
-/// If mock execution, execute locally.
-/// Otherwise, execute remote on engine, to minimize latency.
+/// Mock sessions use the local interpreter. Live sessions execute on the engine.
 async fn execute_in_context(
     ctx: &ExecutorContext,
     state: &mut ExecState,
@@ -1373,6 +1372,9 @@ fn kcl(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<kcl_api::UnitVolume>()?;
 
     m.add_class::<kcl_session::KclSession>()?;
+    m.add_class::<kcl_session::KclExecution>()?;
+    m.add_function(wrap_pyfunction!(kcl_session::start_kcl_session, m)?)?;
+    m.add_function(wrap_pyfunction!(kcl_session::start_kcl_session_code, m)?)?;
     m.add_class::<ExecOutcome>()?;
     m.add_function(wrap_pyfunction!(kcl_session::new_kcl_session, m)?)?;
     m.add_function(wrap_pyfunction!(kcl_session::new_kcl_session_code, m)?)?;

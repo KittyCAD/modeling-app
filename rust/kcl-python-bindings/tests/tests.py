@@ -484,7 +484,7 @@ solid = extrude(disk, length = 10mm)
     async with await execute_with_retries(
         kcl.new_kcl_session, str(source), geometry_only=True, highlight_edges=False
     ) as session:
-        # All four tools use the executed model after its source is removed.
+        # Follow-up tools use the executed model after its source is removed.
         source.unlink()
         report = await session.sketch_constraint_report()
         assert report.total_sketches() == 1
@@ -497,6 +497,10 @@ solid = extrude(disk, length = 10mm)
         files = await session.export(kcl.FileExportFormat.Step)
         assert files
         assert b"ISO-10303-21" in bytes(files[0].contents)
+
+        preview = await session.preview_export(1024 * 1024)
+        assert isinstance(preview, bytes)
+        assert preview.startswith((b"3D Geometry File Format", b"\x28\xb5\x2f\xfd"))
 
         request = kcl.PhysicalPropertiesRequest()
         request.set_volume(kcl.UnitVolume.CubicMillimeters)
