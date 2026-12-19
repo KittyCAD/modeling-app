@@ -78,7 +78,10 @@ beforeEach(() => {
         status: 'pending',
         requested_at: new Date().toISOString(),
       })
-    if (pathname === '/user' && init?.method === 'PATCH') {
+    if (pathname === '/user' && init?.method === 'GET') {
+      return Response.json(auth.user.peek())
+    }
+    if (pathname === '/user' && init?.method === 'PUT') {
       return Response.json({
         ...auth.user.peek(),
         ...JSON.parse(String(init.body)),
@@ -194,15 +197,32 @@ it('offers both global areas independently and places them together in Account',
   }
 })
 
-it('patches only edited profile fields through the authenticated client', async () => {
+it('merges edits with the latest server profile without writing billing settings', async () => {
   await editProfile()
+  request.mockResolvedValueOnce(
+    Response.json({
+      ...user,
+      last_name: 'Li',
+      phone: '+12125550123',
+      allow_pay_as_you_go: false,
+    })
+  )
   fireEvent.change(screen.getByLabelText('First name'), {
     target: { value: ' Alicia ' },
   })
   saveProfile()
-  expect(await screen.findByText('Alicia Chen')).toBeVisible()
+  expect(await screen.findByText('Alicia Li')).toBeVisible()
   expect(userWrites()).toEqual([
-    { method: 'PATCH', body: { first_name: 'Alicia' } },
+    {
+      method: 'PUT',
+      body: {
+        first_name: 'Alicia',
+        last_name: 'Li',
+        phone: '+12125550123',
+        github: 'alicechen',
+        image: '',
+      },
+    },
   ])
   expect(request).toHaveBeenCalledWith(
     expect.stringMatching(/\/user$/),
@@ -230,26 +250,40 @@ it('keeps the display name and organization separate from personal details', asy
   fireEvent.change(screen.getByLabelText('GitHub'), { target: { value: '' } })
   saveProfile()
   await screen.findByRole('button', { name: 'Edit details' })
-  expect(userWrites()).toEqual([{ method: 'PATCH', body: { github: '' } }])
+  expect(userWrites()).toEqual([
+    { method: 'PUT', body: { github: '', company: 'Personal', image: '' } },
+  ])
   expect(auth.user.peek()).toMatchObject({
     name: 'Alice de Chen',
     company: 'Personal',
   })
 })
 
-it('uses the web session without a token and never retries a rejected patch as a full update', async () => {
+it('uses the web session without a token and does not retry a rejected update', async () => {
   auth.token.value = ''
   await editProfile()
-  request.mockResolvedValueOnce(new Response(null, { status: 405 }))
+  request
+    .mockResolvedValueOnce(Response.json(user))
+    .mockResolvedValueOnce(new Response(null, { status: 405 }))
   fireEvent.change(screen.getByLabelText('Last name'), {
     target: { value: '' },
   })
   saveProfile()
   expect(await screen.findByRole('alert')).toHaveTextContent(/Could not save/)
-  expect(userWrites()).toEqual([{ method: 'PATCH', body: { last_name: '' } }])
-  const patch = request.mock.calls.find(([, init]) => init?.method === 'PATCH')
-  expect(patch?.[1]?.credentials).toBe('include')
-  expect(new Headers(patch?.[1]?.headers).has('Authorization')).toBe(false)
+  expect(userWrites()).toEqual([
+    {
+      method: 'PUT',
+      body: {
+        first_name: 'Alice',
+        last_name: '',
+        github: 'alicechen',
+        image: '',
+      },
+    },
+  ])
+  const put = request.mock.calls.find(([, init]) => init?.method === 'PUT')
+  expect(put?.[1]?.credentials).toBe('include')
+  expect(new Headers(put?.[1]?.headers).has('Authorization')).toBe(false)
   expect(auth.send).not.toHaveBeenCalled()
 })
 
@@ -274,7 +308,9 @@ it.each([{ id: user.id }, { ...user, id: 'bob' }])(
   'rejects an incomplete or mismatched user response ($id)',
   async (response) => {
     await editProfile()
-    request.mockResolvedValueOnce(Response.json(response))
+    request
+      .mockResolvedValueOnce(Response.json(user))
+      .mockResolvedValueOnce(Response.json(response))
     fireEvent.change(screen.getByLabelText('First name'), {
       target: { value: 'Alicia' },
     })
@@ -338,7 +374,9 @@ it('waits for confirmation and preserves concurrent profile edits when changing 
   fireEvent.click(screen.getByRole('switch', { name: 'Pay-as-you-go usage' }))
   expect(userWrites()).toHaveLength(0)
   const profile = Promise.withResolvers<Response>()
-  request.mockImplementationOnce(() => profile.promise)
+  request
+    .mockResolvedValueOnce(Response.json(user))
+    .mockImplementationOnce(() => profile.promise)
   fireEvent.click(screen.getByRole('button', { name: 'Edit details' }))
   fireEvent.change(screen.getByLabelText('First name'), {
     target: { value: 'Alicia' },
@@ -351,8 +389,25 @@ it('waits for confirmation and preserves concurrent profile edits when changing 
     profile.resolve(Response.json({ ...user, first_name: 'Alicia' }))
   })
   expect(userWrites()).toEqual([
-    { method: 'PATCH', body: { first_name: 'Alicia' } },
-    { method: 'PATCH', body: { allow_pay_as_you_go: false } },
+    {
+      method: 'PUT',
+      body: {
+        first_name: 'Alicia',
+        last_name: 'Chen',
+        github: 'alicechen',
+        image: '',
+      },
+    },
+    {
+      method: 'PUT',
+      body: {
+        first_name: 'Alicia',
+        last_name: 'Chen',
+        github: 'alicechen',
+        image: '',
+        allow_pay_as_you_go: false,
+      },
+    },
   ])
   expect(
     screen.getByRole('switch', { name: 'Pay-as-you-go usage' })
@@ -367,7 +422,9 @@ it.each(['signing out', 'switching accounts', 'changing tokens'])(
     await screen.findByText('INV-1')
     await editProfile()
     const profile = Promise.withResolvers<Response>()
-    request.mockImplementationOnce(() => profile.promise)
+    request
+      .mockResolvedValueOnce(Response.json(user))
+      .mockImplementationOnce(() => profile.promise)
     fireEvent.change(screen.getByLabelText('First name'), {
       target: { value: 'Alicia' },
     })
@@ -393,7 +450,9 @@ it.each(['signing out', 'switching accounts', 'changing tokens'])(
 it('does not sign the user back out when the previous session returns a late 401', async () => {
   await editProfile()
   const profile = Promise.withResolvers<Response>()
-  request.mockImplementationOnce(() => profile.promise)
+  request
+    .mockResolvedValueOnce(Response.json(user))
+    .mockImplementationOnce(() => profile.promise)
   fireEvent.change(screen.getByLabelText('First name'), {
     target: { value: 'Alicia' },
   })
@@ -609,4 +668,15 @@ it('discards private account data when signing out during a request', async () =
   })
   expect(screen.queryByText(user.email!)).toBeNull()
   expect(screen.queryByText('$500.00')).toBeNull()
+})
+
+it('does not replace a profile when the fresh read belongs to another account', async () => {
+  await editProfile()
+  request.mockResolvedValueOnce(Response.json({ ...user, id: 'bob' }))
+  fireEvent.change(screen.getByLabelText('First name'), {
+    target: { value: 'Alicia' },
+  })
+  saveProfile()
+  await screen.findByRole('alert')
+  expect(userWrites()).toEqual([])
 })

@@ -1,5 +1,6 @@
 import {
   ApiError,
+  users,
   type Client,
   type UpdateUser,
   type UserResponse,
@@ -118,7 +119,7 @@ export function Link({
 
 type UserPatch = Omit<UpdateUser, 'image' | 'is_onboarded'>
 
-// Each PATCH returns a full user. Apply those responses in the order we saved.
+// Each PUT returns a full user. Apply those responses in the order we saved.
 const userSaves = new WeakMap<AuthRegistryService, Promise<boolean>>()
 
 export function saveUser(props: AccountProps, changes: UserPatch) {
@@ -160,24 +161,27 @@ async function updateUser(
   if (signal.aborted) {
     return false
   }
-  // The SDK only exposes PUT /user, which replaces unrelated profile fields.
-  const client = createKCClient(token, undefined, { signal })
-  if (!client.fetch || !client.baseUrl) {
+  // PUT replaces the profile. Read inside the queue so a billing change
+  // preserves edits from other Areas and other devices.
+  const client = createKCClient(token, undefined, { signal, cache: 'no-store' })
+  const current = await users.get_user_self({ client })
+  if (signal.aborted || !isUserResponse(current) || current.id !== user.id) {
     return false
   }
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if (token) {
-    headers.Authorization = `Bearer ${token}`
-  }
-  const response = await client.fetch(`${client.baseUrl}/user`, {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify(changes),
+  const updated = await users.update_user_self({
+    client,
+    body: {
+      first_name: current.first_name,
+      last_name: current.last_name,
+      username: current.username,
+      company: current.company,
+      discord: current.discord,
+      github: current.github,
+      phone: current.phone,
+      image: '', // An empty URL leaves the existing avatar unchanged.
+      ...changes,
+    },
   })
-  if (!response.ok) {
-    return false
-  }
-  const updated: unknown = await response.json()
   if (signal.aborted || !isUserResponse(updated) || updated.id !== user.id) {
     return false
   }
