@@ -167,11 +167,10 @@ const flattenProjectHelper = (
   parentPath: string, // the parentPath for the given f:FileEntry passed in
   level: number, // the level within the tree for the given f:FileEntry, level starts at 0 goes to positive N
   numberOfSiblings: number,
-  iterationIndex: number
+  positionInSet?: number
 ) => {
   const index = list.length
   const setSize = numberOfSiblings - 2 // for fake folder and file!
-  const positionInSet = iterationIndex - 2
   // mark the parent and level of the FileEntry
   const content: FileExplorerEntry = {
     ...f,
@@ -195,6 +194,7 @@ const flattenProjectHelper = (
 
   const sortedChildren = sortFilesAndDirectories(f.children.slice())
   // keep recursing down the children
+  let childPosition = 0
   for (let i = 0; i < sortedChildren.length; i++) {
     flattenProjectHelper(
       sortedChildren[i],
@@ -202,7 +202,7 @@ const flattenProjectHelper = (
       constructPath({ parentPath: parentPath, name: f.name }),
       level + 1,
       f.children.length,
-      i + 1
+      isRowFake(sortedChildren[i]) ? undefined : ++childPosition
     )
   }
 }
@@ -220,6 +220,7 @@ export const flattenProject = (
   const flattenTreeInOrder: FileExplorerEntry[] = []
 
   // For all children of the project, start the recursion to flatten the tree data structure
+  let position = 0
   for (let index = 0; index < projectChildren.length; index++) {
     flattenProjectHelper(
       projectChildren[index],
@@ -227,15 +228,13 @@ export const flattenProject = (
       projectName, // first parent
       0,
       projectChildren.length,
-      index + 1
+      isRowFake(projectChildren[index]) ? undefined : ++position
     )
   }
   return flattenTreeInOrder
 }
 
-export const isRowFake = (
-  row: FileExplorerRender | FileExplorerRow | FileExplorerEntry
-): boolean => {
+export const isRowFake = (row: FileEntry): boolean => {
   return (
     row.name === FOLDER_PLACEHOLDER_NAME || row.name === FILE_PLACEHOLDER_NAME
   )
