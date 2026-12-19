@@ -1,8 +1,5 @@
 import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
-import {
-  closeOnboardingModalIfPresent,
-  waitForAuthentication,
-} from '@e2e/playwright/lib/appSetup'
+import { waitForAuthentication } from '@e2e/playwright/lib/appSetup'
 import type { Locator, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 import { goToHomePageFromModeling } from '@e2e/playwright/lib/projectSupport'
@@ -32,8 +29,6 @@ export class HomePageFixture {
   sortByDateBtn!: Locator
   sortByNameBtn!: Locator
   appHeader!: Locator
-  tutorialBtn!: Locator
-
   constructor(
     page: Page,
     private readonly scene = new SceneFixture(page)
@@ -56,7 +51,6 @@ export class HomePageFixture {
     this.sortByDateBtn = this.page.getByTestId('home-sort-by-modified')
     this.sortByNameBtn = this.page.getByTestId('home-sort-by-name')
     this.appHeader = this.page.getByTestId('app-header')
-    this.tutorialBtn = this.page.getByTestId('home-tutorial-button')
   }
 
   private _serialiseSortBy = async (): Promise<
@@ -170,9 +164,9 @@ export class HomePageFixture {
     await this.projectButtonNew.click()
     await this.projectTextName.fill(projectTitle)
     await this.projectButtonContinue.click()
-
-    // The stream visibility assertion also waits for project navigation.
-    await closeOnboardingModalIfPresent(this.page)
+    await expect(this.page.getByTestId('stream')).toBeVisible({
+      timeout: 10_000,
+    })
   }
 
   openProject = async (projectTitle: string) => {

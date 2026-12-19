@@ -39,7 +39,6 @@ export const TEST_SETTINGS: DeepPartial<Settings> = {
     appearance: {
       theme: Themes.Dark,
     },
-    onboarding_status: 'dismissed',
   },
   debug: {
     show_panel: true,
@@ -65,11 +64,6 @@ export const TEST_SETTINGS: DeepPartial<Settings> = {
   },
 }
 
-export const TEST_SETTINGS_ONBOARDING_START: DeepPartial<Settings> = {
-  ...TEST_SETTINGS,
-  app: { ...TEST_SETTINGS.app, onboarding_status: '' },
-}
-
 export const TEST_SETTINGS_DEFAULT_THEME: DeepPartial<Settings> = {
   ...TEST_SETTINGS,
   app: { ...TEST_SETTINGS.app, appearance: { theme: Themes.System } },
@@ -78,7 +72,6 @@ export const TEST_SETTINGS_DEFAULT_THEME: DeepPartial<Settings> = {
 export const TEST_SETTINGS_CORRUPTED = {
   app: {
     theme: Themes.Dark,
-    onboardingStatus: 'dismissed',
     projectDirectory: 123 as any,
   },
   debug: {

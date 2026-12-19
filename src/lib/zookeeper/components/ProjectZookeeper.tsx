@@ -1,3 +1,5 @@
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import type { ReadonlySignal } from '@preact/signals-core'
 import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { NIL as uuidNIL } from 'uuid'
 import { computed, type Signal } from '@preact/signals-core'
@@ -22,12 +24,15 @@ const emptySelection = { graphSelections: [], otherSelections: [] }
 
 /** Keep the chat connected for the project opening, including while its pane is closed. */
 export function ProjectZookeeperConnection({
+  activeGroup,
   opening,
   inputs,
   output,
 }: {
+  activeGroup: ReadonlySignal<EditorAreaGroup | undefined>
   inputs: Pick<
     ProjectConversationInputs,
+    | 'projectClientCommands'
     | 'connections'
     | 'auth'
     | 'billing'
@@ -46,6 +51,7 @@ export function ProjectZookeeperConnection({
   const chat = useContext(ProjectZookeeperContext)
   const document = chat?.document
   const editor = chat?.editor
+  const commands = inputs.projectClientCommands?.value
   const connections = inputs.connections.value
   const projects = inputs.projects.value
   const editors = inputs.editors.value
@@ -129,6 +135,20 @@ export function ProjectZookeeperConnection({
             saving,
             refreshProject
           ),
+          activeGroup: () => activeGroup.peek(),
+          connectCommands:
+            commands &&
+            ((current) =>
+              commands.connect({
+                opening,
+                activeGroup: () => current()?.activeGroup?.(),
+                isCurrent: () =>
+                  current()?.projectHost.identity() === opening &&
+                  auth.isLoggedIn.peek() &&
+                  inputs.projectClientCommands.peek() === commands,
+                getApiToken: () => auth.token.peek() ?? '',
+                confirm: (message) => window.confirm(message),
+              })),
           projectHost: {
             identity: () => (project.value ? opening : undefined),
             project: () => project.value,
@@ -181,6 +201,8 @@ export function ProjectZookeeperConnection({
     files,
     connections,
     accountId,
+    activeGroup,
+    commands,
     document,
     opening,
     output,
@@ -188,6 +210,7 @@ export function ProjectZookeeperConnection({
     projects,
     readOnly,
     inputs.storage,
+    inputs.projectClientCommands,
     settings,
   ])
   return null

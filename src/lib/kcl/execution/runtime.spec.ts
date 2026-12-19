@@ -123,6 +123,33 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('advances the execution revision before reporting a borrowed model’s completion', async () => {
+  const model = await runtime()
+  const lease = model.borrowModel(async () => {})
+  if (lease instanceof Error) throw lease
+  const before = model.executionRevision.peek()
+  const done = vi.fn(() => ({
+    revision: model.executionRevision.peek(),
+    executing: model.executing.peek(),
+  }))
+  model.events.addEventListener(SceneExecutionEvents.ExecutionDone, done)
+  try {
+    lease.completed({
+      successful: false,
+      hasErrors: true,
+      isInterrupted: false,
+    })
+    expect(done.mock.results.map(({ value }) => value)).toEqual([
+      {
+        revision: before + 1,
+        executing: false,
+      },
+    ])
+  } finally {
+    lease.release()
+  }
+})
+
 it('reports warnings from a successful execution and clears them after a clean run', async () => {
   const model = await runtime()
   const answer = await model.execute(

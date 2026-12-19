@@ -4,12 +4,13 @@ import type {
 } from '@src/clientSideScene/localRenderer/nativeBrep/snapshot'
 import { readRhinoPreview } from '@src/clientSideScene/localRenderer/nativeBrep/readRhinoPreview'
 import init, {
-  tessellate_snapshot,
+  PreviewTessellator,
 } from '@rust/display-tessellation/pkg/display_tessellation.js'
 import wasmUrl from '@rust/display-tessellation/pkg/display_tessellation_bg.wasm?url'
-import type {
-  TessellationRequest,
-  TessellationResponse,
+import {
+  MAX_PREVIEW_BYTES,
+  type TessellationRequest,
+  type TessellationResponse,
 } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 
 const initialized = init({ module_or_path: wasmUrl }).then(
@@ -98,7 +99,7 @@ async function drain() {
       const request = latest
       latest = undefined
       try {
-        if (request.snapshot.length > 32 * 1024 * 1024) {
+        if (request.snapshot.length > MAX_PREVIEW_BYTES) {
           self.postMessage({
             id: request.id,
             error: 'Snapshot exceeds preview size limit',
@@ -174,12 +175,15 @@ async function drain() {
           bodyErrors.push(id ? `${id}: ${message}` : message)
         }
         let length = 0
+        const tessellator = new PreviewTessellator(
+          request.refinement,
+          snapshots.length,
+          maxSceneTriangles
+        )
         const tessellateBody = (snapshot: string): BodyMesh => {
-          const mesh = tessellate_snapshot(
+          const mesh = tessellator.tessellate(
             snapshot,
-            request.refinement,
-            snapshots.length,
-            maxSceneTriangles
+            maxSceneTriangles - length / 9
           )
           try {
             return {
@@ -191,19 +195,36 @@ async function drain() {
             mesh.free()
           }
         }
-        for (let i = 0; i < snapshots.length; i++) {
-          try {
-            const chunk = bodyCache.get(keys[i]) ?? tessellateBody(snapshots[i])
-            if (length + chunk.positions.length > maxSceneTriangles * 9) {
-              skipBody(i, 'Scene preview triangle budget exceeded')
+        const positionLimit = maxSceneTriangles * 9
+        const triangleBudgetExceeded = 'Scene preview triangle budget exceeded'
+        try {
+          for (let i = 0; i < snapshots.length; i++) {
+            if (length === positionLimit) {
+              skipBody(i, triangleBudgetExceeded)
               continue
             }
-            chunks.push(chunk)
-            cacheBody(keys[i], chunk)
-            length += chunk.positions.length
-          } catch (error) {
-            skipBody(i, error instanceof Error ? error.message : String(error))
+            try {
+              const cached = bodyCache.get(keys[i])
+              const chunk =
+                cached && cached.positions.length <= positionLimit - length
+                  ? cached
+                  : tessellateBody(snapshots[i])
+              if (length + chunk.positions.length > positionLimit) {
+                skipBody(i, triangleBudgetExceeded)
+                continue
+              }
+              chunks.push(chunk)
+              cacheBody(keys[i], chunk)
+              length += chunk.positions.length
+            } catch (error) {
+              skipBody(
+                i,
+                error instanceof Error ? error.message : String(error)
+              )
+            }
           }
+        } finally {
+          tessellator.free()
         }
         if (bodyErrors.length > 0) {
           if (chunks.length === 0) {

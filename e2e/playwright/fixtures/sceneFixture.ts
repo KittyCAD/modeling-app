@@ -9,7 +9,6 @@ import {
   openAndClearDebugPanel,
   sendCustomCmd,
 } from '@e2e/playwright/lib/debugSupport'
-import { closeOnboardingModalIfPresent } from '@e2e/playwright/lib/appSetup'
 import {
   doAndWaitForImageDiff,
   getPixelRGBs,
@@ -705,8 +704,6 @@ export class SceneFixture {
   settled = async ({
     expectError = false,
   }: Partial<{ expectError: boolean }> = {}) => {
-    await closeOnboardingModalIfPresent(this.page)
-
     await this.connectionEstablished()
 
     if (expectError) {

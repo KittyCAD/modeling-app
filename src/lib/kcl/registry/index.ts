@@ -446,9 +446,6 @@ export const kclEditorsExtension = factory({
         get importFile() {
           return behavior.presentation.value?.importFile
         },
-        modelExportTarget: computed(
-          () => behavior.presentation.value?.modelExportActions
-        ),
         get document() {
           return behavior.document
         },

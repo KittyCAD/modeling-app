@@ -34,12 +34,9 @@ import {
   statusBarGlobalItemsFacet,
   statusBarLocalItemsFacet,
 } from '@src/lib/statusBar/registry/contract'
-import { useApplyRememberedOnboardingWorkflow } from '@src/routes/Onboarding/utils'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import ModalContainer from 'react-modal-promise'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project navigation and onboarding query detection (useLocation, useSearchParams).
-import { useLocation } from 'react-router-dom'
 export function OpenedProject() {
   useSignals()
   const app = useApp()
@@ -57,7 +54,6 @@ export function OpenedProject() {
   const { state: modelingState } = useModelingContext()
   useQueryParamEffects()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
-  const location = useLocation()
   const autoUpdateDownloadProgress = autoUpdateDownloadProgressSignal.value
   const autoUpdateReady = autoUpdateReadySignal.value
   const lsp = registry.required(lspService)
@@ -86,10 +82,6 @@ export function OpenedProject() {
     ['file']
   )
   const authToken = auth.useToken()
-  const onboardingStatus =
-    settingsValues.app.onboardingStatus.current ||
-    settingsValues.app.onboardingStatus.default
-  useApplyRememberedOnboardingWorkflow(location.pathname, onboardingStatus)
   useEngineConnectionSubscriptions()
   useEffect(() => {
     // Not too useful for regular flows but on modeling view refresh,
