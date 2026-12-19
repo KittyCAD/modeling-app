@@ -13,6 +13,10 @@ import { Registry } from 'plankton'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AccountArea, BillingArea } from '@src/lib/account/AccountAreas'
 import account from '@src/lib/account/registry'
+import {
+  clearSessionExpiredNotice,
+  sessionExpiredNotice,
+} from '@src/lib/sessionExpired'
 import workspaces from '@src/lib/workspaces/registry'
 import { leaves } from '@src/lib/workspaces/layout'
 import {
@@ -56,15 +60,12 @@ const auth = {
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({ registry: { required: () => auth } }),
 }))
-vi.mock('@src/lib/kcClient', async () => {
-  const { Client } = await import('@kittycad/lib')
-  return { createKCClient: () => new Client({ fetch: globalThis.fetch }) }
-})
 const request = vi.fn<typeof fetch>()
 const bundleOverview = vi.fn(async () => Response.json({ prepaid: false }))
 beforeEach(() => {
   bundleOverview.mockReset()
   auth.user.value = user
+  auth.token.value = 'test'
   auth.isLoggedIn.value = true
   organization.current.value = undefined
   organization.error.value = undefined
@@ -77,8 +78,12 @@ beforeEach(() => {
         status: 'pending',
         requested_at: new Date().toISOString(),
       })
-    if (pathname === '/user' && init?.method === 'PUT')
-      return Response.json({ ...user, ...JSON.parse(String(init.body)) })
+    if (pathname === '/user' && init?.method === 'PATCH') {
+      return Response.json({
+        ...auth.user.peek(),
+        ...JSON.parse(String(init.body)),
+      })
+    }
     if (pathname === '/user/billing/bundles') return bundleOverview()
     if (pathname.endsWith('/subscriptions'))
       return Response.json({
@@ -135,12 +140,35 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  clearSessionExpiredNotice()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 
 function billingSection(name: string) {
   return within(screen.getByRole('region', { name }))
+}
+
+function userWrites() {
+  return request.mock.calls
+    .filter(
+      ([url, init]) =>
+        new URL(String(url)).pathname === '/user' && init?.method !== 'GET'
+    )
+    .map(([, init]) => ({
+      method: init?.method,
+      body: JSON.parse(String(init?.body)),
+    }))
+}
+
+async function editProfile() {
+  render(<AccountArea />)
+  await screen.findByText(/Confirmation pending/i)
+  fireEvent.click(screen.getByRole('button', { name: 'Edit details' }))
+}
+
+function saveProfile() {
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 }
 
 it('offers both global areas independently and places them together in Account', async () => {
@@ -166,24 +194,95 @@ it('offers both global areas independently and places them together in Account',
   }
 })
 
-it('saves profile edits without sending pay-as-you-go consent or the login email', async () => {
-  render(<AccountArea />)
-  expect(await screen.findByText(/Confirmation pending/i)).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'Edit details' }))
+it('patches only edited profile fields through the authenticated client', async () => {
+  await editProfile()
   fireEvent.change(screen.getByLabelText('First name'), {
-    target: { value: 'Alicia' },
+    target: { value: ' Alicia ' },
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  saveProfile()
   expect(await screen.findByText('Alicia Chen')).toBeVisible()
-  const update = request.mock.calls.find(([, init]) => init?.method === 'PUT')
-  const body = JSON.parse(String(update?.[1]?.body))
-  expect(body).toMatchObject({
-    first_name: 'Alicia',
-    github: 'alicechen',
-  })
-  expect(body).not.toHaveProperty('allow_pay_as_you_go')
-  expect(body).not.toHaveProperty('email')
+  expect(userWrites()).toEqual([
+    { method: 'PATCH', body: { first_name: 'Alicia' } },
+  ])
+  expect(request).toHaveBeenCalledWith(
+    expect.stringMatching(/\/user$/),
+    expect.objectContaining({
+      credentials: 'include',
+      headers: expect.objectContaining({ Authorization: 'Bearer test' }),
+    })
+  )
 })
+
+it('keeps the display name and organization separate from personal details', async () => {
+  auth.user.value = {
+    ...user,
+    name: 'Alice de Chen',
+    first_name: undefined,
+    last_name: undefined,
+    company: 'Personal',
+  }
+  organization.current.value = member
+  await editProfile()
+  expect(screen.getByText('Alice de Chen')).toBeVisible()
+  expect(screen.getByLabelText('First name')).toHaveValue('')
+  expect(screen.getByLabelText('Last name')).toHaveValue('')
+  expect(screen.getByLabelText('Company')).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('GitHub'), { target: { value: '' } })
+  saveProfile()
+  await screen.findByRole('button', { name: 'Edit details' })
+  expect(userWrites()).toEqual([{ method: 'PATCH', body: { github: '' } }])
+  expect(auth.user.peek()).toMatchObject({
+    name: 'Alice de Chen',
+    company: 'Personal',
+  })
+})
+
+it('uses the web session without a token and never retries a rejected patch as a full update', async () => {
+  auth.token.value = ''
+  await editProfile()
+  request.mockResolvedValueOnce(new Response(null, { status: 405 }))
+  fireEvent.change(screen.getByLabelText('Last name'), {
+    target: { value: '' },
+  })
+  saveProfile()
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Could not save/)
+  expect(userWrites()).toEqual([{ method: 'PATCH', body: { last_name: '' } }])
+  const patch = request.mock.calls.find(([, init]) => init?.method === 'PATCH')
+  expect(patch?.[1]?.credentials).toBe('include')
+  expect(new Headers(patch?.[1]?.headers).has('Authorization')).toBe(false)
+  expect(auth.send).not.toHaveBeenCalled()
+})
+
+it('skips saving when edits are reverted and another client has changed the profile', async () => {
+  await editProfile()
+  fireEvent.change(screen.getByLabelText('First name'), {
+    target: { value: 'Al' },
+  })
+  act(() => {
+    auth.user.value = { ...user, first_name: 'Alicia' }
+  })
+  fireEvent.change(screen.getByLabelText('First name'), {
+    target: { value: 'Alice' },
+  })
+  saveProfile()
+  await screen.findByRole('button', { name: 'Edit details' })
+  expect(userWrites()).toEqual([])
+  expect(screen.getByText('Alicia Chen')).toBeVisible()
+})
+
+it.each([{ id: user.id }, { ...user, id: 'bob' }])(
+  'rejects an incomplete or mismatched user response ($id)',
+  async (response) => {
+    await editProfile()
+    request.mockResolvedValueOnce(Response.json(response))
+    fireEvent.change(screen.getByLabelText('First name'), {
+      target: { value: 'Alicia' },
+    })
+    saveProfile()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Could not save/)
+    expect(auth.send).not.toHaveBeenCalled()
+  }
+)
 
 it('waits for billing mode and hides pay-as-you-go after switching to prepaid', async () => {
   const pending = Promise.withResolvers<Response>()
@@ -236,31 +335,80 @@ it('waits for confirmation and preserves concurrent profile edits when changing 
   )
   await screen.findByText('INV-1')
   await screen.findByText(/Confirmation pending/i)
-  const updates = () =>
-    request.mock.calls.filter(([, init]) => init?.method === 'PUT')
   fireEvent.click(screen.getByRole('switch', { name: 'Pay-as-you-go usage' }))
-  expect(updates()).toHaveLength(0)
+  expect(userWrites()).toHaveLength(0)
   const profile = Promise.withResolvers<Response>()
   request.mockImplementationOnce(() => profile.promise)
   fireEvent.click(screen.getByRole('button', { name: 'Edit details' }))
   fireEvent.change(screen.getByLabelText('First name'), {
     target: { value: 'Alicia' },
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-  await waitFor(() => expect(updates()).toHaveLength(1))
+  saveProfile()
+  await waitFor(() => expect(userWrites()).toHaveLength(1))
   fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+  expect(userWrites()).toHaveLength(1)
   await act(async () => {
     profile.resolve(Response.json({ ...user, first_name: 'Alicia' }))
   })
-  await waitFor(() => expect(updates()).toHaveLength(2))
-  expect(JSON.parse(String(updates()[1][1]?.body))).toMatchObject({
-    first_name: 'Alicia',
-    allow_pay_as_you_go: false,
-  })
+  expect(userWrites()).toEqual([
+    { method: 'PATCH', body: { first_name: 'Alicia' } },
+    { method: 'PATCH', body: { allow_pay_as_you_go: false } },
+  ])
   expect(
     screen.getByRole('switch', { name: 'Pay-as-you-go usage' })
   ).not.toBeChecked()
   expect(screen.getByText('Alicia Chen')).toBeVisible()
+})
+
+it.each(['signing out', 'switching accounts', 'changing tokens'])(
+  'discards a pending save and skips queued edits after %s',
+  async (change) => {
+    render(<BillingArea />)
+    await screen.findByText('INV-1')
+    await editProfile()
+    const profile = Promise.withResolvers<Response>()
+    request.mockImplementationOnce(() => profile.promise)
+    fireEvent.change(screen.getByLabelText('First name'), {
+      target: { value: 'Alicia' },
+    })
+    saveProfile()
+    await waitFor(() => expect(userWrites()).toHaveLength(1))
+    fireEvent.click(screen.getByRole('switch', { name: 'Pay-as-you-go usage' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+    await act(async () => {
+      if (change === 'signing out') {
+        auth.isLoggedIn.value = false
+      } else if (change === 'switching accounts') {
+        auth.user.value = { ...user, id: 'bob' }
+      } else {
+        auth.token.value = 'new token'
+      }
+      profile.resolve(Response.json({ ...user, first_name: 'Alicia' }))
+    })
+    expect(userWrites()).toHaveLength(1)
+    expect(auth.send).not.toHaveBeenCalled()
+  }
+)
+
+it('does not sign the user back out when the previous session returns a late 401', async () => {
+  await editProfile()
+  const profile = Promise.withResolvers<Response>()
+  request.mockImplementationOnce(() => profile.promise)
+  fireEvent.change(screen.getByLabelText('First name'), {
+    target: { value: 'Alicia' },
+  })
+  saveProfile()
+  await waitFor(() => expect(userWrites()).toHaveLength(1))
+  act(() => {
+    auth.isLoggedIn.value = false
+  })
+  act(() => {
+    auth.isLoggedIn.value = true
+  })
+  await act(async () => {
+    profile.resolve(new Response(null, { status: 401 }))
+  })
+  expect(sessionExpiredNotice.peek()).toBeUndefined()
 })
 
 it('keeps a paid plan’s last card, totals credits, and pages invoices without exposing unsafe links', async () => {
