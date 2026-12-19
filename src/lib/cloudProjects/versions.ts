@@ -1,4 +1,5 @@
-import { computed } from '@preact/signals-core'
+import { cloudRevisionLabel } from '@src/lib/cloudProjects/revisionLabel'
+import { computed, effect } from '@preact/signals-core'
 import { hydrateCloudProject } from '@src/lib/cloudProjects/runtime'
 import {
   downloadRemoteProjectArchive,
@@ -30,12 +31,30 @@ export function createCloudVersions(
     operations: { ...scheduler.operations, canReadWrite: async () => false },
   }
 
+  // A retained Tab can outlive the sign-in that authorized its download.
+  let owner = new AbortController()
+  let stop: (() => void) | undefined
+  function observeOwner() {
+    let account = config().accountId
+    return effect(() => {
+      const next = config().accountId
+      if (next === account) return
+      account = next
+      const previous = owner
+      owner = new AbortController()
+      previous.abort()
+    })
+  }
+
   async function open(
     projectId: string,
     versionId: string,
     signal: AbortSignal
   ) {
+    stop ??= observeOwner()
     const session = config()
+    const lifetime = owner.signal
+    signal = AbortSignal.any([signal, lifetime])
     signal.throwIfAborted()
     const version = await getRemoteProjectVersion(
       session,
@@ -57,7 +76,11 @@ export function createCloudVersions(
     const files = await parseProjectArchive(archive)
     signal.throwIfAborted()
     const path = paths.join(root, crypto.randomUUID())
+    let released = false
     const release = () => {
+      if (released) return
+      released = true
+      lifetime.removeEventListener('abort', release)
       void memory
         .rm(path, { recursive: true, force: true })
         .catch(reportRejection)
@@ -75,7 +98,11 @@ export function createCloudVersions(
         new Error('The cloud account changed while opening this version.')
       )
     }
+    lifetime.addEventListener('abort', release, { once: true })
     return {
+      signal: lifetime,
+      caseSensitive: true,
+      label: cloudRevisionLabel(versionId),
       path,
       title: version.title,
       defaultFile: version.entrypoint_path,
@@ -85,7 +112,11 @@ export function createCloudVersions(
 
   return {
     mount,
-    dispose: scheduler.dispose,
+    dispose: () => {
+      stop?.()
+      owner.abort()
+      return scheduler.dispose()
+    },
     versions: {
       accountId: computed(() => {
         // Cloud storage uses the token as a temporary owner until the profile loads.

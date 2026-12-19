@@ -85,7 +85,7 @@ export async function readProject(
   >,
   projectPath: string,
   options: { signal?: AbortSignal; library?: ProjectLibraryOwnership } = {}
-): Promise<Project> {
+): Promise<Pick<Project, 'contents' | 'metadata'>> {
   const { signal, library } = options
   const contents = await getProjectContents(fileOperations, projectPath, signal)
   let toml: string | undefined

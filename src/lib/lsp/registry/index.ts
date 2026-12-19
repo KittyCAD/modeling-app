@@ -1,3 +1,4 @@
+import { projectMount } from '@src/lib/projectSession/next/types'
 import { languageCommands } from '@src/lib/lsp/registry/commands'
 import { commandScopeService } from '@src/registry/contracts/commands'
 import { factory, contribute } from 'plankton'
@@ -23,10 +24,9 @@ export default factory({
     const sessions = createSessions(languages.servers, (editor) => {
       const opening = ownership.editors.current.value?.openingFor(editor)
       if (!opening) return
-      const { storage, version } = opening.project.peek()
       return {
         signal: opening.signal,
-        caseSensitive: !!(storage || version),
+        caseSensitive: projectMount(opening.project.peek()).caseSensitive,
         root: () => opening.project.peek().contents,
         readBytes: (path) => opening.files.readBytes(path),
       }

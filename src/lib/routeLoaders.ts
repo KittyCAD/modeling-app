@@ -1,3 +1,4 @@
+import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import type {
   LocalProjectAddress,
   CloudProjectAddress,
@@ -127,6 +128,11 @@ export const localLoader =
     const { path } = params
     if (!path)
       return Promise.reject(new Error('No local directory path provided'))
+    // A link to a revision must never fall through to the writable working tree.
+    if (new URL(request.url).searchParams.has('version'))
+      return Promise.reject(
+        new Error('Local project versions are unavailable.')
+      )
     return loadProjectSession(app, request, { type: 'local', path })
   }
 
@@ -166,7 +172,7 @@ async function loadProjectSession(
           current.contents.path === source.path
         )
       return (
-        (current.storage ?? current.version)?.projectId === source.projectId &&
+        cloudProjectId(current) === source.projectId &&
         current.version?.versionId === source.versionId
       )
     })
@@ -214,7 +220,13 @@ async function loadProjectSession(
       return await startSession(
         {
           ...loaded,
-          version: { projectId, versionId },
+          version: {
+            origin: { type: 'cloud', projectId },
+            versionId,
+            label: snapshot.label,
+            signal: snapshot.signal,
+            caseSensitive: snapshot.caseSensitive,
+          },
           metadata: {
             title: snapshot.title || loaded.metadata.title,
             defaultFile: snapshot.defaultFile || loaded.metadata.defaultFile,
@@ -288,6 +300,7 @@ async function loadProjectSession(
     )
     request.signal.throwIfAborted()
     if (!ownsServices()) return redirect(PATHS.HOME)
+    project.version?.signal.throwIfAborted()
     const session = batch(() => {
       if (source.type === 'cloud') app.closeLegacyProject?.()
       const projectSession = projects.openProject(project, { reuse: true })

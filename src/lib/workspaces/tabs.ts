@@ -43,8 +43,7 @@ export function projectWorkspaceHref(
       ? `${PATHS.PROJECT}/${encodeURIComponent(project.id)}`
       : `${PATHS.LOCAL}/${encodeURIComponent(project.path)}`
   const search = new URLSearchParams()
-  if (project.kind === 'cloud' && project.versionId)
-    search.set('version', project.versionId)
+  if (project.versionId) search.set('version', project.versionId)
   if (file) {
     search.set('file', file)
   }
