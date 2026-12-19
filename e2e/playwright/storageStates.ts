@@ -45,6 +45,7 @@ export const TEST_SETTINGS: DeepPartial<Settings> = {
     show_modeling_machine_state: true,
   },
   modeling: {
+    use_local_renderer: true,
     enable_ssao: false,
     base_unit: 'in',
     mouse_controls: 'zoo',
@@ -166,8 +167,3 @@ sketch001 = startSketchOn(XZ)
 `
 
 export const TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR = `thing = 1`
-
-/** Explicit renderer coverage must not follow the rollout setting's default. */
-export function geometryOnlyForTestTags(tags: readonly string[] = []) {
-  return tags.includes('@streamRenderer') ? false : undefined
-}

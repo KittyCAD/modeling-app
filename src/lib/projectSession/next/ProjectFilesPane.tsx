@@ -564,6 +564,7 @@ export function ProjectFilesPane({
   return (
     <FilesPane
       readOnly={readOnly}
+      version={snapshot.version}
       downloadProject={() =>
         selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)
       }

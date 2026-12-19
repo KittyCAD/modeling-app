@@ -1,3 +1,4 @@
+import type { TurnInstructions } from '@src/lib/zookeeper/applicationContext'
 import { isRecord } from '@src/lib/utils'
 
 /** Only errors intended for the remote caller may cross the socket. */
@@ -22,7 +23,37 @@ export type ClientCommandDefinition = {
   }
 }
 
+export type ApplicationAction = {
+  label: string
+  undo?: () => boolean | Promise<boolean>
+  canUndo?: () => boolean
+}
+
+export interface ApplicationAutomation {
+  conversation(): string
+  proactive(): boolean
+  isCurrent(): boolean
+  acceptTab(): void
+  record(action: ApplicationAction): void
+  commands?: readonly ClientCommandDefinition[]
+  execute?(
+    request: ClientRequest,
+    next: () => Promise<unknown>,
+    connected: () => boolean
+  ): Promise<unknown>
+}
+
 export interface ClientCommandTransport {
+  snapshot?(): Record<string, unknown> | undefined
+  beginTurn?(): void
+  openArea?(
+    areaId: string,
+    intent: 'explicit' | 'standing' | 'proactive'
+  ): Promise<unknown>
+  prepareTurn?(
+    correlationId: string,
+    conversationId: string
+  ): Promise<TurnInstructions>
   advertise(ws: WebSocket): void
   handleRequest(ws: WebSocket, message: unknown): boolean
 }
@@ -36,7 +67,8 @@ export function createClientCommands(
   commands: readonly ClientCommandDefinition[],
   execute: (request: ClientRequest) => Promise<unknown>,
   getApiToken: () => string,
-  fallback: string
+  fallback: string,
+  automation?: ApplicationAutomation
 ): ClientCommandTransport {
   const revision = 1
   let activeSocket: WebSocket | undefined
@@ -50,7 +82,7 @@ export function createClientCommands(
           type: 'update_client_command_schema',
           protocol_version: 1,
           revision,
-          commands,
+          commands: [...commands, ...(automation?.commands ?? [])],
         })
       )
     },
@@ -93,7 +125,13 @@ export function createClientCommands(
           return new ClientCommandError('The command catalog changed.')
         if (advertisedToken !== undefined && advertisedToken !== token)
           return new ClientCommandError('The account changed. Reconnect.')
-        const result = await execute(request)
+        const result = automation?.execute
+          ? await automation.execute(
+              request,
+              () => execute(request),
+              () => connected() && token === getApiToken()
+            )
+          : await execute(request)
         if (token !== getApiToken())
           return new ClientCommandError('The account changed. Search again.')
         return result

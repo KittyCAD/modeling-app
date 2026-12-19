@@ -14,12 +14,10 @@ const PROJECT_INVALIDATIONS = new Set([
 export function connectProjectEvents({
   baseUrl,
   token,
-  onReady,
   onInvalidate,
 }: {
   baseUrl: string
   token: string
-  onReady: (ready: boolean) => void
   onInvalidate: (projectId: string) => void
 }) {
   const url = new URL('/user/events', baseUrl)
@@ -53,7 +51,7 @@ export function connectProjectEvents({
         !/^text\/event-stream(?:\s*;|$)/i.test(contentType ?? '')
       ) {
         await body?.cancel().catch(() => {})
-        // A review lab without this endpoint, or a refused session, can poll.
+        // A review lab may not have this endpoint.
         if (response.status < 500 && response.status !== 429) return
       } else {
         const reader = body.pipeThrough(new TextDecoderStream()).getReader()
@@ -71,11 +69,8 @@ export function connectProjectEvents({
             if (signal.aborted) return
             watchForHeartbeat()
             if (frame.event === 'ready') {
-              if (!ready) {
-                ready = true
-                retryMs = INITIAL_RETRY_MS
-                onReady(true)
-              }
+              ready = true
+              retryMs = INITIAL_RETRY_MS
             } else if (ready) {
               const projectId = invalidatedProject(frame.data)
               if (projectId) onInvalidate(projectId)
@@ -96,8 +91,6 @@ export function connectProjectEvents({
       }
     } catch {
       // EOF and transport errors both require a fresh subscription.
-    } finally {
-      if (ready && !signal.aborted) onReady(false)
     }
     if (!signal.aborted) {
       retryTimer = setTimeout(() => void connect(), retryMs)
@@ -109,7 +102,6 @@ export function connectProjectEvents({
   return () => {
     controller.abort()
     clearTimeout(retryTimer)
-    onReady(false)
   }
 }
 

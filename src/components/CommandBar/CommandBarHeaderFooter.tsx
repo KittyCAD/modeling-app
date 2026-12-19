@@ -120,11 +120,11 @@ function CommandBarHeaderFooter({
     selectedCommand &&
     argumentsToSubmit && (
       <>
-        <div className="group px-4 text-sm flex gap-4 items-start">
+        <div className="group flex items-start gap-4 pl-4 pr-11 text-sm">
           <div className="flex flex-1 flex-wrap gap-2">
             <p
               data-command-name={selectedCommand?.name}
-              className="pr-2 flex gap-2 items-center"
+              className="flex min-h-7 items-center gap-2 pr-2"
             >
               {selectedCommand &&
                 'icon' in selectedCommand &&

@@ -10,6 +10,7 @@ export function createLogsView(
   const logs = createExecutionLogs()
   const view = defineEditorArea(({ editor }) => logs.messages(editor))({
     id: 'kcl.logs',
+    zookeeper: { placement: 'bottom' },
     enabled,
     label: 'Logs',
     icon: 'logs',

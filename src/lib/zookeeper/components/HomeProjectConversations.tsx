@@ -12,7 +12,10 @@ import { ConversationStatusMark } from '@src/lib/zookeeper/components/Conversati
 import { ConversationSummaryRow } from '@src/lib/zookeeper/components/ConversationSummaryRow'
 import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
 import type { ConversationStatus } from '@src/lib/zookeeper/conversationStatus'
-import type { ZookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
+import {
+  conversationKey,
+  type ZookeeperHomeService,
+} from '@src/lib/zookeeper/registry/contract'
 import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -105,6 +108,9 @@ export function HomeProjectConversations({
         <div className="grid min-h-11 content-center border-t border-transparent px-2 text-xs text-2">
           <ConversationSummaryRow
             key={item.id}
+            conversationKey={
+              projectPath ? conversationKey(projectPath, item.id) : undefined
+            }
             label={rowLabel}
             accessibleLabel={`${rowLabel} for ${projectName}`}
             status={item.status}

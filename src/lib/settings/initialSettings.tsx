@@ -93,6 +93,14 @@ function createCoreSettings() {
             })),
         },
       }),
+      reduceMotion: new Setting<boolean>({
+        defaultValue: false,
+        hideOnLevel: 'project',
+        description:
+          'Show the composer and workspace areas immediately, without animation. System reduced motion preferences are always respected.',
+        validate: (value) => typeof value === 'boolean',
+        commandConfig: { inputType: 'boolean' },
+      }),
       machineApi: new Setting<boolean>({
         defaultValue: false,
         hideOnLevel: 'project',

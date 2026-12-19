@@ -5,9 +5,13 @@ export const Scope = Schema.Literal('global', 'project', 'file')
 
 export type Scope = typeof Scope.Type
 
-type ProjectRef =
-  | { readonly kind: 'cloud'; readonly id: string }
-  | { readonly kind: 'local'; readonly path: string }
+export type ProjectRef =
+  | { readonly kind: 'cloud'; readonly id: string; readonly versionId?: string }
+  | {
+      readonly kind: 'local'
+      readonly path: string
+      readonly versionId?: string
+    }
 
 export const ProjectFilePath = Schema.String.pipe(
   Schema.filter((path) => projectFilePathParts(path) !== undefined, {

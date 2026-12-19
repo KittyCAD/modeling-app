@@ -1490,9 +1490,15 @@ result = subtract(cube, tools = [cylinder])
 
     #[tokio::test(flavor = "multi_thread")]
     async fn exec_outcome_report_renders_csg_no_overlap_warning() {
-        let outcome = execute_impl(KclInput::Code(NO_OVERLAP_SUBTRACT_KCL.to_string()), false, false, None)
-            .await
-            .expect("execute_impl should succeed for valid non-overlapping subtract");
+        let geometry_only = true;
+        let outcome = execute_impl(
+            KclInput::Code(NO_OVERLAP_SUBTRACT_KCL.to_string()),
+            false,
+            geometry_only,
+            None,
+        )
+        .await
+        .expect("execute_impl should succeed for valid non-overlapping subtract");
 
         let issues = outcome.issues().expect("issues should convert");
         let warning = issues

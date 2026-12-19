@@ -180,6 +180,9 @@
     width: 28px;
   }
 }
+:global([data-reduce-motion]) .bar {
+  transition: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .bar {
     transition: none;

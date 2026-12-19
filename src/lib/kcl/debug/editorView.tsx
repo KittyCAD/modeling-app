@@ -25,6 +25,7 @@ export function createDebugArea(
       openModeling: () => openModeling(instance),
     }))({
       id: 'kcl.debug',
+      zookeeper: { placement: 'bottom' },
       enabled,
       label: 'Debug',
       icon: 'bug',

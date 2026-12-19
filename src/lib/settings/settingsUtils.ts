@@ -463,6 +463,10 @@ function mergeSettingsSectionMaps(
 const USER_APP_ONLY_SETTINGS_SECTIONS = [
   defineAppOnlySection('app', [
     defineBooleanAppOnlyField(
+      { category: 'app', field: 'reduceMotion' },
+      'reduce_motion'
+    ),
+    defineBooleanAppOnlyField(
       { category: 'app', field: 'allowOrbitInSketchMode' },
       'allow_orbit_in_sketch_mode'
     ),

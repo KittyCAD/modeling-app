@@ -75,7 +75,13 @@ function setTestWorld(world: TestWorld) {
 
 /** Scope live sessions to engine-backed suites and refresh their globals before each retry. */
 function useEngineWorld() {
-  setupEngineTestWorld(setTestWorld, { webrtc: false })
+  setupEngineTestWorld(
+    (world) => {
+      world.kclManager.sceneInfra.camControls.localCameraMode = true
+      setTestWorld(world)
+    },
+    { webrtc: false, geometryOnly: true }
+  )
   afterAll(() => {
     setTestWorld(worldWithoutEngine)
   })

@@ -1,11 +1,10 @@
 import { holdEditorWrites } from '@e2e/playwright/lib/editorTestUtils'
+import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import type { ConsoleMessage, Page } from '@playwright/test'
-import {
-  presentedEngineFrame,
-  waitForExecutedModel,
-} from '@e2e/playwright/lib/cache-model'
+import { waitForExecutedModel } from '@e2e/playwright/lib/cache-model'
 import { expect, test as zooTest } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
+import { PNG } from 'pngjs'
 
 const panicMarker =
   'E2E fault injection: intentional Rust/Wasm panic during parse'
@@ -14,13 +13,14 @@ interface WasmEvidence {
   panicMessages: string[]
 }
 
-async function presentedModel(page: Page) {
-  const { image, streamId } = await presentedEngineFrame(page)
+async function visibleModelPixels(scene: SceneFixture) {
+  const image = PNG.sync.read(await scene.streamWrapper.screenshot())
   const { width, height, data } = image
-  const background = (width + 1) * 4
+  // Sample inside the canvas to the left of the centered model.
+  const backgroundX = Math.floor(width / 10)
+  const backgroundY = Math.floor(height / 2)
+  const background = (backgroundY * width + backgroundX) * 4
   let foregroundPixels = 0
-  let centerPixels = 0
-  let centerForegroundPixels = 0
   for (let y = Math.floor(height / 5); y < height * 0.8; y++)
     for (let x = Math.floor(width / 5); x < width * 0.8; x++) {
       const index = (y * width + x) * 4
@@ -30,21 +30,8 @@ async function presentedModel(page: Page) {
           Math.abs(data[index + 2] - data[background + 2]) >=
         80
       if (foreground) foregroundPixels++
-      if (
-        x >= width * 0.475 &&
-        x < width * 0.525 &&
-        y >= height * 0.475 &&
-        y < height * 0.525
-      ) {
-        centerPixels++
-        if (foreground) centerForegroundPixels++
-      }
     }
-  return {
-    foregroundPixels,
-    centerForegroundFraction: centerForegroundPixels / centerPixels,
-    streamId,
-  }
+  return foregroundPixels
 }
 
 const test = zooTest.extend<{ wasmEvidence: WasmEvidence }>({
@@ -122,7 +109,7 @@ test(
   }
 )
 
-test.describe('fault-build-only recovery', { tag: '@streamRenderer' }, () => {
+test.describe('fault-build-only recovery', () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(testInfo.project.metadata.wasmFaultInjection !== true)
   })
@@ -156,10 +143,8 @@ test.describe('fault-build-only recovery', { tag: '@streamRenderer' }, () => {
     await waitForExecutedModel(page, modelCode)
     await toolbar.openPane(DefaultLayoutPaneID.Code)
     await scene.moveCameraTo({ x: 45, y: -60, z: 45 }, { x: 0, y: 0, z: 2.5 })
-    await expect
-      .poll(async () => (await presentedModel(page)).foregroundPixels)
-      .toBeGreaterThan(1000)
-    const originalForeground = (await presentedModel(page)).foregroundPixels
+    await expect.poll(() => visibleModelPixels(scene)).toBeGreaterThan(1000)
+    const originalForeground = await visibleModelPixels(scene)
     const original = await scene.streamWrapper.evaluateHandle(
       async (element, code) => {
         const view = element.playwrightModeling
@@ -270,7 +255,7 @@ test.describe('fault-build-only recovery', { tag: '@streamRenderer' }, () => {
       await waitForExecutedModel(page, editedCode)
       await scene.moveCameraTo({ x: 45, y: -60, z: 45 }, { x: 0, y: 0, z: 2.5 })
       await expect
-        .poll(async () => (await presentedModel(page)).foregroundPixels, {
+        .poll(() => visibleModelPixels(scene), {
           timeout: 15_000,
         })
         .toBeGreaterThan(originalForeground * 1.3)

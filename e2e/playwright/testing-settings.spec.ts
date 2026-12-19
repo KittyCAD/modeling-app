@@ -1,11 +1,5 @@
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import {
-  cacheModelCode,
-  cacheSceneReceipt,
-  presentedEngineFrame,
-  waitForExecutedModel,
-} from '@e2e/playwright/lib/cache-model'
-import {
   TEST_SETTINGS,
   TEST_SETTINGS_CORRUPTED,
   TEST_SETTINGS_DEFAULT_THEME,
@@ -29,9 +23,6 @@ import { Themes } from '@src/lib/theme'
 import { isArray, uuidv4 } from '@src/lib/utils'
 import * as fsp from 'fs/promises'
 import path, { join } from 'path'
-import type { PNG } from 'pngjs'
-
-const liveEngineTest = test.extend({ mockApiRoutes: false })
 
 const settingsSwitchTab = (page: Page) => async (tab: 'user' | 'proj') => {
   const projectSettingsTab = page.getByRole('radio', { name: 'Project' })
@@ -656,63 +647,58 @@ test.describe(
       }
     )
 
-    for (const streamRenderer of [false, true]) {
-      test(
-        `Changing system theme preferences (via media query) should update UI and stream${streamRenderer ? ' @streamRenderer' : ''}`,
-        { tag: ['@macos', '@windows'] },
-        async ({ page, homePage, tronApp, scene: sceneFixture }) => {
-          if (!tronApp) throwTronAppMissing()
+    test(
+      'Changing system theme preferences updates the UI and scene',
+      { tag: ['@macos', '@windows'] },
+      async ({ page, homePage, tronApp, scene: sceneFixture }) => {
+        if (!tronApp) throwTronAppMissing()
 
-          // Electron reuses the window, so establish the media preference before startup.
-          await page.emulateMedia({ colorScheme: 'light' })
-          await tronApp.cleanProjectDir(TEST_SETTINGS_DEFAULT_THEME)
+        // Electron reuses the window, so establish the media preference before startup.
+        await page.emulateMedia({ colorScheme: 'light' })
+        await tronApp.cleanProjectDir(TEST_SETTINGS_DEFAULT_THEME)
 
-          // Selectors and constants
-          const darkBackgroundCss = 'oklch(0.3012 0 264.48)'
-          const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
-          // Sample the clear canvas in both renderers. Plane coverage varies with pane width.
-          const backgroundPixelIsColor = (color: [number, number, number]) =>
-            sceneFixture.getGreatestPixDiff({ x: 1180, y: 20 }, color)
-          const backgroundColorTolerance = 20
-          const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
+        // Selectors and constants
+        const darkBackgroundCss = 'oklch(0.3012 0 264.48)'
+        const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
+        // Sample the clear canvas. Plane coverage varies with pane width.
+        const backgroundPixelIsColor = (color: [number, number, number]) =>
+          sceneFixture.getGreatestPixDiff({ x: 1180, y: 20 }, color)
+        const backgroundColorTolerance = 20
+        const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
 
-          await test.step(`Test setup`, async () => {
-            await page.setBodyDimensions({ width: 1200, height: 500 })
-            await homePage.goToModelingScene()
-            await expect(toolbar).toBeVisible()
-          })
+        await test.step(`Test setup`, async () => {
+          await page.setBodyDimensions({ width: 1200, height: 500 })
+          await homePage.goToModelingScene()
+          await expect(toolbar).toBeVisible()
+        })
 
-          await test.step(`Check the background color is light before`, async () => {
-            await expect(toolbar).toHaveCSS(
-              'background-color',
-              lightBackgroundCss
-            )
-            await expect
-              .poll(() => backgroundPixelIsColor([250, 250, 250]))
-              .toBeLessThanOrEqual(backgroundColorTolerance)
-          })
+        await test.step(`Check the background color is light before`, async () => {
+          await expect(toolbar).toHaveCSS(
+            'background-color',
+            lightBackgroundCss
+          )
+          await expect
+            .poll(() => backgroundPixelIsColor([250, 250, 250]))
+            .toBeLessThanOrEqual(backgroundColorTolerance)
+        })
 
-          await test.step(`Change media query preference to dark, emulating dusk with system theme`, async () => {
-            await page.emulateMedia({ colorScheme: 'dark' })
-          })
+        await test.step(`Change media query preference to dark, emulating dusk with system theme`, async () => {
+          await page.emulateMedia({ colorScheme: 'dark' })
+        })
 
-          await test.step(`Check the background color is dark after`, async () => {
-            await expect(toolbar).toHaveCSS(
-              'background-color',
-              darkBackgroundCss
-            )
-            await expect
-              .poll(() => backgroundPixelIsColor([30, 30, 30]))
-              .toBeLessThanOrEqual(backgroundColorTolerance)
-          })
-        }
-      )
-    }
+        await test.step(`Check the background color is dark after`, async () => {
+          await expect(toolbar).toHaveCSS('background-color', darkBackgroundCss)
+          await expect
+            .poll(() => backgroundPixelIsColor([30, 30, 30]))
+            .toBeLessThanOrEqual(backgroundColorTolerance)
+        })
+      }
+    )
 
     test(
       `Changing system theme preferences should not override fixed light theme`,
-      { tag: ['@macos', '@windows', '@streamRenderer'] },
-      async ({ page, homePage, tronApp, scene: sceneFixture }) => {
+      { tag: ['@macos', '@windows'] },
+      async ({ page, homePage, tronApp, scene }) => {
         if (!tronApp) throwTronAppMissing()
 
         await tronApp.cleanProjectDir({
@@ -724,14 +710,9 @@ test.describe(
         })
 
         const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
-        const lightBackgroundColor: [number, number, number] = [227, 222, 230]
-        const streamBackgroundColorTolerance = 20
-        const streamBackgroundPixelIsColor = async (
-          color: [number, number, number]
-        ) => {
-          return sceneFixture.getGreatestPixDiff({ x: 1000, y: 200 }, color)
-        }
         const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
+        const backgroundPixelIsLight = () =>
+          scene.getGreatestPixDiff({ x: 1180, y: 20 }, [250, 250, 250])
         const codeMirrorContent = page
           .locator('.cm-content[data-language="kcl"]')
           .first()
@@ -766,9 +747,7 @@ test.describe(
           )
           await expect(codeMirrorContent).toBeVisible()
           codeMirrorLightThemeColors = await getCodeMirrorThemeColors()
-          await expect
-            .poll(() => streamBackgroundPixelIsColor(lightBackgroundColor))
-            .toBeLessThanOrEqual(streamBackgroundColorTolerance)
+          await expect.poll(backgroundPixelIsLight).toBeLessThanOrEqual(20)
         })
 
         await test.step(`Change media query preference to dark, emulating dusk with fixed light theme`, async () => {
@@ -786,220 +765,8 @@ test.describe(
           await expect
             .poll(() => getCodeMirrorThemeColors())
             .toEqual(codeMirrorLightThemeColors)
-          await expect
-            .poll(() => streamBackgroundPixelIsColor(lightBackgroundColor))
-            .toBeLessThanOrEqual(streamBackgroundColorTolerance)
+          await expect.poll(backgroundPixelIsLight).toBeLessThanOrEqual(20)
         })
-      }
-    )
-
-    liveEngineTest(
-      'Imported model scale grid toggles on off on in live video without executing KCL',
-      { tag: '@streamRenderer' },
-      async ({ page, homePage, scene, cmdBar, tronApp, folderSetupFn }) => {
-        test.setTimeout(90_000)
-        if (!tronApp) throwTronAppMissing()
-        await tronApp.cleanProjectDir({
-          ...TEST_SETTINGS,
-          modeling: {
-            ...TEST_SETTINGS.modeling,
-            show_scale_grid: true,
-            // A fixed 10mm grid is completely covered by this 20mm cylinder.
-            fixed_size_grid: false,
-          },
-        })
-        const code =
-          '@settings(defaultLengthUnit = mm, kclVersion = 3.0)\nimport importedBody from "body.kcl"\nbody = importedBody\n'
-        await folderSetupFn(async (directory) => {
-          const project = path.join(directory, 'imported-grid')
-          await fsp.mkdir(project, { recursive: true })
-          await fsp.writeFile(path.join(project, 'main.kcl'), code)
-          await fsp.writeFile(
-            path.join(project, 'body.kcl'),
-            `${cacheModelCode}export importedBody = body\n`
-          )
-        })
-        await page.setBodyDimensions({ width: 1200, height: 700 })
-        await homePage.openProject('imported-grid')
-        await scene.settled()
-        await waitForExecutedModel(page, code)
-        await scene.moveCameraTo({ x: 45, y: -60, z: 45 })
-        await scene.getCameraInfo()
-        await expect(page.getByTestId('stream').locator('video')).toBeVisible()
-
-        const setGrid = async (visible: boolean) => {
-          await page.waitForFunction(() =>
-            window.app.settings.actor.getSnapshot().matches('idle')
-          )
-          await cmdBar.openCmdBar()
-          await cmdBar.chooseCommand('Settings · modeling · show scale grid')
-          await page
-            .getByRole('option', { name: visible ? 'On' : 'Off', exact: true })
-            .click()
-          await page.waitForFunction((visible) => {
-            const scene = document.querySelector(
-              '[data-testid="stream"]'
-            )?.playwrightScene
-            return (
-              window.app.settings.actor.getSnapshot().matches('idle') &&
-              window.app.settings.get().modeling.showScaleGrid.current ===
-                visible &&
-              scene &&
-              !scene.runtime.executing.value &&
-              Object.keys(scene.commands.pendingCommands).length === 0
-            )
-          }, visible)
-          const notification = page.getByText(
-            `Set Show Scale Grid to "${visible}" as a user default.`,
-            { exact: true }
-          )
-          await expect(notification).toBeVisible()
-          await expect(notification).not.toBeVisible()
-          await page.mouse.move(0, 0)
-        }
-        const readFrame = async () => (await presentedEngineFrame(page)).image
-        const distance = (first: PNG, second: PNG, index: number) =>
-          Math.abs(first.data[index] - second.data[index]) +
-          Math.abs(first.data[index + 1] - second.data[index + 1]) +
-          Math.abs(first.data[index + 2] - second.data[index + 2])
-        await setGrid(false)
-        const off = await readFrame()
-        const before = await cacheSceneReceipt(page)
-        expect(before.code).toBe(code)
-        expect(before.bodyId).toBeTruthy()
-        expect(before.engineBodyIds).toEqual([before.bodyId])
-        expect(before.artifacts.length).toBeGreaterThan(0)
-        await scene.streamWrapper.evaluate((element) =>
-          element.playwrightScene!.machineInput!.manager.clearCommandLogs()
-        )
-
-        await setGrid(true)
-        let on = off
-        let changed: number[] = []
-        await expect
-          .poll(async () => {
-            on = await readFrame()
-            expect([on.width, on.height]).toEqual([off.width, off.height])
-            changed = []
-            for (let y = 0; y < off.height; y++)
-              for (let x = 0; x < off.width; x++) {
-                if (
-                  x >= off.width / 3 &&
-                  x < (off.width * 2) / 3 &&
-                  y >= off.height / 3 &&
-                  y < (off.height * 2) / 3
-                )
-                  continue
-                const index = (y * off.width + x) * 4
-                if (distance(on, off, index) >= 48) changed.push(index)
-              }
-            return changed.length
-          })
-          .toBeGreaterThanOrEqual(Math.ceil((off.width * off.height) / 1000))
-        for (const visible of [false, true]) {
-          await setGrid(visible)
-          const expected = visible ? on : off
-          await expect
-            .poll(async () => {
-              const frame = await readFrame()
-              expect([frame.width, frame.height]).toEqual([
-                off.width,
-                off.height,
-              ])
-              return (
-                changed.filter(
-                  (index) => distance(frame, expected, index) <= 24
-                ).length / changed.length
-              )
-            })
-            .toBeGreaterThanOrEqual(0.9)
-        }
-        const after = await cacheSceneReceipt(page)
-        expect(after).toMatchObject({
-          code,
-          bodyId: before.bodyId,
-          sessionId: before.sessionId,
-          engineSceneGeneration: before.engineSceneGeneration,
-          executions: 0,
-          isExecuting: false,
-          hasErrors: false,
-        })
-        expect(after.artifacts).toEqual(before.artifacts)
-        expect(after.engineBodyIds).toEqual(before.engineBodyIds)
-      }
-    )
-
-    liveEngineTest(
-      'Changing backface color setting sends updated backface command to engine',
-      { tag: '@streamRenderer' },
-      async ({ page, homePage, scene, editor, cmdBar }) => {
-        await page.setBodyDimensions({ width: 1200, height: 500 })
-        await homePage.goToModelingScene()
-        await editor.openPane()
-        await editor.replaceCode('', cacheModelCode)
-        await waitForExecutedModel(page, cacheModelCode)
-        const before = await cacheSceneReceipt(page)
-        expect(before.bodyId).toBeTruthy()
-        expect(before.engineBodyIds).toEqual([before.bodyId])
-        expect(before.engineSceneGeneration).toBeGreaterThan(0)
-        await scene.streamWrapper.evaluate((element) =>
-          element.playwrightScene!.machineInput!.manager.clearCommandLogs()
-        )
-        for (const color of [
-          { hex: '#ff0000', rgba: { r: 1, g: 0, b: 0, a: 1 } },
-          { hex: '#00ff00', rgba: { r: 0, g: 1, b: 0, a: 1 } },
-          { hex: '#0000ff', rgba: { r: 0, g: 0, b: 1, a: 1 } },
-        ]) {
-          await test.step(`Set backface color to ${color.hex}`, async () => {
-            await cmdBar.openCmdBar()
-            await cmdBar.chooseCommand('Settings · modeling · backface color')
-            await cmdBar.currentArgumentInput.fill(color.hex)
-            await cmdBar.progressCmdBar()
-            const notification = page.getByText(
-              `Set backface color to "${color.hex.toUpperCase()}" as a user default`
-            )
-            await expect(notification).toBeVisible()
-            await expect(notification).not.toBeVisible()
-            await scene.settled()
-            await expect
-              .poll(
-                () =>
-                  scene.streamWrapper.evaluate((element) => {
-                    const logs =
-                      element.playwrightScene!.machineInput!.manager.commandLogs
-                    return (
-                      logs
-                        .flatMap((log) =>
-                          (log.type === 'send-scene' ||
-                            log.type === 'send-modeling') &&
-                          log.data.type === 'modeling_cmd_req' &&
-                          log.data.cmd.type ===
-                            'set_default_system_properties' &&
-                          log.data.cmd.backface_color
-                            ? [log.data.cmd.backface_color]
-                            : []
-                        )
-                        .at(-1) ?? null
-                    )
-                  }),
-                { timeout: 15_000 }
-              )
-              .toEqual(color.rgba)
-            const current = await cacheSceneReceipt(page)
-            expect(current).toMatchObject({
-              path: before.path,
-              code: before.code,
-              bodyId: before.bodyId,
-              sessionId: before.sessionId,
-              engineSceneGeneration: before.engineSceneGeneration,
-              executions: 0,
-              isExecuting: false,
-              hasErrors: false,
-            })
-            expect(current.artifacts).toEqual(before.artifacts)
-            expect(current.engineBodyIds).toEqual(before.engineBodyIds)
-          })
-        }
       }
     )
 

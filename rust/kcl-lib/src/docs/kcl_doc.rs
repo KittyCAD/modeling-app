@@ -1952,6 +1952,7 @@ export FOO = 1
             eprintln!("Testing example {NAME} for {owner_name} in {}", source_path.display());
             eprintln!("KCL program:\n---\n{}\n---", eg.0.trim_end());
 
+            // Examples marked `gpu` retain their Engine appearance checks on the CPU pool.
             let graphics =
                 crate::test_server::TestGraphicsParams::from_kcl_sample_spec(eg.1.no3d, eg.1.norun, eg.1.gpu);
             let result = match crate::test_server::kcl_doc_execute_and_snapshot(&eg.0, None, graphics).await {

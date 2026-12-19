@@ -54,3 +54,21 @@ describe('ActionButton tests', () => {
     )
   })
 })
+
+it('keeps opt-in actions keyboard accessible and does not forward styling props', () => {
+  render(
+    <ActionButton
+      Element="button"
+      variant="primary"
+      size="sm"
+      iconOnly
+      aria-label="Create"
+      iconStart={{ icon: 'plus' }}
+    />
+  )
+  const button = screen.getByRole('button', { name: 'Create' })
+  expect(button.tabIndex).toBe(0)
+  expect(button).not.toHaveAttribute('variant')
+  expect(button).not.toHaveAttribute('size')
+  expect(button).not.toHaveAttribute('icononly')
+})

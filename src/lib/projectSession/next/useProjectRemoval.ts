@@ -1,3 +1,4 @@
+import { projectMount } from '@src/lib/projectSession/next/types'
 import { normalizeFilesystemPathForComparison } from '@src/lib/paths'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { PATHS } from '@src/lib/routePaths'
@@ -13,7 +14,11 @@ export function useProjectRemoval(
   useEffect(() => {
     const electron = window.electron
     const project = session.project.peek()
-    if (!electron?.watchFileOn || project.storage?.type === 'cloud' || !router)
+    if (
+      !electron?.watchFileOn ||
+      !projectMount(project).watchLocalDirectory ||
+      !router
+    )
       return
     const root = project.contents.path
     const key = uuidv4()

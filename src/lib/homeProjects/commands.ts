@@ -6,12 +6,7 @@ import type { ProjectSessionService } from '@src/registry/contracts/projectSessi
 import fsZds from '@src/lib/fs-zds'
 import { reportRejection } from '@src/lib/trap'
 import { CommandBarOverwriteWarning } from '@src/components/CommandBarOverwriteWarning'
-import type {
-  Command,
-  CommandArgumentConfig,
-  CommandArgumentOption,
-} from '@src/lib/commandTypes'
-import { MAX_PROJECT_NAME_LENGTH, PROJECT_ENTRYPOINT } from '@src/lib/constants'
+import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
 import {
   findHomeProjectByPath,
   getHomeProjectDeleteWarningMessage,
@@ -26,31 +21,30 @@ import {
   getProjectOptionNameFromDirectoryName,
 } from '@src/lib/projectDisplayName'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
-import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
+import type { BaseUnit } from '@src/lib/settings/settingsTypes'
 import {
-  baseUnitLabels,
-  baseUnitsUnion,
-  type BaseUnit,
-} from '@src/lib/settings/settingsTypes'
+  createProjectForm,
+  createProjectInLibrary,
+  getLibraryDestinationLabel,
+  newProjectInput,
+  type CreateProjectLibraryTarget,
+  type ProjectDetails,
+} from '@src/lib/homeProjects/createProject'
+export {
+  createProjectLibraryArgument,
+  type CreateProjectLibraryTarget,
+} from '@src/lib/homeProjects/createProject'
 import type { commandBarMachine } from '@src/machines/commandBarMachine'
 import type {
   HomeProjectActionsService,
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
-import type {
-  ProjectLibrariesService,
-  ProjectLibraryTypeOperations,
-} from '@src/registry/contracts/projectLibraries'
+import type { ProjectLibrariesService } from '@src/registry/contracts/projectLibraries'
 import toast from 'react-hot-toast'
 import type { ContextFrom } from 'xstate'
 export type ProjectsCommandSchema = {
-  'Create project': {
-    name: string
-    libraryId?: string
-    units?: BaseUnit
-  }
+  'Create project': ProjectDetails
   'Duplicate project': {
     project: string
     library: string
@@ -60,32 +54,6 @@ export type ProjectsCommandSchema = {
     code?: string
     method: 'newProject' | 'existingProject'
     projectName?: string
-  }
-}
-
-export interface CreateProjectLibraryTarget {
-  library: ProjectLibrary
-  createProject: NonNullable<ProjectLibraryTypeOperations['createProject']>
-}
-
-function getLibraryDestinationLabel(library: ProjectLibrary) {
-  return library.commandLabel ?? library.title
-}
-
-export function createProjectLibraryArgument(
-  options: () => CommandArgumentOption<string>[],
-  defaultValue: () => string
-): CommandArgumentConfig<string> {
-  return {
-    displayName: 'Library',
-    required: () => options().length > 1,
-    prepopulate: true,
-    hidden: () => options().length <= 1,
-    inputType: 'options',
-    options,
-    defaultValue,
-    valueSummary: (value) =>
-      options().find((option) => option.value === value)?.name ?? 'Library',
   }
 }
 
@@ -142,7 +110,6 @@ export function createProjectCommands({
 
   const currentProjectDirectoryNameSnapshot = () =>
     getCurrentProjectDirectoryName?.()
-  const createProjectTargetsSnapshot = () => getCreateProjectLibraryTargets?.()
   const homeProjectActionsSnapshot = () => getHomeProjectActions?.()
   const homeProjectEntriesSnapshot = () => getHomeProjectEntries?.()
 
@@ -267,40 +234,6 @@ export function createProjectCommands({
     window.dispatchEvent(new PopStateEvent('popstate'))
   }
 
-  const selectedCreateProjectTarget = (libraryId: unknown) => {
-    const createProjectTargets = createProjectTargetsSnapshot()
-    if (!createProjectTargets) {
-      return undefined
-    }
-
-    const requestedLibraryId =
-      typeof libraryId === 'string' && libraryId.length > 0
-        ? libraryId
-        : undefined
-
-    return (
-      createProjectTargets.find(
-        (target) => target.library.id === requestedLibraryId
-      ) ?? createProjectTargets[0]
-    )
-  }
-
-  const createProjectLibraryOptions = () =>
-    createProjectTargetsSnapshot()?.map((target) => ({
-      name: getLibraryDestinationLabel(target.library),
-      value: target.library.id,
-      isCurrent: false,
-    })) ?? []
-  const defaultCreateProjectLibraryId = () => {
-    const options = createProjectLibraryOptions()
-    const currentLibraryId = getCurrentProjectLibraryId?.()
-    return (
-      options.find((option) => option.value === currentLibraryId)?.value ??
-      options[0]?.value ??
-      ''
-    )
-  }
-
   const duplicateToLibraryTargets = (projectId: unknown) => {
     const target = selectedHomeProjectTarget(projectId, 'duplicateToLibrary')
     if (!target) {
@@ -403,112 +336,49 @@ export function createProjectCommands({
     },
   }
 
-  const createProjectCommand: Command = {
-    scopes: GLOBAL_COMMAND_SCOPES,
-    icon: 'folder',
-    name: 'Create project',
-    displayName: `Create project`,
-    description: 'Create a project',
-    groupId: 'projects',
-    needsReview: false,
-    onSubmit: (record) => {
-      if (record) {
-        const target = selectedCreateProjectTarget(record.libraryId)
-        if (getCreateProjectLibraryTargets && !target) {
-          toast.error(
-            'Add a writable project library before creating a project.'
-          )
-          return
-        }
-
-        const requestedProjectTitle =
-          String(record.name ?? '').trim() || defaultProjectFolderNameSnapshot()
-        const requestedProjectName = getProjectDirectoryNameFromTitle(
-          requestedProjectTitle,
-          defaultProjectFolderNameSnapshot()
+  const createProjectCommand = createProjectForm({
+    getTargets: getCreateProjectLibraryTargets,
+    getCurrentLibraryId: getCurrentProjectLibraryId,
+    getDefaultUnits: getDefaultProjectUnits,
+    defaultTitle: defaultProjectFolderNameSnapshot,
+    async onSubmit(details) {
+      const defaultName = defaultProjectFolderNameSnapshot()
+      const defaultUnits = getDefaultProjectUnits()
+      if (getCreateProjectLibraryTargets) {
+        const project = await createProjectInLibrary(
+          details,
+          getCreateProjectLibraryTargets(),
+          defaultName,
+          defaultUnits
         )
-        if (requestedProjectName.length > MAX_PROJECT_NAME_LENGTH) {
-          toast.error(
-            `Project name is too long, must be less than or equal to ${MAX_PROJECT_NAME_LENGTH} characters.`
-          )
+        if (project instanceof Error) {
+          toast.error(project.message)
           return
         }
-
-        const units = record.units ?? getDefaultProjectUnits()
-        const initialProject = {
-          entrypointFilePath: PROJECT_ENTRYPOINT,
-          files: [
-            {
-              requestedFileName: PROJECT_ENTRYPOINT,
-              requestedData: new TextEncoder().encode(
-                `@settings(defaultLengthUnit = ${units}, kclVersion = ${DEFAULT_KCL_VERSION})\n`
-              ),
-            },
-          ],
-        }
-
-        if (target) {
-          return Promise.resolve(
-            target.createProject.run({
-              library: target.library,
-              requestedProjectName,
-              requestedProjectTitle,
-              initialProject,
-            })
-          ).then((project) => {
-            if (project?.default_file) {
-              navigateToProject(project.address)
-            }
-          })
-        }
-
-        projectOperations
-          .createProject({
-            directory: projectLibraries.projectDirectoryPath,
-            name: requestedProjectName,
-            title: requestedProjectTitle,
-            initialProject,
-          })
-          .then((project) =>
-            projectSession.openFile(project.default_file, {
-              projectPath: project.path,
-            })
-          )
-          .catch(reportRejection)
+        if (project?.default_file) navigateToProject(project.address)
+        return
       }
+
+      const input = newProjectInput(details, defaultName, defaultUnits)
+      if (input instanceof Error) {
+        toast.error(input.message)
+        return
+      }
+      return projectOperations
+        .createProject({
+          directory: projectLibraries.projectDirectoryPath,
+          name: input.requestedProjectName,
+          title: input.requestedProjectTitle,
+          initialProject: input.initialProject,
+        })
+        .then((project) =>
+          projectSession.openFile(project.default_file, {
+            projectPath: project.path,
+          })
+        )
+        .catch(reportRejection)
     },
-    args: {
-      name: {
-        displayName: 'Title',
-        required: true,
-        inputType: 'string',
-        defaultValue: defaultProjectFolderNameSnapshot,
-      },
-      libraryId: createProjectLibraryArgument(
-        createProjectLibraryOptions,
-        defaultCreateProjectLibraryId
-      ),
-      units: {
-        displayName: 'Units',
-        required: false,
-        prepopulate: true,
-        inputType: 'options',
-        defaultValue: getDefaultProjectUnits,
-        options: ({ argumentsToSubmit }) => {
-          const currentUnits =
-            typeof argumentsToSubmit.units === 'string'
-              ? argumentsToSubmit.units
-              : getDefaultProjectUnits()
-          return baseUnitsUnion.map((unit) => ({
-            name: baseUnitLabels[unit],
-            value: unit,
-            isCurrent: unit === currentUnits,
-          }))
-        },
-        valueSummary: (value: BaseUnit) => baseUnitLabels[value],
-      },
-    },
-  }
+  })
 
   const duplicateToLibraryCommand: Command = {
     scopes: GLOBAL_COMMAND_SCOPES,
