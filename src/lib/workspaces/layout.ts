@@ -427,14 +427,19 @@ const retiredAreas = new Map<string, string | null>([
   ['zookeeper.projectDrawer', null],
 ])
 
+const manufactureAreas = new Map(retiredAreas)
+  .set('cad', 'factory.projects')
+  .set('manufacturing', 'factory.job-list')
+  .set('factory.history', 'factory.job-list')
+
 // Preserve split weights and reuse a placement only if its replacement is absent.
-function migrateAreas(root: Layout): Layout {
+function migrateAreas(root: Layout, replacements = retiredAreas): Layout {
   const items = leaves(root)
-  if (!items.some((item) => retiredAreas.has(item.areaId))) return root
+  if (!items.some((item) => replacements.has(item.areaId))) return root
   const ids = new Set(items.map((item) => item.areaId))
   function visit(node: Layout): Layout | undefined {
     if (node.kind === 'area') {
-      const areaId = retiredAreas.get(node.areaId)
+      const areaId = replacements.get(node.areaId)
       if (areaId === undefined) return node
       if (node.areaId === 'home.chat' && ids.has('ttc')) return
       if (areaId === null || ids.has(areaId)) return
@@ -470,7 +475,11 @@ function migrateAreas(root: Layout): Layout {
     retiredManufacture.includes(item.areaId)
   )
   return shortcut
-    ? presetArea(shortcut.id, 'global', 'manufacturing')
+    ? presetArea(
+        shortcut.id,
+        'global',
+        replacements.get('manufacturing') ?? 'manufacturing'
+      )
     : presetArea(root.id, 'global', emptyId)
 }
 
@@ -483,6 +492,8 @@ export function createArrangement(
   namespace?: string
 ) {
   const key = 'zds.workspace.' + arrangementKey(workspace, namespace)
+  const replacements =
+    workspace.globalId === 'manufacture' ? manufactureAreas : retiredAreas
   const removedAreas = new Set<string>()
   const manualCollapses = new Set<string>()
   let layout = structuredClone(workspace.layout)
@@ -583,7 +594,7 @@ export function createArrangement(
             )
           if (!previousDefault) statusBar = saved
           for (const areaId of parsed.removedAreas ?? [])
-            if (!retiredAreas.has(areaId)) removedAreas.add(areaId)
+            if (!replacements.has(areaId)) removedAreas.add(areaId)
           if (parsed.removedComposer) removedAreas.add('ttc')
           for (const id of parsed.manualCollapses ?? []) manualCollapses.add(id)
         }
@@ -597,7 +608,7 @@ export function createArrangement(
   } catch {
     writable = false
   }
-  layout = migrateAreas(layout)
+  layout = migrateAreas(layout, replacements)
   let saved = layout
 
   const current = signal<Snapshot>({

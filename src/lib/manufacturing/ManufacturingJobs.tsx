@@ -457,7 +457,6 @@ function History({
       history={{
         jobs,
         viewJob: inWorkspace ? select : undefined,
-        project: (job) => <CloudProject job={job} />,
         refresh: (
           <ActionButton
             Element="button"

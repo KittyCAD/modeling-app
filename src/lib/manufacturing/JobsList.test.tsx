@@ -62,7 +62,7 @@ const job = {
   tone: 'pending',
 } as const
 
-function expandJob() {
+function openJob() {
   fireEvent.click(
     screen.getByRole('button', { name: 'Zoo Manufacturing Clamp plate' })
   )
@@ -75,7 +75,6 @@ it('opens real jobs and new quotes from the dashboard', () => {
         jobs: [job],
         refresh: null,
         footer: null,
-        project: () => null,
       }}
     />
   )
@@ -83,8 +82,7 @@ it('opens real jobs and new quotes from the dashboard', () => {
   fireEvent.change(screen.getByRole('searchbox'), {
     target: { value: 'Clamp' },
   })
-  expandJob()
-  fireEvent.click(screen.getByRole('button', { name: 'View Job Details' }))
+  openJob()
   expect(openManufacture).toHaveBeenLastCalledWith({ job: job.id })
   fireEvent.click(screen.getByRole('button', { name: 'Submit a New Job' }))
   expect(openManufacture).toHaveBeenLastCalledWith({ action: 'new-job' })
@@ -98,7 +96,6 @@ it('keeps live job actions separate from previews', () => {
       history={{
         jobs: [job],
         viewJob: select,
-        project: () => <a href="/project/clamp">Open project</a>,
         refresh: (
           <button type="button" onClick={refresh}>
             Refresh jobs
@@ -111,10 +108,8 @@ it('keeps live job actions separate from previews', () => {
   const refreshButton = () =>
     screen.queryByRole('button', { name: 'Refresh jobs' })
   const archived = () => screen.queryByRole('link', { name: 'Archived' })
-  expandJob()
-  expect(screen.getByRole('link', { name: 'Open project' })).toBeVisible()
+  openJob()
   expect(archived()).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'View Job Details' }))
   expect(select).toHaveBeenCalledExactlyOnceWith(job.id)
   expect(openManufacture).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Refresh jobs' }))
@@ -132,29 +127,14 @@ it('keeps live job actions separate from previews', () => {
   expect(archived()).toBeVisible()
 })
 
-it('expands one sample job at a time and clears the selection on search', async () => {
+it.each(['{Enter}', ' '])('opens a job in place using %s', async (key) => {
   const user = userEvent.setup()
-  render(<Manufacturing />)
-  fireEvent.click(screen.getByText('Show sample jobs'))
-  const fan = screen.getByRole('button', { name: /Job #1045 Fan housing/ })
-  const bracket = screen.getByRole('button', { name: /Slotted bracket/ })
-  const details = () =>
-    screen.queryByRole('button', { name: 'View Job Details' })
-  expect(details()).toBeNull()
-  await user.click(fan)
-  expect(fan).toHaveAttribute('aria-expanded', 'true')
-  expect(details()).toHaveAttribute('aria-disabled', 'true')
-  await user.click(bracket)
-  expect(fan).toHaveAttribute('aria-expanded', 'false')
-  expect(bracket).toHaveAttribute('aria-expanded', 'true')
-  expect(details()).toBeVisible()
-  await user.keyboard('{Enter}')
-  expect(details()).toBeNull()
-  await user.keyboard(' ')
-  expect(details()).toBeVisible()
-  await user.type(screen.getByRole('searchbox'), 'bracket')
-  expect(details()).toBeNull()
-  expect(bracket).toHaveAttribute('aria-expanded', 'false')
+  const viewJob = vi.fn()
+  render(<Manufacturing history={{ jobs: [job], viewJob }} />)
+  screen.getByRole('button', { name: /Clamp plate/ }).focus()
+  await user.keyboard(key)
+  expect(viewJob).toHaveBeenCalledExactlyOnceWith(job.id)
+  expect(openManufacture).not.toHaveBeenCalled()
 })
 
 it('shows submission and update dates in order for each job', () => {

@@ -45,7 +45,7 @@ Inspect `src/lib/workspaces/geometry.ts`, `AreaHeader.module.css`, `WorkspaceHos
 
 ### App header, status bar and pickers
 
-- Match `src/lib/appHeader/AppHeaderView.tsx` and `src/lib/statusBar/StatusBar.tsx`. Use a 36px `bg-2` workspace header and a status bar at least 36px tall with 4px padding, 4px action gaps and 28px ghost controls. Keep labels compact, icons legible and hover fills local. Preserve desktop drag regions and window controls. Retain the “Request manufacturing quote” tooltip on `FactoryShortcut`.
+- Match `src/lib/appHeader/AppHeaderView.tsx` and `src/lib/statusBar/StatusBar.tsx`. Use a 36px `bg-2` workspace header and a status bar at least 36px tall with 4px padding, 4px action gaps and 28px ghost controls. Keep labels compact, icons legible and hover fills local. Preserve desktop drag regions and window controls. Use “Open Manufacture workspace” for the `FactoryShortcut` tooltip.
 - Keep workspace selection separate from Area selection. Follow `globalWorkspaceOptions` in `matching.ts` for Home, Design, Manufacture, Interface and Account. Legacy Home is retired. **Projects** is the `cad` Area. **Design** remains a workspace.
 - For the Area picker, use `areaPickerGroups.ts` and `SearchablePicker.tsx`. Group compatible results under Universal, Design, Manufacture, Interface and Account, then Other if needed. Omit empty groups. Preserve the Code icon, keep hidden legacy assembly views out of the picker, and retain support for saved layouts.
 - Use sticky headings, 13px options and 14rem columns in the grouped dropdown. Fit whole columns when possible, allow overflow, keep 8px viewport clearance and flip above the trigger if needed. Keep search, wheel navigation, arrow keys, active option and Enter in sync. Preserve the compact single list for ungrouped pickers.
@@ -137,7 +137,7 @@ Use container queries on the Area's available space. Two copies can have differe
 - Let data lists fill wide Areas. Use a bounded measure for focused content such as the Zookeeper prompt. For compact lists, start with 10px horizontal and 6px vertical insets and a 4px gap. Keep the toolbar pinned above a scrolling list using grid rows `auto minmax(0, 1fr)`. Let long lists scroll without an arbitrary display limit.
 - Stack date labels in `text-2` above the values in the default text color. Use `text-xs tabular-nums` for both lines. Projects and Libraries use Edited. Manufacturing uses Submitted and Last Updated.
 - Keep row margins even. Put breathing room inside the row, especially after the last value. Match thumbnail left, top and bottom insets (4px). In Projects and Manufacturing, omit row dividers. Use spacing, rounded hover surfaces (10px), medium-weight names and smaller secondary metadata to distinguish entries. Keep thumbnails proportional.
-- Give entries a 1px inset `outline-color-4` on hover, a `bg-2/50` fill when expanded and a 2px inset keyboard focus outline. Extend the summary button across the row with `.rowToggle::after`. A click, Enter or Space toggles one expanded row at a time. Keep nested actions independently operable.
+- Give entries a 1px inset `outline-color-4` on hover, a `bg-2/50` fill when expanded and a 2px inset keyboard focus outline. Extend the summary button across the row with `.rowToggle::after`. In Projects, a click, Enter or Space toggles one expanded row at a time. Keep nested actions independently operable.
 
 ### Projects and Libraries
 
@@ -151,11 +151,20 @@ Use container queries on the Area's available space. Two copies can have differe
 
 ### Manufacturing and New Manufacturing Job
 
-- Manufacturing stacks the job number above the name beside the image, followed by both dates and the status at right. Pair color with an icon and text. In review is amber, In production blue, Shipped green. Below 40rem move dates under the details, below 27.5rem drop the badge below them, below 22rem stack dates and below 17rem put the thumbnail on top. Preserve reading order and the expanded View Job Details action.
+- Label live rows “Zoo Manufacturing” above the job identifier, with dates and status at right. Pair color with an icon and text. In review is amber, In production blue, Shipped green. Below 40rem move dates under the details, below 27.5rem drop the badge below them, below 22rem stack dates and below 17rem put the thumbnail on top. Preserve reading order. A click anywhere on a live row, Enter or Space opens details directly.
 - Use `src/lib/manufacturing/registry/index.ts` for the Manufacture workspace. Global and project layouts share Projects above Files on the left, a viewer in the middle, Manufacturing above New Manufacturing Job on the right and a collapsed chat. Use the Modeling viewer for KCL. Keep the global starters and project-bound Areas aligned.
-- Manufacturing Workspace opens a new global Manufacture tab. Submit a New Job carries the `new-job` action. Keep live jobs, sample previews, empty previews and `JobHistory.tsx` details distinct. Preserve refresh, unavailable and error states.
-- In `FactoryArea.tsx`, `Factory.module.css`, `PartPicker.tsx` and `JobForm.tsx`, use the Part, Details, Review steps with a numbered current step. Center a scrollable form within 52rem, with 24px between sections and 12px within. Let controls wrap and fields stack as the pane narrows.
-- Prioritize Use this model for a selected project model. Keep the alternative dropzone for STEP, STP or standalone KCL. Preserve the selected part and included files as users browse. Identify a changed source clearly and keep review separate from requesting a quote.
+- Reuse `JobsList.tsx` for the compact Home preview and the full list in Manufacture.
+  From Home, reveal the selected job in Manufacture even when the jobs pane was collapsed or removed.
+  Inside Manufacture, open details in place and return with All jobs.
+  Keep sample jobs separate from live navigation.
+- Manufacturing Workspace opens a new global tab.
+  Submit a New Job uses the active project or reuses a Manufacture tab from Home and asks before discarding unfinished work.
+- In `FactoryArea.tsx`, `PartsStep.tsx` and `JobForm.tsx`, use Parts, Shipping and Review for new quotes.
+  Start with an empty project KCL picker and configure each part separately.
+  Direct uploads go to the web portal.
+  Revisions start on Details and keep the existing delivery information.
+- Center a scrollable form within 52rem, with 24px between sections and 12px within.
+  Let controls wrap and fields stack as the pane narrows.
 
 ## Empty states and verification
 

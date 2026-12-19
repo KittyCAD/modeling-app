@@ -1,13 +1,12 @@
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
-import { useSignals } from '@preact/signals-react/runtime'
 import { isDesktop } from '@src/lib/isDesktop'
 import { ListSearch } from '@src/lib/manufacturing/ListSearch'
 import { useListSort } from '@src/lib/manufacturing/ListSort'
 import { useOpenManufacture } from '@src/lib/manufacturing/openWorkspace'
-import type { RecentJob } from '@src/lib/manufacturing/account'
+import type { FactoryJob } from '@src/lib/home/registry/contract'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import styles from './Lists.module.css'
 
 const jobDate = new Intl.DateTimeFormat(undefined, {
@@ -104,9 +103,8 @@ function JobDate({ label, value }: { label: string; value: number }) {
   )
 }
 
-function liveJob(job: RecentJob) {
+function liveJob(job: FactoryJob) {
   return {
-    summary: job,
     id: job.id,
     name: job.title,
     submitted: Date.parse(job.createdAt ?? ''),
@@ -119,17 +117,17 @@ function liveJob(job: RecentJob) {
 export function Manufacturing({
   history,
   notice,
+  available = true,
 }: {
+  available?: boolean
   notice?: string
   history?: {
-    jobs: readonly RecentJob[]
-    refresh: ReactNode
-    footer: ReactNode
-    project: (job: RecentJob) => ReactNode
+    jobs: readonly FactoryJob[]
+    refresh?: ReactNode
+    footer?: ReactNode
     viewJob?: (id: string) => void
   }
 }) {
-  useSignals()
   const open = useOpenManufacture()
   const live = history?.jobs ?? []
   const [preview, setPreview] = useState<'sample' | 'empty'>()
@@ -143,8 +141,8 @@ export function Manufacturing({
         ? []
         : live.map(liveJob)
   const viewJob = history?.viewJob ?? ((job: string) => open({ job }))
-  const openWorkspace = () => open()
-  const start = () => open({ action: 'new-job' })
+  const openWorkspace = available ? () => open() : undefined
+  const start = available ? () => open({ action: 'new-job' }) : undefined
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase()
   const matches = search
@@ -168,12 +166,6 @@ export function Manufacturing({
   )
   const screenshots = `${isDesktop() ? '.' : ''}/kcl-samples/screenshots`
   const empty = !jobs.length
-  const [expandedId, setExpandedId] = useState<number | string>()
-  const actionBar = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (expandedId !== undefined)
-      actionBar.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [expandedId])
   return (
     <>
       <AreaMenu>
@@ -185,7 +177,6 @@ export function Manufacturing({
           size="sm"
           onClick={() => {
             setQuery('')
-            setExpandedId(undefined)
             setPreview(
               !preview ? 'sample' : preview === 'sample' ? 'empty' : undefined
             )
@@ -237,7 +228,6 @@ export function Manufacturing({
                 label="Search manufacturing jobs"
                 query={query}
                 onChange={(value) => {
-                  setExpandedId(undefined)
                   setQuery(value)
                   resetScroll()
                 }}
@@ -265,11 +255,7 @@ export function Manufacturing({
             )}
             <ul hidden={!matches.length} ref={list} className="overflow-y-auto">
               {sorted.map((job) => (
-                <li
-                  key={job.id}
-                  className={styles.entry}
-                  data-expanded={expandedId === job.id}
-                >
+                <li key={job.id} className={styles.entry}>
                   <div className={`${styles.row} ${styles.jobRow}`}>
                     <span className={`${styles.thumbnail} bg-2`}>
                       {'thumbnail' in job ? (
@@ -288,12 +274,10 @@ export function Manufacturing({
                     <button
                       type="button"
                       className={`${styles.rowToggle} ${styles.jobDetails} text-xs`}
-                      aria-expanded={expandedId === job.id}
-                      onClick={() =>
-                        setExpandedId(
-                          expandedId === job.id ? undefined : job.id
-                        )
-                      }
+                      disabled={!available || typeof job.id !== 'string'}
+                      onClick={() => {
+                        if (typeof job.id === 'string') viewJob(job.id)
+                      }}
                     >
                       <span className="block text-2 tabular-nums">
                         {typeof job.id === 'number'
@@ -317,24 +301,6 @@ export function Manufacturing({
                       {job.status}
                     </span>
                   </div>
-                  {expandedId === job.id && (
-                    <div
-                      ref={actionBar}
-                      className="flex flex-col gap-2 p-2 pt-1"
-                    >
-                      {'summary' in job && history?.project(job.summary)}
-                      <div className="flex justify-end">
-                        <DashboardButton
-                          primary
-                          size="sm"
-                          onClick={
-                            'summary' in job ? () => viewJob(job.id) : undefined
-                          }
-                          label="View Job Details"
-                        />
-                      </div>
-                    </div>
-                  )}
                 </li>
               ))}
             </ul>

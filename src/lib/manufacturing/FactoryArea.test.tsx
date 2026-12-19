@@ -53,6 +53,7 @@ import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
 import { area } from '@src/lib/workspaces/presets'
+import { factoryJobsFacet } from '@src/lib/home/registry/contract'
 import ManufacturingJobs from '@src/lib/manufacturing/ManufacturingJobs'
 import editors from '@src/lib/editors/registry'
 import {
@@ -295,23 +296,38 @@ it('keeps placed Manufacture panes in saved and shared workspace copies', async 
   }
 })
 
-it('reopens saved Manufacture layouts without retired panes and still saves edits', async () => {
+it('reopens saved Manufacture layouts with migrated Area types and still saves edits', async () => {
   registry = new Registry()
   await registry.configure([manufacture])
   const workspaces = registry.get(workspaceDefinitionsFacet)
   expect(workspaces).toHaveLength(4)
   for (const { workspace } of workspaces) {
     const global = workspace.defaultScope === 'global'
+    const resized = updateLayout(workspace.layout, 'factory', (node) =>
+      node.kind === 'split' ? { ...node, sizes: [66, 34] } : node
+    )
+    const expected = updateLayout(resized, 'manufacturing', (node) => ({
+      ...node,
+      collapsed: true,
+    }))
+    const projects = updateLayout(expected, 'cad', (node) => ({
+      ...node,
+      areaId: 'cad',
+    }))
     const previous: Layout = {
       kind: 'split',
       id: 'custom',
       direction: 'horizontal',
-      sizes: [14, 70, 16],
+      sizes: [9, 70, 7, 14],
       children: [
         global
           ? area('guide', 'global', 'assembly-guide.start')
           : area('guide', 'project', 'assembly-guide'),
-        workspace.layout,
+        updateLayout(projects, 'manufacturing', (node) => ({
+          ...node,
+          areaId: 'manufacturing',
+        })),
+        area('duplicate-history', 'global', 'factory.history'),
         global
           ? area('last', 'global', 'home.analysis')
           : area('last', 'project', 'analysis'),
@@ -340,7 +356,7 @@ it('reopens saved Manufacture layouts without retired panes and still saves edit
         }))
       )
     const tab = open()
-    expect(tab.get()).toEqual(workspace.layout)
+    expect(tab.get()).toEqual(expected)
     tab.set(
       updateLayout(tab.get(), 'viewer', (node) => ({
         ...node,
@@ -404,7 +420,14 @@ it('upgrades the previous Manufacture layout once without resetting custom arran
         children: [{ areaId: 'home.libraries' }, { areaId: 'files' }],
       },
       viewer,
-      { id: 'factory' },
+      {
+        id: 'factory',
+        sizes: [68, 32],
+        children: [
+          { id: 'job', areaId: 'factory.part' },
+          { id: 'history', areaId: 'factory.job-list' },
+        ],
+      },
     ],
   })
   expect(leaves(restored).map((item) => item.areaId)).toEqual([
@@ -412,7 +435,7 @@ it('upgrades the previous Manufacture layout once without resetting custom arran
     'files',
     'kcl.modeling',
     'factory.part',
-    'manufacturing',
+    'factory.job-list',
   ])
   expect(
     leaves(restored).find((item) => item.areaId === 'files')?.collapsed
@@ -1005,6 +1028,21 @@ async function newJobFromLocalProject(draft: FactoryDraft) {
   await screen.findByRole('button', { name: 'Submit a New Job' })
   return { account, request, select }
 }
+
+it('limits the Home preview to 30 non-archived jobs without truncating history', async () => {
+  const { account } = await newJobFromLocalProject({})
+  const jobs = Array.from({ length: 32 }, (_, i) => ({
+    id: String(i),
+    title: 'Job ' + i,
+    status: i === 0 ? 'Archived' : 'Quoting',
+  }))
+  act(() => {
+    account.history.value = jobs
+  })
+  expect(registry.get(factoryJobsFacet)).toEqual(jobs.slice(1, 31))
+  expect(screen.getByText('Archived')).toBeVisible()
+  expect(screen.getByText('Job 31')).toBeVisible()
+})
 
 it('starts a new job in the active project after selecting a model elsewhere without adding it', async () => {
   const candidate = cloudPart('main.kcl')
@@ -2757,7 +2795,6 @@ it.each([
       </MemoryRouter>
     )
     fireEvent.click(screen.getByRole('button', { name: /Job c2965d7f/ }))
-    clickButton('View Job Details')
     await screen.findByText('model-2')
     expect(navigate).not.toHaveBeenCalled()
     const revise = screen.queryByRole('button', { name: 'Revise job' })
@@ -2900,9 +2937,8 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
     'archived-id',
   ])
   expect(String(request.mock.calls[1][0])).toContain('page_token=next-token')
-  click(/Job c2965d7f/)
   expect(request).toHaveBeenCalledTimes(2)
-  click('View Job Details')
+  click(/Job c2965d7f/)
   expect(await screen.findByText('bracket.step')).toBeVisible()
   expect(screen.getByText('Aluminum')).toBeVisible()
   expect(screen.getByText('Quote expires')).toBeVisible()
@@ -3032,15 +3068,13 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
     { path: '*', element: manufacturingList() },
   ])
   render(<RouterProvider router={router} />)
-  const expand = () =>
-    fireEvent.click(screen.getByRole('button', { name: /Job c2965d7f/ }))
-  expand()
+  expect(request).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: /Job c2965d7f/ }))
   const open = () => screen.getByRole('link', { name: 'Open project' })
-  expect(screen.getByText('Pocket Plate')).toBeVisible()
+  expect(await screen.findByText('Pocket Plate')).toBeVisible()
   expect(screen.getByText('Shared Projects · 2 parts')).toBeVisible()
   expect(screen.getByText('Latest v8')).toBeVisible()
-  expect(screen.queryByText(/^Submitted .+/)).toBeNull()
-  expect(request).toHaveBeenCalledTimes(1)
+  expect(request).toHaveBeenCalledTimes(2)
   fireEvent.click(open())
   await vi.waitFor(() =>
     expect(router.state.location).toMatchObject({
@@ -3050,17 +3084,13 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
     })
   )
   expect(account.draft.peek()).toBe(draft)
-  clickButton('View Job Details')
-  expect(await screen.findByText('Submitted · 2 versions')).toBeVisible()
+  expect(screen.getByText('Submitted · 2 versions')).toBeVisible()
   expect(screen.getByText('savedA')).toBeVisible()
   expect(screen.getByText('savedB')).toBeVisible()
   expect(open()).toHaveAttribute(
     'href',
     '/project/' + id + '?workspace=manufacture-project'
   )
-  fireEvent.click(screen.getByRole('button', { name: 'All jobs' }))
-  expand()
-  expect(screen.getByText('Submitted · 2 versions')).toBeVisible()
   listCloudProjects.mockResolvedValueOnce([{ ...project, revision: 'v9' }])
   await act(async () => {
     await cloud.listProjects()
@@ -3083,10 +3113,15 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   expect(screen.queryByRole('link', { name: 'Open project' })).toBeNull()
   refreshProjects()
   await screen.findByRole('link', { name: 'Open project' })
+  clickButton('All jobs')
+  expect(account.history.peek()[0].submitted?.versions).toEqual([
+    'savedA',
+    'savedB',
+  ])
   await act(async () => {
     await account.refresh()
   })
-  expect(screen.queryByText(/^Submitted .+/)).toBeNull()
+  expect(account.history.peek()[0].submitted).toBeUndefined()
   expect(request).toHaveBeenCalledTimes(3)
   account.dispose()
 })

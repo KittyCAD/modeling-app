@@ -1,6 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
+import { UploadPortal } from '@src/lib/manufacturing/Portal'
 import { libraryProjectWorkspaceFacet } from '@src/lib/home/registry/contract'
 import type { GlobalAreaProps } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
@@ -52,9 +53,13 @@ export function EmptyViewer({ libraries }: GlobalAreaProps) {
       ) : (
         <>
           {file && <strong className="break-all text-default">{file}</strong>}
-          {file && /\.ste?p$/i.test(file)
-            ? 'STEP files can be quoted without a preview.'
-            : 'Select a KCL file to preview the model.'}
+          {file && /\.ste?p$/i.test(file) ? (
+            <span>
+              Upload STEP files through the <UploadPortal />.
+            </span>
+          ) : (
+            'Select a KCL file to preview the model.'
+          )}
         </>
       )}
     </div>

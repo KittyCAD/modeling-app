@@ -54,7 +54,10 @@ const account = factory({
         provide(factoryService, state),
         contribute(factoryJobsFacet, () => {
           const value = state.value
-          return 'account' in value ? value.account.history.value : []
+          if (!('account' in value)) return []
+          return value.account.history.value
+            .filter((job) => job.status !== 'Archived')
+            .slice(0, 30)
         }),
         contribute(factoryJobsNoticeFacet, () => {
           const value = state.value

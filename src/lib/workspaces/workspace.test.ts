@@ -177,6 +177,28 @@ describe('Workspace arrangements', () => {
     }
   )
 
+  it('keeps Projects and Manufacturing previews in saved Home layouts', () => {
+    const root: WorkspaceLayout = {
+      kind: 'split',
+      id: 'home-previews',
+      direction: 'horizontal',
+      sizes: [60, 40],
+      children: [
+        area('projects', 'global', 'cad'),
+        area('jobs', 'global', 'manufacturing', true),
+      ],
+    }
+    const stored = memory(
+      JSON.stringify({
+        version: 3,
+        workspace: home.id,
+        defaultVersion: home.defaultVersion,
+        root,
+      })
+    )
+    expect(createArrangement(home, undefined, stored).get()).toEqual(root)
+  })
+
   const composer = area('home.composer', 'global')
 
   it('adds Recent Chats to a composer-only Home once, keeping the status bar and later edits', () => {

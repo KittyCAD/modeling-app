@@ -838,12 +838,16 @@ it('opens real jobs and new quotes from the dashboard, keeping previews separate
   fireEvent.change(screen.getByRole('searchbox'), {
     target: { value: 'Clamp' },
   })
-  fireEvent.click(screen.getByRole('button', { name: /Clamp plate/ }))
-  fireEvent.click(screen.getByText('View Job Details'))
-  expect(navigate).toHaveBeenLastCalledWith(
-    '/home?workspace=manufacture&job=' + id,
-    { state: { workspaceTabId: expect.stringMatching(/^home:/) } }
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Zoo Manufacturing Clamp plate' })
   )
+  const href = '/home?workspace=manufacture&job=' + id
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(href, {
+    state: {
+      workspaceTabId: expect.stringMatching(/^home:/),
+      revealArea: { href, areaId: 'factory.job-list', requestId: 'request' },
+    },
+  })
   fireEvent.click(screen.getByText('Submit a New Job'))
   expect(navigate).toHaveBeenLastCalledWith(
     '/home?workspace=manufacture&action=new-job',
@@ -1014,29 +1018,13 @@ it.each([false, true])(
   }
 )
 
-it('expands one sample job at a time and clears the selection on search', async () => {
-  const user = userEvent.setup()
+it('keeps sample jobs out of real job navigation', () => {
   render(<Manufacturing />)
   fireEvent.click(screen.getByText('Show sample jobs'))
   const fan = screen.getByRole('button', { name: /Job #1045 Fan housing/ })
-  const bracket = screen.getByRole('button', { name: /Slotted bracket/ })
-  const details = () =>
-    screen.queryByRole('button', { name: 'View Job Details' })
-  expect(details()).toBeNull()
-  await user.click(fan)
-  expect(fan).toHaveAttribute('aria-expanded', 'true')
-  expect(details()).toHaveAttribute('aria-disabled', 'true')
-  await user.click(bracket)
-  expect(fan).toHaveAttribute('aria-expanded', 'false')
-  expect(bracket).toHaveAttribute('aria-expanded', 'true')
-  expect(details()).toBeVisible()
-  await user.keyboard('{Enter}')
-  expect(details()).toBeNull()
-  await user.keyboard(' ')
-  expect(details()).toBeVisible()
-  await user.type(screen.getByRole('searchbox'), 'bracket')
-  expect(details()).toBeNull()
-  expect(bracket).toHaveAttribute('aria-expanded', 'false')
+  expect(fan).toBeDisabled()
+  fireEvent.click(fan)
+  expect(navigate).not.toHaveBeenCalled()
 })
 
 it('shows submission and update dates in order for each job', () => {

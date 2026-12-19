@@ -80,10 +80,11 @@ export function useOpenManufacture() {
         : existing
           ? existing.id
           : 'home:' + crypto.randomUUID()
+    const areaId = destination && (start ? 'factory.jobs' : 'factory.job-list')
     await registry.required(routerService).navigate(href, {
       state: {
         ...workspaceTabHistory(id),
-        ...(start && { revealArea: tabs.requestArea(href, 'factory.jobs') }),
+        ...(areaId && { revealArea: tabs.requestArea(href, areaId) }),
       },
     })
   }
