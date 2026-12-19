@@ -42,6 +42,7 @@ import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
 import { LibraryLinks } from '@src/lib/home/GlobalContent'
 
 const tabStore = {
+  arrangement: vi.fn(),
   selection: signal(undefined),
   items: signal([]),
   requestArea: (href: string, areaId: string) => ({

@@ -1758,6 +1758,79 @@ describe('project screen', () => {
     await act(() => router.navigate(1))
     expect(await collapsedForm()).toBeVisible()
   })
+  it.for(['collapsed', 'removed', 'crowded'])(
+    'opens the selected job from Home when the jobs pane is %s',
+    async (placement, { onTestFinished }) => {
+      const id = '933676d5-2947-4011-8548-ad5dfca04bee'
+      const job = { id, status: 'quoting' }
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Response.json({ items: [job], job }))
+      )
+      signedIn.value = true
+      await installHomeWorkspaces()
+      await services.replace(menuEntries, [
+        workspaces,
+        designAreas,
+        manufacture,
+      ])
+      const key = 'zds.workspace.manufacture'
+      const form = area(
+        'job',
+        'global',
+        'factory.jobs',
+        placement === 'crowded'
+      )
+      const saved = JSON.stringify({
+        version: 4,
+        workspace: 'manufacture',
+        defaultVersion: 5,
+        statusBar: { start: [], end: [], hidden: [] },
+        root:
+          placement === 'collapsed'
+            ? {
+                kind: 'split',
+                id: 'factory',
+                direction: 'vertical',
+                sizes: [55, 45],
+                children: [
+                  area('history', 'global', 'manufacturing', true),
+                  form,
+                ],
+              }
+            : form,
+      })
+      localStorage.setItem(key, saved)
+      const router = createMemoryRouter(
+        [{ path: '/home', element: <Home /> }],
+        {
+          initialEntries: ['/home?workspace=home.dashboard'],
+        }
+      )
+      onTestFinished(() => router.dispose())
+      render(<RouterProvider router={router} />)
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: /Zoo Manufacturing Job 933676d5/,
+        })
+      )
+      await screen.findByRole('button', { name: 'All jobs' })
+      expect(await screen.findByText('Job 933676d5')).toBeVisible()
+      const layout = services
+        .required(workspaceTabsService)
+        .selection.peek()
+        ?.arrangement.get()
+      if (placement === 'crowded') {
+        expect(layout).toMatchObject({ areaId: 'factory.job-list' })
+        expect(localStorage.getItem(key)).toBe(saved)
+      } else {
+        expect(layout).toMatchObject({
+          direction: 'vertical',
+          children: [{ areaId: 'factory.job-list', collapsed: false }, form],
+        })
+      }
+    }
+  )
   it('asks before opening another project with an unfinished manufacturing submission', async ({
     onTestFinished,
   }) => {

@@ -212,7 +212,8 @@ function JobDetail({
     detail: FactoryCustomerJobDetail
     row: RecentJob
   }>()
-  const { detail, row } = loaded ?? {}
+  const detail = loaded?.detail
+  const row = loaded?.row ?? account.history.value.find((job) => job.id === id)
   const [failed, setFailed] = useState(false)
   const [attempt, retry] = useState(0)
   useEffect(() => {
@@ -302,10 +303,14 @@ function JobDetail({
         <CustomIcon name="arrowLeft" className="h-4 w-4" aria-hidden />
         All jobs
       </button>
-      {detail && row ? (
+      {row && (
         <>
           <JobSummary job={row} />
           <CloudProject job={row} />
+        </>
+      )}
+      {detail ? (
+        <>
           {selected?.map((item) => (
             <dl className={styles.summary} key={item.path}>
               <dt>Part</dt>

@@ -442,7 +442,9 @@ function migrateAreas(root: Layout, replacements = retiredAreas): Layout {
       const areaId = replacements.get(node.areaId)
       if (areaId === undefined) return node
       if (node.areaId === 'home.chat' && ids.has('ttc')) return
-      if (areaId === null || ids.has(areaId)) return
+      if (areaId === null) return
+      // Projects panes can be duplicated intentionally, unlike retired history aliases.
+      if (areaId !== 'factory.projects' && ids.has(areaId)) return
       ids.add(areaId)
       return { ...node, areaId, scope: 'global' }
     }
@@ -891,7 +893,7 @@ export function createArrangement(
     },
     reset: (definition: Workspace) =>
       record({
-        root: migrateAreas(structuredClone(definition.layout)),
+        root: migrateAreas(structuredClone(definition.layout), replacements),
         statusBar: definition.statusBar ?? emptyStatus,
       }),
   }

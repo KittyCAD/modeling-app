@@ -7,11 +7,55 @@ import {
 } from '@src/lib/manufacturing/registry/contract'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { openLayout } from '@src/lib/workspaces/automation'
+import {
+  createArrangement,
+  leaves,
+  type Workspace,
+} from '@src/lib/workspaces/layout'
+import { area } from '@src/lib/workspaces/presets'
+import {
+  type AreaContribution,
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
 import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
 
 type Destination = { job: string } | { action: 'new-job' }
+
+// Only a Home job link needs a list restored in a fresh Manufacture tab.
+// The normal reveal request handles an existing pane, including a collapsed one.
+function jobArrangement(
+  workspace: Workspace,
+  areas: () => readonly AreaContribution[]
+) {
+  const saved = createArrangement(workspace, undefined, undefined, areas)
+  const root = saved.get()
+  const panes = leaves(root)
+  const list = areas().find(
+    (item) => item.id === 'factory.job-list' && item.scope === 'global'
+  )
+  if (!list || panes.some((pane) => pane.areaId === list.id)) return saved
+
+  const form = panes.find(
+    (pane) => pane.areaId === 'factory.jobs' && !pane.collapsed
+  )
+  let next = form && openLayout(root, list, form.id, 'above')
+  if (!next || next instanceof Error) next = openLayout(root, list)
+  if (!(next instanceof Error)) {
+    saved.set(next)
+    return saved
+  }
+
+  // No split fits. Keep this tab's details view out of the saved layout.
+  return createArrangement(
+    { ...workspace, layout: area('manufacturing', 'global', list.id) },
+    undefined,
+    { getItem: () => null, setItem: () => {} }
+  )
+}
 
 export function useOpenManufacture() {
   const { registry } = useApp()
@@ -81,6 +125,16 @@ export function useOpenManufacture() {
           ? existing.id
           : 'home:' + crypto.randomUUID()
     const areaId = destination && (start ? 'factory.jobs' : 'factory.job-list')
+    if (areaId === 'factory.job-list') {
+      const workspace = registry
+        .get(workspaceDefinitionsFacet)
+        .find((item) => item.workspace.id === 'manufacture')?.workspace
+      if (workspace) {
+        tabs.arrangement(id, workspace.id, () =>
+          jobArrangement(workspace, () => registry.get(workspaceAreasFacet))
+        )
+      }
+    }
     await registry.required(routerService).navigate(href, {
       state: {
         ...workspaceTabHistory(id),

@@ -306,11 +306,21 @@ it('reopens saved Manufacture layouts with migrated Area types and still saves e
     const resized = updateLayout(workspace.layout, 'factory', (node) =>
       node.kind === 'split' ? { ...node, sizes: [66, 34] } : node
     )
-    const expected = updateLayout(resized, 'manufacturing', (node) => ({
+    const collapsed = updateLayout(resized, 'manufacturing', (node) => ({
       ...node,
       collapsed: true,
     }))
-    const projects = updateLayout(expected, 'cad', (node) => ({
+    const expected: Layout = {
+      kind: 'split',
+      id: 'custom',
+      direction: 'horizontal',
+      sizes: [70, 7],
+      children: [
+        collapsed,
+        area('extra-projects', 'global', 'factory.projects'),
+      ],
+    }
+    const projects = updateLayout(collapsed, 'cad', (node) => ({
       ...node,
       areaId: 'cad',
     }))
@@ -318,7 +328,7 @@ it('reopens saved Manufacture layouts with migrated Area types and still saves e
       kind: 'split',
       id: 'custom',
       direction: 'horizontal',
-      sizes: [9, 70, 7, 14],
+      sizes: [5, 70, 7, 7, 11],
       children: [
         global
           ? area('guide', 'global', 'assembly-guide.start')
@@ -327,6 +337,7 @@ it('reopens saved Manufacture layouts with migrated Area types and still saves e
           ...node,
           areaId: 'manufacturing',
         })),
+        area('extra-projects', 'global', 'cad'),
         area('duplicate-history', 'global', 'factory.history'),
         global
           ? area('last', 'global', 'home.analysis')
@@ -1029,7 +1040,7 @@ async function newJobFromLocalProject(draft: FactoryDraft) {
   return { account, request, select }
 }
 
-it('limits the Home preview to 30 non-archived jobs without truncating history', async () => {
+it('limits Home to 30 jobs, skipping explicit Archived statuses without truncating history', async () => {
   const { account } = await newJobFromLocalProject({})
   const jobs = Array.from({ length: 32 }, (_, i) => ({
     id: String(i),
@@ -3044,6 +3055,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
         ],
       })
     )
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(
       Response.json({
         job: studio,
@@ -3071,10 +3083,15 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   expect(request).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByRole('button', { name: /Job c2965d7f/ }))
   const open = () => screen.getByRole('link', { name: 'Open project' })
-  expect(await screen.findByText('Pocket Plate')).toBeVisible()
+  await screen.findByRole('button', { name: 'Try again' })
+  expect(screen.queryByRole('button', { name: 'Revise job' })).toBeNull()
+  expect(open()).toBeVisible()
+  expect(screen.getByText('Pocket Plate')).toBeVisible()
   expect(screen.getByText('Shared Projects · 2 parts')).toBeVisible()
   expect(screen.getByText('Latest v8')).toBeVisible()
   expect(request).toHaveBeenCalledTimes(2)
+  clickButton('Try again')
+  await screen.findByText('Submitted · 2 versions')
   fireEvent.click(open())
   await vi.waitFor(() =>
     expect(router.state.location).toMatchObject({
@@ -3122,6 +3139,6 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
     await account.refresh()
   })
   expect(account.history.peek()[0].submitted).toBeUndefined()
-  expect(request).toHaveBeenCalledTimes(3)
+  expect(request).toHaveBeenCalledTimes(4)
   account.dispose()
 })
