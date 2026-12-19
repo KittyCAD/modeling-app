@@ -2188,9 +2188,12 @@ describe('project screen', () => {
     fireEvent.click(
       within(confirm).getByRole('button', { name: 'Discard and continue' })
     )
-    await waitFor(() =>
+    // The router can publish the URL before the tab switches to Plate.
+    await waitFor(() => {
       expect(router.state.location.pathname).toBe('/local/%2Fprojects%2FPlate')
-    )
+      const tab = tabs.items.peek().find(({ id }) => id === tabId)
+      expect(tab?.href).toContain(router.state.location.pathname)
+    })
     expect(openPlate).toHaveBeenCalledTimes(1)
     expect(tabs.activeId.peek()).toBe(tabId)
     expect(factory.peek()).toBe(state)
