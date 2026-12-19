@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import {
   contains,
@@ -56,10 +57,29 @@ function Capture({
   const [saving, setSaving] = useState(false)
   const drag = useRef<Point>(null)
   const pen = useRef<Stroke>(null)
+  const preview = useRef<HTMLDivElement>(null)
   const background = useRef<HTMLCanvasElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     background.current?.getContext('2d')?.drawImage(image, 0, 0)
+    const node = preview.current
+    if (!node || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return
+
+    // Start exactly over the live app, even when the toolbar wraps into several rows.
+    const { left, top, width, height } = node.getBoundingClientRect()
+    if (!width || !height) return
+    const enter = node.animate(
+      [
+        {
+          transform: `translate(${-left}px, ${-top}px) scale(${innerWidth / width}, ${innerHeight / height})`,
+          borderRadius: '0px',
+        },
+        { transform: 'none', borderRadius: '8px' },
+      ],
+      { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+    )
+    return () => enter.cancel()
   }, [image])
   function redraw() {
     const ctx = canvas.current?.getContext('2d')
@@ -137,6 +157,7 @@ function Capture({
       </div>
       <div className={styles.stage}>
         <div
+          ref={preview}
           className={styles.image}
           style={{
             aspectRatio: width / height,
@@ -330,7 +351,12 @@ export async function capture(initial: Tool) {
           }
         }
         dialog.showModal()
-        root.render(<Capture shot={shot} initial={initial} finish={resolve} />)
+        // Paint the frozen frame and opaque backdrop together.
+        flushSync(() => {
+          root.render(
+            <Capture shot={shot} initial={initial} finish={resolve} />
+          )
+        })
       })
     } finally {
       dialog.close()

@@ -7,7 +7,8 @@
   height: 100%;
   max-width: none;
   max-height: none;
-  background: #16171bf5;
+  background: #16171b;
+  overflow: hidden;
   color: #f5f6fa;
   border: 0;
 }
@@ -25,6 +26,7 @@
   place-items: center;
 }
 .image {
+  transform-origin: top left;
   position: relative;
   overflow: hidden;
   border-radius: 8px;
@@ -109,4 +111,25 @@
 }
 .toolbar .attach:enabled:hover {
   background: #5073ff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toolbar {
+    animation: rise 150ms cubic-bezier(0.2, 0.8, 0.2, 1) 35ms backwards;
+  }
+  .hint,
+  .crop {
+    animation: reveal 100ms ease-out 80ms backwards;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(calc(100% + 14px));
+    opacity: 0;
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+  }
 }
