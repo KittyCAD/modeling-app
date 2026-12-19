@@ -96,23 +96,35 @@ pub fn bench_mock_koch_snowflake(c: &mut Criterion) {
 /// drag a point/line around in sketch mode. This benchmark should correlate with
 /// user-perceived latency in sketch mode.
 pub fn bench_mock_warmed_up(c: &mut Criterion) {
-    {
-        let (name, file) = ("medium_sketch", MEDIUM_SKETCH);
+    for (name, file, freedom_analysis) in [
+        ("medium_sketch", MEDIUM_SKETCH, true),
+        ("sketch_block_unconstrained", BIG_SKETCH_BLOCK, true),
+        ("sketch_block_constrained", CONSTRAINED_SKETCH_BLOCK, true),
+        (
+            "sketch_block_constrained_no_freedom_analysis",
+            CONSTRAINED_SKETCH_BLOCK,
+            false,
+        ),
+    ] {
         let program = kcl_lib::Program::parse_no_errs(black_box(file)).unwrap();
         c.bench_function(&format!("mock_execute_{name}"), move |b| {
             let rt = tokio::runtime::Runtime::new().unwrap();
             let ctx = rt.block_on(async { kcl_lib::ExecutorContext::new_mock(None).await });
-            // First run outside the benchmark measurement, to initialize KCL memory.
             let mock_config = kcl_lib::MockConfig {
-                use_prev_memory: false,
+                freedom_analysis,
                 ..Default::default()
             };
-            let _out = rt.block_on(async { ctx.run_mock(&program, &mock_config).await.unwrap() });
+            // First run outside the benchmark measurement, to initialize KCL memory.
+            let cold_config = kcl_lib::MockConfig {
+                use_prev_memory: false,
+                ..mock_config.clone()
+            };
+            let _out = rt.block_on(async { ctx.run_mock(&program, &cold_config).await.unwrap() });
             b.iter(|| {
                 if let Err(err) = rt.block_on(async {
                     // Subsequent runs set use_previous_memory to true, because that's what the app
                     // uses in production.
-                    ctx.run_mock(black_box(&program), &Default::default()).await?;
+                    ctx.run_mock(black_box(&program), &mock_config).await?;
                     ctx.close().await;
                     Ok::<(), anyhow::Error>(())
                 }) {
@@ -173,3 +185,4 @@ const NESTED_FN_CALLS: &str = "extrude(
  )
 )";
 const BIG_SKETCH_BLOCK: &str = include_str!("../tests/inputs/lots_of_segments.kcl");
+const CONSTRAINED_SKETCH_BLOCK: &str = include_str!("../tests/sketch_visualizer/tangential_fillet_direction/input.kcl");
