@@ -197,7 +197,7 @@ it('waits for billing mode and hides pay-as-you-go after switching to prepaid', 
   pending.resolve(Response.json({ prepaid: false }))
   expect(await plan.findByRole('switch')).toBeVisible()
   bundleOverview.mockResolvedValueOnce(Response.json({ prepaid: true }))
-  fireEvent.click(plan.getByRole('button', { name: 'Refresh' }))
+  fireEvent.click(plan.getByRole('button', { name: /Refresh/ }))
   await waitFor(() =>
     expect(plan.queryByText(/Loading billing mode/)).toBeNull()
   )
