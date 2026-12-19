@@ -76,6 +76,7 @@ vi.mock('three', async () => {
       }
 
       setClearColor() {}
+      setPixelRatio() {}
       setSize() {}
       render() {}
       clear() {}

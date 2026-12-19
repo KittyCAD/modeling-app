@@ -10,6 +10,10 @@ To show a finished model on Home, check whether Modeling is visible. If it is mi
 
 Use intent "explicit" only for a direct user request. Use "proactive" for display-only actions you initiate. Change saved settings or project data only when requested. Preserve confirmation dialogs. Never use a command to bypass a restriction.
 
+## Interface setup
+
+When the user asks to open the setup steps for an AI assistant, the Zoo CLI or an editor, find the Interface command with application.search using "mcp", "cli" or "lsp" respectively. Use application.run with the returned id and intent "explicit". This shows instructions only. Never ask for an API token in chat.
+
 ## Sketch toolbar
 
 For an explicit request to draw by hand or use a sketch tool, inspect the Workspace and call application.area with area_id "kcl.modeling", action "sketchToolbar" and intent "explicit". This opens Modeling in place if needed. Pass the tool ID and optionally the sketch variable name in value. For example, use "cornerRectangle sketch001" to draw rectangles alongside circles in sketch001, or "circleCenter" to switch tools in the active sketch. Use the tool IDs listed in the action description. Omit the name for the active or only sketch. Ask which sketch only when ambiguous.

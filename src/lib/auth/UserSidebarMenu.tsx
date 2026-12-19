@@ -237,20 +237,20 @@ const UserSidebarMenu = ({
       </Popover.Button>
       <Popover.Panel
         data-testid="user-dropdown"
-        className={`z-10 absolute top-full right-0 mt-1 pb-1 w-48 bg-chalkboard-10 dark:bg-chalkboard-90
-          border border-solid border-chalkboard-20 dark:border-chalkboard-90 rounded
+        className={`workspaceDropdown z-10 absolute top-full right-0 mt-1 pb-1 w-48 bg-default
+          border border-solid b-5 dark:b-4 rounded
           shadow-lg`}
       >
         {({ close }) => (
           <>
             {user && (
-              <div className="flex flex-col gap-1 px-2.5 py-3 bg-chalkboard-20 dark:bg-chalkboard-80/50">
+              <div className="flex flex-col gap-1 px-2.5 py-3 bg-2">
                 <p className="m-0 text-mono text-xs" data-testid="username">
                   {displayedName || ''}
                 </p>
                 {displayedName !== user.email && (
                   <p
-                    className="m-0 overflow-ellipsis overflow-hidden text-chalkboard-70 dark:text-chalkboard-40 text-xs"
+                    className="m-0 overflow-ellipsis overflow-hidden text-2 text-xs"
                     data-testid="email"
                   >
                     {user.email}
@@ -263,7 +263,7 @@ const UserSidebarMenu = ({
                 if (props === 'break') {
                   return index !== userMenuItems.length - 1 ? (
                     <li key={`break-${index}`} className="contents">
-                      <hr className="border-chalkboard-20 dark:border-chalkboard-80" />
+                      <hr className="b-5 dark:b-4" />
                     </li>
                   ) : null
                 }
@@ -274,7 +274,7 @@ const UserSidebarMenu = ({
                   <li key={id} className="contents" onClick={() => close()}>
                     <ActionButton
                       {...rest}
-                      className="!font-sans flex items-center gap-2 rounded-sm py-1.5 px-2 cursor-pointer hover:bg-chalkboard-20 dark:hover:bg-chalkboard-80 !border-none text-left focus-visible:outline-appForeground"
+                      className="!font-sans flex items-center gap-2 rounded-sm py-1.5 px-2 cursor-pointer hover:bg-2 dark:hover:bg-3 !border-none text-left focus-visible:outline-appForeground"
                     >
                       {children}
                     </ActionButton>

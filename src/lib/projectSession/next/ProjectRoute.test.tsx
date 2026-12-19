@@ -1,31 +1,11 @@
-import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
-import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
-import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
-import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
-import { MAX_EDITOR_TEXT_FILE_BYTES } from '@src/lib/constants'
-import { provideWasmPromise } from '@src/registry/contracts/wasm'
-import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
-import homeAreas from '@src/lib/home/registry'
 import manufacture from '@src/lib/manufacturing/registry'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
 import { removeArea } from '@src/lib/workspaces/layoutEdits'
 import { ProjectSwitchGuard } from '@src/lib/workspaces/ProjectSwitchGuard'
 import ModalContainer from 'react-modal-promise'
-import apiAreas from '@src/lib/apiAccount/registry'
-import { commandsFacet } from '@src/registry/contracts/commands'
-import {
-  keymapFacet,
-  matchKeymapKeystrokes,
-} from '@src/registry/contracts/keymap'
+import userEvent from '@testing-library/user-event'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
-import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
-import { HomeAppHeader } from '@src/routes/HomeAppHeader'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import {
-  newWorkspaceTabHistory,
-  workspaceTabHistory,
-} from '@src/lib/workspaces/tabs'
 import {
   mkdir,
   mkdtemp,
@@ -38,18 +18,52 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { FILE_EXPLORER_DRAG_TYPE } from '@src/components/Explorer/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { settingsService } from '@src/registry/contracts/settings'
-import {
-  commandSystemService,
-  type CommandSystemService,
-} from '@src/registry/contracts/commands'
-import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
 import { createProjectPaneFiles } from '@src/lib/projectSession/next/ProjectFilesPane'
 import type {
   ProjectStorage,
   ProjectWriteAvailability,
 } from '@src/lib/projectSession/storage'
+import { WorkspaceSettings } from '@src/lib/workspaces/WorkspaceSettings'
+import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
+import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
+import { MAX_EDITOR_TEXT_FILE_BYTES } from '@src/lib/constants'
+import { provideWasmPromise } from '@src/registry/contracts/wasm'
+import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
+import { commandsFacet } from '@src/registry/contracts/commands'
+import {
+  keymapFacet,
+  matchKeymapKeystrokes,
+} from '@src/registry/contracts/keymap'
+import { area } from '@src/lib/workspaces/presets'
+import { createArrangement } from '@src/lib/workspaces/layout'
+import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
+import { HomeAppHeader } from '@src/routes/HomeAppHeader'
+import {
+  newWorkspaceTabHistory,
+  workspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
+import homeAreas from '@src/lib/home/registry'
+import designAreas from '@src/lib/designAreas/registry'
+import { Setting } from '@src/lib/settings/Setting'
+import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
+import apiAreas from '@src/lib/apiAccount/registry'
+import projectExplorer from '@src/lib/projectExplorer/registry'
+import workspaces, { presets } from '@src/lib/workspaces/registry'
+import {
+  workspaceAreasFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
+import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
+import { settingsService } from '@src/registry/contracts/settings'
+import {
+  commandSystemService,
+  type CommandSystemService,
+} from '@src/registry/contracts/commands'
+import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
@@ -67,10 +81,6 @@ import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
 // eslint-disable-next-line zds/no-react-router-hooks -- The dialog stub exercises real route-close navigation.
 import { useNavigate, useLocation } from 'react-router-dom'
 import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
-import userEvent from '@testing-library/user-event'
-import projectExplorer from '@src/lib/projectExplorer/registry'
-import workspaces from '@src/lib/workspaces/registry'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
 import appLogoExtension from '@src/lib/appLogo/registry'
@@ -148,6 +158,9 @@ vi.mock('@src/lib/boot', () => ({
 vi.mock('@src/hooks/useQueryParamEffects', () => ({
   useQueryParamEffects: () => {},
 }))
+vi.mock('@src/routes/Home', () => ({
+  DockedLibraries: () => <div>Docked project browser</div>,
+}))
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
 }))
@@ -201,7 +214,6 @@ function createSession(
 describe('project screen', () => {
   const inputs = () => projectShellInputs(services)
   let services: Registry
-  const signedIn = signal(false)
   const openProject = (
     title: string,
     files?: Project['contents']['children']
@@ -222,17 +234,18 @@ describe('project screen', () => {
       options: {},
     })
   })
+  const signedIn = signal(false)
   beforeEach(async () => {
-    vi.clearAllMocks()
     signedIn.value = false
+    vi.clearAllMocks()
     services = new Registry()
     tabRegistration = slot([workspaces])
     fileInputs = slot([])
     menuEntries = slot([])
     await services.configure([
       contribute(workspaceAreasFacet, () => ({
-        id: 'zookeeper.projectDrawer',
-        label: 'Project Drawer',
+        id: 'zookeeper.recent',
+        label: 'Recent Chats',
         scope: 'global' as const,
         icon: 'sidebarRight' as const,
         Component: () => <p>Saved conversations</p>,
@@ -301,12 +314,12 @@ describe('project screen', () => {
     cleanup()
     autoUpdateDownloadProgressSignal.value = null
     autoUpdateReadySignal.value = null
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
     await services.dispose()
-    vi.unstubAllGlobals()
+    // Area choices and collapsed panels persist across remounts within each test.
     for (const key of Object.keys(window.localStorage)) {
-      if (key.startsWith('zds.workspace.manufacture'))
-        window.localStorage.removeItem(key)
+      if (key.startsWith('zds.workspace.')) window.localStorage.removeItem(key)
     }
   })
   it.each([
@@ -488,7 +501,7 @@ describe('project screen', () => {
       screen.queryByRole('button', { name: 'Bracket' })
     ).not.toBeInTheDocument()
   })
-  it('keeps a retired shell from showing another project’s menu', () => {
+  it('keeps a retired shell from showing another project’s menu', async () => {
     const session = openProject('First')
     render(
       <MemoryRouter>
@@ -499,9 +512,11 @@ describe('project screen', () => {
     act(() => {
       openProject('Second')
     })
-    expect(
-      screen.queryByRole('button', { name: 'First' })
-    ).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'First' })
+      ).not.toBeInTheDocument()
+    )
     expect(
       screen.queryByRole('button', { name: 'Second' })
     ).not.toBeInTheDocument()
@@ -648,12 +663,13 @@ describe('project screen', () => {
       window.electron = original
     }
   })
-  it('opens Project Files on repeated native menu requests and ignores a replaced opening', () => {
+  it('opens Project Files on repeated native menu requests and ignores a replaced opening', async () => {
+    const user = userEvent.setup()
     const listeners = new Set<
       (data: { menuLabel: 'View.Panes.Project files' }) => void
     >()
     const openFiles = () =>
-      act(() => {
+      act(async () => {
         for (const listener of listeners)
           listener({ menuLabel: 'View.Panes.Project files' })
       })
@@ -678,20 +694,21 @@ describe('project screen', () => {
       const files = () =>
         screen.queryByRole('region', { name: 'Project Files' })
       const collapse = () =>
-        fireEvent.click(
+        user.click(
           screen.getByRole('button', { name: 'Collapse Project Files' })
         )
-      collapse()
+      await collapse()
       expect(files()).toBeNull()
-      openFiles()
+      await openFiles()
       expect(files()).toBeVisible()
-      openFiles()
+      await openFiles()
       expect(files()).toBeVisible()
-      collapse()
+      await collapse()
+      expect(files()).toBeNull()
       act(() => {
         openProject('Other')
       })
-      openFiles()
+      await openFiles()
       expect(files()).toBeNull()
     } finally {
       localStorage.removeItem('zds.workspace.project')
@@ -1347,7 +1364,7 @@ describe('project screen', () => {
     }
   )
 
-  it('collapses Project Files from its header and reopens it from the rail', async () => {
+  it('collapses Project Files from its header and reopens it', async () => {
     const user = userEvent.setup()
     const session = openProject('Bracket')
     render(
@@ -1360,9 +1377,8 @@ describe('project screen', () => {
       within(files).getByRole('button', { name: 'Collapse Project Files' })
     )
     expect(files).not.toBeInTheDocument()
-    const rail = screen.getByRole('toolbar', { name: 'Collapsed areas' })
     await user.click(
-      within(rail).getByRole('button', { name: 'Expand Project Files' })
+      screen.getByRole('button', { name: 'Expand Project Files' })
     )
     expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
     localStorage.removeItem('zds.workspace.project')
@@ -1621,6 +1637,31 @@ describe('project screen', () => {
       ).toEqual({ type: 'none' })
     }
   })
+  async function installHomeWorkspaces() {
+    services.required(settingsService).current.value.app.libraries =
+      new Setting<ProjectLibrarySetting[]>({
+        defaultValue: [],
+        validate: () => true,
+      })
+    await services.replace(menuEntries, [workspaces, designAreas])
+  }
+  function PersonalWorkspaces() {
+    const settings = services.required(settingsService).current.value
+    const field = settings.layout.workspaces
+    return (
+      <WorkspaceSettings
+        registry={services}
+        value={field.currentSignal.value}
+        updateValue={(value) => {
+          field.user = value
+        }}
+        settingsContext={settings}
+        settingsLevel="user"
+        category="layout"
+        settingName="workspaces"
+      />
+    )
+  }
   function Home() {
     return (
       <>
@@ -1662,13 +1703,13 @@ describe('project screen', () => {
           ),
         },
       ],
-      { initialEntries: [model + 'code'] }
+      { initialEntries: [model + 'modeling'] }
     )
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
     const tabs = services.required(workspaceTabsService)
     await waitFor(() =>
-      expect(tabs.selection.peek()?.workspace.id).toBe('code')
+      expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
     )
     const tab = tabs.activeId.peek()
     if (!tab) throw new Error('Missing project tab')
@@ -1690,7 +1731,7 @@ describe('project screen', () => {
     fireEvent.click(await visibleForm())
     expect(await collapsedForm()).toBeVisible()
     await act(() => router.navigate(-1))
-    expect(current()).toBe(model + 'code')
+    expect(current()).toBe(model + 'modeling')
     await act(() => router.navigate(1))
     expect(await collapsedForm()).toBeVisible()
 
@@ -1720,44 +1761,6 @@ describe('project screen', () => {
     expect(await visibleForm()).toBeVisible()
     expect(current()).toBe(drawing + 'manufacture-file')
     expect(tabs.activeId.peek()).toBe(tab)
-  })
-  it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
-    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
-      initialEntries: ['/home?sort_by=name'],
-    })
-    render(<RouterProvider router={router} />)
-    expect(
-      await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
-    ).toBeVisible()
-    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
-    expect(screen.queryByText('Project browser')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'Interface' }))
-    expect(
-      await screen.findByRole('link', { name: 'Interface' })
-    ).toHaveAttribute('aria-current', 'page')
-    expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
-    expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
-    const signedOut = await screen.findAllByText(
-      /Sign in to manage this account\./
-    )
-    expect(signedOut[0]).toBeVisible()
-    expect(screen.queryByText('Project browser')).toBeNull()
-    expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
-    await act(() => router.navigate(-1))
-    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveAttribute(
-      'placeholder',
-      'Home'
-    )
-    expect(
-      await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
-    ).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'Libraries' }))
-    expect(await screen.findByText('Project browser')).toBeVisible()
-    expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
-    expect(router.state.location.search).toBe('?sort_by=name&workspace=home')
-    router.dispose()
   })
   it('opens a collapsed global quote pane only on a new request', async ({
     onTestFinished,
@@ -1792,252 +1795,6 @@ describe('project screen', () => {
     await act(() => router.navigate(-1))
     await act(() => router.navigate(1))
     expect(await collapsedForm()).toBeVisible()
-  })
-  it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
-    vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
-    await services.replace(tabRegistration, [])
-    await services.replace(tabRegistration, [workspaces])
-    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
-      initialEntries: ['/home'],
-    })
-    render(<RouterProvider router={router} />)
-    const strip = within(
-      await screen.findByRole('navigation', { name: 'Workspace tabs' })
-    )
-    const homes = () => strip.queryAllByRole('link', { name: 'Home' })
-    const click = async (name: string) => {
-      await act(async () => {
-        fireEvent.click(strip.getByRole('button', { name }))
-      })
-    }
-    async function shortcut(chord: string) {
-      const match = matchKeymapKeystrokes(
-        services.get(keymapFacet),
-        [],
-        [chord]
-      )
-      if (match.type !== 'full') throw new Error('Missing shortcut ' + chord)
-      const command = services
-        .get(commandsFacet)
-        .find((item) => item.id === match.item.command)
-      if (!command?.onSubmit) throw new Error('Missing command for ' + chord)
-      await act(async () => {
-        await command.onSubmit?.({})
-      })
-    }
-    const home = homeWorkspaceFor(services)
-    home.setQuery('bracket')
-    await shortcut('mod+t')
-    expect(home.query).toBe('')
-    home.setQuery('gear')
-    expect(homes()).toHaveLength(2)
-    expect(homes()[1]).toHaveAttribute('aria-current', 'page')
-    await act(() => router.navigate(-1))
-    expect(home.query).toBe('bracket')
-    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
-    await act(() => router.navigate(1))
-    expect(home.query).toBe('gear')
-    expect(homes()[1]).toHaveAttribute('aria-current', 'page')
-    await act(async () => {
-      fireEvent.click(
-        strip.getAllByRole('button', { name: 'Close Home tab' })[1]
-      )
-    })
-    expect(homes()).toHaveLength(1)
-    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
-    await shortcut('mod+w')
-    expect(homes()).toHaveLength(0)
-    expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
-    await click('New Home tab')
-    expect(
-      await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
-    ).toBeVisible()
-    await click('New Home tab')
-    expect(
-      strip.queryByRole('button', { name: 'Close all tabs' })
-    ).not.toBeInTheDocument()
-    await shortcut('mod+shift+w')
-    expect(homes()).toHaveLength(0)
-    expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
-    router.dispose()
-  })
-  it('keeps import and export shortcuts out of the Modeling header', async () => {
-    await services.replace(menuEntries, [
-      contribute(workspaceAreasFacet, () => ({
-        id: 'kcl.modeling',
-        label: 'Modeling',
-        scope: 'file' as const,
-        matches: () => true,
-        bind: () => () => <div>Modeling viewport</div>,
-      })),
-    ])
-    const session = openProject('Bracket', [
-      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
-    ])
-    const editors = services.required(editorsService)
-    const editor = requireSuccess(
-      editors.openEditor('/projects/Bracket/main.kcl', 'part')
-    )
-    requireSuccess(editors.createAreaGroup(editor))
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/local/:path',
-          element: (
-            <>
-              <RouterServiceSync router={services.required(routerService)} />
-              <ProjectView inputs={inputs()} session={session} />
-            </>
-          ),
-        },
-      ],
-      { initialEntries: ['/local/%2Fprojects%2FBracket?file=main.kcl'] }
-    )
-    render(<RouterProvider router={router} />)
-    const header = within(screen.getByTestId('app-header-end'))
-    expect(await header.findByDisplayValue('Modeling')).toBeVisible()
-    for (const name of [
-      'Add file to project',
-      'Export 3D model',
-      'Export KCL project',
-    ]) {
-      expect(header.queryByRole('button', { name })).not.toBeInTheDocument()
-    }
-    router.dispose()
-  })
-  it('hides editing controls and drops geometry picks when returning from a Home preview to New project', async ({
-    onTestFinished,
-  }) => {
-    const session = openProject('Bracket', [
-      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
-    ])
-    const editors = services.required(editorsService)
-    const editor = requireSuccess(
-      editors.openEditor('/projects/Bracket/main.kcl', 'part')
-    )
-    const group = requireSuccess(editors.createAreaGroup(editor))
-    const view = modelingTestContext()
-    onTestFinished(view.dispose)
-    await services.replace(menuEntries, [
-      workspaces,
-      provide(
-        modelingViewContextsService,
-        signal(new Map([[group, view.context]]))
-      ),
-    ])
-    const router = createMemoryRouter(
-      [
-        {
-          element: (
-            <>
-              <RouterServiceSync router={services.required(routerService)} />
-              <Outlet />
-            </>
-          ),
-          children: [
-            {
-              path: '/local/:path',
-              element: <ProjectView inputs={inputs()} session={session} />,
-            },
-            { path: '/home', element: <p>New project</p> },
-          ],
-        },
-      ],
-      {
-        initialEntries: ['/local/%2Fprojects%2FBracket?workspace=home.preview'],
-      }
-    )
-    onTestFinished(() => router.dispose())
-    render(<RouterProvider router={router} />)
-    const header = within(screen.getByTestId('app-header-end'))
-    expect(await header.findByDisplayValue('Home')).toBeVisible()
-    const tabs = services.required(workspaceTabsService)
-    const options = tabs.selection.peek()?.options
-    expect(
-      options?.filter((option) => option.label === 'Interface')
-    ).toMatchObject([{ id: 'interface-file' }])
-    expect(header.queryByTestId('app-header-undo-redo')).toBeNull()
-    expect(header.queryByTestId('project-sidebar-toggle')).toBeNull()
-    expect(view.preview.value).toBe(true)
-    await act(async () => {
-      await view.resource.selection.pick({ clientX: 1, clientY: 0 })
-    })
-    expect(view.context.selection.items.value).toHaveLength(1)
-    await act(async () => {
-      await router.navigate('/home')
-    })
-    expect(screen.getByText('New project')).toBeVisible()
-    expect(view.preview.value).toBe(false)
-    await act(async () => {
-      await router.navigate(-1)
-    })
-    expect(view.preview.value).toBe(true)
-    expect(view.context.selection.items.value).toEqual([])
-    await act(async () => {
-      await router.navigate('/local/%2Fprojects%2FBracket?workspace=modeling')
-    })
-    expect(await screen.findByTestId('app-header-undo-redo')).toBeVisible()
-    expect(screen.getByTestId('project-sidebar-toggle')).toBeVisible()
-    expect(view.preview.value).toBe(false)
-  })
-  it('resolves a shared Project Workspace link after its definition arrives', async () => {
-    await services.replace(menuEntries, [workspaces])
-    readFile.mockResolvedValueOnce(
-      new TextEncoder().encode(
-        JSON.stringify({
-          version: 1,
-          defaultVersion: 1,
-          id: 'review',
-          label: 'Team review',
-          defaultScope: 'project',
-          layout: {
-            kind: 'area',
-            id: 'spacer',
-            areaId: 'workspace.empty',
-            scope: 'global',
-            collapsed: false,
-          },
-        })
-      )
-    )
-    const opening = openProject('Bracket', [
-      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
-      {
-        name: 'review.workspace.json',
-        path: '/projects/Bracket/review.workspace.json',
-        children: null,
-      },
-    ])
-    const router = createMemoryRouter(
-      [
-        {
-          element: (
-            <>
-              <RouterServiceSync router={services.required(routerService)} />
-              <Outlet />
-            </>
-          ),
-          children: createProjectShellRoutes({
-            inputs: inputs(),
-            local: () => opening,
-            project: () => opening,
-          }),
-        },
-      ],
-      {
-        initialEntries: [
-          '/local/%2Fprojects%2FBracket?workspace=shared.project.review',
-        ],
-      }
-    )
-    render(<RouterProvider router={router} />)
-    expect(await screen.findByDisplayValue('Team review')).toBeVisible()
-    expect(screen.getByRole('region', { name: 'Empty Area' })).toBeVisible()
-    expect(router.state.location.search).toBe(
-      '?workspace=shared.project.review'
-    )
-    expect(services.required(editorsService).editors.peek()).toHaveLength(0)
-    router.dispose()
   })
   it('asks before opening another project with an unfinished manufacturing submission', async ({
     onTestFinished,
@@ -2143,8 +1900,8 @@ describe('project screen', () => {
       act(async () => {
         await tabs.selection.peek()?.select(workspace)
       })
-    await chooseWorkspace('code')
-    expect(tabs.selection.peek()?.workspace.id).toBe('code')
+    await chooseWorkspace('modeling')
+    expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
     expect(screen.queryByRole('dialog', dialog)).toBeNull()
     expect(account.draft.peek()).toBe(draft)
     await chooseWorkspace('manufacture-kcl')
@@ -2227,13 +1984,582 @@ describe('project screen', () => {
     expect(account.draft.peek()).toBe(draft)
     expect(openPlate).toHaveBeenCalledTimes(1)
   })
+  it('returns to a custom Workspace through browser history', async ({
+    onTestFinished,
+  }) => {
+    services.required(settingsService).current.value.layout.workspaces =
+      workspaceSettings.layout.workspaces.createSetting()
+    const key = 'zds.workspaceLibrary'
+    const previous = window.localStorage.getItem(key)
+    window.localStorage.removeItem(key)
+    onTestFinished(() => {
+      if (previous === null) window.localStorage.removeItem(key)
+      else window.localStorage.setItem(key, previous)
+    })
+    await services.replace(menuEntries, [workspaces])
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/home',
+          element: (
+            <>
+              <Home />
+              <Outlet />
+            </>
+          ),
+          children: [
+            {
+              path: 'settings',
+              element: <PersonalWorkspaces />,
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/home'] }
+    )
+    render(<RouterProvider router={router} />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Workspace options' })
+    )
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Manage Workspaces' })
+    )
+    const name = await screen.findByPlaceholderText('Workspace name')
+    expect(router.state.location.pathname).toBe('/home/settings')
+    expect(router.state.location.hash).toBe('#workspaces')
+    fireEvent.change(name, {
+      target: { value: 'Reading' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create Workspace' }))
+    expect(
+      await screen.findByRole('link', { name: 'Reading' })
+    ).toHaveAttribute('aria-current', 'page')
+    expect(router.state.location.search).toMatch(/^\?workspace=user\.global\./)
+    await act(() => router.navigate(-1))
+    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
+      'Home'
+    )
+    await act(() => router.navigate(1))
+    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
+      'Reading'
+    )
+    router.dispose()
+  })
+  it('restores Design tools from Reset layout before opening a project', async ({
+    onTestFinished,
+  }) => {
+    const key = 'zds.workspace.design'
+    const previous = window.localStorage.getItem(key)
+    onTestFinished(() => {
+      if (previous === null) window.localStorage.removeItem(key)
+      else window.localStorage.setItem(key, previous)
+    })
+    await services.replace(menuEntries, [workspaces])
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home?workspace=design'],
+    })
+    render(<RouterProvider router={router} />)
+    const options = await screen.findByRole('button', {
+      name: 'Workspace options',
+    })
+    const active = services
+      .required(workspaceTabsService)
+      .selection.peek()?.arrangement
+    if (!active) throw new Error('Missing Design layout')
+    act(() => active.set(area('welcome', 'global', 'home.welcome')))
+    expect(screen.queryByRole('region', { name: 'Feature Tree' })).toBeNull()
+    fireEvent.click(options)
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Reset layout' })
+    )
+    for (const name of [
+      'Libraries',
+      'Project Files',
+      'Feature Tree',
+      '3D Viewer',
+      'Zookeeper',
+      'Welcome',
+    ]) {
+      expect(screen.getByRole('region', { name })).toBeVisible()
+    }
+    expect(screen.queryByRole('button', { name: 'Expand Analysis' })).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'Expand Manufacture' })
+    ).toBeNull()
+    expect(screen.queryByText(/is unavailable/)).toBeNull()
+    router.dispose()
+  })
+  it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
+    await installHomeWorkspaces()
+    await services.replace(menuEntries, [workspaces, designAreas])
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home?sort_by=name'],
+    })
+    render(<RouterProvider router={router} />)
+    expect(
+      await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
+    ).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
+    expect(screen.queryByText('Project browser')).toBeNull()
+    const strip = within(
+      await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    )
+    expect(strip.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
+      'Home'
+    )
+    expect(strip.queryByText('Home')).toBeNull()
+    fireEvent.click(strip.getByRole('button', { name: 'Show workspaces' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Interface' }))
+    expect(
+      await screen.findByRole('link', { name: 'Interface' })
+    ).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
+    expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
+    expect(
+      await screen.findByRole('region', { name: 'API tokens' })
+    ).toBeVisible()
+    expect(screen.queryByText('Project browser')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
+    await act(() => router.navigate(-1))
+    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveAttribute(
+      'placeholder',
+      'Home'
+    )
+    expect(
+      await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
+    ).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
+    expect(
+      (await screen.findAllByRole('option')).map((item) => item.textContent)
+    ).toEqual(['Home', 'Design', 'Interface', 'Account'])
+    router.dispose()
+  })
+  it('opens the standalone Libraries area from Design and returns to Home on Back', async () => {
+    await installHomeWorkspaces()
+    const user = userEvent.setup()
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    render(<RouterProvider router={router} />)
+    await user.click(
+      await screen.findByRole('button', { name: 'Filter libraries' })
+    )
+    await user.click(
+      await screen.findByRole('button', { name: 'Manage Libraries...' })
+    )
+    expect(
+      await screen.findByRole('region', { name: 'Libraries' })
+    ).toHaveTextContent('Project browser')
+    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
+    expect(router.state.location.search).toBe('?workspace=home.library')
+    await act(() => router.navigate(-1))
+    expect(
+      await screen.findByRole('button', { name: 'Filter libraries' })
+    ).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Libraries' })).toBeNull()
+    router.dispose()
+  })
+  it('opens old library links in the standalone Libraries view', async () => {
+    await installHomeWorkspaces()
+    const router = createMemoryRouter(
+      [{ path: '/library/:libraryId', element: <Home /> }],
+      { initialEntries: ['/library/personal?workspace=home'] }
+    )
+    render(<RouterProvider router={router} />)
+    expect(
+      await screen.findByRole('region', { name: 'Libraries' })
+    ).toHaveTextContent('Project browser')
+    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
+    router.dispose()
+  })
+  it('slides when opening, switching and closing the active tab in strip order', async ({
+    onTestFinished,
+  }) => {
+    await installHomeWorkspaces()
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    const directions: string[] = []
+    let reduce = false
+    const skipTransition = vi.fn()
+    const original = Object.getOwnPropertyDescriptor(
+      document,
+      'startViewTransition'
+    )
+    onTestFinished(() => {
+      router.dispose()
+      vi.unstubAllGlobals()
+      if (original)
+        Object.defineProperty(document, 'startViewTransition', original)
+      else Reflect.deleteProperty(document, 'startViewTransition')
+    })
+    vi.stubGlobal('CSS', { ...globalThis.CSS, supports: () => true })
+    vi.stubGlobal('matchMedia', () => ({
+      matches: reduce,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: ({
+        types,
+        update,
+      }: {
+        types: string[]
+        update: () => Promise<void>
+      }) => {
+        directions.push(...types)
+        const updateCallbackDone = Promise.resolve().then(update)
+        return {
+          updateCallbackDone,
+          finished: updateCallbackDone,
+          skipTransition,
+        }
+      },
+    })
+    render(<RouterProvider router={router} />)
+    const user = userEvent.setup()
+    await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    const strip = () =>
+      within(screen.getByRole('navigation', { name: 'Workspace tabs' }))
+    const homes = () => strip().queryAllByRole('link', { name: 'Home' })
+    const add = async () => {
+      const count = homes().length
+      await user.click(strip().getByRole('button', { name: 'New Home tab' }))
+      await waitFor(() =>
+        expect(homes()[count]).toHaveAttribute('aria-current', 'page')
+      )
+    }
+    const select = async (index: number) => {
+      await user.click(homes()[index])
+      await waitFor(() =>
+        expect(homes()[index]).toHaveAttribute('aria-current', 'page')
+      )
+    }
+    const close = async (index: number) => {
+      const count = homes().length
+      await user.click(
+        strip().getAllByRole('button', { name: 'Close Home tab' })[index]
+      )
+      await waitFor(() => expect(homes()).toHaveLength(count - 1))
+    }
+
+    await add()
+    await select(0)
+    await select(1)
+    await select(1)
+    expect(directions).toEqual(['tab-next', 'tab-previous', 'tab-next'])
+
+    reduce = true
+    await select(0)
+    await add()
+    await close(2)
+    expect(directions).toHaveLength(3)
+    reduce = false
+
+    await close(1)
+    expect(directions.at(-1)).toBe('tab-previous')
+    await add()
+    await select(0)
+    await close(0)
+    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    expect(directions.at(-1)).toBe('tab-next')
+
+    await add()
+    const beforeInactiveClose = directions.length
+    await close(0)
+    expect(directions).toHaveLength(beforeInactiveClose)
+    await close(0)
+    expect(await screen.findByRole('link', { name: 'Open Home' })).toBeVisible()
+    expect(directions.at(-1)).toBe('tab-previous')
+    await add()
+    expect(directions.at(-1)).toBe('tab-next')
+    expect(skipTransition).not.toHaveBeenCalled()
+  })
+
+  it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
+    vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
+    await services.replace(tabRegistration, [])
+    await installHomeWorkspaces()
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    render(<RouterProvider router={router} />)
+    const strip = within(
+      await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    )
+    const homes = () => strip.queryAllByRole('link', { name: 'Home' })
+    const click = async (name: string) => {
+      await act(async () => {
+        fireEvent.click(strip.getByRole('button', { name }))
+      })
+    }
+    async function shortcut(chord: string) {
+      const match = matchKeymapKeystrokes(
+        services.get(keymapFacet),
+        [],
+        [chord]
+      )
+      if (match.type !== 'full') throw new Error('Missing shortcut ' + chord)
+      const command = services
+        .get(commandsFacet)
+        .find((item) => item.id === match.item.command)
+      if (!command?.onSubmit) throw new Error('Missing command for ' + chord)
+      await act(async () => {
+        await command.onSubmit?.({})
+      })
+    }
+    const home = homeWorkspaceFor(services)
+    home.setQuery('bracket')
+    await shortcut('mod+t')
+    expect(home.query).toBe('')
+    home.setQuery('gear')
+    expect(homes()).toHaveLength(2)
+    expect(homes()[1]).toHaveAttribute('aria-current', 'page')
+    await act(() => router.navigate(-1))
+    expect(home.query).toBe('bracket')
+    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    await act(() => router.navigate(1))
+    expect(home.query).toBe('gear')
+    expect(homes()[1]).toHaveAttribute('aria-current', 'page')
+    await act(async () => {
+      fireEvent.click(
+        strip.getAllByRole('button', { name: 'Close Home tab' })[1]
+      )
+    })
+    expect(homes()).toHaveLength(1)
+    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    await shortcut('mod+w')
+    expect(homes()).toHaveLength(0)
+    expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
+    await click('New Home tab')
+    expect(
+      await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
+    ).toBeVisible()
+    await click('New Home tab')
+    expect(
+      strip.queryByRole('button', { name: 'Close all tabs' })
+    ).not.toBeInTheDocument()
+    await shortcut('mod+shift+w')
+    expect(homes()).toHaveLength(0)
+    expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
+    router.dispose()
+  })
+  it('switches between Design and Interface in the same KCL tab and keeps the project browser in Design', async () => {
+    await services.replace(menuEntries, [workspaces])
+    const session = openProject('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+    ])
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor('/projects/Bracket/main.kcl', 'width = 4')
+    )
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/local/:path',
+          element: (
+            <>
+              <RouterServiceSync router={services.required(routerService)} />
+              <ProjectView inputs={inputs()} session={session} />
+            </>
+          ),
+        },
+      ],
+      { initialEntries: ['/local/%2Fprojects%2FBracket?file=main.kcl'] }
+    )
+    render(<RouterProvider router={router} />)
+    const header = within(screen.getByTestId('app-header-end'))
+    const strip = within(
+      await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    )
+    expect(await strip.findByDisplayValue('Design')).toBeVisible()
+    expect(strip.getByRole('link', { name: 'main.kcl' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    expect(header.queryByRole('combobox', { name: 'Workspace' })).toBeNull()
+    expect(
+      await within(
+        screen.getByRole('region', { name: 'Libraries' })
+      ).findByText('Docked project browser')
+    ).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
+    for (const name of [
+      'Add file to project',
+      'Export 3D model',
+      'Export KCL project',
+    ]) {
+      expect(header.queryByRole('button', { name })).not.toBeInTheDocument()
+    }
+    const tabs = services.required(workspaceTabsService)
+    const tabId = tabs.activeId.peek()
+    act(() => {
+      editor.dispatch({ changes: { from: 8, to: 9, insert: '6' } })
+    })
+    fireEvent.click(strip.getByRole('button', { name: 'Show workspaces' }))
+    const option = await screen.findByRole('option', { name: 'Interface' })
+    expect(screen.queryByRole('option', { name: 'Code' })).toBeNull()
+    fireEvent.click(option)
+    expect(await strip.findByPlaceholderText('Interface')).toBeVisible()
+    expect(
+      await screen.findByRole('region', { name: 'API reference' })
+    ).toBeVisible()
+    expect(router.state.location.search).toContain('file=main.kcl')
+    expect(tabs.activeId.peek()).toBe(tabId)
+    fireEvent.click(strip.getByRole('button', { name: 'Show workspaces' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Design' }))
+    expect(await strip.findByPlaceholderText('Design')).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
+    expect(tabs.activeId.peek()).toBe(tabId)
+    expect(editors.editors.peek()).toContain(editor)
+    expect(editor.contents.peek()).toBe('width = 6')
+    router.dispose()
+  })
+  it('hides editing controls and drops geometry picks when returning from a Home preview to New project', async ({
+    onTestFinished,
+  }) => {
+    const session = openProject('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+    ])
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor('/projects/Bracket/main.kcl', 'part')
+    )
+    const group = requireSuccess(editors.createAreaGroup(editor))
+    const view = modelingTestContext()
+    onTestFinished(view.dispose)
+    await services.replace(menuEntries, [
+      workspaces,
+      provide(
+        modelingViewContextsService,
+        signal(new Map([[group, view.context]]))
+      ),
+    ])
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <>
+              <RouterServiceSync router={services.required(routerService)} />
+              <Outlet />
+            </>
+          ),
+          children: [
+            {
+              path: '/local/:path',
+              element: <ProjectView inputs={inputs()} session={session} />,
+            },
+            { path: '/home', element: <p>New project</p> },
+          ],
+        },
+      ],
+      {
+        initialEntries: ['/local/%2Fprojects%2FBracket?workspace=home.preview'],
+      }
+    )
+    onTestFinished(() => router.dispose())
+    render(<RouterProvider router={router} />)
+    const header = within(screen.getByTestId('app-header-end'))
+    const strip = within(
+      await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    )
+    expect(await strip.findByDisplayValue('Home')).toBeVisible()
+    const tabs = services.required(workspaceTabsService)
+    const options = tabs.selection.peek()?.options
+    expect(
+      options?.filter((option) => option.label === 'Interface')
+    ).toMatchObject([{ id: 'interface-file' }])
+    expect(header.queryByTestId('app-header-undo-redo')).toBeNull()
+    expect(header.queryByTestId('project-sidebar-toggle')).toBeNull()
+    expect(view.preview.value).toBe(true)
+    await act(async () => {
+      await view.resource.selection.pick({ clientX: 1, clientY: 0 })
+    })
+    expect(view.context.selection.items.value).toHaveLength(1)
+    await act(async () => {
+      await router.navigate('/home')
+    })
+    expect(screen.getByText('New project')).toBeVisible()
+    expect(view.preview.value).toBe(false)
+    await act(async () => {
+      await router.navigate(-1)
+    })
+    expect(view.preview.value).toBe(true)
+    expect(view.context.selection.items.value).toEqual([])
+    await act(async () => {
+      await router.navigate('/local/%2Fprojects%2FBracket?workspace=modeling')
+    })
+    expect(await screen.findByTestId('app-header-undo-redo')).toBeVisible()
+    expect(screen.getByTestId('project-sidebar-toggle')).toBeVisible()
+    expect(view.preview.value).toBe(false)
+  })
+  it('resolves a shared Project Workspace link after its definition arrives', async () => {
+    await services.replace(menuEntries, [workspaces])
+    readFile.mockResolvedValueOnce(
+      new TextEncoder().encode(
+        JSON.stringify({
+          version: 1,
+          defaultVersion: 1,
+          id: 'review',
+          label: 'Team review',
+          defaultScope: 'project',
+          layout: {
+            kind: 'area',
+            id: 'spacer',
+            areaId: 'workspace.empty',
+            scope: 'global',
+            collapsed: false,
+          },
+        })
+      )
+    )
+    const opening = openProject('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+      {
+        name: 'review.workspace.json',
+        path: '/projects/Bracket/review.workspace.json',
+        children: null,
+      },
+    ])
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <>
+              <RouterServiceSync router={services.required(routerService)} />
+              <Outlet />
+            </>
+          ),
+          children: createProjectShellRoutes({
+            inputs: inputs(),
+            local: () => opening,
+            project: () => opening,
+          }),
+        },
+      ],
+      {
+        initialEntries: [
+          '/local/%2Fprojects%2FBracket?workspace=shared.project.review',
+        ],
+      }
+    )
+    render(<RouterProvider router={router} />)
+    expect(await screen.findByDisplayValue('Team review')).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Empty Area' })).toBeVisible()
+    expect(router.state.location.search).toBe(
+      '?workspace=shared.project.review'
+    )
+    expect(services.required(editorsService).editors.peek()).toHaveLength(0)
+    router.dispose()
+  })
   it.each([
     'rebind',
     'replace save provider',
     'finish normally',
-    'open project',
+    'switch project',
   ])(
-    'checks the tab being closed or replaced after an asynchronous save (%s)',
+    'checks the tab target after an asynchronous save (%s)',
     async (change) => {
       const pending = Promise.withResolvers<undefined>()
       const state = signal({ dirty: true, saving: false })
@@ -2273,14 +2599,16 @@ describe('project screen', () => {
       }
       visit('main.kcl')
       const id = tabs.activeId.peek()
-      const replacement =
-        '/local/%2Fprojects%2FPlate?workspace=manufacture-project'
-      const navigation =
-        change === 'open project'
-          ? tabs.openProject(replacement)
+      const closing =
+        change === 'switch project'
+          ? tabs.openProject(
+              { remoteProjectId: 'plate' },
+              'manufacture-project'
+            )
           : tabs.closeTab()
       expect(save).toHaveBeenCalledWith(editor)
       expect(navigate).not.toHaveBeenCalled()
+      if (change === 'switch project') tabs.visitHome('/home')
       if (change === 'rebind') visit('other.kcl', id)
       if (change === 'replace save provider')
         await services.replace(saving, [
@@ -2288,14 +2616,181 @@ describe('project screen', () => {
         ])
       state.value = { dirty: false, saving: false }
       pending.resolve(undefined)
-      await navigation
+      await closing
       expect(navigate).toHaveBeenCalledTimes(
-        change === 'finish normally' || change === 'open project' ? 1 : 0
+        change === 'finish normally' ? 1 : 0
       )
-      if (change === 'open project')
-        expect(navigate).toHaveBeenCalledWith(replacement, {
-          state: { workspaceTabId: id, replaceProject: true },
-        })
+      expect(tabs.items.peek().some((tab) => tab.id === id)).toBe(
+        change !== 'finish normally'
+      )
+    }
+  )
+  it.each([
+    ['api', 'interface-project'],
+    ['interface-file', 'interface-project'],
+    ['design', 'design'],
+    ['user.project.review', 'user.project.review'],
+    ['account', undefined],
+    ['home.preview', undefined],
+  ])('opens projects in the right tab from %s', async (source, destination) => {
+    await services.replace(menuEntries, [workspaces])
+    const navigate = vi.fn()
+    services.required(routerService).setNavigate(navigate)
+    const tabs = services.required(workspaceTabsService)
+    tabs.visitHome('/home')
+    const definition = presets.find(
+      ({ workspace }) => workspace.id === source
+    )?.workspace
+    const arrangement = createArrangement(
+      definition ?? {
+        id: source,
+        label: 'Review',
+        defaultScope: 'project',
+        defaultVersion: 1,
+        layout: area('tree', 'project', 'files'),
+      }
+    )
+    tabs.connectSelection(() => ({
+      tabId: 'home',
+      workspace: arrangement.definition,
+      arrangement,
+      options: [arrangement.definition],
+      select: vi.fn(),
+    }))
+    await tabs.openProject({ remoteProjectId: 'plate' })
+    expect(navigate).toHaveBeenCalledWith(
+      '/project/plate?workspace=' + (destination ?? 'design'),
+      {
+        state: destination
+          ? { workspaceTabId: 'home', replaceProject: true }
+          : newWorkspaceTabHistory,
+      }
+    )
+  })
+  it('opens Design from Home and reuses the same tab across different projects', async () => {
+    await services.replace(menuEntries, [
+      workspaces,
+      contribute(workspaceAreasFacet, () => ({
+        id: 'kcl.modeling',
+        label: 'Modeling',
+        scope: 'file' as const,
+        matches: '.kcl' as const,
+        bind: () => () => <p>Modeling scene</p>,
+      })),
+    ])
+    const tabs = services.required(workspaceTabsService)
+    const projects = services.required(projectSessionService)
+    const bracket = createSession('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+    ])
+    const plate = createSession('Plate')
+    const loader = ({ request }: { request: Request }) => {
+      const project = new URL(request.url).pathname.endsWith('Bracket')
+        ? bracket
+        : plate
+      return projects.openProject(project.project.peek(), { reuse: true })
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <>
+              <RouterServiceSync router={services.required(routerService)} />
+              <Outlet />
+            </>
+          ),
+          children: [
+            ...createProjectShellRoutes({
+              inputs: inputs(),
+              local: loader,
+              project: loader,
+            }),
+            { path: '/home', element: <p>Home</p> },
+          ],
+        },
+      ],
+      { initialEntries: ['/home'] }
+    )
+    render(<RouterProvider router={router} />)
+    tabs.visitHome('/home')
+    const open = (name: string) =>
+      act(async () => {
+        await tabs.openProject({ localProjectPath: '/projects/' + name })
+      })
+    await open('Bracket')
+    await waitFor(() =>
+      expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
+    )
+    const id = tabs.activeId.peek()
+    expect(tabs.items.peek()).toHaveLength(2)
+    await open('Plate')
+    await waitFor(() =>
+      expect(tabs.selection.peek()?.workspace.id).toBe('project')
+    )
+    expect(tabs.activeId.peek()).toBe(id)
+    expect(tabs.items.peek()).toMatchObject([
+      { scope: 'global' },
+      {
+        scope: 'project',
+        href: '/local/%2Fprojects%2FPlate?workspace=project',
+      },
+    ])
+    router.dispose()
+  })
+  it.each(['rebind', 'replace save provider', 'finish normally'])(
+    'checks the close target after an asynchronous save (%s)',
+    async (change) => {
+      const pending = Promise.withResolvers<undefined>()
+      const state = signal({ dirty: true, saving: false })
+      const save = vi.fn(() => pending.promise)
+      const provider = {
+        state: () => state,
+        save,
+        withSourceLock: vi.fn(),
+        lastFocusedEditor: signal(undefined),
+        adopt: () => undefined,
+      }
+      const saving = slot([provide(editorSaveService, provider)])
+      await services.replace(menuEntries, [saving])
+      const navigate = vi.fn()
+      services.required(routerService).setNavigate(navigate)
+      const opening = openProject('Bracket')
+      const editors = services.required(editorsService)
+      const editor = requireSuccess(
+        editors.openEditor('/projects/Bracket/main.kcl', 'part')
+      )
+      const tabs = services.required(workspaceTabsService)
+      const projects = services.required(projectSessionService)
+      function visit(path: string, id?: string) {
+        tabs.visitProject(
+          {
+            scope: 'file',
+            file: {
+              project: { kind: 'local', path: '/projects/Bracket' },
+              path,
+            },
+          },
+          opening,
+          projects.retain,
+          undefined,
+          id
+        )
+      }
+      visit('main.kcl')
+      const id = tabs.activeId.peek()
+      const closing = tabs.closeTab()
+      expect(save).toHaveBeenCalledWith(editor)
+      if (change === 'rebind') visit('other.kcl', id)
+      if (change === 'replace save provider')
+        await services.replace(saving, [
+          provide(editorSaveService, { ...provider }),
+        ])
+      state.value = { dirty: false, saving: false }
+      pending.resolve(undefined)
+      await closing
+      expect(navigate).toHaveBeenCalledTimes(
+        change === 'finish normally' ? 1 : 0
+      )
       expect(tabs.items.peek().some((tab) => tab.id === id)).toBe(
         change !== 'finish normally'
       )
@@ -2518,7 +3013,7 @@ describe('project screen', () => {
     ).toBeVisible()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
-  it('shows the workspace and follows the project session selection', () => {
+  it('shows the workspace and follows the project session selection', async () => {
     openProject('First')
     render(
       <MemoryRouter>
@@ -2540,7 +3035,7 @@ describe('project screen', () => {
       openProject('Second')
     })
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
         level: 1,
         name: 'Second',
       })
@@ -2552,7 +3047,7 @@ describe('project screen', () => {
       })
     ).not.toBeInTheDocument()
   })
-  it('renders the contributed conversation drawer in the project sidebar', () => {
+  it('opens and collapses Recent Chats in a project', () => {
     const session = services
       .required(projectSessionService)
       .openProject(createSession('Bracket').project.value)
@@ -2561,14 +3056,13 @@ describe('project screen', () => {
         <ProjectView inputs={inputs()} session={session} />
       </MemoryRouter>
     )
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Recent Chats' }))
     expect(screen.getByText('Saved conversations')).toBeVisible()
     fireEvent.click(
-      screen.getByRole('button', { name: 'Collapse Project Drawer' })
+      screen.getByRole('button', { name: 'Collapse Recent Chats' })
     )
     expect(screen.queryByText('Saved conversations')).toBeNull()
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Expand Project Drawer' })
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Recent Chats' }))
     expect(screen.getByText('Saved conversations')).toBeVisible()
   })
 
@@ -2601,9 +3095,17 @@ describe('project screen', () => {
     expect(header).toHaveTextContent('Bracket /../ side.kcl')
 
     act(() => editors.revealArea(root.id))
-    expect(header).toHaveTextContent('Bracket / main.kcl')
+    await waitFor(() =>
+      expect(screen.getByTestId('project-sidebar-toggle')).toHaveTextContent(
+        'Bracket / main.kcl'
+      )
+    )
     act(() => editors.revealArea(nested.id))
-    expect(header).toHaveTextContent('Bracket /../ side.kcl')
+    await waitFor(() =>
+      expect(screen.getByTestId('project-sidebar-toggle')).toHaveTextContent(
+        'Bracket /../ side.kcl'
+      )
+    )
   })
 
   it('offers compatible file, project and global types in the Files header and rebinds the selected placement', async () => {
@@ -2650,14 +3152,41 @@ describe('project screen', () => {
     const code = within(screen.getByRole('region', { name: 'Code' }))
     await user.click(code.getByRole('button', { name: 'Show area types' }))
     await user.click(screen.getByRole('option', { name: 'Project Files' }))
-    expect(screen.queryByRole('region', { name: 'Code' })).toBeNull()
-    act(() =>
-      editors.revealArea(editors.areaGroups.peek()[0].id, 'editors.code')
+    expect(screen.getByText('Bracket')).toBeVisible()
+  })
+
+  it('shows the files of the bound project in Modeling before a file is selected', async () => {
+    const wasm = Promise.resolve({
+      import_file_extensions: () => ['step'],
+    } as ModuleType)
+    await services.replace(menuEntries, [
+      contribute(wasmPromiseFacet, () => wasm),
+    ])
+    const session = openProject('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+      { name: 'notes.md', path: '/projects/Bracket/notes.md', children: null },
+      {
+        name: 'part.step',
+        path: '/projects/Bracket/part.step',
+        children: null,
+      },
+    ])
+    await act(async () => {
+      render(
+        <MemoryRouter>
+          <ProjectView inputs={inputs()} session={session} />
+        </MemoryRouter>
+      )
+      await wasm
+    })
+    const files = within(
+      await screen.findByRole('tree', { name: 'Files Explorer' })
     )
-    expect(
-      await screen.findByRole('region', { name: 'Code' })
-    ).toContainElement(codeSurface(editors, editors.editors.value[0]).dom)
-    localStorage.removeItem('zds.workspace.code')
+    expect(await files.findByText('main.kcl')).toBeVisible()
+    expect(files.getByText('notes.md')).toBeVisible()
+    expect(files.getByRole('treeitem', { name: 'part.step' })).toContainElement(
+      files.getByLabelText('box')
+    )
   })
 
   it('reveals an opened document and preserves its buffer when the workspace remounts', async () => {
@@ -2704,8 +3233,12 @@ describe('project screen', () => {
         <ProjectView inputs={inputs()} session={session} />
       </MemoryRouter>
     )
-    expect(screen.getByRole('main', { name: 'Editor views' })).toContainElement(
-      codeSurface(services.required(editorsService), editor).dom
+    await waitFor(() =>
+      expect(
+        screen.getByRole('main', { name: 'Editor views' })
+      ).toContainElement(
+        codeSurface(services.required(editorsService), editor).dom
+      )
     )
   })
 })
