@@ -8,6 +8,7 @@ import {
 } from '@e2e/playwright/lib/appTestUtils'
 import { expect, test as browserTest } from '@e2e/playwright/base-test'
 import { test as appTest } from '@e2e/playwright/zoo-test'
+import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import {
   mockCloudStorage,
   uploadedProject,
@@ -53,6 +54,7 @@ async function prepare(
   const navigate = (route: string) => navigateToAppRoute(page, route)
   await navigate('/home')
   await waitForAppLoad(page)
+  if (web) await applyTestSceneMode(page)
   await expect(page.getByTestId('home-header')).toBeVisible()
   const localSource = {
     type: 'directory' as const,
