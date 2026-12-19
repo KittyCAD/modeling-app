@@ -1758,7 +1758,7 @@ describe('project screen', () => {
     await act(() => router.navigate(1))
     expect(await collapsedForm()).toBeVisible()
   })
-  it.for(['collapsed', 'removed', 'crowded'])(
+  it.for(['collapsed', 'removed', 'removed above a collapsed form', 'crowded'])(
     'opens the selected job from Home when the jobs pane is %s',
     async (placement, { onTestFinished }) => {
       const id = '933676d5-2947-4011-8548-ad5dfca04bee'
@@ -1779,7 +1779,7 @@ describe('project screen', () => {
         'job',
         'global',
         'factory.jobs',
-        placement === 'crowded'
+        placement === 'removed above a collapsed form'
       )
       const saved = JSON.stringify({
         version: 4,
@@ -1809,11 +1809,18 @@ describe('project screen', () => {
       )
       onTestFinished(() => router.dispose())
       render(<RouterProvider router={router} />)
-      fireEvent.click(
-        await screen.findByRole('button', {
-          name: /Zoo Manufacturing Job 933676d5/,
-        })
+      const row = await screen.findByRole('button', {
+        name: /Zoo Manufacturing Job 933676d5/,
+      })
+      const canvas = document.querySelector<HTMLElement>(
+        '[data-layout-surface]'
+      )!
+      vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(
+        placement === 'crowded'
+          ? new DOMRect(0, 0, 220, 150)
+          : new DOMRect(0, 0, 1200, 600)
       )
+      fireEvent.click(row)
       await screen.findByRole('button', { name: 'All jobs' })
       expect(await screen.findByText('Job 933676d5')).toBeVisible()
       const layout = services
@@ -1828,6 +1835,11 @@ describe('project screen', () => {
           direction: 'vertical',
           children: [{ areaId: 'factory.job-list', collapsed: false }, form],
         })
+        if (placement === 'collapsed')
+          expect(layout).toMatchObject({
+            sizes: [55, 45],
+            children: [{ id: 'history' }, form],
+          })
       }
     }
   )

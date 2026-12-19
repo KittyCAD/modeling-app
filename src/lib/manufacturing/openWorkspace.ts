@@ -7,7 +7,8 @@ import {
 } from '@src/lib/manufacturing/registry/contract'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
-import { openLayout } from '@src/lib/workspaces/automation'
+import { fitsCanvas, openLayout } from '@src/lib/workspaces/automation'
+import { insertArea } from '@src/lib/workspaces/layoutEdits'
 import {
   createArrangement,
   leaves,
@@ -39,22 +40,20 @@ function jobArrangement(
   )
   if (!list || panes.some((pane) => pane.areaId === list.id)) return saved
 
-  const form = panes.find(
-    (pane) => pane.areaId === 'factory.jobs' && !pane.collapsed
-  )
-  let next = form && openLayout(root, list, form.id, 'above')
-  if (!next || next instanceof Error) next = openLayout(root, list)
+  const details = area(crypto.randomUUID(), 'global', list.id)
+  const form = panes.find((pane) => pane.areaId === 'factory.jobs')
+  const above = form && insertArea(root, form.id, details, 'above')
+  const next = above && fitsCanvas(root, above) ? above : openLayout(root, list)
   if (!(next instanceof Error)) {
     saved.set(next)
     return saved
   }
 
   // No split fits. Keep this tab's details view out of the saved layout.
-  return createArrangement(
-    { ...workspace, layout: area('manufacturing', 'global', list.id) },
-    undefined,
-    { getItem: () => null, setItem: () => {} }
-  )
+  return createArrangement({ ...workspace, layout: details }, undefined, {
+    getItem: () => null,
+    setItem: () => {},
+  })
 }
 
 export function useOpenManufacture() {
