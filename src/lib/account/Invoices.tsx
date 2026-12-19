@@ -89,7 +89,7 @@ function InvoiceList({ token, scope }: { token: string; scope: Scope }) {
   )
   const data = invoices.data
   if (!data) return <LoadStatus {...invoices} label="invoices" />
-  const items = data.items.filter((item) => item.total !== 0)
+  const { items } = data
   return (
     <>
       {items.length ? (
@@ -125,7 +125,7 @@ function InvoiceList({ token, scope }: { token: string; scope: Scope }) {
       ) : (
         <p className="text-2">
           {cursor || data.next_page
-            ? 'No non-zero invoices on this page.'
+            ? 'No invoices on this page.'
             : 'No invoices yet.'}
         </p>
       )}

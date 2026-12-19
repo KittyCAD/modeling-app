@@ -709,3 +709,30 @@ it('labels the profile region without repeating the Area heading', async () => {
   expect(details.getByRole('button', { name: 'Edit details' })).toBeVisible()
   expect(details.queryByRole('heading')).toBeNull()
 })
+
+it('keeps fully discounted invoices available for download', async () => {
+  const respond = request.getMockImplementation()!
+  request.mockImplementation((url, init) =>
+    new URL(String(url)).pathname.endsWith('/payment/invoices')
+      ? Promise.resolve(
+          Response.json({
+            items: [
+              {
+                number: 'FREE-1',
+                created_at: '2026-01-01',
+                total: 0,
+                currency: 'usd',
+                pdf: 'https://example.org/free.pdf',
+              },
+            ],
+          })
+        )
+      : respond(url, init)
+  )
+  render(<BillingArea />)
+  expect(await screen.findByText('FREE-1')).toBeVisible()
+  expect(screen.getByRole('link', { name: /PDF/ })).toHaveAttribute(
+    'href',
+    'https://example.org/free.pdf'
+  )
+})
