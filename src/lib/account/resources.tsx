@@ -3,10 +3,11 @@ import {
   type Client,
   type UpdateUser,
   type UserResponse,
-  users,
 } from '@kittycad/lib'
+import { effect } from '@preact/signals-core'
 import type { AuthRegistryService } from '@src/lib/auth/registry/contract'
 import { createKCClient } from '@src/lib/kcClient'
+import { isRecord } from '@src/lib/utils'
 import { ActionButton } from '@src/components/ActionButton'
 import type { ActionButtonVariant } from '@src/components/actionButtonStyles'
 import styles from './Account.module.css'
@@ -115,55 +116,71 @@ export function Link({
   )
 }
 
-// Both actions send the full profile. Read it after the previous save completes.
+type UserPatch = Omit<UpdateUser, 'image' | 'is_onboarded'>
+
+// Each PATCH returns a full user. Apply those responses in the order we saved.
 const userSaves = new WeakMap<AuthRegistryService, Promise<boolean>>()
 
-export function saveUser(props: AccountProps, changes: Partial<UpdateUser>) {
-  const previous = userSaves.get(props.auth)
-  const save = () => updateUser(props, changes)
-  const pending = previous ? previous.then(save, save) : save()
-  userSaves.set(props.auth, pending)
+export function saveUser(props: AccountProps, changes: UserPatch) {
+  const { auth, user, token } = props
+  const controller = new AbortController()
+  const stop = effect(() => {
+    if (
+      !auth.isLoggedIn.value ||
+      auth.user.value?.id !== user.id ||
+      auth.token.value !== token
+    ) {
+      controller.abort()
+    }
+  })
+  const previous = userSaves.get(auth)
+  const save = () => updateUser(props, changes, controller.signal)
+  const pending = (previous ? previous.then(save, save) : save()).finally(stop)
+  userSaves.set(auth, pending)
   return pending
+}
+
+function isUserResponse(value: unknown): value is UserResponse {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.image === 'string' &&
+    typeof value.created_at === 'string' &&
+    typeof value.updated_at === 'string' &&
+    (value.allow_pay_as_you_go === undefined ||
+      typeof value.allow_pay_as_you_go === 'boolean')
+  )
 }
 
 async function updateUser(
   { auth, user, token }: AccountProps,
-  changes: Partial<UpdateUser>
+  changes: UserPatch,
+  signal: AbortSignal
 ) {
-  const current = auth.user.peek()
-  if (
-    !auth.isLoggedIn.peek() ||
-    !current ||
-    current.id !== user.id ||
-    auth.token.peek() !== token
-  )
+  if (signal.aborted) {
     return false
-  // Only an explicit billing change should supply pay-as-you-go consent.
-  const {
-    first_name,
-    last_name,
-    username,
-    company,
-    phone,
-    github,
-    discord,
-    image,
-  } = current
-  const updated = await users.update_user_self({
-    client: createKCClient(token),
-    body: {
-      first_name,
-      last_name,
-      username,
-      company,
-      phone,
-      github,
-      discord,
-      image,
-      ...changes,
-    },
+  }
+  // The SDK only exposes PUT /user, which replaces unrelated profile fields.
+  const client = createKCClient(token, undefined, { signal })
+  if (!client.fetch || !client.baseUrl) {
+    return false
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+  const response = await client.fetch(`${client.baseUrl}/user`, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify(changes),
   })
-  if (auth.token.peek() !== token || updated.id !== user.id) return false
+  if (!response.ok) {
+    return false
+  }
+  const updated: unknown = await response.json()
+  if (signal.aborted || !isUserResponse(updated) || updated.id !== user.id) {
+    return false
+  }
   auth.send({ type: 'User updated', user: updated })
   return true
 }

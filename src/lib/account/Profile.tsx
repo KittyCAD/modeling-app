@@ -30,7 +30,8 @@ const consent = (client: Client) =>
 
 export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
   const { user, org, token } = props
-  const [editing, setEditing] = useState(false)
+  const values = { ...user, company: org?.name || user.company }
+  const [original, setOriginal] = useState<typeof values>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   const methods = useResource(token, providers)
@@ -39,29 +40,33 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
     user.name ||
     user.username ||
     'Zoo user'
-  const fullName = user.name?.split(' ')
-  const values = {
-    ...user,
-    first_name: user.first_name || fullName?.[0],
-    last_name: user.last_name || fullName?.slice(1).join(' '),
-    company: org?.name || user.company,
-  }
   async function submit(data: FormData) {
-    if (busy) return
-    const edits = Object.fromEntries(
-      fields
-        .filter(([key]) => data.has(key))
-        .map(([key]) => [key, String(data.get(key)).trim()])
-    )
-    if (!edits.first_name) {
-      setError(true)
+    if (busy || !original) {
+      return
+    }
+    setError(false)
+    const edits: Partial<Record<(typeof fields)[number][0], string>> = {}
+    for (const [key] of fields) {
+      const input = data.get(key)
+      if (typeof input !== 'string') {
+        continue
+      }
+      const value = input.trim()
+      if (value !== (original[key] ?? '').trim()) {
+        edits[key] = value
+      }
+    }
+    if (!Object.keys(edits).length) {
+      setOriginal(undefined)
       return
     }
     setBusy(true)
-    setError(false)
     try {
-      if (await saveUser(props, edits)) setEditing(false)
-      else setError(true)
+      if (await saveUser(props, edits)) {
+        setOriginal(undefined)
+      } else {
+        setError(true)
+      }
     } catch {
       setError(true)
     } finally {
@@ -73,11 +78,11 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
       <Section
         title="Account details"
         action={
-          !editing && (
+          !original && (
             <ActionButton
               Element="button"
               variant="secondary"
-              onClick={() => setEditing(true)}
+              onClick={() => setOriginal(values)}
             >
               Edit details
             </ActionButton>
@@ -104,7 +109,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
             <p className="text-2">{user.email}</p>
           </div>
         </div>
-        {editing ? (
+        {original ? (
           <form
             aria-label="Account details"
             className="grid gap-4"
@@ -120,10 +125,9 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
                   <input
                     type={key === 'phone' ? 'tel' : 'text'}
                     name={key}
-                    required={key === 'first_name'}
                     minLength={min}
                     maxLength={max}
-                    defaultValue={values[key]}
+                    defaultValue={original[key]}
                     disabled={key === 'company' && !!org}
                   />
                 </label>
@@ -149,7 +153,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
                 type="button"
                 disabled={busy}
                 onClick={() => {
-                  setEditing(false)
+                  setOriginal(undefined)
                   setError(false)
                 }}
               >
