@@ -1,0 +1,2 @@
+fn save(code: Block) { return code }
+export fn make() { return save() { x = missing } }

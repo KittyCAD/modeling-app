@@ -1,16 +1,14 @@
 import { useSignalEffect } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
-import { AppHeader } from '@src/components/AppHeader'
+import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { useNetworkHealthStatus } from '@src/components/NetworkHealthIndicator'
-import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
 import {
   defaultGlobalStatusBarItems,
   defaultLocalStatusBarItems,
 } from '@src/components/StatusBar/defaultStatusBarItems'
-import { StatusBar } from '@src/components/StatusBar/StatusBar'
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
-import { UndoRedoButtons } from '@src/components/UndoRedoButtons'
+import { StatusBar } from '@src/lib/statusBar/StatusBar'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import { WasmErrToast } from '@src/components/WasmErrToast'
 import { useEngineConnectionSubscriptions } from '@src/hooks/useEngineConnectionSubscriptions'
 import { useHotKeyListener } from '@src/hooks/useHotKeyListener'
@@ -28,7 +26,6 @@ import { isDesktop } from '@src/lib/isDesktop'
 import { defaultLayout, LayoutRootNode } from '@src/lib/layout'
 import { useDefaultActionLibrary } from '@src/lib/layout/defaultActionLibrary'
 import { useDefaultAreaLibrary } from '@src/lib/layout/defaultAreaLibrary'
-import { PATHS } from '@src/lib/paths'
 import { maybeWriteToDisk } from '@src/lib/telemetry'
 import { reportRejection } from '@src/lib/trap'
 import { xStateValueToString } from '@src/lib/xStateValueToString'
@@ -36,13 +33,10 @@ import {
   filterStatusBarItemsForScopes,
   statusBarGlobalItemsFacet,
   statusBarLocalItemsFacet,
-} from '@src/registry/contracts/statusBar'
-import { useApplyRememberedOnboardingWorkflow } from '@src/routes/Onboarding/utils'
-import { useEffect, useMemo, useState } from 'react'
+} from '@src/lib/statusBar/registry/contract'
+import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import ModalContainer from 'react-modal-promise'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project navigation and onboarding query detection (useLocation, useSearchParams).
-import { useLocation } from 'react-router-dom'
 export function OpenedProject() {
   useSignals()
   const app = useApp()
@@ -60,12 +54,10 @@ export function OpenedProject() {
   const { state: modelingState } = useModelingContext()
   useQueryParamEffects()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
-  const location = useLocation()
   const autoUpdateDownloadProgress = autoUpdateDownloadProgressSignal.value
   const autoUpdateReady = autoUpdateReadySignal.value
   const lsp = registry.required(lspService)
   const networkHealthStatus = useNetworkHealthStatus()
-  const networkMachineStatus = useNetworkMachineStatus()
   const projectName = project?.name || null
   const projectPath = project?.path || null
 
@@ -81,7 +73,6 @@ export function OpenedProject() {
   }, [lsp, projectName, projectPath, project])
   useHotKeyListener(kclManager)
   const settingsValues = settings.useSettings()
-  const machineApiEnabled = settingsValues.app.machineApi.current
   const registryGlobalStatusBarItems = filterStatusBarItemsForScopes(
     registry.observe(statusBarGlobalItemsFacet).value,
     ['file']
@@ -90,15 +81,7 @@ export function OpenedProject() {
     registry.observe(statusBarLocalItemsFacet).value,
     ['file']
   )
-  const executingPath = project?.executingPathSignal.value?.value
-  const activeFileRoutePath = executingPath
-    ? PATHS.FILE + '/' + encodeURIComponent(executingPath)
-    : undefined
   const authToken = auth.useToken()
-  const onboardingStatus =
-    settingsValues.app.onboardingStatus.current ||
-    settingsValues.app.onboardingStatus.default
-  useApplyRememberedOnboardingWorkflow(location.pathname, onboardingStatus)
   useEngineConnectionSubscriptions()
   useEffect(() => {
     // Not too useful for regular flows but on modeling view refresh,
@@ -153,16 +136,6 @@ export function OpenedProject() {
         .catch(reportRejection)
     }
   }, [])
-  const undoRedoButtons = useMemo(
-    () => (
-      <UndoRedoButtons
-        data-testid="app-header-undo-redo"
-        kclManager={kclManager}
-        className="flex items-center px-2 border-x border-chalkboard-30 dark:border-chalkboard-80"
-      />
-    ),
-    [kclManager]
-  )
   const notifications: boolean[] = Object.values(defaultAreaLibrary).map(
     (x) => {
       if ('useNotifications' in x) {
@@ -173,16 +146,14 @@ export function OpenedProject() {
     }
   )
   return (
-    <div className="h-screen flex flex-col overflow-hidden select-none">
+    <div
+      className="h-screen flex flex-col overflow-hidden select-none"
+      data-testid="native-file-menu"
+      data-native-file-menu={nativeFileMenuCreated}
+    >
       <div className="relative flex flex-1 flex-col">
         <div className="relative flex items-center flex-col">
-          <AppHeader
-            project={project?.projectIORefSignal.value}
-            file={project?.executingFileEntry.value}
-            enableMenu={true}
-            nativeFileMenuCreated={nativeFileMenuCreated}
-            projectMenuChildren={undoRedoButtons}
-          />
+          <LegacyAppHeader />
         </div>
         <ModalContainer enterTimeout={0} exitTimeout={0} />
         <section className="pointer-events-auto flex-1">
@@ -200,10 +171,8 @@ export function OpenedProject() {
           />
         </section>
         <StatusBar
-          activeFileRoutePath={activeFileRoutePath}
           globalItems={[
             networkHealthStatus,
-            ...(isDesktop() && machineApiEnabled ? [networkMachineStatus] : []),
             ...defaultGlobalStatusBarItems({
               autoUpdateDownloadProgress,
               autoUpdateReady,

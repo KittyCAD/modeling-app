@@ -82,9 +82,11 @@ export async function openMachineTestView(
   {
     sharedCommands,
     sourcePath = '/main.kcl',
+    imports = {},
   }: {
     sharedCommands?: Awaited<ReturnType<typeof commandEnvironment>>
     sourcePath?: string
+    imports?: Record<string, string>
   } = {}
 ) {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
@@ -133,7 +135,11 @@ export async function openMachineTestView(
   view.context.executor = {
     ...view.context.executor,
     output: signal(
-      createExecutorOutput({ contents: code, src: '/main.kcl', running: false })
+      createExecutorOutput({
+        contents: code,
+        src: '/main.kcl',
+        running: false,
+      })
     ),
   }
   const preferences = createScenePresentationPreferences(
@@ -149,6 +155,8 @@ export async function openMachineTestView(
       engineSessionId: undefined,
       geometryOnly: presentation === 'local',
       startNewSession: async () => {},
+      executionIsStale: false,
+      rejectAllModelingCommands: vi.fn(),
       trackExecution: () => () => {},
       waitForAllModelingCommands: async () => [],
       fireModelingCommandFromWasm: () => undefined,
@@ -188,12 +196,11 @@ export async function openMachineTestView(
   )
   await native.execute({
     src: sourcePath,
-    files: new Map([
-      [
-        sourcePath,
-        new TextEncoder().encode(view.context.executor.editor.contents.peek()),
-      ],
-    ]),
+    files: new Map(
+      Object.entries({ ...imports, [sourcePath]: code }).map(
+        ([path, contents]) => [path, new TextEncoder().encode(contents)]
+      )
+    ),
   })
   const picking = createKclSceneSelection(
     world.engineCommandManager,

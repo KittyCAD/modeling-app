@@ -1,3 +1,4 @@
+import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { inputs, observeService, observe } from '@src/registry/inputs'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { contract, service, Facet } from 'plankton'
@@ -68,6 +69,7 @@ export interface HomeProjectEntry {
   projectSettingsPath?: string
   /** Watch a provider's thumbnail while the card is visible. */
   watchThumbnail?: () => () => void
+  changeLibrary?: () => void
   localProjectPath?: string
   localProjectName?: string
   remoteProjectId?: string
@@ -102,6 +104,7 @@ export type HomeProjectEntryContributionGroup =
   | HomeProjectEntryContribution
   | readonly HomeProjectEntryContribution[]
 export type HomeProjectOpenResult = {
+  address: ProjectAddress
   defaultFile: string
   localProjectPath?: string
 }

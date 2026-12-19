@@ -1,16 +1,16 @@
+import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
+import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { Announcements } from '@src/components/Announcements'
-import { AppHeader } from '@src/components/AppHeader'
-import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
 import { useProjectSearch } from '@src/components/ProjectSearchBar'
 import { Spinner } from '@src/components/Spinner'
 import {
   defaultGlobalStatusBarItems,
   defaultLocalStatusBarItems,
 } from '@src/components/StatusBar/defaultStatusBarItems'
-import { StatusBar } from '@src/components/StatusBar/StatusBar'
-import Tooltip from '@src/components/Tooltip'
+import { StatusBar } from '@src/lib/statusBar/StatusBar'
 import { useMenuListener } from '@src/hooks/useMenu'
 import {
   type ProjectStatus,
@@ -22,13 +22,17 @@ import {
   autoUpdateReadySignal,
 } from '@src/lib/autoUpdate'
 import { BillingTransition } from '@src/lib/billing'
-import { useApp, useSingletons } from '@src/lib/boot'
+import { useApp } from '@src/lib/boot'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConfig'
 import { selectCommand } from '@src/lib/commandUtils'
 import { canReadWriteDirectory } from '@src/lib/desktop'
 import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import {
+  IMPORT_PROJECT_COMMAND,
+  projectImportSourceFromDrop,
+} from '@src/lib/homeProjects/importProject'
 import { isDesktop } from '@src/lib/isDesktop'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/paths'
@@ -38,7 +42,6 @@ import {
   type ProjectLibrary,
   projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
-import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { getSortFunction } from '@src/lib/sorting'
 import { reportRejection, trap } from '@src/lib/trap'
 import { platform } from '@src/lib/utils'
@@ -74,7 +77,7 @@ import {
   filterStatusBarItemsForScopes,
   statusBarGlobalItemsFacet,
   statusBarLocalItemsFacet,
-} from '@src/registry/contracts/statusBar'
+} from '@src/lib/statusBar/registry/contract'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { HomeHeader } from '@src/routes/HomeHeader'
 import {
@@ -82,21 +85,13 @@ import {
   ProjectCardList,
   type ProjectLibraryDragController,
   type ProjectLibraryDropTargetProps,
-  ProjectLibraryHomeContextMenuSlot,
+  ProjectLibraryMenuSlot,
   ProjectLibraryPreviewRow,
 } from '@src/routes/HomeProjectCards'
-import {
-  acceptOnboarding,
-  needsToOnboard,
-  onDismissOnboardingInvite,
-  reportOnboardingStartFailure,
-} from '@src/routes/Onboarding/utils'
 import type { HTMLProps, ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import {
-  // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useLocation).
-  useLocation,
   // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useNavigate).
   useNavigate,
   // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useParams).
@@ -146,11 +141,15 @@ interface UseProjectLibraryDragOptions {
   projects: HomeProjectEntry[]
   projectActions: HomeProjectActionsService
   onDuplicateToLibrary: (project: HomeProjectEntry, libraryId: string) => void
+  onImportToLibrary: (transfer: DataTransfer, libraryId: string) => void
+  canImportToLibrary: (library: ProjectLibrary) => boolean
 }
 function useProjectLibraryDrag({
   projects,
   projectActions,
   onDuplicateToLibrary,
+  onImportToLibrary,
+  canImportToLibrary,
 }: UseProjectLibraryDragOptions): ProjectLibraryDragController {
   const [draggedProjectId, setDraggedProjectId] = useState<string>()
   const [dragOverLibraryId, setDragOverLibraryId] = useState<string>()
@@ -214,7 +213,10 @@ function useProjectLibraryDrag({
   const getLibraryDropTargetProps = useCallback(
     (library: ProjectLibrary): ProjectLibraryDropTargetProps => ({
       onDragOver: (event) => {
-        if (!canDropOnLibrary(library)) {
+        const canDrop = event.dataTransfer.types.includes('Files')
+          ? canImportToLibrary(library)
+          : canDropOnLibrary(library)
+        if (!canDrop) {
           return
         }
         event.preventDefault()
@@ -233,6 +235,16 @@ function useProjectLibraryDrag({
         )
       },
       onDrop: (event) => {
+        if (
+          event.dataTransfer.types.includes('Files') &&
+          canImportToLibrary(library)
+        ) {
+          event.preventDefault()
+          event.stopPropagation()
+          setDragOverLibraryId(undefined)
+          onImportToLibrary(event.dataTransfer, library.id)
+          return
+        }
         if (!canDropOnLibrary(library)) {
           return
         }
@@ -253,17 +265,18 @@ function useProjectLibraryDrag({
     }),
     [
       canDropOnLibrary,
+      canImportToLibrary,
       canDuplicateProjectToLibrary,
       draggedProject?.id,
       finishProjectDrag,
       onDuplicateToLibrary,
+      onImportToLibrary,
       projects,
     ]
   )
   const isLibraryDragOver = useCallback(
-    (library: ProjectLibrary) =>
-      dragOverLibraryId === library.id && canDropOnLibrary(library),
-    [canDropOnLibrary, dragOverLibraryId]
+    (library: ProjectLibrary) => dragOverLibraryId === library.id,
+    [dragOverLibraryId]
   )
   useEffect(() => {
     return () => removeDragPreviewElement(HOME_PROJECT_CARD_DRAG_PREVIEW_ID)
@@ -283,13 +296,8 @@ function useProjectLibraryDrag({
 const Home = () => {
   useSignals()
   const app = useApp()
-  const projectShellEnabled = app.userFeatures.useHas(
-    PROJECT_SHELL_FEATURE,
-    false
-  )
   const { auth, billing, commands, settings, registry } = app
   const keymap = registry.optional(keymapService)
-  const { kclManager } = useSingletons()
   const settingsActor = settings.actor
   useQueryParamEffects()
   useEffect(() => {
@@ -302,7 +310,6 @@ const Home = () => {
     }
   }, [keymap])
   const navigate = useNavigate()
-  const location = useLocation()
   const [readWriteProjectDir, setReadWriteProjectDir] = useState<{
     value: boolean
     error: unknown
@@ -325,7 +332,7 @@ const Home = () => {
   }, [app, directory])
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const apiToken = auth.useToken()
-  const networkMachineStatus = useNetworkMachineStatus()
+  const userId = auth.useUser()?.id
   const homeProjectEntries = registry.observe(homeProjectEntriesFacet).value
   const projectStatuses = useProjectStatuses(
     registry.required(cloudStorageService),
@@ -434,9 +441,11 @@ const Home = () => {
             visibleLibraries.some((library) => library.id === id)
           )
         )
-  const { searchResults, query, setQuery } = useProjectSearch(
-    scopedHomeProjectEntries
-  )
+  const home = useMemo(() => homeWorkspaceFor(registry), [registry])
+  const tabs = home.tabs.value
+  const workspaceSelection = tabs?.selection.value
+  const { query, setQuery } = home
+  const searchResults = useProjectSearch(scopedHomeProjectEntries, query)
   const projectSearchKeybinding = keymapKeystrokesDisplay(
     keymap
       ? findKeymapItemForCommand(
@@ -471,10 +480,31 @@ const Home = () => {
     },
     [commands, homeProjectActions]
   )
+  const canCreateInLibrary = useCallback(
+    (library: ProjectLibrary) =>
+      getProjectLibraryCreateProjectOperation(
+        projectLibraryTypes.get(library.type),
+        library
+      ) !== undefined,
+    [projectLibraryTypes]
+  )
+  const importDroppedProject = useCallback(
+    (transfer: DataTransfer, libraryId: string) => {
+      const source = projectImportSourceFromDrop(transfer)
+      if (trap(source)) return
+      selectCommand(commands, {
+        ...IMPORT_PROJECT_COMMAND,
+        argDefaultValues: { source, libraryId },
+      })
+    },
+    [commands]
+  )
   const projectLibraryDrag = useProjectLibraryDrag({
     projects: homeProjectEntries,
     projectActions: homeProjectActions,
     onDuplicateToLibrary: duplicateProjectToLibrary,
+    canImportToLibrary: canCreateInLibrary,
+    onImportToLibrary: importDroppedProject,
   })
 
   const directoryLibraryIds = useMemo(
@@ -503,8 +533,6 @@ const Home = () => {
   useEffect(() => {
     const { RouteTelemetryCommand, RouteSettingsCommand } = createRouteCommands(
       navigate,
-      location,
-      '',
       [HOME_COMMAND_SCOPE]
     )
     commands.send({
@@ -521,7 +549,7 @@ const Home = () => {
         },
       })
     }
-  }, [navigate, location, commands])
+  }, [navigate, commands])
 
   // Only create the native file menus on desktop
   useEffect(() => {
@@ -542,27 +570,21 @@ const Home = () => {
   }, [apiToken, billing])
   const autoUpdateDownloadProgress = autoUpdateDownloadProgressSignal.value
   const autoUpdateReady = autoUpdateReadySignal.value
-  const machineApiEnabled = settingsValues.app.machineApi.current
-  const onboardingStatus = settingsValues.app.onboardingStatus.current
-
   // Menu listeners
   const cb = (data: WebContentSendPayload) => {
     if (data.menuLabel === 'File.Create project') {
       openCreateProjectCommand()
+    } else if (data.menuLabel === 'File.Import project') {
+      openImportProjectCommand()
     } else if (data.menuLabel === 'File.Open project') {
       selectCommand(commands, {
         groupId: 'projects',
         name: 'Open project',
       })
     } else if (data.menuLabel === 'Edit.Rename project') {
-      const currentProject = settingsActor.getSnapshot().context.currentProject
       selectCommand(commands, {
         groupId: 'projects',
         name: 'Rename project',
-        argDefaultValues: {
-          oldName: currentProject?.name,
-          newName: currentProject?.name,
-        },
       })
     } else if (data.menuLabel === 'Edit.Delete project') {
       const currentProject = settingsActor.getSnapshot().context.currentProject
@@ -614,155 +636,158 @@ const Home = () => {
       groupId: 'projects',
       name: 'Create project',
       argDefaultValues:
-        selectedProjectLibrary &&
-        getProjectLibraryCreateProjectOperation(
-          projectLibraryTypes.get(selectedProjectLibrary.type),
-          selectedProjectLibrary
-        )
+        selectedProjectLibrary && canCreateInLibrary(selectedProjectLibrary)
+          ? { libraryId: selectedProjectLibrary.id }
+          : undefined,
+    })
+  const openImportProjectCommand = () =>
+    selectCommand(commands, {
+      ...IMPORT_PROJECT_COMMAND,
+      argDefaultValues:
+        selectedProjectLibrary && canCreateInLibrary(selectedProjectLibrary)
           ? { libraryId: selectedProjectLibrary.id }
           : undefined,
     })
   useMenuListener(cb)
 
-  // Cancel all KCL executions while on the home page
   useEffect(() => {
     markOnce('code/didLoadHome')
-    kclManager.cancelAllExecutions()
-  }, [kclManager])
+  }, [])
   useHotkeys('backspace', (e) => {
     e.preventDefault()
   })
   return (
-    <div className="relative flex flex-col items-stretch h-screen w-screen overflow-hidden">
-      <AppHeader nativeFileMenuCreated={nativeFileMenuCreated} />
-      <div className="overflow-hidden self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
-        <aside
-          data-testid="home-sidebar"
-          className="grid sm:grid-cols-2 lg:row-span-2 lg:mb-12 lg:flex flex-col justify-between"
-        >
-          <ul className="flex flex-col">
-            {needsToOnboard(onboardingStatus) && (
-              <li className="flex group">
+    <div
+      className="relative flex flex-col items-stretch h-screen w-screen overflow-hidden"
+      data-testid="native-file-menu"
+      data-native-file-menu={nativeFileMenuCreated}
+    >
+      <HomeWorkspace
+        controller={home}
+        header={<HomeAppHeader registry={registry} />}
+        welcome={
+          <aside
+            data-testid="home-sidebar"
+            className="flex min-h-full flex-col justify-between gap-6"
+          >
+            <ul className="flex flex-col">
+              <li className="contents">
                 <ActionButton
                   Element="button"
-                  onClick={() => {
-                    void acceptOnboarding({
-                      app,
-                      onboardingStatus,
-                      navigate,
-                    }).catch(reportOnboardingStartFailure)
-                  }}
-                  className={`${sidebarButtonClasses} !text-primary flex-1`}
+                  onClick={openCreateProjectCommand}
+                  className={sidebarButtonClasses}
                   iconStart={{
-                    icon: 'play',
-                    bgClassName: '!bg-primary rounded-sm',
-                    iconClassName: '!text-white',
-                  }}
-                  data-testid="home-tutorial-button"
-                >
-                  {onboardingStatus === '' ? 'Start' : 'Continue'} tutorial
-                </ActionButton>
-                <ActionButton
-                  Element="button"
-                  onClick={() => onDismissOnboardingInvite(settingsActor)}
-                  className={`${sidebarButtonClasses} hidden group-hover:flex flex-none ml-auto`}
-                  iconStart={{
-                    icon: 'close',
+                    icon: 'plus',
                     bgClassName: '!bg-transparent rounded-sm',
                   }}
-                  data-testid="onboarding-dismiss"
+                  data-testid="home-new-file"
                 >
-                  <Tooltip>Dismiss tutorial</Tooltip>
+                  Create project
                 </ActionButton>
               </li>
-            )}
-            <li className="contents">
-              <ActionButton
-                Element="button"
-                onClick={openCreateProjectCommand}
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'plus',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-new-file"
-              >
-                Create project
-              </ActionButton>
-            </li>
-            <li className="contents">
-              <ActionButton
-                Element="button"
-                onClick={() =>
-                  selectCommand(commands, {
-                    groupId: 'application',
-                    name: 'create-a-sample',
-                    argDefaultValues: {
-                      source: 'kcl-samples',
-                      ...(selectedProjectLibrary
-                        ? {
-                            libraryId: selectedProjectLibrary.id,
-                          }
-                        : {}),
-                    },
-                  })
-                }
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'importFile',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-create-from-sample"
-              >
-                Create from a sample
-              </ActionButton>
-            </li>
-          </ul>
-          <ul className="flex flex-col">
-            <li className="contents">
-              <Announcements token={apiToken} />
-            </li>
-            {homeSidebarItems
-              .filter((item) => item.isVisible?.() ?? true)
-              .map(({ id, Component }) => (
-                <li key={id} className="contents">
-                  <Component className={sidebarButtonClasses} />
+              {projectLibraries.some(canCreateInLibrary) && (
+                <li className="contents">
+                  <ActionButton
+                    Element="button"
+                    tabIndex={0}
+                    onClick={openImportProjectCommand}
+                    className={sidebarButtonClasses}
+                    iconStart={{
+                      icon: 'importFolder',
+                      bgClassName: '!bg-transparent rounded-sm',
+                    }}
+                  >
+                    Import project
+                  </ActionButton>
                 </li>
-              ))}
-            <li className="contents">
-              <ActionButton
-                Element="externalLink"
-                to={withSiteBaseURL('/account')}
-                onClick={openExternalBrowserIfDesktop(
-                  withSiteBaseURL('/account')
-                )}
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'person',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-account"
-              >
-                View your account
-              </ActionButton>
-            </li>
-            <li className="contents">
-              <ActionButton
-                Element="externalLink"
-                to={withSiteBaseURL('/blog')}
-                onClick={openExternalBrowserIfDesktop(withSiteBaseURL('/blog'))}
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'glasses',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-blog"
-              >
-                Read the Zoo blog
-              </ActionButton>
-            </li>
-          </ul>
-        </aside>
+              )}
+              <li className="contents">
+                <ActionButton
+                  Element="button"
+                  onClick={() =>
+                    selectCommand(commands, {
+                      groupId: 'application',
+                      name: 'create-a-sample',
+                      argDefaultValues: {
+                        source: 'kcl-samples',
+                        ...(selectedProjectLibrary
+                          ? {
+                              libraryId: selectedProjectLibrary.id,
+                            }
+                          : {}),
+                      },
+                    })
+                  }
+                  className={sidebarButtonClasses}
+                  iconStart={{
+                    icon: 'importFile',
+                    bgClassName: '!bg-transparent rounded-sm',
+                  }}
+                  data-testid="home-create-from-sample"
+                >
+                  Create from a sample
+                </ActionButton>
+              </li>
+            </ul>
+            <ul className="flex flex-col">
+              <li className="contents">
+                <Announcements
+                  token={apiToken}
+                  suspendShortcuts={keymap?.suspendListening}
+                  popupUserId={
+                    location.pathname === PATHS.HOME &&
+                    !query &&
+                    commands.actor.getSnapshot().matches('Closed')
+                      ? userId
+                      : undefined
+                  }
+                />
+              </li>
+              {homeSidebarItems
+                .filter((item) => item.isVisible?.() ?? true)
+                .map(({ id, Component }) => (
+                  <li key={id} className="contents">
+                    <Component className={sidebarButtonClasses} />
+                  </li>
+                ))}
+              <li className="contents">
+                <ActionButton
+                  Element="externalLink"
+                  to={withSiteBaseURL('/account')}
+                  onClick={openExternalBrowserIfDesktop(
+                    withSiteBaseURL('/account')
+                  )}
+                  className={sidebarButtonClasses}
+                  iconStart={{
+                    icon: 'person',
+                    bgClassName: '!bg-transparent rounded-sm',
+                  }}
+                  data-testid="home-account"
+                >
+                  View your account
+                </ActionButton>
+              </li>
+              <li className="contents">
+                <ActionButton
+                  Element="externalLink"
+                  to={withSiteBaseURL('/blog')}
+                  onClick={openExternalBrowserIfDesktop(
+                    withSiteBaseURL('/blog')
+                  )}
+                  className={sidebarButtonClasses}
+                  iconStart={{
+                    icon: 'glasses',
+                    bgClassName: '!bg-transparent rounded-sm',
+                  }}
+                  data-testid="home-blog"
+                >
+                  Read the Zoo blog
+                </ActionButton>
+              </li>
+            </ul>
+          </aside>
+        }
+      >
         <HomeHeader
           data-testid="home-header"
           onRefresh={refreshProjectList}
@@ -777,18 +802,15 @@ const Home = () => {
           library={selectedProjectLibrary}
           isOverview={!libraryId}
           showLibraryBackLink={Boolean(selectedProjectLibrary)}
-          libraryContextMenu={
-            selectedProjectLibrary
-              ? (menuTargetElement) => (
-                  <ProjectLibraryHomeContextMenuSlot
-                    library={selectedProjectLibrary}
-                    projects={scopedHomeProjectEntries}
-                    projectLibraryTypes={projectLibraryTypes}
-                    menuTargetElement={menuTargetElement}
-                  />
-                )
-              : undefined
+          libraryMenu={
+            selectedProjectLibrary && (
+              <ProjectLibraryMenuSlot
+                library={selectedProjectLibrary}
+                projectLibraryTypes={projectLibraryTypes}
+              />
+            )
           }
+          query={query}
           setQuery={setQuery}
           sort={sort}
           setSearchParams={setSearchParams}
@@ -802,12 +824,21 @@ const Home = () => {
               />
             ) : undefined
           }
-          className="lg:col-start-2 lg:-col-end-1"
         />
-        <div className="home-project-list min-h-0 lg:col-start-2 lg:-col-end-1">
+        <div
+          className={`home-project-list min-h-0 ${
+            selectedProjectLibrary &&
+            projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
+              ? 'rounded-sm ring-2 ring-inset ring-primary/30'
+              : ''
+          }`}
+          {...(selectedProjectLibrary &&
+            projectLibraryDrag.getLibraryDropTargetProps(
+              selectedProjectLibrary
+            ))}
+        >
           {libraryId ? (
             <ProjectGrid
-              projectShellEnabled={projectShellEnabled}
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
               projectsLoaded={projectsInitiallyLoaded}
@@ -816,24 +847,21 @@ const Home = () => {
               projectStatuses={projectStatuses}
               projectActions={homeProjectActions}
               fileOperations={app.fileOperations}
-              showCloudSyncUi
-              showSourceStatusBadges={false}
               onDuplicateToLibrary={duplicateProjectToLibrary}
               projectLibraryEmptyTestId="project-library-empty"
             />
           ) : (
             <ProjectLibraryOverview
-              projectShellEnabled={projectShellEnabled}
               libraries={visibleLibraries}
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
               projectsLoaded={projectsInitiallyLoaded}
+              settledLibraryIds={settledLibraryIds}
               query={query}
               sort={sort}
               projectStatuses={projectStatuses}
               projectActions={homeProjectActions}
               fileOperations={app.fileOperations}
-              showCloudSyncUi
               onDuplicateToLibrary={duplicateProjectToLibrary}
               projectLibraryDrag={projectLibraryDrag}
               projectLibraryTypes={projectLibraryTypes}
@@ -841,10 +869,19 @@ const Home = () => {
             />
           )}
         </div>
-      </div>
+      </HomeWorkspace>
       <StatusBar
+        workspace={
+          workspaceSelection?.arrangement
+            ? {
+                tabId: workspaceSelection.tabId,
+                arrangement: workspaceSelection.arrangement,
+                areas: home.areas.value,
+                companions: home.companions.value,
+              }
+            : undefined
+        }
         globalItems={[
-          ...(isDesktop() && machineApiEnabled ? [networkMachineStatus] : []),
           ...defaultGlobalStatusBarItems({
             autoUpdateDownloadProgress,
             autoUpdateReady,
@@ -881,17 +918,16 @@ function ProjectsLoading() {
   )
 }
 interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
-  projectShellEnabled: boolean
   libraries: ProjectLibrary[]
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
   projectsLoaded: boolean
+  settledLibraryIds: readonly string[]
   query: string
   sort: string
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: FileOperationsRegistryService
-  showCloudSyncUi: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes: ReadonlyMap<string, ProjectLibraryTypeContribution>
@@ -902,24 +938,23 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   }[]
 }
 function ProjectLibraryOverview({
-  projectShellEnabled,
   libraries,
   searchResults,
   projects,
   projectsLoaded,
+  settledLibraryIds,
   query,
   sort,
   projectStatuses,
   projectActions,
   fileOperations,
-  showCloudSyncUi,
   onDuplicateToLibrary,
   projectLibraryDrag,
   projectLibraryTypes,
   librarySections,
   ...rest
 }: ProjectLibraryOverviewProps) {
-  if (!projectsLoaded) {
+  if (!projectsLoaded && projects.length === 0) {
     return (
       <section data-testid="home-section" {...rest}>
         <ProjectsLoading />
@@ -937,13 +972,16 @@ function ProjectLibraryOverview({
         library.id
       ).toSorted(sortProjects),
     }))
-    .filter(({ projects }) => query.length === 0 || projects.length > 0)
+    .filter(
+      ({ library, projects }) =>
+        projects.length > 0 ||
+        (query.length === 0 && settledLibraryIds.includes(library.id))
+    )
   const renderLibraryRow = ({
     library,
     projects,
   }: (typeof libraryRows)[number]) => (
     <ProjectLibraryPreviewRow
-      projectShellEnabled={projectShellEnabled}
       key={library.id}
       library={library}
       projects={projects}
@@ -951,7 +989,6 @@ function ProjectLibraryOverview({
       projectStatuses={projectStatuses}
       projectActions={projectActions}
       fileOperations={fileOperations}
-      showCloudSyncUi={showCloudSyncUi}
       onDuplicateToLibrary={onDuplicateToLibrary}
       projectLibraryDrag={projectLibraryDrag}
       projectLibraryTypes={projectLibraryTypes}
@@ -995,7 +1032,7 @@ function ProjectLibraryOverview({
   return (
     <section data-testid="home-section" {...rest}>
       <div className="flex flex-col gap-8">
-        {libraryRows.length === 0 && (
+        {projectsLoaded && libraryRows.length === 0 && (
           <p
             data-testid="projects-none"
             className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
@@ -1025,12 +1062,12 @@ function ProjectLibraryOverview({
             )
           )}
         {sections}
+        {!projectsLoaded && <ProjectsLoading />}
       </div>
     </section>
   )
 }
 interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
-  projectShellEnabled: boolean
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
   projectsLoaded: boolean
@@ -1039,13 +1076,10 @@ interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: FileOperationsRegistryService
-  showCloudSyncUi: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
-  showSourceStatusBadges?: boolean
   projectLibraryEmptyTestId?: string
 }
 function ProjectGrid({
-  projectShellEnabled,
   searchResults,
   projects,
   projectsLoaded,
@@ -1054,9 +1088,7 @@ function ProjectGrid({
   projectStatuses,
   projectActions,
   fileOperations,
-  showCloudSyncUi,
   onDuplicateToLibrary,
-  showSourceStatusBadges = true,
   projectLibraryEmptyTestId,
   ...rest
 }: ProjectGridProps) {
@@ -1074,16 +1106,13 @@ function ProjectGrid({
         <>
           {searchResults.length > 0 ? (
             <ProjectCardList
-              projectShellEnabled={projectShellEnabled}
               projects={sortedSearchResults}
               projectStatuses={projectStatuses}
               projectActions={projectActions}
               fileOperations={fileOperations}
-              showCloudSyncUi={showCloudSyncUi}
               onDuplicateToLibrary={onDuplicateToLibrary}
-              showSourceStatusBadges={showSourceStatusBadges}
             />
-          ) : (
+          ) : projectsLoaded ? (
             <p
               data-testid="projects-none"
               className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
@@ -1095,7 +1124,7 @@ function ProjectGrid({
                 ? ', ready to make your first one?'
                 : ` with the search term "${query}"`}
             </p>
-          )}
+          ) : null}
           {loadingMore}
         </>
       )}

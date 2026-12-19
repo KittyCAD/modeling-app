@@ -1,11 +1,16 @@
+import { codeCursor, sketchAtCursor } from '@src/lib/kcl/machine/codeSketch'
+import { useMenuListener } from '@src/hooks/useMenu'
+import { shouldDisableModelingForUnrenderedChanges } from '@src/lib/automaticRendering'
 import { findKeymapItemForCommand } from '@src/registry/contracts/keymap'
 import {
   KCL_RENDER_COMMAND,
   KCL_RENDER_SCOPE,
 } from '@src/lib/kcl/registry/renderCommands'
+import { machineDialogPicking } from '@src/lib/kcl/machine/dialogPicking'
+import type { SelectionArgument } from '@src/components/ModelingDialog/arguments'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSelector } from '@xstate/react'
-import { useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
 import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
@@ -28,11 +33,17 @@ export function MachineModelingView({
   context: ModelingBehaviorContext
 }) {
   useSignals()
+  useMenuListener(({ menuLabel }) => {
+    if (menuLabel === 'Design.Start sketch') {
+      owner.actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
+    }
+  })
   const modelingSnapshot = owner.modelingSnapshot.value
   const commands = useSelector(owner.commands.actor, (snapshot) => snapshot)
   const project = useRef<LegacyProjectMetadata | undefined>(undefined)
   project.current = owner.model.systemDeps.project.value
   const container = useRef<HTMLDivElement>(null)
+  const [toolbarExpanded, setToolbarExpanded] = useState(false)
   const platform = usePlatform()
   const current = commands.context.selectedCommand
   const ownsCommand = current?.machineActor === owner.actor
@@ -42,6 +53,26 @@ export function MachineModelingView({
     current &&
     isModelingDialogCommand(current)
   const settings = context.settings.current.value
+  const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
+  const cursorSketch =
+    !context.sourceRunning.value &&
+    !owner.model.isExecutingSignal.value &&
+    modelingSnapshot.matches('idle')
+      ? sketchAtCursor(owner.model.artifactGraph, cursor)
+      : undefined
+  const readOnly = context.editor.readOnly.value
+  const bindSelectionField = useCallback(
+    (field: { name: string; arg: SelectionArgument }) => {
+      const argument = machineDialogPicking(owner, field)
+      owner.pickingArgument.value = argument
+      return () => {
+        if (owner.pickingArgument.peek() === argument)
+          owner.pickingArgument.value = undefined
+      }
+    },
+    [owner]
+  )
+  const preview = owner.preview.value
   return (
     <ModelingMachineContext.Provider
       value={{
@@ -63,55 +94,74 @@ export function MachineModelingView({
         cameraControls={settings.modeling.mouseControls.current}
         enableTouchControls={settings.modeling.enableTouchControls.current}
       />
-      <div className="toolbar-container pointer-events-none absolute inset-x-0 top-0 z-[19]">
-        <ModelingMachineToolbar
-          state={modelingSnapshot}
-          context={modelingSnapshot.context}
-          actor={owner.actor}
-          send={(event) => owner.actor.send(event)}
-          isExecuting={
-            owner.model.isExecutingSignal.value || context.sourceRunning.value
-          }
-          disableModelingForUnrenderedChanges={context.editor.readOnly.value}
-          overallState={NetworkHealthState.Ok}
-          immediateState={{
-            type: EngineConnectionStateType.ConnectionEstablished,
-          }}
-          isStreamReady={owner.scene.isConnected()}
-          isStreamAcceptingInput={owner.scene.isConnected()}
-          host={{
-            toolbarConfig: owner.toolbarConfig,
-            registeredCommands: owner.commandDefinitions.value,
-            activeDialogCommandKey: dialogOpen
-              ? commandKey(current)
-              : undefined,
-            keymapTree: owner.keymapTree.value,
-            keymapScopes: owner.keymapScopes.value,
-            platform,
-            wasmInstance: modelingSnapshot.context.wasmInstance,
-            ast: owner.model.ast,
-            artifactGraph: owner.model.artifactGraph,
-            editorHasFocus: false,
-            execute: {
-              run: context.render,
-              keystrokes: findKeymapItemForCommand(
-                owner.keymapTree.value,
-                KCL_RENDER_COMMAND,
-                [KCL_RENDER_SCOPE],
-                owner.keymapScopes.value
-              )?.keystrokes,
-            },
-            toasts: toolbarToastsSignal.value,
-          }}
-        />
-      </div>
+      {(!preview || !owner.sketchDisabledReason()) && (
+        <div className="toolbar-container pointer-events-none absolute inset-x-0 top-0 z-[19]">
+          <ModelingMachineToolbar
+            state={modelingSnapshot}
+            context={modelingSnapshot.context}
+            actor={owner.actor}
+            send={(event) => owner.actor.send(event)}
+            isExecuting={
+              owner.model.isExecutingSignal.value || context.sourceRunning.value
+            }
+            readOnly={readOnly}
+            disableModelingForUnrenderedChanges={
+              !readOnly &&
+              shouldDisableModelingForUnrenderedChanges({
+                settings,
+                hasEditsSinceLastExecution:
+                  owner.model.hasEditsSinceLastExecutionSignal.value,
+              })
+            }
+            overallState={NetworkHealthState.Ok}
+            immediateState={{
+              type: EngineConnectionStateType.ConnectionEstablished,
+            }}
+            isStreamReady={owner.scene.isConnected()}
+            isStreamAcceptingInput={owner.scene.isConnected()}
+            host={{
+              previewToolbar: preview
+                ? {
+                    expanded: toolbarExpanded,
+                    toggle: () => setToolbarExpanded((expanded) => !expanded),
+                    openCommand: owner.openPreviewCommand,
+                  }
+                : undefined,
+              toolbarConfig: owner.toolbarConfig,
+              registeredCommands: owner.toolbarCommands.value,
+              activeDialogCommandKey: dialogOpen
+                ? commandKey(current)
+                : undefined,
+              keymapTree: owner.keymapTree.value,
+              keymapScopes: owner.keymapScopes.value,
+              platform,
+              wasmInstance: modelingSnapshot.context.wasmInstance,
+              ast: owner.model.ast,
+              artifactGraph: owner.model.artifactGraph,
+              cursorSketch,
+              editorHasFocus: cursor !== undefined,
+              execute: {
+                run: context.render,
+                keystrokes: findKeymapItemForCommand(
+                  owner.keymapTree.value,
+                  KCL_RENDER_COMMAND,
+                  [KCL_RENDER_SCOPE],
+                  owner.keymapScopes.value
+                )?.keystrokes,
+              },
+              toasts: toolbarToastsSignal.value,
+            }}
+          />
+        </div>
+      )}
       {dialogOpen && (
         <div
           ref={container}
-          className="pointer-events-none absolute inset-x-2 top-20 bottom-2 z-50 flex items-start justify-end"
+          className="pointer-events-none absolute inset-2 z-50 flex items-start justify-end pt-[4.5rem]"
         >
           <ModelingDialog
             containerRef={container}
+            bindSelectionField={bindSelectionField}
             kclManager={owner.model}
             commands={owner.commands}
             settings={context.settings}

@@ -5,6 +5,8 @@ import type { ZookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 
+vi.mock('@src/lib/boot', () => ({ useApp: vi.fn() }))
+
 it('submits a Home project prompt once when Enter is held down', () => {
   const start = vi.fn()
   const service: ZookeeperHomeService = {
@@ -27,7 +29,7 @@ it('submits a Home project prompt once when Enter is held down', () => {
         readWriteAccess: true,
       }}
       service={service}
-      editor={{} as KclManager}
+      getEditor={() => ({}) as KclManager}
       onOpen={vi.fn()}
       onStart={start}
       disabled={false}

@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { DrawingsView } from '@src/lib/kcl/drawings/DrawingsView'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import type { Editor } from '@src/lib/editors/registry/contract'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import type { ExecutorsService } from '@src/lib/executors/registry/contract'
 import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
 import { readKclVersion } from '@src/lib/kcl/execution/nativeInputs'
@@ -18,7 +18,7 @@ import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 
-export function defineDrawingsView({
+export function defineDrawingsArea({
   capability,
   getExecutors,
   getSettings,
@@ -35,7 +35,7 @@ export function defineDrawingsView({
   nativeSettings: SceneExecutionSettings
   attachRender: (editor: Editor, render: () => Promise<void>) => () => void
 }) {
-  return defineEditorView(({ editor, onDispose }) => {
+  return defineEditorArea(({ editor, onDispose }) => {
     const lease = getExecutors().acquireExecutor(editor)
     if (isErr(lease)) return lease
     onDispose(lease.release)
@@ -94,6 +94,7 @@ export function defineDrawingsView({
   })({
     id: 'drawings.sheet',
     label: 'Drawings',
+    icon: 'file',
     matches: ({ languageId }) => languageId === 'kcl',
     Component: ({ context }) => createElement(DrawingsView, context),
   })

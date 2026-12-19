@@ -1,8 +1,10 @@
-import { signal, type ReadonlySignal } from '@preact/signals-core'
+import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { Command } from '@src/lib/commandTypes'
 
 /** A view's command definitions and the scopes to apply while it is active. */
 export interface ContextualCommandSource {
+  view?: EditorAreaGroup
   commands: ReadonlySignal<readonly Command[]>
   scopes: ReadonlySignal<readonly string[]>
 }
@@ -26,11 +28,20 @@ export interface ContextualCommandSource {
  * Once the remaining commands use it, this service and the commands extension's
  * handling of contextual definitions and scopes can be removed.
  */
-export function createContextualCommands() {
+export function createContextualCommands(
+  paletteOpen?: ReadonlySignal<boolean>
+) {
   const active = signal<ContextualCommandSource | undefined>(undefined)
+  const paletteFallback = signal<ContextualCommandSource | undefined>(undefined)
   let disposed = false
   return {
     active,
+    paletteFallback,
+    // Palette entries and command scopes must target the same view when focus leaves the canvas.
+    commandSource: computed(
+      () =>
+        active.value ?? (paletteOpen?.value ? paletteFallback.value : undefined)
+    ),
     clear: () => {
       active.value = undefined
     },
@@ -39,24 +50,33 @@ export function createContextualCommands() {
       const deactivate = () => {
         if (active.peek() === source) active.value = undefined
       }
+      const withdrawPaletteFallback = () => {
+        if (paletteFallback.peek() === source) paletteFallback.value = undefined
+      }
       return {
         activate: () => {
           if (!closed && !disposed) active.value = source
         },
         deactivate,
+        offerInPalette: () => {
+          if (!closed && !disposed) paletteFallback.value = source
+          return withdrawPaletteFallback
+        },
         dispose: () => {
           closed = true
           deactivate()
+          withdrawPaletteFallback()
         },
       }
     },
     dispose: () => {
       disposed = true
       active.value = undefined
+      paletteFallback.value = undefined
     },
   }
 }
 export type ContextualCommandsService = Pick<
   ReturnType<typeof createContextualCommands>,
-  'register' | 'clear'
+  'register' | 'clear' | 'active' | 'paletteFallback' | 'commandSource'
 >

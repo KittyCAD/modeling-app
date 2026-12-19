@@ -1,14 +1,12 @@
+import { ZookeeperSettings } from '@src/lib/zookeeper/components/ZookeeperSettings'
 import { ActionButton } from '@src/components/ActionButton'
 import type { Feature } from '@kittycad/lib'
-import { SettingRestartButton } from '@src/components/Settings/SettingRestartButton'
 import { SettingsFieldInput } from '@src/components/Settings/SettingsFieldInput'
 import { SettingsSection } from '@src/components/Settings/SettingsSection'
 import { useApp } from '@src/lib/boot'
 import { getSettingsFolderPaths } from '@src/lib/desktopFS'
 import { isDesktop } from '@src/lib/isDesktop'
-import { onboardingStartPath } from '@src/lib/onboardingPaths'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import { PATHS } from '@src/lib/paths'
 import {
   canRevealInFileExplorer,
   canRevealPathInFileExplorer,
@@ -28,53 +26,32 @@ import { reportRejection } from '@src/lib/trap'
 import { capitaliseFC, toSync } from '@src/lib/utils'
 import { userFeaturesContextHas } from '@src/machines/userFeaturesMachine'
 import { fileOperationsMountsFacet } from '@src/registry/contracts/fileOperations'
-import {
-  acceptOnboarding,
-  reportOnboardingStartFailure,
-  useOnboardingStartPending,
-} from '@src/routes/Onboarding/utils'
 import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
-import type { ForwardedRef } from 'react'
-import { forwardRef, useMemo } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings filesystem path and hash-based highlighting (useLocation, useNavigate).
-import { useLocation, useNavigate } from 'react-router-dom'
+import type { ComponentType, ForwardedRef } from 'react'
+import { forwardRef } from 'react'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings filesystem path and hash-based highlighting (useLocation).
+import { useLocation } from 'react-router-dom'
 import { Fragment } from 'react/jsx-runtime'
 
 interface AllSettingsFieldsProps {
   searchParamTab: SettingsLevel
-  isFileSettings: boolean
+  projectPath: string | undefined
+  RestartButton?: ComponentType<{ setting: Setting<unknown> }>
 }
 
 export const AllSettingsFields = forwardRef(
   (
-    { searchParamTab, isFileSettings }: AllSettingsFieldsProps,
+    { searchParamTab, projectPath, RestartButton }: AllSettingsFieldsProps,
     scrollRef: ForwardedRef<HTMLDivElement>
   ) => {
     const app = useApp()
+    const auth = app.auth.useAuthState()
     const { settings, layout, userFeatures } = app
     const location = useLocation()
-    const navigate = useNavigate()
     const context = settings.useSettings()
     const userFeaturesContext = userFeatures.useContext()
-    const isOnboardingStartPending = useOnboardingStartPending()
     const hasFeature = (feature: Feature) =>
       userFeaturesContextHas(userFeaturesContext, feature, false)
-    const projectPath = useMemo(() => {
-      const filteredPathname = location.pathname
-        .replace(PATHS.FILE, '')
-        .replace(PATHS.SETTINGS, '')
-      const lastSlashIndex = filteredPathname.lastIndexOf(
-        // This is slicing off any remaining browser path segments,
-        // so we don't use window.electron.sep here
-        '/'
-      )
-      const projectPath =
-        isFileSettings && isDesktop()
-          ? decodeURIComponent(filteredPathname.slice(lastSlashIndex + 1))
-          : undefined
-
-      return projectPath
-    }, [location.pathname, isFileSettings])
     const canRevealSettingsFolder =
       searchParamTab === 'project'
         ? canRevealPathInFileExplorer(
@@ -82,14 +59,6 @@ export const AllSettingsFields = forwardRef(
             app.registry.get(fileOperationsMountsFacet)
           )
         : canRevealInFileExplorer()
-
-    function restartOnboarding() {
-      return acceptOnboarding({
-        app,
-        onboardingStatus: onboardingStartPath,
-        navigate,
-      })
-    }
 
     return (
       <div className="relative overflow-y-auto">
@@ -166,40 +135,23 @@ export const AllSettingsFields = forwardRef(
                           settingsLevel={searchParamTab}
                           setting={setting}
                         />
-                        <SettingRestartButton setting={setting} />
+                        {RestartButton && <RestartButton setting={setting} />}
                       </SettingsSection>
                     )
                   })}
               </Fragment>
             ))}
+          {searchParamTab === 'user' && (
+            <ZookeeperSettings
+              accountId={
+                auth.matches('loggedIn') ? auth.context.user?.id : undefined
+              }
+              files={app.fileOperations}
+            />
+          )}
           <h2 id="settings-resets" className="text-2xl mt-6 font-bold">
             Resets
           </h2>
-          <SettingsSection
-            title="Onboarding"
-            description="Replay the onboarding process"
-          >
-            <ActionButton
-              Element="button"
-              aria-busy={isOnboardingStartPending}
-              disabled={isOnboardingStartPending}
-              onClick={() => {
-                void restartOnboarding().catch(reportOnboardingStartFailure)
-              }}
-              className="disabled:cursor-wait disabled:opacity-70"
-              iconStart={{
-                icon: 'refresh',
-                size: 'sm',
-                className: `p-1 ${
-                  isOnboardingStartPending ? 'animate-spin' : ''
-                }`,
-              }}
-            >
-              {isOnboardingStartPending
-                ? 'Starting Onboarding...'
-                : 'Replay Onboarding'}
-            </ActionButton>
-          </SettingsSection>
           <SettingsSection
             title="Reset settings"
             description={`Restore settings to their default values. Your settings are saved in

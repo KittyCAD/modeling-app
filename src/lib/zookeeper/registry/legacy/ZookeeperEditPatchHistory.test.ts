@@ -69,7 +69,13 @@ function createKclManager() {
     code: 'editor contents',
     path: `${projectPath}/other.kcl`,
     restoreEditorHistoryState: vi.fn(),
-    zookeeperHistoryRecordingInProgress: false,
+    holds: 0,
+    deferFileReload() {
+      this.holds++
+      return () => {
+        this.holds--
+      }
+    },
   }
 
   return {
@@ -151,13 +157,13 @@ describe('ZookeeperEditPatchHistory', () => {
     history.reserve({ activeFilePath, exchangeId: 0, projectPath })
     await completeWrite(history)
 
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(true)
+    expect(state.holds).toBe(1)
     expect(state.addGlobalHistoryEvent).not.toHaveBeenCalled()
 
     history.handleActorSnapshot(endOfStreamSnapshot(1))
 
     expect(state.addGlobalHistoryEvent).toHaveBeenCalledOnce()
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(false)
+    expect(state.holds).toBe(0)
   })
 
   it('flushes a completed write when a live error ends the conversation', async () => {
@@ -169,7 +175,7 @@ describe('ZookeeperEditPatchHistory', () => {
     history.handleActorSnapshot(separateErrorSnapshot(2))
 
     expect(state.addGlobalHistoryEvent).toHaveBeenCalledOnce()
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(false)
+    expect(state.holds).toBe(0)
   })
 
   it('recognizes a terminal response restored from conversation history', async () => {
@@ -181,7 +187,7 @@ describe('ZookeeperEditPatchHistory', () => {
     history.handleActorSnapshot(replayedEndOfStreamSnapshot())
 
     expect(state.addGlobalHistoryEvent).toHaveBeenCalledOnce()
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(false)
+    expect(state.holds).toBe(0)
   })
 
   it('recognizes a separate error exchange restored from history', async () => {
@@ -193,7 +199,7 @@ describe('ZookeeperEditPatchHistory', () => {
     history.handleActorSnapshot(separateErrorSnapshot())
 
     expect(state.addGlobalHistoryEvent).toHaveBeenCalledOnce()
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(false)
+    expect(state.holds).toBe(0)
   })
 
   it('waits for a pending write after a terminal error', async () => {
@@ -204,12 +210,12 @@ describe('ZookeeperEditPatchHistory', () => {
     history.handleActorSnapshot(separateErrorSnapshot(2))
 
     expect(state.addGlobalHistoryEvent).not.toHaveBeenCalled()
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(true)
+    expect(state.holds).toBe(1)
 
     await completeWrite(history)
 
     expect(state.addGlobalHistoryEvent).toHaveBeenCalledOnce()
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(false)
+    expect(state.holds).toBe(0)
   })
 
   it('clears an unused reservation when the write is cancelled', () => {
@@ -217,12 +223,12 @@ describe('ZookeeperEditPatchHistory', () => {
     const history = createHistory(manager)
 
     history.reserve({ activeFilePath, exchangeId: 0, projectPath })
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(true)
+    expect(state.holds).toBe(1)
 
     history.cancel({ exchangeId: 0 })
 
     expect(state.addGlobalHistoryEvent).not.toHaveBeenCalled()
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(false)
+    expect(state.holds).toBe(0)
   })
 
   it('preserves completed snapshots when a later write is cancelled', async () => {
@@ -257,6 +263,26 @@ describe('ZookeeperEditPatchHistory', () => {
         snapshotFiles: [expect.objectContaining({ relativePath: 'main.kcl' })],
       })
     )
+  })
+
+  it('leaves the live editor alone if it no longer shows the saved edit', async () => {
+    const { manager, state } = createKclManager()
+    const history = createHistory(manager)
+    state.path = activeFilePath
+    const write = { activeFilePath, exchangeId: 0, patch, projectPath }
+    await history.begin(write)
+    state.code = 'updated contents'
+    await history.complete({
+      ...write,
+      activeFileDeleted: false,
+      activeFileRequestedCode: state.code,
+      requestIsCurrent: () => true,
+    })
+    state.code = 'newer contents'
+    history.handleActorSnapshot(endOfStreamSnapshot(1))
+
+    expect(state.addGlobalHistoryEventWithCodeChange).not.toHaveBeenCalled()
+    expect(state.holds).toBe(0)
   })
 
   it('falls back to the patch when a previous-content snapshot fails', async () => {
@@ -388,7 +414,7 @@ describe('ZookeeperEditPatchHistory', () => {
 
     expect(mocks.readFile).not.toHaveBeenCalled()
     expect(state.addGlobalHistoryEvent).not.toHaveBeenCalled()
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(false)
+    expect(state.holds).toBe(0)
   })
 
   it('does not carry interrupted history into a fresh conversation', async () => {
@@ -400,7 +426,7 @@ describe('ZookeeperEditPatchHistory', () => {
     history.reset()
     await completeWrite(history)
 
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(false)
+    expect(state.holds).toBe(0)
 
     const nextPatch: ZookeeperEditPatch = {
       ...patch,
@@ -416,7 +442,7 @@ describe('ZookeeperEditPatchHistory', () => {
         patch: expect.objectContaining({ run_id: 'run-2' }),
       })
     )
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(false)
+    expect(state.holds).toBe(0)
   })
 
   it('clears the recording flag when recording the history event throws', async () => {
@@ -433,7 +459,7 @@ describe('ZookeeperEditPatchHistory', () => {
     expect(() => history.handleActorSnapshot(endOfStreamSnapshot(1))).toThrow(
       error
     )
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(false)
+    expect(state.holds).toBe(0)
   })
 
   it('finishes every pending exchange when one history event throws', async () => {
@@ -457,7 +483,7 @@ describe('ZookeeperEditPatchHistory', () => {
       'Failed to finish Zookeeper history.',
       error
     )
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(false)
+    expect(state.holds).toBe(0)
     consoleError.mockRestore()
   })
 
@@ -473,6 +499,6 @@ describe('ZookeeperEditPatchHistory', () => {
 
     expect(mocks.readFile).not.toHaveBeenCalled()
     expect(state.addGlobalHistoryEvent).not.toHaveBeenCalled()
-    expect(state.zookeeperHistoryRecordingInProgress).toBe(false)
+    expect(state.holds).toBe(0)
   })
 })

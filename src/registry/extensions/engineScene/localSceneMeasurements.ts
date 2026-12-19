@@ -12,6 +12,8 @@ import { Box3, Mesh, Vector3 } from 'three'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import { sampleEdge } from '@src/clientSideScene/localRenderer/sampleEdge'
 import { getModelingData } from '@src/lib/engineConnection/utils'
+import { isErr } from '@src/lib/trap'
+import { isArray } from '@src/lib/utils'
 import { convertMaterialDensity } from './physicalAnalysis/physicalAnalysisUtils'
 
 type SendCommand = (command: ModelingCmd) => Promise<unknown>
@@ -162,7 +164,7 @@ function isPoint(value: unknown): value is Point3d {
 async function readBodyProperties(
   id: string,
   send: SendCommand
-): Promise<BodyProperties> {
+): Promise<BodyProperties | Error> {
   // This command shares the tessellation between area, volume and center.
   // Mass depends on the density chosen in Studio, so only cache the geometry.
   const response = await send({
@@ -179,7 +181,7 @@ async function readBodyProperties(
     center_of_mass_output_unit: 'm',
     bounding_box_output_unit: 'm',
   })
-  const frame = Array.isArray(response) ? response[0] : response
+  const frame = isArray(response) ? response[0] : response
   const result = getModelingData(
     frame && typeof frame === 'object'
       ? frame
@@ -187,7 +189,7 @@ async function readBodyProperties(
     'physical_properties',
     'Physical properties are unavailable for this model.'
   )
-  if (result.type === 'error') throw result.error
+  if (result.type === 'error') return result.error
   const data = result.data as Partial<PhysicalProperties> | undefined
   const volume = data?.volume?.volume
   const area = data?.surface_area?.surface_area
@@ -199,7 +201,7 @@ async function readBodyProperties(
     !Number.isFinite(area) ||
     !isPoint(center)
   ) {
-    throw new Error('Engine returned incomplete physical properties.')
+    return new Error('Engine returned incomplete physical properties.')
   }
   return { volume, area, center }
 }
@@ -293,6 +295,17 @@ export function publishLocalSceneMeasurements(
   const sendLocal: SendCommand = async (command) => {
     if (!current())
       return new Error('The model changed. Try again when it finishes loading.')
+    if (
+      command.type !== 'solid3d_get_edge_uuid' &&
+      command.type !== 'edge_get_length' &&
+      command.type !== 'entity_get_distance' &&
+      command.type !== 'volume' &&
+      command.type !== 'surface_area' &&
+      command.type !== 'center_of_mass' &&
+      command.type !== 'mass'
+    ) {
+      return new Error('This measurement is unavailable from the loaded model.')
+    }
     switch (command.type) {
       case 'solid3d_get_edge_uuid':
         return send(command)
@@ -383,10 +396,8 @@ export function publishLocalSceneMeasurements(
             })
           }
         }
-        break
       }
     }
-    return new Error('This measurement is unavailable from the loaded model.')
   }
 
   const ready = Promise.resolve().then(async () => {
@@ -404,7 +415,9 @@ export function publishLocalSceneMeasurements(
     for (const id of bodyIds) {
       if (!current()) return bodyProperties
       try {
-        bodyProperties.set(id, await readBodyProperties(id, send))
+        const properties = await readBodyProperties(id, send)
+        if (isErr(properties)) failure = properties
+        else bodyProperties.set(id, properties)
       } catch (error) {
         failure =
           error instanceof Error

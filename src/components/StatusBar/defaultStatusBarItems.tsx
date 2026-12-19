@@ -2,7 +2,7 @@ import { Popover } from '@headlessui/react'
 import { HelpMenu } from '@src/components/HelpMenu'
 import { AutoUpdateDownloadStatus } from '@src/components/StatusBar/AutoUpdateDownloadStatus'
 import { AutoUpdateReadyStatus } from '@src/components/StatusBar/AutoUpdateReadyStatus'
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import {
   EnvironmentChip,
   EnvironmentDescription,
@@ -76,7 +76,10 @@ function EnvironmentStatusBarItem() {
       >
         <EnvironmentChip />
       </Popover.Button>
-      <Popover.Panel className="absolute left-0 bottom-full mb-1 w-64 flex flex-col gap-1 align-stretch rounded-lg shadow-lg text-sm">
+      <Popover.Panel
+        data-status-popover
+        className="absolute left-0 mx-2 bottom-full mb-2 w-max max-w-[calc(100vw-1rem)]"
+      >
         <EnvironmentDescription />
       </Popover.Panel>
     </Popover>

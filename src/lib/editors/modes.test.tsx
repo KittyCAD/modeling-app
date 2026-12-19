@@ -1,20 +1,19 @@
-import '@src/lib/projectSession/next/testFeature'
 import { computed } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { EditorView } from '@src/lib/editors/EditorView'
+import { EditorArea } from '@src/lib/editors/EditorArea'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   type Editor,
-  type EditorViewHost,
+  type EditorAreaHost,
   editorsService,
-  editorViewsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
 import {
   codeSurface,
   presentation,
   requireSuccess,
 } from '@src/lib/editors/testViews'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import {
@@ -44,13 +43,13 @@ afterEach(async () => {
 it('retains typed mode context across switches and remounts, and releases it when withdrawn or closed', async () => {
   const slot = createSlot([], Symbol())
   const release = vi.fn()
-  const bind = vi.fn(({ editor, onDispose }: EditorViewHost) => {
+  const bind = vi.fn(({ editor, onDispose }: EditorAreaHost) => {
     onDispose(release)
     return {
       text: computed(() => editor.contents.value.toUpperCase()),
     }
   })
-  const mode = defineEditorView(bind)({
+  const mode = defineEditorArea(bind)({
     id: 'preview',
     label: 'Preview',
     matches: '.txt',
@@ -60,7 +59,7 @@ it('retains typed mode context across switches and remounts, and releases it whe
       return <p>{context.text.value}</p>
     },
   })
-  const contribution = [contribute(editorViewsFacet, () => mode)]
+  const contribution = [contribute(workspaceAreasFacet, () => mode)]
   registry = new Registry()
   await registry.configure([
     editorsExtension,
@@ -74,12 +73,12 @@ it('retains typed mode context across switches and remounts, and releases it whe
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.openEditor('/notes.txt', 'original'))
   const workspace = render(
-    <EditorView instance={presentation(editors, editor)} editors={editors} />
+    <EditorArea instance={presentation(editors, editor)} editors={editors} />
   )
   expect(screen.getByText('ORIGINAL')).toBeVisible()
   act(() => {
     requireSuccess(
-      editors.setView(presentation(editors, editor).id, 'editors.code')
+      editors.selectArea(presentation(editors, editor).id, 'editors.code')
     )
   })
   act(() =>
@@ -91,12 +90,14 @@ it('retains typed mode context across switches and remounts, and releases it whe
     })
   )
   act(() => {
-    requireSuccess(editors.setView(presentation(editors, editor).id, 'preview'))
+    requireSuccess(
+      editors.selectArea(presentation(editors, editor).id, 'preview')
+    )
   })
   expect(screen.getByText('EDITED ORIGINAL')).toBeVisible()
   workspace.unmount()
   render(
-    <EditorView instance={presentation(editors, editor)} editors={editors} />
+    <EditorArea instance={presentation(editors, editor)} editors={editors} />
   )
   expect(bind).toHaveBeenCalledTimes(1)
   expect(release).not.toHaveBeenCalled()
@@ -107,11 +108,11 @@ it('retains typed mode context across switches and remounts, and releases it whe
   })
   expect(release).toHaveBeenCalledTimes(1)
   expect(
-    editors.viewState(presentation(registry.required(editorsService), editor))
+    editors.areaState(presentation(registry.required(editorsService), editor))
       .value.selected?.id
   ).toBe('editors.code')
   await act(async () => await registry.replace(slot, [contribution]))
-  editors.setView(presentation(editors, editor).id, 'preview')
+  editors.selectArea(presentation(editors, editor).id, 'preview')
   expect(bind).toHaveBeenCalledTimes(2)
   act(() => {
     requireSuccess(editors.closeEditor(editor.id))
@@ -120,7 +121,7 @@ it('retains typed mode context across switches and remounts, and releases it whe
 })
 it('defers content-matched binding until the CodeMirror update completes and releases it when unmatched', async () => {
   const release = vi.fn()
-  const bind = vi.fn(({ editor, onDispose }: EditorViewHost) => {
+  const bind = vi.fn(({ editor, onDispose }: EditorAreaHost) => {
     editor.dispatch({
       effects: [],
     })
@@ -128,20 +129,19 @@ it('defers content-matched binding until the CodeMirror update completes and rel
     return editor.contents
   })
   registry = new Registry()
-  const _editorViewsContribution: InputOf<typeof editorViewsFacet> =
-    defineEditorView(bind)({
-      id: 'render',
-      label: 'Render',
-      matches: ({ contents }) => contents.startsWith('render:'),
-      Component: () => null,
-    })
+  const codeArea: InputOf<typeof workspaceAreasFacet> = defineEditorArea(bind)({
+    id: 'render',
+    label: 'Render',
+    matches: ({ contents }) => contents.startsWith('render:'),
+    Component: () => null,
+  })
   await registry.configure([
     editorsExtension,
-    [contribute(editorViewsFacet, () => _editorViewsContribution)],
+    [contribute(workspaceAreasFacet, () => codeArea)],
   ])
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.openEditor('/notes.txt', 'plain'))
-  editors.createView(editor)
+  editors.createAreaGroup(editor)
   expect(bind).not.toHaveBeenCalled()
   editor.dispatch({
     changes: {
@@ -152,7 +152,7 @@ it('defers content-matched binding until the CodeMirror update completes and rel
   await Promise.resolve()
   expect(bind).toHaveBeenCalledTimes(1)
   expect(
-    editors.viewState(presentation(registry.required(editorsService), editor))
+    editors.areaState(presentation(registry.required(editorsService), editor))
       .value.binding.type
   ).toBe('ready')
   editor.dispatch({
@@ -178,8 +178,8 @@ it('keeps source/content matching and explicit mode choices independent for dupl
     }),
   ])
   const service = registry.required(editorsService)
-  const _editorViewsContribution2: InputOf<typeof editorViewsFacet> =
-    defineEditorView({
+  const _editorViewsContribution2: InputOf<typeof workspaceAreasFacet> =
+    defineEditorArea({
       id: 'test.form',
       label: 'Form',
       matches: ({ src, contents }) =>
@@ -188,7 +188,7 @@ it('keeps source/content matching and explicit mode choices independent for dupl
       Component: () => null,
     })
   await registry.replace(extraViews, [
-    [contribute(editorViewsFacet, () => _editorViewsContribution2)],
+    [contribute(workspaceAreasFacet, () => _editorViewsContribution2)],
   ])
   const first = requireSuccess(
     service.openEditor('/project/project.toml', 'title = "Project"')
@@ -196,23 +196,23 @@ it('keeps source/content matching and explicit mode choices independent for dupl
   const second = requireSuccess(
     service.openEditor('/project/project.toml', 'title = "Other buffer"')
   )
-  service.setView(presentation(service, first).id, 'editors.code')
+  service.selectArea(presentation(service, first).id, 'editors.code')
   expect(
-    service.viewState(presentation(registry.required(editorsService), first))
+    service.areaState(presentation(registry.required(editorsService), first))
       .value.selected?.id
   ).toBe('editors.code')
   expect(
-    service.viewState(presentation(registry.required(editorsService), second))
+    service.areaState(presentation(registry.required(editorsService), second))
       .value.selected?.id
   ).toBe('test.form')
   service.setSource(second.id, '/project/other.toml')
   expect(
-    service.viewState(presentation(registry.required(editorsService), second))
+    service.areaState(presentation(registry.required(editorsService), second))
       .value.selected?.id
   ).toBe('editors.code')
   service.setSource(second.id, '/project/project.toml')
   expect(
-    service.viewState(presentation(registry.required(editorsService), second))
+    service.areaState(presentation(registry.required(editorsService), second))
       .value.selected?.id
   ).toBe('test.form')
   second.dispatch({
@@ -225,23 +225,23 @@ it('keeps source/content matching and explicit mode choices independent for dupl
   })
   expect(
     service
-      .viewState(presentation(registry.required(editorsService), second))
+      .areaState(presentation(registry.required(editorsService), second))
       .value.available.map((view) => view.id)
   ).toEqual(['editors.code'])
   expect(
-    service.viewState(presentation(registry.required(editorsService), second))
+    service.areaState(presentation(registry.required(editorsService), second))
       .value.selected?.id
   ).toBe('editors.code')
-  service.setView(presentation(service, second).id, 'test.form')
+  service.selectArea(presentation(service, second).id, 'test.form')
   expect(
-    service.viewState(presentation(registry.required(editorsService), second))
+    service.areaState(presentation(registry.required(editorsService), second))
       .value.selected?.id
   ).toBe('editors.code')
 })
 it('rejects recursive editor creation during mode setup', async () => {
   registry = new Registry()
-  const _editorViewsContribution3: InputOf<typeof editorViewsFacet> =
-    defineEditorView(() => {
+  const _editorViewsContribution3: InputOf<typeof workspaceAreasFacet> =
+    defineEditorArea(() => {
       return registry
         .required(editorsService)
         .openEditor('/helper.parent', 'helper')
@@ -253,7 +253,7 @@ it('rejects recursive editor creation during mode setup', async () => {
     })
   await registry.configure([
     editorsExtension,
-    [contribute(editorViewsFacet, () => _editorViewsContribution3)],
+    [contribute(workspaceAreasFacet, () => _editorViewsContribution3)],
   ])
   const editors = registry.required(editorsService)
   const parent = requireSuccess(editors.openEditor('/main.parent', 'parent'))
@@ -261,7 +261,7 @@ it('rejects recursive editor creation during mode setup', async () => {
   expect(
     editors.editors.peek().map((editor) => editor.contents.peek())
   ).toEqual(['parent'])
-  const binding = editors.viewState(
+  const binding = editors.areaState(
     presentation(registry.required(editorsService), parent)
   ).value.binding
   expect(binding.type).toBe('error')
@@ -273,8 +273,8 @@ it('protects other buffers from mode cleanup and continues releasing owned resou
   const release = vi.fn()
   registry = new Registry()
   let child: Editor
-  const _editorViewsContribution4: InputOf<typeof editorViewsFacet> =
-    defineEditorView(({ onDispose }) => {
+  const _editorViewsContribution4: InputOf<typeof workspaceAreasFacet> =
+    defineEditorArea(({ onDispose }) => {
       onDispose(release)
       onDispose(() => registry.required(editorsService).closeEditor(child.id))
     })({
@@ -285,7 +285,7 @@ it('protects other buffers from mode cleanup and continues releasing owned resou
     })
   await registry.configure([
     editorsExtension,
-    [contribute(editorViewsFacet, () => _editorViewsContribution4)],
+    [contribute(workspaceAreasFacet, () => _editorViewsContribution4)],
   ])
   const editors = registry.required(editorsService)
   const parent = requireSuccess(editors.openEditor('/main.parent', ''))
@@ -310,8 +310,8 @@ it.each(['return', 'throw'] as const)(
   async (failureMode) => {
     const released: string[] = []
     registry = new Registry()
-    const _editorViewsContribution5: InputOf<typeof editorViewsFacet> =
-      defineEditorView(({ onDispose }) => {
+    const _editorViewsContribution5: InputOf<typeof workspaceAreasFacet> =
+      defineEditorArea(({ onDispose }) => {
         onDispose(() => released.push('first'))
         onDispose(() => released.push('second'))
         const failure = new Error('Mode initialization failed')
@@ -325,18 +325,18 @@ it.each(['return', 'throw'] as const)(
       })
     await registry.configure([
       editorsExtension,
-      [contribute(editorViewsFacet, () => _editorViewsContribution5)],
+      [contribute(workspaceAreasFacet, () => _editorViewsContribution5)],
     ])
     const editors = registry.required(editorsService)
     const editor = requireSuccess(editors.createEditor())
     render(
-      <EditorView instance={presentation(editors, editor)} editors={editors} />
+      <EditorArea instance={presentation(editors, editor)} editors={editors} />
     )
     expect(screen.getByText('Mode initialization failed')).toBeVisible()
     expect(released).toEqual(['second', 'first'])
     act(() => {
       requireSuccess(
-        editors.setView(presentation(editors, editor).id, 'editors.code')
+        editors.selectArea(presentation(editors, editor).id, 'editors.code')
       )
     })
     expect(screen.getByRole('textbox')).toBeVisible()
@@ -346,3 +346,56 @@ it.each(['return', 'throw'] as const)(
     expect(released).toHaveLength(2)
   }
 )
+
+it('offers every mode for unnamed buffers and resumes normal matching after naming', async () => {
+  registry = new Registry()
+  await registry.configure([
+    editorsExtension,
+    ...[
+      defineEditorArea({
+        id: 'modeling',
+        label: 'Modeling',
+        matches: '.kcl',
+        priority: 1000,
+        Component: () => null,
+      }),
+      defineEditorArea({
+        id: 'markdown',
+        label: 'Markdown',
+        matches: '.md',
+        priority: 100,
+        Component: () => null,
+      }),
+      defineEditorArea({
+        id: 'specialized',
+        label: 'Specialized',
+        matches: () => false,
+        priority: 50,
+        Component: () => null,
+      }),
+    ].map((view) => contribute(workspaceAreasFacet, () => view)),
+  ])
+  const editors = registry.required(editorsService)
+  const editor = requireSuccess(editors.createEditor('draft'))
+  const view = requireSuccess(editors.createAreaGroup(editor))
+  expect(
+    editors
+      .areaState(view)
+      .peek()
+      .available.map(({ id }) => id)
+  ).toEqual(['modeling', 'markdown', 'specialized', 'editors.code'])
+  expect(editors.areaState(view).peek().selected?.id).toBe('modeling')
+  requireSuccess(editors.selectArea(view.id, 'markdown'))
+  expect(editors.areaState(view).peek().selected?.id).toBe('markdown')
+  expect(editor.src.peek()).toBeUndefined()
+  expect(editor.classification.peek()).toBeUndefined()
+  requireSuccess(editors.setSource(editor.id, '/project/notes.md'))
+  expect(
+    editors
+      .areaState(view)
+      .peek()
+      .available.map(({ id }) => id)
+  ).toEqual(['markdown', 'editors.code'])
+  expect(editors.areaState(view).peek().selected?.id).toBe('markdown')
+  expect(editor.contents.peek()).toBe('draft')
+})

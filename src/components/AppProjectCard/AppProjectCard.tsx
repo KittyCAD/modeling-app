@@ -1,6 +1,11 @@
+import { projectRoute } from '@src/lib/routePaths'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { PATHS } from '@src/lib/paths'
-import { getFileRoute } from '@src/lib/paths'
+import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
+import {
+  workspaceTabHistory,
+  newWorkspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
 import {
   type ProjectCardClassNames,
   ProjectCard as UiProjectCard,
@@ -48,21 +53,8 @@ type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
   projectStatus?: ProjectStatus
   density?: 'default' | 'compact'
-  projectShellEnabled?: boolean
-  showCloudSyncUi?: boolean
-  showDetails?: boolean
-  showSourceStatusBadges?: boolean
   onDuplicateToLibrary?: (project: HomeProjectEntry) => void
 }
-
-const homeProjectStatusBadgeLabels: Record<HomeProjectEntry['status'], string> =
-  {
-    local: 'Local',
-    'cloud-only': 'Cloud-only',
-    syncing: 'Syncing',
-    synced: 'Synced',
-    conflicted: 'Conflicted',
-  }
 
 const compactProjectCardClassNames: ProjectCardClassNames = {
   thumbnailFrame:
@@ -93,10 +85,6 @@ function AppProjectCard({
   fileOperations,
   projectStatus,
   density = 'default',
-  projectShellEnabled = false,
-  showCloudSyncUi = true,
-  showDetails = true,
-  showSourceStatusBadges = true,
   onDuplicateToLibrary,
   ...props
 }: AppProjectCardProps) {
@@ -138,10 +126,8 @@ function AppProjectCard({
     Set<string>
   >(new Set())
   const aquariumStatusBadge = getAquariumStatusBadge(projectStatus)
-  const hasCloudConflict = Boolean(
-    showCloudSyncUi && project.conflict && project.localProjectPath
-  )
-  const hasCloudSyncFailure = Boolean(showCloudSyncUi && project.syncFailure)
+  const hasCloudConflict = Boolean(project.conflict && project.localProjectPath)
+  const hasCloudSyncFailure = Boolean(project.syncFailure)
   const projectPath = project.localProjectPath ?? project.projectPath
   const imageUrl = useProjectThumbnailUrl(
     hasLocalThumbnail || isInView ? project.thumbnail : undefined,
@@ -238,14 +224,22 @@ function AppProjectCard({
   const projectName = getHomeProjectDisplayName(displayedProject)
   const canRename = projectActions.canRename(project)
   const canDelete = projectActions.canDelete(project)
-  const canOpen = projectActions.canOpen(project)
+  const tabId = app.registry.optional(workspaceTabsService)?.activeId.value
+  const libraryTarget = homeProjectOpenTarget(project, projectActions)
+  const destination = tabId
+    ? homeProjectOpenTarget(project, projectActions, (href, newTab) =>
+        navigate(href, {
+          state: newTab ? newWorkspaceTabHistory : workspaceTabHistory(tabId),
+        })
+      )
+    : libraryTarget
+  const canOpen = !!destination
   const canReviewDuplicateRealizations =
-    showCloudSyncUi && projectActions.canReviewDuplicateRealizations(project)
+    projectActions.canReviewDuplicateRealizations(project)
   const canSeparateProjectCopies =
     projectActions.canSeparateProjectCopies(project)
   const duplicateRealizations = project.duplicateRealizations ?? []
-  const hasDuplicateRealizations =
-    showCloudSyncUi && duplicateRealizations.length > 0
+  const hasDuplicateRealizations = duplicateRealizations.length > 0
   const hasDuplicateProjectId = Boolean(project.duplicateProjectIdPaths?.length)
   const projectCopyPaths = project.localProjectPath
     ? [project.localProjectPath, ...(project.duplicateProjectIdPaths ?? [])]
@@ -263,28 +257,37 @@ function AppProjectCard({
   )
     ? `Are you sure you want to delete the local copy of "${deleteProjectDisplayName}"? This action cannot be undone.`
     : `Are you sure you want to delete "${deleteProjectDisplayName}"? This action cannot be undone.`
-  const openHref =
-    project.readWriteAccess && project.defaultFile
-      ? getFileRoute(project.defaultFile)
-      : ''
-  const statusBadgeLabel =
-    !showCloudSyncUi || !showSourceStatusBadges
-      ? undefined
-      : homeProjectStatusBadgeLabels[project.status]
+  const openHref = project.localProjectPath
+    ? projectRoute({ type: 'local', path: project.localProjectPath })
+    : remoteProjectId
+      ? projectRoute({ type: 'cloud', projectId: remoteProjectId })
+      : projectPath
+        ? projectRoute({ type: 'local', path: projectPath })
+        : ''
+  const readOnlyProjectDescription =
+    project.source === 'remote' && !project.readWriteAccess
+      ? 'You have view-only access to this project since you are not the author. Duplicate as your own to get edit access.'
+      : undefined
 
-  const badges = (statusBadgeLabel ||
+  const badges = (readOnlyProjectDescription ||
     hasCloudConflict ||
     hasCloudSyncFailure ||
     aquariumStatusBadge ||
     hasDuplicateRealizations ||
     hasDuplicateProjectId) && (
     <>
-      {statusBadgeLabel && (
+      {readOnlyProjectDescription && (
         <span
-          className="rounded bg-chalkboard-20 px-1.5 py-0.5 text-[10px] font-medium text-chalkboard-90 dark:bg-chalkboard-80 dark:text-chalkboard-10"
+          className="pointer-events-auto rounded bg-chalkboard-20 px-1.5 py-0.5 text-[10px] font-medium text-chalkboard-90 dark:bg-chalkboard-80 dark:text-chalkboard-10"
           data-testid="project-status-badge"
         >
-          {statusBadgeLabel}
+          View-only
+          <Tooltip
+            position="top-right"
+            contentClassName="max-w-[min(20rem,30vw)]"
+          >
+            {readOnlyProjectDescription}
+          </Tooltip>
         </span>
       )}
       {hasCloudConflict && (
@@ -338,12 +341,27 @@ function AppProjectCard({
     </>
   )
 
-  const details = showDetails ? (
+  const details = (
     <>
       {project.kclFileCount !== undefined && (
         <span className="px-2 text-chalkboard-60 text-xs">
-          <span data-testid="project-file-count">{project.kclFileCount}</span>{' '}
-          file{project.kclFileCount === 1 ? '' : 's'}{' '}
+          {project.source === 'local' &&
+          project.status === 'local' &&
+          !remoteProjectId &&
+          !project.cloudRelationshipId &&
+          !project.readWriteAccess &&
+          project.defaultFile === '' &&
+          project.kclFileCount === 0 &&
+          project.directoryCount === 0 ? (
+            'Check folder access'
+          ) : (
+            <>
+              <span data-testid="project-file-count">
+                {project.kclFileCount}
+              </span>{' '}
+              file{project.kclFileCount === 1 ? '' : 's'}{' '}
+            </>
+          )}
           {(project.directoryCount ?? 0) > 0 && (
             <>
               {'/ '}
@@ -364,7 +382,7 @@ function AppProjectCard({
         </span>
       </span>
     </>
-  ) : undefined
+  )
 
   const dialogs = (
     <>
@@ -476,43 +494,35 @@ function AppProjectCard({
   )
 
   function openProject({
-    shiftKey = false,
+    newTab,
     message,
     conversationId,
   }: {
-    shiftKey?: boolean
+    newTab?: boolean
     message?: string
     conversationId?: string
   }) {
     if (!canOpen || isBusy) return
     setIsOpening(true)
     void (async () => {
-      if (projectShellEnabled && shiftKey) {
-        if (project.localProjectPath) {
-          await navigate(
-            `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
-          )
-          return
-        }
-        if (project.remoteProjectId) {
-          await navigate(
-            `${PATHS.PROJECT}/${encodeURIComponent(project.remoteProjectId)}`
-          )
-          return
-        }
+      const target = message || conversationId ? libraryTarget : destination
+      if (!target) {
+        setIsOpening(false)
+        return
       }
+      if (target.kind === 'workspace') return target.open(newTab)
       const result = await projectActions.open(project)
       if (result?.defaultFile) {
         // Navigation can finish before React commits the next view. Keep
         // this card busy until it unmounts after a successful handoff.
-        if (quickPrompt && message) {
-          await quickPrompt.openWithPrompt(result.defaultFile, message)
+        const path = result.localProjectPath ?? projectPath
+        if (quickPrompt && message && path) {
+          await quickPrompt.openWithPrompt(path, message, result.address)
         } else {
-          const path = result.localProjectPath ?? projectPath
           if (conversationId && path) {
             homeConversations?.selectConversation(path, conversationId)
           }
-          await navigate(getFileRoute(result.defaultFile))
+          await navigate(projectRoute(result.address))
         }
       } else {
         setIsOpening(false)
@@ -523,6 +533,20 @@ function AppProjectCard({
       else reportRejection(error)
     })
   }
+
+  const busyReason = isBusy
+    ? 'Wait for the current project action to finish.'
+    : undefined
+
+  const openDisabledReason =
+    busyReason ??
+    (!canOpen
+      ? !project.readWriteAccess
+        ? 'You need access to open this project.'
+        : !project.defaultFile && !project.remoteProjectId
+          ? 'This project has no file to open.'
+          : 'This project cannot be opened from this library.'
+      : undefined)
 
   return (
     <UiProjectCard
@@ -553,16 +577,15 @@ function AppProjectCard({
       badges={badges}
       details={details}
       footer={
-        showDetails &&
         app.auth.isLoggedIn.value &&
         homeConversations && (
           <HomeProjectConversations
             project={project}
             service={homeConversations}
-            editor={app.singletons.kclManager}
+            getEditor={() => app.singletons.kclManager}
             onOpen={(conversationId) => openProject({ conversationId })}
             onStart={
-              quickPrompt && project.readWriteAccess && canOpen
+              quickPrompt && project.readWriteAccess && libraryTarget
                 ? (message) => openProject({ message })
                 : undefined
             }
@@ -578,15 +601,38 @@ function AppProjectCard({
               key="duplicate"
               icon="clone"
               disabled={!canDuplicateToLibrary || isBusy}
+              disabledReason={
+                busyReason ?? 'No destination library is available.'
+              }
               data-testid="project-card-context-duplicate"
               onClick={() => onDuplicateToLibrary?.(project)}
             >
               Duplicate project
             </ContextMenuItem>,
             <ContextMenuItem
+              key="change-library"
+              icon="cloud"
+              disabled={!project.changeLibrary || isBusy}
+              disabledReason={
+                project.source === 'local' && !project.changeLibrary
+                  ? 'Only available for Cloud projects.'
+                  : (busyReason ??
+                    (project.readWriteAccess
+                      ? 'This project needs an available Cloud library and up-to-date project details.'
+                      : 'You need edit access to move this project.'))
+              }
+              onClick={project.changeLibrary}
+            >
+              Move project
+            </ContextMenuItem>,
+            <ContextMenuItem
               key="rename"
               icon="sketch"
               disabled={!canRename || isBusy}
+              disabledReason={
+                busyReason ??
+                'This project cannot be renamed from this library.'
+              }
               data-testid="project-card-context-rename"
               onClick={() => setIsEditing(true)}
             >
@@ -598,6 +644,10 @@ function AppProjectCard({
                     key="review-duplicate-copies"
                     icon="glasses"
                     disabled={!canReviewDuplicateRealizations || isBusy}
+                    disabledReason={
+                      busyReason ??
+                      'Duplicate copies cannot be reviewed from this library.'
+                    }
                     data-testid="project-card-context-review-duplicate-copies"
                     onClick={() => {
                       setSelectedDuplicatePaths(
@@ -620,6 +670,10 @@ function AppProjectCard({
                     key="separate-project-copies"
                     icon="split"
                     disabled={!canSeparateProjectCopies || isBusy}
+                    disabledReason={
+                      busyReason ??
+                      'This project needs write access and a local copy.'
+                    }
                     data-testid="project-card-context-separate-project-copies"
                     onClick={() => setIsSeparatingProjectCopies(true)}
                   >
@@ -631,6 +685,10 @@ function AppProjectCard({
               key="delete"
               icon="trash"
               disabled={!canDelete || isBusy}
+              disabledReason={
+                busyReason ??
+                'This project cannot be deleted from this library.'
+              }
               data-testid="project-card-context-delete"
               onClick={() => setIsConfirmingDelete(true)}
             >
@@ -655,22 +713,21 @@ function AppProjectCard({
       dialogs={dialogs}
       onOpen={(event) => {
         event.preventDefault()
-        openProject({ shiftKey: event.shiftKey })
+        openProject({ newTab: event.metaKey || event.ctrlKey })
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
         <Link
           {...linkProps}
           to={openHref}
+          aria-description={openDisabledReason ?? readOnlyProjectDescription}
           aria-disabled={!canOpen || isBusy}
-          title={
-            projectShellEnabled &&
-            canOpen &&
-            (project.localProjectPath || project.remoteProjectId)
-              ? 'Shift-click to open in the new project shell'
-              : undefined
-          }
         >
           {children}
+          {openDisabledReason && (
+            <Tooltip position="bottom" aria-hidden="true">
+              {openDisabledReason}
+            </Tooltip>
+          )}
         </Link>
       )}
     />

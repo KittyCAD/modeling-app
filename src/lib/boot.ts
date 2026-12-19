@@ -1,11 +1,20 @@
+import type { Signal } from '@preact/signals-core'
 import { App } from '@src/lib/app'
 import {
   StorageName,
   moduleFsViaModuleImport,
-  moduleFsViaWindow,
+  exposeTestFileSystem,
 } from '@src/lib/fs-zds'
 import { isPlaywright } from '@src/lib/isPlaywright'
+import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import React from 'react'
+
+declare global {
+  interface Window {
+    /** Set only under Playwright so tests can drive the Zookeeper prompt state. */
+    zookeeperPromptRunningSignal: Signal<boolean>
+  }
+}
 
 // Earliest as possible point to configure the fs layer.
 // In the future we can have the user switch between them at run-time, but
@@ -29,10 +38,7 @@ await fsModulePromise
 // This is purely for Playwright to use the fs abstraction through
 // page.evaluate.
 if (typeof window !== 'undefined' && isPlaywright()) {
-  void moduleFsViaWindow({
-    type: window.electron ? StorageName.ElectronFS : StorageName.OPFS,
-    options: {},
-  })
+  exposeTestFileSystem()
 }
 
 /**
@@ -43,6 +49,9 @@ if (typeof window !== 'undefined' && isPlaywright()) {
 export const app = App.fromDefaults()
 export const AppContext = React.createContext(app)
 window.app = app
+if (isPlaywright()) {
+  window.zookeeperPromptRunningSignal = zookeeperPromptRunningSignal
+}
 
 /**
  * Hook to gain access to the global app instance's singletons

@@ -18,6 +18,7 @@ use crate::errors::KclErrorDetails;
 use crate::exec::PlaneKind;
 use crate::execution::ExecState;
 use crate::execution::ExecutorContext;
+use crate::execution::KclObjectKind;
 use crate::execution::KclVersion;
 use crate::execution::Plane;
 use crate::execution::PlaneInfo;
@@ -150,7 +151,12 @@ pub(super) async fn resolve_named_type_def(
     };
 
     if experimental && !suppress_warnings {
-        exec_state.warn_experimental(&format!("the type `{name}`"), source_range);
+        let usage = if exec_state.entry_point_version_at_least(KclVersion::V4Preview) {
+            name.as_source_range()
+        } else {
+            source_range
+        };
+        exec_state.warn_experimental(&format!("the type `{name}`"), usage)?;
     }
 
     Ok(value)
@@ -198,6 +204,16 @@ impl RuntimeType {
     pub fn sketches() -> Self {
         RuntimeType::Array(
             Box::new(RuntimeType::Primitive(PrimitiveType::Sketch)),
+            ArrayLen::Minimum(1),
+        )
+    }
+
+    pub(crate) fn hideable_sketches() -> Self {
+        Self::Array(
+            Box::new(Self::Union(vec![
+                Self::sketch(),
+                Self::Primitive(PrimitiveType::SketchWithoutPath),
+            ])),
             ArrayLen::Minimum(1),
         )
     }
@@ -631,6 +647,7 @@ pub enum PrimitiveType {
     GdtAnnotation,
     Segment,
     Sketch,
+    SketchWithoutPath,
     Constraint,
     Solid,
     Plane,
@@ -645,6 +662,7 @@ pub enum PrimitiveType {
     CameraView,
     NamedView,
     Sheet,
+    Block,
 }
 
 impl PrimitiveType {
@@ -659,7 +677,7 @@ impl PrimitiveType {
             PrimitiveType::Boolean => "bools".to_owned(),
             PrimitiveType::GdtAnnotation => "GD&T Annotations".to_owned(),
             PrimitiveType::Segment => "Segments".to_owned(),
-            PrimitiveType::Sketch => "Sketches".to_owned(),
+            PrimitiveType::Sketch | PrimitiveType::SketchWithoutPath => "Sketches".to_owned(),
             PrimitiveType::Constraint => "Constraints".to_owned(),
             PrimitiveType::Solid => "Solids".to_owned(),
             PrimitiveType::Plane => "Planes".to_owned(),
@@ -676,6 +694,7 @@ impl PrimitiveType {
             PrimitiveType::TaggedFace => "tagged faces".to_owned(),
             PrimitiveType::CameraView => "camera views".to_owned(),
             PrimitiveType::NamedView => "named views".to_owned(),
+            PrimitiveType::Block => "blocks".to_owned(),
             PrimitiveType::Sheet => "drawing sheets".to_owned(),
         }
     }
@@ -709,7 +728,7 @@ impl std::fmt::Display for PrimitiveType {
             PrimitiveType::TaggedFace => write!(f, "tagged face"),
             PrimitiveType::GdtAnnotation => write!(f, "GD&T Annotation"),
             PrimitiveType::Segment => write!(f, "Segment"),
-            PrimitiveType::Sketch => write!(f, "Sketch"),
+            PrimitiveType::Sketch | PrimitiveType::SketchWithoutPath => write!(f, "Sketch"),
             PrimitiveType::Constraint => write!(f, "Constraint"),
             PrimitiveType::Solid => write!(f, "Solid"),
             PrimitiveType::Plane => write!(f, "Plane"),
@@ -723,6 +742,7 @@ impl std::fmt::Display for PrimitiveType {
             PrimitiveType::Function => write!(f, "fn"),
             PrimitiveType::CameraView => write!(f, "CameraView"),
             PrimitiveType::NamedView => write!(f, "NamedView"),
+            PrimitiveType::Block => write!(f, "Block"),
             PrimitiveType::Sheet => write!(f, "Sheet"),
         }
     }
@@ -1262,6 +1282,9 @@ impl NumericTypeExt for NumericType {
             }
 
             // Known but incompatible.
+            (Known(UnitType::Count), Known(UnitType::GenericLength)) => {
+                Err(CoercionError::from(val).with_explicit("mm".to_owned()))
+            }
             (Known(_), Known(_)) => Err(val.into()),
 
             // Known and unknown => we assume the rhs, possibly with adjustment
@@ -1603,12 +1626,23 @@ impl KclValue {
                 KclValue::NamedView { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
             },
+            PrimitiveType::Block => match self {
+                KclValue::Block { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
             PrimitiveType::Sheet => match self {
                 KclValue::Sheet { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
             },
             PrimitiveType::Segment => match self {
                 KclValue::Segment { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
+            PrimitiveType::SketchWithoutPath => match self {
+                KclValue::Object {
+                    object_kind: KclObjectKind::SketchWithoutPath(_),
+                    ..
+                } => Ok(self.clone()),
                 _ => Err(self.into()),
             },
             PrimitiveType::Sketch => match self {
@@ -2005,6 +2039,7 @@ impl KclValue {
             KclValue::GdtAnnotation { .. } => Some(RuntimeType::Primitive(PrimitiveType::GdtAnnotation)),
             KclValue::CameraView { .. } => Some(RuntimeType::Primitive(PrimitiveType::CameraView)),
             KclValue::NamedView { .. } => Some(RuntimeType::Primitive(PrimitiveType::NamedView)),
+            KclValue::Block { .. } => Some(RuntimeType::Primitive(PrimitiveType::Block)),
             KclValue::Sheet { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sheet)),
             KclValue::Plane { .. } => Some(RuntimeType::Primitive(PrimitiveType::Plane)),
             KclValue::Sketch { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sketch)),

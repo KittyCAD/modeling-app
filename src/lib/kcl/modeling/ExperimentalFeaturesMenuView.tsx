@@ -2,7 +2,7 @@ import { Popover } from '@headlessui/react'
 import toast from 'react-hot-toast'
 import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
+import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
 import Tooltip from '@src/components/Tooltip'
 import { warningLevels } from '@src/lib/settings/settingsTypes'
 import { isErr, reportRejection } from '@src/lib/trap'
@@ -34,6 +34,7 @@ export function ExperimentalFeaturesMenuView({
               </Tooltip>
             </Popover.Button>
             <Popover.Panel
+              data-status-popover
               className={`absolute bottom-full right-0 mb-2 w-48 bg-1
           border border-solid b-3 rounded
           shadow-lg`}

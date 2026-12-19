@@ -6,6 +6,7 @@ import { getFilePathRelativeToProject } from '@src/lib/paths'
 import { normalizeKCLFileDeletePath } from '@src/lib/projectSession/projectFiles'
 import {
   getZookeeperEditPatchFromToolOutput,
+  isSuccessfulKclEdit,
   isZookeeperProjectEntrypointPath,
   normalizeZookeeperPatchPath,
 } from '@src/lib/zookeeper/zookeeperEditPatch'
@@ -37,12 +38,7 @@ export const prepareZookeeperNewFileRequest = ({
   projectNameCurrentlyOpened,
   fileFocusedOnInEditor,
 }: ZookeeperNewFileRequestProps & { fallbackFilePath?: string }) => {
-  if (
-    toolOutput.type !== 'text_to_cad' &&
-    toolOutput.type !== 'edit_kcl_code'
-  ) {
-    return
-  }
+  if (!isSuccessfulKclEdit(toolOutput)) return
   const rawZookeeperEditPatch = getZookeeperEditPatchFromToolOutput(toolOutput)
   const writablePaths = new Set(
     (rawZookeeperEditPatch?.changed_files ?? [])

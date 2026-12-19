@@ -1,10 +1,6 @@
+import { LegacyToastCapture } from '@src/lib/notifications/LegacyToastCapture'
 import { AppStreamProvider } from '@src/AppState'
-import { Router } from '@src/Router'
 import { AppToaster } from '@src/components/AppToaster'
-import type { Root } from 'react-dom/client'
-import toast from 'react-hot-toast'
-import { HotkeysProvider } from 'react-hotkeys-hook'
-import ModalContainer from 'react-modal-promise'
 import type { App } from '@src/lib/app'
 import {
   clearAutoUpdateDownloadProgress,
@@ -19,13 +15,21 @@ import { initializeWindowExceptionHandler } from '@src/lib/exceptions'
 import monkeyPatchForBrowserTranslation from '@src/lib/monkeyPatchBrowserTranslate'
 import { markOnce } from '@src/lib/performance'
 import { reportRejection } from '@src/lib/trap'
+import { Router } from '@src/Router'
 import reportWebVitals from '@src/reportWebVitals'
+import type { Root } from 'react-dom/client'
+import toast from 'react-hot-toast'
+import { HotkeysProvider } from 'react-hotkeys-hook'
+import ModalContainer from 'react-modal-promise'
 
 /** Start the full application only after the browser handoff is resolved. */
 export function launchApp(root: Root) {
   initSingletonBehavior(app)
   if (window.electron) {
     initElectronBehavior(window.electron, app)
+  } else {
+    // Browser translation can move text nodes before React updates them.
+    monkeyPatchForBrowserTranslation()
   }
   mountAppToReact(app, root)
 }
@@ -64,12 +68,6 @@ function initElectronBehavior(
   app: App
 ) {
   initializeElectronLifecycleClientReporting(electron, app.auth.isLoggedIn)
-
-  // Monkey patch to prevent issues in the web app with automated browser translation
-  // This mitigates https://github.com/KittyCAD/modeling-app/issues/8667, until
-  // we roll out our own i18n solution and can disable browser translation altogether.
-  // https://github.com/KittyCAD/modeling-app/issues/4959
-  monkeyPatchForBrowserTranslation()
 
   electron.onUpdateChecking(() => {
     console.log('Checking for updates...')
@@ -112,6 +110,7 @@ function mountAppToReact(app: App, root: Root) {
       <HotkeysProvider>
         <AppStreamProvider>
           <Router />
+          <LegacyToastCapture registry={app.registry} />
           <AppToaster />
           <ModalContainer enterTimeout={0} exitTimeout={0} />
         </AppStreamProvider>

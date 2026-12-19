@@ -43,7 +43,10 @@ async function runtime(
   hooks: Partial<
     Pick<
       Parameters<typeof createKclRuntime>[1],
-      'trackExecution' | 'waitForAllModelingCommands'
+      | 'trackExecution'
+      | 'rejectAllModelingCommands'
+      | 'waitForAllModelingCommands'
+      | 'sendModelingCommandFromWasm'
     >
   > = {}
 ) {
@@ -51,6 +54,8 @@ async function runtime(
     engineSessionId: undefined,
     geometryOnly: false,
     startNewSession: vi.fn(async () => {}),
+    executionIsStale: false,
+    rejectAllModelingCommands: vi.fn(),
     trackExecution: () => () => {},
     waitForAllModelingCommands: async () => [],
     fireModelingCommandFromWasm: () => undefined,
@@ -118,6 +123,50 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('advances the execution revision before reporting a borrowed model’s completion', async () => {
+  const model = await runtime()
+  const lease = model.borrowModel(async () => {})
+  if (lease instanceof Error) throw lease
+  const before = model.executionRevision.peek()
+  const done = vi.fn(() => ({
+    revision: model.executionRevision.peek(),
+    executing: model.executing.peek(),
+  }))
+  model.events.addEventListener(SceneExecutionEvents.ExecutionDone, done)
+  try {
+    lease.completed({
+      successful: false,
+      hasErrors: true,
+      isInterrupted: false,
+    })
+    expect(done.mock.results.map(({ value }) => value)).toEqual([
+      {
+        revision: before + 1,
+        executing: false,
+      },
+    ])
+  } finally {
+    lease.release()
+  }
+})
+
+it('reports warnings from a successful execution and clears them after a clean run', async () => {
+  const model = await runtime()
+  const answer = await model.execute(
+    snapshot('@settings(kclVersion = 3.0)\nanswer = PI * 2')
+  )
+
+  expect(answer.variables.answer).toMatchObject({
+    type: 'Number',
+    value: 2 * Math.PI,
+  })
+  expect(model.failed.peek()).toBe(false)
+  expect(model.logs.peek()).toEqual([expect.stringMatching(/unit/i)])
+
+  await model.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 42'))
+  expect(model.logs.peek()).toEqual([])
+})
+
 it('keeps models independent and recovers after invalid source', async () => {
   const first = await runtime()
   const second = await runtime()
@@ -131,6 +180,9 @@ it('keeps models independent and recovers after invalid source', async () => {
     Error
   )
   expect(first.failed.peek()).toBe(true)
+  expect(first.logs.peek()).toEqual([
+    expect.stringMatching(/Unexpected end of file/),
+  ])
   expect(first.executing.peek()).toBe(false)
   expect(done.mock.calls[0][0].detail).toMatchObject({
     successful: false,
@@ -139,6 +191,7 @@ it('keeps models independent and recovers after invalid source', async () => {
   await first.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 3'))
   expect(first.state.peek().variables.answer).toMatchObject({ value: 3 })
   expect(first.failed.peek()).toBe(false)
+  expect(first.logs.peek()).toEqual([])
 })
 
 it('serializes native exports with execution and waits for borrowed memory before freeing', async () => {
@@ -301,6 +354,9 @@ it.each(['execute', 'drain'] as const)(
     model.events.addEventListener(SceneExecutionEvents.ExecutionDone, done)
     const source = snapshot('@settings(kclVersion = 3.0)\nanswer = 42')
     await expect(model.execute(source)).rejects.toBe(failure)
+    expect(model.logs.peek()).toEqual(
+      stage === 'drain' ? ['Error: The engine operation failed'] : []
+    )
     expect(model.executing.peek()).toBe(false)
     expect(model.failed.peek()).toBe(true)
     expect(stopTracking).toHaveBeenCalledOnce()
@@ -313,6 +369,7 @@ it.each(['execute', 'drain'] as const)(
     })
     expect(model.failed.peek()).toBe(false)
     expect(stopTracking).toHaveBeenCalledTimes(2)
+    expect(model.logs.peek()).toEqual([])
     expect(done).toHaveBeenCalledTimes(2)
     expect(done.mock.calls[1][0].detail).toMatchObject({
       successful: true,
@@ -320,6 +377,41 @@ it.each(['execute', 'drain'] as const)(
     })
   }
 )
+
+it('reports a transport abort as an interrupted execution without a KCL diagnostic', async () => {
+  const model = await runtime(wasm, createSettings(), [], {
+    sendModelingCommandFromWasm: async () => {
+      throw new DOMException('Disconnected', 'AbortError')
+    },
+  })
+  const done = vi.fn()
+  model.events.addEventListener(SceneExecutionEvents.ExecutionDone, done)
+  await expect(
+    model.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 1'))
+  ).rejects.toMatchObject({
+    kind: 'execution_interrupted',
+  })
+  expect(model.logs.peek()).toEqual([])
+  expect(done.mock.calls[0][0].detail).toMatchObject({
+    successful: false,
+    isInterrupted: true,
+    hasErrors: false,
+  })
+})
+
+it('shows an unexpected transport failure even when its message mentions teardown', async () => {
+  const model = await runtime(wasm, createSettings(), [], {
+    sendModelingCommandFromWasm: async () => {
+      throw new Error(
+        'no connection to send on, connection manager called tearDown()'
+      )
+    },
+  })
+  await expect(
+    model.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 1'))
+  ).rejects.toMatchObject({ kind: 'engine' })
+  expect(model.logs.peek()).toEqual([expect.stringContaining('tearDown')])
+})
 
 it('retains partial native error output while releasing execution tracking', async () => {
   const stopTracking = vi.fn()
@@ -343,6 +435,7 @@ it('retains partial native error output while releasing execution tracking', asy
   })
   expect(model.executing.peek()).toBe(false)
   expect(model.failed.peek()).toBe(true)
+  expect(model.logs.peek()).toEqual([expect.stringContaining('missingValue')])
   expect(stopTracking).toHaveBeenCalledOnce()
 })
 
@@ -691,4 +784,57 @@ it('releases a borrowed native context once when disposal is requested concurren
   pending.resolve(undefined)
   await Promise.all([first, second])
   expect(freed).toHaveBeenCalledOnce()
+})
+
+it('reports incomplete KCL to Code without replacing the borrowed sketch model', async () => {
+  const model = await runtime()
+  const code = '@settings(kclVersion = 3.0)\nanswer = 42'
+  await model.execute(snapshot(code))
+  const invalidate = vi.fn(async () => {})
+  const lease = model.borrowModel(invalidate)
+  if (lease instanceof Error) throw lease
+  try {
+    const before = model.sources.peek()
+    const incomplete = code + '\nwidth = ('
+    expect(lease.editSketchSource(incomplete)).toBe('defer')
+    await expect(model.execute(snapshot(incomplete))).rejects.toMatchObject({
+      diagnostics: expect.arrayContaining([
+        expect.objectContaining({ severity: 'error' }),
+      ]),
+    })
+    expect(model.sources.peek()).toBe(before)
+    expect(model.state.peek().variables.answer).toMatchObject({ value: 42 })
+    expect(invalidate).not.toHaveBeenCalled()
+    const fixed = incomplete + '2)'
+    expect(lease.editSketchSource(fixed)).toBeUndefined()
+    await model.execute(snapshot(fixed))
+    expect(invalidate).not.toHaveBeenCalled()
+  } finally {
+    lease.release()
+  }
+})
+
+it('interrupts an active run once and clears its executing state after native cleanup', async () => {
+  const pending = Promise.withResolvers<Uint8Array>()
+  const sent = Promise.withResolvers<undefined>()
+  const reject = vi.fn(() =>
+    pending.reject(new DOMException('Superseded', 'AbortError'))
+  )
+  const model = await runtime(wasm, createSettings(), [], {
+    sendModelingCommandFromWasm: async () => {
+      sent.resolve(undefined)
+      return pending.promise
+    },
+    rejectAllModelingCommands: reject,
+  })
+  model.interrupt()
+  expect(reject).not.toHaveBeenCalled()
+  const run = model.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 1'))
+  await sent.promise
+  model.interrupt()
+  model.interrupt()
+  await expect(run).rejects.toMatchObject({ kind: 'execution_interrupted' })
+  expect(reject).toHaveBeenCalledOnce()
+  expect(model.executing.peek()).toBe(false)
+  expect(model.logs.peek()).toEqual([])
 })

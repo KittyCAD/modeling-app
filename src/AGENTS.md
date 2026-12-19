@@ -79,6 +79,7 @@ After reviewing, tell the human what should be smoke tested and whether the PR's
 
 - Follow existing component structure and Tailwind conventions in nearby files.
 - Keep rendered UI text concise and product-specific. Do not add explanatory UI copy for internal implementation details.
+- Explain disabled actions when the user needs to understand a blocker or know what to do next. For example, show why a project is read-only, what geometry to select, which mode to leave, or why a running model blocks camera controls. Short, user-initiated actions can rely on the immediate feedback from the flow. For example, refreshing the project list briefly disables Refresh, shows progress, and re-enables the button. Keep the relevant control or area marked busy while it is actually loading. Reuse existing help and derive shared explanations from the state that blocks the actions.
 - Use stable selectors or extracted selector functions for `useSelector` when a selector is reused or would create noisy rerenders.
 - Keep XState event, state, and context changes close to the owning machine. Avoid threading machine internals through unrelated components.
 - When a component depends on import-time browser or desktop globals, mock those modules before importing the component in tests.
@@ -101,6 +102,7 @@ After reviewing, tell the human what should be smoke tested and whether the PR's
 - Use property-based testing with `fast-check` for unit-testable logic with many possible permutations.
 - Component tests should prefer user-visible queries (`screen.getByRole`, `screen.getByText`) when practical. `data-testid` is fine for controls or generated content without a stable accessible label.
 - Keep mocks narrow and reset state in `beforeEach` or `afterEach` when tests touch localStorage, timers, singleton modules, or machine actors.
+- When adding API-driven UI, check whether live responses can disrupt existing Playwright flows. Use a narrow mock where needed, such as the empty announcement feed in [the shared Playwright setup](../e2e/playwright/lib/appSetup.ts). Provide explicit API responses in tests that exercise the new UI.
 - For e2e tests (Playwright), prefer writing a `@web`-tagged test unless it is specifically covering `@desktop` functionality.
 - Include the `@browsers` tag on `@web` tests that are regression tests to be run against all supported browsers.
 

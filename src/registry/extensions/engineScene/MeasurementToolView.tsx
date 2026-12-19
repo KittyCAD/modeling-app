@@ -8,7 +8,7 @@ import type {
 import { CopyTextButton, Draggable } from '@kittycad/ui-components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
+import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
 import Tooltip from '@src/components/Tooltip'
 import type { SceneToolsHost } from './sceneToolsHost'
 import {

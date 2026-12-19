@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
 import type { KclSceneResource, OpenKclScene } from '@src/lib/kcl/scene/open'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
+import { createSceneConnectionHandoff } from '@src/lib/kcl/scene/connectionHandoff'
+import { isErr } from '@src/lib/trap'
 import { createTestKclScene } from '@src/lib/kcl/testFixtures'
 
 beforeEach(() => {
@@ -16,6 +18,15 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+function viewport() {
+  const container = document.createElement('div')
+  Object.defineProperties(container, {
+    clientWidth: { value: 200 },
+    clientHeight: { value: 150 },
+  })
+  return container
+}
+
 it.each(['streamed', 'local'] as const)(
   'retries a failed %s scene through its owner and removes connection UI when ready',
   async (presentation) => {
@@ -27,11 +38,7 @@ it.each(['streamed', 'local'] as const)(
       .mockReturnValueOnce(retry.promise)
     const refresh = vi.fn()
     const session = createKclSession(open, refresh)
-    const container = document.createElement('div')
-    Object.defineProperties(container, {
-      clientWidth: { value: 200 },
-      clientHeight: { value: 150 },
-    })
+    const container = viewport()
     session.attach(container)
     const resource = createTestKclScene(presentation)
     const mounted = render(<KclConnectionStatus session={session} />)
@@ -71,3 +78,52 @@ it.each(['streamed', 'local'] as const)(
     }
   }
 )
+
+it('skips the connection spinner when switching to a file on a shared transport', async () => {
+  const scene = Promise.withResolvers<KclSceneResource>()
+  const session = createKclSession(() => scene.promise, vi.fn())
+  const container = viewport()
+  const mounted = render(<KclConnectionStatus session={session} />)
+  try {
+    expect(screen.queryByTestId('loading-engine')).not.toBeInTheDocument()
+    session.attach(container, { acquire: vi.fn() })
+    expect(screen.queryByTestId('loading-engine')).not.toBeInTheDocument()
+    await act(async () => scene.resolve(createTestKclScene('local')))
+    expect(session.state.peek().type).toBe('ready')
+    expect(screen.queryByTestId('loading-engine')).not.toBeInTheDocument()
+  } finally {
+    mounted.unmount()
+    session.dispose()
+  }
+})
+
+it('keeps a file handoff quiet until the policy needs a new connection', async () => {
+  const project = new AbortController()
+  const connection = Promise.withResolvers<Error>()
+  const session = createKclSession(async (_, signal, _disconnect, policy) => {
+    if (!policy) throw new Error('Missing handoff policy')
+    const lease = await policy.acquire({
+      signal,
+      token: undefined,
+      presentation: 'local',
+      open: () => connection.promise,
+    })
+    if (isErr(lease)) return lease
+    return createTestKclScene('local')
+  }, vi.fn())
+  const container = viewport()
+  const mounted = render(<KclConnectionStatus session={session} />)
+  try {
+    expect(screen.queryByTestId('loading-engine')).not.toBeInTheDocument()
+    await act(async () => {
+      session.attach(container, createSceneConnectionHandoff(project.signal))
+    })
+    expect(screen.getByTestId('loading-engine')).toBeInTheDocument()
+    await act(async () => connection.resolve(new Error('Connection refused')))
+    expect(screen.getByRole('alert')).toHaveTextContent('Connection refused')
+  } finally {
+    mounted.unmount()
+    session.dispose()
+    project.abort()
+  }
+})

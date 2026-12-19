@@ -5,7 +5,7 @@ import {
   BillingRemaining,
   BillingRemainingMode,
 } from '@kittycad/ui-components'
-import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
+import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
 import Tooltip from '@src/components/Tooltip'
 import {
   type BillingContext,

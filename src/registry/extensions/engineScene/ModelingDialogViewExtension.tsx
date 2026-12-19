@@ -26,7 +26,7 @@ export function ModelingDialogViewExtension({
   return (
     <div
       ref={containerRef}
-      className="pointer-events-none absolute top-20 bottom-2 inset-x-2 flex min-h-0 items-start justify-end"
+      className="pointer-events-none absolute inset-2 flex min-h-0 items-start justify-end pt-[4.5rem]"
     >
       <Suspense fallback={null}>
         <ModelingDialog

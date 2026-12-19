@@ -322,7 +322,7 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
         nodeIntegration: false, // do not give the application implicit system access
         contextIsolation: true, // expose system functions in preload
         sandbox: false, // expose nodejs in preload
-        preload: path.join(__dirname, './preload.js'),
+        preload: path.join(__dirname, './preload.cjs'),
       },
       icon: app.isPackaged
         ? path.join(process.resourcesPath, 'icon.png')
@@ -408,7 +408,7 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
             return
           }
 
-          const fullUrl = `/file/${encodeURIComponent(projectPath)}`
+          const fullUrl = `/local/${encodeURIComponent(path.dirname(projectPath))}?${new URLSearchParams({ file: path.basename(projectPath) })}`
           console.log('Full URL', fullUrl)
 
           await newWindow.loadFile(startIndex, {

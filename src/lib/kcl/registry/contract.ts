@@ -1,3 +1,4 @@
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
@@ -15,8 +16,9 @@ import type { SelectionSource } from '@src/lib/kcl/modeling/selection'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import { Facet, contract, service } from 'plankton'
-import type { ReadonlySignal } from '@preact/signals-core'
+import type { ReadonlySignal, Signal } from '@preact/signals-core'
 import type { ComponentType } from 'react'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { Executor } from '@src/lib/executors/registry/contract'
 import type { KclViewExecution } from '@src/lib/kcl/modeling/viewExecution'
 import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
@@ -71,7 +73,11 @@ export type ModelingSceneAccess = Pick<
 
 /** Contributions receive their owning view explicitly; focus never changes their target. */
 export interface ModelingViewContext {
+  /** This view can inspect geometry while Zookeeper still edits the shared document. */
+  preview?: Signal<boolean>
+  readonly importFile?: (projectRelativePath: string) => void
   settings: SettingsRegistryService
+  behaviorError: ReadonlySignal<Error | undefined>
   selection: SelectionSource
   interactions: ModelingInteractionAccess
 
@@ -89,22 +95,33 @@ export interface ModelingViewContext {
   measurement: ReturnType<typeof createMeasurementToolService>
   physicalAnalysis: ReturnType<typeof createPhysicalAnalysisService>
   statusItems: ReadonlySignal<readonly ModelingStatusItem[]>
+  readonly document?: ModelingBehaviorHost['document']
 }
 /** The view factory retains acquisition and disposal; presentation receives projections. */
 export interface ModelingViewRuntime extends ModelingViewContext {
   executor: Executor
   session: KclSession
+  attachScene: (container: HTMLElement, lifetime?: AbortSignal) => () => void
   viewExecution: KclViewExecution
   interactions: ReturnType<typeof createModelingInteractions>
   behavior: Pick<ModelingBehaviorHost, 'presentation' | 'error'>
 }
-export interface ModelingStatusItem {
+export type ModelingStatusItem = {
   id: string
   side: 'start' | 'end'
   order: number
-  Component: ComponentType<{ context: ModelingViewContext }>
-}
+} & (
+  | { Component: ComponentType<{ context: ModelingViewContext }> }
+  | {
+      textItem: (
+        context: ModelingViewContext
+      ) => Extract<StatusBarItemType, { element: 'text' }> | null
+    }
+)
 export const modelingViewContract = contract({
+  modelingViewContextsService: service<
+    ReadonlySignal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>
+  >('modeling-view.contexts'),
   modelingBehaviorService: service<ModelingBehaviorFactory>(
     'modeling-view.behavior'
   ),
@@ -118,6 +135,7 @@ export const modelingViewContract = contract({
   >('modeling-view.status-items', (values) => values),
 })
 export const {
+  modelingViewContextsService,
   modelingStatusItemsFacet,
   modelingInteractionViewsFacet,
   modelingBehaviorService,

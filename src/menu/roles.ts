@@ -18,8 +18,10 @@ type HeaderLabel =
 type FileRoleLabel =
   | 'Open Project'
   | 'Create Project'
+  | 'Import Project'
   | 'Duplicate Project'
   | 'New Window'
+  | 'Close Window'
   | 'Import File from URL'
   | 'Preferences'
   | 'User Settings'
@@ -52,7 +54,6 @@ type HelpRoleLabel =
   | 'Ask the Community Discourse'
   | 'KCL Code Samples'
   | 'KCL Docs'
-  | 'Replay Onboarding Tutorial'
   | 'Show Release Notes'
   | 'Check for Updates'
   | 'Manage Account'

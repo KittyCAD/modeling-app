@@ -1,4 +1,7 @@
-import { LOCAL_WEBGPU_EDGE_LINE_WIDTH_PX } from '@src/clientSideScene/localRenderer/config'
+import {
+  LOCAL_WEBGPU_BATCH_FACES,
+  LOCAL_WEBGPU_EDGE_LINE_WIDTH_PX,
+} from '@src/clientSideScene/localRenderer/config'
 import { Color, Group, InstancedBufferAttribute, type Object3D } from 'three'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
@@ -12,7 +15,7 @@ import { type ResolvedTheme, Themes } from '@src/lib/theme'
 import { isErr } from '@src/lib/trap'
 
 // The engine draws edges in this colour in both themes: see edgeColor in theme.ts.
-const EDGE_COLOR = new Color(0x1c1c1c)
+export const EDGE_COLOR = new Color(0x1c1c1c)
 
 // Sketch lines contrast with the background.
 export function getSketchLineColor(theme: ResolvedTheme) {
@@ -153,7 +156,11 @@ export class EdgeRenderer {
       const object = new LineSegments2(geometry, this.selectionMaterial)
       object.userData.edgeUuid = uuid
       object.frustumCulled = false
-      this.group.add(object)
+      // These are never drawn, only picked and highlighted. With batched faces
+      // they stay out of the scene, so three.js doesn't visit them in each frame.
+      if (!LOCAL_WEBGPU_BATCH_FACES) {
+        this.group.add(object)
+      }
       this.selectionTargets.push({
         object,
         ranges: rangesByUuid.get(uuid) ?? [],

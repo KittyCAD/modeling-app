@@ -245,6 +245,14 @@ it.each([
 it('refreshes open physical analysis when the visible bodies change', async () => {
   let visibleVolume = 37
   const sendModelingCommand = vi.fn(async (command: ModelingCmd) => {
+    if (
+      command.type !== 'volume' &&
+      command.type !== 'surface_area' &&
+      command.type !== 'center_of_mass' &&
+      command.type !== 'mass'
+    ) {
+      throw new Error('Unexpected physical analysis command')
+    }
     switch (command.type) {
       case 'volume':
         return response(command.type, { volume: visibleVolume })
@@ -256,8 +264,6 @@ it('refreshes open physical analysis when the visible bodies change', async () =
         })
       case 'mass':
         return response(command.type, { mass: 1 })
-      default:
-        throw new Error('Unexpected physical analysis command')
     }
   })
   const host: SceneToolsHost = {

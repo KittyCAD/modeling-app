@@ -290,7 +290,8 @@ code,
 :is(#code-mirror-override, .code-mirror-override) .cm-tooltip-hover,
 .cm-tooltip-hover,
 :is(#code-mirror-override, .code-mirror-override) .cm-signature-tooltip,
-.cm-signature-tooltip {
+.cm-signature-tooltip,
+.cm-lsp-signature-tooltip {
   @apply py-1 px-2;
   /* Preserve Tailwind max-w-md while preventing viewport overflow. */
   max-width: min(28rem, calc(100vw - 1rem));
@@ -301,7 +302,8 @@ code,
 :is(#code-mirror-override, .code-mirror-override) .cm-tooltip-hover pre,
 .cm-tooltip-hover pre,
 :is(#code-mirror-override, .code-mirror-override) .cm-signature-tooltip pre,
-.cm-signature-tooltip pre {
+.cm-signature-tooltip pre,
+.cm-lsp-signature-tooltip pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -334,7 +336,7 @@ code,
   @apply bg-liquid-100 text-liquid-20;
 }
 
-:is(#code-mirror-override, .code-mirror-override) .cm-content {
+:is(#code-mirror-override .cm-lineWrapping, .code-mirror-override .cm-content) {
   white-space: pre-wrap;
   word-break: normal;
   word-wrap: break-word;
@@ -507,10 +509,36 @@ code,
     @apply inline;
   }
 
+  .parsed-markdown :where(h1, h2, h3, h4, h5, h6) {
+    @apply mb-1 mt-2 font-semibold;
+  }
+
+  .parsed-markdown > :where(h1, h2, h3, h4, h5, h6):first-child {
+    @apply mt-0;
+  }
+
+  .parsed-markdown :where(pre) {
+    @apply my-2 overflow-x-auto bg-2 p-2;
+  }
+
   .parsed-markdown code {
-    @apply px-1 py-0.5 rounded-sm;
-    @apply bg-chalkboard-20 text-chalkboard-80;
-    @apply dark:bg-chalkboard-80 dark:text-chalkboard-30;
+    @apply text-chalkboard-80 dark:text-chalkboard-30;
+  }
+
+  .parsed-markdown code:where(:not(pre *)) {
+    @apply rounded-sm bg-chalkboard-20 px-1 py-0.5 dark:bg-chalkboard-80;
+  }
+
+  .parsed-markdown table {
+    @apply my-3 block max-w-full overflow-x-auto border-collapse text-left;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    hyphens: none;
+  }
+
+  .parsed-markdown th,
+  .parsed-markdown td {
+    @apply min-w-32 border b-4 px-3 py-2 align-top;
   }
 
   button.reset {
@@ -524,11 +552,6 @@ code,
   /* Add an outline that matches the app foreground (or text) color */
   .outline-appForeground {
     @apply outline-chalkboard-100 dark:outline-chalkboard-10;
-  }
-
-  /* Highlight the active onboarding target without moving its outline. */
-  .onboarding-highlight {
-    @apply outline outline-2;
   }
 }
 

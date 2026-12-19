@@ -48,7 +48,6 @@ export function viewSceneToolsHost(
     !scene?.runtime.failed.value
   const unit =
     scene?.runtime.fileSettings.value.defaultLengthUnit ??
-    scene?.preferences.defaultUnit.value ??
     DEFAULT_DEFAULT_LENGTH_UNIT
   return {
     selections,

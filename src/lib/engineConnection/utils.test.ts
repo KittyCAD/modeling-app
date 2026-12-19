@@ -91,12 +91,31 @@ describe('engine response helpers', () => {
   })
 
   it('extracts data only from the expected modeling response', () => {
-    expect(
-      getModelingData(modelingResponse('volume', 42), 'volume', 'Failed')
-    ).toEqual({ type: 'data', data: 42 })
+    const response = modelingResponse('volume', {
+      volume: 42,
+      output_unit: 'mm3',
+    })
+    for (const reply of [response, [response]]) {
+      expect(getModelingData(reply, 'volume', 'Failed')).toEqual({
+        type: 'data',
+        data: response.resp.data.modeling_response.data,
+      })
+    }
 
     expect(
       getModelingData(modelingResponse('mass', 42), 'volume', 'Failed')
     ).toEqual({ type: 'error', error: new Error('Failed') })
+
+    expect(getModelingData(null, 'volume', 'Failed')).toEqual({
+      type: 'error',
+      error: new Error('Failed'),
+    })
+    expect(
+      getModelingData(
+        [{ errors: [{ message: 'Engine failed' }] }],
+        'volume',
+        'Failed'
+      )
+    ).toEqual({ type: 'error', error: new Error('Engine failed') })
   })
 })

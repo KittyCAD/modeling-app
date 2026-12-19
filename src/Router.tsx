@@ -1,34 +1,30 @@
+import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { useSignals } from '@preact/signals-react/runtime'
 import RootLayout from '@src/Root'
+import { ActionButton } from '@src/components/ActionButton'
 import { CommandBar } from '@src/components/CommandBar/CommandBar'
 import { ErrorPage } from '@src/components/ErrorPage'
-import Loading from '@src/components/Loading'
 import { MachineApiController } from '@src/components/MachineApiController'
-import ModelingMachineProvider from '@src/components/ModelingMachineProvider'
-import ModelingPageProvider from '@src/components/ModelingPageProvider'
-import { OpenedProject } from '@src/components/OpenedProject'
 import { NetworkStatusProvider } from '@src/hooks/useNetworkContext'
-import { useApp, useSingletons } from '@src/lib/boot'
+import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
-import { createFileRouteRevalidation } from '@src/lib/fileRouteRevalidation'
 import { TestLayout } from '@src/lib/layout/TestLayout'
 import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
 import { PATHS } from '@src/lib/paths'
 import {
   baseLoader,
-  fileLoader,
+  redirectFileBookmark,
   homeLoader,
-  localLoader,
   projectLoader,
+  localLoader,
 } from '@src/lib/routeLoaders'
 import Home from '@src/routes/Home'
-import { OnboardingRootRoute, onboardingRoutes } from '@src/routes/Onboarding'
 import { Settings } from '@src/routes/Settings'
-import { ProjectRoute } from '@src/lib/projectSession/next/ProjectRoute'
+import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
 import SignIn from '@src/routes/SignIn'
 import { Telemetry } from '@src/routes/Telemetry'
 import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
-import { Suspense, useMemo } from 'react'
+import { useMemo } from 'react'
 import {
   Outlet,
   RouterProvider,
@@ -45,7 +41,6 @@ const createRouter = isDesktop() ? createHashRouter : createBrowserRouter
 export const Router = () => {
   useSignals()
   const app = useApp()
-  const { kclManager } = useSingletons()
   const router = useMemo(
     () =>
       createRouter([
@@ -60,83 +55,15 @@ export const Router = () => {
               errorElement: <ErrorPage />,
               loader: baseLoader({ app }),
             },
+            ...createProjectShellRoutes({
+              inputs: projectShellInputs(app.registry),
+              project: projectLoader({ app }),
+              local: localLoader({ app }),
+            }),
             {
-              id: PATHS.PROJECT,
-              path: PATHS.PROJECT.concat('/:id'),
+              path: '/file/:id/*',
+              loader: redirectFileBookmark({ app }),
               errorElement: <ErrorPage />,
-              loader: projectLoader({ app }),
-              element: (
-                <>
-                  <ProjectRoute />
-                  <CommandBar />
-                </>
-              ),
-            },
-            {
-              id: PATHS.LOCAL,
-              path: PATHS.LOCAL.concat('/:path'),
-              errorElement: <ErrorPage />,
-              loader: localLoader({ app }),
-              element: (
-                <>
-                  <ProjectRoute />
-                  <CommandBar />
-                </>
-              ),
-            },
-            {
-              loader: fileLoader({
-                app,
-              }),
-              shouldRevalidate: createFileRouteRevalidation(
-                PATHS.FILE + '/:id',
-                PATHS.SETTINGS
-              ),
-              id: PATHS.FILE,
-              path: PATHS.FILE + '/:id',
-              errorElement: <ErrorPage />,
-              element: (
-                <ModelingPageProvider>
-                  <Suspense
-                    fallback={
-                      <div className="absolute inset-0 grid place-content-center">
-                        <Loading>Loading Design Studio...</Loading>
-                      </div>
-                    }
-                  >
-                    <ModelingMachineProvider>
-                      <Outlet />
-                      <OpenedProject />
-                      <CommandBar />
-                    </ModelingMachineProvider>
-                  </Suspense>
-                </ModelingPageProvider>
-              ),
-              children: [
-                {
-                  id: PATHS.FILE + 'SETTINGS',
-                  children: [
-                    {
-                      path: makeUrlPathRelative(PATHS.SETTINGS),
-                      element: <Settings />,
-                    },
-                    {
-                      path: makeUrlPathRelative(PATHS.ONBOARDING),
-                      element: <OnboardingRootRoute />,
-                      children: onboardingRoutes,
-                    },
-                  ],
-                },
-                {
-                  id: PATHS.FILE + 'TELEMETRY',
-                  children: [
-                    {
-                      path: makeUrlPathRelative(PATHS.TELEMETRY),
-                      element: <Telemetry />,
-                    },
-                  ],
-                },
-              ],
             },
             {
               path: PATHS.HOME,
@@ -227,16 +154,24 @@ export const Router = () => {
                   },
                 ]
               : []),
+            {
+              path: '*',
+              element: (
+                <main className="flex h-screen flex-col items-center justify-center gap-4">
+                  <h1 className="text-4xl font-bold">Page not found</h1>
+                  <ActionButton Element="link" to={PATHS.HOME}>
+                    Go Home
+                  </ActionButton>
+                </main>
+              ),
+            },
           ],
         },
       ]),
     [app]
   )
-
   return (
-    <NetworkStatusProvider
-      engineCommandManager={kclManager.engineCommandManager}
-    >
+    <NetworkStatusProvider engineCommandManager={app.engineCommandManager}>
       <MachineApiController />
       <RouterProvider router={router} />
     </NetworkStatusProvider>

@@ -1,5 +1,9 @@
 import { signal } from '@preact/signals-core'
 import { createCloudProjectStorageProvider } from '@src/lib/cloudProjects/storage'
+import {
+  CLOUD_DIRECTORIES_FILE,
+  encodeCloudDirectories,
+} from '@src/lib/cloudProjects/runtime/directories'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import type * as ArchiveModule from '@src/lib/cloudProjects/runtime/archive'
 import { parseProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
@@ -8,9 +12,21 @@ import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
 import { createFileOperationsServices } from '@src/registry/extensions/fileOperations'
 import * as api from '@src/lib/cloudProjects/runtime/api'
 import nodefs from '@src/lib/fs-zds/nodefs'
-import { publishCurrentProject } from '@src/lib/publishing/publication'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import {
+  publishCurrentProject,
+  publishProjectFiles,
+} from '@src/lib/publishing/publication'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 
 vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   CloudApiError: (await original<typeof api>()).CloudApiError,
@@ -25,6 +41,7 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
 }))
 vi.mock('@src/lib/publishing/publication', () => ({
   publishCurrentProject: vi.fn(),
+  publishProjectFiles: vi.fn(),
 }))
 vi.mock('@src/lib/cloudProjects/runtime/archive', async (original) => ({
   ...(await original<typeof ArchiveModule>()),
@@ -47,6 +64,9 @@ const remote = {
     { id: 'toml-1', relative_path: 'project.toml', byte_size: 24 },
   ],
 }
+beforeAll(() =>
+  moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+)
 const schedulers: { dispose: () => Promise<void> }[] = []
 beforeEach(() => {
   vi.mocked(parseProjectArchive).mockResolvedValue([
@@ -82,10 +102,12 @@ const setup = (accountId?: () => string) => {
   const paths = { ...nodefs.impl, ...posix, writeFile: diskWrite }
   const services = createCloudProjectsServices(paths, () => ({
     enabled: true,
+    token: 'token',
     accountId: accountId?.(),
   }))
   const files = createFileOperationsServices(paths, undefined, () => [
     services.mount,
+    services.versionMount,
   ])
   schedulers.push(services, files)
   const offline = signal(false)
@@ -103,6 +125,84 @@ const setup = (accountId?: () => string) => {
 }
 
 describe('memory cloud storage', () => {
+  it('retires mounted versions on account changes even if the account signs back in', async () => {
+    const account = signal('alice')
+    const { storage } = setup(() => account.value)
+    vi.mocked(parseProjectArchive).mockResolvedValueOnce([
+      { relativePath: 'main.kcl', data: new TextEncoder().encode('private') },
+    ])
+    const saved = await storage.versions.open(
+      'one',
+      'previous',
+      new AbortController().signal
+    )
+    account.value = 'bob'
+    account.value = 'alice'
+    expect(saved.signal.aborted).toBe(true)
+    expect(await storage.operations.exists(saved.path)).toBe(false)
+  })
+
+  it('mounts the requested version read-only without replacing the live project', async () => {
+    const { storage, diskWrite } = setup()
+    const live = await storage.openProject('one')
+    vi.mocked(parseProjectArchive).mockResolvedValueOnce([
+      {
+        relativePath: 'parts/main.kcl',
+        data: new TextEncoder().encode('saved'),
+      },
+      {
+        relativePath: CLOUD_DIRECTORIES_FILE,
+        data: encodeCloudDirectories(['empty']),
+      },
+    ])
+    const signal = new AbortController().signal
+    const saved = await storage.versions.open('one', 'previous', signal)
+    expect(api.downloadRemoteProjectArchive).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'one',
+      'previous',
+      undefined,
+      expect.any(AbortSignal)
+    )
+    const file = posix.join(saved.path, 'parts/main.kcl')
+    const { operations } = storage
+    expect(await operations.canReadWrite(saved.path)).toBe(false)
+    expect(
+      await operations.readDirectory(posix.join(saved.path, 'empty'))
+    ).toEqual([])
+    await expect(operations.writeFile(file, 'modified')).rejects.toThrow()
+    await expect(operations.remove(file)).rejects.toThrow()
+    expect(await readTextFile(operations, file)).toBe('saved')
+    saved.release()
+    expect(await operations.exists(file)).toBe(false)
+    expect(await readTextFile(operations, posix.join(live, 'main.kcl'))).toBe(
+      'original'
+    )
+    expect(api.updateRemoteProject).not.toHaveBeenCalled()
+    expect(diskWrite).not.toHaveBeenCalled()
+  })
+
+  it('refreshes the mounted model from the current cloud revision without uploading it', async () => {
+    const { storage, storageFor } = setup()
+    const root = await storage.openProject('one')
+    const binding = storageFor(root)
+    if (!binding) throw new Error('Missing project storage')
+    vi.mocked(api.getRemoteProject).mockResolvedValue({
+      ...remote,
+      revision: '3',
+      files: [{ id: 'main-3', relative_path: 'main.kcl', byte_size: 7 }],
+    })
+    vi.mocked(parseProjectArchive).mockResolvedValueOnce([
+      { relativePath: 'main.kcl', data: new TextEncoder().encode('compact') },
+    ])
+    expect(await binding.refresh(() => true)).toMatchObject({ refreshed: true })
+    expect(storage.projects.peek()[0].revision).toBe('3')
+    expect(await storage.readFile(posix.join(root, 'main.kcl'), 'utf8')).toBe(
+      'compact'
+    )
+    expect(api.updateRemoteProject).not.toHaveBeenCalled()
+  })
+
   it('keeps all content off disk and resolves writes after cloud acknowledgement', async () => {
     const { storage, diskWrite } = setup()
     const root = await storage.openProject('one')
@@ -681,7 +781,7 @@ it('reports offline write policy only for paths belonging to cloud storage', asy
   offline.value = true
   expect(project.writeAvailability.value).toEqual({
     writable: false,
-    reason: 'Offline. Cloud project is read-only.',
+    reason: 'Offline. Cloud project is view-only.',
   })
   offline.value = false
   expect(project.writeAvailability.value).toEqual({ writable: true })
@@ -702,7 +802,7 @@ it('reports a read-only cloud project through its storage handle', async () => {
   const project = storageFor(root)!
   expect(project.writeAvailability.value).toEqual({
     writable: false,
-    reason: 'Read-only project.',
+    reason: 'View-only project.',
   })
 })
 
@@ -721,4 +821,97 @@ it('watches only the captured subtree and stops delivering changes after disposa
   stop()
   await storage.operations.writeFile(`${root}/parts/main.kcl`, 'later')
   expect(changes).toEqual([`${root}/parts/main.kcl`])
+})
+
+it('does not create a project under an account selected during initialization', async () => {
+  let account = 'original'
+  const { storage } = setup(() => account)
+  const pending = storage.createProject('Published', [
+    { relativePath: 'main.kcl', data: new TextEncoder().encode('width = 2') },
+  ])
+  account = 'replacement'
+  await expect(pending).rejects.toThrow('Cloud account changed during creation')
+  expect(api.createRemoteProject).not.toHaveBeenCalled()
+})
+
+it.each([
+  { uploaded: true as const, published: { remoteProjectId: 'one' } },
+  { uploaded: true as const, published: false as const },
+])(
+  'uses the uploaded revision for a queued edit when the publication result is $published',
+  async (result) => {
+    const { storage } = setup()
+    const root = await storage.openProject('one')
+    await storage.renameProject('one', 'Published')
+    const started = Promise.withResolvers<undefined>()
+    const gate = Promise.withResolvers<undefined>()
+    vi.mocked(publishProjectFiles).mockImplementationOnce(async (args) => {
+      expect(args.expectedRevision).toBe('2')
+      expect(args.remoteProjectId).toBe('one')
+      expect(args.deletedPaths).toEqual([])
+      started.resolve(undefined)
+      await gate.promise
+      expect(
+        new TextDecoder().decode(
+          args.files.find((file) => file.relativePath === 'main.kcl')?.data
+        )
+      ).toBe('original')
+      return result
+    })
+    const publication = storage.publishProject({
+      projectId: 'one',
+      token: 'token',
+      submission: {
+        title: 'Published',
+        description: '',
+        categoryIds: ['hardware'],
+      },
+      validate: async () => undefined,
+    })
+    await started.promise
+    let written = false
+    const write = storage.operations
+      .writeFile(posix.join(root, 'main.kcl'), 'later edit')
+      .then(() => {
+        written = true
+      })
+    vi.useFakeTimers()
+    await vi.advanceTimersByTimeAsync(7_000)
+    expect(written).toBe(false)
+    vi.mocked(api.getRemoteProject).mockResolvedValueOnce({
+      ...remote,
+      revision: '3',
+    })
+    gate.resolve(undefined)
+    await expect(publication).resolves.toEqual(result.published)
+    await write
+    expect(
+      await readTextFile(storage.operations, posix.join(root, 'main.kcl'))
+    ).toBe('later edit')
+    expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expectedRevision: '3' })
+    )
+  }
+)
+
+it('does not publish an invalid or retitled snapshot', async () => {
+  const { storage } = setup()
+  await storage.openProject('one')
+  await storage.renameProject('one', 'Published')
+  const failure = new Error('Invalid KCL')
+  const args = {
+    projectId: 'one',
+    token: 'token',
+    submission: { title: 'Published', description: '', categoryIds: [] },
+    validate: async () => failure,
+  }
+  await expect(storage.publishProject(args)).resolves.toBe(failure)
+  await expect(
+    storage.publishProject({
+      ...args,
+      submission: { ...args.submission, title: 'Other title' },
+      validate: async () => undefined,
+    })
+  ).resolves.toBeInstanceOf(Error)
+  expect(publishProjectFiles).not.toHaveBeenCalled()
 })

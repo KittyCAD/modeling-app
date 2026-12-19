@@ -13,6 +13,8 @@ import {
   writeEnvironmentConfigurationToken,
   writeEnvironmentConfigurationKittycadWebSocketUrl,
   writeEnvironmentConfigurationZookeeperWebSocketUrl,
+  readEnvironmentConfigurationApiSubdomain,
+  writeEnvironmentConfigurationApiSubdomain,
   readEnvironmentConfigurationFile,
   readEnvironmentConfigurationToken,
   readEnvironmentFile,
@@ -117,10 +119,12 @@ describe('desktop utilities', () => {
       '.gitignore',
       'file3.kcl',
       '.hidden-dir',
+      '.zoo',
       'directory1',
       'dist',
     ],
     '/test/projects/valid-project/.hidden-dir': ['secret.txt'],
+    '/test/projects/valid-project/.zoo': ['.gitignore', 'thumbnail.png'],
     '/test/projects/valid-project/directory1': [],
     '/test/projects/valid-project/dist': ['ignored.kcl'],
     '/test/projects/project-without-kcl-files': ['file3.glb'],
@@ -248,6 +252,9 @@ describe('desktop utilities', () => {
       if (path === '/test/projects/valid-project/.gitignore') {
         return 'dist\nnotes.txt\n'
       }
+      if (path === '/test/projects/valid-project/.zoo/.gitignore') {
+        return '*\n'
+      }
 
       return ''
     })
@@ -316,13 +323,82 @@ describe('desktop utilities', () => {
       ).resolves.toBe(nested)
     })
 
+    it.each(['main.kcl', 'part.kcl', undefined])(
+      'selects the entrypoint after checking all folders (nested KCL: %s)',
+      async (nestedFileName) => {
+        const { instance } = await buildTheWorldNode()
+        const projectPath = '/test/projects/project-without-kcl-files'
+        const rootMain = `${projectPath}/main.kcl`
+        const docs = `${projectPath}/docs`
+        const projects = `${projectPath}/projects`
+        const nestedFile = nestedFileName && `${projects}/${nestedFileName}`
+        const operations = {
+          ...testFileOperations,
+          stat: (path: string) =>
+            path.endsWith('/main.kcl') && path !== nestedFile
+              ? Promise.reject('ENOENT')
+              : testFileOperations.stat(path === docs ? projectPath : path),
+        }
+        await expect(
+          getDefaultKclFileForDir(
+            operations,
+            projectPath,
+            {
+              name: 'project-without-kcl-files',
+              path: projectPath,
+              children: [
+                {
+                  name: 'docs',
+                  path: docs,
+                  children: [
+                    {
+                      name: 'README.md',
+                      path: `${docs}/README.md`,
+                      children: null,
+                    },
+                  ],
+                },
+                {
+                  name: 'projects',
+                  path: projects,
+                  children:
+                    nestedFileName && nestedFile
+                      ? [
+                          {
+                            name: nestedFileName,
+                            path: nestedFile,
+                            children: null,
+                          },
+                        ]
+                      : [],
+                },
+              ],
+            },
+            await instance
+          )
+        ).resolves.toBe(nestedFile ?? rootMain)
+        if (nestedFile) {
+          expect(mockElectron.writeFile).not.toHaveBeenCalled()
+        } else {
+          expect(mockElectron.writeFile).toHaveBeenCalledExactlyOnceWith(
+            rootMain,
+            expect.any(Uint8Array),
+            { flag: 'wx' }
+          )
+        }
+      }
+    )
+
     it('preserves main.kcl created after discovery observed an empty project', async () => {
       const { instance } = await buildTheWorldNode()
       const projectPath = '/test/projects/project-without-kcl-files'
       const mainPath = `${projectPath}/main.kcl`
       const originalStat = mockElectron.stat.getMockImplementation()!
+      let fileExists = false
       mockElectron.stat.mockImplementation((path: string) =>
-        path === mainPath ? Promise.reject('ENOENT') : originalStat(path)
+        path === mainPath && !fileExists
+          ? Promise.reject('ENOENT')
+          : originalStat(path)
       )
 
       // An import can publish its source after discovery's stat but before
@@ -332,6 +408,7 @@ describe('desktop utilities', () => {
       mockElectron.writeFile.mockImplementation(
         async (path: string, data: Uint8Array, options?: { flag?: string }) => {
           if (path !== mainPath) return
+          fileExists = true
           if (options?.flag === 'wx') return Promise.reject('EEXIST')
           diskCode = new TextDecoder().decode(data)
         }
@@ -364,6 +441,12 @@ describe('desktop utilities', () => {
     })
     it('lists projects excluding hidden and without .kcl files', async () => {
       const { instance } = await buildTheWorldNode()
+      const originalStat = mockElectron.stat.getMockImplementation()!
+      mockElectron.stat.mockImplementation((path: string) =>
+        path.endsWith('/main.kcl')
+          ? Promise.reject('ENOENT')
+          : originalStat(path)
+      )
       const projects = await listProjects(
         testFileOperations,
         instance,
@@ -388,6 +471,7 @@ describe('desktop utilities', () => {
       expect(projects.map((p) => p.name)).not.toContain(
         'project-without-kcl-files'
       )
+      expect(mockElectron.writeFile).not.toHaveBeenCalled()
     })
 
     it('correctly counts directories and files', async () => {
@@ -501,13 +585,16 @@ describe('desktop utilities', () => {
       expect(project.cloudProjectId).toBe('project-123')
     })
 
-    it('shows config and dot files when app settings enable all files', async () => {
+    it('shows config, dot files, and .zoo artifacts when app settings enable all files', async () => {
       mockElectron.readFile.mockImplementation(async (path: string) => {
         if (path === '/appData/settings.toml') {
           return '[settings.app]\nshow_all_files = true\n'
         }
         if (path === '/test/projects/valid-project/.gitignore') {
           return 'dist\nnotes.txt\n'
+        }
+        if (path === '/test/projects/valid-project/.zoo/.gitignore') {
+          return '*\n'
         }
 
         return ''
@@ -538,8 +625,14 @@ describe('desktop utilities', () => {
         'environment.txt',
         '.gitignore',
         '.hidden-dir',
+        '.zoo',
         'directory1',
       ])
+      expect(
+        project.children
+          ?.find((child) => child.name === '.zoo')
+          ?.children?.map((child) => child.name)
+      ).toEqual(['.gitignore', 'thumbnail.png'])
     })
   })
 
@@ -695,6 +788,12 @@ describe('desktop utilities', () => {
         environment: ' development ',
       },
       {
+        setter: writeEnvironmentConfigurationApiSubdomain,
+        field: 'apiSubdomain',
+        value: 'value',
+        environment: ' development ',
+      },
+      {
         setter: writeEnvironmentConfigurationZookeeperWebSocketUrl,
         field: 'zookeeperWebSocketUrl',
         value: 'value',
@@ -704,6 +803,7 @@ describe('desktop utilities', () => {
     const original = {
       domain: 'existing-domain',
       token: 'old-token',
+      apiSubdomain: 'api-pr-3072',
       kittycadWebSocketUrl: 'old-engine',
       zookeeperWebSocketUrl: 'old-zookeeper',
     }
@@ -794,5 +894,23 @@ describe('desktop utilities', () => {
       mockElectron.packageJson.name = ''
       expect(actual).toBe(expected)
     })
+  })
+
+  it.each([
+    ['https://api-pr-3072.dev.zoo.dev', 'api-pr-3072'],
+    ['api/path', ''],
+  ])('validates a stored API override: %s', async (value, expected) => {
+    mockElectron.exists.mockResolvedValue(true)
+    mockElectron.readFile.mockResolvedValue(
+      JSON.stringify({ apiSubdomain: value })
+    )
+    mockElectron.packageJson.name = 'zoo-modeling-app'
+    expect(
+      await readEnvironmentConfigurationApiSubdomain(
+        testFileOperations,
+        'dev.zoo.dev'
+      )
+    ).toBe(expected)
+    mockElectron.packageJson.name = ''
   })
 })

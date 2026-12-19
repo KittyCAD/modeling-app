@@ -17,7 +17,9 @@ import { isErr } from '@src/lib/trap'
  */
 export function createProjectSources(
   getProjects: () => ProjectSessionService | undefined,
-  getDocuments: () => readonly Pick<Editor, 'src' | 'contents'>[]
+  getDocuments: (
+    session: OpenProjectSession | undefined
+  ) => readonly Pick<Editor, 'src' | 'contents'>[]
 ): ProjectSourcesService {
   // Metadata updates retain `contents`; this intermediate computed prevents a
   // title/default-file change from invalidating the execution source revision.
@@ -47,7 +49,7 @@ export function createProjectSources(
     const session = getProjects()?.currentSession.value
     const project = projectTree.value
     const documents = new Map<string, string>()
-    for (const document of getDocuments()) {
+    for (const document of getDocuments(session)) {
       const src = document.src.value
       if (!src) continue
       const path = fsZds.join(src)
@@ -93,7 +95,7 @@ export function createProjectSources(
       if (cancelled()) return new Error('Source capture was cancelled')
       const src = document.src || unnamedPath
       const working = new Map<string, Uint8Array>()
-      for (const open of getDocuments()) {
+      for (const open of getDocuments(session)) {
         const path = open.src.peek()
         if (path && !working.has(fsZds.join(path)))
           working.set(fsZds.join(path), encode(open.contents.peek()))

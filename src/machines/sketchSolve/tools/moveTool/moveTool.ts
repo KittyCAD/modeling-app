@@ -237,12 +237,12 @@ function buildSegmentCtorWithDrag({
         position: {
           x: {
             type: 'Var',
-            value: roundOff(currentCursorPosition.x),
+            value: currentCursorPosition.x,
             units,
           },
           y: {
             type: 'Var',
-            value: roundOff(currentCursorPosition.y),
+            value: currentCursorPosition.y,
             units,
           },
         },
@@ -308,27 +308,14 @@ function buildSegmentCtorWithDrag({
   return baseCtor
 }
 
-function buildApiPoint2d(
-  position: Vector2,
-  units: NumericSuffix
-): ApiPoint2d<ApiNumber> {
-  return {
-    x: {
-      value: roundOff(position.x),
-      units,
-    },
-    y: {
-      value: roundOff(position.y),
-      units,
-    },
-  }
-}
-
 function buildConstraintLabelPosition(
   position: Vector2,
   units: NumericSuffix
 ): ApiPoint2d<ApiNumber> {
-  return buildApiPoint2d(position, units)
+  return {
+    x: { value: roundOff(position.x), units },
+    y: { value: roundOff(position.y), units },
+  }
 }
 
 function buildSegmentDragAnchors({
@@ -362,7 +349,10 @@ function buildSegmentDragAnchors({
   return [
     {
       segmentId: draggedEntityId,
-      target: buildApiPoint2d(target, units),
+      target: {
+        x: { value: target.x, units },
+        y: { value: target.y, units },
+      },
     },
   ]
 }
@@ -2262,12 +2252,12 @@ export function setUpOnDragAndSelectionClickCallbacks({
                     position: {
                       x: {
                         type: 'Var',
-                        value: roundOff(x),
+                        value: x,
                         units,
                       },
                       y: {
                         type: 'Var',
-                        value: roundOff(y),
+                        value: y,
                         units,
                       },
                     },
@@ -2613,7 +2603,15 @@ export function setUpOnDragAndSelectionClickCallbacks({
         getCurrentSketchObjectsById(objects, snapshot.context.sketchId),
         context.sceneInfra
       )
-      const targetId = target?.selectionId ?? null
+      const targetId =
+        target && isInvisibleConstraintObject(target.apiObject)
+          ? (findClosestApiObjects(
+              [planeIntersectPoint.twoD.x, planeIntersectPoint.twoD.y],
+              getCurrentSketchObjectsById(objects, snapshot.context.sketchId),
+              context.sceneInfra
+            ).find((hit) => isPointSegment(hit.apiObject))?.apiObject.id ??
+            target.selectionId)
+          : (target?.selectionId ?? null)
       if (!isObjectSelectionId(targetId)) {
         // Only api objects can be dragged, ORIGIN cannot be.
         return false

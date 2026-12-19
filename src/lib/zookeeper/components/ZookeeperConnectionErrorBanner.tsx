@@ -14,9 +14,9 @@ const terminalRecoveryButtonClassName =
 export interface ZookeeperConnectionErrorBannerProps {
   connectionError?: string
   accessDeniedCode?: MlCopilotAccessDeniedCode
-  canClearChat?: boolean
   isClearingChat?: boolean
   onReconnect: () => void
+  onNewChat?: () => void
   onCheckBilling?: () => void
   onOpenBilling?: () => void
 }
@@ -31,13 +31,16 @@ type BillingRecoveryContent = {
 const BILLING_URL = withSiteBaseURL('/account/billing')
 const SUPPORT_URL = 'https://community.zoo.dev/'
 
+export const OUT_OF_CREDITS_BILLING_GUIDANCE =
+  'Open Billing to see the options available for your account.'
+
 const BILLING_RECOVERY_CONTENT: Record<
   MlCopilotAccessDeniedCode,
   BillingRecoveryContent
 > = {
   pay_as_you_go_disabled: {
     title: "You're out of Zookeeper credits.",
-    description: 'Enable pay as you go or upgrade your plan to continue.',
+    description: OUT_OF_CREDITS_BILLING_GUIDANCE,
     actionLabel: 'Manage billing',
     actionUrl: BILLING_URL,
   },
@@ -98,8 +101,8 @@ export function ZookeeperConnectionErrorBanner(
       }
       description={
         billingRecovery?.description ??
-        (props.canClearChat
-          ? 'Reconnect to try loading this conversation again.'
+        (props.onNewChat
+          ? 'Reconnect to retry loading this conversation, or start a new chat.'
           : 'Reconnect to try connecting again.')
       }
     >
@@ -134,6 +137,20 @@ export function ZookeeperConnectionErrorBanner(
         >
           {isBillingError ? 'Check again' : 'Reconnect'}
         </ActionButton>
+        {!isBillingError && props.onNewChat && (
+          <ActionButton
+            Element="button"
+            aria-label="New chat"
+            type="button"
+            className={terminalRecoveryButtonClassName}
+            iconStart={{ icon: 'plus', bgClassName: '!bg-transparent ml-1' }}
+            onClick={props.onNewChat}
+            disabled={props.isClearingChat}
+            tabIndex={0}
+          >
+            New chat
+          </ActionButton>
+        )}
       </div>
     </ZookeeperNotice>
   )

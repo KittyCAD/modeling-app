@@ -664,6 +664,7 @@ describe('borrowed native context hosts', () => {
       undefined,
       {
         create: async () => context,
+        projectSourceFiles: () => [],
         deliverResponse: (work) => work(),
         run: <T>(work: () => Promise<T>) => {
           const next = tail.then(work)
