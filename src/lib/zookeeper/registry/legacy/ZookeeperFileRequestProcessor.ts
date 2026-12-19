@@ -2,6 +2,7 @@ import type {
   ProjectFileEdit,
   ProjectOperationsService,
 } from '@src/lib/projectSession/projectOperations'
+import type { FollowSession } from '@src/lib/zookeeper/follow'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import type { MlCopilotServerMessage, MlToolResult } from '@kittycad/lib'
@@ -19,6 +20,7 @@ import {
 
 interface ZookeeperFileRequestProcessorDependencies {
   initialLastMessageId?: number
+  previewTurn?: Pick<FollowSession, 'running' | 'waitForWrites'>
   history?: ZookeeperEditPatchHistory
   getProject: () => Project | undefined
   isEditorCurrent: () => boolean
@@ -233,7 +235,9 @@ export class ZookeeperFileRequestProcessor {
       return
     }
 
-    if (this.deps.isEditorCurrent()) kclManager?.clearModelSelection()
+    if (this.deps.isEditorCurrent() && !this.deps.previewTurn?.running.peek()) {
+      kclManager?.clearModelSelection()
+    }
 
     const activeRelativePath =
       requestProjectPath && activeFilePath
@@ -307,6 +311,7 @@ export class ZookeeperFileRequestProcessor {
             this.deps.history?.cancel({ exchangeId: request.exchangeId })
         }
         try {
+          await this.deps.previewTurn?.waitForWrites()
           if (!requestIsCurrent() || !requestProjectPath) {
             cancelHistory()
             return

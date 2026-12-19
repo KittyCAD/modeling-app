@@ -7,6 +7,8 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
 import { useEffect, useRef, Suspense } from 'react'
+import { useApp } from '@src/lib/boot'
+import { modelingViewportLayersFacet } from '@src/lib/kcl/registry/contract'
 
 const hiddenPlanes = { xy: false, xz: false, yz: false }
 
@@ -28,6 +30,13 @@ export function KclScene({
   const container = useRef<HTMLDivElement>(null)
   const { session, attachScene, attachCameraViewport } = context
   const resource = session.resource.value
+  const { registry } = useApp()
+  const layers =
+    workspaceRole === 'primary'
+      ? registry.observe(modelingViewportLayersFacet).value
+      : []
+  const editingBlocked = layers.some((layer) => layer.blocksEditing(context))
+  const infra = resource?.sceneInfra
   useEffect(() => {
     const element = viewport.current
     if (!element || !resource || !isPlaywright()) return
@@ -67,13 +76,13 @@ export function KclScene({
       )
   }, [attachCameraViewport, session])
   useEffect(() => {
-    if (viewport.current && behavior && !preview)
+    if (viewport.current && behavior && !preview && !editingBlocked)
       return behavior.attachCommands(viewport.current)
-  }, [behavior, preview])
+  }, [behavior, preview, editingBlocked])
   useEffect(() => {
-    if (workspaceRole === 'primary' && !preview)
+    if (workspaceRole === 'primary' && !preview && !editingBlocked)
       return behavior?.offerCommandsInPalette?.()
-  }, [behavior, workspaceRole, preview])
+  }, [behavior, workspaceRole, preview, editingBlocked])
   useEffect(() => {
     // Starting a sketch from the Feature Tree leaves focus on the plane
     // button. Give tool shortcuts to the viewport that opened the sketch.
@@ -101,9 +110,10 @@ export function KclScene({
             fixedSizeGrid={preferences.fixedSizeGrid}
             backfaceColor={preferences.backfaceColor}
             pickingEnabled={
-              behavior
+              !editingBlocked &&
+              (behavior
                 ? behavior.pickingEnabled.value
-                : (selection?.pickingEnabled.value ?? false)
+                : (selection?.pickingEnabled.value ?? false))
             }
             defaultPlaneVisibility={
               context.interactions.active.value?.defaultPlanes.value ??
@@ -129,6 +139,16 @@ export function KclScene({
             selectionActions={behavior?.selectionActions?.value}
           />
         )}
+        {infra &&
+          layers.map(({ id, Component }) => (
+            <Suspense key={id} fallback={null}>
+              <Component
+                context={context}
+                infra={infra}
+                localRenderer={!!resource.localHost}
+              />
+            </Suspense>
+          ))}
         <KclConnectionStatus session={session} />
       </div>
       {!workspaceRole && <ModelingStatusBar context={context} />}

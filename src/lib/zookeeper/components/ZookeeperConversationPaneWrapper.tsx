@@ -15,6 +15,7 @@ import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import { useModelingContext } from '@src/hooks/useModelingContext'
+import { FollowToggle } from '@src/lib/zookeeper/components/FollowToggle'
 import { useApp } from '@src/lib/boot'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import type { LayoutPanelProps } from '@src/components/layout/Panel'
@@ -96,6 +97,7 @@ export function ZookeeperConversationPaneWrapper(
 type ConversationProps = React.ComponentProps<typeof ZookeeperConversationPane>
 export function ZookeeperPane(
   props: {
+    showFollowToggle?: boolean
     renderFrame?: (
       menu: React.ReactNode,
       content: React.ReactNode
@@ -145,12 +147,20 @@ export function ZookeeperPane(
       </ZookeeperNotice>
     </div>
   )
+  const body = props.showFollowToggle ? (
+    <>
+      <FollowToggle />
+      {content}
+    </>
+  ) : (
+    content
+  )
   return props.renderFrame ? (
-    props.renderFrame(menu, content)
+    props.renderFrame(menu, body)
   ) : (
     <>
       <AreaMenu>{menu}</AreaMenu>
-      {content}
+      {body}
     </>
   )
 }

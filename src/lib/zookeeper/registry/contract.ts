@@ -7,6 +7,7 @@ import type {
 } from '@src/lib/zookeeper/clientCommands'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import type { FollowSession } from '@src/lib/zookeeper/follow'
 import type { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
@@ -105,6 +106,10 @@ export interface ProjectClientCommands {
 export const projectClientCommandsService = service<ProjectClientCommands>(
   'zookeeper.projectClientCommands'
 )
+
+export const zookeeperFollowService = service<{
+  current: ReadonlySignal<FollowSession | undefined>
+}>('zookeeper.follow')
 
 /** Lookups can return reference data during editing. Only Zookeeper may
  * present the result, after checking the active turn and user permissions. */
