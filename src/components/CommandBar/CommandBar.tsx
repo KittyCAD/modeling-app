@@ -186,7 +186,11 @@ export const CommandBar = () => {
         cmd.send({ type: 'Close' })
       }}
       className={
-        'fixed inset-0 z-50 overflow-y-auto pb-4 pt-1 ' +
+        'fixed inset-0 z-50 overflow-y-auto pb-4 ' +
+        // Mirror Arrange's 18px inset below the header and canvas gutter.
+        (selectingCommand && !modalCommandBarHost
+          ? 'pt-[min(52px,15vh)] '
+          : 'pt-1 ') +
         (isArgumentThatShouldBeHardToDismiss ? 'pointer-events-none' : '')
       }
       data-capture-exclude=""
