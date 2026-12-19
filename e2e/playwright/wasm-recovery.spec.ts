@@ -16,7 +16,10 @@ interface WasmEvidence {
 async function visibleModelPixels(scene: SceneFixture) {
   const image = PNG.sync.read(await scene.streamWrapper.screenshot())
   const { width, height, data } = image
-  const background = (width + 1) * 4
+  // Sample inside the canvas to the left of the centered model.
+  const backgroundX = Math.floor(width / 10)
+  const backgroundY = Math.floor(height / 2)
+  const background = (backgroundY * width + backgroundX) * 4
   let foregroundPixels = 0
   for (let y = Math.floor(height / 5); y < height * 0.8; y++)
     for (let x = Math.floor(width / 5); x < width * 0.8; x++) {
