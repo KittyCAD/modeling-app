@@ -134,6 +134,17 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     plugins: [
+      mode === 'development' &&
+        process.env.npm_lifecycle_event === 'start' && {
+          name: 'zoo-local-sign-in-hint',
+          configureServer({ config: { env, logger } }) {
+            if (!env.VITE_ZOO_API_TOKEN && !env.VITE_KITTYCAD_API_TOKEN) {
+              logger.info(
+                'No Zoo dev token loaded. To use the main checkout’s token in a trusted worktree, run npm run start:local.'
+              )
+            }
+          },
+        },
       wasmFactory(),
       nodePolyfills({
         include: ['path'],

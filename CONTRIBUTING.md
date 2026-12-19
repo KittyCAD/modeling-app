@@ -118,6 +118,17 @@ The Copilot LSP plugin in the editor requires a Zoo API token to run. In product
 
 ### Developing live with the browser
 
+For a signed-in preview in a trusted checkout, run `npm run start:local` and
+open [localhost:3000](http://localhost:3000). Run `npm run start:local -- --check`
+to see where the token comes from without starting a server or contacting Zoo.
+
+Git worktrees don't inherit ignored files. The launcher checks the current
+checkout and shell first. For the default dev.zoo.dev endpoints it can also
+use the main checkout's `VITE_ZOO_API_TOKEN` from `.env.development.local`.
+It passes only the token to the local preview. Vite exposes that token to the
+browser, so keep the preview private. Use `npm start` for the regular sign-in
+flow without the worktree fallback.
+
 If you're not a Zoo employee, modeling commands are **billable** when running in
 the browser during local development! This is also true of non-Electron
 web-based tests that use the production API for modeling commands.
