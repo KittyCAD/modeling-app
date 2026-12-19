@@ -2055,7 +2055,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       const [clickCenter] = await scene.makeSelectionHelpers({
         kind: 'face',
         index: 0,
-        stream: { x: 0.5, y: 0.5, format: 'ratio' },
       })
       await clickCenter()
       await expect(modelingDialog.selection('Profiles')).toHaveText('1 region')
@@ -2133,7 +2132,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       const [clickCenter] = await scene.makeSelectionHelpers({
         kind: 'face',
         index: 0,
-        stream: { x: 0.5, y: 0.5, format: 'ratio' },
       })
       await clickCenter()
       await expect(modelingDialog.selection('Profiles')).toHaveText('1 region')
@@ -2204,7 +2202,6 @@ extrude001 = extrude(region001, length = 5)`
       const [clickCenter] = await scene.makeSelectionHelpers({
         kind: 'face',
         index: 2,
-        stream: { x: 0.5, y: 0.5, format: 'ratio' },
       })
       await clickCenter()
     })
@@ -2267,7 +2264,6 @@ extrude001 = extrude(profile001, length = 5)`
       const [clickAboveCenter] = await scene.makeSelectionHelpers({
         kind: 'face',
         index: 1,
-        stream: { x: 0.5, y: 0.5, format: 'ratio' },
       })
       await clickAboveCenter()
     })
