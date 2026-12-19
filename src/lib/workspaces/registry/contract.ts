@@ -26,9 +26,14 @@ export type ProjectAreaProps = {
 export interface GlobalAreaProps {
   children?: ReactNode
   placement?: { id: string; arrangement: Pick<Arrangement, 'get'> }
+  welcome?: ReactNode
+  libraries?: ReactNode
 }
 export type AreaContext =
-  | { scope: 'global'; content?: ReadonlyMap<string, ReactNode> }
+  | ({
+      scope: 'global'
+      content?: ReadonlyMap<string, ReactNode>
+    } & Partial<GlobalAreaProps>)
   | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
@@ -45,8 +50,9 @@ export type AreaContribution =
       scope: 'global'
       /** Keep workspace-specific starters out of unrelated area pickers. */
       availableIn?: (workspaceId: string) => boolean
-      fallbackFor?: string
       zookeeper?: AreaAutomation
+      /** Offer this Area only when its project or file counterpart is unavailable. */
+      fallbackFor?: string
       id: string
       label: string
       icon: CustomIconName
@@ -77,7 +83,10 @@ export const {
     'workspaces.projectSwitchGuard'
   ),
   workspaceTabsService: service<
-    ReturnType<typeof createWorkspaceTabs> & ReturnType<typeof createTabActions>
+    ReturnType<typeof createWorkspaceTabs> &
+      ReturnType<typeof createTabActions> & {
+        projectProblem?: ReadonlySignal<string | undefined>
+      }
   >('workspaces.tabs'),
   workspaceDefinitionsFacet: new Facet<
     WorkspaceCandidate | readonly WorkspaceCandidate[],

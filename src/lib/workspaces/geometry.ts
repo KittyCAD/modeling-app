@@ -10,9 +10,9 @@ import { area } from '@src/lib/workspaces/presets'
 
 export { emptyId } from '@src/lib/workspaces/layout'
 // A grid step includes the gutter after each square. Split weights exclude it.
-export const gutter = 6
+export const gutter = 4
 export const grid = 60
-export const areaRadius = 10
+export const areaRadius = 12
 export function snapEnd(position: number) {
   return Math.round((position + gutter) / grid) * grid - gutter
 }
