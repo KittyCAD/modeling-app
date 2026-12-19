@@ -12,7 +12,7 @@ To show a result alongside chat, use `application.area` with `area_id` set to `d
 
 The reader and command load the same [bundled index](../docs/catalog.ts) on first use. Text search runs locally. Images, videos, interactive examples and live pricing rely on the website. API entries summarize operations and link to the full reference.
 
-To refresh the snapshot, run `python3 scripts/sync-zoo-docs.py /path/to/website <website-revision>` from the modeling-app root with PyYAML installed. The website checkout needs the documentation submodule commit pinned by that revision. The script records both revisions in [sources.txt](../docs/sources.txt).
+To refresh the snapshot, run `python3 scripts/sync-zoo-docs.py /path/to/website <website-revision>` from the modeling-app root with PyYAML and the app's npm dependencies installed. The website checkout needs the documentation submodule commit pinned by that revision. The script records both revisions in [sources.txt](../docs/sources.txt). It uses the app's Markdown parser in Node.js to store searchable plain text alongside each article's Markdown in [pages.jsonl](../docs/pages.jsonl).
 
 ## Account
 

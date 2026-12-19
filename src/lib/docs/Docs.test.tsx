@@ -13,6 +13,7 @@ import docs from '@src/lib/docs/registry'
 import Docs from '@src/lib/docs/Docs'
 import { pages, searchDocs } from '@src/lib/docs/catalog'
 import { searchDocumentation } from '@src/lib/docs/command'
+import { markdownToPlainText } from '@src/lib/markdown'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { ClientCommandError } from '@src/lib/zookeeper/clientCommands'
 
@@ -54,6 +55,24 @@ it('finds article text as well as titles and ranks exact matches above mentions'
   expect(new Set(pages.map((p) => p.path)).size).toBe(pages.length)
 })
 
+it('keeps the bundled search text in sync with each article', () => {
+  for (const page of pages) {
+    expect(page.text, page.path).toBe(
+      markdownToPlainText(page.body).replace(/\s+/g, ' ')
+    )
+  }
+})
+
+it('preserves identifiers and type unions in search excerpts', () => {
+  const cli = searchDocs('ZOO_API_TOKEN').find(
+    (hit) => hit.path === '/docs/developer-tools/cli/manual/zoo'
+  )
+  expect(cli).toMatchObject({
+    excerpt: expect.stringContaining('ZOO_API_TOKEN'),
+  })
+  expect(searchDocs('extrude')[0].excerpt).toContain('Sketch | Face')
+})
+
 it('gives Zookeeper bounded, paged citations with no raw document payload', async () => {
   const first = await searchDocumentation({ query: 'sketch' })
   if (first instanceof Error) throw first
@@ -69,6 +88,7 @@ it('gives Zookeeper bounded, paged citations with no raw document payload', asyn
     expect(hit.url).toMatch(/^https:\/\/zoo\.dev\/docs\//)
     expect(hit.excerpt.length).toBeLessThanOrEqual(500)
     expect(hit).not.toHaveProperty('body')
+    expect(hit).not.toHaveProperty('text')
   }
   expect(second.results.every((result) => !urls.includes(result.url))).toBe(
     true

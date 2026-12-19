@@ -1,7 +1,8 @@
 """Refresh the offline Docs area from a website checkout with its documentation submodule.
 
 Usage: python3 scripts/sync-zoo-docs.py ../website [website-revision]
-Requires PyYAML. Reads Git objects without changing either checkout.
+Requires PyYAML, Node.js and the app's npm dependencies.
+Reads Git objects without changing either source checkout.
 """
 
 import io
@@ -206,6 +207,12 @@ def main():
     pages.sort(key=lambda p: p["path"])
     if not pages or len({p["path"] for p in pages}) != len(pages):
         raise ValueError("Missing or duplicate documentation routes")
+    pages = json.loads(
+        subprocess.check_output(
+            ["node", Path(__file__).with_name("add-docs-search-text.mjs")],
+            input=json.dumps(pages).encode(),
+        )
+    )
     (OUTPUT / "sources.txt").write_text(
         f"KittyCAD/website {revision}\nKittyCAD/documentation {docs}\n\n{license_text}"
     )

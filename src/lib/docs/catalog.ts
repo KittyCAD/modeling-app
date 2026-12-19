@@ -4,6 +4,7 @@ type Article = {
   path: string
   title: string
   body: string
+  text: string
   excerpt: string
   keywords: string
 }
@@ -61,15 +62,6 @@ function topicFor(path: string) {
   )
 }
 
-function plainText(markdown: string) {
-  return markdown
-    .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
-    .replace(/\[([^\]]*)\]\([^)]+\)/g, '$1')
-    .replace(/[#*_~|`]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
 export const pages = raw
   .trimEnd()
   .split('\n')
@@ -80,17 +72,13 @@ export const pages = raw
 export type Page = (typeof pages)[number]
 export const byPath = new Map(pages.map((page) => [page.path, page]))
 
-// This module is lazy. Index once and share the text across all placements and client calls.
-const index = pages.map((page) => {
-  const text = plainText(page.body)
-  return {
-    page,
-    title: page.title.toLowerCase(),
-    context: [page.topic, page.keywords, page.excerpt].join(' ').toLowerCase(),
-    text,
-    lower: text.toLowerCase(),
-  }
-})
+// The sync script extracts text so the first search can skip parsing Markdown.
+const index = pages.map((page) => ({
+  page,
+  title: page.title.toLowerCase(),
+  context: [page.topic, page.keywords, page.excerpt].join(' ').toLowerCase(),
+  lower: page.text.toLowerCase(),
+}))
 
 const stopWords = new Set('a an the how to do i can in with is what'.split(' '))
 
@@ -102,7 +90,7 @@ export function searchDocs(query: string) {
   const terms = [...new Set(keywords.length ? keywords : words)]
   if (!terms.length) return []
   return index
-    .flatMap(({ page, title, context, text, lower }) => {
+    .flatMap(({ page, title, context, lower }) => {
       let score =
         title === phrase
           ? 100
@@ -123,6 +111,7 @@ export function searchDocs(query: string) {
         }
       }
       // Prefer the introduction for title matches. For body hits, start at a nearby sentence.
+      const { text } = page
       const at = title.includes(phrase) ? 0 : match
       const sentence = text.lastIndexOf('. ', at)
       const start =
