@@ -774,6 +774,105 @@ describe('Zookeeper session controller', () => {
     }
   )
 
+  it.each([false, true])(
+    'saves the chat identity before capturing its cloud revision (scoped: %s)',
+    async (scoped) => {
+      const h = createHarness({
+        scoped,
+        cloudProjectId: 'remote-one',
+        actorState: 'await',
+      })
+      const saved = Promise.withResolvers<undefined>()
+      let remoteRevision = 'before-chat-save'
+      h.savedRevision.mockImplementation(() => remoteRevision)
+      vi.mocked(
+        h.conversationStore.saveProjectConversationId
+      ).mockImplementation(async () => {
+        await saved.promise
+        remoteRevision = 'after-chat-save'
+      })
+      h.executingEditor.value = h.kclManager
+      h.actor.emit('ready-await', {
+        cloudProjectSave: true,
+        conversationId: 'new-chat',
+        conversation: { exchanges: [] },
+      })
+      h.controller.sendOrQueue('edit this bracket', undefined, [])
+      try {
+        await waitFor(() =>
+          expect(
+            h.conversationStore.saveProjectConversationId
+          ).toHaveBeenCalledWith({
+            projectId,
+            conversationId: 'new-chat',
+          })
+        )
+        expect(
+          sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)
+        ).toEqual([])
+      } finally {
+        saved.resolve(undefined)
+      }
+      await waitFor(() =>
+        expect(
+          sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)
+        ).toEqual([
+          expect.objectContaining({ savedCloudRevision: remoteRevision }),
+        ])
+      )
+    }
+  )
+
+  it('reports a failed cloud chat save and retries the queued prompt', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const showError = vi.spyOn(toast, 'error').mockReturnValue('error')
+    const h = createHarness({
+      scoped: true,
+      cloudProjectId: 'remote-one',
+      actorState: 'await',
+    })
+    const save = Promise.withResolvers<undefined>()
+    vi.mocked(h.conversationStore.saveProjectConversationId)
+      .mockReturnValueOnce(save.promise)
+      .mockResolvedValue(undefined)
+    h.executingEditor.value = h.kclManager
+    h.savedRevision.mockReturnValue('saved-revision')
+    h.actor.emit('ready-await', {
+      cloudProjectSave: true,
+      conversationId: 'new-chat',
+      conversation: { exchanges: [] },
+    })
+    h.controller.sendOrQueue('edit this bracket', undefined, [])
+    await waitFor(() =>
+      expect(
+        h.conversationStore.saveProjectConversationId
+      ).toHaveBeenCalledOnce()
+    )
+    save.reject(new Error('Could not save the project.'))
+    await waitFor(() =>
+      expect(showError).toHaveBeenCalledWith(
+        expect.stringContaining('Could not save the project.'),
+        expect.anything()
+      )
+    )
+    expect(
+      sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)
+    ).toEqual([])
+    const queued = h.controller.queue.peek()[0]
+    expect(queued.text).toBe('edit this bracket')
+    h.controller.steer(queued.id)
+    await waitFor(() =>
+      expect(
+        sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)
+      ).toEqual([
+        expect.objectContaining({ savedCloudRevision: 'saved-revision' }),
+      ])
+    )
+    expect(h.conversationStore.saveProjectConversationId).toHaveBeenCalledTimes(
+      2
+    )
+  })
+
   it('owns billing transitions and auth rotation without a mounted pane', () => {
     const { actor, billingSend, controller, conversationStore } =
       createHarness()
