@@ -269,6 +269,12 @@ export function connectApplication(
           return new ClientCommandError(
             'Choose a compatible Area action and intent.'
           )
+        const permitted = () =>
+          args.intent === 'explicit' || automation.proactive()
+        if (!permitted())
+          return new ClientCommandError(
+            'Automatic Workspace changes are disabled.'
+          )
         const visible = () => {
           const layout = inputs.arrangement()?.get()
           return (
@@ -308,6 +314,11 @@ export function connectApplication(
         if (action.ready && (status === 'timeout' || !ready()))
           return new ClientCommandError(
             'The Area is still loading. Inspect it again.'
+          )
+        // The user may have disabled proactive changes while the Area loaded.
+        if (!permitted())
+          return new ClientCommandError(
+            'Automatic Workspace changes are disabled.'
           )
         const result = await action.run(
           group,

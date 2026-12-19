@@ -1,3 +1,4 @@
+import { setProactiveWorkspaceChanges } from '@src/lib/zookeeper/workspacePreferences'
 import { signal } from '@preact/signals-core'
 import { Registry } from 'plankton'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
@@ -80,7 +81,7 @@ async function startChat() {
   const { automation } = connect.mock.calls[0][0]
   if (!transport.prepareTurn) throw new Error('Missing turn setup')
   await transport.prepareTurn('first', 'chat')
-  const startSketch = () => {
+  const startSketch = (intent: 'explicit' | 'proactive' = 'explicit') => {
     if (!automation?.execute) throw new Error('Missing automation')
     return automation.execute(
       {
@@ -88,7 +89,7 @@ async function startChat() {
         arguments: {
           area_id: 'kcl.modeling',
           action: 'sketchToolbar',
-          intent: 'explicit',
+          intent,
         },
       },
       vi.fn(),
@@ -173,4 +174,27 @@ it('rejects a paused action superseded by a new prompt in the same chat and tab'
   expect(first?.pending.peek()).toBeUndefined()
   first?.continue()
   expect(resume).not.toHaveBeenCalled()
+})
+
+it('respects an opt-out on an already visible Area without blocking explicit requests', async () => {
+  const { startSketch, loaded, action } = await startChat()
+  loaded.value = true
+  setProactiveWorkspaceChanges('test-account', false)
+  expect(await startSketch('proactive')).toMatchObject({
+    message: expect.stringContaining('disabled'),
+  })
+  expect(action.run).not.toHaveBeenCalled()
+  expect(await startSketch()).toEqual({ completed: true })
+  expect(action.run).toHaveBeenCalledOnce()
+})
+
+it('rechecks permission after waiting for an Area to load', async () => {
+  const { startSketch, loaded, action } = await startChat()
+  const waiting = startSketch('proactive')
+  setProactiveWorkspaceChanges('test-account', false)
+  loaded.value = true
+  expect(await waiting).toMatchObject({
+    message: expect.stringContaining('disabled'),
+  })
+  expect(action.run).not.toHaveBeenCalled()
 })
