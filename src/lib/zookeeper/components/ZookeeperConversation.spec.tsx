@@ -115,6 +115,51 @@ describe('ZookeeperConversation', () => {
 
   afterEach(() => vi.restoreAllMocks())
 
+  test('offers Stop only for an empty draft during a turn and queues typed follow-ups', () => {
+    const props: ZookeeperConversationProps = {
+      isLoading: false,
+      conversation: { exchanges: [] },
+      contexts: [],
+      onProcess: vi.fn(),
+      onCancel: vi.fn(),
+      onReconnect: vi.fn(),
+      needsReconnect: false,
+      hasPromptCompleted: false,
+      isProcessing: true,
+      queue: [],
+      onRemoveFromQueue: vi.fn(),
+      onSteer: vi.fn(),
+    }
+    const { rerender } = render(<ZookeeperConversation {...props} />)
+    const input = screen.getByTestId('ml-ephant-conversation-input')
+    const stop = () => screen.queryByRole('button', { name: 'Stop response' })
+    expect(stop()).toBeEnabled()
+    enterPrompt(input, 'Add a hole')
+    expect(stop()).toBeNull()
+    fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
+    expect(props.onProcess).toHaveBeenCalledExactlyOnceWith(
+      'Add a hole',
+      undefined,
+      []
+    )
+    expect(props.onCancel).not.toHaveBeenCalled()
+    enterPrompt(input, '  ')
+    fireEvent.click(screen.getByRole('button', { name: 'Stop response' }))
+    expect(props.onCancel).toHaveBeenCalledOnce()
+    expect(props.onProcess).toHaveBeenCalledOnce()
+    rerender(
+      <ZookeeperConversation
+        {...props}
+        isProcessing={false}
+        hasPromptCompleted
+      />
+    )
+    expect(stop()).toBeNull()
+    expect(
+      screen.getByTestId('ml-ephant-conversation-input-button')
+    ).toBeVisible()
+  })
+
   test('submits the chat prompt with Enter after text composition finishes', () => {
     const onProcess = vi.fn()
     render(

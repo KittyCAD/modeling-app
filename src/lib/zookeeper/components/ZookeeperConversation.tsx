@@ -262,6 +262,14 @@ export const ZookeeperConversationInput = (
             label="Message Zookeeper"
             testId="ml-ephant-conversation-input"
             sendId="ml-ephant-conversation-input-button"
+            stop={
+              props.isProcessing
+                ? {
+                    run: props.onCancel,
+                    testId: 'ml-ephant-conversation-cancel-button',
+                  }
+                : undefined
+            }
             key={JSON.stringify([props.modeScopeKey, props.defaultPrompt])}
             placeholder={
               props.isProcessing ? 'Queue a follow-up…' : 'Ask Zookeeper…'
@@ -283,11 +291,11 @@ export const ZookeeperConversationInput = (
             onSubmit={onClick}
           />
         </ConversationMode.Provider>
-        <div
-          className="flex justify-end gap-1"
-          data-testid="ml-ephant-composer-actions"
-        >
-          <div className="flex flex-none flex-row gap-1">
+        {(props.onRestoreMigration || props.onMigrateKcl) && (
+          <div
+            className="flex justify-end gap-1"
+            data-testid="ml-ephant-composer-actions"
+          >
             {props.onRestoreMigration && (
               <ActionButton
                 Element="button"
@@ -311,20 +319,8 @@ export const ZookeeperConversationInput = (
                 Migrate to KCL 3
               </ActionButton>
             )}
-            {props.isProcessing && (
-              <button
-                data-testid="ml-ephant-conversation-cancel-button"
-                onClick={props.onCancel}
-                className="m-0 p-1 rounded-sm border-none bg-destroy-10 text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10 group-hover:brightness-110"
-              >
-                <CustomIcon name="close" className="w-5 h-5" />
-                <Tooltip position="top" hoverOnly={true}>
-                  <span>Cancel</span>
-                </Tooltip>
-              </button>
-            )}
           </div>
-        </div>
+        )}
       </div>
       <div className="text-3 text-xs">
         Zookeeper can make mistakes. We send selection context to help. Always

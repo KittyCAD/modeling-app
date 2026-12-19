@@ -56,6 +56,7 @@ export interface Props {
   preview?: (file: File, pasted: boolean) => ReactNode
   controls?: readonly ComposerControl[]
   sendId?: string
+  stop?: { run: () => void; testId?: string }
   allowEmpty?: boolean
   hideSend?: boolean
 }
@@ -119,6 +120,7 @@ export function Composer(props: Props) {
     props.preview ?? behaviors.find((b) => b.preview)?.preview
   )
   const hasFiles = (props.fileDraft ?? localDraft).items.length > 0
+  const stop = !text.trim() && !hasFiles ? props.stop : undefined
   const input = {
     attach: (props.fileDraft ?? localDraft).append,
     text,
@@ -479,36 +481,58 @@ export function Composer(props: Props) {
               insert(from, to, space + value)
             }}
           />
-          {!props.hideSend && (
-            <button
-              type="button"
-              ref={sendButton}
-              className={styles.send}
-              disabled={
-                attachments.loading ||
-                dictating ||
-                disabled ||
-                pending ||
-                (!active && (menu !== undefined || !props.onSubmit))
-              }
-              aria-label={active?.label ?? props.sendLabel ?? 'Send'}
-              data-testid={props.sendId}
-              onClick={() => void execute(active)}
-            >
-              <svg
-                aria-hidden
-                width="18"
-                height="18"
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
+          {!props.hideSend &&
+            (stop ? (
+              <button
+                type="button"
+                ref={sendButton}
+                className={styles.send}
+                aria-label="Stop response"
+                title="Stop response"
+                data-testid={stop.testId}
+                onClick={stop.run}
               >
-                <path d="M10 16V4m-5 5 5-5 5 5" />
-              </svg>
-            </button>
-          )}
+                <svg aria-hidden width="18" height="18" viewBox="0 0 20 20">
+                  <rect
+                    x="4"
+                    y="4"
+                    width="12"
+                    height="12"
+                    rx="2"
+                    fill="currentColor"
+                  />
+                </svg>
+              </button>
+            ) : (
+              <button
+                type="button"
+                ref={sendButton}
+                className={styles.send}
+                disabled={
+                  attachments.loading ||
+                  dictating ||
+                  disabled ||
+                  pending ||
+                  (!active && (menu !== undefined || !props.onSubmit))
+                }
+                aria-label={active?.label ?? props.sendLabel ?? 'Send'}
+                data-testid={props.sendId}
+                onClick={() => void execute(active)}
+              >
+                <svg
+                  aria-hidden
+                  width="18"
+                  height="18"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                >
+                  <path d="M10 16V4m-5 5 5-5 5 5" />
+                </svg>
+              </button>
+            ))}
         </div>
       </div>
       {props.mode && (
