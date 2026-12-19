@@ -1,4 +1,5 @@
 import { TEST_SETTINGS_KEY } from '@e2e/playwright/storageStates'
+import { waitForWebKitBillingToSettle } from '@e2e/playwright/lib/appSetup'
 import {
   settingsToToml,
   tomlToSettings,
@@ -47,9 +48,6 @@ test(
         appearance: { theme: 'light' },
       },
     }
-    // WebKit reports startup fetches interrupted by a reload as CORS errors.
-    // Let those requests finish before either of the setup reloads.
-    await page.waitForLoadState('networkidle')
     await page.addInitScript(
       ({ key, value }) => {
         // The shared fixture resets user settings on reload. Restore the app's
@@ -62,8 +60,8 @@ test(
       },
       { key: TEST_SETTINGS_KEY, value: settingsToToml(settings) }
     )
-    await page.waitForLoadState('networkidle')
-
+    // The project event stream stays open. Only billing needs to finish before WebKit reloads.
+    await waitForWebKitBillingToSettle(page)
     await folderSetupFn(async (dir) => {
       const project = await fs.join(dir, 'viewport-rendering')
       await fs.mkdir(project, { recursive: true })
