@@ -355,7 +355,10 @@ export function createProjectCommands({
           toast.error(project.message)
           return
         }
-        if (project?.default_file) navigateToProject(project.address)
+        if (!project) return
+        const navigate = workspaceNavigation?.()
+        if (navigate) return navigate(projectRoute(project.address))
+        if (project.default_file) navigateToProject(project.address)
         return
       }
 

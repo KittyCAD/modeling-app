@@ -1266,6 +1266,30 @@ describe('ProjectCard', () => {
     }
   )
 
+  test('focuses a requested library project by ID when it arrives without stealing focus on refresh', () => {
+    const first = { ...cloudProject, id: 'first' }
+    const second = { ...cloudProject, id: 'second' }
+    const list = (projects: HomeProjectEntry[]) => (
+      <BrowserRouter>
+        <ProjectCardList
+          projects={projects}
+          focusProjectId="second"
+          projectActions={createProjectActions()}
+          fileOperations={fileOperations}
+          projectStatuses={new Map()}
+          onDuplicateToLibrary={vi.fn()}
+        />
+      </BrowserRouter>
+    )
+    const { rerender } = render(list([first]))
+    rerender(list([first, second]))
+    const [other, requested] = screen.getAllByTestId('project-link')
+    expect(requested).toHaveFocus()
+    other.focus()
+    rerender(list([second, first]))
+    expect(other).toHaveFocus()
+  })
+
   test('an empty local project stays disabled without Workspace navigation', () => {
     const { projectActions } = renderProjectCard({
       project: { ...cardProject('local'), defaultFile: undefined },

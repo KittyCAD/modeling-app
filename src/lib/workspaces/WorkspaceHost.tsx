@@ -106,6 +106,16 @@ function AreaContent({
         placement={
           host.arrangement && { id: layout.id, arrangement: host.arrangement }
         }
+        welcome={
+          context.scope === 'global'
+            ? (context.welcome ?? context.content?.get('home.welcome'))
+            : null
+        }
+        libraries={
+          context.scope === 'global'
+            ? (context.libraries ?? context.content?.get('home.libraries'))
+            : null
+        }
       >
         {context.scope === 'global' ? context.content?.get(area.id) : undefined}
       </area.Component>
