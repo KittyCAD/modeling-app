@@ -160,6 +160,25 @@ it('respects reduced motion when expanding an Area', async () => {
   expect(animate).not.toHaveBeenCalled()
 })
 
+it('renders a placed starter when the picker offers its live counterpart', async () => {
+  const user = userEvent.setup()
+  const placed = areas.map((a) =>
+    a.id === 'welcome' ? { ...a, fallbackFor: 'usage' } : a
+  )
+  render(
+    <WorkspaceHost
+      areas={placed}
+      layout={area('starter', 'global', 'welcome')}
+      update={vi.fn()}
+      context={{ scope: 'global' }}
+    />
+  )
+  expect(screen.getByText('Getting started')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Show area types' }))
+  expect(screen.getByRole('option', { name: 'Usage' })).toBeVisible()
+  expect(screen.queryByRole('option', { name: 'Welcome' })).toBeNull()
+})
+
 it('offers only types in the current scope and replaces the content and menu together', async () => {
   const user = userEvent.setup()
   render(<Example />)

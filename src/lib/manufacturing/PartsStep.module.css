@@ -1,0 +1,208 @@
+.partsStep {
+  @apply flex min-w-0 flex-1 flex-col;
+}
+
+.body {
+  @apply flex min-w-0 flex-col gap-3;
+  padding-block-end: 0.875rem;
+}
+
+.body h3 {
+  @apply m-0 text-sm font-semibold;
+}
+
+.project,
+.inline,
+.partHeader {
+  @apply flex min-w-0 items-center gap-2;
+}
+
+.project {
+  @apply flex-wrap justify-between;
+  margin-block-end: 0.1875rem;
+}
+
+.project small {
+  @apply flex min-w-0 items-center gap-1 text-xs text-2;
+}
+
+.project small svg {
+  @apply size-3.5 shrink-0;
+}
+
+.section {
+  @apply grid min-w-0 gap-2;
+}
+
+.count {
+  @apply min-w-5 rounded bg-3 px-1 text-center text-xs text-2;
+}
+
+.list {
+  @apply m-0 grid min-w-0 list-none gap-1 p-0;
+}
+
+.empty {
+  @apply m-0 rounded-lg border border-dashed b-4 px-2.5 py-2 text-xs text-2;
+}
+
+.part {
+  @apply relative grid min-w-0 gap-1 rounded-lg bg-2 px-2.5 py-2;
+}
+
+.part[data-editing="true"] {
+  @apply outline outline-1 outline-primary/60;
+  outline-offset: -1px;
+}
+
+.rowToggle {
+  @apply m-0 flex min-h-7 min-w-0 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left text-sm text-default;
+}
+
+.rowToggle strong {
+  @apply min-w-0 font-semibold;
+  overflow-wrap: anywhere;
+}
+
+.rowToggle::after {
+  content: "";
+  @apply absolute inset-0 rounded-lg;
+}
+
+.rowToggle:hover:enabled::after {
+  @apply outline outline-1 outline-color-4;
+  outline-offset: -1px;
+}
+
+.part .rowToggle:focus-visible {
+  outline: none;
+}
+
+.rowToggle:focus-visible::after {
+  @apply outline outline-2 outline-primary;
+  outline-offset: -2px;
+}
+
+.remove {
+  @apply relative z-10;
+}
+
+.modelIcon {
+  @apply size-4 shrink-0 text-primary;
+}
+
+.meta {
+  @apply m-0 pl-6 text-xs text-2;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.meta strong {
+  @apply text-default;
+}
+
+.note {
+  @apply m-0 text-xs text-2;
+  overflow-wrap: anywhere;
+}
+
+.feedback {
+  @apply text-xs text-2;
+  overflow-wrap: anywhere;
+}
+
+.feedback:empty {
+  display: none;
+}
+
+.composer {
+  @apply grid min-w-0 gap-2.5 border-t b-4 pt-3;
+}
+
+.picker {
+  @apply grid min-w-0 gap-2;
+}
+
+.selectWrap {
+  @apply relative block min-w-0;
+}
+
+.selectWrap .modelIcon {
+  @apply pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2;
+}
+
+.picker .selectWrap select {
+  min-height: 2.125rem;
+  padding-inline-start: 2.125rem;
+}
+
+.modelStatic {
+  @apply flex min-h-8 min-w-0 items-center gap-2 rounded-lg bg-2 px-2.5 py-1 text-sm;
+  overflow-wrap: anywhere;
+}
+
+.fields {
+  @apply m-0 grid min-w-0 gap-2.5 border-0 p-0;
+}
+
+.specifications {
+  @apply grid min-w-0 grid-cols-4 gap-x-2.5 gap-y-2;
+}
+
+.specifications label:has(select) {
+  @apply col-span-2;
+}
+
+.specifications label:has(textarea) {
+  @apply col-span-3;
+}
+
+.drawings {
+  @apply text-xs text-2;
+}
+
+.drawings summary {
+  @apply cursor-pointer py-0.5;
+}
+
+.drawings .check {
+  @apply mt-1.5 flex min-w-0 flex-row items-center gap-2 pl-2 text-default;
+  overflow-wrap: anywhere;
+}
+
+.check input {
+  @apply m-0 size-4 shrink-0 accent-primary;
+}
+
+.actions {
+  @apply flex flex-wrap items-center gap-1;
+}
+
+.composer .message {
+  @apply m-0 rounded-lg bg-2 px-2.5 py-2 text-xs;
+}
+
+.footer {
+  @apply sticky bottom-0 z-20 mt-auto flex flex-wrap items-center gap-2 border-t b-4 bg-default py-2.5;
+  margin-block-end: -1rem;
+}
+
+.footer button {
+  @apply ml-auto;
+}
+
+@container quote (width < 20rem) {
+  .specifications {
+    @apply grid-cols-1;
+  }
+
+  .specifications label {
+    grid-column: auto;
+  }
+}
+
+@container quote (height < 14rem) {
+  .footer {
+    position: static;
+  }
+}
