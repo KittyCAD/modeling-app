@@ -701,3 +701,11 @@ it('keeps edits and shows the validation message and request reference', async (
   expect(screen.getByLabelText('Username')).toHaveValue('taken')
   expect(auth.send).not.toHaveBeenCalled()
 })
+
+it('labels the profile region without repeating the Area heading', async () => {
+  render(<AccountArea />)
+  await screen.findByText(/Confirmation pending/i)
+  const details = billingSection('Account details')
+  expect(details.getByRole('button', { name: 'Edit details' })).toBeVisible()
+  expect(details.queryByRole('heading')).toBeNull()
+})

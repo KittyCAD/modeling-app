@@ -78,10 +78,31 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
   }
   return (
     <>
-      <Section
-        title="Account details"
-        action={
-          !original && (
+      <section aria-label="Account details" className={styles.section}>
+        <div className={row}>
+          <div className="flex min-w-0 items-center gap-3">
+            {user.image ? (
+              <img
+                className="size-12 shrink-0 rounded-full object-cover"
+                src={user.image}
+                alt=""
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="grid size-12 shrink-0 place-items-center rounded-full bg-2 text-lg font-medium"
+              >
+                {displayName[0].toUpperCase()}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="text-lg font-medium tracking-tight">
+                {displayName}
+              </p>
+              <p className="text-2">{user.email}</p>
+            </div>
+          </div>
+          {!original && (
             <ActionButton
               Element="button"
               variant="secondary"
@@ -89,28 +110,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
             >
               Edit details
             </ActionButton>
-          )
-        }
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          {user.image ? (
-            <img
-              className="size-12 shrink-0 rounded-full object-cover"
-              src={user.image}
-              alt=""
-            />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="grid size-12 shrink-0 place-items-center rounded-full bg-2 text-lg font-medium"
-            >
-              {displayName[0].toUpperCase()}
-            </span>
           )}
-          <div className="min-w-0">
-            <p className="text-lg font-medium tracking-tight">{displayName}</p>
-            <p className="text-2">{user.email}</p>
-          </div>
         </div>
         {original ? (
           <form
@@ -196,7 +196,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
         ) : (
           <LoadStatus {...methods} label="sign-in methods" />
         )}
-      </Section>
+      </section>
       <Preferences token={token} />
       <Section title="Delete account">
         <p className="text-2">
