@@ -3032,20 +3032,18 @@ export class KclManager extends File {
 
         const { start, end } = node
 
-        if (!start || !end)
+        if (!Number.isFinite(start) || !end)
           return {
             selections: undefined,
             newAst: astWithUpdatedSource,
           }
 
-        if (start && end) {
-          returnVal.graphSelections.push({
-            codeRef: {
-              range: topLevelRange(start, end),
-              pathToNode: path,
-            },
-          })
-        }
+        returnVal.graphSelections.push({
+          codeRef: {
+            range: topLevelRange(start, end),
+            pathToNode: path,
+          },
+        })
       }
     }
 
