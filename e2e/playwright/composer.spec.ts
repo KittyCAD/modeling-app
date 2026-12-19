@@ -135,12 +135,19 @@ test(
     // The shared setup starts with reduced motion.
     await expect(attach).toBeVisible()
     await expect(send).toBeVisible()
-    const background = () =>
-      send.evaluate((button) => getComputedStyle(button).backgroundColor)
-    const idle = await background()
+    // Read visibility and color in the same frame before the highlight fades.
+    const sendState = () =>
+      send.evaluate((button) => ({
+        visible: button.checkVisibility({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+        }),
+        color: getComputedStyle(button).backgroundColor,
+      }))
+    const idle = await sendState()
     await prompt.fill('Design a small hinge')
-    const ready = await background()
-    expect(ready).not.toBe(idle)
+    const ready = await sendState()
+    expect(ready.color).not.toBe(idle.color)
     await prompt.clear()
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.reload({ waitUntil: 'domcontentloaded' })
@@ -164,8 +171,10 @@ test(
     await expect(send).toBeHidden()
     await expect(prompt).toHaveValue('Design a small hinge')
     await prompt.clear()
-    await expect.poll(() => send.isVisible(), { intervals: [100] }).toBe(true)
-    expect(await background()).toBe(ready)
+    await expect.poll(sendState, { intervals: [16] }).toEqual({
+      visible: true,
+      color: ready.color,
+    })
     const artwork = () =>
       logo
         .locator('path:visible')
@@ -175,7 +184,7 @@ test(
     const atReveal = await artwork()
     expect(atReveal.length).toBeGreaterThan(0)
     await expect.poll(artwork).not.toEqual(atReveal)
-    await expect(send).toHaveCSS('background-color', idle)
+    await expect(send).toHaveCSS('background-color', idle.color)
   }
 )
 

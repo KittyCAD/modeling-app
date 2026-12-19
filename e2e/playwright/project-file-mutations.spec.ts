@@ -7,6 +7,7 @@ import { prepareStorage } from '@e2e/playwright/lib/projectStorageFixture'
 import { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import { FileTreeFixture } from '@e2e/playwright/fixtures/fileTreeFixture'
 import { CmdBarFixture } from '@e2e/playwright/fixtures/cmdBarFixture'
+import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { testsInputPath } from '@e2e/playwright/lib/testPaths'
 
 const web = process.env.TARGET === 'web'
@@ -50,6 +51,7 @@ storageBrowserTest(
       .click()
 
     await expectActiveFile(page, 'assembly.kcl')
+    await new SceneFixture(page).connectionEstablished()
     await expect
       .poll(() => cmdBar.getState())
       .toMatchObject({
