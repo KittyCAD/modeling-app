@@ -1071,10 +1071,10 @@ function addDimensionListener({
       runtime.draftContext = draftContext
       toastToolbar(
         draftContext.type === 'angle'
-          ? 'Move mouse to choose sector, then click to place label.'
+          ? 'Move mouse to choose sector, then click to place label. Double-click it to enter an angle.'
           : draftContext.distance.kind === 'pointPoint'
-            ? 'Move mouse to choose distance type, then click to place label.'
-            : 'Move mouse, then click to place label.',
+            ? 'Move mouse to choose distance type, then click to place label. Double-click it to enter a value.'
+            : 'Move mouse, then click to place label. Double-click it to enter a value.',
         {
           id: DIMENSION_PLACEMENT_PROMPT_TOAST_ID,
           duration: Number.POSITIVE_INFINITY,
