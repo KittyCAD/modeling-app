@@ -431,6 +431,7 @@ describe('project settings serialization regression', () => {
         {
           app: {
             allowOrbitInSketchMode: true,
+            chatColorScheme: 'blue',
             reduceMotion: true,
             machineApi: true,
             showAllFiles: true,
@@ -484,6 +485,7 @@ describe('project settings serialization regression', () => {
     }
 
     expect(serializedToml).toContain('allow_orbit_in_sketch_mode = true')
+    expect(serializedToml).toContain('chat_color_scheme = "blue"')
     expect(serializedToml).toContain('reduce_motion = true')
     expect(serializedToml).toContain('machine_api = true')
     expect(serializedToml).toContain('show_all_files = true')
@@ -523,6 +525,7 @@ describe('project settings serialization regression', () => {
       projectLibrariesExtensionSettings
     )
     expect(parsedPayload.app?.allowOrbitInSketchMode).toBe(true)
+    expect(parsedPayload.app?.chatColorScheme).toBe('blue')
     expect(parsedPayload.app?.reduceMotion).toBe(true)
     expect(parsedPayload.app?.machineApi).toBe(true)
     expect(parsedPayload.app?.showAllFiles).toBe(true)
