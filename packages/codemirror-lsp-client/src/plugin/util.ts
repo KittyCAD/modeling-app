@@ -11,9 +11,8 @@ export function posToOffset(
   pos: { line: number; character: number }
 ): number | undefined {
   if (pos.line >= doc.lines) return
-  const offset = doc.line(pos.line + 1).from + pos.character
-  if (offset > doc.length) return
-  return offset
+  const line = doc.line(pos.line + 1)
+  return Math.min(line.from + pos.character, line.to)
 }
 
 export function posToOffsetOrZero(
