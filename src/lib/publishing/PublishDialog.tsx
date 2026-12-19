@@ -361,9 +361,10 @@ export function PublishDialog({
                   <p>{categoriesError}</p>
                   <div>
                     <ActionButton
+                      variant="secondary"
+                      size="sm"
                       Element="button"
                       type="button"
-                      className="py-0.5"
                       onClick={() => {
                         void loadCategories()
                       }}
@@ -493,14 +494,13 @@ export function PublishDialog({
               )}
             </div>
             <ActionButton
+              variant="primary"
+              size="md"
               Element="button"
               type="submit"
               disabled={submitDisabled || needsAdditionalCategory}
-              iconStart={{
-                icon: 'share',
-                bgClassName: '!bg-transparent',
-              }}
-              className="shrink-0 self-end whitespace-nowrap py-1 pl-0.5 pr-1.5 sm:self-auto !rounded-md"
+              iconStart={{ icon: 'share' }}
+              className="shrink-0 self-end whitespace-nowrap sm:self-auto"
             >
               {isSubmitting
                 ? 'Submitting...'
