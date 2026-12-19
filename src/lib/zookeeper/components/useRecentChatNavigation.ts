@@ -10,8 +10,11 @@ import { isErr, reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { openLayout } from '@src/lib/workspaces/automation'
-import { revealArea } from '@src/lib/workspaces/layout'
+import { currentTabArea, showTabArea } from '@src/lib/workspaces/tabArea'
+import { area, homeTools } from '@src/lib/workspaces/presets'
+import { leaves, revealArea } from '@src/lib/workspaces/layout'
 import {
+  conversationKey,
   type HomePrompt,
   zookeeperQuickPromptService,
 } from '@src/lib/zookeeper/registry/contract'
@@ -74,7 +77,7 @@ export function useRecentChatNavigation() {
       if (
         !home ||
         preview ||
-        tabs.selection.peek()?.workspace.id !== 'home.composer'
+        tabs.selection.peek()?.workspace.id !== 'home.dashboard'
       ) {
         const openHome = () =>
           router.navigate(PATHS.HOME, {
@@ -105,21 +108,62 @@ export function useRecentChatNavigation() {
       return false
     })
   }
-  function newChat() {
-    if (!chat || preview) {
-      void open()
-      return
+  async function openFocusedHomeChat() {
+    if (!(await open())) return
+    const active = tabs?.selection.peek()?.arrangement
+    if (
+      active?.definition.id === 'home.dashboard' &&
+      !active.arranging.peek()
+    ) {
+      // A fresh selection folds tools reopened since the last New Chat.
+      active.collapseTemporarily((root) => homeTools(root))
     }
+  }
+  function startProjectChat() {
+    if (!chat) return
     const project = chat.opening.project.peek()
     sessions?.select(
       project.storage
         ? { kind: 'cloud', id: project.storage.projectId }
         : { kind: 'local', path: project.contents.path }
     )
+  }
+  function newChat() {
+    if (!chat || preview) {
+      void open()
+      return
+    }
+    startProjectChat()
     reveal('ttc')
+  }
+  function workspacePrompt() {
+    const active = tabs?.selection.peek()?.arrangement
+    if (!active || active.arranging.peek()) return
+    const composers = leaves(active.get()).filter(
+      (item) => item.areaId === 'home.composer' || item.areaId === 'ttc'
+    )
+    const temporary = currentTabArea(active)
+    const existing =
+      composers.find((item) => !item.collapsed) ??
+      (temporary?.areaId === 'home.composer' || temporary?.areaId === 'ttc'
+        ? temporary
+        : composers[0])
+    const target =
+      existing ??
+      (chat
+        ? area(crypto.randomUUID(), 'project', 'ttc')
+        : area(crypto.randomUUID(), 'global', 'home.composer'))
+    if (target.areaId === 'ttc' && chat) {
+      const draft = conversationKey(chat.opening.project.peek().contents.path)
+      if (sessions?.activeKey.peek() !== draft) startProjectChat()
+    }
+    if (!existing || existing.collapsed) showTabArea(active, target)
+    return target.id
   }
   return {
     open,
+    workspacePrompt,
+    openFocusedHomeChat,
     newChat,
     openNewProject: (project: ChatProject, prompt: HomePrompt) =>
       openProject(project, { prompt }),
