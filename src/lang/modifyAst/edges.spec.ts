@@ -1,6 +1,10 @@
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { KclManager } from '@src/lang/KclManager'
-import { createLocalName, createVariableDeclaration } from '@src/lang/create'
+import {
+  createLiteral,
+  createLocalName,
+  createVariableDeclaration,
+} from '@src/lang/create'
 import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import {
   EdgeTreatmentType,
@@ -31,6 +35,7 @@ import {
   recast,
 } from '@src/lang/wasm'
 import type { KclCommandValue } from '@src/lib/commandTypes'
+import opfs from '@src/lib/fs-zds/opfs'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import type RustContext from '@src/lib/rustContext'
 import {
@@ -46,22 +51,22 @@ import type {
   Selection,
   Selections,
 } from '@src/machines/modelingSharedTypes'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: KclManager = null!
 let rustContextInThisFile: RustContext = null!
 
-setupEngineTestWorld(
-  ({ instance, kclManager, rustContext }) => {
-    instanceInThisFile = instance
-    kclManagerInThisFile = kclManager
-    rustContextInThisFile = rustContext
-  },
-  { webrtc: false, geometryOnly: true }
-)
-
 describe('edges.spec.ts', () => {
+  setupEngineTestWorld(
+    ({ instance, kclManager, rustContext }) => {
+      instanceInThisFile = instance
+      kclManagerInThisFile = kclManager
+      rustContextInThisFile = rustContext
+    },
+    { webrtc: false, geometryOnly: true }
+  )
+
   const extrudedTriangle = `sketch001 = startSketchOn(XY)
 profile001 = startProfile(sketch001, at = [0, 0])
   |> xLine(length = 5)
@@ -2825,6 +2830,102 @@ revolve001 = revolve(`
           expect(newCode).toContain(expectedCode)
         })
       })
+    }
+  )
+})
+
+describe('filleting imported edges', () => {
+  let instance: ModuleType
+  let rustContext: RustContext
+
+  setupEngineTestWorld(
+    (world) => {
+      instance = world.instance
+      rustContext = world.rustContext
+    },
+    { webrtc: false, geometryOnly: true }
+  )
+
+  it.each([
+    { body: 'part', firstFace: 'wall' },
+    { body: 'clonedPart', firstFace: 'cap' },
+  ])(
+    'uses a primitive edge when filleting $body from an import',
+    async ({ body, firstFace }) => {
+      const part = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  perimeter = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
+}
+solid = extrude(region(segments = [profile.perimeter]), length = 10mm)`
+      const main = `@settings(kclVersion = 3.0)
+import "part.kcl" as part
+${body === 'clonedPart' ? 'clonedPart = clone(part) |> translate(x = 30mm)' : ''}`
+      const path = '/fillet-import/main.kcl'
+      const ast = assertParse(main, instance)
+      const readFile = vi
+        .spyOn(opfs.impl, 'readFile')
+        .mockResolvedValue(new TextEncoder().encode(part))
+      try {
+        const { artifactGraph } = await rustContext.execute(ast, {}, path)
+        const artifacts = [...artifactGraph.values()]
+        const sweep = artifacts.find(
+          (artifact) =>
+            artifact.type === 'sweep' &&
+            Boolean(artifact.sourceSweepId) === (body === 'clonedPart')
+        )
+        if (sweep?.type !== 'sweep')
+          throw new Error('Expected the selected sweep')
+        const cap = artifacts.find(
+          (artifact) =>
+            artifact.type === 'cap' &&
+            artifact.sweepId === sweep.id &&
+            artifact.subType === 'end'
+        )
+        const wall = artifacts.find(
+          (artifact) =>
+            artifact.type === 'wall' && artifact.sweepId === sweep.id
+        )
+        if (!cap || !wall)
+          throw new Error('Expected adjacent cap and wall faces')
+
+        const result = addFillet({
+          ast,
+          artifactGraph,
+          selection: {
+            graphSelections: [
+              {
+                entityRef: {
+                  type: 'edge',
+                  side_faces:
+                    firstFace === 'wall'
+                      ? [wall.id, cap.id]
+                      : [cap.id, wall.id],
+                },
+                codeRef: sweep.codeRef,
+                engineTopologyFallback: {
+                  parentId: sweep.id,
+                  primitiveIndex: 0,
+                },
+              },
+            ],
+            otherSelections: [],
+          },
+          radius: {
+            valueAst: createLiteral(1, instance),
+            valueText: '1',
+            valueCalculated: '1',
+          },
+          wasmInstance: instance,
+        })
+        if (err(result)) throw result
+        const newCode = recast(result.modifiedAst, instance)
+        expect(newCode).toContain(`edge001 = edgeId(${body}, index = 0)`)
+        expect(newCode).toContain(
+          `fillet001 = fillet(${body}, tags = edge001, radius = 1)`
+        )
+      } finally {
+        readFile.mockRestore()
+      }
     }
   )
 })

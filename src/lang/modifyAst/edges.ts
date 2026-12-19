@@ -35,6 +35,7 @@ import {
   getSketchSegmentNameFromSourceSurface,
   getVariableExprsFromSelection,
   isEnginePrimitiveSelection,
+  type KCLNode,
   resolveToCodeRef,
   traverse,
   valueOrVariable,
@@ -850,7 +851,7 @@ export function createEdgeRefObjectExpression(
     )
     if (err(sweep)) return null
 
-    const sweepCall = getNodeFromPath<CallExpressionKw>(
+    const sweepCall = getNodeFromPath<KCLNode>(
       currentAst,
       sweep.codeRef.pathToNode,
       wasmInstance,
@@ -858,6 +859,7 @@ export function createEdgeRefObjectExpression(
     )
     if (
       err(sweepCall) ||
+      sweepCall.node.type !== 'CallExpressionKw' ||
       sweepCall.node.callee.name.name !== 'extrude' ||
       sweepCall.node.unlabeled?.type !== 'MemberExpression'
     ) {
