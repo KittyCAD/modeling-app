@@ -1,9 +1,8 @@
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import { useApp, useSingletons } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { Display, FollowSession } from '@src/lib/zookeeper/follow'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   Box3,
   BufferAttribute,
@@ -196,11 +195,6 @@ function LocalPreview({
   return null
 }
 
-export function FollowZooKeeper({ follow }: { follow: FollowSession }) {
-  const { kclManager } = useSingletons()
-  return <FollowScenePreview follow={follow} infra={kclManager.sceneInfra} />
-}
-
 export function FollowScenePreview({
   follow,
   infra,
@@ -208,15 +202,10 @@ export function FollowScenePreview({
 }: {
   follow: FollowSession
   infra: SceneInfra
-  localRenderer?: boolean
+  localRenderer: boolean
 }) {
   useSignals()
-  const { settings } = useApp()
   const { display, following, running } = follow
-  const settingsValues = settings.useSettings()
-  const [local] = useState(
-    () => settingsValues.modeling.useLocalRenderer.current
-  )
   const enabled = following.value
   useEffect(() => {
     if (!enabled) infra.localRenderer?.clearRetainedFollowMesh()
@@ -225,7 +214,7 @@ export function FollowScenePreview({
   return (
     <div className="pointer-events-none absolute inset-0 z-40">
       {display.value ? (
-        (localRenderer ?? local) ? (
+        localRenderer ? (
           <LocalPreview frame={display.value} follow={follow} infra={infra} />
         ) : (
           <Preview frame={display.value} />

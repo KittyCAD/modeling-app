@@ -1814,12 +1814,6 @@ export const zookeeperManagerMachine = setup({
 
             if (args.input.context.follow?.handleMessage(ws, response)) return
 
-            if (
-              isRecord(response) &&
-              ('end_of_stream' in response || 'error' in response)
-            ) {
-              args.input.context.follow?.finish(ws, 'end_of_stream' in response)
-            }
             if (!setupResolved) {
               theRefParentSend({
                 type: ZookeeperManagerTransitions.SetupProgress,
@@ -2099,6 +2093,10 @@ export const zookeeperManagerMachine = setup({
               })
 
               return
+            }
+
+            if ('end_of_stream' in response || 'error' in response) {
+              args.input.context.follow?.finish(ws, 'end_of_stream' in response)
             }
 
             if (theRefParentSend) {

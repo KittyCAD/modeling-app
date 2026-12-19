@@ -12,7 +12,6 @@ import {
   lineNumbers,
 } from '@codemirror/view'
 import { Menu } from '@headlessui/react'
-import { kcl } from '@kittycad/codemirror-lang-kcl'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -20,13 +19,10 @@ import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import { Spinner } from '@src/components/Spinner'
 import {
-  editorKclHighlight,
   editorMarkdownHighlight,
   editorTheme,
   editorVisualTheme,
 } from '@src/editor/plugins/theme'
-import { editorAppearance } from '@src/editor/plugins/theme/appearance'
-import { FollowEditor } from '@src/lib/zookeeper/components/FollowEditor'
 import usePlatform from '@src/hooks/usePlatform'
 import { useConvertToVariable } from '@src/hooks/useToolbarGuards'
 import {
@@ -49,10 +45,6 @@ import { getResolvedTheme } from '@src/lib/theme'
 import { reportRejection, trap } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import {
-  useFollowSession,
-  useIsFollowingZooKeeper,
-} from '@src/lib/zookeeper/useFollowSession'
-import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
   keymapScopesFacet,
@@ -60,7 +52,7 @@ import {
 } from '@src/registry/contracts/keymap'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-import { use, useEffect, useRef, useState } from 'react'
+import { use, useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import styles from './KclEditorMenu.module.css'
 
@@ -74,8 +66,6 @@ export const editorShortcutMeta = {
   },
 }
 export const EditorPane = (props: AreaTypeComponentProps) => {
-  useSignals()
-  const tracking = useIsFollowingZooKeeper()
   return (
     <LayoutPanel
       title={props.layout.label}
@@ -86,7 +76,7 @@ export const EditorPane = (props: AreaTypeComponentProps) => {
         id={props.layout.id}
         icon="code"
         title={props.layout.label}
-        Menu={tracking ? undefined : KclEditorMenu}
+        Menu={KclEditorMenu}
         onClose={props.onClose}
       />
       <EditorPaneContents />
@@ -98,18 +88,23 @@ export const EditorPaneContents = () => {
   const { kclManager } = useSingletons()
   const app = useApp()
   const project = app.projectSignal.value
-  const follow = useFollowSession()
-  const tracking = follow?.running.value === true && follow.following.value
-  const display = follow?.display.value
-  const readOnly =
-    tracking ||
-    (project
-      ? !app.projectSession.storageFor(project.path).writeAvailability.value
-          .writable
-      : false)
+  const readOnly = project
+    ? !app.projectSession.storageFor(project.path).writeAvailability.value
+        .writable
+    : false
+  const editorPath = kclManager.path
   const activeTextFile = activeTextFileSignal.value
   const loading = activeTextFile?.status === 'loading'
   const editorParent = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    kclManager.editorView.dispatch({
+      effects: kclManager.storageReadOnlyCompartment.reconfigure([
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly),
+      ]),
+    })
+  }, [kclManager, editorPath, readOnly])
+
   // When this pane unmounts (e.g. the Code pane is closed), stop showing the
   // text file so a KCL file is shown again the next time it opens.
   useEffect(() => {
@@ -125,10 +120,7 @@ export const EditorPaneContents = () => {
   }, [activeTextFile, kclManager.editorView.dom])
   return (
     <div className="relative h-full" aria-busy={loading}>
-      {tracking && display && (
-        <FollowEditor path={display.path} code={display.code} />
-      )}
-      <div className="h-full" inert={loading || tracking}>
+      <div className="h-full" inert={loading}>
         {activeTextFile ? (
           <TextFileEditor activeTextFile={activeTextFile} readOnly={readOnly} />
         ) : (

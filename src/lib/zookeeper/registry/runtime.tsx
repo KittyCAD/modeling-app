@@ -37,9 +37,7 @@ import { getOpenPanes } from '@src/lib/layout/utils'
 import { projectRoute } from '@src/lib/routePaths'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
-  defineEngineSceneStreamLayer,
   defineEngineSceneViewExtension,
-  engineSceneStreamLayersFacet,
   engineSceneViewExtensionsFacet,
 } from '@src/registry/contracts/engineScene'
 import {
@@ -893,11 +891,6 @@ const FollowScenePreview = lazy(async () => ({
     .FollowScenePreview,
 }))
 
-const FollowZooKeeper = lazy(async () => ({
-  default: (await import('@src/lib/zookeeper/components/FollowZooKeeper'))
-    .FollowZooKeeper,
-}))
-
 /** Home and the drawer share history, live controllers and the selected chat.
  * Their lifetime is independent of which pane is visible. */
 const conversationDirectory = defineFactory({
@@ -1304,22 +1297,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         ) : null
       },
     }
-    const followLayer = defineEngineSceneStreamLayer({
-      id: 'zookeeper.follow',
-      wrapperClassName: 'pointer-events-none',
-      Component: function FollowLayer() {
-        useSignals()
-        const session = follow.value
-        return session ? (
-          <Suspense fallback={null}>
-            <FollowZooKeeper
-              key={currentProject.value?.path}
-              follow={session}
-            />
-          </Suspense>
-        ) : null
-      },
-    })
     const PaneOutlet = (props: AreaTypeComponentProps) => (
       <ZookeeperPaneOutlet {...props} runtime={runtime} />
     )
@@ -1691,9 +1668,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         })),
         contribute(modelingViewportLayersFacet, () => viewportLayer, {
           key: viewportLayer.id,
-        }),
-        contribute(engineSceneStreamLayersFacet, () => followLayer, {
-          key: followLayer.id,
         }),
         contribute(layoutAreaLibraryFacet, () => areaLibrary.value),
         contribute(engineSceneViewExtensionsFacet, () => projectSwitchOverlay, {

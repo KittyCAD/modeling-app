@@ -1,4 +1,3 @@
-import { useIsFollowingZooKeeper } from '@src/lib/zookeeper/useFollowSession'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { useModelingContext } from '@src/hooks/useModelingContext'
@@ -28,7 +27,6 @@ export {
 
 export function KclNamedViewsPane(props: AreaTypeComponentProps) {
   useSignals()
-  const tracking = useIsFollowingZooKeeper()
   const app = useApp()
   const { kclManager } = useSingletons()
   const execState = kclManager.execStateSignal.value
@@ -53,7 +51,6 @@ export function KclNamedViewsPane(props: AreaTypeComponentProps) {
   })
   return (
     <LayoutPanel
-      inert={tracking}
       title={props.layout.label}
       id={`${props.layout.id}-pane`}
       className="border-none"

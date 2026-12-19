@@ -2,7 +2,6 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
-import { FollowToggle } from '@src/lib/zookeeper/components/FollowToggle'
 import { useApp } from '@src/lib/boot'
 import {
   getHomeProjectDisplayName,
@@ -283,6 +282,7 @@ function ProjectDrawerView({
           <div className="flex h-full min-w-0 flex-col overflow-hidden">
             {!inWorkspace && (
               <>
+                {' '}
                 <div
                   className={`${styles.paneToggle} ${showProjectChats ? styles.neutralPaneToggle : ''}`}
                 >
@@ -302,7 +302,6 @@ function ProjectDrawerView({
                   />
                   <Tooltip position="left">{projectChatsLabel}</Tooltip>
                 </button>
-                <FollowToggle expanded={expanded} compact={!showProjectChats} />
               </>
             )}
             <ProjectConversationList

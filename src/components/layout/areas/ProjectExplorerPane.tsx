@@ -1,4 +1,3 @@
-import { useFollowSession } from '@src/lib/zookeeper/useFollowSession'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { selectCommand } from '@src/lib/commandUtils'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -23,18 +22,14 @@ import { use, useCallback, useEffect, useRef, useState, useMemo } from 'react'
 export function ProjectExplorerPane(props: AreaTypeComponentProps) {
   useSignals()
   const app = useApp()
-  const follow = useFollowSession()
-  const tracking = follow?.running.value === true && follow.following.value
   const { commands, fileOperations, project, layout } = app
   const { kclManager } = useSingletons()
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const metadata = project?.projectIORefSignal.value
-  const readOnly =
-    tracking ||
-    (project
-      ? !app.projectSession.storageFor(project.path).writeAvailability.value
-          .writable
-      : false)
+  const readOnly = project
+    ? !app.projectSession.storageFor(project.path).writeAvailability.value
+        .writable
+    : false
   const projects = useMemo(() => (metadata ? [metadata] : []), [metadata])
   const projectRef = useRef(project?.projectIORefSignal)
   const [theProject, setTheProject] = useState<Project | null>(null)
@@ -84,20 +79,6 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
 
   const onRowClicked = useCallback(
     (entry: FileExplorerEntry) => {
-      if (
-        entry.children == null &&
-        follow?.running.peek() &&
-        follow.following.peek()
-      ) {
-        follow.setFollow(false)
-        if (
-          entry.path === project?.executingFileEntry.peek()?.path &&
-          entry.path.endsWith(FILE_EXT)
-        ) {
-          clearActiveTextFile()
-          return
-        }
-      }
       // Only open the file if it is a kcl file.
       if (
         projectRef.current?.value.name &&
@@ -117,7 +98,7 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
         openActiveTextFile(fileOperations, entry.path).catch(reportRejection)
       }
     },
-    [follow, fileOperations, openCodeEditorPaneIfClosed, app, project]
+    [fileOperations, openCodeEditorPaneIfClosed, app, project]
   )
 
   return (

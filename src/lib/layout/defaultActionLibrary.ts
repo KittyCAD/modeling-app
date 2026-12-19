@@ -1,4 +1,3 @@
-import { useIsFollowingZooKeeper } from '@src/lib/zookeeper/useFollowSession'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useReliesOnEngine } from '@src/hooks/useReliesOnEngine'
 import { useApp, useSingletons } from '@src/lib/boot'
@@ -24,7 +23,6 @@ import { useMemo } from 'react'
 
 export const useDefaultActionLibrary = () => {
   useSignals()
-  const tracking = useIsFollowingZooKeeper()
   const { commands, settings, registry } = useApp()
   const { kclManager } = useSingletons()
   const machineApiEnabled = settings.useSettings().app.machineApi.current
@@ -71,17 +69,13 @@ export const useDefaultActionLibrary = () => {
         },
         addFileToProject: {
           useHidden: () => false,
-          useDisabled: () =>
-            tracking ? 'Uncheck Follow ZooKeeper to add files' : undefined,
+          useDisabled: () => undefined,
           shortcut: 'Mod + Alt + L',
-          execute: () => {
-            if (!tracking) {
-              sendAddFileToProjectCommandForCurrentProject(
-                settings.actor,
-                commands.actor
-              )
-            }
-          },
+          execute: () =>
+            sendAddFileToProjectCommandForCurrentProject(
+              settings.actor,
+              commands.actor
+            ),
         },
         openCommandBar: {
           useHidden: () => !isMobile(),
@@ -108,7 +102,6 @@ export const useDefaultActionLibrary = () => {
       registeredActionLibrary,
       registry,
       settings.actor,
-      tracking,
     ]
   )
 }

@@ -3,13 +3,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import { useFollowSession } from '@src/lib/zookeeper/useFollowSession'
 
-export function FollowToggle({
-  expanded,
-  compact,
-}: {
-  expanded: boolean
-  compact: boolean
-}) {
+export function FollowToggle() {
   useSignals()
   const follow = useFollowSession()
   if (!follow) return null
@@ -39,7 +33,7 @@ export function FollowToggle({
         className="size-5"
         aria-hidden
       />
-      {!compact && (expanded ? 'Follow ZooKeeper' : 'Follow')}
+      Follow ZooKeeper
       {status && (
         <span className="sr-only" id="follow-zookeeper-status">
           {status}

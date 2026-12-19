@@ -1,3 +1,4 @@
+import { createFollowSession } from '@src/lib/zookeeper/follow'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { createReasoningModes } from '@src/lib/zookeeper/reasoningModes'
 import type { ZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
@@ -756,6 +757,43 @@ describe('zookeeperManagerMachine', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     ControllableSetupWebSocket.instances = []
+  })
+
+  it('keeps Follow active when the socket ignores an authorization error', async () => {
+    vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+    const follow = createFollowSession()
+    const actor = createZookeeperManagerActor(
+      'api-token',
+      undefined,
+      undefined,
+      undefined,
+      follow
+    )
+    try {
+      actor.send({
+        type: ZookeeperManagerTransitions.CacheSetupAndConnect,
+        refParentSend: vi.fn(),
+      })
+      const socket = ControllableSetupWebSocket.instances[0]
+      await completeSetupToReady(actor, socket)
+      socket.receive({ type: 'follow_preview_available' })
+      follow.start(socket as unknown as WebSocket)
+      expect(follow.running.value).toBe(true)
+
+      socket.receive({
+        error: {
+          code: 'auth_token_missing',
+          detail:
+            'Please send `{ headers: { Authorization: "Bearer <token>" } }` over this websocket.',
+        },
+      })
+      expect(follow.running.value).toBe(true)
+      socket.receive({ end_of_stream: { whole_response: 'Finished.' } })
+      expect(follow.running.value).toBe(false)
+    } finally {
+      follow.finish()
+      actor.stop()
+    }
   })
 
   it('creates a started manager actor', () => {

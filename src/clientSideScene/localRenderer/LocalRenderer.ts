@@ -915,7 +915,7 @@ export class LocalRenderer {
 
   /** Reports that the execution's model has loaded. */
   private settle(isNewModel?: boolean) {
-    if (this.retainingFollowMesh) this.setFollowMesh(null)
+    this.clearRetainedFollowMesh()
     this.settledVersion = this.executionVersion
     this.onModelLoadSettled?.(isNewModel)
   }
@@ -1972,7 +1972,7 @@ export class LocalRenderer {
     this.executionPreviewModel = model
     this.container.dataset.executionPreview = 'true'
     this.gpu?.scene.add(model)
-    if (this.retainingFollowMesh) this.setFollowMesh(null)
+    this.clearRetainedFollowMesh()
     this.syncPreviewVisibility()
     this.updateAmbientOcclusionScale(new Box3().setFromObject(model))
     this.frameCamera(true).catch(reportRejection)
@@ -2280,7 +2280,7 @@ export class LocalRenderer {
   private readonly onFileChanged = () => {
     if (this.activeFilePath === this.host.filePath?.()) return
     this.activeFilePath = this.host.filePath?.()
-    if (this.retainingFollowMesh) this.setFollowMesh(null)
+    this.clearRetainedFollowMesh()
     this.previousSceneGeneration = this.host.currentSceneGeneration()
     this.host.sceneInfra.camControls.cancelZoomToFit()
     this.cameraFraming = { phase: 'initial-load', reset: 'host-policy' }
@@ -2413,7 +2413,7 @@ export class LocalRenderer {
     this.syncPlaneScale()
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
-      if (this.retainingFollowMesh) this.setFollowMesh(null)
+      this.clearRetainedFollowMesh()
       if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       this.clearModel()
       this.pickingSuspendedForPreview = false
@@ -2464,7 +2464,7 @@ export class LocalRenderer {
 
       if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       const previewFrame = this.capturePreviewFrame()
-      if (this.retainingFollowMesh) this.setFollowMesh(null)
+      this.clearRetainedFollowMesh()
       this.clearModel()
 
       const facePlanes = assignFaceUuids(gltf)
