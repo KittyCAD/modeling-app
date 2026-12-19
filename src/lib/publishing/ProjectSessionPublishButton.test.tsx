@@ -1,4 +1,6 @@
 import { signal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
+import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import {
   authService,
   type AuthRegistryService,
@@ -76,7 +78,7 @@ async function setup({ available = true, cloudProject = false } = {}) {
   const wasm = signal(available ? Promise.resolve({} as ModuleType) : undefined)
   const publishedProjects = signal<readonly RemoteProjectSummary[]>([])
   const cloud = {
-    getProjectStatus: vi.fn(async () => null),
+    getProjectStatus: vi.fn(async (): Promise<ProjectStatus | null> => null),
     projects: publishedProjects,
   }
   const account = (token: string) =>
@@ -129,6 +131,7 @@ async function setup({ available = true, cloudProject = false } = {}) {
     Header,
     hasValidModel,
     publishedProjects,
+    getProjectStatus: cloud.getProjectStatus,
     replaceAccount: (token: string) =>
       registry.replace(accountSlot, [account(token)]),
   }
@@ -185,6 +188,38 @@ it('reflects publication acknowledged by storage after a source navigation', asy
   expect(
     screen.getByRole('button', { name: 'Pending Review' })
   ).toBeInTheDocument()
+})
+
+it('clears the old publication badge while the next lookup is pending or fails', async () => {
+  const { projects, Header, getProjectStatus } = await setup({
+    cloudProject: true,
+  })
+  const next = Promise.withResolvers<never>()
+  getProjectStatus
+    .mockResolvedValueOnce({ publicationStatus: 'published' })
+    .mockReturnValueOnce(next.promise)
+
+  function CurrentHeader() {
+    useSignals()
+    return <Header opening={projects.currentSession.value} />
+  }
+  render(<CurrentHeader />)
+  await screen.findByRole('button', { name: 'Published' })
+
+  act(() => {
+    projects.openProject({
+      contents: { name: 'gear', path: '/project/gear', children: [] },
+      metadata: { title: 'Gear', readWriteAccess: true },
+      storage: { type: 'cloud', projectId: 'gear' },
+    })
+  })
+  expect(getProjectStatus).toHaveBeenLastCalledWith('gear')
+  expect.soft(screen.getByRole('button')).toHaveAccessibleName('Publish')
+
+  const error = vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+  await act(async () => next.reject(new Error('Status unavailable')))
+  error.mockRestore()
+  expect(screen.getByRole('button')).toHaveAccessibleName('Publish')
 })
 
 it('updates for a replacement account while keeping the opening bound to the header', async () => {
