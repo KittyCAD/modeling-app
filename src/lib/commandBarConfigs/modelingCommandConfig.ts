@@ -118,6 +118,7 @@ const kclBodyTypeOptions = KCL_PRELUDE_BODY_TYPE_VALUES.map((value) => ({
   name: capitaliseFC(value.toLowerCase()),
   value,
 }))
+const bodyTypeDialog = { defaultOptionLabel: 'Solid' }
 
 export function profileSelectionRequiresBodyType({
   argumentsToSubmit,
@@ -793,6 +794,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             inputType: 'options',
             required: extrudeSelectionRequiresBodyType,
             options: kclBodyTypeOptions,
+            dialog: bodyTypeDialog,
           },
         },
       }
@@ -847,6 +849,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           inputType: 'options',
           required: profileSelectionRequiresBodyType,
           options: kclBodyTypeOptions,
+          dialog: bodyTypeDialog,
         },
         version: {
           dialog: { advanced: true },
@@ -882,6 +885,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           inputType: 'options',
           required: profileSelectionRequiresBodyType,
           options: kclBodyTypeOptions,
+          dialog: bodyTypeDialog,
         },
         vDegree: { dialog: { advanced: true } },
         bezApproximateRational: { dialog: { advanced: true } },
@@ -964,6 +968,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             inputType: 'options',
             required: profileSelectionRequiresBodyType,
             options: kclBodyTypeOptions,
+            dialog: bodyTypeDialog,
           },
         },
       }
