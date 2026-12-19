@@ -126,11 +126,11 @@ export function CommandComposer({
     <Composer
       mode={
         form && valid
-          ? (clear) => (
+          ? (clear, collapse) => (
               <CommandForm
                 initial={form.initial}
                 renderers={renderers}
-                onCancel={() => setForm(undefined)}
+                onCancel={() => collapse(() => setForm(undefined))}
                 onClose={() => {
                   clear()
                   close()

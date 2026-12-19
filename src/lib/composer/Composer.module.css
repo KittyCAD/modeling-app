@@ -257,6 +257,11 @@
 @media (prefers-reduced-motion: no-preference) {
   .card > form {
     animation: reveal 110ms ease-out 75ms backwards;
+    transition: opacity 75ms ease-out;
+  }
+  .card[inert] > form {
+    animation: none;
+    opacity: 0;
   }
 }
 @keyframes reveal {

@@ -31,7 +31,10 @@ import type { ComposerTarget } from '@src/lib/composer/registry/launcher'
 import styles from './Composer.module.css'
 
 export interface Props {
-  mode?: (clearDraft: () => void) => ReactNode
+  mode?: (
+    clearDraft: () => void,
+    collapse: (done: () => void) => void
+  ) => ReactNode
   registerFocus?: (target: ComposerTarget) => () => void
   dictation?: DictationPreference
   commands?: ComposerInput['commands']
@@ -149,7 +152,7 @@ export function Composer(props: Props) {
       ? selected
       : first
   const inMode = !!props.mode
-  const card = useComposerCard(pill, inMode)
+  const { card, collapse } = useComposerCard(pill, inMode)
   const open =
     !inMode &&
     !dismissed &&
@@ -512,7 +515,7 @@ export function Composer(props: Props) {
           role="dialog"
           aria-label="Command"
         >
-          {props.mode(clearDraft)}
+          {props.mode(clearDraft, collapse)}
         </div>
       )}
       {open && (
