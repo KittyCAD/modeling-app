@@ -39,7 +39,7 @@ export interface ProjectSourcesService {
  * `signal` lets document/execution owners stop work when the opening is replaced.
  */
 export interface OpenProjectSession {
-  /** Aborted when the opening loses its last owner or the session service closes. */
+  /** Aborted when the opening loses its last owner, its revision expires, or the service closes. */
   readonly signal: AbortSignal
   readonly project: ReadonlySignal<Project>
   readonly files: ProjectFiles
@@ -48,6 +48,7 @@ export interface OpenProjectSession {
 /** A completed backing operation whose file membership can be recorded without more I/O. */
 export type ProjectFileMutation =
   | { type: 'created'; path: string }
+  | { type: 'deleted'; path: string }
   | { type: 'renamed'; source: string; destination: string }
 
 /** Project selection for `/local/:path` and `/project/:id`. */

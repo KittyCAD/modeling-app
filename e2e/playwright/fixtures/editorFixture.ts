@@ -22,7 +22,6 @@ interface EditorState {
 export class EditorFixture {
   public page: Page
 
-  private paneButtonTestId = 'code-pane-button'
   private diagnosticsTooltip!: Locator
   private diagnosticsGutterIcon!: Locator
   public codeContent!: Locator
@@ -215,13 +214,13 @@ export class EditorFixture {
     )
   }
   checkIfPaneIsOpen() {
-    return checkIfPaneIsOpen(this.page, this.paneButtonTestId)
+    return checkIfPaneIsOpen(this.page, 'code')
   }
   closePane() {
-    return closePane(this.page, this.paneButtonTestId)
+    return closePane(this.page, 'code')
   }
   openPane() {
-    return openPane(this.page, this.paneButtonTestId)
+    return openPane(this.page, 'code')
   }
   async scrollToBottom() {
     let nextLineCount = await this.lines.count()

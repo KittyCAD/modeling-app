@@ -62,7 +62,7 @@ export function applyProjectFileMutation(
       ? fsZds.resolve(left) === fsZds.resolve(right)
       : fsZds.relative(left, right) === ''
   const destination =
-    mutation.type === 'created' ? mutation.path : mutation.destination
+    mutation.type === 'renamed' ? mutation.destination : mutation.path
   const relative = getContainedRelativePath(paths, root.path, destination)
   if (!relative) return new Error('Expected a file path within the project')
   const path = fsZds.join(root.path, relative)
@@ -101,6 +101,7 @@ export function applyProjectFileMutation(
       ? directory
       : { ...directory, children }
   }
+  if (mutation.type === 'deleted') return remove(root, path)
   const tree =
     mutation.type === 'renamed' ? remove(root, mutation.source) : root
   function rebase(entry: FileEntry, path: string): FileEntry {

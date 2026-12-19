@@ -1,3 +1,4 @@
+import type { AreaAutomation } from '@src/lib/workspaces/areaAutomation'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 export { workspaceAreasFacet }
@@ -118,6 +119,9 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
+  /** A compact action that stays available when the primary Area collapses. */
+  Indicator?: ComponentType<{ instance: EditorAreaGroup; reveal: () => void }>
+  zookeeper?: AreaAutomation
   enabled?: () => boolean
   focusPriority?: number
   independentSurface?: boolean

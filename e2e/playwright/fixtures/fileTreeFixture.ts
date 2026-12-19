@@ -1,5 +1,9 @@
 import { editorSelector } from '@e2e/playwright/lib/editorSupport'
-import { closeFilePanel, openFilePanel } from '@e2e/playwright/lib/paneSupport'
+import {
+  paneRegion,
+  closeFilePanel,
+  openFilePanel,
+} from '@e2e/playwright/lib/paneSupport'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 export class FileTreeFixture {
@@ -98,8 +102,7 @@ export class FileTreeFixture {
   }
 
   private _serialiseFileTree = async () => {
-    return this.page
-      .locator('#files-pane')
+    return paneRegion(this.page, 'files')
       .getByTestId('file-tree-item')
       .allInnerTexts()
   }

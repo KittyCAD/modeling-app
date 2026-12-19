@@ -1,9 +1,5 @@
-import {
-  PaneLayout,
-  type ProjectPaneContext,
-} from '@src/lib/projectSession/next/PaneLayout'
+import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import type { Editor } from '@src/lib/editors/registry/contract'
-import { useProjectLayoutActions } from '@src/lib/projectSession/next/useProjectLayoutActions'
 import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
@@ -35,7 +31,7 @@ import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
 
 import { reportRejection } from '@src/lib/trap'
 
-import { useEffect, useLayoutEffect, useMemo, useState, Suspense } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 
 /** Show the captured project without legacy modeling providers. */
 export function ProjectView({
@@ -47,7 +43,6 @@ export function ProjectView({
 }) {
   useSignals()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
-  const commands = inputs.commands.value
   useEffect(() => {
     void window.electron
       ?.createEditorPageMenu?.()
@@ -68,6 +63,16 @@ export function ProjectView({
     activeChatView.value = active
   }, [active, activeChatView])
   const model = active && inputs.modelingContexts.value?.value.get(active)
+  const homePreview = selected.workspace?.id === 'home.preview'
+  useLayoutEffect(() => {
+    if (!homePreview || !model?.preview) return
+    const preview = model.preview
+    preview.value = true
+    return () => {
+      model.selection.clear()
+      preview.value = false
+    }
+  }, [homePreview, model])
   const hasValidModel = useMemo(
     () =>
       computed(() => {
@@ -82,27 +87,8 @@ export function ProjectView({
   )
   const modelingStatus = modelingStatusBarItems(model)
   const settings = inputs.settings.value
-  const actionLibrary = useProjectLayoutActions(
-    commands,
-    settings,
-    model?.modelExportTarget?.value
-  )
-  useProjectNativeMenu(inputs, session, active, actionLibrary)
+  useProjectNativeMenu(inputs, session, active)
   useProjectRemoval(session, inputs.router.value)
-  const Files = useMemo(
-    () =>
-      function Files({ active }: ProjectPaneContext) {
-        useSignals()
-        const area = inputs.areas.value.find((item) => item.id === 'files')
-        if (area?.scope !== 'project') return null
-        return (
-          <Suspense fallback={null}>
-            <area.Component opening={session} active={active} />
-          </Suspense>
-        )
-      },
-    [inputs, session]
-  )
   return (
     <div
       className="flex h-screen flex-col bg-default text-default"
@@ -130,20 +116,25 @@ export function ProjectView({
       data-native-file-menu={nativeFileMenuCreated}
     >
       <ProjectHeaderSessionContext.Provider
-        value={{ session, activeEditor: active?.editor, hasValidModel }}
+        value={
+          homePreview
+            ? undefined
+            : { session, activeEditor: active?.editor, hasValidModel }
+        }
       >
         <AppHeader items={inputs.header} appearance="project-shell" />
       </ProjectHeaderSessionContext.Provider>
-      <ProjectConversationProvider
-        opening={session}
-        inputs={inputs.conversation}
-        active={activeChatView}
-      >
-        <main
-          aria-label="Editor views"
-          className="isolate flex min-h-0 flex-1 flex-col"
+      <HomePreviewContext.Provider value={homePreview}>
+        <ProjectConversationProvider
+          tabId={selected.tabId}
+          opening={session}
+          inputs={inputs.conversation}
+          active={activeChatView}
         >
-          {inputs.workspaceShell.value ? (
+          <main
+            aria-label="Editor views"
+            className="isolate flex min-h-0 flex-1 flex-col"
+          >
             <ProjectLayout
               key={selected.tabId}
               selected={selected}
@@ -156,20 +147,9 @@ export function ProjectView({
               companions={inputs.companions.value}
               definitions={inputs.definitions.value}
             />
-          ) : (
-            <PaneLayout
-              files={Files}
-              active={active}
-              editors={editors}
-              settings={settings}
-              paneToolbars={inputs.paneToolbars.value}
-              panes={inputs.panes.value}
-              projectLifetime={session.signal}
-              actionLibrary={actionLibrary}
-            />
-          )}
-        </main>
-      </ProjectConversationProvider>
+          </main>
+        </ProjectConversationProvider>
+      </HomePreviewContext.Provider>
       <ProjectStatusBar
         editor={active?.editor}
         session={session}

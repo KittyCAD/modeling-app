@@ -81,7 +81,9 @@ function createSession(
 function sameProject(a: Project, b: Project) {
   return (
     a.contents.path === b.contents.path &&
-    a.storage?.projectId === b.storage?.projectId
+    a.storage?.projectId === b.storage?.projectId &&
+    a.version?.signal === b.version?.signal &&
+    a.version?.versionId === b.version?.versionId
   )
 }
 
@@ -139,6 +141,16 @@ export function createProjectSessionService(
         const lifetime = new AbortController()
         const session = createSession(project, storage, lifetime.signal)
         openings.set(session, { session, lifetime, claims: 0 })
+        project.version?.signal.addEventListener(
+          'abort',
+          () => {
+            openings.delete(session)
+            if (currentSession.peek() === session)
+              currentSession.value = undefined
+            lifetime.abort()
+          },
+          { once: true, signal: lifetime.signal }
+        )
         select(session)
         return session
       }),

@@ -1,12 +1,11 @@
 import { signal } from '@preact/signals-core'
+import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
   authService,
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
-import {
-  cloudStorageService,
-  type CloudStorageService,
-} from '@src/lib/cloudProjects/registry/contract'
+import * as cloudProjects from '@src/lib/cloudProjects/service'
+import { cloudProjectsExtension } from '@src/lib/cloudProjects/registry/extension'
 import { cloudProjectPollingExtension } from '@src/lib/cloudProjects/registry/polling'
 import type { ZDSProject } from '@src/lib/projectSession'
 import {
@@ -37,7 +36,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('refreshes the matching open project on preview events and catches up after reconnect', async () => {
+it('shares one stream with the open project and stays idle across reconnects', async () => {
   vi.useFakeTimers()
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   const streams: ReadableStreamDefaultController<Uint8Array>[] = []
@@ -56,7 +55,7 @@ it('refreshes the matching open project on preview events and catches up after r
   })
   vi.stubGlobal('fetch', fetch)
 
-  const info: RuntimeInfo = {
+  const runtime = signal<RuntimeInfo>({
     apiBaseUrl: API_URL,
     baseDomain: 'dev.zoo.dev',
     target: 'desktop',
@@ -65,7 +64,7 @@ it('refreshes the matching open project on preview events and catches up after r
     isWeb: false,
     isServer: false,
     isPlaywright: false,
-  }
+  })
   const project = {
     path: '/project',
     editors: new Map(),
@@ -76,23 +75,29 @@ it('refreshes the matching open project on preview events and catches up after r
     changed: false,
     refreshed: false,
   }))
+  const { createCloudProjectsServices } = cloudProjects
+  vi.spyOn(cloudProjects, 'createCloudProjectsServices').mockImplementation(
+    (...args) => {
+      const services = createCloudProjectsServices(...args)
+      services.cloud.checkForUpdates = checkForUpdates
+      return services
+    }
+  )
   const registry = new Registry()
   try {
     await registry.configure([
+      cloudProjectsExtension,
       cloudProjectPollingExtension,
       provide(authService, {
         isLoggedIn: signal(true),
         token: signal('desktop-token'),
+        user: signal(undefined),
       } as AuthRegistryService),
       provide(runtimeService, {
-        current: signal(info),
-        get: () => info,
-        refresh: () => info,
+        current: runtime,
+        get: () => runtime.value,
+        refresh: () => runtime.value,
       }),
-      provide(cloudStorageService, {
-        checkForUpdates,
-        subscribeProjectChanges: () => () => {},
-      } as unknown as CloudStorageService),
       provide(projectSession, {
         project: signal(project),
       } as unknown as ProjectSessionService),
@@ -111,12 +116,13 @@ it('refreshes the matching open project on preview events and catches up after r
       })
     )
     await vi.advanceTimersByTimeAsync(0)
+    expect(checkForUpdates).toHaveBeenCalledOnce()
     checkForUpdates.mockClear()
 
     const encoder = new TextEncoder()
     streams[0].enqueue(encoder.encode(READY))
-    await vi.waitFor(() => expect(checkForUpdates).toHaveBeenCalledOnce())
-    checkForUpdates.mockClear()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(checkForUpdates).not.toHaveBeenCalled()
 
     const sendChange = (projectId: string) => {
       const data = JSON.stringify({
@@ -135,18 +141,34 @@ it('refreshes the matching open project on preview events and catches up after r
     await vi.waitFor(() => {
       expect(checkForUpdates).toHaveBeenCalledExactlyOnceWith(
         'opened-project',
-        expect.any(Function)
+        expect.any(Function),
+        expect.any(AbortSignal)
       )
     })
 
     checkForUpdates.mockClear()
     streams[0].close()
-    await vi.waitFor(() => expect(checkForUpdates).toHaveBeenCalledOnce())
-    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(1_010)
+    expect(checkForUpdates).not.toHaveBeenCalled()
     expect(fetch).toHaveBeenCalledTimes(2)
-    checkForUpdates.mockClear()
     streams[1].enqueue(encoder.encode(READY))
-    await vi.waitFor(() => expect(checkForUpdates).toHaveBeenCalledOnce())
+    zookeeperPromptRunningSignal.value = true
+    zookeeperPromptRunningSignal.value = false
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(checkForUpdates).not.toHaveBeenCalled()
+
+    runtime.value = { ...runtime.value, apiBaseUrl: 'https://api.dev.zoo.dev' }
+    expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true)
+    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(fetch.mock.calls[2][0]).toEqual(
+      new URL('https://api.dev.zoo.dev/user/events')
+    )
+    await vi.advanceTimersByTimeAsync(1)
+    expect(checkForUpdates).not.toHaveBeenCalled()
+
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(checkForUpdates).toHaveBeenCalledOnce()
   } finally {
     await registry.dispose()
   }

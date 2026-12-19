@@ -1,5 +1,15 @@
+import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
+import { zookeeperDocking } from '@src/lib/zookeeper/registry/docking'
+import { recentChatsArea } from '@src/lib/zookeeper/registry/recentChats'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
-import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
+import {
+  composerLauncher,
+  homeComposerHandoff,
+} from '@src/lib/zookeeper/registry/composer'
+import {
+  homeComposerArea,
+  zookeeperArea,
+} from '@src/lib/zookeeper/registry/area'
 import { computed } from '@preact/signals-core'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { getOpenPanes } from '@src/lib/layout/utils'
@@ -61,7 +71,15 @@ const zookeeper = createZdsPlugin({
   items: [
     zookeeperRuntimeRegistryItem,
     zookeeperCreditsStatusBarItem,
-    contribute(workspaceAreasFacet, () => zookeeperArea),
+    [
+      contribute(workspaceAreasFacet, () => zookeeperArea),
+      contribute(workspaceAreasFacet, () => homeComposerArea),
+      composerDrafts,
+      recentChatsArea,
+      zookeeperDocking,
+      composerLauncher,
+      homeComposerHandoff,
+    ],
   ],
   defaultSetting: 'core',
 })

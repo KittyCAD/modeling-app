@@ -1,4 +1,7 @@
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
+import workspaceItems from '@src/lib/workspaces/registry'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import type { ProjectSettingsTarget } from '@src/lib/settings/project'
 import { signal } from '@preact/signals-core'
 import * as environmentModule from '@src/env'
@@ -31,6 +34,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vitest'
 
@@ -202,42 +206,17 @@ describe('local directory loader', () => {
       editors: registry.required(editorsService),
     }
   }
-  it('opens a newly written onboarding file without replacing the existing Editor', async () => {
-    const { app, data, sessions, editors, operations } = await setup()
-    const root = data.contents.path
-    const main = { name: 'main.kcl', path: root + '/main.kcl', children: null }
-    const blank = {
-      name: 'blank.kcl',
-      path: root + '/blank.kcl',
-      children: null,
-    }
-    const opening = sessions.openProject({
-      ...data,
-      contents: { ...data.contents, children: [main] },
-    })
-    const original = editors.openEditor(main.path, 'inMemory = 1')
-    if (original instanceof Error) throw original
-    vi.mocked(readProject).mockResolvedValueOnce({
-      ...data,
-      contents: { ...data.contents, children: [main, blank] },
-    })
-
-    await localLoader({ app })({
-      request: new Request(
-        'https://app.zoo.dev/local/test/onboarding/desktop/scene?file=blank.kcl'
-      ),
-      params: { path: root },
-      context: undefined,
-      unstable_pattern: '/local/:path',
-    })
-
-    expect(sessions.currentSession.peek()).toBe(opening)
-    expect(editors.editors.peek()).toContain(original)
-    expect(operations.readFile).toHaveBeenCalledExactlyOnceWith(blank.path)
-    expect(original.contents.peek()).toBe('inMemory = 1')
-    expect(editors.editors.peek().map((editor) => editor.src.peek())).toContain(
-      blank.path
-    )
+  it('never opens a writable directory for an unsupported revision link', async () => {
+    const { app, openProject } = await setup()
+    await expect(
+      localLoader({ app })({
+        request: new Request('https://app.zoo.dev/local/test?version=abc'),
+        params: { path: 'test' },
+        context: undefined,
+        unstable_pattern: '/local/:path',
+      })
+    ).rejects.toThrow('Local project versions are unavailable')
+    expect(openProject).not.toHaveBeenCalled()
   })
 
   it('leaves the selected project intact when a pending settings read is cancelled', async () => {
@@ -628,6 +607,7 @@ describe('cloud project loader', () => {
       new TextEncoder().encode('cloud file contents')
     )
     await registry.configure([
+      ...workspaceItems,
       editorsExtension,
       createProjectSessionExtension(
         factory({
@@ -640,7 +620,17 @@ describe('cloud project loader', () => {
       provide(projectSettingsService, { prepare: prepareSettings }),
     ])
     const path = '/__zoo_cloud__/api-id'
+    const account = new AbortController()
+    const snapshot = {
+      path: '/snapshots/old',
+      signal: account.signal,
+      caseSensitive: true,
+      label: 'old',
+      title: 'Earlier bracket',
+      release: vi.fn(),
+    }
     const cloud = {
+      versions: { open: vi.fn(async () => snapshot) },
       openProject: vi.fn(async () => path),
       isReadOnlyProject: vi.fn(() => false),
       projects: signal([{ id: 'api-id', title: 'Cloud bracket' }]),
@@ -651,26 +641,117 @@ describe('cloud project loader', () => {
     vi.spyOn(app.registry, 'optional').mockImplementation((token) =>
       Object.is(token, cloudStorageService) ? cloud : registry.optional(token)
     )
-    const project: Project = {
+    const projectAt = (path: string): Project => ({
       contents: {
         name: 'api-id',
         path,
         children: [
           { name: 'main.kcl', path: `${path}/main.kcl`, children: null },
+          { name: 'notes.md', path: `${path}/notes.md`, children: null },
         ],
       },
       metadata: { title: 'api-id', readWriteAccess: true },
+    })
+    vi.mocked(readProject).mockImplementation(async (_, root) =>
+      projectAt(root)
+    )
+    const projects = registry.required(projectSessionService)
+    const tabs = registry.required(workspaceTabsService)
+    const loadTab = async (
+      versionId?: string,
+      path = 'main.kcl',
+      signal?: AbortSignal
+    ) => {
+      const project = { kind: 'cloud' as const, id: 'api-id', versionId }
+      const binding = {
+        scope: 'file' as const,
+        file: { project, path },
+      }
+      const href = projectWorkspaceHref(binding, 'code')
+      await projectLoader({ app })({
+        request: new Request(new URL(href, 'https://app.zoo.dev'), { signal }),
+        params: { id: project.id },
+        context: undefined,
+        unstable_pattern: '/project/:id',
+      })
+      const session = projects.currentSession.peek()!
+      tabs.visitProject(binding, session, projects.retain)
+      return session
     }
-    vi.mocked(readProject).mockResolvedValue(project)
     return {
       app,
       registry,
       cloud,
-      project,
+      project: projectAt(path),
+      projects,
       readFile,
+      loadTab,
+      account,
+      snapshot,
       closeProject: vi.spyOn(app, 'closeProject'),
     }
   }
+
+  it('drops a retained snapshot when its owner expires and loads the next account afresh', async () => {
+    const { registry, loadTab, account, snapshot, cloud, projects } =
+      await setupCloud()
+    onTestFinished(() => registry.dispose())
+    const saved = await loadTab('old')
+    const live = await loadTab()
+    account.abort()
+    expect(saved.signal.aborted).toBe(true)
+    expect(snapshot.release).toHaveBeenCalledOnce()
+    expect(projects.currentSession.peek()).toBe(live)
+    snapshot.signal = new AbortController().signal
+    expect(await loadTab('old')).not.toBe(saved)
+    expect(cloud.versions.open).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps file navigation in a saved version separate from the live project', async () => {
+    const { registry, cloud, projects, loadTab, snapshot, readFile } =
+      await setupCloud()
+    onTestFinished(() => registry.dispose())
+    const live = await loadTab()
+    const saved = await loadTab('old')
+    expect(saved).not.toBe(live)
+    expect(saved.project.peek().metadata).toMatchObject({
+      title: 'Earlier bracket',
+      readWriteAccess: false,
+    })
+    await expect(saved.files.write('main.kcl', 'edit')).rejects.toThrow(
+      'read-only'
+    )
+    expect(await loadTab()).toBe(live)
+    expect(await loadTab('old', 'notes.md')).toBe(saved)
+    expect(readFile).toHaveBeenLastCalledWith(`${snapshot.path}/notes.md`)
+    expect(await loadTab('old')).toBe(saved)
+    expect(cloud.openProject).toHaveBeenCalledOnce()
+    expect(cloud.versions.open).toHaveBeenCalledOnce()
+    expect(snapshot.release).not.toHaveBeenCalled()
+    projects.closeProject()
+    expect(snapshot.release).toHaveBeenCalledOnce()
+  })
+
+  it.each(['cancel', 'failure'])(
+    'retires a snapshot on initial editor %s',
+    async (kind) => {
+      const { registry, projects, readFile, loadTab, snapshot } =
+        await setupCloud()
+      onTestFinished(() => registry.dispose())
+      const controller = new AbortController()
+      if (kind === 'cancel')
+        readFile.mockImplementationOnce(async () => {
+          controller.abort()
+          return new Uint8Array()
+        })
+      else readFile.mockRejectedValueOnce(new Error('Editor read failed'))
+      await expect(
+        loadTab('old', 'main.kcl', controller.signal)
+      ).rejects.toThrow()
+      expect(projects.currentSession.peek()).toBeUndefined()
+      expect(snapshot.release).toHaveBeenCalledOnce()
+    }
+  )
 
   it.each([false, true])(
     'opens the cloud mount and initial editor with cloud read-only access %s',

@@ -16,6 +16,7 @@ export type ZookeeperFileEditEditor = Pick<
   ModelingEditor,
   | 'path'
   | 'code'
+  | 'hasUnsavedLocalChanges'
   | 'clearModelSelection'
   | 'refreshAfterEdit'
   | 'applyProjectCode'

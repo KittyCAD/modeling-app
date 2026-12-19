@@ -1,15 +1,15 @@
-import { PNG } from 'pngjs'
 import env from '@src/env'
+import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
+import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createKclRuntime } from '@src/lib/kcl/execution/runtime'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
-import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
 import { uuidv4 } from '@src/lib/utils'
+import { PNG } from 'pngjs'
 import { expect, it, onTestFinished } from 'vitest'
 
-it('updates existing streamed backfaces without rebuilding the native scene', async () => {
+it('updates existing backfaces without rebuilding the native scene', async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const wasm = await loadAndInitialiseWasmInstance(
     'rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm'
@@ -26,14 +26,19 @@ it('updates existing streamed backfaces without rebuilding the native scene', as
     token: env().VITE_ZOO_API_TOKEN ?? '',
     width: 256,
     height: 256,
-    geometryOnly: false,
+    // Keep the runtime's graphics commands enabled. The test socket requests a
+    // CPU Engine, and the test enables its software renderer after connecting.
+    receiveVideo: false,
     unitTestWebrtc: false,
-    unitTestGeometryOnly: false,
+    unitTestGeometryOnly: true,
     setStreamIsReady: () => {},
     callbackOnUnitTestingConnection: (message) => {
-      if (message === 'auth success') connected.resolve(undefined)
-      if (message === 'auth_token_invalid')
+      if (message === 'auth success') {
+        connected.resolve(undefined)
+      }
+      if (message === 'auth_token_invalid') {
         connected.reject(new Error('Engine authentication failed'))
+      }
     },
   })
   const deadline = setTimeout(
@@ -64,16 +69,28 @@ body = extrude(region(segments = [profile.perimeter]), length = 20mm)
     src: '/backfaces.kcl',
     files: new Map([['/backfaces.kcl', new TextEncoder().encode(code)]]),
   }
+  const toggleGraphics = (graphicsEnabled: boolean) =>
+    manager.sendSceneCommand({
+      type: 'modeling_cmd_req',
+      cmd_id: uuidv4(),
+      cmd: { type: 'toggle_graphics', graphics_enabled: graphicsEnabled },
+    })
   const capture = async () => {
     const snapshot = await manager.takeSceneSnapshot()
-    if (!snapshot) throw new Error('Missing snapshot response')
+    if (!snapshot) {
+      throw new Error('Missing snapshot response')
+    }
     const image = PNG.sync.read(Buffer.from(snapshot, 'base64'))
     let red = 0,
       green = 0
     for (let i = 0; i < image.data.length; i += 4) {
       const [r, g, b] = image.data.subarray(i, i + 3)
-      if (r > g + 30 && r > b + 30) red++
-      if (g > r + 30 && g > b + 30) green++
+      if (r > g + 30 && r > b + 30) {
+        red++
+      }
+      if (g > r + 30 && g > b + 30) {
+        green++
+      }
     }
     return {
       redFraction: red / (image.width * image.height),
@@ -81,6 +98,7 @@ body = extrude(region(segments = [profile.perimeter]), length = 20mm)
     }
   }
   try {
+    await toggleGraphics(true)
     const first = await model.execute(sources)
     // Looking from inside the solid makes the rendered pixels measure backfaces.
     await manager.sendSceneCommand({
@@ -102,6 +120,10 @@ body = extrude(region(segments = [profile.perimeter]), length = 20mm)
     expect(ordinary.redFraction).toBeLessThan(0.01)
     expect(second.engineSceneGeneration).toBe(first.engineSceneGeneration)
   } finally {
-    await model.dispose()
+    try {
+      await toggleGraphics(false)
+    } finally {
+      await model.dispose()
+    }
   }
 }, 60000)

@@ -1,3 +1,4 @@
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import { expectActiveFile } from '@e2e/playwright/lib/editorTestUtils'
 import { TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR } from '@e2e/playwright/storageStates'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
@@ -53,45 +54,6 @@ test.describe('Regression tests', { tag: '@web' }, () => {
     }
   })
 
-  test(
-    'window resize updates should reconfigure the stream',
-    { tag: ['@skipLocalEngine', '@streamRenderer'] },
-    async ({ scene, page, homePage }) => {
-      await page.setBodyDimensions({ width: 500, height: 500 })
-      await homePage.goToModelingScene()
-
-      // The video element stretches with CSS immediately. Its intrinsic dimensions
-      // only change once the browser receives frames from the resized stream.
-      const video = scene.streamWrapper.locator('video')
-      const expectStreamToFit = async () => {
-        const { width, height } = await scene.streamWrapper.evaluate(
-          (wrapper) => ({
-            width: wrapper.clientWidth,
-            height: wrapper.clientHeight,
-          })
-        )
-        await expect
-          .poll(() =>
-            video.evaluate(
-              (element: HTMLVideoElement) =>
-                element.videoWidth / element.videoHeight
-            )
-          )
-          .toBeCloseTo(width / height, 1)
-        return width
-      }
-
-      const initialWidth = await expectStreamToFit()
-      await page.setBodyDimensions({ width: 1000, height: 500 })
-      await expect
-        .poll(() =>
-          scene.streamWrapper.evaluate((wrapper) => wrapper.clientWidth)
-        )
-        .toBeGreaterThan(initialWidth)
-      await expectStreamToFit()
-    }
-  )
-
   // bugs we found that don't fit neatly into other categories
   test('user should not have to press down twice in cmdbar', async ({
     page,
@@ -122,9 +84,9 @@ extrude001 = extrude(sketch001, length = 50)
     await sceneFixture.waitForSketchButtonEnabled()
 
     await test.step('Check arrow down works', async () => {
-      // Open export via the sidebar control so we get format options even when
+      // Open export via the project menu so we get format options even when
       // the command is filtered out of the command-bar search list.
-      await page.getByTestId('export-pane-button').click()
+      await selectProjectAction(page, 'Export 3D model')
 
       // press arrow down key twice
       await page.keyboard.press('ArrowDown')
@@ -183,8 +145,7 @@ extrude001 = extrude(sketch001, length = 50)
     await sceneFixture.waitForSketchButtonEnabled()
 
     // expand variables section
-    const variablesTabButton = page.getByTestId('variables-pane-button')
-    await variablesTabButton.click()
+    await toolbar.openVariablesPane()
 
     // can find sketch001 in the variables summary (pretty-json-container, makes sure we're not looking in the code editor)
     // sketch001 only shows up in the variables summary if it's been executed
@@ -213,8 +174,7 @@ extrude001 = extrude(sketch001, length = 50)
     await editor.replaceCode('', `myVar = 5`)
     await sceneFixture.waitForSketchButtonEnabled()
 
-    const variablesTabButton = page.getByTestId('variables-pane-button')
-    await variablesTabButton.click()
+    await toolbar.openVariablesPane()
     // expect to see "myVar:5"
     await expect(
       // There's a double quote before the number value since the units are
@@ -319,8 +279,7 @@ extrude001 = extrude(sketch001, length = 50)
     // This bug happens when there is a diagnostic in the editor and you try to
     // edit text below it.
     // Or delete a huge chunk of text and then try to edit below it.
-    await page.keyboard.press('ControlOrMeta+ArrowDown')
-    await page.keyboard.press('End')
+    await page.keyboard.press('ControlOrMeta+End')
     await page.keyboard.down('Shift')
     await page.keyboard.press('ArrowUp')
     await page.keyboard.press('ArrowUp')
@@ -366,7 +325,7 @@ extrude001 = extrude(sketch001, length = 50)
 
       // An empty scene is valid glTF, but STEP requires geometry.
       const exportStep = async () => {
-        await page.getByTestId('export-pane-button').click()
+        await selectProjectAction(page, 'Export 3D model')
         const stepOption = cmdBar.selectOption({ name: 'STEP' })
         await expect(stepOption).toBeVisible()
         await stepOption.click()
@@ -466,64 +425,36 @@ extrude001 = extrude(sketch001, length = 50)
     await expect(scene.gizmo).toBeVisible()
   })
 
-  test(`Refreshing the app doesn't cause the stream to pause on long-executing files @streamRenderer`, async ({
+  test(`Toolbar doesn't show modeling tools during sketch plane selection animation`, async ({
+    page,
     homePage,
-    scene,
     toolbar,
-    folderSetupFn,
-    fs,
+    scene,
   }) => {
-    await folderSetupFn(async (dir) => {
-      const legoDir = await fs.join(dir, 'lego')
-      await fs.mkdir(legoDir, { recursive: true })
-      await fs.writeFile(
-        await fs.join(legoDir, 'main.kcl'),
-        await fsp.readFile(executorInputPath('e2e-can-sketch-on-chamfer.kcl'))
-      )
+    await test.step('Load an empty file', async () => {
+      await page.setBodyDimensions({ width: 1200, height: 500 })
+      await homePage.goToModelingScene()
     })
 
-    await test.step(`Test setup`, async () => {
-      await homePage.openProject('lego')
-      await toolbar.closePane(DefaultLayoutPaneID.Code)
-    })
-    await test.step(`Waiting for scene to settle`, async () => {
-      await scene.connectionEstablished()
-    })
-    await test.step(`The part should start loading quickly, not waiting until execution is complete`, async () => {
-      // TODO: use the viewport size to pick the center point, but the `viewport` fixture's values were wrong.
-      await scene.expectPixelColor([116, 116, 116], { x: 500, y: 250 }, 15)
+    await test.step('Start sketch and select a plane', async () => {
+      await toolbar.expectToolbarMode.toBe('modeling')
+      // Click the start sketch button
+      await toolbar.startSketchPlaneSelection()
+
+      // Click a default plane using viewport-relative coordinates.
+      const [clickPlane] = scene.makeMouseHelpers(0.5, 0.5, {
+        format: 'ratio',
+      })
+      await clickPlane()
+
+      // Check that the modeling toolbar doesn't appear during the animation
+      // The animation typically takes around 500ms, so we'll check for a second
+      await toolbar.expectToolbarMode.not.toBe('modeling')
+
+      // After animation completes, we should see the sketching toolbar.
+      await toolbar.expectToolbarMode.toBe('sketchSolve')
     })
   })
-
-  test(
-    `Toolbar doesn't show modeling tools during sketch plane selection animation`,
-    { tag: '@streamRenderer' },
-    async ({ page, homePage, toolbar, scene }) => {
-      await test.step('Load an empty file', async () => {
-        await page.setBodyDimensions({ width: 1200, height: 500 })
-        await homePage.goToModelingScene()
-      })
-
-      await test.step('Start sketch and select a plane', async () => {
-        await toolbar.expectToolbarMode.toBe('modeling')
-        // Click the start sketch button
-        await toolbar.startSketchPlaneSelection()
-
-        // Click a default plane in stream coordinates (page coords are flaky on web).
-        const [clickPlane] = scene.makeMouseHelpers(0.5, 0.5, {
-          format: 'ratio',
-        })
-        await clickPlane()
-
-        // Check that the modeling toolbar doesn't appear during the animation
-        // The animation typically takes around 500ms, so we'll check for a second
-        await toolbar.expectToolbarMode.not.toBe('modeling')
-
-        // After animation completes, we should see the sketching toolbar.
-        await toolbar.expectToolbarMode.toBe('sketchSolve')
-      })
-    }
-  )
 
   test(`Delete via feature tree then open code pane, never crash`, async ({
     homePage,

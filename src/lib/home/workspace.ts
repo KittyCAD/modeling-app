@@ -26,7 +26,7 @@ export function createHomeWorkspace({
   areas,
   companions,
 }: {
-  tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs> | undefined>
+  tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs>>
   router: ReadonlySignal<Pick<RouterRegistryService, 'location' | 'navigate'>>
   definitions: ReadonlySignal<readonly WorkspaceCandidate[]>
   companions: ReadonlySignal<readonly Companion[]>
@@ -35,21 +35,29 @@ export function createHomeWorkspace({
   const localSearch = signal('')
   const search = computed(() => {
     const store = tabs.value
-    const tab = store?.items.value.find(
+    const tab = store.items.value.find(
       (item) => item.id === store.activeId.value
     )
     return tab?.scope === 'global' ? tab.query : localSearch
   })
+  const hasComposer = computed(() =>
+    areas.value.some(
+      (area) => area.scope === 'global' && area.id === 'home.composer'
+    )
+  )
   const route = computed(() => {
     const location = router.value.location.value
     const requested =
-      new URLSearchParams(location.search).get('workspace') ?? undefined
+      new URLSearchParams(location.search).get('workspace') ??
+      (location.pathname.startsWith(PATHS.LIBRARY + '/') || !hasComposer.value
+        ? 'home'
+        : 'home.composer')
     const store = tabs.value
     const choices = workspaceChoices(
       definitions.value,
       { tab: { scope: 'global' } },
       requested,
-      store?.retainedDefinition(
+      store.retainedDefinition(
         workspaceTabId(location.state, location.key) ?? store.activeId.peek(),
         requested
       )
@@ -75,7 +83,6 @@ export function createHomeWorkspace({
     )
     const stop = effect(() => {
       const store = tabs.value
-      if (!store) return
       const { location, workspace, empty } = route.value
       if (empty) return store.visitEmpty()
       const { pathname, search, state, key } = location
@@ -94,7 +101,6 @@ export function createHomeWorkspace({
   }
   const screen = computed(() => {
     const store = tabs.value
-    if (!store) return
     const { location, empty, workspace, options } = route.value
     if (!workspace) return
     if (empty) return { kind: 'empty' as const }
@@ -106,10 +112,14 @@ export function createHomeWorkspace({
       : undefined
     const select = (next: string) => {
       const params = new URLSearchParams(location.search)
-      if (next === 'home') params.delete('workspace')
+      if (next === 'home.composer') params.delete('workspace')
       else params.set('workspace', next)
       return router.value.navigate(
-        { ...location, search: params.toString() },
+        {
+          ...location,
+          pathname: next === 'home.composer' ? PATHS.HOME : location.pathname,
+          search: params.toString(),
+        },
         { state: { ...location.state, workspaceTabId: tabId } }
       )
     }

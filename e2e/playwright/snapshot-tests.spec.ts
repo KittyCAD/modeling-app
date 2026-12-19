@@ -66,8 +66,8 @@ function runTestForTheme(mode: Themes) {
     const tomlStr = settingsToToml({
       settings: {
         ...PLAYWRIGHT_LAYOUT_SETTINGS,
+        modeling: { use_local_renderer: true },
         app: {
-          onboarding_status: 'dismissed',
           appearance: {
             theme: mode,
           },
@@ -102,7 +102,7 @@ function runTestForTheme(mode: Themes) {
       await toolbar.openFeatureTreePane()
       await editor.openPane()
 
-      // Start Sketch can enable before the stream shows the initial camera fit.
+      // Start Sketch can enable before the local renderer finishes its initial camera fit.
       // The planes overlap here after framing, but the first frame shows background.
       await scene.expectPixelColor(
         mode === Themes.Dark ? [63, 66, 61] : [223, 224, 223],

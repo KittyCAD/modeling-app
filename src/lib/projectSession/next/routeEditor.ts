@@ -27,11 +27,20 @@ function hasFile(entries: readonly FileEntry[], path: string): boolean {
 /** Bare links discover an entrypoint. An explicit file must exist in this project. */
 export function projectRouteFile(
   target: ProjectDestination,
-  project: Project
+  project: Project,
+  mode: 'navigate' | 'refresh' = 'navigate',
+  displayedSource?: string
 ): { path: string; relative: string } | Error | undefined {
   let relative = target.file
   if (relative === null) {
-    if (target.workspace === 'project') return
+    const workspace = target.workspace
+    if (
+      workspace === 'project' ||
+      workspace === 'interface-project' ||
+      workspace?.startsWith('user.project.') ||
+      workspace?.startsWith('shared.project.')
+    )
+      return
     const entrypoint = resolveProjectEntrypoint(project)
     if (!entrypoint) return
     relative = toProjectRelativePath(project.contents.path, entrypoint.path)
@@ -39,8 +48,26 @@ export function projectRouteFile(
   if (!Schema.is(ProjectFilePath)(relative))
     return new Error('Expected a project-relative file path')
   const path = fsZds.join(project.contents.path, relative)
-  if (!hasFile(project.contents.children, path))
+  if (!hasFile(project.contents.children, path)) {
+    // A refresh can remove the file under an open Tab. Resolve the new
+    // entrypoint without silently redirecting a broken link on initial load.
+    if (mode === 'refresh' && target.file !== null) {
+      if (
+        displayedSource &&
+        hasFile(project.contents.children, displayedSource)
+      ) {
+        return projectRouteFile(
+          {
+            ...target,
+            file: toProjectRelativePath(project.contents.path, displayedSource),
+          },
+          project
+        )
+      }
+      return projectRouteFile({ file: null, workspace: null }, project)
+    }
     return new Error('The requested file is unavailable in this project')
+  }
   return { path, relative }
 }
 

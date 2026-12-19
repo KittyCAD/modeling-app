@@ -1,6 +1,6 @@
 import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import {
-  closeOnboardingModalIfPresent,
+  homeComposerPrompt,
   waitForAuthentication,
 } from '@e2e/playwright/lib/appSetup'
 import type { Locator, Page } from '@playwright/test'
@@ -32,8 +32,6 @@ export class HomePageFixture {
   sortByDateBtn!: Locator
   sortByNameBtn!: Locator
   appHeader!: Locator
-  tutorialBtn!: Locator
-
   constructor(
     page: Page,
     private readonly scene = new SceneFixture(page)
@@ -56,7 +54,6 @@ export class HomePageFixture {
     this.sortByDateBtn = this.page.getByTestId('home-sort-by-modified')
     this.sortByNameBtn = this.page.getByTestId('home-sort-by-name')
     this.appHeader = this.page.getByTestId('app-header')
-    this.tutorialBtn = this.page.getByTestId('home-tutorial-button')
   }
 
   private _serialiseSortBy = async (): Promise<
@@ -151,8 +148,18 @@ export class HomePageFixture {
     const projects = grid
       .getByTestId('project-link')
       .or(grid.getByTestId('projects-none'))
-    // Initial listing is I/O readiness; use the configured action budget.
-    await libraryLink.or(projects).first().waitFor({ state: 'visible' })
+    const listing = libraryLink.or(projects).first()
+    const composer = homeComposerPrompt(this.page)
+    await listing.or(composer).first().waitFor({ state: 'visible' })
+    if (await composer.isVisible()) {
+      await this.page
+        .getByRole('combobox', { name: 'Workspace', exact: true })
+        .click()
+      await this.page
+        .getByRole('option', { name: 'Libraries', exact: true })
+        .click()
+      await listing.waitFor({ state: 'visible' })
+    }
     // Activate the link in one browser turn in case the grid has already opened.
     await libraryLink.evaluateAll(([link]) => {
       if (link instanceof HTMLAnchorElement) link.click()
@@ -170,9 +177,9 @@ export class HomePageFixture {
     await this.projectButtonNew.click()
     await this.projectTextName.fill(projectTitle)
     await this.projectButtonContinue.click()
-
-    // The stream visibility assertion also waits for project navigation.
-    await closeOnboardingModalIfPresent(this.page)
+    await expect(this.page.getByTestId('stream')).toBeVisible({
+      timeout: 10_000,
+    })
   }
 
   openProject = async (projectTitle: string) => {

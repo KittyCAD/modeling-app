@@ -99,13 +99,26 @@ export function createProjectPaneFiles(
     {
       intent,
       approvedBytes,
+      active,
     }: {
       intent?: FileOpenIntent
+      active?: EditorAreaGroup
       approvedBytes?: number
     } = {}
   ) => {
     if (!isCurrent()) return
     openRequest.peek()?.abort()
+    // Reopening the same URL won't remount the Workspace. Reveal Code in
+    // this Tab's presentation, even if another Tab shares the Editor.
+    if (
+      intent !== 'newTab' &&
+      active?.editor.src.peek() === path &&
+      (intent === 'revealCode' ||
+        active.editor.classification.peek()?.languageId !== 'kcl')
+    ) {
+      editors.revealArea(active.id, 'editors.code')
+      return active
+    }
     const controller = new AbortController()
     openRequest.value = controller
     try {
@@ -291,7 +304,14 @@ export function createProjectPaneFiles(
       if (!isCurrent()) {
         return
       }
+      // Publish the deletion and close its Editors together. Otherwise the
+      // Workspace can try to reopen a deleted entrypoint before the next scan.
       batch(() => {
+        const error = projects.applyFileMutation(session, {
+          type: 'deleted',
+          path,
+        })
+        if (isErr(error)) reportRejection(error)
         for (const editor of related()) {
           editors.closeEditor(editor.id)
         }
@@ -469,6 +489,8 @@ export function ProjectFilesPane({
         editors.areaGroups.value.includes(target)
       if (!selectedPreview || !isCurrent()) return
 
+      const source = target.editor.src.peek()
+      if (source && selectedPreview.owner !== target.id) openFile?.(source)
       editors.revealArea(target.id)
       const isStillRevealing = () =>
         editors.areaToReveal.value?.id === target.id && isCurrent()
@@ -512,7 +534,7 @@ export function ProjectFilesPane({
           }
         : undefined
     const load = async (approvedBytes?: number) => {
-      const result = await actions.open(path, { intent, approvedBytes })
+      const result = await actions.open(path, { intent, approvedBytes, active })
       if (!result || !actions.isCurrent()) return
       if (result instanceof FilePreviewRequired) {
         if (!active) return Promise.reject(result)
@@ -542,6 +564,7 @@ export function ProjectFilesPane({
   return (
     <FilesPane
       readOnly={readOnly}
+      version={snapshot.version}
       downloadProject={() =>
         selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)
       }

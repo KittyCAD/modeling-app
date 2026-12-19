@@ -237,6 +237,32 @@ describe('project command config', () => {
     expect(dependencies.projectOperations.createProject).not.toHaveBeenCalled()
   })
 
+  it('does not create a project in a different library if the selected one disappears', async () => {
+    const dependencies = createCommandDependencies()
+    const personal = {
+      library: createLibrary('personal', 'Personal'),
+      createProject: { run: vi.fn() },
+    }
+    const shared = {
+      library: createLibrary('shared', 'Shared'),
+      createProject: { run: vi.fn() },
+    }
+    const targets = [personal, shared]
+    const command = createProjectCommands({
+      ...dependencies,
+      getCreateProjectLibraryTargets: () => targets,
+    }).find((item) => item.name === 'Create project')
+    if (!command) throw new Error('Missing Create project command')
+    expect(projectOptions(command, 'libraryId')).toContainEqual(
+      expect.objectContaining({ value: shared.library.id })
+    )
+    targets.pop()
+    await command.onSubmit({ name: 'Bracket', libraryId: shared.library.id })
+    expect(personal.createProject.run).not.toHaveBeenCalled()
+    expect(shared.createProject.run).not.toHaveBeenCalled()
+    expect(dependencies.projectOperations.createProject).not.toHaveBeenCalled()
+  })
+
   it('offers optional project units using the latest user default', () => {
     const getDefaultProjectUnits = vi.fn<() => BaseUnit>(() => 'cm')
     const commands = createProjectCommands({

@@ -1,4 +1,3 @@
-import { OnboardingRootRoute, onboardingRoutes } from '@src/routes/Onboarding'
 import { CommandBar } from '@src/components/CommandBar/CommandBar'
 import { ErrorPage } from '@src/components/ErrorPage'
 import { createProjectRouteRevalidation } from '@src/lib/projectRouteRevalidation'
@@ -41,11 +40,6 @@ export function createProjectShellRoutes({
       </>
     ),
     children: [
-      {
-        path: makeUrlPathRelative(PATHS.ONBOARDING),
-        element: <OnboardingRootRoute />,
-        children: onboardingRoutes,
-      },
       {
         path: makeUrlPathRelative(PATHS.SETTINGS),
         element: <ProjectSettings currentSession={inputs.session} />,

@@ -75,7 +75,13 @@ function setTestWorld(world: TestWorld) {
 
 /** Scope live sessions to engine-backed suites and refresh their globals before each retry. */
 function useEngineWorld() {
-  setupEngineTestWorld(setTestWorld, { webrtc: false })
+  setupEngineTestWorld(
+    (world) => {
+      world.kclManager.sceneInfra.camControls.localCameraMode = true
+      setTestWorld(world)
+    },
+    { webrtc: false, geometryOnly: true }
+  )
   afterAll(() => {
     setTestWorld(worldWithoutEngine)
   })
@@ -842,12 +848,14 @@ sketch001 = sketch(on = YZ) {
       })
     })
 
-    it.each<{ projection: 'perspective' | 'orthographic' }>([
-      { projection: 'perspective' },
-      { projection: 'orthographic' },
-    ])(
-      'exits a disposed sketch when the disconnected engine cannot restore $projection',
-      async ({ projection }) => {
+    it.each([
+      { projection: 'perspective', retired: false },
+      { projection: 'orthographic', retired: false },
+      { projection: 'perspective', retired: true },
+      { projection: 'orthographic', retired: true },
+    ] as const)(
+      'cleans up a disconnected sketch with $projection (scene retired: $retired)',
+      async ({ projection, retired }) => {
         const {
           instance,
           kclManager,
@@ -893,6 +901,8 @@ sketch001 = sketch(on = YZ) {
             ),
           },
         })
+        let current = true
+        context.isSceneCurrent = () => current
         const actor = createActor(machine, { input: context }).start()
         try {
           actor.send({ type: 'Enter sketch' })
@@ -903,6 +913,15 @@ sketch001 = sketch(on = YZ) {
           await waitFor(actor, (snapshot) =>
             snapshot.matches({ sketchSolveMode: 'active' })
           )
+          current = !retired
+          const controls = kclManager.sceneInfra.camControls
+          const restore = vi.spyOn(
+            controls,
+            projection === 'perspective'
+              ? 'snapToPerspectiveBeforeHandingBackControlToEngine'
+              : 'disableSketchMode'
+          )
+          const execute = vi.spyOn(kclManager, 'executeCode')
           toastErrorSpy.mockClear()
           actor.send({ type: 'Exit sketch' })
           await waitFor(
@@ -921,9 +940,14 @@ sketch001 = sketch(on = YZ) {
           expect(kclManager.sceneInfra.camControls.syncDirection).toBe(
             'engineToClient'
           )
-          expect(toastErrorSpy).toHaveBeenCalledWith(
-            'Camera command sketch_mode_disable was not acknowledged'
-          )
+          if (retired) {
+            expect(restore).not.toHaveBeenCalled()
+            expect(execute).not.toHaveBeenCalled()
+          } else {
+            expect(toastErrorSpy).toHaveBeenCalledWith(
+              'Camera command sketch_mode_disable was not acknowledged'
+            )
+          }
           expect(actor.getSnapshot().context.sketchDetails).toBeNull()
         } finally {
           actor.stop()

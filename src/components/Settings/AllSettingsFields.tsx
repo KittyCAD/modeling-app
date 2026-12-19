@@ -1,3 +1,4 @@
+import { ZookeeperSettings } from '@src/lib/zookeeper/components/ZookeeperSettings'
 import { ActionButton } from '@src/components/ActionButton'
 import type { Feature } from '@kittycad/lib'
 import { SettingsFieldInput } from '@src/components/Settings/SettingsFieldInput'
@@ -5,7 +6,6 @@ import { SettingsSection } from '@src/components/Settings/SettingsSection'
 import { useApp } from '@src/lib/boot'
 import { getSettingsFolderPaths } from '@src/lib/desktopFS'
 import { isDesktop } from '@src/lib/isDesktop'
-import { onboardingStartPath } from '@src/lib/onboardingPaths'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import {
   canRevealInFileExplorer,
@@ -26,16 +26,11 @@ import { reportRejection } from '@src/lib/trap'
 import { capitaliseFC, toSync } from '@src/lib/utils'
 import { userFeaturesContextHas } from '@src/machines/userFeaturesMachine'
 import { fileOperationsMountsFacet } from '@src/registry/contracts/fileOperations'
-import {
-  acceptOnboarding,
-  reportOnboardingStartFailure,
-  useOnboardingStartPending,
-} from '@src/routes/Onboarding/utils'
 import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
 import type { ComponentType, ForwardedRef } from 'react'
 import { forwardRef } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings filesystem path and hash-based highlighting (useLocation, useNavigate).
-import { useLocation, useNavigate } from 'react-router-dom'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings filesystem path and hash-based highlighting (useLocation).
+import { useLocation } from 'react-router-dom'
 import { Fragment } from 'react/jsx-runtime'
 
 interface AllSettingsFieldsProps {
@@ -50,12 +45,11 @@ export const AllSettingsFields = forwardRef(
     scrollRef: ForwardedRef<HTMLDivElement>
   ) => {
     const app = useApp()
+    const auth = app.auth.useAuthState()
     const { settings, layout, userFeatures } = app
     const location = useLocation()
-    const navigate = useNavigate()
     const context = settings.useSettings()
     const userFeaturesContext = userFeatures.useContext()
-    const isOnboardingStartPending = useOnboardingStartPending()
     const hasFeature = (feature: Feature) =>
       userFeaturesContextHas(userFeaturesContext, feature, false)
     const canRevealSettingsFolder =
@@ -65,14 +59,6 @@ export const AllSettingsFields = forwardRef(
             app.registry.get(fileOperationsMountsFacet)
           )
         : canRevealInFileExplorer()
-
-    function restartOnboarding() {
-      return acceptOnboarding({
-        app,
-        onboardingStatus: onboardingStartPath,
-        navigate,
-      })
-    }
 
     return (
       <div className="relative overflow-y-auto">
@@ -155,34 +141,17 @@ export const AllSettingsFields = forwardRef(
                   })}
               </Fragment>
             ))}
+          {searchParamTab === 'user' && (
+            <ZookeeperSettings
+              accountId={
+                auth.matches('loggedIn') ? auth.context.user?.id : undefined
+              }
+              files={app.fileOperations}
+            />
+          )}
           <h2 id="settings-resets" className="text-2xl mt-6 font-bold">
             Resets
           </h2>
-          <SettingsSection
-            title="Onboarding"
-            description="Replay the onboarding process"
-          >
-            <ActionButton
-              Element="button"
-              aria-busy={isOnboardingStartPending}
-              disabled={isOnboardingStartPending}
-              onClick={() => {
-                void restartOnboarding().catch(reportOnboardingStartFailure)
-              }}
-              className="disabled:cursor-wait disabled:opacity-70"
-              iconStart={{
-                icon: 'refresh',
-                size: 'sm',
-                className: `p-1 ${
-                  isOnboardingStartPending ? 'animate-spin' : ''
-                }`,
-              }}
-            >
-              {isOnboardingStartPending
-                ? 'Starting Onboarding...'
-                : 'Replay Onboarding'}
-            </ActionButton>
-          </SettingsSection>
           <SettingsSection
             title="Reset settings"
             description={`Restore settings to their default values. Your settings are saved in

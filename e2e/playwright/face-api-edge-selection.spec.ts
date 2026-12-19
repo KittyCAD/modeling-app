@@ -99,7 +99,6 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
       const [clickProfile] = await scene.makeSelectionHelpers({
         kind: 'sketchFace',
         id: await getProfileFaceId(page, 'profile004'),
-        stream: { x: 0.4671, y: 0.75, format: 'ratio' },
       })
       await clickProfile()
       await expect(modelingDialog.selection('Profiles')).toHaveText('1 profile')
@@ -115,7 +114,6 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
       const [clickEdge, mv] = await scene.makeSelectionHelpers({
         kind: 'edge',
         index: 1,
-        stream: { x: 0.0625, y: 0.422, format: 'ratio', steps: 5 },
       })
       await mv()
       await clickEdge()
@@ -159,7 +157,6 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
       const [clickProfile2] = await scene.makeSelectionHelpers({
         kind: 'sketchFace',
         id: await getProfileFaceId(page, 'profile005'),
-        stream: { x: 0.3816, y: 0.4, format: 'ratio' },
       })
       await clickProfile2()
       await expect(modelingDialog.selection('Profiles')).toHaveText('1 profile')
@@ -174,9 +171,8 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
       // Select the closing segment of profile001 as the second axis.
       await expect(modelingDialog.selection('Profiles')).toHaveText('1 profile')
       await modelingDialog.moveTo({ x: 0, y: 80 })
-      // Keep the original point on this thin edge: its projected midpoint
-      // currently picks the neighbouring profile instead.
-      const [clickEdge2] = scene.makeMouseHelpers(0.6748, 0.6455, {
+      // The projected midpoint of this thin edge picks the neighbouring profile.
+      const [clickEdge2] = scene.makeMouseHelpers(0.655, 0.6455, {
         format: 'ratio',
       })
       await clickEdge2()
@@ -234,7 +230,6 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
     const [clickEdge] = await scene.makeSelectionHelpers({
       kind: 'edge',
       index: 7,
-      stream: { x: 0.1709, y: 0.4864, format: 'ratio' },
     })
     await clickEdge()
 
@@ -285,7 +280,6 @@ hide(sketch001)`
     const [clickSurfaceEdge] = await scene.makeSelectionHelpers({
       kind: 'edge',
       index: 0,
-      stream: { x: 0.7513, y: 0.3071, format: 'ratio' },
     })
     await clickSurfaceEdge()
     await expect(toolbar.selectionStatus).toContainText('1 edge')
