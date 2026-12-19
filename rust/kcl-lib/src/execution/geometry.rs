@@ -52,10 +52,12 @@ use crate::parsing::ast::types::NodeRef;
 use crate::parsing::ast::types::TagDeclarator;
 use crate::parsing::ast::types::TagNode;
 use crate::std::Args;
+use crate::std::EQUAL_POINTS_DIST_EPSILON;
 use crate::std::args::TyF64;
 use crate::std::edge::UnresolvedEdgeSpecifier;
 use crate::std::sketch::FaceTag;
 use crate::std::sketch::PlaneData;
+use crate::std::utils::normalize_rad;
 use crate::util::MathExt;
 
 type Point3D = kcmc::shared::Point3d<f64>;
@@ -2014,8 +2016,28 @@ impl Path {
         (*p, ty)
     }
 
-    /// Length of this path segment, in cartesian plane. Not all segment types
-    /// are supported.
+    /// Measure circular arcs along the curve and three-point circles through their defining points.
+    pub(crate) fn curve_length(&self) -> Option<TyF64> {
+        let base = self.get_base();
+        let length = match self {
+            Self::TangentialArc { center, ccw, .. }
+            | Self::TangentialArcTo { center, ccw, .. }
+            | Self::Arc { center, ccw, .. } => arc_length(&base.from, &base.to, center, *ccw, base.units),
+            Self::CircleThreePoint { p1, p2, p3, .. } => {
+                let circle = crate::std::utils::calculate_circle_from_3_points([*p1, *p2, *p3]);
+                TAU * circle.radius
+            }
+            Self::ArcThreePoint { p1, p2, p3, .. } => {
+                let circle = crate::std::utils::calculate_circle_from_3_points([*p1, *p2, *p3]);
+                let ccw = crate::std::utils::is_points_ccw(&[*p1, *p2, *p3]) > 0;
+                arc_length(p1, p3, &circle.center, ccw, base.units)
+            }
+            _ => return self.length(),
+        };
+        Some(TyF64::new(length, NumericType::length(base.units)))
+    }
+
+    /// Legacy segLen uses chord lengths for arcs and the base endpoints for three-point circles.
     pub fn length(&self) -> Option<TyF64> {
         let n = match self {
             Self::ToPoint { .. } | Self::Base { .. } | Self::Horizontal { .. } | Self::AngledLineTo { .. } => {
@@ -2165,6 +2187,26 @@ fn linear_distance(
     let y_sq = (y1 - y0).squared();
     let x_sq = (x1 - x0).squared();
     (y_sq + x_sq).sqrt()
+}
+
+/// Length of the circular arc from `from` to `to` around `center`, going
+/// counterclockwise if `ccw` is true and clockwise otherwise. Coincident
+/// endpoints mean a full circle, not an empty arc. The points and the result
+/// are in `units`.
+fn arc_length(from: &[f64; 2], to: &[f64; 2], center: &[f64; 2], ccw: bool, units: UnitLength) -> f64 {
+    // Both endpoints lie on the circle, so either one gives the radius.
+    let radius = linear_distance(from, center);
+    // The tolerance is in mm, so compare the distance between the ends in mm.
+    let chord_mm = adjust_length(units, linear_distance(from, to), UnitLength::Millimeters).0;
+    let swept = if chord_mm < EQUAL_POINTS_DIST_EPSILON {
+        TAU
+    } else {
+        let start = libm::atan2(from[1] - center[1], from[0] - center[0]);
+        let end = libm::atan2(to[1] - center[1], to[0] - center[0]);
+        // Measure the turn in the arc's own direction so it lands in [0, TAU).
+        normalize_rad(if ccw { end - start } else { start - end })
+    };
+    radius * swept
 }
 
 /// An extrude surface.
