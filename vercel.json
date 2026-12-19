@@ -48,6 +48,15 @@
           "value": "default-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src * blob: data: 'unsafe-inline'; media-src 'self' https://zoo.dev; connect-src 'self' https://plausible.corp.zoo.dev https://api.zoo.dev wss://api.zoo.dev https://api.dev.zoo.dev wss://api.dev.zoo.dev https://api.zoogov.dev wss://api.zoogov.dev https://*.dev.zoo.dev; object-src 'none'; frame-ancestors 'none'; frame-src 'self' https://vercel.live; script-src 'self' 'wasm-unsafe-eval' https://plausible.corp.zoo.dev/js/script.tagged-events.js https://vercel.live/_next-live/feedback/feedback.js 'unsafe-eval'; report-uri https://csp-logger.vercel.app/csp-report; report-to csp-reporting-endpoint;"
         }
       ]
+    },
+    {
+      "source": "/assets/vosk.worker-:hash.js",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; script-src 'unsafe-eval'; connect-src 'self' https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-en-us-0.15.tar.gz;"
+        }
+      ]
     }
   ]
 }

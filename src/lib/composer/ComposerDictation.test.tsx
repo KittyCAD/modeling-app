@@ -29,6 +29,7 @@ function mockMicrophone() {
           results: Array<{ isFinal: boolean; 0: { transcript: string } }>
         }) => void)
       | null,
+    onerror: null as ((event: { error: string }) => void) | null,
     onend: null as (() => void) | null,
   }
 
@@ -213,6 +214,52 @@ it('keeps the unfinished suffix once if the browser never ends recognition', asy
     expect(audio.stopTrack).toHaveBeenCalledOnce()
   } finally {
     vi.useRealTimers()
+    audio.restore()
+  }
+})
+
+it('can retry an empty browser recognition with the waveform microphone on device', async () => {
+  const audio = mockMicrophone()
+  const update = vi.fn()
+  const localSpeech = vi.fn(
+    (
+      _model: unknown,
+      _context: unknown,
+      _source: unknown,
+      signal: AbortSignal,
+      report: (text: string, final: boolean) => void,
+      finish: () => void
+    ) =>
+      () => {
+        expect(signal.aborted).toBe(false)
+        report('a bracket', true)
+        finish()
+        expect(signal.aborted).toBe(true)
+      }
+  )
+  const englishModel = vi.fn().mockResolvedValue({})
+  vi.doMock('./localSpeech', () => ({ englishModel, localSpeech }))
+  try {
+    render(
+      <ComposerDictation
+        disabled={false}
+        onTranscript={update}
+        onActiveChange={() => {}}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+    await screen.findByText('Listening for dictation')
+    act(() => audio.recognition.onerror?.({ error: 'no-speech' }))
+    expect(englishModel).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /Retry on device/ }))
+    await screen.findByText('Listening for dictation')
+    expect(audio.recognition.start).toHaveBeenCalledOnce()
+    expect(localSpeech).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }))
+    expect(update.mock.calls).toEqual([['a bracket']])
+    expect(audio.stopTrack).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.doUnmock('./localSpeech')
     audio.restore()
   }
 })

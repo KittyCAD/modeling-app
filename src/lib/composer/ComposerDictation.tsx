@@ -1,3 +1,4 @@
+import styles from './Composer.module.css'
 import { useEffect, useRef, useState } from 'react'
 
 interface RecognizedSpeech {
@@ -80,13 +81,11 @@ export function ComposerDictation({
     transcript.current = onTranscript
   }, [onTranscript])
   const [phase, setPhase] = useState<
-    'idle' | 'starting' | 'listening' | 'finishing'
+    'idle' | 'loading' | 'starting' | 'listening' | 'finishing'
   >('idle')
   const [problem, setProblem] = useState('')
-  const supported =
-    !!recognitionConstructor() &&
-    !!navigator.mediaDevices &&
-    !!window.AudioContext
+  const [local, setLocal] = useState(() => !recognitionConstructor())
+  const supported = !!navigator.mediaDevices && !!window.AudioContext
 
   useEffect(() => () => session.current?.dispose(), [])
   useEffect(() => {
@@ -98,16 +97,17 @@ export function ComposerDictation({
     onActiveChange(phase !== 'idle')
   }, [phase, onActiveChange])
 
-  async function start() {
+  async function start(useLocal = local) {
     const Recognizer = recognitionConstructor()
-    if (!Recognizer || !supported || session.current) return
+    if (!supported || session.current) return
 
     setProblem('')
     setPhase('starting')
-    let recognizer: Recognition
+    const abort = new AbortController()
+    let recognizer: Recognition | undefined
     let audio: AudioContext
     try {
-      recognizer = new Recognizer()
+      if (!useLocal && Recognizer) recognizer = new Recognizer()
       audio = new AudioContext()
     } catch {
       setPhase('idle')
@@ -116,7 +116,7 @@ export function ComposerDictation({
     }
     let stream: MediaStream | undefined
     let stopWaveform: (() => void) | undefined
-    let started = false
+    let stopRecognition: (() => void) | undefined
     let finished = false
     let partial = ''
     let committed = false
@@ -126,7 +126,9 @@ export function ComposerDictation({
       finished = true
       clearTimeout(finishTimeout)
       session.current = undefined
-      recognizer.onresult = recognizer.onerror = recognizer.onend = null
+      abort.abort()
+      if (recognizer)
+        recognizer.onresult = recognizer.onerror = recognizer.onend = null
       stopWaveform?.()
       stream?.getTracks().forEach((track) => track.stop())
       void audio.close().catch(() => {})
@@ -144,60 +146,86 @@ export function ComposerDictation({
     }
     const current: Session = {
       stop() {
-        if (!started) {
+        if (!stopRecognition) {
           end()
           return
         }
         setPhase('finishing')
         finishTimeout = setTimeout(() => {
           finish()
-          recognizer.abort()
+          recognizer?.abort()
         }, 10000)
         try {
-          recognizer.stop()
+          stopRecognition()
         } catch {
           end('Could not finish dictation. Try again.')
         }
       },
       dispose() {
         release()
-        if (started) recognizer.abort()
+        if (stopRecognition) recognizer?.abort()
       },
     }
     session.current = current
-    recognizer.lang = navigator.language
-    recognizer.continuous = true
-    recognizer.interimResults = true
-    recognizer.onresult = ({ resultIndex, results }) => {
-      if (session.current !== current) return
-      // The browser can revise or remove interim words. Rebuild that suffix
-      // on each event and insert it only if recognition ends before finalizing.
-      const pending = []
-      const finals = []
-      for (let index = 0; index < results.length; index++) {
-        const result = results[index]
-        const text = result[0].transcript.trim()
-        if (!text) continue
-        if (!result.isFinal) pending.push(text)
-        else if (index >= resultIndex) finals.push(text)
-      }
-      partial = pending.join(' ')
-      if (finals.length) {
-        committed = true
-        transcript.current(finals.join(' '))
+    async function prepareLocal() {
+      setPhase('loading')
+      try {
+        const { englishModel, localSpeech } = await import('./localSpeech')
+        return { model: await englishModel(), localSpeech }
+      } catch {
+        end(
+          'Could not load English dictation. Check your connection and try again.'
+        )
       }
     }
-    recognizer.onend = finish
-    recognizer.onerror = ({ error }) =>
-      end(
-        error === 'no-speech'
-          ? 'No speech detected. Try again.'
-          : error === 'not-allowed' || error === 'audio-capture'
-            ? 'Allow microphone access to dictate.'
-            : 'Speech recognition is unavailable. Try again or type your prompt.'
-      )
-
+    function update(text: string, final: boolean) {
+      if (session.current !== current) return
+      if (!final) {
+        partial = text
+        return
+      }
+      partial = ''
+      if (text) {
+        committed = true
+        transcript.current(text)
+      }
+    }
+    if (recognizer) {
+      recognizer.lang = navigator.language
+      recognizer.continuous = true
+      recognizer.interimResults = true
+      recognizer.onresult = ({ resultIndex, results }) => {
+        if (session.current !== current) return
+        // The browser can revise or remove interim words. Rebuild that suffix
+        // on each event and insert it only if recognition ends before finalizing.
+        const pending = []
+        const finals = []
+        for (let index = 0; index < results.length; index++) {
+          const result = results[index]
+          const text = result[0].transcript.trim()
+          if (!text) continue
+          if (!result.isFinal) pending.push(text)
+          else if (index >= resultIndex) finals.push(text)
+        }
+        update(finals.join(' '), true)
+        update(pending.join(' '), false)
+      }
+      recognizer.onend = finish
+      recognizer.onerror = ({ error }) =>
+        partial || committed
+          ? finish()
+          : end(
+              error === 'no-speech'
+                ? 'No speech detected. Try again.'
+                : error === 'not-allowed' || error === 'audio-capture'
+                  ? 'Allow microphone access to dictate.'
+                  : 'Speech recognition is unavailable. Try again or type your prompt.'
+            )
+    }
     try {
+      const decoder = useLocal ? await prepareLocal() : undefined
+      if (session.current !== current) return
+      setPhase('starting')
       const captured = await navigator.mediaDevices.getUserMedia({
         audio: true,
       })
@@ -212,11 +240,28 @@ export function ComposerDictation({
         return
       }
       const analyser = audio.createAnalyser()
-      audio.createMediaStreamSource(stream).connect(analyser)
+      const source = audio.createMediaStreamSource(stream)
+      source.connect(analyser)
       stopWaveform = drawWaveform(canvas.current, analyser)
       void audio.resume().catch(() => {})
-      started = true
-      recognizer.start()
+      if (decoder) {
+        stopRecognition = decoder.localSpeech(
+          decoder.model,
+          audio,
+          source,
+          abort.signal,
+          update,
+          (error) => (error ? end(error) : finish())
+        )
+        setLocal(true)
+      } else if (recognizer) {
+        const speech = recognizer
+        stopRecognition = () => speech.stop()
+        speech.start()
+      } else {
+        end('Speech recognition is unavailable.')
+        return
+      }
       if (session.current === current) setPhase('listening')
     } catch (error) {
       end(
@@ -278,14 +323,38 @@ export function ComposerDictation({
       </div>
       <span
         role={problem || active ? 'status' : undefined}
-        className={problem ? 'col-span-full text-xs text-2' : 'sr-only'}
+        className={
+          problem || phase === 'loading' ? styles.dictationNotice : 'sr-only'
+        }
       >
         {problem ||
-          (phase === 'listening'
-            ? 'Listening for dictation'
-            : phase === 'finishing'
-              ? 'Finishing dictation'
-              : '')}
+          (phase === 'loading'
+            ? 'Loading English dictation…'
+            : phase === 'listening'
+              ? 'Listening for dictation'
+              : phase === 'finishing'
+                ? 'Finishing dictation'
+                : '')}
+        {problem && !local && (
+          <button
+            type="button"
+            className="m-0 border-0 bg-transparent p-0 text-inherit underline"
+            disabled={disabled}
+            onClick={() => void start(true)}
+          >
+            Retry on device (English, 39 MB)
+          </button>
+        )}
+        {problem && (
+          <button
+            type="button"
+            aria-label="Dismiss dictation message"
+            className="m-0 border-0 bg-transparent px-1 py-0 text-inherit"
+            onClick={() => setProblem('')}
+          >
+            ×
+          </button>
+        )}
       </span>
     </>
   )
