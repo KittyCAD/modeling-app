@@ -38,6 +38,16 @@ export function needsCloudLibrary(part: Part | undefined) {
   return !!source && (!source.id || !!source.transferToOrgId)
 }
 
+export class EngineUnavailableError extends Error {
+  constructor(readonly entry: string) {
+    super(
+      'The modeling engine is temporarily unavailable. We couldn’t analyze ' +
+        entry +
+        '.'
+    )
+  }
+}
+
 export class MultipleSolidsError extends Error {
   readonly entry: string
   readonly project: Pick<Part['project'], 'root' | 'id'>

@@ -15,6 +15,7 @@ import {
 } from '@src/lib/manufacturing/Portal'
 import {
   type Drawing,
+  EngineUnavailableError,
   isProjectPdf,
   type Part,
   sameProject,
@@ -191,6 +192,7 @@ export function PartsStep({
     selection && canPick && availableModels.includes(selection) ? selection : ''
   const unavailableEntry = !!selection && !modelValue
   const readingError = requested && error
+  const engineUnavailable = readingError instanceof EngineUnavailableError
   const showSpecs = !!part && !!specs && (!!edit || !unavailableEntry)
 
   // A canceled file read must leave the picker ready to select that file again.
@@ -549,7 +551,7 @@ export function PartsStep({
                     ref={modelSelect}
                     value={modelValue}
                     aria-describedby={id + (readingError ? '-error' : '-guide')}
-                    aria-invalid={!!readingError}
+                    aria-invalid={!!readingError && !engineUnavailable}
                     disabled={pending || busy || !canPick}
                     aria-busy={busy}
                     onChange={(event) => choose(event.currentTarget.value)}
@@ -593,6 +595,15 @@ export function PartsStep({
               {readingError && (
                 <ModelError
                   issue={readingError}
+                  onRetry={
+                    engineUnavailable &&
+                    !busy &&
+                    !pending &&
+                    canPick &&
+                    availableModels.includes(readingError.entry)
+                      ? () => choose(readingError.entry)
+                      : undefined
+                  }
                   id={id + '-error'}
                   className={styles.message}
                 />

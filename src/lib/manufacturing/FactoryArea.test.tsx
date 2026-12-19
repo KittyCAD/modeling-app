@@ -4,6 +4,7 @@ import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
 import type * as CloudApi from '@src/lib/cloudProjects/runtime/api'
 import type { checkBodies as checkJobBodies } from '@src/lib/manufacturing/bodyCheck'
 import {
+  EngineUnavailableError,
   foreignImportMessage,
   MultipleSolidsError,
   type Part,
@@ -1180,6 +1181,52 @@ function mockCloudQuote(project: () => Response) {
   return { request, projectPath }
 }
 
+it('retries only the failed part with a fresh read and keeps the other parts', async () => {
+  const files = ['pin.kcl', 'bracket.kcl']
+  const { panes, pane } = await linkedAreas(files, ['pin.kcl'])
+  let revision = 'first-save'
+  const { request } = mockCloudQuote(() => assemblyResponse(files, revision))
+  const retry = Promise.withResolvers<Map<string, never[]>>()
+  checkBodies
+    .mockResolvedValueOnce(new EngineUnavailableError('bracket.kcl'))
+    .mockReturnValueOnce(retry.promise)
+  render(panes())
+  const left = pane('Left')
+  const right = pane('Right')
+  await chooseModel('bracket.kcl', left)
+  const alert = await left.findByRole('alert')
+  expect(alert).toHaveTextContent(/modeling engine is temporarily unavailable/i)
+  expect(alert).toHaveTextContent('bracket.kcl')
+  expect(
+    left.getByRole('combobox', { name: 'Project Files' })
+  ).not.toBeInvalid()
+  expect(right.queryByRole('button', { name: 'Retry' })).toBeNull()
+  expect(checkBodies).toHaveBeenCalledOnce()
+
+  revision = 'next-save'
+  clickButton('Retry', left)
+  await waitFor(() => expect(checkBodies).toHaveBeenCalledTimes(2))
+  expect(left.queryByRole('button', { name: 'Retry' })).toBeNull()
+  expect(right.getByRole('button', { name: 'Next: Shipping' })).toBeDisabled()
+  expect(
+    checkBodies.mock.calls.map(([, , parts]) =>
+      parts.map(({ entry, project }) => [entry, project.version])
+    )
+  ).toEqual([[['bracket.kcl', 'first-save']], [['bracket.kcl', 'next-save']]])
+  await act(async () => retry.resolve(new Map()))
+  expect(await left.findByLabelText('Material')).toBeEnabled()
+  expect(left.queryByRole('alert')).toBeNull()
+  expect(right.getByRole('combobox', { name: 'Project Files' })).toHaveValue(
+    'bracket.kcl'
+  )
+  expect(
+    left.getByRole('button', { name: 'Edit pin.kcl' }).closest('li')
+  ).toHaveTextContent('Qty 3')
+  expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
+    false
+  )
+})
+
 it('rejects a multi-solid model before showing specs and lets a corrected save be picked', async () => {
   const projects = createProjectSessionService({
     readFile: vi.fn(),
@@ -1291,6 +1338,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
 
   const warning = await screen.findByRole('alert')
   expect(warning).toHaveTextContent('One solid body per part')
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
   expect(warning).toHaveTextContent(entry + ' contains multiple solid bodies.')
   expect(warning).toHaveTextContent('Hidden solids count.')
   const picker = screen.getByRole('combobox', { name: 'Project Files' })
@@ -1604,12 +1652,25 @@ it('preserves the draft and retries body validation after a rejected confirmatio
   )
   expect(screen.getByText(/Person, 100 Sample Street/)).toBeVisible()
 
+  checkBodies.mockResolvedValueOnce(new EngineUnavailableError('arm.kcl'))
+  clickButton('Confirm and submit')
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /modeling engine is temporarily unavailable/i
+  )
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  expect(
+    screen.getByRole('button', { name: 'Confirm and submit' })
+  ).toBeEnabled()
+  expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
+    false
+  )
+
   checkBodies.mockResolvedValueOnce(
     new Map([['arm.kcl', [{ path: 'shape.kcl', size: 51 }]]])
   )
   clickButton('Confirm and submit')
   expect(await screen.findByText('Quote requested')).toBeVisible()
-  expect(checkBodies).toHaveBeenCalledTimes(2)
+  expect(checkBodies).toHaveBeenCalledTimes(3)
   expect(
     request.mock.calls.filter(([, init]) => init?.method === 'POST')
   ).toHaveLength(2)

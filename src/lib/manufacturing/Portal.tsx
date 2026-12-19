@@ -215,10 +215,12 @@ export function ModelError({
   issue,
   id,
   className,
+  onRetry,
 }: {
   issue: string | Error
   id?: string
   className?: string
+  onRetry?: () => void
 }) {
   if (issue instanceof MultipleSolidsError)
     return (
@@ -242,6 +244,24 @@ export function ModelError({
       </div>
     )
   const message = isErr(issue) ? issue.message : issue
+  if (onRetry)
+    return (
+      <div className={styles.solidWarning} ref={revealError}>
+        <div role="alert" id={id} className={styles.solidDescription}>
+          {message}
+        </div>
+        <ActionButton
+          Element="button"
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="self-start"
+          onClick={onRetry}
+        >
+          Retry
+        </ActionButton>
+      </div>
+    )
   return (
     <div role="alert" id={id} className={className} ref={revealError}>
       {message}

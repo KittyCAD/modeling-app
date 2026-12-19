@@ -14,8 +14,10 @@ import type { App } from '@src/lib/app'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
+import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import {
   capturePart,
+  EngineUnavailableError,
   MultipleSolidsError,
   partExtension,
   readImports,
@@ -146,7 +148,7 @@ async function inspectBody(
   client: Client,
   snapshot: KclSourceSnapshot,
   signal: AbortSignal
-): Promise<BodyType | 'empty' | 'multiple' | undefined> {
+): Promise<BodyType | 'empty' | 'multiple' | SceneDisconnected | undefined> {
   const { openKclGeometryExecution } = await import('@src/lib/kcl/scene/open')
   const source = snapshot.files.get(snapshot.src)
   if (!source) return
@@ -157,6 +159,10 @@ async function inspectBody(
   )
   if (isErr(kclVersion)) return
   const disconnected = new AbortController()
+  const disconnectFailure = (fallback?: Error) => {
+    const failure: unknown = disconnected.signal.reason ?? fallback
+    if (failure instanceof SceneDisconnected) return failure
+  }
   const run = AbortSignal.any([signal, disconnected.signal])
   run.throwIfAborted()
   // Observe KCL's actual visibility targets. The engine also hides tools used by
@@ -174,9 +180,9 @@ async function inspectBody(
     kclVersion,
     size: { width: 256, height: 256 },
     signal: run,
-    onDisconnect: () => disconnected.abort(),
+    onDisconnect: (error) => disconnected.abort(error),
   })
-  if (isErr(scene)) return
+  if (isErr(scene)) return disconnectFailure(scene)
   const send = async (cmd: ModelingCmd) => {
     run.throwIfAborted()
     const response = await scene.send({
@@ -261,6 +267,8 @@ async function inspectBody(
     }
     if (hasSolid) return 'solid'
     if (!missingType) return 'surface'
+  } catch {
+    return disconnectFailure()
   } finally {
     await scene.dispose()
   }
@@ -306,6 +314,8 @@ export async function checkBodies(
       if (isErr(model)) return model
       const body = await inspectBody(app, client, model.snapshot, signal)
       if (signal.aborted) return problem()
+      if (body instanceof SceneDisconnected && body.retryable)
+        return new EngineUnavailableError(part.entry)
       if (body === 'empty')
         return new Error(
           part.entry + ' has no 3D body. Choose a model with one solid body.'

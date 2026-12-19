@@ -13,6 +13,10 @@ import JSZip from 'jszip'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import * as cloud from '@src/lib/cloudProjects/runtime/api'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import {
+  EngineConnectionErrorKind,
+  EngineConnectionManagerEvents,
+} from '@src/lib/engineConnection/utils'
 import * as connection from '@src/lib/kcl/scene/connection'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
@@ -20,6 +24,7 @@ import * as geometry from '@src/lib/kcl/scene/open'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
 import {
+  EngineUnavailableError,
   foreignImportMessage,
   MultipleSolidsError,
   type Part,
@@ -251,12 +256,75 @@ it.each([true, false])(
   }
 )
 
+it('marks a cloud model check retryable when engine acquisition times out', async () => {
+  const { app, client, lifetime, send } = await setup()
+  const part: Part = {
+    ...localPart(),
+    files: [],
+    project: { id: 'project', version: 'saved', root: '', pdfs: [] },
+  }
+  const zip = await new JSZip()
+    .file(part.entry, cylinder)
+    .generateAsync({ type: 'arraybuffer' })
+  vi.spyOn(cloud, 'downloadRemoteProjectArchive').mockResolvedValue(zip)
+  const connect = vi
+    .mocked(connection.connectScene)
+    .mockResolvedValueOnce(new Error('Timed out connecting to the scene'))
+
+  const issue = await checkBodies(app, client, [part], lifetime.signal)
+
+  expect(issue).toBeInstanceOf(EngineUnavailableError)
+  expect(issue).toMatchObject({ entry: part.entry })
+  expect(connect).toHaveBeenCalledOnce()
+  expect(send).not.toHaveBeenCalled()
+})
+
+it.each(['retryable', 'terminal', 'account closed'])(
+  'honors the %s outcome when the engine disconnects during inspection',
+  async (outcome) => {
+    const { app, client, lifetime, send, close } = await setup()
+    const connect = vi.mocked(connection.connectScene)
+    const part = localPart()
+    send.mockResolvedValueOnce(withBody).mockImplementationOnce(async () => {
+      const { manager } = connect.mock.calls[0][0]
+      if (!(manager instanceof ConnectionManager))
+        throw new Error('Expected a geometry connection manager')
+      if (outcome === 'terminal')
+        manager.lastConnectionError = {
+          kind: EngineConnectionErrorKind.BackendDisconnect,
+          message: 'Backend ended the session',
+          terminal: true,
+        }
+      manager.dispatchEvent(
+        new Event(EngineConnectionManagerEvents.WebsocketClosed)
+      )
+      if (outcome === 'account closed') lifetime.abort()
+      return solid
+    })
+
+    const issue = await checkBodies(app, client, [part], lifetime.signal)
+
+    if (outcome === 'retryable') {
+      expect(issue).toBeInstanceOf(EngineUnavailableError)
+      expect(issue).toMatchObject({ entry: part.entry })
+    } else {
+      expect(issue).not.toBeInstanceOf(EngineUnavailableError)
+      expect(issue).toMatchObject({
+        message: expect.stringContaining('Could not verify'),
+      })
+    }
+    expect(connect).toHaveBeenCalledOnce()
+    expect(close).toHaveBeenCalledOnce()
+  }
+)
+
 it('does not treat a failed batch as evidence of a solid', async () => {
   const { app, client, lifetime, send } = await setup()
   send
     .mockResolvedValueOnce(ids([bodyId, crypto.randomUUID()]))
     .mockRejectedValueOnce(new Error('Engine unavailable'))
   const issue = await checkBodies(app, client, [localPart()], lifetime.signal)
+  expect(issue).not.toBeInstanceOf(EngineUnavailableError)
   expect(issue).toMatchObject({
     message: expect.stringContaining('Could not verify'),
   })
