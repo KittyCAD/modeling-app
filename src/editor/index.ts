@@ -34,6 +34,7 @@ import {
   rectangularSelection,
 } from '@codemirror/view'
 import interact from '@replit/codemirror-interact'
+import toast from 'react-hot-toast'
 import { localHistoryTarget } from '@src/editor/HistoryView'
 import { historyCompartment } from '@src/editor/compartments'
 import { lineHighlightField } from '@src/editor/highlightextension'
@@ -105,6 +106,14 @@ export function baseEditorExtensions() {
           regexp: onMouseDragRegex,
           // set cursor to "ew-resize" on hover
           cursor: 'ew-resize',
+          onDragStart: () =>
+            toast(
+              navigator.platform.startsWith('Mac')
+                ? 'Option-drag by 1, Shift by 10, Cmd by 0.1, Shift + Cmd by 0.01'
+                : 'Alt-drag by 1, Shift by 10. If available, Meta by 0.1, Shift + Meta by 0.01.',
+              { id: 'number-drag', style: { pointerEvents: 'none' } }
+            ),
+          onDragEnd: () => toast.dismiss('number-drag'),
           // change number value based on mouse X movement on drag
           onDrag: (text, setText, e) => {
             onMouseDragMakeANewNumber(text, setText, e)
