@@ -79,6 +79,10 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
   const credits = balance.data
   const monthly = credits?.monthly_api_credits_remaining_monetary_value
   const oneTime = credits?.stable_api_credits_remaining_monetary_value
+  const availableCredits =
+    monthly != null && oneTime != null ? monthly + oneTime : undefined
+  const hasCreditsAndCharges =
+    (availableCredits ?? 0) > 0 && (credits?.total_due ?? 0) > 0
   const [revision, setRevision] = useState(0)
   const usage = (
     <>
@@ -174,11 +178,7 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
             <dl className={styles.fields}>
               <div className={styles.tile}>
                 <dt>Available credits</dt>
-                <dd className={styles.metric}>
-                  {monthly != null && oneTime != null
-                    ? money(monthly + oneTime)
-                    : 'Unavailable'}
-                </dd>
+                <dd className={styles.metric}>{money(availableCredits)}</dd>
               </div>
               <div className={styles.tile}>
                 <dt>Recorded charges</dt>
@@ -202,9 +202,22 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
               </p>
             )}
             <p className="text-xs text-2">
-              Recorded charges include unpaid invoices and completed usage after
-              credits. Ongoing sessions are excluded.
+              Recorded charges include unpaid invoices, pending invoice items,
+              and completed usage awaiting invoicing, after credits already
+              applied. Ongoing sessions are not included. This is not a payment
+              confirmation.
             </p>
+            {hasCreditsAndCharges && (
+              <div className="text-xs">
+                <p className="font-medium">
+                  You still have usage credits available.
+                </p>
+                <p className="text-2">
+                  Recorded charges may include earlier usage or unpaid invoices.
+                  They do not mean your current credits are exhausted.
+                </p>
+              </div>
+            )}
           </>
         ) : (
           <LoadStatus {...balance} label="balance" />
