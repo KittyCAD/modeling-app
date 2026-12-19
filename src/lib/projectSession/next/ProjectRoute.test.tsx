@@ -1700,7 +1700,7 @@ describe('project screen', () => {
     )
     router.dispose()
   })
-  it('restores Design tools from Reset layout before opening a project', async ({
+  it('resets Design without bringing back the old Manufacture pane', async ({
     onTestFinished,
   }) => {
     const key = 'zds.workspace.design'
@@ -1735,14 +1735,10 @@ describe('project screen', () => {
     ]) {
       expect(screen.getByRole('region', { name })).toBeVisible()
     }
-    const expand = screen.getByRole('button', { name: 'Expand Manufacture' })
-    expect(expand).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(expand)
+    expect(
+      screen.queryByRole('button', { name: 'Expand Manufacture' })
+    ).toBeNull()
     expect(screen.queryByText(/is unavailable/)).toBeNull()
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Manufacture your design' })
-    )
-    expect(router.state.location.search).toBe('?workspace=manufacture')
     router.dispose()
   })
   it('switches a single global tab between Home and Interface and restores Home on Back', async () => {

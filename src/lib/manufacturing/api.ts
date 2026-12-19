@@ -47,7 +47,7 @@ export interface Catalog extends FactoryOptions {
   addresses: AddressResponse[]
 }
 
-export async function loadOptions(client: Client): Promise<FactoryOptions> {
+async function loadOptions(client: Client): Promise<FactoryOptions> {
   const [materials, finishes] = await Promise.all([
     collectApiPages(factory.get_user_factory_materials_pager({ client })),
     collectApiPages(factory.get_user_factory_finishes_pager({ client })),

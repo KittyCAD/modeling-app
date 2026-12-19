@@ -13,7 +13,6 @@ import type {
   FactoryAccount,
   FactoryDraft,
 } from '@src/lib/manufacturing/account'
-import { MakePart } from '@src/lib/manufacturing/MakePart'
 import { JobForm } from '@src/lib/manufacturing/JobForm'
 import { PartPicker, type Binding } from '@src/lib/manufacturing/PartPicker'
 import styles from './Factory.module.css'
@@ -271,22 +270,4 @@ function projectBinding({ opening, active }: ProjectAreaProps) {
 export function ProjectFactoryArea(props: ProjectAreaProps) {
   useSignals()
   return <FactoryArea binding={projectBinding(props)} />
-}
-
-export function GlobalMakePartArea() {
-  return <MakePart />
-}
-
-export function ProjectMakePartArea(props: ProjectAreaProps) {
-  useSignals()
-  const binding = projectBinding(props)
-  return (
-    <MakePart
-      key={JSON.stringify([
-        props.opening.project.value.contents.path,
-        binding.activePath,
-      ])}
-      binding={binding}
-    />
-  )
 }

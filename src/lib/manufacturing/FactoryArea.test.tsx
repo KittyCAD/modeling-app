@@ -69,8 +69,6 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
       'factory.history',
       'factory.jobs',
       'factory.part',
-      'factory.make',
-      'home.manufacture',
     ])
     const home = resolveWorkspace(definitions.value, {
       tab: { scope: 'global' },

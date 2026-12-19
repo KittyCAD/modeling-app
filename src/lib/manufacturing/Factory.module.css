@@ -216,12 +216,8 @@
     flex-basis: 100%;
   }
 }
-.area .secondary,
-.area .primary {
+.area .secondary {
   @apply m-0 inline-flex max-w-full items-center justify-center gap-2 self-start rounded-md border b-4 bg-2 px-3 py-1.5 text-sm font-medium text-default no-underline hover:bg-3/60 disabled:opacity-50;
-}
-.area .primary {
-  @apply border-primary bg-primary text-white dark:text-chalkboard-100 hover:bg-primary/90;
 }
 .empty {
   @apply flex h-full w-full flex-col items-center justify-center gap-3 overflow-auto p-4 text-center text-sm text-2;
@@ -275,103 +271,5 @@
 @container factory (width < 27rem) {
   .summary {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.handoff {
-  container: manufacture / size;
-}
-.make {
-  @apply mx-auto h-full w-full max-w-xl;
-}
-.setup {
-  @apply flex shrink-0 flex-col gap-2;
-}
-.setup:empty {
-  display: none;
-}
-.quickDrop {
-  @apply flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed b-3/60 bg-2/30 px-3 py-2 text-sm;
-}
-.quickDrop[data-dragging="true"] {
-  @apply border-primary bg-primary/10;
-}
-.quickDrop strong {
-  @apply font-medium;
-}
-.model {
-  @apply flex min-w-0 items-center gap-2 rounded-md bg-2 px-2.5 py-2 text-sm font-medium;
-}
-.specs {
-  @apply m-0 grid min-w-0 grid-cols-[minmax(0,1fr)_5rem] gap-2 border-0 p-0;
-}
-.specs label {
-  @apply gap-1 text-xs text-2;
-}
-.specs label:first-child {
-  @apply col-span-full;
-}
-.area .specs :is(select, input) {
-  @apply h-8 px-2 py-1 text-sm;
-}
-@container manufacture (height < 15rem) or (width >= 29rem) {
-  .specs {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) clamp(
-        2.75rem,
-        19cqw,
-        5rem
-      );
-  }
-  .specs label:first-child {
-    grid-column: auto;
-  }
-}
-@container manufacture (height < 16rem) or (width < 18rem) {
-  .quickDrop {
-    @apply gap-1 p-1.5 text-xs;
-  }
-  .area .quickDrop .secondary,
-  .area .make .primary {
-    @apply gap-1 px-2 py-1 text-xs;
-  }
-  .area .specs :is(select, input) {
-    @apply h-7 px-1.5 text-xs;
-  }
-}
-@container manufacture (width < 19rem) {
-  .fullLabel {
-    @apply sr-only;
-  }
-}
-@container manufacture (height < 9rem) or (width < 15rem) {
-  .quickDrop span span {
-    display: none;
-  }
-}
-@container manufacture (height < 9rem) {
-  .setup {
-    @apply gap-1;
-  }
-  .quickDrop,
-  .model {
-    @apply min-h-7 px-1.5 py-0 text-xs;
-  }
-  .specs {
-    @apply gap-1;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 3.25rem;
-  }
-  .specs label {
-    @apply gap-0;
-  }
-  .area .specs :is(select, input) {
-    @apply h-6 px-1 py-0;
-  }
-}
-@container manufacture (width < 12rem) {
-  .quickDrop > span {
-    display: none;
-  }
-  .quickDrop {
-    @apply justify-center;
   }
 }

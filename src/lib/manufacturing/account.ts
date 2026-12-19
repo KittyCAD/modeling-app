@@ -5,7 +5,6 @@ import { createKCClient } from '@src/lib/kcClient'
 import type { FactoryJob } from '@src/lib/home/registry/contract'
 import {
   loadCatalog,
-  loadOptions,
   submitJob,
   type Order,
   type Outcome,
@@ -113,8 +112,6 @@ export function createFactoryAccount(
     },
     catalog: (signal: AbortSignal) =>
       loadCatalog(clientFor(AbortSignal.any([lifetime.signal, signal])), org),
-    options: (signal: AbortSignal) =>
-      loadOptions(clientFor(AbortSignal.any([lifetime.signal, signal]))),
     // One account can have several Areas. A confirmed upload belongs to the account
     // and may finish after the initiating Area closes.
     async submit(order: Order): Promise<Outcome> {

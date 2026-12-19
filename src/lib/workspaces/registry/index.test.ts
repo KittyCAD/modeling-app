@@ -2,6 +2,7 @@ import { Registry, slot } from 'plankton'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { expect, it, vi } from 'vitest'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import designAreas from '@src/lib/designAreas/registry'
 import manufacturing from '@src/lib/manufacturing/registry'
 import projectExplorer from '@src/lib/projectExplorer/registry'
 import apiAccount from '@src/lib/apiAccount/registry'
@@ -97,8 +98,8 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
     })
     const rest = columns.flatMap(leaves)
     expect(rest.some((item) => item.id === 'files')).toBe(false)
-    const [toolbar, scene, tools, chat] = columns
-    expect(columns).toHaveLength(4)
+    const [toolbar, scene, chat] = columns
+    expect(columns).toHaveLength(3)
     expect(selected.layout.direction).toBe('horizontal')
     expect(toolbar).toMatchObject({
       kind: 'split',
@@ -121,11 +122,6 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
       tab.scope === 'file'
         ? area('modeling-scene', 'file', 'kcl.modeling')
         : area('viewer', 'global', 'factory.viewer')
-    )
-    expect(tools).toEqual(
-      tab.scope === 'global'
-        ? area('factory.make', 'global', 'home.manufacture', true)
-        : area('factory.make', 'project', 'factory.make', true)
     )
     expect(leaves(chat)).toEqual(
       tab.scope === 'global'
@@ -156,17 +152,12 @@ it('resets each Design arrangement without replacing custom panes on load', () =
     expect(tab.get()).toEqual(custom)
     tab.reset(workspace)
     expect(open().get()).toEqual(workspace.layout)
-    const items = leaves(tab.get())
-    expect(items.find((item) => item.id === 'factory.make')?.collapsed).toBe(
-      true
-    )
-    const ids = items.map((item) => item.areaId)
+    const ids = leaves(tab.get()).map((item) => item.areaId)
     expect(ids).toContain(
       workspace.id === 'modeling' ? 'kcl.feature-tree' : 'home.feature-tree'
     )
-    expect(ids).toContain(
-      workspace.id === 'design' ? 'home.manufacture' : 'factory.make'
-    )
+    expect(ids).not.toContain('factory.make')
+    expect(ids).not.toContain('home.manufacture')
     expect(
       ids.filter((id) => id === 'editors.code' || id === 'home.code')
     ).toHaveLength(1)
@@ -202,7 +193,7 @@ it('adds Libraries once to saved Modeling layouts and respects subsequent edits'
         direction: 'vertical',
         children: [area('home.libraries', 'global'), area('files', 'project')],
       },
-      { sizes: [12, 60, 23, 28] },
+      { sizes: editor.sizes },
     ],
   })
   expect(leaves(first.get()).map((item) => item.areaId)).toEqual([
@@ -213,7 +204,6 @@ it('adds Libraries once to saved Modeling layouts and respects subsequent edits'
     'editors.code',
     'kcl.debug',
     'kcl.modeling',
-    'factory.make',
     'zookeeper.recent',
     'ttc',
   ])
@@ -255,11 +245,10 @@ it('upgrades a saved Design sidebar once and preserves custom sizes and later re
   const upgraded = open(root)
   expect(upgraded).toEqual({
     ...workspace.layout,
-    sizes: [15, 55, 23, 30],
+    sizes: [15, 55, 30],
     children: [
       workspace.layout.children[0],
       root.children[2],
-      workspace.layout.children[3],
       root.children[3],
     ],
   })
@@ -283,10 +272,7 @@ it('upgrades a saved Design sidebar once and preserves custom sizes and later re
     ],
   } as const
   const sidebar = open(tools, 3)
-  expect(leaves(sidebar).map((item) => item.areaId)).toEqual([
-    'factory.make',
-    'ttc',
-  ])
+  expect(sidebar).toEqual(tools.children[1])
   expect(open(sidebar, 3)).toEqual(sidebar)
   expect(open(tools, 4)).toEqual(tools.children[1])
   expect(open(tools.children[0], workspace.defaultVersion)).toEqual(
@@ -294,9 +280,10 @@ it('upgrades a saved Design sidebar once and preserves custom sizes and later re
   )
   const custom = {
     ...tools,
-    sizes: [16, 20, 64],
+    sizes: [10, 6, 20, 64],
     children: [
       area('start', 'global', 'home.analysis'),
+      area('placed-make', 'global', 'home.manufacture'),
       area('files', 'project'),
       area('other', 'project', 'temporarily.disabled'),
     ],
@@ -304,7 +291,7 @@ it('upgrades a saved Design sidebar once and preserves custom sizes and later re
   expect(open(custom, workspace.defaultVersion)).toEqual({
     ...custom,
     sizes: [20, 64],
-    children: custom.children.slice(1),
+    children: custom.children.slice(2),
   })
 })
 
@@ -351,6 +338,16 @@ it('moves the saved default Files placement once, preserving custom placements a
         }),
       setItem: vi.fn(),
     }).get()
+  const [browser, tools, viewer, conversation] = workspace.layout.children
+  const previous = {
+    ...workspace.layout,
+    sizes: [15, 20, 40, 10, 25],
+    children: [browser, tools, viewer, make, conversation],
+  }
+  expect(open(previous, workspace.defaultVersion)).toEqual({
+    ...workspace.layout,
+    sizes: [15, 20, 40, 25],
+  })
   const changed = open(old)
   expect(changed).toMatchObject({
     sizes: workspace.layout.sizes,
@@ -361,7 +358,6 @@ it('moves the saved default Files placement once, preserving custom placements a
       },
       { sizes: [10, 70, 20, 60] },
       scene,
-      make,
       chat,
     ],
   })
@@ -392,8 +388,12 @@ it('moves the saved default Files placement once, preserving custom placements a
     children: [
       { children: [old.children[0], files] },
       {
-        sizes: [20, 50, 23, 30],
-        children: [{ sizes: [10, 70, 20, 60] }, scene, make, chat],
+        sizes: [20, 50, 30],
+        children: [
+          { sizes: [10, 70, 20, 60] },
+          scene,
+          { id: 'right-toolbar', children: [chat] },
+        ],
       },
     ],
   })
@@ -411,13 +411,7 @@ it('moves the saved default Files placement once, preserving custom placements a
     ],
   }
   expect(open(stacked, 6)).toMatchObject({
-    children: [
-      stacked.children[0],
-      { sizes: [10, 70, 20, 60] },
-      scene,
-      make,
-      chat,
-    ],
+    children: [stacked.children[0], { sizes: [10, 70, 20, 60] }, scene, chat],
   })
   // A v7 user can have added Variables and Logs back to the toolbar.
   const withCodeOpen = updateLayout(stacked, 'code', () =>
@@ -429,7 +423,6 @@ it('moves the saved default Files placement once, preserving custom placements a
       stacked.children[0],
       { sizes: [10, 70, 20, 40, 50, 60] },
       scene,
-      make,
       chat,
     ],
   })
@@ -442,18 +435,15 @@ it('moves the saved default Files placement once, preserving custom placements a
   expect(leaves(open(customized, 6))).toContainEqual(expanded)
   const v8 = {
     ...stacked,
-    children: [...workspace.layout.children.slice(0, -2), sidebar],
+    children: [...workspace.layout.children.slice(0, -1), sidebar],
   }
   expect(open(v8, 8)).toEqual({
     ...workspace.layout,
-    children: [...v8.children.slice(0, -1), make, chat],
+    children: [...v8.children.slice(0, -1), chat],
   })
   expect(open(stacked, workspace.defaultVersion)).toEqual({
     ...stacked,
-    children: [
-      ...stacked.children.slice(0, -1),
-      { ...sidebar, sizes: [10, 43], children: [make, chat] },
-    ],
+    children: [...stacked.children.slice(0, -1), chat],
   })
   const custom = {
     ...old,
@@ -462,7 +452,7 @@ it('moves the saved default Files placement once, preserving custom placements a
   expect(open(custom)).toEqual({
     ...custom,
     sizes: workspace.layout.sizes,
-    children: [old.children[0], scene, oldToolbar, make, chat],
+    children: [old.children[0], scene, oldToolbar, chat],
   })
 })
 
@@ -707,13 +697,13 @@ function connect(registry: Registry, opening: OpenProjectSession) {
   }
 }
 
-it('lets Zookeeper open installed project tools from a Home preview without replacing the dashboard', async ({
+it('lets Zookeeper reopen Manufacturing in a Home preview without offering the retired Design pane', async ({
   onTestFinished,
 }) => {
   const registry = new Registry()
   onTestFinished(() => registry.dispose())
   const { tabs, features, opening, projects } = await setup(registry)
-  await registry.replace(features, [manufacturing])
+  await registry.replace(features, [manufacturing, designAreas])
   tabs.visitProject(
     {
       scope: 'file',
@@ -724,13 +714,22 @@ it('lets Zookeeper open installed project tools from a Home preview without repl
     homePreview.id
   )
   const preview = createArrangement(homePreview)
+  const areaId = 'manufacturing'
+  preview.set(
+    updateLayout(preview.get(), areaId, (node) => ({
+      ...node,
+      collapsed: true,
+    }))
+  )
   tabs.library.active.value = preview
   tabs.library.management.value = { options: [homePreview], select: vi.fn() }
   const request = connect(registry, opening)
   const { result } = await request()
-  const areaId = 'factory.make'
+  expect(result.areas).not.toContainEqual(
+    expect.objectContaining({ areaId: 'factory.make' })
+  )
   expect(result.areas).toContainEqual(
-    expect.objectContaining({ areaId, scope: 'project' })
+    expect.objectContaining({ areaId, scope: 'global' })
   )
   expect(
     (await request('open', { token: result.token, area_id: areaId })).result

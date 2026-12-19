@@ -135,7 +135,6 @@ export function workspaceAreas(
           'ttc',
           'zookeeper.recent',
           'kcl.modeling',
-          'factory.make',
           'cad',
           'manufacturing',
           'interface',

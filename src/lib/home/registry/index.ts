@@ -2,7 +2,7 @@ import type { CustomIconName } from '@src/components/CustomIcon'
 import type * as Browser from '@src/lib/home/Browser'
 import { createElement, lazy, type ReactNode } from 'react'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
-import { area, manufactureArea } from '@src/lib/workspaces/presets'
+import { area } from '@src/lib/workspaces/presets'
 import { contribute } from 'plankton'
 import {
   workspaceAreasFacet,
@@ -124,7 +124,6 @@ export default [
         label: 'Homebase',
         defaultScope: 'global',
         defaultVersion: 1,
-        optionalAreas: [manufactureArea(false)],
         layout: {
           kind: 'split',
           id: 'homebase',
