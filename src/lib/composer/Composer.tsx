@@ -27,7 +27,6 @@ import type {
   Surface,
 } from '@src/lib/composer/registry/contract'
 import { useAttachments, useFileDraft } from '@src/lib/composer/attachments'
-import type { ComposerTarget } from '@src/lib/composer/registry/launcher'
 import styles from './Composer.module.css'
 
 export interface Props {
@@ -35,7 +34,6 @@ export interface Props {
     clearDraft: () => void,
     collapse: (done: () => void) => void
   ) => ReactNode
-  registerFocus?: (target: ComposerTarget) => () => void
   dictation?: DictationPreference
   commands?: ComposerInput['commands']
   surface: Surface
@@ -72,15 +70,7 @@ function options(props: Props) {
 /** Every mount owns an editor and undo stack. Providers can change without resetting the draft. */
 export function Composer(props: Props) {
   useSignals()
-  const {
-    surface,
-    label,
-    testId,
-    behaviors,
-    disabled,
-    onClose,
-    registerFocus,
-  } = props
+  const { surface, label, testId, behaviors, disabled, onClose } = props
   const [text, setText] = useState(props.initialText ?? '')
   const [selectedId, select] = useState<string>()
   const [pending, setPending] = useState(false)
@@ -330,35 +320,6 @@ export function Composer(props: Props) {
       editor.destroy()
     }
   }, [createState])
-  useLayoutEffect(() => {
-    const editor = view.current
-    if (!editor || disabled || pending || dictating) return
-    const input = editor.contentDOM
-    return registerFocus?.({
-      visible() {
-        const rect = input.getBoundingClientRect()
-        return (
-          input.isConnected &&
-          !input.closest('[hidden], [inert], [aria-hidden="true"]') &&
-          input.checkVisibility?.({
-            checkOpacity: true,
-            checkVisibilityCSS: true,
-          }) !== false &&
-          rect.width > 0 &&
-          rect.height > 0 &&
-          rect.right > 0 &&
-          rect.bottom > 0 &&
-          rect.left < window.innerWidth &&
-          rect.top < window.innerHeight
-        )
-      },
-      focus() {
-        if (editor.hasFocus) return false
-        editor.focus()
-        return editor.hasFocus
-      },
-    })
-  }, [registerFocus, disabled, pending, dictating])
   useLayoutEffect(() => {
     const editor = view.current
     if (!editor) return

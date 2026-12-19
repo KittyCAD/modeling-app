@@ -1,6 +1,6 @@
 # Composer
 
-Cmd+K (Ctrl+K on Windows and Linux) focuses the only visible, available Composer without changing its draft. Press it again to open the global palette. The palette also opens when there are no available Composers or several to choose from. A dedicated reply field opts out with `shortcutTarget={false}`. Welcome, the Composer Area and conversations mount the same input. Each mount owns its CodeMirror document, selection, history and microphone session.
+Cmd+K (Ctrl+K on Windows and Linux) opens the global command palette, even when a Composer is visible in the layout. Welcome, the Composer Area and conversations mount the same input. Each mount owns its CodeMirror document, selection, history and microphone session.
 
 ## Adding a command
 
