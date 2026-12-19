@@ -1,0 +1,20 @@
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+import plate, roundY, roundZ from "stock.kcl"
+
+foot = plate([0mm, -6mm, 2.5mm], size = [69mm, 73mm, 5mm], edgeCut = 2mm)
+pedestal = plate([0mm, 17mm, 14mm], size = [26mm, 10mm, 25mm], edgeCut = 0.4mm)
+bearingBoss = roundY([0mm, 17mm, 22mm], r = 14mm, length = 10mm)
+left = plate([-24mm, -10mm, 31mm], size = [7mm, 22mm, 57mm], edgeCut = 0.4mm)
+right = plate([24mm, -10mm, 31mm], size = [7mm, 22mm, 57mm], edgeCut = 0.4mm)
+deck = plate([0mm, -10mm, 59mm], size = [59mm, 48mm, 6mm], edgeCut = 3mm)
+frame = union([foot, pedestal, bearingBoss, left, right, deck])
+clearance = roundZ([0mm, -10mm, 59mm], r = 20mm, length = 10mm)
+slot = plate([0mm, -25mm, 59mm], size = [12mm, 32mm, 12mm], edgeCut = 0.4mm)
+journal = roundY([0mm, 17mm, 22mm], r = 6.55mm, length = 30mm)
+mount1 = roundZ([-27mm, -35mm, 2.5mm], r = 2.5mm, length = 10mm)
+mount2 = roundZ([27mm, -35mm, 2.5mm], r = 2.5mm, length = 10mm)
+mount3 = roundZ([-27mm, 24mm, 2.5mm], r = 2.5mm, length = 10mm)
+mount4 = roundZ([27mm, 24mm, 2.5mm], r = 2.5mm, length = 10mm)
+export crankcase = subtract(frame, tools = [clearance, slot, journal, mount1, mount2, mount3, mount4])
+  |> appearance(color = "#83938a", roughness = 55)

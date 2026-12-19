@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Open engine assembly in Zoo Design Studio</title>
+  <p role="status">Opening the engine project in Zoo Design Studio…</p>
+  <script type="module">
+    import { moduleFsViaObject, StorageName } from "/src/lib/fs-zds/index.ts";
+    import { parse } from "smol-toml";
+    import { PATHS } from "/src/lib/paths.ts";
+
+    async function openProject() {
+      const fs = await moduleFsViaObject({
+        type: StorageName.OPFS,
+        options: {},
+      });
+      const withPage = new URL(location.href).searchParams.has("page");
+      const dir = withPage
+        ? "/local-examples/open-frame-engine-generated"
+        : "/local-examples/open-frame-engine-json";
+      const files = import.meta.glob(
+        ["./*.kcl", "./project.toml", "./instructions/*/*.js"],
+        { query: "?raw", import: "default", eager: true },
+      );
+      await fs.mkdir(dir, { recursive: true });
+      let newProject = false;
+      for (const [name, source] of Object.entries(files)) {
+        if (name.endsWith(".js")) {
+          if (!withPage) continue;
+          await fs.mkdir(fs.dirname(fs.join(dir, name)), { recursive: true });
+        }
+        try {
+          await fs.writeFile(
+            fs.join(dir, name),
+            new TextEncoder().encode(source),
+            { flag: "wx" },
+          );
+          if (name === "./project.toml") newProject = true;
+        } catch (error) {
+          if (error !== "EEXIST") throw error;
+        }
+      }
+      // A saved setting equal to the default can disappear from TOML. Seed this browser project once.
+      if (withPage) {
+        const marker = fs.join(fs.dirname(dir), "." + fs.basename(dir) + "-javascript-page-seeded");
+        let seeded;
+        try {
+          seeded = await fs.stat(marker);
+        } catch (error) {
+          if (error !== "ENOENT") throw error;
+        }
+        if (newProject || !seeded) {
+          const config = fs.join(dir, "project.toml");
+          const existing = new TextDecoder().decode(await fs.readFile(config));
+          if (parse(existing).settings?.plugins?.javascriptPages === undefined) {
+            // Preserve settings, comments, and explicit choices in older demo projects.
+            const section = /^([ \t]*\[settings\.plugins\][ \t]*(?:#.*)?$)/m;
+            const next = section.test(existing)
+              ? existing.replace(section, "$1\njavascriptPages = true")
+              : existing + "\n[settings.plugins]\njavascriptPages = true\n";
+            parse(next);
+            await fs.writeFile(config, new TextEncoder().encode(next));
+          }
+          await fs.writeFile(marker, new Uint8Array());
+        }
+      }
+      const page = withPage
+        ? "#" + new URLSearchParams({ page: "instructions/engine-generated/assembly.js" })
+        : "";
+      location.replace(PATHS.FILE + "/" + encodeURIComponent(fs.join(dir, "engine.kcl")) + page);
+    }
+    openProject().catch((error) => {
+      document.querySelector("[role=status]").textContent =
+        "Could not open the engine project. " + String(error);
+    });
+  </script>
+</html>
