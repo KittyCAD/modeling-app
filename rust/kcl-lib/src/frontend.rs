@@ -802,12 +802,17 @@ impl SketchApi for FrontendState {
             "No AST produced after adding sketch",
         )?;
 
-        // Make sure to only set this if there are no errors.
-        self.program = new_program.clone();
-
-        // We need to do an engine execute so that the plane object gets created
-        // and is cached.
-        let outcome = ctx.run_with_caching(new_program.clone()).await?;
+        let draft = if matches!(args.on, Plane::Default(_)) {
+            ctx.draft_on_default_plane(&self.program, &new_program).await?
+        } else {
+            None
+        };
+        let outcome = match draft {
+            Some(outcome) => outcome,
+            // Other planes may need to be created on the engine.
+            None => ctx.run_with_caching(new_program.clone()).await?,
+        };
+        self.program = new_program;
         let freedom_analysis_ran = true;
 
         let outcome = self.update_state_after_exec(outcome, freedom_analysis_ran);
@@ -2020,13 +2025,22 @@ impl FrontendState {
         ctx: &ExecutorContext,
         program: Program,
     ) -> Result<SceneGraphDelta, KclErrorWithOutputs> {
-        self.program = program.clone();
+        let result = ctx.run_with_caching(program.clone()).await;
+        self.accept_execution(program, result)
+    }
+
+    pub fn accept_execution(
+        &mut self,
+        program: Program,
+        result: Result<ExecOutcome, KclErrorWithOutputs>,
+    ) -> Result<SceneGraphDelta, KclErrorWithOutputs> {
+        self.program = program;
 
         // Engine execution now runs freedom analysis automatically. Clear the
         // freedom cache since IDs might have changed after direct editing, and
         // we're about to run freedom analysis which will repopulate it.
         self.point_freedom_cache.clear();
-        match ctx.run_with_caching(program).await {
+        match result {
             Ok(outcome) => {
                 let outcome = self.update_state_after_exec(outcome, true);
                 Ok(SceneGraphDelta {
