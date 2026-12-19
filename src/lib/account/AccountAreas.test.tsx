@@ -98,6 +98,8 @@ beforeEach(() => {
       })
     if (pathname.endsWith('/balance'))
       return Response.json({
+        monthly_api_credits_remaining: 125,
+        stable_api_credits_remaining: 30,
         monthly_api_credits_remaining_monetary_value: 12.5,
         stable_api_credits_remaining_monetary_value: 3,
         total_due: 0,
@@ -473,6 +475,7 @@ it('does not sign the user back out when the previous session returns a late 401
 it('keeps a paid plan’s last card, totals credits, and pages invoices without exposing unsafe links', async () => {
   render(<BillingArea />)
   expect(await screen.findByText('$15.50')).toBeVisible()
+  expect(screen.getByText('155 API credits')).toBeVisible()
   expect(screen.getByRole('link', { name: /Manage plan/ })).toBeVisible()
   expect(await screen.findByText(/9209/)).toBeVisible()
   expect(await screen.findByText(/120 minutes/)).toBeVisible()

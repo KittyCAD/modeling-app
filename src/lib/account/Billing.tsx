@@ -96,6 +96,13 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
   const oneTime = credits?.stable_api_credits_remaining_monetary_value
   const availableCredits =
     monthly != null && oneTime != null ? monthly + oneTime : undefined
+  const creditCount =
+    credits &&
+    credits.monthly_api_credits_remaining != null &&
+    credits.stable_api_credits_remaining != null
+      ? credits.monthly_api_credits_remaining +
+        credits.stable_api_credits_remaining
+      : undefined
   const hasCreditsAndCharges =
     (availableCredits ?? 0) > 0 && (credits?.total_due ?? 0) > 0
   const [revision, setRevision] = useState(0)
@@ -200,6 +207,14 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
               <div className={styles.tile}>
                 <dt>Available credits</dt>
                 <dd className={styles.metric}>{money(availableCredits)}</dd>
+                {creditCount != null && (
+                  <dd className="text-xs tabular-nums">
+                    {creditCount.toLocaleString(undefined, {
+                      maximumSignificantDigits: 15,
+                    })}{' '}
+                    {creditCount === 1 ? 'API credit' : 'API credits'}
+                  </dd>
+                )}
               </div>
               <div className={styles.tile}>
                 <dt>Recorded charges</dt>
