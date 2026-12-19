@@ -29,4 +29,36 @@ Set ZDS_URL for a different Vite origin and CHROME_BIN for an installed Chrome e
 
 The shader accepts one extrusion followed by a linear sequence of cuts or unions. A stopped fillet is the solved replacement sweep plus its covering wall. One row stores the local frame and up to eleven lines or single-quadrant arcs, or a circular profile. Consecutive circular cuts with identical frames and signed lengths can share a row. Field units are mm. The proxy is in glTF metres. Exhausted rays turn magenta. The harness checks for these pixels, compares foreground masks, and probes through-hole centres, surrounding material and the radius change in top views. The mask threshold is specific to this camera and light theme. Inspect shading, transitions and close-ups separately.
 
-This experiment has no live field protocol or face picking. The normal ZDS route still uses native geometry. Do not treat fixture timings as edit-to-screen latency.
+The offline fixture viewer has no live field protocol or face picking. The normal ZDS route still uses native geometry. Do not treat fixture timings as edit-to-screen latency.
+
+## Live single-file KCL experiment (6B.1a)
+
+Use the same Vite server and KCL sources as above. Start a fresh output directory for each run. On Unix, point IMPLICIT_ENGINE at the release example (or a local wrapper that sets up its required library environment). The runner starts the example with `--preview-worker`. Set CHROME_BIN and ZDS_URL as above if required.
+
+```sh
+export IMPLICIT_ENGINE=../engine/target/release/examples/implicit
+node tools/implicit-preview/live.mjs target/live-paced 30
+node tools/implicit-preview/summarize.mjs target/live-paced
+CONTROLS=1 node tools/implicit-preview/live.mjs target/live-controls 0
+UNPACED=1 node tools/implicit-preview/live.mjs target/live-diagnostic 4
+node tools/implicit-preview/summarize.mjs target/live-diagnostic
+# Repeat long enough to expose a change in pacing after several edits.
+MODES=field node tools/implicit-preview/live.mjs target/repeat 16
+UNPACED=1 MODES=field node tools/implicit-preview/live.mjs target/repeat-unpaced 16
+```
+
+The live page uses a small editable source control and the ZDS viewport. Only the local runner supplies its Playwright binding. It reads KCL from the fixture directory, changes the actual source string, and passes it to the same queue as manual input. The browser never requests a precomputed model. The Engine process stays warm while each request resets its KCL cache and scene and executes a complete program. No server port or production protocol is added. Only use trusted local KCL and the local development server.
+
+Requests travel serially on a private Unix socket. Each request is one JSON line capped at 256 KiB. Each result has a JSON header and a byte count followed by a field snapshot or zstd-compressed 3dm. Errors carry no geometry. Malformed framing terminates the worker. The browser receives base64 over the automation binding. The implicit route rejects any native solid construction. Both routes use the same Engine example, camera, viewport and source edits. The harness retains the last good frame on failure, disables selection, and coalesces edits while the worker is busy. The controls check invalid KCL, the next valid edit, rapid supersession, direct textarea input, 1 and 10 holes, an angled bore and the stopped fillet.
+
+The main run records the first 100-hole execution separately for each fresh viewport. Warm edits alternate between radius 1 mm and 1.45 or 1.55 mm. The first 16 of 30 modify the first cutter, the remaining 14 modify the last. The timer begins immediately before mutating the source control. It excludes startup, loading the KCL text from disk, and the automation call that initiates the edit. It includes scheduling, the browser-to-worker round trip, KCL execution, serialization, decoding, GPU rendering and Chrome presentation. No editor debounce, real network, cached Wasm interpreter or concurrent final GLB is included. Both paths request a single complete result.
+
+The primary measurement pairs a Chrome DrawFrame sequence with its trace screenshot and AnimationFrame::Presentation feedback. The thumbnail must contain all expected bores with the requested end-hole radius class. A full-resolution capture outside the timing interval independently checks material at the centres, rims and surrounding walls. The normal report includes the browser's own frame pacing. UNPACED disables GPU vsync and Chrome's frame limit as a diagnostic only. Presentation feedback is a browser measurement, with trace overhead and no physical screen sensor. Missing feedback is recorded as null and excluded from presentation quantiles. Inspect the sample counts. Never substitute the asynchronous WebGPU queue callback for presentation.
+
+The runner writes matching KCL, screenshots, traced frames, raw rows and a report. The summarizer verifies paired foreground masks, computes nearest-rank p50/p95 for each stage and separates first and last cutter timings. Worker durations come from its monotonic clock. Browser intervals use the page clock or paired Chrome trace marks. Binding time is an estimate obtained by subtracting the Node socket round trip from the browser request interval.
+
+The standalone protocol regression test uses Node 24 and the same release executable.
+
+```sh
+node --test tools/implicit-preview/worker.test.mjs
+```

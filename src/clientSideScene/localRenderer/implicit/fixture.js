@@ -76,6 +76,13 @@ const show = async (name, mode) => {
   if (revision !== generation || !view.canAcceptPreview(version)) {
     throw Error('Superseded preview')
   }
+  await setCamera(name)
+  if (revision !== generation || !view.canAcceptPreview(version)) {
+    throw Error('Superseded preview')
+  }
+  return present(name, native, data)
+}
+async function setCamera(name) {
   const stopped = name === 'stopped'
   controls.target.set(
     ...(stopped ? [30, 20, 17.5] : [0, 0, name === 'angled' ? 0 : 6])
@@ -105,34 +112,53 @@ const show = async (name, mode) => {
   await frame()
   // Do not charge redraw of the prior camera/model to the incoming payload.
   await view.gpu.device.queue.onSubmittedWorkDone()
-  if (revision !== generation || !view.canAcceptPreview(version)) {
-    throw Error('Superseded preview')
-  }
+}
+async function present(name, native, data, liveRevision, signal) {
   const start = performance.now()
   const old = view.executionPreviewModel
+  const field = native ? null : JSON.parse(new TextDecoder().decode(data))
+  if (field && liveRevision !== undefined && field.revision !== liveRevision) {
+    throw Error('Wrong field revision')
+  }
+  const model = field && fieldMesh(field)
+  const prepareMs = performance.now() - start
   const submitted = new Promise((resolve, reject) => {
+    const abort = () => {
+      if (native) {
+        view.stopNativePreviewWorker()
+      }
+      off()
+      clearTimeout(timeout)
+      reject(new DOMException('Preview superseded', 'AbortError'))
+    }
+    signal?.addEventListener('abort', abort, { once: true })
     const off = view.subscribeFrames(() => {
       if (!view.executionPreviewModel || view.executionPreviewModel === old) {
         return
       }
       off()
       clearTimeout(timeout)
+      signal?.removeEventListener('abort', abort)
       resolve(performance.now() - start)
     })
     const timeout = setTimeout(() => {
       off()
+      signal?.removeEventListener('abort', abort)
+      if (native) {
+        view.stopNativePreviewWorker()
+      }
       reject(Error(`No preview for ${name}`))
     }, 15000)
   })
   if (native) {
     view.submitNativePreview(native, view.executionVersion, undefined)
   } else {
-    view.installExecutionPreview(
-      fieldMesh(JSON.parse(new TextDecoder().decode(data))),
-      view.executionVersion
-    )
+    view.installExecutionPreview(model, view.executionVersion)
   }
   const submittedMs = await submitted
+  if (liveRevision !== undefined) {
+    performance.mark(`preview-submit-${liveRevision}`)
+  }
   let pending = true
   const completed = view.gpu.device.queue.onSubmittedWorkDone().finally(() => {
     pending = false
@@ -144,7 +170,7 @@ const show = async (name, mode) => {
   }
   tick()
   await completed
-  return { submittedMs, completeMs: performance.now() - start }
+  return { prepareMs, submittedMs, completeMs: performance.now() - start }
 }
 window.orbit = async () => {
   const dt = []
@@ -168,6 +194,13 @@ window.orbit = async () => {
   return dt
 }
 window.show = show
-window.first = await show(q.get('case') || 'angled', q.get('mode') || 'field')
+if (q.has('live')) {
+  const { mountLive } = await import('./live')
+  view.pickingSuspendedForPreview = true
+  await setCamera(q.get('case'))
+  mountLive(present)
+} else {
+  window.first = await show(q.get('case') || 'angled', q.get('mode') || 'field')
+}
 window.ready = true
 window.addEventListener('pagehide', () => view.dispose(), { once: true })
