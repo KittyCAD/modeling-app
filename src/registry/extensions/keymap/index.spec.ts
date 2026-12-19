@@ -1,3 +1,4 @@
+import { commandLauncherService } from '@src/lib/commands/launcher'
 import type { Command } from '@src/lib/commandTypes'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -244,6 +245,28 @@ describe('keymap extension', () => {
       )?.source
     ).toBe('Base')
     await registry.dispose()
+  })
+  it('opens the global palette only when the layout declines the shortcut', async () => {
+    const send = vi.fn()
+    const open = vi.fn().mockReturnValueOnce(true).mockReturnValue(false)
+    await using registry = await createRegistryWithKeymapItems([], {
+      commands: [createTestCommand('example', GLOBAL_COMMAND_SCOPES)],
+      send,
+      extraItems: [[provide(commandLauncherService, { open })]],
+    })
+    const press = (target: HTMLElement) =>
+      registry.required(keymapService).handleKeyDown(
+        createKeyboardEventWithTarget('k', target, {
+          ctrlKey: !/Mac/.test(navigator.platform),
+          metaKey: /Mac/.test(navigator.platform),
+        }),
+        { source: 'global' }
+      )
+    expect(press(document.body)).toBe(true)
+    expect(open).toHaveBeenCalledOnce()
+    expect(send).not.toHaveBeenCalled()
+    expect(press(document.createElement('input'))).toBe(true)
+    expect(send).toHaveBeenCalledWith({ type: 'Open' })
   })
   it('shares active scope state with the command scope service', async () => {
     const registry = await createRegistryWithKeymapItems([])

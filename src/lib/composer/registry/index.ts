@@ -1,3 +1,4 @@
+import { composerLauncher } from '@src/lib/composer/registry/launcher'
 import { settingsFacet } from '@src/registry/contracts/settings'
 import { composerSettings } from '@src/lib/composer/registry/settings'
 import { inputs } from '@src/lib/composer/Inputs'
@@ -7,6 +8,7 @@ import { createElement, lazy } from 'react'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 const Inline = lazy(() => import('@src/lib/composer/Inline'))
 export default [
+  composerLauncher,
   contribute(settingsFacet, () => composerSettings),
   ...inputs.map((input) => contribute(composerInputsFacet, () => input)),
   contribute(workspaceAreasFacet, () => ({

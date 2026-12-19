@@ -204,6 +204,7 @@ export function ConversationQuestionPreview({
           <Composer
             surface="conversation"
             label="Reply to Zookeeper"
+            shortcutTarget={false}
             disabled={sending}
             autoFocus={isReplyOnly}
             placeholder={pendingQuestion ? 'Other' : 'Message Zookeeper'}

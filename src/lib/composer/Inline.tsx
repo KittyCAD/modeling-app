@@ -1,3 +1,4 @@
+import { composerLauncherService } from '@src/lib/composer/registry/launcher'
 import type { Props } from '@src/lib/composer/Composer'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
@@ -11,7 +12,12 @@ import {
   isCommandSearchable,
 } from '@src/registry/contracts/commands'
 
-export default function Inline(props: Partial<Omit<Props, 'behaviors'>>) {
+export default function Inline({
+  shortcutTarget = true,
+  ...props
+}: Partial<Omit<Props, 'behaviors' | 'registerFocus'>> & {
+  shortcutTarget?: boolean
+}) {
   useSignals()
   const { commands, registry } = useApp()
   const state = commands?.useState()
@@ -33,6 +39,11 @@ export default function Inline(props: Partial<Omit<Props, 'behaviors'>>) {
     >
       <CommandComposer
         inline
+        registerFocus={
+          commands && shortcutTarget
+            ? registry?.optional(composerLauncherService)?.attach
+            : undefined
+        }
         options={(state?.context.commands ?? []).filter(
           (c) => isCommandVisibleInSearch(c) && isCommandSearchable(c, scopes)
         )}
