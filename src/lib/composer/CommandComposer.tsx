@@ -144,7 +144,7 @@ export function CommandComposer({
             }),
         }
       }
-      placeholder="Search commands or ask Zookeeper"
+      placeholder="Search or ask"
       autoFocus={!inline}
       commands={{
         options,
