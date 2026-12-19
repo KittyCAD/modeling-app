@@ -1930,6 +1930,7 @@ describe('project screen', () => {
     const project = createSession('Cloud project').project.value
     projects.openProject({
       ...project,
+      version: undefined,
       storage: { type: 'cloud', projectId: 'cloud-id' },
     })
     let finishHome!: () => void
@@ -2040,6 +2041,7 @@ describe('project screen', () => {
     const project = createSession('Bracket').project.value
     const session = services.required(projectSessionService).openProject({
       ...project,
+      version: undefined,
       storage: { type: 'cloud', projectId: 'bracket' },
     })
     const editors = services.required(editorsService)

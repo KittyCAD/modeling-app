@@ -1,5 +1,6 @@
 import { codeCursor, sketchAtCursor } from '@src/lib/kcl/machine/codeSketch'
 import { useMenuListener } from '@src/hooks/useMenu'
+import { shouldDisableModelingForUnrenderedChanges } from '@src/lib/automaticRendering'
 import { findKeymapItemForCommand } from '@src/registry/contracts/keymap'
 import {
   KCL_RENDER_COMMAND,
@@ -58,6 +59,7 @@ export function MachineModelingView({
     modelingSnapshot.matches('idle')
       ? sketchAtCursor(owner.model.artifactGraph, cursor)
       : undefined
+  const readOnly = context.editor.readOnly.value
   const bindSelectionField = useCallback(
     (field: { name: string; arg: SelectionArgument }) => {
       const argument = machineDialogPicking(owner, field)
@@ -99,7 +101,15 @@ export function MachineModelingView({
           isExecuting={
             owner.model.isExecutingSignal.value || context.sourceRunning.value
           }
-          disableModelingForUnrenderedChanges={context.editor.readOnly.value}
+          readOnly={readOnly}
+          disableModelingForUnrenderedChanges={
+            !readOnly &&
+            shouldDisableModelingForUnrenderedChanges({
+              settings,
+              hasEditsSinceLastExecution:
+                owner.model.hasEditsSinceLastExecutionSignal.value,
+            })
+          }
           overallState={NetworkHealthState.Ok}
           immediateState={{
             type: EngineConnectionStateType.ConnectionEstablished,

@@ -1,6 +1,6 @@
 import { ActionButton } from '@src/components/ActionButton'
 import { getDesktopHandoffUrl } from '@src/lib/browserHandoff'
-import { PATHS } from '@src/lib/routePaths'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { HomeSidebarItemProps } from '@src/registry/contracts/homeSidebar'
 import type { ProjectExplorerProjectMenuItemComponentProps } from '@src/registry/contracts/projectExplorer'
@@ -79,10 +79,12 @@ export function ProjectMenuOpenInDesktopApp({
 /** The handoff needs a cloud identity, not a legacy project controller. */
 export function OpenInDesktopAppLink({
   id,
+  versionId,
   className,
   close,
 }: {
   id: string | undefined
+  versionId?: string
   className: string
   close: () => void
 }) {
@@ -95,7 +97,13 @@ export function OpenInDesktopAppLink({
         className={className}
         onClick={() => {
           window.location.href = getDesktopHandoffUrl(
-            new URL(`${PATHS.PROJECT}/${id}`, window.location.origin)
+            new URL(
+              projectWorkspaceHref({
+                scope: 'project',
+                project: { kind: 'cloud', id, versionId },
+              }),
+              window.location.origin
+            )
           )
           close()
         }}

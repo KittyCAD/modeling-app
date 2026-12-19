@@ -1774,7 +1774,6 @@ it('uses the shared Render action and follows its remapped or unbound shortcut i
   const legacyExecute = vi
     .spyOn(view.owner.model, 'executeCode')
     .mockResolvedValue()
-  // This existing disabled state exposes the toolbar's Execute control.
   view.view.editor.readOnly.value = true
   const keymap = view.commandEnv.keymap
   await keymap.addUserBinding({
@@ -1789,6 +1788,17 @@ it('uses the shared Render action and follows its remapped or unbound shortcut i
           <MachineModelingView owner={view.owner} context={view.behavior} />
         </Suspense>
       )
+    })
+    expect(
+      await screen.findByRole('button', { name: /Start Sketch/i })
+    ).toBeDisabled()
+    expect(screen.queryByText(/Render your changes/)).not.toBeInTheDocument()
+    await act(async () => {
+      view.view.editor.readOnly.value = false
+      Object.assign(view.behavior.settings.current.value.textEditor, {
+        automaticallyRender: { current: false },
+      })
+      view.owner.model.hasEditsSinceLastExecutionSignal.value = true
     })
     const execute = await screen.findByRole('button', { name: /Execute Q$/ })
     fireEvent.click(execute)
