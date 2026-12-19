@@ -117,6 +117,7 @@ export function Composer(props: Props) {
     props.fileDraft ?? localDraft,
     !!disabled || pending,
     setError,
+    () => view.current?.focus(),
     props.preview ?? behaviors.find((b) => b.preview)?.preview
   )
   const hasFiles = (props.fileDraft ?? localDraft).items.length > 0
@@ -207,15 +208,15 @@ export function Composer(props: Props) {
         select(undefined)
       }
     }
-    if (surface !== 'palette') {
-      document.addEventListener('pointerdown', outside, true)
-      document.addEventListener('focusin', outside, true)
-    }
+    // Keep the top-layer results from covering menus opened inside the pill.
+    const boundary = surface === 'palette' ? anchor : document
+    boundary.addEventListener('pointerdown', outside, true)
+    boundary.addEventListener('focusin', outside, true)
     return () => {
       visibility?.disconnect()
       cleanup()
-      document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('focusin', outside, true)
+      boundary.removeEventListener('pointerdown', outside, true)
+      boundary.removeEventListener('focusin', outside, true)
     }
   }, [open, surface])
   const previousMode = useRef(false)
@@ -377,15 +378,15 @@ export function Composer(props: Props) {
     dom.setAttribute('role', 'textbox')
     dom.setAttribute('aria-multiline', 'true')
     if (testId) dom.dataset.testid = testId
+    if (open) dom.setAttribute('aria-controls', list)
+    else dom.removeAttribute('aria-controls')
     if (active && open) {
-      dom.setAttribute('aria-controls', list)
       dom.setAttribute('aria-activedescendant', list + '-' + index)
       if (selected !== undefined)
         document
           .getElementById(list + '-' + index)
           ?.scrollIntoView?.({ block: 'nearest' })
     } else {
-      dom.removeAttribute('aria-controls')
       dom.removeAttribute('aria-activedescendant')
     }
     handle.current = (event) => {
@@ -426,7 +427,11 @@ export function Composer(props: Props) {
             ? actions.length
             : event.key === 'Home'
               ? -1
-              : (selected ?? (down ? -1 : actions.length))
+              : open && index >= 0
+                ? index
+                : down
+                  ? -1
+                  : actions.length
         do {
           pos = (pos + actions.length + (down ? 1 : -1)) % actions.length
         } while (actions[pos].disabled)

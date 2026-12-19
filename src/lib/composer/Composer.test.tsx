@@ -80,3 +80,61 @@ it('dismisses floating results without losing the inline draft or running a hidd
   expect(screen.queryByRole('listbox')).toBeNull()
   expect(input).toHaveTextContent('draw')
 })
+
+it('moves from the highlighted suggestion on the first arrow press and keeps focus in the prompt', () => {
+  const run = vi.fn()
+  render(
+    <Composer
+      surface="inline"
+      label="Prompt"
+      initialText="Open"
+      behaviors={[
+        {
+          id: 'commands',
+          actions: () => [
+            { id: 'first', label: 'Open project', run },
+            { id: 'disabled', label: 'Open folder', disabled: true, run },
+            { id: 'last', label: 'Open file', run },
+          ],
+        },
+      ]}
+    />
+  )
+  const prompt = screen.getByRole('textbox')
+  act(() => prompt.focus())
+  const first = screen.getByRole('option', { name: 'Open project' })
+  const last = screen.getByRole('option', { name: 'Open file' })
+  expect(prompt).toHaveAttribute('aria-activedescendant', first.id)
+  fireEvent.keyDown(prompt, { key: 'ArrowDown' })
+  expect(prompt).toHaveAttribute('aria-activedescendant', last.id)
+  expect(last).toHaveAttribute('aria-selected', 'true')
+  expect(prompt).toHaveFocus()
+  fireEvent.keyDown(prompt, { key: 'ArrowUp' })
+  expect(prompt).toHaveAttribute('aria-activedescendant', first.id)
+  expect(run).not.toHaveBeenCalled()
+})
+
+it('gets palette suggestions out of the way while a secondary control has focus', () => {
+  render(
+    <Composer
+      surface="palette"
+      autoFocus
+      label="Prompt"
+      initialText="Open"
+      behaviors={[
+        {
+          id: 'commands',
+          actions: () => [{ id: 'first', label: 'Open project', run: vi.fn() }],
+        },
+      ]}
+      controls={[
+        { id: 'mode', Component: () => <button type="button">Mode</button> },
+      ]}
+    />
+  )
+  expect(screen.getByRole('listbox')).toBeVisible()
+  act(() => screen.getByRole('button', { name: 'Mode' }).focus())
+  expect(screen.queryByRole('listbox')).toBeNull()
+  act(() => screen.getByRole('textbox').focus())
+  expect(screen.getByRole('listbox')).toBeVisible()
+})

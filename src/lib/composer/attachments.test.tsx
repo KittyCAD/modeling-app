@@ -35,7 +35,10 @@ it('tracks a mode selection, respects dismissal and sends only the visible conte
     />
   )
   const input = screen.getByLabelText('Prompt')
-  fireEvent.click(screen.getByRole('button', { name: 'Remove edge A' }))
+  const remove = screen.getByRole('button', { name: 'Remove edge A' })
+  remove.focus()
+  fireEvent.click(remove)
+  expect(input).toHaveFocus()
   fireEvent.keyDown(input, { key: 'Enter' })
   expect(send).toHaveBeenCalledWith('Explain\n\nUse millimeters', {
     files: [],

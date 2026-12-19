@@ -27,14 +27,23 @@
     0 8px 28px #0002,
     0 2px 5px #0001;
 }
-.composer[data-surface="palette"] > .pill:focus-within {
+.composer[data-surface="palette"] > .pill:has(.editor :focus) {
   box-shadow:
     0 0 0 2px #547aff22,
     0 8px 28px #0002;
 }
-.pill:focus-within {
+.pill:has(.editor :focus) {
   border-color: #547aff;
   box-shadow: 0 0 0 2px #547aff22;
+}
+.composer button:focus-visible,
+.menu button[data-active="true"] {
+  outline: 2px solid #547aff;
+  outline-offset: 1px;
+}
+.pin > button:focus-visible,
+.menu button[data-active="true"] {
+  outline-offset: -2px;
 }
 .editor {
   flex: 1;
@@ -122,6 +131,10 @@
 }
 .option[aria-selected="true"] {
   background: #517aff20;
+}
+.composer:has(.editor :focus-visible) .option[aria-selected="true"] {
+  outline: 2px solid #547aff;
+  outline-offset: -2px;
 }
 .option[aria-disabled="true"] {
   opacity: 0.5;

@@ -55,6 +55,7 @@ export function useAttachments(
   draft: Draft,
   disabled: boolean,
   fail: (message: string) => void,
+  focusEditor: () => void,
   preview?: (file: File, pasted: boolean) => ReactNode
 ) {
   const picker = useRef<HTMLInputElement>(null)
@@ -162,7 +163,10 @@ export function useAttachments(
               type="button"
               disabled={disabled}
               aria-label={'Remove ' + chip.label}
-              onClick={chip.remove}
+              onClick={() => {
+                chip.remove()
+                focusEditor()
+              }}
             >
               ×
             </button>
