@@ -1,15 +1,13 @@
 import JSZip from 'jszip'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import env from '@src/env'
 import {
   getProjectArchiveEntrypointPath,
   parseProjectArchive,
 } from '@src/lib/cloudProjects/runtime/archive'
 import {
-  createOpenProjectIdUrl,
   downloadProjectById,
-  getProjectNameById,
+  getPublishedProjectInfo,
 } from '@src/lib/cloudProjects/runtime/project'
 
 afterEach(() => {
@@ -104,15 +102,7 @@ describe('downloadProject helpers', () => {
     expect([...cloud[1].data]).toEqual([0, 128, 255])
   })
 
-  test('createOpenProjectIdUrl builds an app URL that can prompt for desktop', () => {
-    const result = createOpenProjectIdUrl('project-123')
-
-    expect(result.toString()).toBe(
-      `${env().VITE_ZOO_SITE_APP_URL}/?project-id=project-123&ask-open-desktop=true`
-    )
-  })
-
-  test('getProjectNameById reads and sanitizes the project title', async () => {
+  test('getPublishedProjectInfo reads and sanitizes the project title', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       Response.json({
         categories: [],
@@ -125,7 +115,7 @@ describe('downloadProject helpers', () => {
       })
     )
 
-    const result = await getProjectNameById('project-123')
+    const result = await getPublishedProjectInfo('project-123')
 
     expect(fetchSpy).toHaveBeenCalledWith(
       expect.stringContaining('/projects/public/project-123'),
@@ -133,7 +123,7 @@ describe('downloadProject helpers', () => {
         method: 'GET',
       })
     )
-    expect(result).toBe('sample-project')
+    expect(result).toEqual({ title: 'sample-project', author: 'user' })
   })
 
   test('downloadProjectById parses a zip archive into project files', async () => {

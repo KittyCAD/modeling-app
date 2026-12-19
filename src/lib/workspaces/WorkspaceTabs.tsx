@@ -19,7 +19,7 @@ const tabIcons = {
 function tabLabel(tab: WorkspaceTab, showProject: boolean) {
   if (tab.scope === 'global') return tab.label
   const { metadata, version } = tab.opening.project.value
-  const prefix = version ? `@${version.label} ` : ''
+  const prefix = version ? `${version.label} ` : ''
   const project = prefix + metadata.title
   if (tab.scope !== 'file' || !tab.file) return project
   const name = posix.basename(tab.file)

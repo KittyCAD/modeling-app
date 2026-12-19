@@ -68,7 +68,7 @@ export function FilesPane({
             className="mr-1 text-xs text-2"
             title={`Files from saved version ${version.versionId}`}
           >
-            @{version.label}
+            {version.label}
           </code>
         )}
         <HeaderMenu buttonLabel="Project Files menu">

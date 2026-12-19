@@ -29,7 +29,7 @@ import {
 } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import type { ConversationResultsPage } from '@kittycad/lib'
 import { decode } from '@msgpack/msgpack'
-import type { Page } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 
 const projectId = '12902000-0000-4000-8000-000000000091'
 const isProjectUrl = (url: URL) => url.pathname === `/project/${projectId}`
@@ -260,6 +260,140 @@ test(
           },
         },
       ])
+  }
+)
+
+async function mockPublication(
+  context: BrowserContext,
+  username: string,
+  files: Record<string, string>
+) {
+  await context.route(`**/projects/public/${projectId}`, (route) =>
+    route.fulfill({
+      json: { id: projectId, title: 'Published plate', owner: { username } },
+    })
+  )
+  await context.route(
+    `**/projects/public/${projectId}/download**`,
+    async (route) =>
+      route.fulfill({
+        contentType: 'application/zip',
+        body: await zipProject(files),
+      })
+  )
+}
+
+async function expectCodeEditable(page: Page, editable: boolean) {
+  await page.getByRole('button', { name: 'Expand Code' }).click()
+  await expect(page.locator('.cm-content').first()).toHaveAttribute(
+    'contenteditable',
+    String(editable)
+  )
+}
+
+test(
+  'returns to an Aquarium link after sign-in and copies the viewed publication on request',
+  { tag: ['@web'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context, { startEmpty: true })
+    const code = '@settings(kclVersion = 3.0)\nwidth = 42\n'
+    const files = {
+      'project.toml': 'default_file = "parts/plate.kcl"\n',
+      'parts/plate.kcl': code,
+      'main.kcl': '@settings(kclVersion = 3.0)\n',
+      '.zoo/thumbnail.png': 'cached',
+    }
+    await mockPublication(context, 'maker', files)
+    await setup(context, page, testInfo, [], {
+      reload: false,
+      useDefaultWorkspace: true,
+    })
+    const published = `/project/${projectId}?version=published`
+    await context.route(
+      '**/user',
+      (route) =>
+        route.fulfill({ status: 401, json: { message: 'Please sign in' } }),
+      { times: 1 }
+    )
+    let callback: string | null = null
+    await page.route('**/signin?**', (route) => {
+      callback = new URL(route.request().url()).searchParams.get('callbackUrl')
+      if (!callback) return route.abort()
+      return route.fulfill({ status: 302, headers: { Location: callback } })
+    })
+    await page.goto(`/?project-id=${projectId}&ask-open-desktop=true`)
+    const copy = page.getByRole('button', { name: 'Create an editable copy' })
+    await expect(copy).toBeVisible({ timeout: 30_000 })
+    expect(callback).toBe(new URL(published, page.url()).href)
+    await expect.poll(() => readEditorCode(page)).toContain('width = 42')
+    await expectCodeEditable(page, false)
+    expect(remote.creates).toEqual([])
+    expect(remote.downloads).toEqual([])
+    await page.getByTestId('project-sidebar-toggle').click()
+    await expect(
+      page.getByRole('button', { name: 'Open in desktop app' })
+    ).toBeVisible()
+    await page.keyboard.press('Escape')
+    files['parts/plate.kcl'] = code.replace('42', '55')
+    await copy.click()
+    await expect
+      .poll(() => remote.creates)
+      .toMatchObject([
+        { title: 'Published plate', files: { 'parts/plate.kcl': code } },
+      ])
+    expect(remote.creates[0].files['.zoo/thumbnail.png']).toBeUndefined()
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === `/project/${remote.creates[0].id}` &&
+        !url.searchParams.has('version')
+    )
+    await expectCodeEditable(page, true)
+    expect(remote.uploads).toEqual([])
+    await page.goto(published)
+    await expect.poll(() => readEditorCode(page)).toContain('width = 55')
+  }
+)
+
+test(
+  'an Aquarium link keeps an author’s unpublished draft separate',
+  { tag: ['@web'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context)
+    const working = `/project/${projectId}`
+    const code = '@settings(kclVersion = 3.0)\nwidth = 42\n'
+    remote.project.files['main.kcl'] = code.replace('42', '55')
+    const project = cloudProjectResponse(remote.project)
+    let published = '0'
+    await context.route(`**/user/projects/${projectId}`, (route) =>
+      route.fulfill({
+        json: {
+          ...project,
+          access: { can_edit: true },
+          publication: {
+            last_published_version_id: published,
+            has_unpublished_changes: published !== project.revision,
+          },
+        },
+      })
+    )
+    await mockPublication(context, 'playwright', { 'main.kcl': code })
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(working + '?version=published')
+    const draft = page.getByRole('button', { name: 'Open working copy' })
+    await expect(draft).toBeVisible({ timeout: 30_000 })
+    await expect.poll(() => readEditorCode(page)).toContain('width = 42')
+    await draft.click()
+    const isWorkingCopy = (url: URL) =>
+      url.pathname === working && !url.searchParams.has('version')
+    await expect(page).toHaveURL(isWorkingCopy)
+    await expect.poll(() => readEditorCode(page)).toContain('width = 55')
+    published = project.revision
+    await page.goto(working + '?version=published')
+    await expect(page).toHaveURL(isWorkingCopy, { timeout: 30_000 })
+    expect(remote.creates).toEqual([])
+    expect(remote.uploads).toEqual([])
   }
 )
 

@@ -4,6 +4,11 @@ import type {
   CloudProjectAddress,
 } from '@src/lib/projectSession/address'
 import { mountedCloudPath } from '@src/lib/cloudProjects/runtime/paths'
+import {
+  ASK_TO_OPEN_QUERY_PARAM,
+  PROJECT_ID_QUERY_PARAM,
+  PUBLISHED_VERSION,
+} from '@src/lib/constants'
 import { projectRoute } from '@src/lib/routePaths'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { batch } from '@preact/signals-core'
@@ -65,24 +70,40 @@ function prepareProjectSessionSettings(
 
 export const DEFAULT_WEB_PROJECT_NAME = 'demo-project'
 
+function routerUrl(request: Request) {
+  const url = new URL(request.url)
+  if (url.hash && window.electron)
+    url.search = getRouterSearchFromRequestUrl(request.url, true)
+  return url
+}
+
+function legacyPublishedProject(query: URLSearchParams) {
+  const projectId = query.get(PROJECT_ID_QUERY_PARAM)
+  if (!projectId) return
+  query.delete(PROJECT_ID_QUERY_PARAM)
+  query.delete(ASK_TO_OPEN_QUERY_PARAM)
+  query.set('version', PUBLISHED_VERSION)
+  return redirect(
+    projectRoute({ type: 'cloud', projectId }) + '?' + query.toString()
+  )
+}
+
 /**
  * The base loader reroutes `/` to the home route.
  */
 export const baseLoader =
   (_: { app: App }): LoaderFunction =>
   async ({ request }) => {
-    const url = new URL(request.url)
-    const routerSearch = getRouterSearchFromRequestUrl(
-      request.url,
-      Boolean(window.electron)
-    )
+    const url = routerUrl(request)
+    const published = legacyPublishedProject(url.searchParams)
+    if (published) return published
 
     // Let another part of the system handle the "open with web/desktop"...
-    if (!window.electron && url.searchParams.has('ask-open-desktop')) {
+    if (!window.electron && url.searchParams.has(ASK_TO_OPEN_QUERY_PARAM)) {
       return
     }
 
-    return redirect(PATHS.HOME + routerSearch)
+    return redirect(PATHS.HOME + url.search)
   }
 
 /** Open a cloud API ID through its memory mount, never as a local directory path. */
@@ -108,15 +129,10 @@ export const projectLoader =
         return redirect(generateSignInUrl(request.url))
       }
     }
-    const versionId =
-      new URL(request.url).searchParams.get('version') ?? undefined
-    if (versionId !== undefined && !/^[a-z0-9-]+$/i.test(versionId))
-      return Promise.reject(new Error('Invalid project version ID'))
     const cloud = app.registry.required(cloudStorageService)
     return loadProjectSession(app, request, {
       type: 'cloud',
       projectId: id,
-      versionId,
       cloud,
     })
   }
@@ -129,7 +145,7 @@ export const localLoader =
     if (!path)
       return Promise.reject(new Error('No local directory path provided'))
     // A link to a revision must never fall through to the writable working tree.
-    if (new URL(request.url).searchParams.has('version'))
+    if (routerUrl(request).searchParams.has('version'))
       return Promise.reject(
         new Error('Local project versions are unavailable.')
       )
@@ -139,7 +155,7 @@ export const localLoader =
 /** Cloud sources resolve an API ID to a mount and retain its API identity; local sources already identify a directory. */
 type ProjectRouteSource =
   | LocalProjectAddress
-  | (CloudProjectAddress & { cloud: CloudStorageService; versionId?: string })
+  | (CloudProjectAddress & { cloud: CloudStorageService })
 
 /** Prepare the project and its settings before replacing the active session or opening an editor. */
 async function loadProjectSession(
@@ -155,10 +171,14 @@ async function loadProjectSession(
       app.registry.optional(cloudStorageService) === source.cloud)
   request.signal.throwIfAborted()
   if (!ownsServices()) return redirect(PATHS.HOME)
-  const { target } = resolveNavigation(
-    new URL(request.url),
-    app.registry.get(navigationFacet)
-  )
+  const url = routerUrl(request)
+  const versionId =
+    source.type === 'cloud'
+      ? (url.searchParams.get('version') ?? undefined)
+      : undefined
+  if (versionId !== undefined && !/^[a-z0-9-]+$/i.test(versionId))
+    return Promise.reject(new Error('Invalid project version ID'))
+  const { target } = resolveNavigation(url, app.registry.get(navigationFacet))
   const retained = app.registry
     .optional(workspaceTabsService)
     ?.items.peek()
@@ -173,7 +193,7 @@ async function loadProjectSession(
         )
       return (
         cloudProjectId(current) === source.projectId &&
-        current.version?.versionId === source.versionId
+        current.version?.versionId === versionId
       )
     })
   if (retained && retained.scope !== 'global') {
@@ -205,13 +225,18 @@ async function loadProjectSession(
     if (isErr(error)) return Promise.reject(error)
     return opening
   }
-  if (source.type === 'cloud' && source.versionId) {
-    const { cloud, projectId, versionId } = source
+  if (source.type === 'cloud' && versionId) {
+    const { cloud, projectId } = source
     const snapshot = await cloud.versions.open(
       projectId,
       versionId,
-      request.signal
+      request.signal,
+      app.registry.optional(authService)?.user.peek()?.username
     )
+    if (snapshot === 'current') {
+      url.searchParams.delete('version')
+      return redirect(projectRoute(source) + url.search)
+    }
     let owner: OpenProjectSession | undefined
     try {
       const loaded = await readProject(fileOperations, snapshot.path, {
@@ -226,6 +251,7 @@ async function loadProjectSession(
             label: snapshot.label,
             signal: snapshot.signal,
             caseSensitive: snapshot.caseSensitive,
+            canOpenWorkingCopy: snapshot.canOpenWorkingCopy,
           },
           metadata: {
             title: snapshot.title || loaded.metadata.title,
@@ -370,7 +396,9 @@ export const redirectFileBookmark =
 
 export const homeLoader =
   ({ app }: { app: App }): LoaderFunction =>
-  async (): Promise<HomeLoaderData | Response> => {
+  async ({ request }): Promise<HomeLoaderData | Response> => {
+    const published = legacyPublishedProject(routerUrl(request).searchParams)
+    if (published) return published
     return loadHomeProjects(app, () => {
       const tabs = app.registry?.optional(workspaceTabsService)
       if (!tabs) return app.closeProject()

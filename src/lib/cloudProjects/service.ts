@@ -6,6 +6,7 @@ import type {
   RemoteProjectSummary,
 } from '@src/lib/cloudProjects/runtime/types'
 import { createCloudProjectRuntime } from '@src/lib/cloudProjects/runtime'
+import { withoutProjectArtifacts } from '@src/lib/cloudProjects/runtime/archive'
 import { createCloudVersions } from '@src/lib/cloudProjects/versions'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import type { FileOperationsMount } from '@src/lib/fileSystem/mounts'
@@ -27,7 +28,7 @@ export function createCloudProjectsServices(
   config: () => CloudApiConfig
 ) {
   const fileSystem = createCloudProjectRuntime(paths, config)
-  const history = createCloudVersions(paths, config)
+  const history = createCloudVersions(paths, config, fileSystem)
   const { projects } = fileSystem
   const scheduler = createFileOperationsScheduler(fileSystem, {
     // Cloud paths remain case-sensitive on every desktop platform.
@@ -175,6 +176,19 @@ export function createCloudProjectsServices(
   const cloud = {
     ...fileSystem,
     versions: history.versions,
+    copyPublishedProject: async (projectRoot: string, title: string) => {
+      const account = config().accountId
+      const files = await collectProjectFilesForUpload({
+        fileOperations: history.mount.operations,
+        projectRoot,
+        includeIgnored: true,
+      })
+      if (config().accountId !== account)
+        return Promise.reject(
+          new Error('Cloud account changed during creation.')
+        )
+      return fileSystem.createProject(title, withoutProjectArtifacts(files))
+    },
     projects,
     thumbnails,
     watchThumbnail: (id: string) => {
@@ -201,14 +215,6 @@ export function createCloudProjectsServices(
       (await loadPublication()).getCloudPublicationStatus(id, config().token),
     getProjectStatuses: async () =>
       (await loadPublication()).getCloudPublicationStatuses(config().token),
-    downloadProjectById: async (id: string) =>
-      (
-        await import('@src/lib/cloudProjects/runtime/project')
-      ).downloadProjectById(id),
-    getProjectNameById: async (id: string) =>
-      (
-        await import('@src/lib/cloudProjects/runtime/project')
-      ).getProjectNameById(id),
     getPublicationDetails: async (
       args: Parameters<typeof Publication.getPublicationDetails>[0]
     ) => (await loadPublication()).getPublicationDetails(args),

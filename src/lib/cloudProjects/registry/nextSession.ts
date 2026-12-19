@@ -18,6 +18,7 @@ import {
   editorReadOnlyPoliciesFacet,
 } from '@src/lib/editors/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import {
   editorSaveService,
   editorAutosavePoliciesFacet,
@@ -30,7 +31,8 @@ import {
 } from '@src/lib/appHeader/registry/contract'
 import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
 import { routerService } from '@src/registry/contracts/router'
-import { PATHS } from '@src/lib/paths'
+import { PATHS, projectRoute } from '@src/lib/routePaths'
+import { PUBLISHED_VERSION } from '@src/lib/constants'
 import { isOffline } from '@src/lib/networkStatus'
 import { reportRejection } from '@src/lib/trap'
 
@@ -68,14 +70,38 @@ const extension = factory({
     const readOnly = computed(() => cloudProject.value && offline.value)
     function CloudStatusHeaderItem({ className }: AppHeaderItemProps) {
       useSignals()
-      if (!cloudProject.value) return null
-      const id =
-        observed.projects.current.value?.currentProject.value?.storage
-          ?.projectId
+      const session = observed.projects.current.value?.currentSession.value
+      const project = session?.project.value
       const cloud = observed.cloud.current.value
-      if (!id || !cloud) return null
-      const project = observed.projects.current.value?.currentProject.value
-      if (project && !project.metadata.readWriteAccess) {
+      if (!session || !project || !cloud) return null
+      const id = cloudProjectId(project)
+      if (!id) return null
+      const { version } = project
+      if (version?.versionId === PUBLISHED_VERSION) {
+        const router = observed.router.current.value
+        if (!router) return null
+        return createElement(EditableCopyButton, {
+          className,
+          label: version.canOpenWorkingCopy ? 'Open working copy' : undefined,
+          onClick: async () => {
+            let projectId = id
+            if (!version.canOpenWorkingCopy) {
+              const copy = await cloud.copyPublishedProject(
+                project.contents.path,
+                project.metadata.title
+              )
+              projectId = copy.id
+            }
+            if (
+              observed.projects.current.peek()?.currentSession.peek() ===
+              session
+            )
+              await router.navigate(projectRoute({ type: 'cloud', projectId }))
+          },
+        })
+      }
+      if (!cloudProject.value) return null
+      if (!project.metadata.readWriteAccess) {
         const onClick = getEditableCopyAction(
           findHomeProjectByPath(observed.entries.value, project.contents.path),
           observed.commands.current.value,
