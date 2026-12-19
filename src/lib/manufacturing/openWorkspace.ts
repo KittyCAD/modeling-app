@@ -23,6 +23,7 @@ import {
   workspaceDefinitionsFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
+import { dockArea } from '@src/lib/workspaces/registry/visibility'
 import { showTabArea } from '@src/lib/workspaces/tabArea'
 import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
@@ -58,6 +59,21 @@ export function revealRevisionForm(arrangement?: Arrangement) {
   else showTabArea(arrangement, { ...form, id: crypto.randomUUID() })
 }
 
+function temporaryJobTab(workspace: Workspace) {
+  // No split fits. Keep this tab's details view out of the saved layout.
+  return createArrangement(
+    {
+      ...workspace,
+      layout: area(temporaryJobPane, 'global', 'factory.job-list'),
+    },
+    undefined,
+    {
+      getItem: () => null,
+      setItem: () => {},
+    }
+  )
+}
+
 // Only a Home job link needs a list restored in a fresh Manufacture tab.
 // The normal reveal request handles an existing pane, including a collapsed one.
 function jobArrangement(
@@ -68,6 +84,11 @@ function jobArrangement(
   const saved = createArrangement(workspace, undefined, undefined, areas)
   if (areaId === 'factory.jobs') return saved
   const root = saved.get()
+  // A saved list-only layout needs room for the tab's revision form, too.
+  if (root.kind === 'area' && root.areaId === areaId) {
+    const docked = dockArea(root, { id: 'factory.jobs', scope: 'global' })
+    return fitsCanvas(root, docked) ? saved : temporaryJobTab(workspace)
+  }
   const panes = leaves(root)
   const list = areas().find(
     (item) => item.id === areaId && item.scope === 'global'
@@ -97,15 +118,7 @@ function jobArrangement(
     return saved
   }
 
-  // No split fits. Keep this tab's details view out of the saved layout.
-  return createArrangement(
-    { ...workspace, layout: area(temporaryJobPane, 'global', list.id) },
-    undefined,
-    {
-      getItem: () => null,
-      setItem: () => {},
-    }
-  )
+  return temporaryJobTab(workspace)
 }
 
 export function useOpenManufacture() {

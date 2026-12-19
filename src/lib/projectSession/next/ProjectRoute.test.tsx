@@ -1763,6 +1763,7 @@ describe('project screen', () => {
     'cleared',
     'cleared and too small',
     'the only pane',
+    'the only pane in a narrow window',
     'removed',
     'removed above a collapsed form',
     'crowded',
@@ -1816,6 +1817,9 @@ describe('project screen', () => {
         placement === 'removed above a collapsed form'
       )
       const narrow = placement === 'cleared and too small'
+      const listOnly = placement.startsWith('the only pane')
+      const smallWindow = placement === 'the only pane in a narrow window'
+      const temporary = smallWindow || placement === 'crowded'
       const slot =
         placement === 'collapsed'
           ? area('history', 'global', 'manufacturing', true)
@@ -1833,12 +1837,11 @@ describe('project screen', () => {
         workspace: 'manufacture',
         defaultVersion: 5,
         statusBar: { start: [], end: [], hidden: [] },
-        root:
-          placement === 'the only pane'
-            ? area('manufacturing', 'global', 'factory.job-list')
-            : reserved || narrow
-              ? stack
-              : form,
+        root: listOnly
+          ? area('manufacturing', 'global', 'factory.job-list')
+          : reserved || narrow
+            ? stack
+            : form,
       })
       localStorage.setItem(key, saved)
       const router = createMemoryRouter(
@@ -1856,9 +1859,11 @@ describe('project screen', () => {
         '[data-layout-surface]'
       )!
       vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(
-        placement === 'crowded'
-          ? new DOMRect(0, 0, 220, 150)
-          : new DOMRect(0, 0, 1200, 600)
+        smallWindow
+          ? new DOMRect(0, 0, 392, 770)
+          : placement === 'crowded'
+            ? new DOMRect(0, 0, 220, 150)
+            : new DOMRect(0, 0, 1200, 600)
       )
       fireEvent.click(row)
       await screen.findByRole('button', { name: 'All jobs' })
@@ -1866,7 +1871,7 @@ describe('project screen', () => {
       const tabs = services.required(workspaceTabsService)
       const selected = tabs.selection.peek()!
       const layout = selected.arrangement.get()
-      if (placement === 'crowded' || placement === 'the only pane') {
+      if (temporary || listOnly) {
         expect(layout).toMatchObject({ areaId: 'factory.job-list' })
         expect(localStorage.getItem(key)).toBe(saved)
       } else {
@@ -1893,14 +1898,13 @@ describe('project screen', () => {
       ).toHaveTextContent(/2\s*Details/)
       expect(screen.getByText('Saved version model-save')).toBeVisible()
       expect(tabs.selection.peek()?.tabId).toBe(selected.tabId)
-      if (placement === 'crowded') {
+      if (temporary) {
         expect(selected.arrangement.get()).toMatchObject({
           id: layout.id,
           areaId: 'factory.jobs',
         })
       }
-      if (placement === 'crowded' || placement === 'the only pane')
-        expect(localStorage.getItem(key)).toBe(saved)
+      if (temporary || listOnly) expect(localStorage.getItem(key)).toBe(saved)
     }
   )
   it('asks before opening another project with an unfinished manufacturing submission', async ({
