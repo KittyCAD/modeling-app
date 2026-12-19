@@ -116,7 +116,7 @@ export function workspaceAreas(
 ) {
   return workspaceId === 'home.preview'
     ? areas.filter((area) =>
-        ['ttc', 'zookeeper.recent', 'kcl.modeling'].includes(area.id)
+        ['ttc', 'zookeeper.recent', 'kcl.modeling', 'docs'].includes(area.id)
       )
     : areas
 }

@@ -423,6 +423,7 @@ class SessionController implements ZookeeperSessionController {
                 fileOperations: deps.fileOperations,
                 getApiToken: () => this.apiToken,
               }),
+              accountId: deps.accountId,
               prepareTurn: () =>
                 getApplicationInstructions(deps.accountId, deps.fileOperations),
             }

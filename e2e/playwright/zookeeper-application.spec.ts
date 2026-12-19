@@ -15,7 +15,8 @@ test(
   'Zookeeper applies personal instructions on the wire and opens a compatible Area with chat Undo',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
-    const { userId } = await mockCloudStorage(context)
+    const { user } = await mockCloudStorage(context)
+    const prefix = `zds.zookeeper.user.${user.id}.`
     const prompts: string[] = []
     let catalog: unknown
     const attachments: Map<string, string>[] = []
@@ -85,7 +86,6 @@ test(
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.waitFor()
-    const prefix = `zds.zookeeper.user.${userId}.`
     await page.evaluate((prefix) => {
       localStorage.setItem(prefix + 'instructionMode', 'append')
       localStorage.setItem(prefix + 'zookeeper.md', 'Use blue fasteners.')
@@ -109,11 +109,93 @@ test(
         })
       )
     }
+    expect(usage).toContain('docs.search')
+    expect(catalog).toContainEqual(
+      expect.objectContaining({ id: 'docs.search' })
+    )
+    const docs = page.getByRole('region', { name: 'Docs', exact: true })
+    const search = docs.getByRole('searchbox', { name: 'Search docs' })
+    expect(await command('docs.search', { query: ' ' })).toMatchObject({
+      status: 'rejected',
+    })
+    await expect(docs).toHaveCount(0)
+    const lookup = await command('docs.search', { query: 'extrude solid' })
+    const result = lookup?.result
+    if (!isRecord(result) || !isArray(result.results))
+      throw new Error('No docs results')
+    const match = result.results.find(
+      (hit) => isRecord(hit) && hit.title === 'Extrude Solid'
+    )
+    if (!isRecord(match) || typeof match.url !== 'string')
+      throw new Error('Missing Extrude Solid URL')
+    await expect(search).toHaveValue('extrude solid')
+    await expect(
+      docs.getByRole('button', { name: 'Extrude Solid', exact: true })
+    ).toBeVisible()
+    expect(result.displayed).toBe(true)
+    await expect(page).toHaveURL(/workspace=home.preview/)
+    const inspection = (await command('workspaces.inspect'))?.result
+    if (!isRecord(inspection)) throw new Error('No area context')
+    expect(inspection.areaContext).toContainEqual(
+      expect.objectContaining({
+        areaId: 'docs',
+        actions: expect.arrayContaining([
+          expect.objectContaining({ id: 'open' }),
+        ]),
+      })
+    )
+    const openDocs = (value: string) =>
+      command('application.area', {
+        area_id: 'docs',
+        action: 'open',
+        intent: 'explicit',
+        value,
+      })
+    const opened = await openDocs(match.url)
+    expect(opened, String(opened?.error)).toMatchObject({ status: 'succeeded' })
+    await expect(
+      docs.getByRole('article', { name: 'Extrude Solid' })
+    ).toBeVisible()
+    await expect(page).toHaveURL(/workspace=home.preview/)
+    expect(await openDocs('https://example.org/docs')).toMatchObject({
+      status: 'rejected',
+    })
+    await expect(
+      docs.getByRole('article', { name: 'Extrude Solid' })
+    ).toBeVisible()
+    expect(
+      await openDocs('https://zoo.dev/docs/zoo-design-studio/getting-started')
+    ).toMatchObject({ status: 'succeeded' })
+    await expect(docs).toHaveCount(1)
+    await expect(
+      docs.getByRole('article', { name: 'Getting Started' })
+    ).toBeVisible()
+    await docs.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(
+      docs.getByRole('article', { name: 'Extrude Solid' })
+    ).toBeVisible()
+    await docs.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(search).toHaveValue('extrude solid')
+    await command('docs.search', { query: 'zoo auth login' })
+    await expect(docs).toHaveCount(1)
+    await expect(search).toHaveValue('zoo auth login')
+    await expect(
+      docs.getByRole('button', { name: 'zoo auth login', exact: true })
+    ).toBeVisible()
     expect(usage).not.toContain('Use blue fasteners.')
     expect(usage).not.toContain('home.preview')
     const chat = page.getByTestId('zookeeper-conversation-scroll')
     await expect(chat).toContainText('Show me the project files')
     await expect(chat).not.toContainText('blue fasteners')
+    await chat.getByRole('button', { name: 'Undo all' }).click()
+    await expect(docs).toHaveCount(0)
+    expect(
+      await command('docs.search', { query: 'extrude solid' })
+    ).toMatchObject({
+      status: 'succeeded',
+      result: { displayed: false, results: expect.arrayContaining([match]) },
+    })
+    await expect(docs).toHaveCount(0)
     const initial = (await command('workspaces.inspect'))?.result
     if (!isRecord(initial)) throw new Error('No Home snapshot')
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
@@ -259,6 +341,55 @@ test(
     await expect(
       page.getByRole('combobox', { name: 'System prompt' })
     ).toHaveValue('append')
+  }
+)
+
+async function preserveStorageOnReload(page: Page, scope: string) {
+  await page.evaluate(
+    ({ keys, scope }) => {
+      for (const key of keys) sessionStorage.setItem(key, scope)
+    },
+    { keys: [PLAYWRIGHT_TEST_SCOPE_KEY, PLAYWRIGHT_STORAGE_SCOPE_KEY], scope }
+  )
+}
+
+test(
+  'Zookeeper keeps personal instructions separate across accounts in the same browser',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const { user } = await mockCloudStorage(context)
+    const firstAccount = user.id
+    await setup(context, page, info, [], { reload: false })
+    await page.goto('/home/settings?tab=user#zookeeperInstructions')
+    await preserveStorageOnReload(page, info.testId)
+    const mode = page.getByRole('combobox', { name: 'System prompt' })
+    const text = page.getByRole('textbox', { name: 'Personal instructions' })
+    const save = page.getByRole('button', { name: 'Save instructions' })
+    const proactive = page.getByRole('checkbox', {
+      name: 'Allow proactive Workspace changes',
+    })
+    await proactive.uncheck()
+    await mode.selectOption('append')
+    await text.fill('Use blue fasteners.')
+    await save.click()
+    await expect(save).toBeHidden()
+
+    user.id = randomUUID()
+    await page.reload()
+    await expect(mode).toBeEnabled()
+    await expect(mode).toHaveValue('default')
+    await expect(proactive).toBeChecked()
+    await mode.selectOption('replace')
+    await expect(text).toHaveValue('')
+    await text.fill('Use red fasteners.')
+    await save.click()
+    await expect(save).toBeHidden()
+
+    user.id = firstAccount
+    await page.reload()
+    await expect(mode).toHaveValue('append')
+    await expect(text).toHaveValue('Use blue fasteners.')
+    await expect(proactive).not.toBeChecked()
   }
 )
 
@@ -496,16 +627,7 @@ test(
     await expect(
       page.getByRole('button', { name: 'Expand Modeling' })
     ).toBeVisible()
-    // Keep the saved layout when appSetup runs again in this browser tab.
-    await page.evaluate(
-      ({ keys, scope }) => {
-        for (const key of keys) sessionStorage.setItem(key, scope)
-      },
-      {
-        keys: [PLAYWRIGHT_TEST_SCOPE_KEY, PLAYWRIGHT_STORAGE_SCOPE_KEY],
-        scope: info.testId,
-      }
-    )
+    await preserveStorageOnReload(page, info.testId)
     await page.reload()
     await prompt.waitFor()
     await expect(
