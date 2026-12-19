@@ -152,7 +152,9 @@ export class HomePageFixture {
     const composer = homeComposerPrompt(this.page)
     await listing.or(composer).first().waitFor({ state: 'visible' })
     if (await composer.isVisible()) {
-      await this.page.getByRole('button', { name: 'Show workspaces' }).click()
+      await this.page
+        .getByRole('combobox', { name: 'Workspace', exact: true })
+        .click()
       await this.page
         .getByRole('option', { name: 'Libraries', exact: true })
         .click()
