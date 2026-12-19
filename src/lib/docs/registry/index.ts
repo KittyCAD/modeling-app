@@ -2,7 +2,7 @@ import { signal } from '@preact/signals-core'
 import { createElement, lazy } from 'react'
 import type { DocsReader } from '@src/lib/docs/Docs'
 import { isDocsQuery } from '@src/lib/docs/command'
-import { contribute } from 'plankton'
+import { contribute, factory } from 'plankton'
 import {
   workspaceAreasFacet,
   type AreaContribution,
@@ -71,4 +71,9 @@ function createDocsArea(): AreaContribution {
   }
 }
 
-export default contribute(workspaceAreasFacet, createDocsArea)
+export default factory({
+  create() {
+    const area = createDocsArea()
+    return { items: [contribute(workspaceAreasFacet, () => area)] }
+  },
+})

@@ -196,3 +196,29 @@ it('sends an article to the focused reader and leaves other copies alone', async
   unmount()
   expect(ready).toBe(false)
 })
+
+it('keeps the open article and Back history when another slot changes', async ({
+  onTestFinished,
+}) => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  const other = slot([])
+  await registry.configure([docs, other])
+  function reader() {
+    const area = registry
+      .get(workspaceAreasFacet)
+      .find((item) => item.id === 'docs')
+    if (area?.scope !== 'global') throw new Error('Missing Docs area')
+    return <area.Component />
+  }
+  const { rerender } = render(reader())
+  fireEvent.change(await screen.findByRole('searchbox'), {
+    target: { value: 'extrude solid' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Extrude Solid' }))
+  await registry.replace(other, [slot([])])
+  rerender(reader())
+  expect(screen.getByRole('article', { name: 'Extrude Solid' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(screen.getByRole('searchbox')).toHaveValue('extrude solid')
+})
