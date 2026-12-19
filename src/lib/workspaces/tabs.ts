@@ -1,4 +1,5 @@
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
+import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
 import {
   batch,
@@ -45,6 +46,20 @@ export function isHomePreview(tab: WorkspaceTab) {
 
 function homeTab(id: string, href: string, label = 'Home'): WorkspaceTab {
   return { id, href, label, scope: 'global', query: signal('') }
+}
+export function recentProjectHref(
+  entry: Pick<HomeProjectEntry, 'localProjectPath' | 'remoteProjectId'>,
+  requestedWorkspace?: string
+) {
+  const project = entry.localProjectPath
+    ? { kind: 'local' as const, path: entry.localProjectPath }
+    : entry.remoteProjectId
+      ? { kind: 'cloud' as const, id: entry.remoteProjectId }
+      : undefined
+  return (
+    project &&
+    projectWorkspaceHref({ scope: 'project', project }, requestedWorkspace)
+  )
 }
 export function projectWorkspaceHref(
   binding: ProjectBinding,
