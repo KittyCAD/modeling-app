@@ -37,6 +37,8 @@ import {
   isManufactureProject,
 } from '@src/lib/manufacturing/registry/contract'
 import { Manufacturing } from '@src/lib/manufacturing/JobsList'
+import { revealJobForm } from '@src/lib/manufacturing/openWorkspace'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import styles from './Factory.module.css'
 
@@ -258,11 +260,17 @@ function JobDetail({
     !!account.readingPart.value ||
     account.uncertain.value ||
     draft.copyUncertain
+  const { registry } = useApp()
+  function showRevision() {
+    const tab = registry.optional(workspaceTabsService)?.selection.peek()
+    revealJobForm(tab?.arrangement)
+    back()
+  }
   function revise() {
     if (!canRevise || !account.canReplace(draft)) return
     if (!draft.receipt) {
       if (draft.jobId === id && draft.jobVersionId === version.id) {
-        back()
+        showRevision()
         return
       }
       if (hasSubmissionChanges(draft) && !confirming) {
@@ -291,7 +299,7 @@ function JobDetail({
       }
     })
     account.draft.value = { parts, fields, jobId: id, jobVersionId: version.id }
-    back()
+    showRevision()
   }
   return (
     <div className={styles.stack}>

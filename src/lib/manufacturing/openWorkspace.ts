@@ -13,6 +13,7 @@ import {
   createArrangement,
   emptyId,
   leaves,
+  type Arrangement,
   type Workspace,
 } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
@@ -27,17 +28,40 @@ import { routerService } from '@src/registry/contracts/router'
 
 type Destination = { job: string } | { action: 'new-job' }
 
+const temporaryJobPane = 'manufacture.temporary-job'
+
+export function revealJobForm(arrangement: Arrangement | undefined) {
+  if (!arrangement) return
+  const root = arrangement.get()
+  if (
+    arrangement.definition.layout.id === temporaryJobPane &&
+    root.id === temporaryJobPane &&
+    root.kind === 'area' &&
+    root.areaId === 'factory.job-list'
+  ) {
+    arrangement.set(area(root.id, 'global', 'factory.jobs'))
+    return
+  }
+  const forms = leaves(root).filter(
+    (pane) => pane.areaId === 'factory.jobs' || pane.areaId === 'factory.part'
+  )
+  if (forms.length && forms.every((pane) => pane.collapsed))
+    arrangement.revealPlacement(forms[0].id)
+}
+
 // Only a Home job link needs a list restored in a fresh Manufacture tab.
 // The normal reveal request handles an existing pane, including a collapsed one.
 function jobArrangement(
   workspace: Workspace,
-  areas: () => readonly AreaContribution[]
+  areas: () => readonly AreaContribution[],
+  areaId: 'factory.jobs' | 'factory.job-list'
 ) {
   const saved = createArrangement(workspace, undefined, undefined, areas)
+  if (areaId === 'factory.jobs') return saved
   const root = saved.get()
   const panes = leaves(root)
   const list = areas().find(
-    (item) => item.id === 'factory.job-list' && item.scope === 'global'
+    (item) => item.id === areaId && item.scope === 'global'
   )
   if (!list || panes.some((pane) => pane.areaId === list.id)) return saved
 
@@ -60,10 +84,14 @@ function jobArrangement(
   }
 
   // No split fits. Keep this tab's details view out of the saved layout.
-  return createArrangement({ ...workspace, layout: details }, undefined, {
-    getItem: () => null,
-    setItem: () => {},
-  })
+  return createArrangement(
+    { ...workspace, layout: area(temporaryJobPane, 'global', list.id) },
+    undefined,
+    {
+      getItem: () => null,
+      setItem: () => {},
+    }
+  )
 }
 
 export function useOpenManufacture() {
@@ -134,14 +162,19 @@ export function useOpenManufacture() {
           ? existing.id
           : 'home:' + crypto.randomUUID()
     const areaId = destination && (start ? 'factory.jobs' : 'factory.job-list')
-    if (areaId === 'factory.job-list') {
+    if (areaId) {
       const workspace = registry
         .get(workspaceDefinitionsFacet)
         .find((item) => item.workspace.id === 'manufacture')?.workspace
       if (workspace) {
-        tabs.arrangement(id, workspace.id, () =>
-          jobArrangement(workspace, () => registry.get(workspaceAreasFacet))
+        const arrangement = tabs.arrangement(id, workspace.id, () =>
+          jobArrangement(
+            workspace,
+            () => registry.get(workspaceAreasFacet),
+            areaId
+          )
         )
+        if (start) revealJobForm(arrangement)
       }
     }
     await registry.required(routerService).navigate(href, {

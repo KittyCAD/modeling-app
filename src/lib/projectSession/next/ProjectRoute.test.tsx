@@ -1768,10 +1768,36 @@ describe('project screen', () => {
     'opens the selected job from Home when the jobs pane is %s',
     async (placement, { onTestFinished }) => {
       const id = '933676d5-2947-4011-8548-ad5dfca04bee'
-      const job = { id, status: 'quoting' }
+      const job = { id, status: 'quoting', current_version_id: 'job-save' }
+      const part = {
+        path: 'bracket.kcl',
+        project_version_id: 'model-save',
+        material: 'Aluminum',
+        finish: 'Anodized',
+        quantity: 2,
+      }
+      const detail = {
+        job,
+        project_id: 'dda1b283-379e-478b-b506-3224c2a989b5',
+        current_version: {
+          id: 'job-save',
+          submitted_inputs: { parts: [part] },
+        },
+      }
       vi.stubGlobal(
         'fetch',
-        vi.fn(async () => Response.json({ items: [job], job }))
+        vi.fn(async (url) => {
+          const path = new URL(String(url)).pathname
+          if (path.endsWith('/' + id)) return Response.json(detail)
+          if (path.endsWith('/jobs')) return Response.json({ items: [job] })
+          return Response.json({
+            items: [
+              {
+                name: path.endsWith('/materials') ? part.material : part.finish,
+              },
+            ],
+          })
+        })
       )
       signedIn.value = true
       await installHomeWorkspaces()
@@ -1830,10 +1856,9 @@ describe('project screen', () => {
       fireEvent.click(row)
       await screen.findByRole('button', { name: 'All jobs' })
       expect(await screen.findByText('Job 933676d5')).toBeVisible()
-      const layout = services
-        .required(workspaceTabsService)
-        .selection.peek()
-        ?.arrangement.get()
+      const tabs = services.required(workspaceTabsService)
+      const selected = tabs.selection.peek()!
+      const layout = selected.arrangement.get()
       if (placement === 'crowded') {
         expect(layout).toMatchObject({ areaId: 'factory.job-list' })
         expect(localStorage.getItem(key)).toBe(saved)
@@ -1847,6 +1872,22 @@ describe('project screen', () => {
             sizes: [55, 45],
             children: [{ id: slot.id }, form],
           })
+      }
+      fireEvent.click(await screen.findByRole('button', { name: 'Revise job' }))
+      expect(
+        await screen.findByRole('button', { name: 'Change part in step 1' })
+      ).toBeVisible()
+      expect(
+        screen.getByRole('listitem', { current: 'step' })
+      ).toHaveTextContent(/2\s*Details/)
+      expect(screen.getByText('Saved version model-save')).toBeVisible()
+      expect(tabs.selection.peek()?.tabId).toBe(selected.tabId)
+      if (placement === 'crowded') {
+        expect(selected.arrangement.get()).toMatchObject({
+          id: layout.id,
+          areaId: 'factory.jobs',
+        })
+        expect(localStorage.getItem(key)).toBe(saved)
       }
     }
   )
