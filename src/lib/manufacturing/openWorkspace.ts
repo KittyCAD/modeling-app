@@ -23,6 +23,7 @@ import {
   workspaceDefinitionsFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
+import { showTabArea } from '@src/lib/workspaces/tabArea'
 import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
 
@@ -30,23 +31,31 @@ type Destination = { job: string } | { action: 'new-job' }
 
 const temporaryJobPane = 'manufacture.temporary-job'
 
-export function revealJobForm(arrangement: Arrangement | undefined) {
-  if (!arrangement) return
+function replaceTemporaryDetails(arrangement: Arrangement) {
   const root = arrangement.get()
   if (
-    arrangement.definition.layout.id === temporaryJobPane &&
-    root.id === temporaryJobPane &&
-    root.kind === 'area' &&
-    root.areaId === 'factory.job-list'
-  ) {
-    arrangement.set(area(root.id, 'global', 'factory.jobs'))
-    return
-  }
-  const forms = leaves(root).filter(
+    arrangement.definition.layout.id !== temporaryJobPane ||
+    root.id !== temporaryJobPane ||
+    root.kind !== 'area' ||
+    root.areaId !== 'factory.job-list'
+  )
+    return false
+  arrangement.set(area(root.id, 'global', 'factory.jobs'))
+  return true
+}
+
+export function revealRevisionForm(arrangement?: Arrangement) {
+  if (!arrangement || replaceTemporaryDetails(arrangement)) return
+  const form = leaves(arrangement.definition.layout).find(
     (pane) => pane.areaId === 'factory.jobs' || pane.areaId === 'factory.part'
   )
-  if (forms.length && forms.every((pane) => pane.collapsed))
-    arrangement.revealPlacement(forms[0].id)
+  if (!form) return
+  const forms = leaves(arrangement.get()).filter(
+    (pane) => pane.areaId === form.areaId
+  )
+  if (forms.some((pane) => !pane.collapsed)) return
+  if (forms.length) arrangement.revealPlacement(forms[0].id)
+  else showTabArea(arrangement, { ...form, id: crypto.randomUUID() })
 }
 
 // Only a Home job link needs a list restored in a fresh Manufacture tab.
@@ -70,14 +79,19 @@ function jobArrangement(
   const cleared = panes.find(
     (pane) => pane.id === slot?.id && pane.areaId === emptyId
   )
+  if (cleared) {
+    const refilled = changeType(root, cleared.id, {
+      scope: 'global',
+      areaId: list.id,
+    })
+    if (fitsCanvas(root, refilled)) {
+      saved.set(refilled)
+      return saved
+    }
+  }
   const form = panes.find((pane) => pane.areaId === 'factory.jobs')
-  const preferred = cleared
-    ? changeType(root, cleared.id, { scope: 'global', areaId: list.id })
-    : form && insertArea(root, form.id, details, 'above')
-  const next =
-    preferred && fitsCanvas(root, preferred)
-      ? preferred
-      : openLayout(root, list)
+  const above = form && insertArea(root, form.id, details, 'above')
+  const next = above && fitsCanvas(root, above) ? above : openLayout(root, list)
   if (!(next instanceof Error)) {
     saved.set(next)
     return saved
@@ -174,7 +188,7 @@ export function useOpenManufacture() {
             areaId
           )
         )
-        if (start) revealJobForm(arrangement)
+        if (start && arrangement) replaceTemporaryDetails(arrangement)
       }
     }
     await registry.required(routerService).navigate(href, {

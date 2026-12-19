@@ -1761,6 +1761,8 @@ describe('project screen', () => {
   it.for([
     'collapsed',
     'cleared',
+    'cleared and too small',
+    'the only pane',
     'removed',
     'removed above a collapsed form',
     'crowded',
@@ -1813,25 +1815,30 @@ describe('project screen', () => {
         'factory.jobs',
         placement === 'removed above a collapsed form'
       )
+      const narrow = placement === 'cleared and too small'
       const slot =
-        placement === 'cleared'
-          ? area('manufacturing', 'global', emptyId)
-          : area('history', 'global', 'manufacturing', true)
+        placement === 'collapsed'
+          ? area('history', 'global', 'manufacturing', true)
+          : area('manufacturing', 'global', emptyId)
+      const reserved = placement === 'collapsed' || placement === 'cleared'
+      const stack = {
+        kind: 'split',
+        id: 'factory',
+        direction: 'vertical',
+        sizes: narrow ? [4, 96] : [55, 45],
+        children: [slot, form],
+      }
       const saved = JSON.stringify({
         version: 4,
         workspace: 'manufacture',
         defaultVersion: 5,
         statusBar: { start: [], end: [], hidden: [] },
         root:
-          placement === 'collapsed' || placement === 'cleared'
-            ? {
-                kind: 'split',
-                id: 'factory',
-                direction: 'vertical',
-                sizes: [55, 45],
-                children: [slot, form],
-              }
-            : form,
+          placement === 'the only pane'
+            ? area('manufacturing', 'global', 'factory.job-list')
+            : reserved || narrow
+              ? stack
+              : form,
       })
       localStorage.setItem(key, saved)
       const router = createMemoryRouter(
@@ -1859,15 +1866,19 @@ describe('project screen', () => {
       const tabs = services.required(workspaceTabsService)
       const selected = tabs.selection.peek()!
       const layout = selected.arrangement.get()
-      if (placement === 'crowded') {
+      if (placement === 'crowded' || placement === 'the only pane') {
         expect(layout).toMatchObject({ areaId: 'factory.job-list' })
         expect(localStorage.getItem(key)).toBe(saved)
       } else {
         expect(layout).toMatchObject({
           direction: 'vertical',
-          children: [{ areaId: 'factory.job-list', collapsed: false }, form],
+          children: [
+            ...(narrow ? [slot] : []),
+            { areaId: 'factory.job-list', collapsed: false },
+            form,
+          ],
         })
-        if (placement === 'collapsed' || placement === 'cleared')
+        if (reserved)
           expect(layout).toMatchObject({
             sizes: [55, 45],
             children: [{ id: slot.id }, form],
@@ -1887,8 +1898,9 @@ describe('project screen', () => {
           id: layout.id,
           areaId: 'factory.jobs',
         })
-        expect(localStorage.getItem(key)).toBe(saved)
       }
+      if (placement === 'crowded' || placement === 'the only pane')
+        expect(localStorage.getItem(key)).toBe(saved)
     }
   )
   it('asks before opening another project with an unfinished manufacturing submission', async ({

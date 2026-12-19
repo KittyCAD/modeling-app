@@ -37,7 +37,7 @@ import {
   isManufactureProject,
 } from '@src/lib/manufacturing/registry/contract'
 import { Manufacturing } from '@src/lib/manufacturing/JobsList'
-import { revealJobForm } from '@src/lib/manufacturing/openWorkspace'
+import { revealRevisionForm } from '@src/lib/manufacturing/openWorkspace'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import styles from './Factory.module.css'
@@ -263,7 +263,7 @@ function JobDetail({
   const { registry } = useApp()
   function showRevision() {
     const tab = registry.optional(workspaceTabsService)?.selection.peek()
-    revealJobForm(tab?.arrangement)
+    revealRevisionForm(tab?.arrangement)
     back()
   }
   function revise() {
