@@ -72,7 +72,6 @@ export interface HomePrompt {
   text: string
   mode?: string
   attachments: File[]
-  composerTop?: number
 }
 
 export const zookeeperQuickPromptService = service<{
