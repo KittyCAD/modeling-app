@@ -1,6 +1,6 @@
 import manufacture from '@src/lib/manufacturing/registry'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
-import { leaves } from '@src/lib/workspaces/layout'
+import { emptyId, leaves } from '@src/lib/workspaces/layout'
 import { removeArea } from '@src/lib/workspaces/layoutEdits'
 import { ProjectSwitchGuard } from '@src/lib/workspaces/ProjectSwitchGuard'
 import ModalContainer from 'react-modal-promise'
@@ -1758,7 +1758,13 @@ describe('project screen', () => {
     await act(() => router.navigate(1))
     expect(await collapsedForm()).toBeVisible()
   })
-  it.for(['collapsed', 'removed', 'removed above a collapsed form', 'crowded'])(
+  it.for([
+    'collapsed',
+    'cleared',
+    'removed',
+    'removed above a collapsed form',
+    'crowded',
+  ])(
     'opens the selected job from Home when the jobs pane is %s',
     async (placement, { onTestFinished }) => {
       const id = '933676d5-2947-4011-8548-ad5dfca04bee'
@@ -1781,22 +1787,23 @@ describe('project screen', () => {
         'factory.jobs',
         placement === 'removed above a collapsed form'
       )
+      const slot =
+        placement === 'cleared'
+          ? area('manufacturing', 'global', emptyId)
+          : area('history', 'global', 'manufacturing', true)
       const saved = JSON.stringify({
         version: 4,
         workspace: 'manufacture',
         defaultVersion: 5,
         statusBar: { start: [], end: [], hidden: [] },
         root:
-          placement === 'collapsed'
+          placement === 'collapsed' || placement === 'cleared'
             ? {
                 kind: 'split',
                 id: 'factory',
                 direction: 'vertical',
                 sizes: [55, 45],
-                children: [
-                  area('history', 'global', 'manufacturing', true),
-                  form,
-                ],
+                children: [slot, form],
               }
             : form,
       })
@@ -1835,10 +1842,10 @@ describe('project screen', () => {
           direction: 'vertical',
           children: [{ areaId: 'factory.job-list', collapsed: false }, form],
         })
-        if (placement === 'collapsed')
+        if (placement === 'collapsed' || placement === 'cleared')
           expect(layout).toMatchObject({
             sizes: [55, 45],
-            children: [{ id: 'history' }, form],
+            children: [{ id: slot.id }, form],
           })
       }
     }

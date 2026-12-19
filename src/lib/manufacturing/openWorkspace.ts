@@ -8,9 +8,10 @@ import {
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import { fitsCanvas, openLayout } from '@src/lib/workspaces/automation'
-import { insertArea } from '@src/lib/workspaces/layoutEdits'
+import { changeType, insertArea } from '@src/lib/workspaces/layoutEdits'
 import {
   createArrangement,
+  emptyId,
   leaves,
   type Workspace,
 } from '@src/lib/workspaces/layout'
@@ -41,9 +42,18 @@ function jobArrangement(
   if (!list || panes.some((pane) => pane.areaId === list.id)) return saved
 
   const details = area(crypto.randomUUID(), 'global', list.id)
+  const slot = leaves(workspace.layout).find((pane) => pane.areaId === list.id)
+  const cleared = panes.find(
+    (pane) => pane.id === slot?.id && pane.areaId === emptyId
+  )
   const form = panes.find((pane) => pane.areaId === 'factory.jobs')
-  const above = form && insertArea(root, form.id, details, 'above')
-  const next = above && fitsCanvas(root, above) ? above : openLayout(root, list)
+  const preferred = cleared
+    ? changeType(root, cleared.id, { scope: 'global', areaId: list.id })
+    : form && insertArea(root, form.id, details, 'above')
+  const next =
+    preferred && fitsCanvas(root, preferred)
+      ? preferred
+      : openLayout(root, list)
   if (!(next instanceof Error)) {
     saved.set(next)
     return saved
