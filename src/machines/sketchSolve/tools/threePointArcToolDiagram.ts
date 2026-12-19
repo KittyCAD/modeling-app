@@ -192,6 +192,8 @@ export const machine = setup({
           return {
             startPoint: context.startPoint,
             throughPoint: context.throughPoint,
+            firstClickSnapTarget: context.firstClickSnapTarget,
+            throughPointSnapTarget: context.throughPointSnapTarget,
             rustContext: context.rustContext,
             kclManager: context.kclManager,
             sketchId: context.sketchId,
@@ -259,6 +261,7 @@ export const machine = setup({
             throughPoint: context.throughPoint,
             throughPointId: context.throughPointId,
             endPoint: event.data,
+            throughPointSnapTarget: context.throughPointSnapTarget,
             lastClickSnapTarget: event.snapTarget,
             rustContext: context.rustContext,
             kclManager: context.kclManager,

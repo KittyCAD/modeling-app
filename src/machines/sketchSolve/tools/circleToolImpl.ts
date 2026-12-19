@@ -29,6 +29,7 @@ import {
   updateToolSnappingPreview,
 } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
 import { type ActionArgs, type AssignArgs, type ProvidedActor } from 'xstate'
+import { placedPoint } from '@src/lib/rustContext/sketchWriteSettings'
 
 export const TOOL_ID = 'Circle tool'
 export const SHOWING_RADIUS_PREVIEW = 'Showing radius preview'
@@ -88,17 +89,19 @@ export function showRadiusPreviewListener({ self, context }: ToolActionArgs) {
   const preview = context.preview
   if (!preview) return
   preview.active = true
-  let nextPoint: Coords2d | undefined
+  let nextPoint: { point: Coords2d; snapTarget?: SnapTarget } | undefined
   let updating = false
   const updatePreview = async () => {
     updating = true
     try {
       while (nextPoint && preview.active) {
-        const point = nextPoint
+        const { point, snapTarget } = nextPoint
         nextPoint = undefined
         const result = await updateDraftCircle({
           centerPoint,
+          centerSnapTarget: context.centerSnapTarget,
           startPoint: point,
+          startSnapTarget: snapTarget,
           rustContext: context.rustContext,
           kclManager: context.kclManager,
           sketchId: context.sketchId,
@@ -147,7 +150,7 @@ export function showRadiusPreviewListener({ self, context }: ToolActionArgs) {
       const dy = y - context.centerPoint[1]
       const radius = Math.sqrt(dx * dx + dy * dy)
       if (radius > 0) {
-        nextPoint = [x, y]
+        nextPoint = { point: [x, y], snapTarget: snappingCandidate?.target }
         if (!updating) preview.pending = updatePreview()
       }
       segmentUtilsMap.ArcSegment.updatePreviewCircle({
@@ -321,6 +324,8 @@ export function sendResultToParent({
 }
 
 type CircleGeometryInput = {
+  centerSnapTarget?: SnapTarget
+  startSnapTarget?: SnapTarget
   centerPoint: Coords2d
   startPoint: Coords2d
   rustContext: RustContext
@@ -334,11 +339,14 @@ type CircleResult = {
   checkpointId?: number | null
 }
 
-type DraftCircleInput = Omit<CircleGeometryInput, 'startPoint'> & {
-  centerSnapTarget?: SnapTarget
-}
+type DraftCircleInput = Omit<
+  CircleGeometryInput,
+  'startPoint' | 'startSnapTarget'
+>
 
-type CircleUpdateInput = CircleGeometryInput & { circleId: number }
+type CircleUpdateInput = CircleGeometryInput & {
+  circleId: number
+}
 
 function circleSegment(input: CircleGeometryInput): SegmentCtor {
   const units = baseUnitToNumericSuffix(
@@ -346,14 +354,8 @@ function circleSegment(input: CircleGeometryInput): SegmentCtor {
   )
   return {
     type: 'Circle',
-    center: {
-      x: { type: 'Var', value: input.centerPoint[0], units },
-      y: { type: 'Var', value: input.centerPoint[1], units },
-    },
-    start: {
-      x: { type: 'Var', value: input.startPoint[0], units },
-      y: { type: 'Var', value: input.startPoint[1], units },
-    },
+    center: placedPoint(input.centerPoint, units, input.centerSnapTarget),
+    start: placedPoint(input.startPoint, units, input.startSnapTarget),
   }
 }
 
@@ -409,9 +411,7 @@ export function updateDraftCircle(
 export function commitCircle({
   input,
 }: {
-  input:
-    | (CircleUpdateInput & { startSnapTarget?: SnapTarget })
-    | { error: string }
+  input: CircleUpdateInput | { error: string }
 }) {
   return createOrUpdateCircle(input)
 }
@@ -421,8 +421,6 @@ async function createOrUpdateCircle(
     | (CircleGeometryInput & {
         circleId?: number
         createCheckpoint?: boolean
-        centerSnapTarget?: SnapTarget
-        startSnapTarget?: SnapTarget
       })
     | { error: string }
 ): Promise<CircleResult | { error: string }> {
@@ -439,7 +437,11 @@ async function createOrUpdateCircle(
     sketchId,
   } = input
   try {
-    const segmentCtor = circleSegment(input)
+    const segmentCtor = circleSegment(
+      circleId === undefined
+        ? { ...input, startSnapTarget: centerSnapTarget }
+        : input
+    )
 
     const settings = jsAppSettings(rustContext.settingsActor)
     if (circleId === undefined) await rustContext.prepareForSketchInsertion()
@@ -479,7 +481,7 @@ async function createOrUpdateCircle(
     const snapTargets = [
       {
         segmentId: circleObj.kind.segment.center,
-        snapTarget: centerSnapTarget,
+        snapTarget: circleId === undefined ? centerSnapTarget : undefined,
       },
       {
         segmentId: circleObj.kind.segment.start,

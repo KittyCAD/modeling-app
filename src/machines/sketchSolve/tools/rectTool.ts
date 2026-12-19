@@ -48,6 +48,7 @@ export type RectToolEvent =
   | { type: 'finalize' }
   | {
       type: 'set second point'
+      snapTarget?: SnapTarget
       data: Coords2d
     }
   | {
@@ -69,6 +70,7 @@ type RectToolContext = {
   origin: Coords2d
   originSnapTarget?: SnapTarget
   secondPoint?: Coords2d
+  secondSnapTarget?: SnapTarget
   rectOriginMode: RectOriginMode
 }
 
@@ -247,6 +249,7 @@ export const machine = setup({
                 ) {
                   isEditInProgress = true
                   result = await updateDraftRectangleAngled({
+                    secondSnapTarget: snappingCandidate?.target,
                     rustContext: context.rustContext,
                     kclManager: context.kclManager,
                     sketchId: context.sketchId,
@@ -272,34 +275,15 @@ export const machine = setup({
                     end
                   )
                   isEditInProgress = true
-                  const min: Coords2d = [
-                    Math.min(start[0], end[0]),
-                    Math.min(start[1], end[1]),
-                  ]
-                  const max: Coords2d = [
-                    Math.max(start[0], end[0]),
-                    Math.max(start[1], end[1]),
-                  ]
-
-                  if (context.rectOriginMode === 'center') {
-                    const size = [max[0] - min[0], max[1] - min[1]]
-                    min[0] = start[0] - size[0]
-                    min[1] = start[1] - size[1]
-                    max[0] = min[0] + size[0] * 2
-                    max[1] = min[1] + size[1] * 2
-                  }
-
                   result = await updateDraftRectangleAligned({
+                    snapTarget: snappingCandidate?.target,
                     rustContext: context.rustContext,
                     kclManager: context.kclManager,
                     sketchId: context.sketchId,
                     draft: context.draft,
                     mode: context.rectOriginMode,
                     startPoint: start,
-                    currentPoint:
-                      context.rectOriginMode === 'center'
-                        ? [max[0], max[1]]
-                        : end,
+                    currentPoint: end,
                   })
                 }
               }
@@ -357,6 +341,7 @@ export const machine = setup({
             self.send({
               type: 'set second point',
               data: nextPoint,
+              snapTarget: snappingCandidate?.target,
             })
           } else {
             if (
@@ -422,6 +407,8 @@ export const machine = setup({
 
               isEditInProgress = true
               const result = await updateDraftRectangleAngled({
+                secondSnapTarget: context.secondSnapTarget,
+                snapTarget: snappingCandidate?.target,
                 rustContext: context.rustContext,
                 kclManager: context.kclManager,
                 sketchId: context.sketchId,
@@ -676,6 +663,7 @@ export const machine = setup({
               origin: [0, 0],
               originSnapTarget: undefined,
               secondPoint: undefined,
+              secondSnapTarget: undefined,
               draft: undefined,
             }),
           ],
@@ -694,6 +682,7 @@ export const machine = setup({
             if (event.type !== 'set second point') return {}
             return {
               secondPoint: event.data,
+              secondSnapTarget: event.snapTarget,
             }
           }),
           target: 'awaiting third point',
@@ -720,6 +709,7 @@ export const machine = setup({
               origin: [0, 0],
               originSnapTarget: undefined,
               secondPoint: undefined,
+              secondSnapTarget: undefined,
               draft: undefined,
             }),
           ],
@@ -745,6 +735,7 @@ export const machine = setup({
           origin: [0, 0],
           originSnapTarget: undefined,
           secondPoint: undefined,
+          secondSnapTarget: undefined,
           draft: undefined,
         }),
       },

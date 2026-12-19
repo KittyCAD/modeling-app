@@ -48,6 +48,7 @@ import {
   sendHoveredSnappingCandidate,
   updateToolSnappingPreview,
 } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
+import { placedPoint } from '@src/lib/rustContext/sketchWriteSettings'
 
 export const TOOL_ID = 'Tangential arc tool'
 export const CREATING_ARC = `xstate.done.actor.0.${TOOL_ID}.Creating arc`
@@ -519,34 +520,17 @@ export function animateArcEndPointListener({ self, context }: ToolActionArgs) {
               id: context.arcId,
               ctor: {
                 type: 'Arc',
-                center: {
-                  x: { type: 'Var', value: centerPoint[0], units },
-                  y: { type: 'Var', value: centerPoint[1], units },
-                },
-                start: {
-                  x: {
-                    type: 'Var',
-                    value: context.tangentInfo.tangentStart.position[0],
-                    units,
-                  },
-                  y: {
-                    type: 'Var',
-                    value: context.tangentInfo.tangentStart.position[1],
-                    units,
-                  },
-                },
-                end: {
-                  x: {
-                    type: 'Var',
-                    value: endPoint[0],
-                    units,
-                  },
-                  y: {
-                    type: 'Var',
-                    value: endPoint[1],
-                    units,
-                  },
-                },
+                center: placedPoint(
+                  centerPoint,
+                  units,
+                  snappingCandidate?.target
+                ),
+                start: placedPoint(
+                  context.tangentInfo.tangentStart.position,
+                  units,
+                  undefined
+                ),
+                end: placedPoint(endPoint, units, snappingCandidate?.target),
                 direction,
               },
             },
@@ -864,34 +848,9 @@ export async function finalizeArcActor({
           id: arcId,
           ctor: {
             type: 'Arc',
-            center: {
-              x: { type: 'Var', value: centerPoint[0], units },
-              y: { type: 'Var', value: centerPoint[1], units },
-            },
-            start: {
-              x: {
-                type: 'Var',
-                value: startPoint[0],
-                units,
-              },
-              y: {
-                type: 'Var',
-                value: startPoint[1],
-                units,
-              },
-            },
-            end: {
-              x: {
-                type: 'Var',
-                value: endPoint[0],
-                units,
-              },
-              y: {
-                type: 'Var',
-                value: endPoint[1],
-                units,
-              },
-            },
+            center: placedPoint(centerPoint, units, endSnapTarget),
+            start: placedPoint(startPoint, units, undefined),
+            end: placedPoint(endPoint, units, endSnapTarget),
             direction,
           },
         },

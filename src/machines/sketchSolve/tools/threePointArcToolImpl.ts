@@ -28,6 +28,7 @@ import {
   updateToolSnappingPreview,
 } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
 import type { ActionArgs, AssignArgs, ProvidedActor } from 'xstate'
+import { placedPoint } from '@src/lib/rustContext/sketchWriteSettings'
 
 export const TOOL_ID = 'Three-point arc tool'
 export const ADDING_FIRST_POINT = `xstate.done.actor.0.${TOOL_ID}.Adding first point`
@@ -88,6 +89,7 @@ export type ToolContext = {
   startPoint?: Coords2d
   startPointId?: number
   firstClickSnapTarget?: SnapTarget
+  throughPointSnapTarget?: SnapTarget
   throughPoint?: Coords2d
   throughPointId?: number
   arcId?: number
@@ -184,6 +186,9 @@ function resolveThreePointArcDirection({
 }
 
 async function editArcWithThreePoints({
+  firstClickSnapTarget,
+  throughPointSnapTarget,
+  lastClickSnapTarget,
   arcId,
   startPoint,
   endPoint,
@@ -202,6 +207,9 @@ async function editArcWithThreePoints({
   kclManager: KclManager
   sketchId: number
   settings: Awaited<ReturnType<typeof jsAppSettings>>
+  firstClickSnapTarget?: SnapTarget
+  throughPointSnapTarget?: SnapTarget
+  lastClickSnapTarget?: SnapTarget
   commitSolverResults?: boolean
 }): Promise<
   | {
@@ -239,18 +247,15 @@ async function editArcWithThreePoints({
         id: arcId,
         ctor: {
           type: 'Arc',
-          center: {
-            x: { type: 'Var', value: centerPoint[0], units },
-            y: { type: 'Var', value: centerPoint[1], units },
-          },
-          start: {
-            x: { type: 'Var', value: startPoint[0], units },
-            y: { type: 'Var', value: startPoint[1], units },
-          },
-          end: {
-            x: { type: 'Var', value: endPoint[0], units },
-            y: { type: 'Var', value: endPoint[1], units },
-          },
+          center: placedPoint(
+            centerPoint,
+            units,
+            firstClickSnapTarget,
+            throughPointSnapTarget,
+            lastClickSnapTarget
+          ),
+          start: placedPoint(startPoint, units, firstClickSnapTarget),
+          end: placedPoint(endPoint, units, lastClickSnapTarget),
           direction,
         },
       },
@@ -418,6 +423,9 @@ export function animateArcEndPointListener({ self, context }: ToolActionArgs) {
           sketchId: context.sketchId,
           settings: cachedSettings,
           commitSolverResults: false,
+          firstClickSnapTarget: context.firstClickSnapTarget,
+          throughPointSnapTarget: context.throughPointSnapTarget,
+          lastClickSnapTarget: snappingCandidate?.target,
         })
         if ('error' in result) return
 
@@ -532,6 +540,7 @@ export function storeSecondPointResult({
 
   return {
     throughPoint: output.point,
+    throughPointSnapTarget: output.snapTarget,
     throughPointId: output.pointId,
   }
 }
@@ -600,10 +609,7 @@ export async function addDraftPointActor({
     sketchId,
     {
       type: 'Point',
-      position: {
-        x: { type: 'Var', value: point[0], units },
-        y: { type: 'Var', value: point[1], units },
-      },
+      position: placedPoint(point, units, snapTarget),
     },
     'three-point-arc-draft-point',
     settings
@@ -655,6 +661,8 @@ export async function createArcActor({
     | {
         startPoint: Coords2d
         throughPoint: Coords2d
+        firstClickSnapTarget?: SnapTarget
+        throughPointSnapTarget?: SnapTarget
         rustContext: RustContext
         kclManager: KclManager
         sketchId: number
@@ -676,18 +684,14 @@ export async function createArcActor({
   const midpoint = lerp2d(startPoint, throughPoint, 0.5)
   const segmentCtor: SegmentCtor = {
     type: 'Arc',
-    start: {
-      x: { type: 'Var', value: startPoint[0], units },
-      y: { type: 'Var', value: startPoint[1], units },
-    },
-    end: {
-      x: { type: 'Var', value: throughPoint[0], units },
-      y: { type: 'Var', value: throughPoint[1], units },
-    },
-    center: {
-      x: { type: 'Var', value: midpoint[0], units },
-      y: { type: 'Var', value: midpoint[1], units },
-    },
+    start: placedPoint(startPoint, units, input.firstClickSnapTarget),
+    end: placedPoint(throughPoint, units, input.throughPointSnapTarget),
+    center: placedPoint(
+      midpoint,
+      units,
+      input.firstClickSnapTarget,
+      input.throughPointSnapTarget
+    ),
   }
 
   const result = await rustContext.addSegment(
@@ -723,6 +727,7 @@ export async function finalizeArcActor({
         firstClickSnapTarget?: SnapTarget
         throughPoint: Coords2d
         throughPointId: number
+        throughPointSnapTarget?: SnapTarget
         endPoint: Coords2d
         lastClickSnapTarget?: SnapTarget
         rustContext: RustContext
@@ -760,6 +765,9 @@ export async function finalizeArcActor({
 
   const settings = jsAppSettings(rustContext.settingsActor)
   const editResult = await editArcWithThreePoints({
+    firstClickSnapTarget,
+    throughPointSnapTarget: input.throughPointSnapTarget,
+    lastClickSnapTarget,
     arcId,
     startPoint,
     endPoint,

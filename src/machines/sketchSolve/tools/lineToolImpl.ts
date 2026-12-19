@@ -33,6 +33,7 @@ import {
   type DoneActorEvent,
   type ProvidedActor,
 } from 'xstate'
+import { placedPoint } from '@src/lib/rustContext/sketchWriteSettings'
 
 export const TOOL_ID = 'Line tool'
 export const CONFIRMING_DIMENSIONS = 'Confirming dimensions'
@@ -171,18 +172,11 @@ export function animateDraftSegmentListener({ self, context }: ToolActionArgs) {
                 id: context.draftPointId,
                 ctor: {
                   type: 'Point',
-                  position: {
-                    x: {
-                      type: 'Var',
-                      value: x,
-                      units,
-                    },
-                    y: {
-                      type: 'Var',
-                      value: y,
-                      units,
-                    },
-                  },
+                  position: placedPoint(
+                    [x, y],
+                    units,
+                    snappingCandidate?.target
+                  ),
                 },
               },
             ],
