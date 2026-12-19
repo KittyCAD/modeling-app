@@ -1,8 +1,11 @@
-import { signal } from '@preact/signals-core'
+import { type ReadonlySignal, signal } from '@preact/signals-core'
 import type { Project } from '@src/lib/project'
 import { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/ZookeeperProjectDrawer'
 import type { ZookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import {
+  homeProjectEntriesFacet,
+  type HomeProjectEntry,
+} from '@src/registry/contracts/homeProjects'
 import {
   act,
   fireEvent,
@@ -21,6 +24,13 @@ const registry = vi.hoisted(() => ({
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({ registry, fileOperations: { readFile: vi.fn() } }),
 }))
+
+function mockProjectEntries(projects: ReadonlySignal<HomeProjectEntry[]>) {
+  const empty = signal([])
+  registry.observe.mockImplementation((facet) =>
+    facet === homeProjectEntriesFacet ? projects : empty
+  )
+}
 
 afterEach(() => window.localStorage.clear())
 
@@ -64,7 +74,7 @@ it.each([
     registry.required.mockReturnValue({})
     const projects = signal([historyProject, ...libraryEntries])
     const currentProject = signal(project)
-    registry.observe.mockReturnValue(projects)
+    mockProjectEntries(projects)
     const open = signal(false)
     const setPaneOpen = vi.fn((nextOpen: boolean) => {
       open.value = nextOpen
@@ -181,7 +191,7 @@ function summary(id: string, label: string) {
 
 it('shows saved chats without an active project or a second sidebar toggle in the Global Area', () => {
   registry.required.mockReturnValue({})
-  registry.observe.mockReturnValue(signal([historyProject]))
+  mockProjectEntries(signal([historyProject]))
   const openProject = vi.fn(async () => {})
   render(
     <ZookeeperProjectDrawer
@@ -210,7 +220,7 @@ it('shows saved chats without an active project or a second sidebar toggle in th
 
 it('expands only the loaded chats with the project row’s More button', () => {
   registry.required.mockReturnValue({})
-  registry.observe.mockReturnValue(signal([entry, historyProject]))
+  mockProjectEntries(signal([entry, historyProject]))
   const loadMore = vi.fn(async () => undefined)
   const home = drawerHome(({ id }) =>
     id === historyProject.id
@@ -279,7 +289,7 @@ it('shows project More at the bottom only when another project has conversations
     })
   )
   const empty = { ...historyProject, id: 'empty', title: 'Empty', modified: 31 }
-  registry.observe.mockReturnValue(signal([entry, empty, ...eligible]))
+  mockProjectEntries(signal([entry, empty, ...eligible]))
   const loadMore = vi.fn()
   render(
     <ZookeeperProjectDrawer
@@ -326,7 +336,7 @@ it('shows project More at the bottom only when another project has conversations
 
 it('loads older chats even when their project has no drawer row yet', async () => {
   registry.required.mockReturnValue({})
-  registry.observe.mockReturnValue(signal([entry, historyProject]))
+  mockProjectEntries(signal([entry, historyProject]))
   const olderChat = signal(false)
   const hasMore = signal(true)
   const loading = signal(true)
@@ -378,7 +388,7 @@ it('loads older chats even when their project has no drawer row yet', async () =
 
 it('remembers hidden projects and keeps the chat pane available', () => {
   registry.required.mockReturnValue({})
-  registry.observe.mockReturnValue(signal([entry, historyProject]))
+  mockProjectEntries(signal([entry, historyProject]))
   const open = signal(true)
   const home: ZookeeperHomeService = {
     watchProject: vi.fn(),
