@@ -1,6 +1,5 @@
-import { CustomIcon } from '@src/components/CustomIcon'
-import { isDesktop } from '@src/lib/isDesktop'
-import type { PropsWithChildren, ReactNode } from 'react'
+import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
+import styles from './ZookeeperConversationWelcome.module.css'
 
 /**
  * Local authoring surface for the Zookeeper welcome message.
@@ -10,103 +9,81 @@ import type { PropsWithChildren, ReactNode } from 'react'
  * `welcomeMessage` prop. That keeps the conversation layout logic unchanged
  * while swapping the content source.
  */
-export const ZookeeperConversationWelcome = () => {
+export const ZookeeperConversationWelcome = ({
+  variant = 'project',
+}: {
+  variant?: 'project' | 'global'
+}) => {
+  const globalComposer = variant === 'global'
   return (
-    <div data-testid="ml-ephant-conversation-welcome" className="px-4 py-3">
-      <div className="bg-img-mel w-16 h-16 rounded mb-4" />
-      <h2 className="text-lg font-semibold my-2">
-        Hello there, I’m Zookeeper.
-      </h2>
-      <p className="text-2 text-sm">
-        I'm here to help you create and edit real, parametric CAD geometry
-        through incremental, structured commands.
-      </p>
-
-      <WelcomeItem
-        graphic={
-          <video
-            className="w-16 h-16 object-cover object-center"
-            muted
-            autoPlay
-            loop
-          >
-            <source src={`${isDesktop() ? '.' : ''}/zookeeper-idle-1.webm`} />
-          </video>
+    <div
+      data-zookeeper-welcome=""
+      data-testid="ml-ephant-conversation-welcome"
+      className={
+        globalComposer ? styles.globalWelcome : 'mx-auto max-w-sm px-4 py-6'
+      }
+    >
+      <div
+        className={
+          globalComposer ? 'flex items-center gap-4' : 'mb-5 text-center'
         }
-        heading="Ask me anything"
       >
-        <p>
-          From designing parts to giving manufacturing feedback, I’m ready to
-          help.
-        </p>
-      </WelcomeItem>
-      <WelcomeItem
-        graphic={
-          <video
-            className="w-16 h-16 object-cover object-center"
-            muted
-            autoPlay
-            loop
-          >
-            <source src={`${isDesktop() ? '.' : ''}/zookeeper-idle-2.webm`} />
-          </video>
-        }
-        heading="Turn thoughts into geometry"
-      >
-        <p>
-          I create structured, fully editable geometry by building features step
-          by step.
-        </p>
-      </WelcomeItem>
-      <WelcomeItem
-        graphic={
-          <video
-            className="w-16 h-16 object-cover object-center"
-            muted
-            autoPlay
-            loop
-          >
-            <source src={`${isDesktop() ? '.' : ''}/zookeeper-idle-3.webm`} />
-          </video>
-        }
-        heading="Supplemental analysis"
-      >
-        <p>
-          Beyond geometry creation, I can help you with model-derived properties
-          like center of mass, volume, and surface area.
-        </p>
-      </WelcomeItem>
-      <WelcomeItem
-        graphic={
-          <CustomIcon
-            name="paperclip"
-            className="w-8 h-8 m-4 text-2 flex-none"
-          />
-        }
-        heading="Upload your image to work from real references"
-      >
-        <p>
-          Upload an image and I’ll interpret it, extract intent, and help you
-          design or improve the geometry step by step.
-        </p>
-      </WelcomeItem>
+        <div
+          className={`bg-img-mel h-14 w-14 shrink-0 rounded-xl ${globalComposer ? '' : 'mx-auto mb-3'}`}
+          role="img"
+          aria-label="Zookeeper"
+        />
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">
+            Hello there, I’m Zookeeper.
+          </h2>
+          <p className="mt-1 text-sm text-2">
+            {globalComposer
+              ? 'I can help you build, edit, analyze, and manufacture parametric CAD models.'
+              : 'I can help you build and edit parametric CAD models in this project.'}
+          </p>
+        </div>
+      </div>
+      <ul className="grid gap-4">
+        <WelcomeItem icon="model" heading="Design a part">
+          Describe a part and I’ll build it with editable features.
+        </WelcomeItem>
+        <WelcomeItem icon="chat" heading="Review a design">
+          Ask how to improve a part for manufacturing.
+        </WelcomeItem>
+        <WelcomeItem icon="ruler" heading="Analyze geometry">
+          {globalComposer
+            ? 'Run engineering simulations or calculate physical properties.'
+            : 'Check volume, surface area or center of mass.'}
+        </WelcomeItem>
+        <WelcomeItem icon="paperclip" heading="Work from an image">
+          Attach a reference image to guide the design.
+        </WelcomeItem>
+      </ul>
     </div>
   )
 }
 
-interface WelcomeItemProps extends PropsWithChildren {
-  graphic: ReactNode
+function WelcomeItem({
+  icon,
+  heading,
+  children,
+}: {
+  icon: CustomIconName
   heading: string
-}
-
-function WelcomeItem(props: WelcomeItemProps) {
+  children: string
+}) {
   return (
-    <div className="flex gap-4 my-4">
-      {props.graphic}
+    <li className="flex items-start gap-3">
+      <CustomIcon
+        name={icon}
+        className="w-5 shrink-0 text-2"
+        aria-hidden="true"
+      />
       <div>
-        <h2 className="text-2 font-semibold text-sm">{props.heading}</h2>
-        <div className="text-3 text-sm">{props.children}</div>
+        <h3 className="text-sm font-medium">{heading}</h3>
+        <p className="mt-0.5 text-xs leading-relaxed text-2">{children}</p>
       </div>
-    </div>
+    </li>
   )
 }

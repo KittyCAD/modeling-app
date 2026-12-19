@@ -1,0 +1,32 @@
+.globalWelcome {
+  container: welcome / inline-size;
+  overflow-wrap: anywhere;
+}
+
+.globalWelcome > ul {
+  margin-top: 24px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.globalWelcome li {
+  text-wrap: balance;
+  flex-direction: column;
+  gap: 6px;
+}
+
+@container welcome (width < 37rem) {
+  .globalWelcome > ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container welcome (width < 18rem) {
+  .globalWelcome > ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .globalWelcome li {
+    flex-direction: row;
+    gap: 10px;
+  }
+}
