@@ -25,9 +25,6 @@ test.describe(
       await page.setBodyDimensions({ width: 1200, height: 500 })
 
       await homePage.goToModelingScene()
-      const local = await scene.streamWrapper.evaluate(
-        (element) => element.playwrightScene!.machineInput!.manager.geometryOnly
-      )
       // The three translucent planes overlap, so a single pixel cannot tell
       // which planes are visible before entering sketch mode.
       await toolbar.openFeatureTreePane()
@@ -49,11 +46,9 @@ test.describe(
           { x: 0, y: 0, z: 0 }
         )
 
-        if (local) {
-          await expect
-            .poll(async () => (await scene.getCameraInfo()).position)
-            .toEqual([coord, coord, coord])
-        }
+        await expect
+          .poll(async () => (await scene.getCameraInfo()).position)
+          .toEqual([coord, coord, coord])
 
         const resolvedCoords = await scene.convertPagePositionToStream(
           clickCoords.x,

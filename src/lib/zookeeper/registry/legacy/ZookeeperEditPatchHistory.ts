@@ -373,6 +373,9 @@ export class ZookeeperEditPatchHistory {
       codeChangeRequestedCode !== undefined &&
       this.kclManager.path === codeChangeFilePath
     ) {
+      // The write publishes its output before completing history. A later
+      // edit can arrive while the remaining files or the reply are pending.
+      if (!isCodeTheSame(this.kclManager.code, codeChangeRequestedCode)) return
       const codeChangePreviousCode =
         getZookeeperSnapshotPreviousCode(
           pending.snapshotFiles,
@@ -387,13 +390,12 @@ export class ZookeeperEditPatchHistory {
       // recorded. Restore the captured state so this edit joins its undo stack.
       if (
         pending.activeEditorState &&
+        pending.activeFilePath === codeChangeFilePath &&
         codeChangePreviousCode !== undefined &&
         isCodeTheSame(
           pending.activeEditorState.doc.toString(),
           codeChangePreviousCode
-        ) &&
-        (isCodeTheSame(this.kclManager.code, codeChangePreviousCode) ||
-          isCodeTheSame(this.kclManager.code, codeChangeRequestedCode))
+        )
       ) {
         this.kclManager.restoreEditorHistoryState(pending.activeEditorState)
       }

@@ -1,7 +1,9 @@
+import { workspaceAreas } from '@src/lib/workspaces/matching'
+import { newProjectHome } from '@src/lib/workspaces/presets'
 import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 
-import { createArrangement } from '@src/lib/workspaces/layout'
+import { createArrangement, leaves } from '@src/lib/workspaces/layout'
 import {
   resolveWorkspace,
   type WorkspaceCandidate,
@@ -85,7 +87,24 @@ export function ProjectLayout({
     () => arrangement && visibility?.attach(arrangement),
     [arrangement, visibility]
   )
+  const shared = selected?.shared
   const layout = arrangement?.get()
+  const startingLayout =
+    workspace === newProjectHome &&
+    arrangement !== shared &&
+    !arrangement?.arranging.value
+      ? arrangement?.get()
+      : undefined
+  useLayoutEffect(() => {
+    if (
+      startingLayout &&
+      leaves(startingLayout).some((item) => item.areaId === 'kcl.modeling') &&
+      shared &&
+      shared.get() !== startingLayout
+    )
+      shared.set(startingLayout)
+  }, [shared, startingLayout])
+
   const reveal = editors.areaToReveal.value
   useEffect(() => {
     if (
@@ -109,7 +128,8 @@ export function ProjectLayout({
       layout={layout}
       companions={companions}
       arrangement={arrangement}
-      areas={areas}
+      areas={workspaceAreas(areas, workspace?.id)}
+      selection={selected?.tabs?.selection}
       context={{
         scope: active ? 'file' : 'project',
         openFile: selected?.tabs ? selected.openFile : undefined,

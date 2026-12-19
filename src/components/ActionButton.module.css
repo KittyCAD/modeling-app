@@ -1,0 +1,113 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--button-gap);
+  min-height: var(--button-height);
+  margin: 0;
+  padding: 0 var(--button-padding);
+  border: 0;
+  border-radius: 6px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.button svg {
+  flex: none;
+  width: var(--button-icon);
+  height: var(--button-icon);
+}
+
+.button > span > div,
+:global(.dark) .button > span > div {
+  background: transparent;
+}
+
+.button.iconOnly {
+  --secondary-button-bg: transparent;
+  flex: none;
+  width: var(--button-height);
+  padding: 0;
+}
+
+.sm {
+  --button-height: 1.75rem;
+  --button-icon: 1rem;
+  --button-padding: 0.5rem;
+  --button-gap: 0.25rem;
+  font-size: 0.75rem;
+}
+
+.md {
+  --button-height: 2rem;
+  --button-icon: 1.125rem;
+  --button-padding: 0.75rem;
+  --button-gap: 0.375rem;
+  font-size: 0.875rem;
+}
+
+.lg {
+  --button-height: 2.5rem;
+  --button-icon: 1.25rem;
+  --button-padding: 1rem;
+  --button-gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.button.primary {
+  @apply text-white;
+  background-color: oklch(57% var(--primary-chroma) var(--primary-hue));
+}
+
+.button.primary:hover {
+  background-color: oklch(53% var(--primary-chroma) var(--primary-hue));
+}
+
+.button.primary:active {
+  background-color: oklch(49% var(--primary-chroma) var(--primary-hue));
+  filter: none;
+}
+
+.button.secondary {
+  @apply text-default;
+  background-color: var(--secondary-button-bg, oklch(var(--_surface-2)));
+}
+
+.button.zookeeper {
+  @apply bg-ml-green text-black;
+}
+
+.button.destructive {
+  @apply bg-destroy-80 text-white;
+}
+
+.button.ghost {
+  @apply bg-transparent text-2;
+}
+
+.button:is(.secondary, .ghost):hover {
+  @apply bg-3 text-default;
+}
+
+.button:is(.destructive, .zookeeper):hover {
+  filter: brightness(0.92);
+}
+
+.button:active {
+  filter: brightness(0.84);
+}
+
+.button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.button[aria-disabled="true"] {
+  cursor: default;
+}

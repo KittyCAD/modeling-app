@@ -1,0 +1,328 @@
+.composer {
+  container: composer / inline-size;
+  padding: 0.5rem;
+}
+
+.transcript {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb, transparent) transparent;
+}
+
+.transcript[data-scrolling] {
+  --scroll-thumb: oklch(var(--_foreground-3));
+}
+
+@media (hover: hover) {
+  .transcript:hover {
+    --scroll-thumb: oklch(var(--_foreground-3));
+  }
+}
+
+.transcript::-webkit-scrollbar {
+  background: transparent;
+}
+
+.transcript::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb, transparent);
+}
+
+.logo {
+  display: block;
+  aspect-ratio: 438 / 145;
+  overflow: hidden;
+}
+
+.logo > span {
+  display: block;
+  height: 100%;
+}
+
+.logo[data-hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .logo {
+    transition: display 240ms allow-discrete;
+  }
+
+  .logo:not([data-fallback]) > svg {
+    display: none;
+  }
+
+  /* Start the sequence when the logo player inserts its SVG. */
+  .home:has(.logo[data-intro] > span:empty) {
+    --intro-play-state: paused;
+  }
+
+  .home:has(.logo[data-intro]) {
+    & .prompt {
+      /* Keep the field focusable even on the first frame. */
+      --pop-visibility: visible;
+      --pop-scale: 0.91;
+      animation: popIn 500ms cubic-bezier(0.32, 0.12, 0.24, 1.45) 400ms
+        backwards;
+      animation-play-state: var(--intro-play-state, running);
+    }
+
+    & .projectControls > *,
+    & [data-testid="ml-ephant-attachments-button"],
+    & .homeActions > div:first-child > button {
+      animation: rollIn 480ms ease-out backwards;
+      animation-delay: calc(1s + var(--roll-index, 0) * 160ms);
+      animation-play-state: var(--intro-play-state, running);
+    }
+
+    & .projectControls > * {
+      --roll-angle: -4deg;
+    }
+
+    & .projectControls > button {
+      --roll-index: 1;
+    }
+
+    & [data-testid="ml-ephant-attachments-button"] {
+      --roll-index: 2;
+    }
+
+    & .homeActions > div:first-child > button {
+      --roll-index: 3;
+    }
+
+    & .send {
+      --pop-scale: 0.5;
+      animation:
+        popIn cubic-bezier(0.2, 1.6, 0.4, 1) backwards,
+        highlightSend ease-out;
+      animation-duration: 420ms;
+      animation-delay: 2400ms;
+      animation-play-state: var(--intro-play-state, running);
+    }
+  }
+}
+
+:global([data-reduce-motion]) .logo,
+:global([data-reduce-motion]) .prompt {
+  transition: none;
+}
+
+@keyframes rollIn {
+  from {
+    visibility: hidden;
+    opacity: 0;
+    translate: -12px 8px;
+    rotate: var(--roll-angle, -32deg);
+    scale: 0.8;
+  }
+  60% {
+    opacity: 1;
+    translate: 2px -2px;
+    rotate: 1deg;
+    scale: 1.04;
+  }
+}
+
+@keyframes highlightSend {
+  0%,
+  35% {
+    background-color: theme("colors.ml-green");
+    color: var(--chalkboard-100);
+  }
+}
+
+@keyframes popIn {
+  from {
+    visibility: var(--pop-visibility, hidden);
+    opacity: 0;
+    scale: var(--pop-scale, 0.7);
+    translate: 0 6px;
+  }
+}
+
+.prompt {
+  --effort-width: min(40%, 6.5rem);
+  position: relative;
+  display: grid;
+  min-inline-size: 0;
+}
+
+.composer .prompt {
+  padding-block-end: 0.25rem;
+}
+
+.reasoning {
+  position: absolute;
+  inset-inline-end: 0.5rem;
+  inset-block-end: 0.5rem;
+  max-inline-size: var(--effort-width);
+}
+
+.prompt:has(.reasoning) .field {
+  padding-inline-end: calc(var(--effort-width) + 1rem);
+}
+
+.prompt:has(.homeField) {
+  container-type: inline-size;
+}
+
+.actions {
+  display: grid;
+  align-items: center;
+  gap: 0.25rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.actions > :first-child {
+  grid-column: 1 / -1;
+}
+
+@container composer (width >= 22rem) {
+  .actions {
+    grid-template-columns: minmax(4rem, 1fr) auto auto;
+  }
+
+  .actions > :first-child {
+    grid-column: auto;
+  }
+
+  .composer .prompt {
+    padding-inline: 0.25rem;
+  }
+}
+
+.field {
+  field-sizing: content;
+  min-block-size: 3lh;
+  max-block-size: 8lh;
+  resize: none;
+}
+
+.homeField {
+  display: block;
+  min-block-size: 44px;
+  max-block-size: 112px;
+}
+
+@container (width >= 23rem) {
+  .homeField:placeholder-shown:not(:focus):not([data-command-open]) {
+    padding-block: 0.75rem;
+  }
+}
+
+/* Leave room for a two-line placeholder without shrinking on the first key. */
+@container (width < 23rem) {
+  .homeField {
+    min-block-size: calc(2lh + 1rem);
+  }
+}
+
+@container workspaceArea (inline-size >= 22rem) and (block-size > 145px) {
+  @media (prefers-reduced-motion: no-preference) {
+    .prompt {
+      box-sizing: content-box;
+      grid-auto-rows: max-content;
+      overflow: clip;
+      block-size: var(--prompt-height, auto);
+      transition: block-size 160ms ease-out;
+    }
+  }
+
+  .field:not(.homeField) {
+    min-block-size: 2lh;
+    max-block-size: 3lh;
+  }
+
+  .homeField {
+    max-block-size: calc(3lh + 1rem);
+  }
+
+  .homeField:focus,
+  .homeField[data-command-open],
+  .homeField:not(:placeholder-shown) {
+    min-block-size: calc(2lh + 1rem);
+  }
+}
+
+.attachmentTray > div {
+  min-block-size: 2rem;
+}
+
+.attachmentTray > div:not(:empty) {
+  min-block-size: 3rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .attachmentTray {
+    block-size: var(--attachment-height, auto);
+    overflow: clip;
+    overflow-clip-margin: 4px;
+    transition: block-size 220ms ease-out;
+  }
+}
+
+:global([data-reduce-motion]) .attachmentTray {
+  block-size: auto;
+  overflow: visible;
+  transition: none;
+}
+
+.homeActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem;
+  margin-block-start: 0.5rem;
+}
+
+.projectControls {
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+@container workspaceArea (inline-size < 21rem) {
+  .homeActions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+  }
+
+  .homeActions > div:first-child {
+    display: contents;
+  }
+
+  .homeActions .projectControls,
+  .homeActions > [role="status"] {
+    flex-basis: 100%;
+  }
+}
+
+@container workspaceArea (inline-size < 12rem) {
+  .homeActions .projectControls {
+    flex-wrap: wrap;
+  }
+
+  .prompt:has(.homeField) .reasoning {
+    position: static;
+    justify-self: end;
+    max-inline-size: 100%;
+    margin: 0 0.25rem 0.25rem;
+  }
+
+  .prompt:has(.reasoning) .homeField {
+    padding-inline-end: 0.75rem;
+  }
+}
+
+.homeActions > div > button {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.375rem;
+}
+
+.homeActions > div > button svg {
+  width: 1rem;
+  height: 1rem;
+}

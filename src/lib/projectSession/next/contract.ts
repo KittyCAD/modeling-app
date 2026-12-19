@@ -39,7 +39,7 @@ export interface ProjectSourcesService {
  * `signal` lets document/execution owners stop work when the opening is replaced.
  */
 export interface OpenProjectSession {
-  /** Aborted when the opening loses its last owner or the session service closes. */
+  /** Aborted when the opening loses its last owner, its revision expires, or the service closes. */
   readonly signal: AbortSignal
   readonly project: ReadonlySignal<Project>
   readonly files: ProjectFiles

@@ -1,5 +1,8 @@
 import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
-import { waitForAuthentication } from '@e2e/playwright/lib/appSetup'
+import {
+  homeComposerPrompt,
+  waitForAuthentication,
+} from '@e2e/playwright/lib/appSetup'
 import type { Locator, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 import { goToHomePageFromModeling } from '@e2e/playwright/lib/projectSupport'
@@ -145,8 +148,18 @@ export class HomePageFixture {
     const projects = grid
       .getByTestId('project-link')
       .or(grid.getByTestId('projects-none'))
-    // Initial listing is I/O readiness; use the configured action budget.
-    await libraryLink.or(projects).first().waitFor({ state: 'visible' })
+    const listing = libraryLink.or(projects).first()
+    const composer = homeComposerPrompt(this.page)
+    await listing.or(composer).first().waitFor({ state: 'visible' })
+    if (await composer.isVisible()) {
+      await this.page
+        .getByRole('combobox', { name: 'Workspace', exact: true })
+        .click()
+      await this.page
+        .getByRole('option', { name: 'Libraries', exact: true })
+        .click()
+      await listing.waitFor({ state: 'visible' })
+    }
     // Activate the link in one browser turn in case the grid has already opened.
     await libraryLink.evaluateAll(([link]) => {
       if (link instanceof HTMLAnchorElement) link.click()

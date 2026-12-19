@@ -1,5 +1,19 @@
+import { projectOrigin } from '@src/lib/projectSession/next/types'
+import {
+  saveToProject,
+  projectKey,
+} from '@src/lib/workspaces/projectDefinitions'
+import {
+  globalWorkspaceOptions,
+  matchesWorkspace,
+} from '@src/lib/workspaces/matching'
+import { newProjectHome, homePreview } from '@src/lib/workspaces/presets'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
-import { createArrangement } from '@src/lib/workspaces/layout'
+import {
+  createArrangement,
+  arrangementKey,
+  type Workspace,
+} from '@src/lib/workspaces/layout'
 import { PATHS } from '@src/lib/routePaths'
 import { computed, effect, untracked } from '@preact/signals-core'
 import { toProjectRelativePath } from '@src/lib/paths'
@@ -29,6 +43,7 @@ export function createProjectWorkspace(
     | 'definitions'
     | 'settings'
     | 'areas'
+    | 'storage'
   >,
   opening: OpenProjectSession
 ) {
@@ -47,11 +62,19 @@ export function createProjectWorkspace(
     const projects = inputs.projects.value
     const project = opening.project.value
     const root = project.contents.path
-    const cloudId = project.storage?.projectId
+    const origin = projectOrigin(project)
     const ref =
-      cloudId !== undefined
-        ? { kind: 'cloud' as const, id: cloudId }
-        : { kind: 'local' as const, path: root }
+      origin.type === 'cloud'
+        ? {
+            kind: 'cloud' as const,
+            id: origin.projectId,
+            versionId: project.version?.versionId,
+          }
+        : {
+            kind: 'local' as const,
+            path: origin.path,
+            versionId: project.version?.versionId,
+          }
     const url = new URL(
       location.pathname + location.search,
       'https://app.zoo.dev'
@@ -93,16 +116,28 @@ export function createProjectWorkspace(
         : initialView
     const context = {
       tab: binding,
-      available: view ? editors.areaState(view).value.available : [],
+      available: view ? editors.areaState(view).value.available : undefined,
       ...view?.editor.classification.value,
     }
+    const candidates = inputs.definitions.value
+      .filter(
+        (candidate) =>
+          candidate.workspace.id !== 'home.preview' ||
+          target.workspace === 'home.preview'
+      )
+      .map((candidate) =>
+        candidate.workspace.id === newProjectHome.id &&
+        location.state?.newHomeProject === true
+          ? { ...candidate, workspace: newProjectHome }
+          : candidate
+      )
     const preference: unknown =
       location.state?.automaticWorkspace === target.workspace
         ? location.state?.preferredWorkspace
         : target.workspace
     const requested = typeof preference === 'string' ? preference : undefined
     const { workspace, options } = workspaceChoices(
-      inputs.definitions.value,
+      candidates,
       context,
       requested,
       tabs?.retainedDefinition(
@@ -111,29 +146,66 @@ export function createProjectWorkspace(
         filePath
       )
     )
+    // Home and Interface already have file-scoped choices in the preview.
+    const globals =
+      workspace?.id === 'home.preview'
+        ? inputs.definitions.value.filter(
+            (candidate) =>
+              matchesWorkspace(candidate, { tab: { scope: 'global' } }) &&
+              candidate.workspace.id !== 'home.composer' &&
+              candidate.workspace.id !== 'api'
+          )
+        : []
+    const definition = workspace === newProjectHome ? homePreview : workspace
+    const namespace = definition?.id.startsWith('shared.')
+      ? projectKey(opening)
+      : undefined
+    const shared =
+      tabId && definition
+        ? tabs?.arrangement(
+            tabId,
+            arrangementKey(definition, namespace),
+            () => {
+              const configs =
+                inputs.settings.value.current.value.layout.configs.currentSignal
+                  .value
+              const saved =
+                configs['project-shell-default']?.layout ??
+                configs.default?.layout
+              return createArrangement(
+                definition,
+                definition.id === 'modeling' ? saved : undefined,
+                undefined,
+                () => inputs.areas.value,
+                namespace
+              )
+            }
+          )
+        : undefined
+    // A new project starts with just the chat. Keep that temporary view out
+    // of saved layouts until the user or Zookeeper opens Modeling.
     const arrangement =
-      tabId && workspace
-        ? tabs?.arrangement(tabId, workspace.id, () => {
-            const configs =
-              inputs.settings.value.current.value.layout.configs.currentSignal
-                .value
-            const saved =
-              configs['project-shell-default']?.layout ??
-              configs.default?.layout
-            return createArrangement(
-              workspace,
-              workspace.id === 'modeling' ? saved : undefined,
+      workspace === newProjectHome && tabId
+        ? tabs?.arrangement(tabId, 'home.starting', () =>
+            createArrangement(
+              newProjectHome,
               undefined,
+              {
+                getItem: () => null,
+                setItem: () => {},
+              },
               () => inputs.areas.value
             )
-          })
-        : undefined
+          )
+        : shared
     const href = publish(binding, workspace?.id)
 
-    const base = publish({ scope: 'project', project: ref })
+    const base = new URL(publish({ scope: 'project', project: ref }), url)
+      .pathname
     const onProjectRoute =
-      location.pathname === base ||
-      decodeURI(location.pathname) === decodeURI(base)
+      (url.searchParams.get('version') ?? undefined) === ref.versionId &&
+      (location.pathname === base ||
+        decodeURI(location.pathname) === decodeURI(base))
     function synchronize() {
       if (
         !tabs ||
@@ -161,7 +233,8 @@ export function createProjectWorkspace(
         workspace.id,
         current,
         publish,
-        requested
+        requested,
+        location.state?.replaceProject === true
       )
       const id = tabs.activeId.peek()
       if (!id) return
@@ -180,7 +253,10 @@ export function createProjectWorkspace(
         else merged.delete(key)
       }
       // Replacing only history state makes React Router reload the same URL on dialog close.
-      if (merged.toString() === location.search.slice(1)) {
+      if (
+        merged.toString() === location.search.slice(1) &&
+        !location.state?.replaceProject
+      ) {
         published = undefined
         return
       }
@@ -194,6 +270,7 @@ export function createProjectWorkspace(
             replace: true,
             state: {
               ...location.state,
+              replaceProject: undefined,
               ...workspaceHistory(id, workspace.id, requested),
             },
           }
@@ -212,12 +289,33 @@ export function createProjectWorkspace(
         view,
         workspace,
         arrangement,
-        options,
+        shared,
+        options: [...options, ...globalWorkspaceOptions(globals)],
+        share: project.metadata.readWriteAccess
+          ? (item: Workspace) =>
+              saveToProject(
+                opening,
+                projects,
+                inputs.storage.value
+                  .map((resolve) => resolve(root))
+                  .find(Boolean),
+                item
+              )
+          : undefined,
+
         select: (id: string) =>
-          navigate(publish(binding, id), {
-            replace: !onProjectRoute,
-            state: workspaceTabHistory(tabId ?? ''),
-          }),
+          navigate(
+            globals.some((item) => item.workspace.id === id)
+              ? PATHS.HOME + '?workspace=' + encodeURIComponent(id)
+              : publish(binding, id),
+            {
+              replace: !onProjectRoute,
+              state: {
+                ...workspaceTabHistory(tabId ?? ''),
+                newHomeProject: location.state?.newHomeProject,
+              },
+            }
+          ),
       },
     }
   })
@@ -257,10 +355,18 @@ export function createProjectWorkspace(
       const stop = effect(() => untracked(current.value.synchronize))
       const disconnect = effect(() =>
         inputs.tabs.value?.connectSelection(() => {
-          const { tabId, workspace, arrangement, options, select } =
+          const { tabId, workspace, arrangement, options, select, share } =
             current.value.selection
           if (tabId && workspace && arrangement)
-            return { tabId, workspace, arrangement, options, select, openFile }
+            return {
+              tabId,
+              workspace,
+              arrangement,
+              options,
+              select,
+              openFile,
+              share,
+            }
         })
       )
       return () => {

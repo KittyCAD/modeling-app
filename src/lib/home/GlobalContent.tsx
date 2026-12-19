@@ -13,7 +13,7 @@ export function LibraryLinks() {
   const entries = registry.observe(homeProjectEntriesFacet).value
   return (
     <div className="flex h-full flex-col gap-2 overflow-auto p-3 text-sm">
-      <Link to={PATHS.HOME} state={newWorkspaceTabHistory}>
+      <Link to={PATHS.HOME + '?workspace=home'} state={newWorkspaceTabHistory}>
         Browse all libraries
       </Link>
       {entries.map((entry) => {
