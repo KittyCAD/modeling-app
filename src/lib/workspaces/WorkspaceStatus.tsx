@@ -266,7 +266,7 @@ export function WorkspaceStatus({
     return (
       area?.scope === 'global' && (
         <Launcher value={value} side={side}>
-          <area.Component />
+          <area.Component welcome={null} libraries={null} />
         </Launcher>
       )
     )
@@ -417,7 +417,7 @@ export function WorkspaceStatus({
             <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
             <span className="hidden sm:inline">Add status item</span>
           </Popover.Button>
-          <Popover.Panel className="absolute bottom-full left-1/2 mb-2 flex max-h-[55vh] w-[min(21rem,94vw)] -translate-x-1/2 flex-col rounded-xl border b-4 bg-default p-2 text-default shadow-lg">
+          <Popover.Panel className="workspaceDropdown absolute bottom-full left-1/2 mb-2 flex max-h-[55vh] w-[min(21rem,94vw)] -translate-x-1/2 flex-col rounded-xl border b-4 bg-default p-2 text-default shadow-lg">
             <input
               autoFocus
               aria-label="Search status items"
@@ -476,14 +476,14 @@ export function WorkspaceStatus({
       )}
       {group('end')}
       {removing && (
-        <div className="pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 rounded-lg border b-4 bg-default px-3 py-2 text-xs text-default shadow-lg">
+        <div className="pointer-events-none workspaceDropdown absolute bottom-full left-1/2 mb-1 -translate-x-1/2 rounded-lg border b-4 bg-default px-3 py-2 text-xs text-default shadow-lg">
           Release to remove {choicesByKey.get(removing)?.label ?? 'item'}
         </div>
       )}
       {preview && (
         <div
           className={
-            'pointer-events-none absolute bottom-full mb-1 flex items-center gap-1 rounded-lg border border-primary bg-default p-2 text-xs text-default ' +
+            'pointer-events-none workspaceDropdown absolute bottom-full mb-1 flex items-center gap-1 rounded-lg border border-primary bg-default p-2 text-xs text-default ' +
             (preview.to.side === 'start' ? 'left-2' : 'right-2')
           }
         >

@@ -1,3 +1,4 @@
+import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import { homeAreaContent } from '@src/lib/home/registry'
 import type { createHomeWorkspace } from '@src/lib/home/workspace'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -24,7 +25,9 @@ export function HomeWorkspace({
   if (screen.kind === 'empty')
     return (
       <>
-        {header}
+        <WorkspaceSelectionContext.Provider value={undefined}>
+          {header}
+        </WorkspaceSelectionContext.Provider>
         <main className="grid flex-1 place-items-center">
           <Link
             replace
@@ -41,7 +44,9 @@ export function HomeWorkspace({
   const layout = arrangement?.get() ?? workspace.layout
   return (
     <>
-      {header}
+      <WorkspaceSelectionContext.Provider value={selection}>
+        {header}
+      </WorkspaceSelectionContext.Provider>
       <main className="isolate flex min-h-0 flex-1 flex-col">
         <WorkspaceHost
           key={JSON.stringify([tabId, workspace.id])}

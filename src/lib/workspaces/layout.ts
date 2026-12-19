@@ -1,4 +1,8 @@
-import type { StatusPlacement, Destination } from '@src/lib/workspaces/status'
+import type { Scope } from '@src/lib/workspaces/scope'
+import {
+  type StatusPlacement,
+  type Destination,
+} from '@src/lib/workspaces/status'
 import {
   emptyStatus,
   pruneStatus,
@@ -8,6 +12,13 @@ import {
 import { batch, computed, signal } from '@preact/signals-core'
 import * as Schema from 'effect/Schema'
 import isEqual from 'react-fast-compare'
+import {
+  area as presetArea,
+  designToolbar,
+  modeling,
+  stackDesignFiles,
+  withFiles,
+} from '@src/lib/workspaces/presets'
 import { LayoutType, type Layout as LegacyLayout } from '@src/lib/layout/types'
 import type { WorkspaceFileRule } from '@src/lib/workspaces/matching'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
@@ -16,14 +27,13 @@ import {
   type WorkspaceSnapshot as Snapshot,
   type HistoryStep,
 } from '@src/lib/workspaces/history'
-import { Scope } from '@src/lib/workspaces/scope'
 
 // A reserved placement has no mounted contribution or resource binding.
 export const emptyId = 'workspace.empty'
 
 export interface Workspace {
   id: string
-  /** When both fit, offer the project version of this workspace. */
+  /** Global preset this Workspace replaces in the picker while a project is open. */
   globalId?: string
   projectWorkspaceId?: string
   label: string
@@ -43,8 +53,16 @@ const sizes = Schema.Array(
 const area = Schema.Struct({
   kind: Schema.Literal('area'),
   id,
-  areaId: id,
-  scope: Scope,
+  areaId: Schema.transform(id, id, {
+    decode: (value) =>
+      value === 'composer' || value === 'home.ttc'
+        ? 'home.composer'
+        : value === 'recent-chats'
+          ? 'zookeeper.recent'
+          : value,
+    encode: (value) => value,
+  }),
+  scope: Schema.Literal('global', 'project', 'file'),
 })
 const leaf = Schema.Struct({
   ...area.fields,
@@ -285,6 +303,30 @@ function previousPair(
   }
 }
 
+export function arrangementKey(workspace: Workspace, namespace?: string) {
+  return namespace ? JSON.stringify([namespace, workspace.id]) : workspace.id
+}
+
+// Pre-Design tabs stored the editor by itself. Wrap that tree once so its
+// placements, split weights and status links survive the new browser column.
+function previousDesignLayout(workspace: Workspace): Layout | undefined {
+  if (workspace.id === 'modeling' && workspace.defaultVersion === 9)
+    return modeling
+  if (workspace.id === 'project' && workspace.defaultVersion === 7)
+    return withFiles(presetArea('ttc', 'project'))
+}
+
+function addLibraries(root: Layout): Layout {
+  if (leaves(root).some((item) => item.areaId === 'home.libraries')) return root
+  return {
+    kind: 'split',
+    id: 'design',
+    direction: 'horizontal',
+    sizes: [21, 79],
+    children: [presetArea('home.libraries', 'global'), root],
+  }
+}
+
 // Stack Libraries and Files in the original four-column Manufacture layout.
 function upgradeManufacture(root: Layout): Layout {
   if (
@@ -369,30 +411,34 @@ function upgradeInterfaceLayout(root: Layout, preset: Layout): Layout {
     : { ...preset, sizes: [main, sidebar] }
 }
 
-// Reuse an existing placement when a saved layout already contains its replacement.
-const replacements = new Map([
+// Retire only these built-in types. Other missing plugins can come back.
+const retiredManufacture = ['factory.make', 'home.manufacture']
+const retiredAreas = new Map<string, string | null>([
+  ['analysis', null],
+  ['home.analysis', null],
+  ['assembly-guide', null],
+  ['assembly-guide.start', null],
+  ['assembly-instructions', null],
+  ['assembly-instructions.guide', null],
   ['api.recipes', 'api.playground'],
   ['factory.history', 'manufacturing'],
+  ...retiredManufacture.map((id) => [id, null] as const),
+  ['home.widgets', null],
+  ['home.chat', 'home.composer'],
+  ['zookeeper.projectDrawer', null],
 ])
-const retiredManufacturePanes = new Set([
-  'factory.make',
-  'home.manufacture',
-  'analysis',
-  'home.analysis',
-  'assembly-guide',
-  'assembly-guide.start',
-])
-function mergeRetiredPanes(root: Layout, preset: Layout): Layout {
-  const ids = new Set(leaves(root).map((item) => item.areaId))
-  const manufacture = preset.id === 'manufacture'
-  const retired = (id: string) => manufacture && retiredManufacturePanes.has(id)
-  if (![...ids].some((id) => replacements.has(id) || retired(id))) return root
+
+// Preserve split weights and reuse a placement only if its replacement is absent.
+function migrateAreas(root: Layout): Layout {
+  const items = leaves(root)
+  if (!items.some((item) => retiredAreas.has(item.areaId))) return root
+  const ids = new Set(items.map((item) => item.areaId))
   function visit(node: Layout): Layout | undefined {
     if (node.kind === 'area') {
-      if (retired(node.areaId)) return
-      const areaId = replacements.get(node.areaId)
-      if (!areaId) return node
-      if (ids.has(areaId)) return
+      const areaId = retiredAreas.get(node.areaId)
+      if (areaId === undefined) return node
+      if (node.areaId === 'home.chat' && ids.has('ttc')) return
+      if (areaId === null || ids.has(areaId)) return
       ids.add(areaId)
       return { ...node, areaId, scope: 'global' }
     }
@@ -413,11 +459,20 @@ function mergeRetiredPanes(root: Layout, preset: Layout): Layout {
       sizes: sizes.some(Boolean) ? sizes : sizes.map(() => 1),
     }
   }
-  return visit(root) ?? structuredClone(preset)
-}
-
-export function arrangementKey(workspace: Workspace, namespace?: string) {
-  return namespace ? JSON.stringify([namespace, workspace.id]) : workspace.id
+  const remaining = visit(root)
+  if (remaining) return remaining
+  // A custom workspace can consist entirely of retired shortcuts.
+  const first = items[0]
+  if (first.areaId === 'zookeeper.projectDrawer')
+    return presetArea(first.id, 'global', 'cad')
+  if (first.areaId === 'home.widgets')
+    return presetArea(first.id, 'global', 'home.welcome')
+  const shortcut = items.find((item) =>
+    retiredManufacture.includes(item.areaId)
+  )
+  return shortcut
+    ? presetArea(shortcut.id, 'global', 'manufacturing')
+    : presetArea(root.id, 'global', emptyId)
 }
 
 export type Arrangement = ReturnType<typeof createArrangement>
@@ -433,6 +488,11 @@ export function createArrangement(
   const manualCollapses = new Set<string>()
   let layout = structuredClone(workspace.layout)
   let statusBar = workspace.statusBar ?? emptyStatus
+  const optional =
+    workspace.optionalAreas?.map(({ areaId, scope }) => ({
+      id: areaId,
+      scope,
+    })) ?? []
   const bindings = () => (typeof areas === 'function' ? areas() : areas)
   let writable = true
   try {
@@ -442,62 +502,90 @@ export function createArrangement(
     const raw = storage?.getItem(key) ?? null
     if (raw !== null) {
       const parsed = decodeDocument(JSON.parse(raw))
-      const previous = previousPair(workspace, parsed.defaultVersion)
+      const pair = previousPair(workspace, parsed.defaultVersion)
+      const previous = previousDesignLayout(workspace)
+      const beforeLibraries = previous && parsed.defaultVersion === 1
+      const upgradeDesign =
+        previous &&
+        parsed.defaultVersion >= 1 &&
+        parsed.defaultVersion < workspace.defaultVersion
       const upgradeFactory =
-        workspace.layout.id === 'manufacture' &&
         workspace.defaultVersion === 5 &&
-        parsed.defaultVersion === 4
+        parsed.defaultVersion === 4 &&
+        workspace.layout.id === 'manufacture'
       const upgradeInterface =
         ['api', 'interface-project', 'interface-file'].includes(workspace.id) &&
         workspace.defaultVersion === 3 &&
         [1, 2].includes(parsed.defaultVersion)
-      const candidate =
-        parsed.version === 1
-          ? migrateV1(previous ?? layout, parsed.root)
-          : parsed.root
+      const upgradeBrowser =
+        upgradeDesign ||
+        (workspace.id === 'design' &&
+          workspace.defaultVersion === 2 &&
+          parsed.defaultVersion === 1)
       // Home used version 1 both before and after Recent Chats was added.
       // Only the original single Area needs the new split.
       const previousHome =
         workspace.id === 'home.composer' &&
         workspace.defaultVersion === 2 &&
         parsed.defaultVersion === 1
+      const priorLayout = beforeLibraries ? previous : (pair ?? layout)
+      const candidate =
+        parsed.version === 1 ? migrateV1(priorLayout, parsed.root) : parsed.root
+      const restored =
+        beforeLibraries && candidate ? addLibraries(candidate) : candidate
       if (
         parsed.workspace === workspace.id &&
-        (previous ||
-          upgradeFactory ||
-          upgradeInterface ||
+        (pair ||
           previousHome ||
+          upgradeBrowser ||
+          upgradeInterface ||
+          upgradeFactory ||
           parsed.defaultVersion === workspace.defaultVersion) &&
-        candidate &&
-        validLayout(candidate, workspace.defaultScope)
+        restored &&
+        validLayout(restored, workspace.defaultScope)
       ) {
-        if (upgradeFactory) {
-          layout = upgradeManufacture(candidate)
-        } else if (
+        let updated = upgradeFactory ? upgradeManufacture(restored) : restored
+        if (
           previousHome &&
-          candidate.kind === 'area' &&
-          candidate.id === 'home.composer' &&
-          candidate.areaId === 'home.composer'
-        ) {
-          layout = updateLayout(layout, candidate.id, () => candidate)
-        } else if (!previous || !isEqual(candidate, previous)) {
-          layout = upgradeInterface
-            ? upgradeInterfaceLayout(candidate, layout)
-            : candidate
-        }
+          restored.kind === 'area' &&
+          restored.id === 'home.composer' &&
+          restored.areaId === 'home.composer'
+        )
+          updated = updateLayout(layout, restored.id, () => restored)
+        if (pair && isEqual(restored, pair)) updated = layout
+        else if (upgradeInterface)
+          updated = upgradeInterfaceLayout(updated, workspace.layout)
+        if (upgradeBrowser && parsed.defaultVersion < 6)
+          updated = stackDesignFiles(updated)
+        if (
+          upgradeDesign &&
+          workspace.id === 'modeling' &&
+          [6, 7].includes(parsed.defaultVersion)
+        )
+          updated = updateLayout(updated, 'left-toolbar', (node) =>
+            designToolbar(node, parsed.defaultVersion)
+          )
+        layout = validLayout(updated, workspace.defaultScope)
+          ? updated
+          : restored
         if (parsed.version === 4) {
           statusBar = parsed.statusBar
           for (const areaId of parsed.removedAreas ?? [])
-            removedAreas.add(areaId)
+            if (!retiredAreas.has(areaId)) removedAreas.add(areaId)
           if (parsed.removedComposer) removedAreas.add('ttc')
           for (const id of parsed.manualCollapses ?? []) manualCollapses.add(id)
         }
       } else writable = false
-    } else if (legacy) layout = migrateV1(layout, migrateV6(legacy)) ?? layout
+    } else if (legacy) {
+      const previous = previousDesignLayout(workspace)
+      const migrated = migrateV1(previous ?? layout, migrateV6(legacy))
+      if (migrated)
+        layout = previous ? stackDesignFiles(addLibraries(migrated)) : migrated
+    }
   } catch {
     writable = false
   }
-  layout = mergeRetiredPanes(layout, workspace.layout)
+  layout = migrateAreas(layout)
   let saved = layout
 
   const current = signal<Snapshot>({
@@ -558,8 +646,9 @@ export function createArrangement(
     }
     current.value = next
     if (draft.peek() || !writable || !storage) return
-    const available = bindings()
-    if (!knownAreas(next.root, available) || !knownAreas(saved, available)) {
+    const installed = bindings()
+    const known = installed && [...installed, ...optional]
+    if (!knownAreas(next.root, known) || !knownAreas(saved, known)) {
       problem.value =
         'An Area is unavailable. The saved arrangement has been preserved.'
       return
@@ -779,10 +868,7 @@ export function createArrangement(
     },
     reset: (definition: Workspace) =>
       record({
-        root: mergeRetiredPanes(
-          structuredClone(definition.layout),
-          definition.layout
-        ),
+        root: migrateAreas(structuredClone(definition.layout)),
         statusBar: definition.statusBar ?? emptyStatus,
       }),
   }

@@ -36,12 +36,12 @@ it('falls back to Libraries when the Home composer is unavailable', async () => 
   const disconnect = homeWorkspaceFor(registry).connect()
   const { selection } = registry.required(workspaceTabsService)
   const libraries = selection.value
-  expect(libraries?.workspace.id).toBe('home')
+  expect(libraries?.workspace.id).toBe('home.library')
 
   await registry.replace(composer, [
     contribute(workspaceAreasFacet, () => homeComposerArea),
   ])
-  expect(selection.value?.workspace.id).toBe('home.composer')
+  expect(selection.value?.workspace.id).toBe('home.dashboard')
   await registry.replace(composer, [])
   expect(selection.value?.arrangement).toBe(libraries?.arrangement)
   disconnect()
