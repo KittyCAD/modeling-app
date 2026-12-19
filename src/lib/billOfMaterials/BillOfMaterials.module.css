@@ -1,0 +1,62 @@
+.printSheet {
+  display: none;
+}
+
+@media print {
+  body:has(> .printSheet) {
+    display: block;
+    overflow: visible;
+    height: auto;
+    margin: 0;
+    background: white;
+  }
+
+  body:has(> .printSheet) > :not(.printSheet) {
+    display: none !important;
+  }
+
+  .printSheet {
+    display: block;
+    color: #172027;
+    background: white;
+    padding: 8mm;
+    font:
+      11pt / 1.45 Arial,
+      sans-serif;
+  }
+
+  .printSheet h1 {
+    font-size: 24pt;
+    font-weight: 650;
+    margin-bottom: 4mm;
+  }
+
+  .printSheet h2 {
+    font-size: 15pt;
+    font-weight: 600;
+  }
+
+  .printSheet p,
+  .printSheet th,
+  .printSheet td span + span {
+    color: #4a555d;
+  }
+
+  .printSheet table {
+    margin-top: 6mm;
+  }
+
+  .printSheet thead {
+    display: table-header-group;
+  }
+
+  .printSheet tr {
+    break-inside: avoid;
+    border-bottom: 0.6pt solid #c5cbcf;
+  }
+
+  .printSheet th,
+  .printSheet td {
+    padding: 3mm 0;
+  }
+}

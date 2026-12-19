@@ -1,0 +1,21 @@
+// Spacer collar
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+profile = sketch(on = XZ) {
+  edge1 = line(start = [var 23mm, var 4mm], end = [var 27mm, var 4mm])
+  edge2 = line(start = [var 27mm, var 4mm], end = [var 27mm, var 8mm])
+  edge3 = line(start = [var 27mm, var 8mm], end = [var 23mm, var 8mm])
+  edge4 = line(start = [var 23mm, var 8mm], end = [var 23mm, var 4mm])
+  fixed([edge1.start, [23mm, 4mm]])
+  fixed([edge1.end, [27mm, 4mm]])
+  fixed([edge2.start, [27mm, 4mm]])
+  fixed([edge2.end, [27mm, 8mm]])
+  fixed([edge3.start, [27mm, 8mm]])
+  fixed([edge3.end, [23mm, 8mm]])
+  fixed([edge4.start, [23mm, 8mm]])
+  fixed([edge4.end, [23mm, 4mm]])
+}
+outline = region(segments = [profile.edge1, profile.edge2])
+hide(profile)
+finished = revolve(outline, axis = X, angle = 360deg)
+  |> appearance(color = "#BE995A")

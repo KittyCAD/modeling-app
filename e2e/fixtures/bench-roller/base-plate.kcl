@@ -1,0 +1,48 @@
+// Base plate
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+profile = sketch(on = XY) {
+  edge1 = line(start = [var -47mm, var -22mm], end = [var -43mm, var -26mm])
+  edge2 = line(start = [var -43mm, var -26mm], end = [var 43mm, var -26mm])
+  edge3 = line(start = [var 43mm, var -26mm], end = [var 47mm, var -22mm])
+  edge4 = line(start = [var 47mm, var -22mm], end = [var 47mm, var 22mm])
+  edge5 = line(start = [var 47mm, var 22mm], end = [var 43mm, var 26mm])
+  edge6 = line(start = [var 43mm, var 26mm], end = [var -43mm, var 26mm])
+  edge7 = line(start = [var -43mm, var 26mm], end = [var -47mm, var 22mm])
+  edge8 = line(start = [var -47mm, var 22mm], end = [var -47mm, var -22mm])
+  fixed([edge1.start, [-47mm, -22mm]])
+  fixed([edge1.end, [-43mm, -26mm]])
+  fixed([edge2.start, [-43mm, -26mm]])
+  fixed([edge2.end, [43mm, -26mm]])
+  fixed([edge3.start, [43mm, -26mm]])
+  fixed([edge3.end, [47mm, -22mm]])
+  fixed([edge4.start, [47mm, -22mm]])
+  fixed([edge4.end, [47mm, 22mm]])
+  fixed([edge5.start, [47mm, 22mm]])
+  fixed([edge5.end, [43mm, 26mm]])
+  fixed([edge6.start, [43mm, 26mm]])
+  fixed([edge6.end, [-43mm, 26mm]])
+  fixed([edge7.start, [-43mm, 26mm]])
+  fixed([edge7.end, [-47mm, 22mm]])
+  fixed([edge8.start, [-47mm, 22mm]])
+  fixed([edge8.end, [-47mm, -22mm]])
+}
+outline = region(segments = [profile.edge1, profile.edge2])
+hide(profile)
+blank = extrude(outline, length = 5mm)
+fn mountingHole(x, y) {
+  bore = sketch(on = XY) {
+    hole = circle(center = [var 0mm, var 0mm], start = [var 2.5mm, var 0mm])
+    fixed([hole.center, ORIGIN])
+    fixed([hole.start, [2.5mm, 0mm]])
+  }
+  hide(bore)
+  return extrude(region(segments = [bore.hole]), length = 5mm)
+    |> translate(x = x, y = y)
+}
+cutter1 = mountingHole(x = -40mm, y = -19mm)
+cutter2 = mountingHole(x = 40mm, y = -19mm)
+cutter3 = mountingHole(x = -40mm, y = 19mm)
+cutter4 = mountingHole(x = 40mm, y = 19mm)
+finished = subtract(blank, tools = [cutter1, cutter2, cutter3, cutter4])
+  |> appearance(color = "#566575")

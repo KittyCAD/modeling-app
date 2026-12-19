@@ -1,0 +1,24 @@
+// Bench Roller
+// An idler roller on a base plate with a pair of support brackets.
+// Categories: Mechanical Components
+
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+import "base-plate.kcl" as basePlate
+import "support-bracket.kcl" as bracket
+import "idler-roller.kcl" as roller
+import "axle-pin.kcl" as axle
+import "spacer-collar.kcl" as spacer
+
+// The second bracket is an identical part on the opposite end of the axle.
+rightBracket = clone(bracket)
+  |> translate(x = 27mm)
+bracket
+  |> translate(x = -32mm)
+
+roller
+  |> translate(z = 29mm)
+axle
+  |> translate(z = 29mm)
+spacer
+  |> translate(z = 29mm)
