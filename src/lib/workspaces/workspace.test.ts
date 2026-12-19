@@ -1,5 +1,5 @@
-import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import { areaChoices } from '@src/lib/workspaces/matching'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { LayoutType, type Layout } from '@src/lib/layout/types'

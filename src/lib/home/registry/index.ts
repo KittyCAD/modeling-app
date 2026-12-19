@@ -21,14 +21,13 @@ export function homeAreaContent(welcome: ReactNode, libraries: ReactNode) {
     [librariesId, libraries],
   ])
 }
-
 const homeAreas: AreaContribution[] = [
   {
     id: welcomeId,
     scope: 'global',
     label: 'Welcome',
     icon: 'person',
-    Component: ({ children: welcome }) =>
+    Component: ({ welcome }) =>
       welcome == null
         ? createElement(WelcomeLink)
         : createElement(
@@ -58,6 +57,6 @@ const homeAreas: AreaContribution[] = [
   },
 ]
 
-export default homeAreas.map((area) =>
-  contribute(workspaceAreasFacet, () => area)
+export default homeAreas.map((item) =>
+  contribute(workspaceAreasFacet, () => item)
 )
