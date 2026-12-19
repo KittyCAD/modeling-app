@@ -424,6 +424,7 @@ contextBridge.exposeInMainWorld('electron', {
   resizeWindow,
   getMachineApiRunning,
   setMachineApiState,
+  captureAppWindow: () => ipcRenderer.invoke('capture-app-window'),
   setCommandMenu: (items: NativeItem[]): Promise<void> =>
     ipcRenderer.invoke('set-command-menu', items),
   onMenuCommand: (run: (id: string) => void) => {

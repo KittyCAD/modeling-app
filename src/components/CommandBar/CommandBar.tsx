@@ -188,6 +188,7 @@ export const CommandBar = () => {
         'fixed inset-0 z-50 overflow-y-auto pb-4 pt-1 ' +
         (isArgumentThatShouldBeHardToDismiss ? 'pointer-events-none' : '')
       }
+      data-capture-exclude=""
       data-testid="command-bar-wrapper"
     >
       <WrapperComponent.Panel

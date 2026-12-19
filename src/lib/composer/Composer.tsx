@@ -99,7 +99,14 @@ export function Composer(props: Props) {
     props.preview ?? behaviors.find((b) => b.preview)?.preview
   )
   const hasFiles = (props.fileDraft ?? localDraft).items.length > 0
-  const input = { text, surface, insert, hasFiles, commands: props.commands }
+  const input = {
+    attach: (props.fileDraft ?? localDraft).append,
+    text,
+    surface,
+    insert,
+    hasFiles,
+    commands: props.commands,
+  }
   const menu = behaviors
     .map((b) => b.menu?.(input))
     .find((result) => result !== undefined)

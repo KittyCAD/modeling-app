@@ -65,7 +65,6 @@ vi.mock('@src/lib/boot', () => ({
   }),
 }))
 
-import { useSignals } from '@preact/signals-react/runtime'
 import { ExchangeCard } from '@src/components/ExchangeCard'
 import { MAKEATHON_ANNOUNCEMENT_DISMISSED_STORAGE_KEY } from '@src/components/MakeathonAnnouncement'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
@@ -79,52 +78,14 @@ import type {
   MlCopilotModeId,
   MlCopilotModeOption,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import {
-  type EngineSceneExtensionContext,
-  engineSceneRuntimeExtensionsSlot,
-  engineSceneStreamLayersFacet,
-} from '@src/registry/contracts/engineScene'
-import { viewportScreenshotService } from '@src/registry/contracts/viewportScreenshot'
-import { ZOODLE_BRUSH_SIZE_DEFAULT_PX } from '@src/registry/contracts/zoodle'
-import { factory as defineFactory, provide, Registry } from 'plankton'
-
-const captureViewportScreenshot = vi.fn<() => string>()
+import capture from '@src/lib/capture/registry'
+import { Registry } from 'plankton'
 
 const configureTestRegistry = async () => {
   const registry = new Registry()
-  await registry.configure([
-    chatBehavior,
-    provide(viewportScreenshotService, { capture: captureViewportScreenshot }),
-    defineFactory({
-      ...engineSceneRuntimeExtensionsSlot,
-      create: () => ({
-        items: [],
-      }),
-    }),
-  ])
+  await registry.configure([chatBehavior, ...capture])
   bootMockState.registry = registry
   return registry
-}
-
-const testEngineSceneContext = {
-  modelingState: { matches: () => false },
-  modelingSend: vi.fn(),
-  sketchSolveDimming: 0.8,
-  setSketchSolveDimming: vi.fn(),
-} as unknown as EngineSceneExtensionContext
-
-const TestEngineSceneStreamLayers = () => {
-  useSignals()
-  const registry = bootMockState.registry as Registry
-  const layers = registry.observe(engineSceneStreamLayersFacet).value
-  return (
-    <>
-      {layers.map((layer) => {
-        const Component = layer.Component
-        return <Component key={layer.id} {...testEngineSceneContext} />
-      })}
-    </>
-  )
 }
 
 const SERVER_MODE_OPTIONS: MlCopilotModeOption[] = [
@@ -1944,16 +1905,12 @@ describe('ZookeeperConversation', () => {
             onRemoveFromQueue={() => {}}
             onSteer={() => {}}
           />
-          <TestEngineSceneStreamLayers />
         </>
       )
     }
 
     beforeEach(() => {
       vi.clearAllMocks()
-      captureViewportScreenshot.mockReturnValue(
-        'data:image/png;base64,aGVsbG8='
-      )
     })
 
     afterEach(() => {
@@ -1967,222 +1924,12 @@ describe('ZookeeperConversation', () => {
       ).toBeInTheDocument()
     })
 
-    test('displays screenshot annotation button', () => {
+    test('offers capture and drawing in the attachment menu', async () => {
       renderConversation()
-      const zoodleButton = screen.getByTestId(
-        'ml-ephant-annotate-screenshot-button'
-      )
-      expect(zoodleButton).toBeInTheDocument()
-      expect(zoodleButton).toHaveAttribute('aria-pressed', 'false')
-      expect(screen.getByText('Zoodle')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Add attachment' }))
+      expect(await screen.findByText('Capture screenshot')).toBeVisible()
+      expect(screen.getByText('Draw on screenshot')).toBeVisible()
     })
-    test('marks screenshot annotation button active and cancels on second click', async () => {
-      renderConversation()
-
-      const zoodleButton = screen.getByTestId(
-        'ml-ephant-annotate-screenshot-button'
-      )
-
-      fireEvent.click(zoodleButton)
-
-      expect(zoodleButton).toHaveAttribute('aria-pressed', 'true')
-      expect(
-        await screen.findByTestId('viewport-annotation-overlay')
-      ).toBeInTheDocument()
-
-      fireEvent.click(zoodleButton)
-
-      expect(zoodleButton).toHaveAttribute('aria-pressed', 'false')
-      await waitFor(() =>
-        expect(
-          screen.queryByTestId('viewport-annotation-overlay')
-        ).not.toBeInTheDocument()
-      )
-    })
-
-    const mockZoodleImage = () => {
-      class MockImage {
-        onload: (() => void) | null = null
-        onerror: (() => void) | null = null
-        complete = true
-        naturalWidth = 16
-        naturalHeight = 16
-        width = 16
-        height = 16
-
-        set src(_value: string) {
-          queueMicrotask(() => this.onload?.())
-        }
-      }
-
-      vi.spyOn(
-        CanvasRenderingContext2D.prototype,
-        'drawImage'
-      ).mockImplementation(() => {})
-      vi.stubGlobal('Image', MockImage)
-    }
-
-    test('stages multiple Zoodles with Attach to chat', async () => {
-      const handleProcess = vi.fn()
-      mockZoodleImage()
-      try {
-        renderConversation(handleProcess)
-
-        fireEvent.click(
-          screen.getByTestId('ml-ephant-annotate-screenshot-button')
-        )
-
-        expect(
-          await screen.findByTestId('viewport-annotation-overlay')
-        ).toBeInTheDocument()
-        expect(
-          screen.getByTestId('viewport-annotation-tool-drawOrange')
-        ).toHaveAttribute('aria-pressed', 'true')
-        expect(
-          screen.getByTestId('viewport-annotation-brush-size-slider')
-        ).toHaveValue(String(ZOODLE_BRUSH_SIZE_DEFAULT_PX))
-        expect(
-          screen.getByTestId('viewport-annotation-brush-size-dot')
-        ).toHaveStyle({
-          width: `${ZOODLE_BRUSH_SIZE_DEFAULT_PX}px`,
-          height: `${ZOODLE_BRUSH_SIZE_DEFAULT_PX}px`,
-        })
-
-        fireEvent.change(
-          screen.getByTestId('viewport-annotation-brush-size-slider'),
-          {
-            target: { value: '6' },
-          }
-        )
-
-        expect(
-          screen.getByTestId('viewport-annotation-brush-size-slider')
-        ).toHaveValue('6')
-        expect(
-          screen.getByTestId('viewport-annotation-brush-size-dot')
-        ).toHaveStyle({ width: '6px', height: '6px' })
-
-        fireEvent.click(screen.getByTestId('viewport-annotation-tool-erase'))
-
-        expect(
-          screen.getByTestId('viewport-annotation-tool-erase')
-        ).toHaveAttribute('aria-pressed', 'true')
-
-        const attachButton = screen.getByRole('button', {
-          name: 'Attach to chat',
-        })
-        await waitFor(() => expect(attachButton).toBeEnabled())
-        fireEvent.click(attachButton)
-
-        expect(
-          await screen.findByRole('img', { name: 'Attachment preview' })
-        ).toBeInTheDocument()
-        await waitFor(() => expect(attachButton).not.toBeInTheDocument())
-        fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
-        const secondAttachButton = await screen.findByRole('button', {
-          name: 'Attach to chat',
-        })
-        await waitFor(() => expect(secondAttachButton).toBeEnabled())
-        fireEvent.click(secondAttachButton)
-        expect(handleProcess).not.toHaveBeenCalled()
-        expect(
-          screen.getAllByRole('img', { name: 'Attachment preview' })
-        ).toHaveLength(2)
-
-        fireEvent.click(
-          screen.getByTestId('ml-ephant-conversation-input-button')
-        )
-        const files: File[] = handleProcess.mock.calls[0][2]
-        expect(files).toHaveLength(2)
-        for (const file of files) {
-          expect(file.name).toMatch(
-            /^annotated-viewport-screenshot-[0-9a-f-]{36}\.png$/
-          )
-        }
-        expect(files[0].name).not.toBe(files[1].name)
-      } finally {
-        vi.unstubAllGlobals()
-      }
-    })
-
-    test.each(['marked', 'empty', 'cleared', 'erased'] as const)(
-      'submits chat with an open Zoodle that is %s',
-      async (drawing) => {
-        const handleProcess = vi.fn()
-        mockZoodleImage()
-        try {
-          renderConversation(handleProcess)
-          const zoodleButton = screen.getByRole('button', { name: 'Zoodle' })
-          fireEvent.click(zoodleButton)
-          const attachButton = await screen.findByRole('button', {
-            name: 'Attach to chat',
-          })
-          await waitFor(() => expect(attachButton).toBeEnabled())
-
-          if (drawing !== 'empty') {
-            const canvas = screen.getByTestId<HTMLCanvasElement>(
-              'viewport-annotation-canvas'
-            )
-            const context = canvas.getContext('2d')
-            if (!context) throw new Error('Expected Zoodle canvas context')
-            fireEvent.pointerDown(canvas, { button: 0, pointerId: 1 })
-            fireEvent.pointerMove(canvas, { clientX: 3, clientY: 3 })
-
-            const pixels = new ImageData(16, 16)
-            if (drawing !== 'erased') pixels.data[3] = 1
-            vi.spyOn(context, 'getImageData').mockReturnValue(pixels)
-
-            if (drawing === 'cleared') {
-              fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
-            } else if (drawing === 'erased') {
-              fireEvent.click(screen.getByRole('button', { name: 'Erase' }))
-              fireEvent.pointerMove(canvas, { clientX: 0, clientY: 0 })
-            }
-          }
-
-          const input = screen.getByTestId('ml-ephant-conversation-input')
-          enterPrompt(input, 'Make this part')
-          if (drawing === 'marked') {
-            fireEvent.click(
-              screen.getByRole('button', {
-                name: 'Capture viewport screenshot',
-              })
-            )
-            fireEvent.click(
-              screen.getByTestId('ml-ephant-conversation-input-button')
-            )
-          } else {
-            fireEvent.keyDown(input, { key: 'Enter' })
-          }
-
-          expect(handleProcess).toHaveBeenCalledExactlyOnceWith(
-            'Make this part',
-            undefined,
-            drawing === 'marked'
-              ? [
-                  expect.objectContaining({
-                    name: expect.stringMatching(/^viewport-screenshot-/),
-                  }),
-                  expect.objectContaining({
-                    name: expect.stringMatching(
-                      /^annotated-viewport-screenshot-[0-9a-f-]{36}\.png$/
-                    ),
-                    type: 'image/png',
-                  }),
-                ]
-              : []
-          )
-          if (drawing === 'marked') {
-            await waitFor(() => expect(attachButton).not.toBeInTheDocument())
-          } else {
-            expect(zoodleButton).toHaveAttribute('aria-pressed', 'true')
-            expect(attachButton).toBeEnabled()
-          }
-        } finally {
-          vi.unstubAllGlobals()
-        }
-      }
-    )
 
     test('shows attached files when files are added via drag and drop', async () => {
       renderConversation()
@@ -2246,25 +1993,6 @@ describe('ZookeeperConversation', () => {
       expect(first.name).not.toBe(second.name)
       expect(first.type).toBe(file.type)
       expect(await first.text()).toBe(await file.text())
-    })
-
-    test('gives viewport screenshots unique names across prompts', () => {
-      const handleProcess = vi.fn()
-      renderConversation(handleProcess)
-
-      for (let i = 0; i < 2; i++) {
-        fireEvent.click(
-          screen.getByRole('button', { name: 'Capture viewport screenshot' })
-        )
-        fireEvent.click(
-          screen.getByTestId('ml-ephant-conversation-input-button')
-        )
-      }
-
-      const first: File = handleProcess.mock.calls[0][2][0]
-      const second: File = handleProcess.mock.calls[1][2][0]
-      expect(first.name).toMatch(/^viewport-screenshot-[0-9a-f-]{36}\.png$/)
-      expect(first.name).not.toBe(second.name)
     })
 
     test('inserts pasted text in the editor at the 5,000-character limit', () => {

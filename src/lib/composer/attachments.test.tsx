@@ -1,3 +1,4 @@
+import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
@@ -91,4 +92,46 @@ it('routes contributed drops to message actions and keeps the chip after a rejec
   expect(screen.getByText('part.step')).toBeInTheDocument()
   fireEvent.keyDown(input, { key: 'Enter' })
   expect(screen.queryByText('part.step')).toBeNull()
+})
+
+it('adds multiple captures from the plus menu without replacing the prompt', async () => {
+  const send = vi.fn()
+  const files = ['first.png', 'second.png'].map(
+    (name) => new File(['image'], name, { type: 'image/png' })
+  )
+  const onSubmit = vi
+    .fn()
+    .mockResolvedValueOnce(files[0])
+    .mockResolvedValueOnce(files[1])
+  render(
+    <Composer
+      label="Prompt"
+      surface="conversation"
+      initialText="Compare these"
+      behaviors={[]}
+      onSubmit={send}
+      attachmentSources={[
+        {
+          id: 'capture',
+          command: {
+            id: 'capture',
+            name: 'capture',
+            displayName: 'Capture screenshot',
+            groupId: 'Capture',
+            scopes: GLOBAL_COMMAND_SCOPES,
+            needsReview: false,
+            onSubmit,
+          },
+        },
+      ]}
+    />
+  )
+  for (const file of files) {
+    fireEvent.click(screen.getByRole('button', { name: 'Add attachment' }))
+    fireEvent.click(await screen.findByText('Capture screenshot'))
+    expect(await screen.findByText(file.name)).toBeVisible()
+  }
+  expect(send).not.toHaveBeenCalled()
+  fireEvent.keyDown(screen.getByLabelText('Prompt'), { key: 'Enter' })
+  expect(send).toHaveBeenCalledWith('Compare these', { files, references: [] })
 })

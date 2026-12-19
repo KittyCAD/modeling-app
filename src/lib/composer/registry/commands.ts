@@ -5,7 +5,10 @@ import {
 } from '@src/lib/commandPaletteUsage'
 import type { Command } from '@src/lib/commandTypes'
 import { commandKey, sortCommands } from '@src/lib/commandUtils'
-import type { ComposerBehavior } from '@src/lib/composer/registry/contract'
+import type {
+  AttachmentCommand,
+  ComposerBehavior,
+} from '@src/lib/composer/registry/contract'
 import { draftSteps, type Retrieval } from '@src/lib/composer/retrieval'
 import { disabled } from '@src/lib/commands/disabled'
 export { disabled }
@@ -14,10 +17,11 @@ import Fuse from 'fuse.js'
 export function commandBehavior(
   options: Command[],
   choose: (command: Command) => void,
-  getSuggestions: () => Retrieval = () => []
+  getSuggestions: () => Retrieval = () => [],
+  attachments: readonly AttachmentCommand[] = []
 ): ComposerBehavior {
   const history = readCommandPaletteUsage()
-  const sorted = options
+  const sorted = [...options, ...attachments]
     .map((command) => ({ command, disabled: disabled(command) }))
     .sort(sortCommands)
     .map((item) => item.command)
@@ -29,7 +33,7 @@ export function commandBehavior(
   })
   return {
     id: 'commands',
-    actions: ({ text, surface }) => {
+    actions: ({ text, surface, attach, insert }) => {
       if (surface !== 'palette' && !text.trim()) return []
       const query = text.replace(/^\//, '')
       const results = query
@@ -76,6 +80,16 @@ export function commandBehavior(
           run: () => {
             if (disabled(command)) return false
             recordCommandPaletteUsage(command)
+            const attachment = attachments.find((item) => item === command)
+            if (attachment && attach) {
+              return attachment.onSubmit().then((file) => {
+                if (file) {
+                  attach([file])
+                  insert(0, text.length, '')
+                }
+                return false
+              })
+            }
             choose(command)
             return surface === 'palette' ? false : true
           },

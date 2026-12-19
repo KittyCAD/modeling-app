@@ -102,9 +102,24 @@ export function CommandComposer({
     },
     [commands, inline, supported, options]
   )
+  const registered = registry?.observe(composerAttachmentsFacet).value
+  const acceptsFiles = !props.onSubmit || !!props.fileDraft
+  const sources = useMemo(
+    () =>
+      acceptsFiles
+        ? [...(registered ?? []), ...(props.attachmentSources ?? [])]
+        : [],
+    [acceptsFiles, registered, props.attachmentSources]
+  )
   const behavior = useMemo(
-    () => commandBehavior(options, choose, () => suggestions ?? []),
-    [choose, options, suggestions]
+    () =>
+      commandBehavior(
+        options,
+        choose,
+        () => suggestions ?? [],
+        sources.flatMap((s) => (s.command ? [s.command] : []))
+      ),
+    [choose, options, suggestions, sources]
   )
   const contributed = registry?.observe(composerBehaviorsFacet).value ?? []
   if (form && valid)
@@ -146,14 +161,7 @@ export function CommandComposer({
         ...(registry?.observe(composerControlsFacet).value ?? []),
         ...(props.controls ?? []),
       ]}
-      attachmentSources={
-        props.onSubmit && !props.fileDraft
-          ? []
-          : [
-              ...(registry?.observe(composerAttachmentsFacet).value ?? []),
-              ...(props.attachmentSources ?? []),
-            ]
-      }
+      attachmentSources={sources}
       onDraftChange={(text) => {
         setDraft(text)
         props.onDraftChange?.(text)

@@ -27,6 +27,7 @@ export type DeviceFlowAuthorization = {
 }
 
 export interface IElectronAPI {
+  captureAppWindow: () => Promise<string>
   setCommandMenu: (items: NativeItem[]) => Promise<void>
   onMenuCommand: (run: (id: string) => void) => () => void
   drainElectronLifecycleReports: () => Promise<ElectronLifecycleReport[]>

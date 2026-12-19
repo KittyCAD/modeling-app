@@ -30,6 +30,7 @@ export interface ComposerInput {
     disabled: (command: Command) => boolean
     choose: (command: Command, defaults?: Record<string, unknown>) => void
   }
+  attach?: (files: File[]) => void
   hasFiles?: boolean
   text: string
   surface: Surface
@@ -46,9 +47,17 @@ export interface AttachmentTools {
   attach: (files: File[]) => void
 }
 
+/** The invoking Composer owns the draft. Cancel returns no file. */
+export type AttachmentCommand = Omit<Command, 'onSubmit'> & {
+  id: string
+  displayName: string
+  onSubmit: () => Promise<File | undefined>
+}
+
 /** A mode can contribute any combination of manual and reactive attachment sources.
  * Keep the revision stable until the underlying selection changes. */
 export interface ComposerAttachmentSource {
+  command?: AttachmentCommand
   id: string
   menu?: {
     label: string

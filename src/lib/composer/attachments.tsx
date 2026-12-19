@@ -2,6 +2,7 @@ import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { Menu } from '@headlessui/react'
 import { useRef, useState, type DragEvent, type ReactNode } from 'react'
 import type {
+  AttachmentTools,
   ComposerAttachmentSource,
   Surface,
 } from '@src/lib/composer/registry/contract'
@@ -64,9 +65,20 @@ export function useAttachments(
   }
   const [dragging, setDragging] = useState(false)
   const [dismissed, dismiss] = useState(new Map<string, unknown>())
-  const menus = sources.flatMap(({ id, menu }) =>
-    menu ? [{ id, ...menu }] : []
-  )
+  const menus = sources.flatMap(({ id, menu, command }) => {
+    if (command)
+      return [
+        {
+          id,
+          label: command.displayName,
+          run: async ({ attach }: AttachmentTools) => {
+            const file = await command.onSubmit()
+            if (file) attach([file])
+          },
+        },
+      ]
+    return menu ? [{ id, ...menu }] : []
+  })
   const pins = sources.flatMap(({ id, automatic }) => {
     const pin = automatic?.(context, surface)
     return pin ? [{ id, ...pin }] : []
