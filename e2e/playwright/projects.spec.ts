@@ -2070,7 +2070,7 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     const { dir } = await folderSetupFn(async () => {})
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await createProject({ name: 'new-project', page, returnHome: true })
-    await homePage.goToModelingScene()
+    await homePage.createAndGoToProject('test-project')
 
     await test.step('Open the project settings modal', async () => {
       await toolbar.projectSidebarToggle.click()
@@ -2104,7 +2104,7 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     await createProject({ name: 'new-project', page, returnHome: true })
-    await homePage.goToModelingScene()
+    await homePage.createAndGoToProject('test-project')
 
     await test.step('Open the project settings modal', async () => {
       await toolbar.projectSidebarToggle.click()

@@ -94,6 +94,7 @@ export interface ModelingViewContext {
 export interface ModelingViewRuntime extends ModelingViewContext {
   executor: Executor
   session: KclSession
+  readonly deferredScene?: 'checking' | 'blank'
   attachScene: (container: HTMLElement, lifetime?: AbortSignal) => () => void
   viewExecution: KclViewExecution
   interactions: ReturnType<typeof createModelingInteractions>

@@ -1,3 +1,5 @@
+import { reportRejection } from '@src/lib/trap'
+import type { BlankSceneTool } from '@src/lib/kcl/modeling/behavior'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
@@ -6,7 +8,9 @@ import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
-import { useEffect, useRef, Suspense } from 'react'
+import { lazy, useEffect, useRef, Suspense } from 'react'
+
+const BlankToolbar = lazy(() => import('@src/lib/kcl/modeling/BlankToolbar'))
 
 const hiddenPlanes = { xy: false, xz: false, yz: false }
 
@@ -26,7 +30,7 @@ export function KclScene({
   useSignals()
   const viewport = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
-  const { session, attachScene, attachCameraViewport } = context
+  const { session, attachScene, attachCameraViewport, deferredScene } = context
   const resource = session.resource.value
   useEffect(() => {
     const element = viewport.current
@@ -46,6 +50,29 @@ export function KclScene({
     }
   }, [context, resource])
   const behavior = context.behavior.presentation.value
+  const editor = context.executor.editor
+  const pending = useRef<
+    { tool: BlankSceneTool; source: string; editor: typeof editor } | undefined
+  >(undefined)
+  const failed =
+    session.state.value.type === 'error' ||
+    context.behavior.error.value ||
+    context.viewExecution.state.value.error
+  useEffect(() => {
+    const request = pending.current
+    if (!request) return
+    if (
+      failed ||
+      request.editor !== editor ||
+      editor.readOnly.peek() ||
+      editor.contents.peek() !== request.source
+    ) {
+      pending.current = undefined
+    } else if (behavior) {
+      pending.current = undefined
+      behavior.startTool?.(request.tool)
+    }
+  }, [behavior, failed, editor])
   const interaction = context.interactions.active.value
   const editingSketch =
     interaction?.id === 'kcl.sketch' && interaction.viewActive?.value
@@ -53,9 +80,9 @@ export function KclScene({
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
   useEffect(() => {
-    if (container.current)
+    if (container.current && !deferredScene)
       return attachScene(container.current, presentationLifetime)
-  }, [attachScene, presentationLifetime])
+  }, [attachScene, presentationLifetime, deferredScene])
   useEffect(() => {
     if (viewport.current)
       return attachCameraViewport(
@@ -82,7 +109,7 @@ export function KclScene({
         data-testid="stream"
         data-modeling-viewport=""
         tabIndex={-1}
-        data-connection-state={session.state.value.type}
+        data-connection-state={deferredScene ?? session.state.value.type}
         className="relative min-h-0 flex-1 overflow-hidden"
       >
         <div ref={container} className="absolute inset-0" />
@@ -124,7 +151,24 @@ export function KclScene({
             selectionActions={behavior?.selectionActions?.value}
           />
         )}
-        <KclConnectionStatus session={session} />
+        {deferredScene === 'blank' ? (
+          <Suspense fallback={null}>
+            <BlankToolbar
+              readOnly={editor.readOnly.value}
+              start={(tool) => {
+                if (pending.current || editor.readOnly.peek()) return
+                pending.current = {
+                  tool,
+                  source: editor.contents.peek(),
+                  editor,
+                }
+                void context.render().catch(reportRejection)
+              }}
+            />
+          </Suspense>
+        ) : (
+          <KclConnectionStatus session={session} />
+        )}
       </div>
       {!workspaceRole && <ModelingStatusBar context={context} />}
     </div>

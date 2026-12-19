@@ -88,6 +88,7 @@ import { createLogsView } from '@src/lib/kcl/registry/logs'
 import { defineDrawingsArea } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesArea } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
+import { isKclEmptyOrOnlySettings } from '@src/lang/wasm'
 import { openKclScene } from '@src/lib/kcl/scene/open'
 import { createSceneHandoffs } from '@src/lib/kcl/scene/connectionHandoff'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
@@ -343,17 +344,57 @@ export const kclEditorsExtension = factory({
         )
       )
       onDispose(freshness.track(instance, viewExecution.state))
+      // Hold both startup paths. Attaching opens a socket and the initial
+      // execution otherwise waits for that socket with a running indicator.
+      const automatic = () =>
+        getAutomaticallyRenderEnabledFromSettings(settings.current.value, {
+          reactive: true,
+        })
+      const deferred = signal(
+        import.meta.env.VITE_DEFER_BLANK_ENGINE === '1' &&
+          presentation.peek() === 'local' &&
+          untracked(automatic)
+      )
+      const blankSource = signal('')
+      const view = viewExecution
       onDispose(
-        acquireKclExecutionPolicy(
-          executor,
-          execution.capability,
-          viewExecution,
-          () =>
-            getAutomaticallyRenderEnabledFromSettings(settings.current.value, {
-              reactive: true,
-            }),
-          () => settingsRevision.value
-        )
+        effect(() => {
+          if (!deferred.value)
+            return untracked(() =>
+              acquireKclExecutionPolicy(
+                executor,
+                execution.capability,
+                view,
+                automatic,
+                () => settingsRevision.value
+              )
+            )
+          if (presentation.value !== 'local' || !automatic()) {
+            deferred.value = false
+            return
+          }
+          const contents = editor.contents.value
+          if (!contents) {
+            blankSource.value = ''
+            return
+          }
+          let current = true
+          void getWasm().then(
+            (wasm) => {
+              if (!current) return
+              if (isKclEmptyOrOnlySettings(contents, wasm))
+                blankSource.value = contents
+              else deferred.value = false
+            },
+            () => {
+              // Let the ordinary startup path report initialization failures.
+              if (current) deferred.value = false
+            }
+          )
+          return () => {
+            current = false
+          }
+        })
       )
       // A new Promise can represent the same module during startup. Only a
       // replacement module invalidates the scene's native context.
@@ -395,7 +436,11 @@ export const kclEditorsExtension = factory({
         measurement.close()
         physicalAnalysis.close()
       })
-      const requestRender = () => executor.run(execution.capability)
+      const requestRender = () => {
+        const run = executor.run(execution.capability)
+        deferred.value = false
+        return run
+      }
       onDispose(render.attach(editor, requestRender))
       let behavior: ReturnType<typeof createModelingBehavior>
       const context: ModelingViewRuntime = {
@@ -415,6 +460,12 @@ export const kclEditorsExtension = factory({
         ),
         executor,
         session,
+        get deferredScene(): ModelingViewRuntime['deferredScene'] {
+          if (!deferred.value) return undefined
+          return blankSource.value === editor.contents.value
+            ? 'blank'
+            : 'checking'
+        },
         attachScene: (container, lifetime) => {
           const detach = session.attach(
             container,
