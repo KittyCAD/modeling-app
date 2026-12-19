@@ -7,13 +7,13 @@ import {
 } from '@kittycad/lib'
 import { useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
-import { createKCClient } from '@src/lib/kcClient'
 import {
   type AccountProps,
   Link,
   missingCustomer,
   LoadStatus,
   row,
+  mutateAccount,
   saveErrorMessage,
   saveUser,
   Section,
@@ -277,7 +277,7 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
         {methods.data ? (
           <Cards
             {...methods.data}
-            token={token}
+            account={props}
             api={api}
             canRemove={canRemoveCard}
             refresh={methods.retry}
@@ -402,14 +402,14 @@ function Cards({
   items,
   defaultId,
   canRemove,
-  token,
+  account,
   api,
   refresh,
 }: {
   items: PaymentMethod[]
   defaultId?: string
   canRemove: boolean
-  token: string
+  account: AccountProps
   api: typeof personal
   refresh: () => void
 }) {
@@ -421,8 +421,8 @@ function Cards({
     setBusy(true)
     setError(undefined)
     try {
-      await api[action]({ client: createKCClient(token), id })
-      refresh()
+      if (await mutateAccount(account, (client) => api[action]({ client, id })))
+        refresh()
     } catch (cause) {
       setError(
         action === 'remove' &&

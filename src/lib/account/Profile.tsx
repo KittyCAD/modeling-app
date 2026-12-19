@@ -1,4 +1,3 @@
-import { createKCClient } from '@src/lib/kcClient'
 import { type Client, type UserOrgInfo, users } from '@kittycad/lib'
 import { useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
@@ -7,6 +6,7 @@ import {
   Link,
   LoadStatus,
   row,
+  mutateAccount,
   saveErrorMessage,
   saveUser,
   Section,
@@ -197,7 +197,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
           <LoadStatus {...methods} label="sign-in methods" />
         )}
       </section>
-      <Preferences token={token} />
+      <Preferences {...props} />
       <Section title="Delete account">
         <p className="text-2">
           {user.deletion_scheduled
@@ -214,7 +214,8 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
   )
 }
 
-function Preferences({ token }: { token: string }) {
+function Preferences(props: AccountProps) {
+  const { token } = props
   const preference = useResource(token, consent)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
@@ -229,11 +230,12 @@ function Preferences({ token }: { token: string }) {
     setPending(true)
     setError(false)
     try {
-      const client = createKCClient(token)
-      if (enable)
-        await users.user_email_marketing_consent_request_post({ client })
-      else await users.user_email_marketing_consent_decline_post({ client })
-      preference.retry()
+      const saved = await mutateAccount(props, (client) =>
+        enable
+          ? users.user_email_marketing_consent_request_post({ client })
+          : users.user_email_marketing_consent_decline_post({ client })
+      )
+      if (saved) preference.retry()
     } catch {
       setError(true)
     } finally {

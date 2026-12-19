@@ -739,3 +739,33 @@ it('keeps fully discounted invoices available for download', async () => {
     'https://example.org/free.pdf'
   )
 })
+
+it.each(['consent', 'card'])(
+  'ignores a late %s failure after switching accounts',
+  async (kind) => {
+    organization.current.value = member
+    render(kind === 'card' ? <BillingArea /> : <AccountArea />)
+    if (kind === 'card') {
+      fireEvent.click(
+        await screen.findByRole('button', { name: /Remove card/ })
+      )
+    } else {
+      await screen.findByText(/Confirmation pending/)
+    }
+    const pending = Promise.withResolvers<Response>()
+    request.mockImplementationOnce(() => pending.promise)
+    fireEvent.click(
+      kind === 'card'
+        ? screen.getByRole('button', { name: 'Confirm removal' })
+        : screen.getByRole('checkbox')
+    )
+    const signal = request.mock.calls.at(-1)?.[1]?.signal
+    expect(signal?.aborted).toBe(false)
+    await act(async () => {
+      auth.user.value = { ...user, id: 'bob' }
+      pending.resolve(new Response(null, { status: 401 }))
+    })
+    expect(signal?.aborted).toBe(true)
+    expect(sessionExpiredNotice.peek()).toBeUndefined()
+  }
+)

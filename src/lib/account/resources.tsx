@@ -122,8 +122,11 @@ type UserPatch = Omit<UpdateUser, 'image' | 'is_onboarded'>
 // Each PUT returns a full user. Apply those responses in the order we saved.
 const userSaves = new WeakMap<AuthRegistryService, Promise<boolean>>()
 
-export function saveUser(props: AccountProps, changes: UserPatch) {
-  const { auth, user, token } = props
+// A late 401 from a previous session must not expire the current session.
+async function withSession(
+  { auth, user, token }: AccountProps,
+  run: (signal: AbortSignal) => Promise<boolean>
+) {
   const controller = new AbortController()
   const stop = effect(() => {
     if (
@@ -134,9 +137,34 @@ export function saveUser(props: AccountProps, changes: UserPatch) {
       controller.abort()
     }
   })
+  try {
+    if (controller.signal.aborted) return false
+    return await run(controller.signal)
+  } catch (error) {
+    if (controller.signal.aborted) return false
+    return Promise.reject(error)
+  } finally {
+    stop()
+  }
+}
+
+export function mutateAccount(
+  props: AccountProps,
+  write: (client: Client) => Promise<unknown>
+) {
+  return withSession(props, async (signal) => {
+    await write(createKCClient(props.token, undefined, { signal }))
+    return !signal.aborted
+  })
+}
+
+export function saveUser(props: AccountProps, changes: UserPatch) {
+  const { auth } = props
   const previous = userSaves.get(auth)
-  const save = () => updateUser(props, changes, controller.signal)
-  const pending = (previous ? previous.then(save, save) : save()).finally(stop)
+  const pending = withSession(props, (signal) => {
+    const save = () => updateUser(props, changes, signal)
+    return previous ? previous.then(save, save) : save()
+  })
   userSaves.set(auth, pending)
   return pending
 }
