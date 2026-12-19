@@ -44,9 +44,8 @@ export async function openSettingsExpectText(page: Page, text: string) {
 export async function openSettingsExpectLocator(page: Page, selector: string) {
   const settings = page.getByTestId('settings-dialog-panel')
   await expect(settings).toBeVisible()
-  // You are viewing the keybindings tab
   const settingsLocator = settings.locator(selector)
-  await expect(settingsLocator).toBeVisible()
+  await expect(settingsLocator).toBeInViewport()
 }
 
 export async function expectKeybindingsSettingsVisible(page: Page) {
