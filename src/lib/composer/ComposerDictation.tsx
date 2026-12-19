@@ -65,12 +65,19 @@ function drawWaveform(canvas: HTMLCanvasElement, analyser: AnalyserNode) {
 
 type Session = { stop(): void; dispose(): void }
 
+export interface DictationPreference {
+  onDevice: boolean
+  rememberOnDevice: () => void
+}
+
 export function ComposerDictation({
   disabled,
+  preference,
   onTranscript,
   onActiveChange,
 }: {
   disabled: boolean
+  preference?: DictationPreference
   onTranscript: (text: string) => void
   onActiveChange: (active: boolean) => void
 }) {
@@ -84,7 +91,9 @@ export function ComposerDictation({
     'idle' | 'loading' | 'starting' | 'listening' | 'finishing'
   >('idle')
   const [problem, setProblem] = useState('')
-  const [local, setLocal] = useState(() => !recognitionConstructor())
+  const [sessionLocal, setSessionLocal] = useState(false)
+  const local =
+    !recognitionConstructor() || (preference?.onDevice ?? sessionLocal)
   const supported = !!navigator.mediaDevices && !!window.AudioContext
 
   useEffect(() => () => session.current?.dispose(), [])
@@ -253,7 +262,10 @@ export function ComposerDictation({
           update,
           (error) => (error ? end(error) : finish())
         )
-        setLocal(true)
+        if (!local) {
+          if (preference) preference.rememberOnDevice()
+          else setSessionLocal(true)
+        }
       } else if (recognizer) {
         const speech = recognizer
         stopRecognition = () => speech.stop()

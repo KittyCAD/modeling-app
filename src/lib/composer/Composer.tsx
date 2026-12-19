@@ -1,5 +1,8 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { ComposerDictation } from '@src/lib/composer/ComposerDictation'
+import {
+  ComposerDictation,
+  type DictationPreference,
+} from '@src/lib/composer/ComposerDictation'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { EditorView, placeholder as hint } from '@codemirror/view'
 import { history, historyKeymap, defaultKeymap } from '@codemirror/commands'
@@ -25,6 +28,7 @@ import { useAttachments, useFileDraft } from '@src/lib/composer/attachments'
 import styles from './Composer.module.css'
 
 export interface Props {
+  dictation?: DictationPreference
   commands?: ComposerInput['commands']
   surface: Surface
   label: string
@@ -306,6 +310,7 @@ export function Composer(props: Props) {
             />
           ))}
           <ComposerDictation
+            preference={props.dictation}
             disabled={!!disabled || pending}
             onActiveChange={setDictating}
             onTranscript={(value) => {

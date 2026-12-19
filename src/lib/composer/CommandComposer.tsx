@@ -33,7 +33,8 @@ export function CommandComposer({
   Omit<Props, 'behaviors'>
 >) {
   useSignals()
-  const { commands, registry } = useApp()
+  const { commands, registry, settings } = useApp()
+  const dictation = settings?.current?.value.composer?.onDeviceDictation
   const catalog = useRef<readonly Command[]>(options)
   useLayoutEffect(() => {
     catalog.current = options
@@ -118,6 +119,16 @@ export function CommandComposer({
     <Composer
       surface={inline ? 'inline' : 'palette'}
       label="Composer"
+      dictation={
+        dictation && {
+          onDevice: dictation.currentSignal.value,
+          rememberOnDevice: () =>
+            settings.send({
+              type: 'set.composer.onDeviceDictation',
+              data: { level: 'user', value: true },
+            }),
+        }
+      }
       placeholder="Search commands or ask Zookeeper"
       autoFocus={!inline}
       commands={{

@@ -218,7 +218,7 @@ it('keeps the unfinished suffix once if the browser never ends recognition', asy
   }
 })
 
-it('can retry an empty browser recognition with the waveform microphone on device', async () => {
+it('remembers a successful on-device retry across Composer remounts', async () => {
   const audio = mockMicrophone()
   const update = vi.fn()
   const localSpeech = vi.fn(
@@ -240,13 +240,22 @@ it('can retry an empty browser recognition with the waveform microphone on devic
   const englishModel = vi.fn().mockResolvedValue({})
   vi.doMock('./localSpeech', () => ({ englishModel, localSpeech }))
   try {
-    render(
-      <ComposerDictation
-        disabled={false}
-        onTranscript={update}
-        onActiveChange={() => {}}
-      />
-    )
+    let onDevice = false
+    const mount = () =>
+      render(
+        <ComposerDictation
+          preference={{
+            onDevice,
+            rememberOnDevice: () => {
+              onDevice = true
+            },
+          }}
+          disabled={false}
+          onTranscript={update}
+          onActiveChange={() => {}}
+        />
+      )
+    const first = mount()
     fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
     await screen.findByText('Listening for dictation')
     act(() => audio.recognition.onerror?.({ error: 'no-speech' }))
@@ -258,6 +267,15 @@ it('can retry an empty browser recognition with the waveform microphone on devic
     fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }))
     expect(update.mock.calls).toEqual([['a bracket']])
     expect(audio.stopTrack).toHaveBeenCalledTimes(2)
+    first.unmount()
+
+    mount()
+    expect(englishModel).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+    await screen.findByText('Listening for dictation')
+    expect(audio.recognition.start).toHaveBeenCalledOnce()
+    expect(localSpeech).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }))
   } finally {
     vi.doUnmock('./localSpeech')
     audio.restore()
