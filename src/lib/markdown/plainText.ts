@@ -13,5 +13,6 @@ export const MARKED_OPTIONS: MarkedOptions = {
 export function markdownToPlainText(markdown: string): string {
   const template = document.createElement('template')
   template.innerHTML = Marked.parse(markdown, MARKED_OPTIONS)
+  for (const br of template.content.querySelectorAll('br')) br.replaceWith(' ')
   return template.content.textContent?.trim() ?? ''
 }
