@@ -2218,7 +2218,8 @@ export const zookeeperManagerMachine = setup({
       ) {
         const settings = await context.clientCommands.prepareTurn(
           request.correlation_id,
-          context.conversationId ?? ''
+          context.conversationId ?? '',
+          projectId
         )
         if (
           args.signal.aborted ||

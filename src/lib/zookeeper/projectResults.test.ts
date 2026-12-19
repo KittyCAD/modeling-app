@@ -1,0 +1,390 @@
+import { projectAssets } from '@src/lib/zookeeper/simulation/assets'
+import { getProjectContents } from '@src/lib/projectSession/next/utils'
+import { signal } from '@preact/signals-core'
+import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
+import { createHash } from 'node:crypto'
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import nodeFileSystem from '@src/lib/fs-zds/nodefs'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { createWorkspaceCommands } from '@src/lib/workspaces/registry/clientCommands'
+import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
+import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
+import { provide, Registry } from 'plankton'
+import { beforeAll, expect, it, type TestContext, vi } from 'vitest'
+
+beforeAll(async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+})
+
+const projectId = 'local:/synthetic'
+const run = `analysis/run-1797619106095-${crypto.randomUUID()}/${crypto.randomUUID()}`
+async function setup(
+  { onTestFinished }: TestContext,
+  mode: 'local' | 'readonly' | 'cloud' | 'browser' = 'local'
+) {
+  const root = await mkdtemp(join(tmpdir(), 'results-'))
+  await writeFile(join(root, 'main.kcl'), 'x = 1')
+  const scheduler = createFileOperationsScheduler(
+    mode === 'browser'
+      ? { ...nodeFileSystem.impl, readFileBounded: undefined }
+      : nodeFileSystem.impl
+  )
+  const files = scheduler.operations
+  const projects = createProjectSessionService(files)
+  const opening = projects.openProject({
+    metadata: { title: 'Demo', readWriteAccess: mode !== 'readonly' },
+    contents: { path: root, name: 'Demo', children: [] },
+    storage:
+      mode === 'cloud' ? { type: 'cloud', projectId: 'remote' } : undefined,
+  })
+  const registry = new Registry()
+  await registry.configure([provide(projectSessionService, projects)])
+  const send = vi.fn()
+  vi.stubGlobal(
+    'WebSocket',
+    class extends EventTarget {
+      static OPEN = 1
+      readyState = 1
+      send = send
+    }
+  )
+  onTestFinished(async () => {
+    vi.unstubAllGlobals()
+    projects.closeProject()
+    await registry.dispose()
+    await scheduler.dispose()
+    await rm(root, { recursive: true, force: true })
+  })
+
+  let token = 'token'
+  const transport = connectApplication(
+    {
+      connect: (deps) =>
+        createWorkspaceCommands({
+          ...deps,
+          selection: signal(undefined),
+          context: () => undefined,
+        }),
+    },
+    {
+      inputs: applicationInputs(registry),
+      projects,
+      accountId: signal('account'),
+      opening,
+      files,
+      activity: createApplicationActivity(),
+      activeGroup: () => undefined,
+      isCurrent: () => true,
+      conversationId: () => 'current',
+      isResponding: () => true,
+      getApiToken: () => token,
+      confirm: () => false,
+      resume: vi.fn(),
+    }
+  )
+  const socket = new WebSocket('ws://example.invalid')
+  transport.advertise(socket)
+  const catalog = JSON.parse(send.mock.calls[0][0])
+  await transport.prepareTurn?.('turn', 'current', projectId)
+  const transfer = crypto.randomUUID()
+  const chunk = (path: string, value: string | Buffer, directory = run) => ({
+    project_id: projectId,
+    transfer_id: transfer,
+    path,
+    directory,
+    offset: 0,
+    data: Buffer.from(value).toString('base64'),
+    size: Buffer.byteLength(value),
+    sha256: createHash('sha256').update(value).digest('hex'),
+    final: Number(path === 'report.md'),
+  })
+  async function submit(
+    args: Record<string, unknown>,
+    ws = socket,
+    requestId = `result-${crypto.randomUUID()}`
+  ) {
+    const reply = Promise.withResolvers<string>()
+    send.mockImplementationOnce(reply.resolve)
+    expect(
+      transport.handleRequest(ws, {
+        client_command_request: {
+          request_id: requestId,
+          command_id: 'project.save_results',
+          catalog_revision: 1,
+          arguments: args,
+        },
+      })
+    ).toBe(true)
+    return JSON.parse(await reply.promise)
+  }
+  return {
+    root,
+    files,
+    projects,
+    opening,
+    catalog,
+    transport,
+    submit,
+    chunk,
+    socket,
+    changeAccount: () => {
+      token = 'another'
+    },
+  }
+}
+
+it('rejects generic tool calls even if they name the internal command', async (ctx) => {
+  const { root, submit, chunk, socket } = await setup(ctx)
+  expect(
+    await submit(chunk('velocity.obj', 'ok'), socket, 'generic-tool-call')
+  ).toMatchObject({ status: 'rejected' })
+  expect(await readdir(root)).toEqual(['main.kcl'])
+})
+
+it('round trips a 512 KiB binary chunk plus tail, then the summary and report', async (ctx) => {
+  const { root, submit, chunk, projects } = await setup(ctx)
+  const data = Buffer.alloc(512 * 1024 + 4, 0xfd)
+  const mesh = chunk('fields.vtu', data, run)
+  const offset = 512 * 1024
+  expect(
+    await submit({ ...mesh, data: data.subarray(0, offset).toString('base64') })
+  ).toMatchObject({ status: 'succeeded' })
+  expect(projects.listFiles()).toEqual([])
+  expect(
+    await submit({
+      ...mesh,
+      offset,
+      data: data.subarray(offset).toString('base64'),
+    })
+  ).toMatchObject({ status: 'succeeded' })
+  expect((await readFile(join(root, run, 'fields.vtu'))).equals(data)).toBe(
+    true
+  )
+  expect(await submit(chunk('summary.json', '{}', run))).toMatchObject({
+    status: 'succeeded',
+  })
+  expect(await submit(chunk('report.md', '# Stress', run))).toMatchObject({
+    status: 'succeeded',
+    result: { directory: run, sha256: { 'fields.vtu': mesh.sha256 } },
+  })
+})
+
+it('verifies pressure and velocity surfaces, fields and plots in one flow report', async (ctx) => {
+  const {
+    root,
+    submit,
+    chunk,
+    projects,
+    opening,
+    files: operations,
+  } = await setup(ctx)
+  const plot = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+X2NDWQAAAABJRU5ErkJggg==',
+    'base64'
+  )
+  const files = [
+    chunk('pressure.obj', 'o pressure\nv 0 0 0\n', run),
+    chunk('velocity.obj', 'o velocity\nv 1 0 0\n', run),
+    chunk('fields.vtu', '<VTKFile/>', run),
+    chunk('pressure.png', plot, run),
+    chunk('velocity.png', plot, run),
+    chunk('summary.json', '{}', run),
+  ]
+  const report = chunk('report.md', '# Flow', run)
+  for (const file of files) {
+    expect(await submit(file)).toMatchObject({
+      status: 'succeeded',
+      result: null,
+    })
+    expect(await readFile(join(root, run, file.path))).toEqual(
+      Buffer.from(file.data, 'base64')
+    )
+  }
+  expect(projectAssets(opening, operations, run)).toEqual([])
+  const saved = [...files, report]
+  expect((await submit(report)).result).toEqual({
+    directory: run,
+    sha256: Object.fromEntries(saved.map((file) => [file.path, file.sha256])),
+  })
+  expect(
+    projects
+      .listFiles()
+      .map((f) => f.name)
+      .sort()
+  ).toEqual(saved.map((file) => file.path).sort())
+  const live = projectAssets(opening, operations, run)
+  expect(live).toHaveLength(7)
+  const project = opening.project.peek()
+  projects.closeProject()
+  await expect(live[0].read()).rejects.toBeDefined()
+  const reopened = projects.openProject({
+    ...project,
+    contents: await getProjectContents(operations, root),
+  })
+  const assets = projectAssets(reopened, operations, run)
+  for (const item of assets) {
+    expect(Buffer.from(await item.read())).toEqual(
+      await readFile(join(root, run, item.name))
+    )
+  }
+  expect(assets).toHaveLength(7)
+})
+
+it('rejects a run collision on the first frame and permits a diagnostic-only run', async (ctx) => {
+  const { root, submit, chunk } = await setup(ctx)
+  await mkdir(join(root, dirname(run)), { recursive: true })
+  expect(
+    await submit({ ...chunk('von_mises.obj', 'abc', run), size: 5 })
+  ).toMatchObject({ status: 'rejected', error: 'directory_exists' })
+  const fresh = `analysis/run-1797619106095-${crypto.randomUUID()}/${crypto.randomUUID()}`
+  expect(
+    await submit({
+      ...chunk('report.md', '# Analysis incomplete\n\nNo convergence', fresh),
+      transfer_id: crypto.randomUUID(),
+    })
+  ).toMatchObject({ status: 'succeeded' })
+})
+
+it.for(['readonly', 'cloud'] as const)(
+  'does not advertise or save on a %s project',
+  async (mode, ctx) => {
+    const { catalog, submit, chunk, root } = await setup(ctx, mode)
+    expect(catalog.commands).not.toContainEqual(
+      expect.objectContaining({ id: 'project.save_results' })
+    )
+    expect(await submit(chunk('velocity.obj', 'test'))).toMatchObject({
+      status: 'rejected',
+    })
+    expect(await readdir(root)).toEqual(['main.kcl'])
+  }
+)
+
+it('rejects other projects, arbitrary paths, extra arguments, invalid offsets, sizes, data and markers', async (ctx) => {
+  const { root, submit, chunk } = await setup(ctx)
+  for (const partial of [
+    { project_id: 'local:other' },
+    { directory: '../evil' },
+    { path: 'steps/../main.kcl' },
+    { path: 'steps/2.md' },
+    { path: '/evil.png', directory: run },
+    { path: 'NUL.png', directory: run },
+    { path: 'Pressure.obj', directory: run },
+    { path: 'other.obj', directory: run },
+    { path: 'fields.vtu', directory: run, size: 64 * 1024 * 1024 + 1 },
+    { extra: true },
+    { offset: 1 },
+    { size: 0 },
+    { size: 100 * 1024 * 1024 + 1 },
+    { final: 1 },
+    { data: '$' },
+  ]) {
+    expect(
+      await submit({
+        ...chunk('velocity.obj', 'test'),
+        transfer_id: crypto.randomUUID(),
+        ...partial,
+      })
+    ).toMatchObject({ status: 'rejected' })
+  }
+  expect(await readdir(root)).toEqual(['main.kcl'])
+})
+
+it('rejects symlinked parents and never writes through them', async (ctx) => {
+  const { root, submit, chunk } = await setup(ctx)
+  await symlink(root, join(root, 'analysis'), 'junction')
+  expect(await submit(chunk('velocity.obj', 'test'))).toMatchObject({
+    status: 'rejected',
+  })
+  expect((await readdir(root)).sort()).toEqual(['analysis', 'main.kcl'])
+})
+
+it.for(['project', 'account', 'socket', 'turn'] as const)(
+  'abandons unfinished data after a change of %s',
+  async (kind, ctx) => {
+    const {
+      transport,
+      projects,
+      opening,
+      chunk,
+      submit,
+      socket,
+      changeAccount,
+    } = await setup(ctx)
+    const step = chunk('velocity.obj', 'ab')
+    expect(await submit({ ...step, data: btoa('a') })).toMatchObject({
+      status: 'succeeded',
+    })
+    let ws = socket
+    if (kind === 'project') {
+      const release = projects.retain(opening)
+      if (release instanceof Error) {
+        throw release
+      }
+      projects.suspend()
+      projects.openProject(opening.project.peek(), { reuse: true })
+      release()
+    }
+    if (kind === 'account') {
+      changeAccount()
+    }
+    if (kind === 'socket') {
+      ws = new WebSocket('ws://example.invalid')
+      transport.advertise(ws)
+    }
+    if (kind === 'turn') {
+      await transport.prepareTurn?.('another', 'current', projectId)
+    }
+    expect(
+      await submit({ ...step, offset: 1, data: btoa('b') }, ws)
+    ).toMatchObject({ status: 'rejected' })
+    expect(projects.listFiles()).toEqual([])
+  }
+)
+
+it('verifies browser storage without bounded reads and rejects changed or oversized files', async (ctx) => {
+  const { submit, chunk, opening, files, root } = await setup(ctx, 'browser')
+  const summary = chunk('summary.json', '{}')
+  const report = chunk('report.md', '# Flow')
+  expect(await submit(summary)).toMatchObject({ status: 'succeeded' })
+  expect(await submit(report)).toMatchObject({ status: 'succeeded' })
+  const saved = projectAssets(opening, files, run).find(
+    (a) => a.name === 'summary.json'
+  )
+  if (!saved) throw new Error('Missing saved summary')
+  expect(new TextDecoder().decode(await saved.read())).toBe('{}')
+  await writeFile(
+    join(root, run, 'summary.json'),
+    Buffer.alloc(2 * 1024 * 1024 + 1)
+  )
+  await expect(saved.read()).rejects.toBeInstanceOf(Error)
+})
+
+it('rejects a corrupt chunk and does not commit an early report', async (ctx) => {
+  const { submit, chunk, root, projects } = await setup(ctx)
+  expect(
+    await submit({ ...chunk('velocity.obj', 'bad'), sha256: '0'.repeat(64) })
+  ).toMatchObject({ status: 'rejected' })
+  expect(await readdir(join(root, run))).toEqual([])
+  expect(projects.listFiles()).toEqual([])
+  const next = run.replace('1797619106095', '1797619106096')
+  expect(
+    await submit({
+      ...chunk('report.md', '# Flow', next),
+      transfer_id: crypto.randomUUID(),
+    })
+  ).toMatchObject({ status: 'rejected' })
+  expect(await readdir(join(root, next))).toEqual([])
+})
