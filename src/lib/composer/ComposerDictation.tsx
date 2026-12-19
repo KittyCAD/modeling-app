@@ -10,11 +10,12 @@ interface RecognizedSpeech {
 
 interface Recognition {
   continuous: boolean
+  interimResults: boolean
   lang: string
   onresult: ((event: RecognizedSpeech) => void) | null
   onerror: ((event: { error: string }) => void) | null
   onend: (() => void) | null
-  start(track: MediaStreamTrack): void
+  start(): void
   stop(): void
   abort(): void
 }
@@ -117,6 +118,8 @@ export function ComposerDictation({
     let stopWaveform: (() => void) | undefined
     let started = false
     let finished = false
+    let partial = ''
+    let committed = false
     let finishTimeout: ReturnType<typeof setTimeout> | undefined
     const release = () => {
       if (finished) return
@@ -134,6 +137,11 @@ export function ComposerDictation({
       setPhase('idle')
       setProblem(message)
     }
+    function finish() {
+      if (session.current !== current) return
+      if (partial) transcript.current(partial)
+      end(committed || partial ? '' : 'No speech detected. Try again.')
+    }
     const current: Session = {
       stop() {
         if (!started) {
@@ -142,9 +150,9 @@ export function ComposerDictation({
         }
         setPhase('finishing')
         finishTimeout = setTimeout(() => {
-          current.dispose()
-          setPhase('idle')
-        }, 4000)
+          finish()
+          recognizer.abort()
+        }, 10000)
         try {
           recognizer.stop()
         } catch {
@@ -159,17 +167,27 @@ export function ComposerDictation({
     session.current = current
     recognizer.lang = navigator.language
     recognizer.continuous = true
+    recognizer.interimResults = true
     recognizer.onresult = ({ resultIndex, results }) => {
       if (session.current !== current) return
-      const words = []
-      for (let index = resultIndex; index < results.length; index++) {
-        if (results[index].isFinal)
-          words.push(results[index][0].transcript.trim())
+      // The browser can revise or remove interim words. Rebuild that suffix
+      // on each event and insert it only if recognition ends before finalizing.
+      const pending = []
+      const finals = []
+      for (let index = 0; index < results.length; index++) {
+        const result = results[index]
+        const text = result[0].transcript.trim()
+        if (!text) continue
+        if (!result.isFinal) pending.push(text)
+        else if (index >= resultIndex) finals.push(text)
       }
-      const text = words.filter(Boolean).join(' ')
-      if (text) transcript.current(text)
+      partial = pending.join(' ')
+      if (finals.length) {
+        committed = true
+        transcript.current(finals.join(' '))
+      }
     }
-    recognizer.onend = () => end()
+    recognizer.onend = finish
     recognizer.onerror = ({ error }) =>
       end(
         error === 'no-speech'
@@ -198,7 +216,7 @@ export function ComposerDictation({
       stopWaveform = drawWaveform(canvas.current, analyser)
       void audio.resume().catch(() => {})
       started = true
-      recognizer.start(track)
+      recognizer.start()
       if (session.current === current) setPhase('listening')
     } catch (error) {
       end(

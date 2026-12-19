@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ComposerDictation } from '@src/lib/composer/ComposerDictation'
+import { Composer } from '@src/lib/composer/Composer'
 
 function mockMicrophone() {
   const stopTrack = vi.fn()
@@ -115,6 +116,103 @@ it('releases a microphone grant that arrives after the Composer has closed', asy
     await waitFor(() => expect(audio.stopTrack).toHaveBeenCalledOnce())
     expect(audio.recognition.start).not.toHaveBeenCalled()
   } finally {
+    audio.restore()
+  }
+})
+
+it.each([true, false])(
+  'keeps the Welcome draft when Stop receives a final result: %s',
+  async (final) => {
+    const audio = mockMicrophone()
+    try {
+      const onDraftChange = vi.fn()
+      render(
+        <Composer
+          surface="inline"
+          label="Composer"
+          behaviors={[]}
+          onDraftChange={onDraftChange}
+        />
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+      await screen.findByText('Listening for dictation')
+      const result = (text: string, isFinal = false) =>
+        act(() =>
+          audio.recognition.onresult?.({
+            resultIndex: 0,
+            results: [{ isFinal, 0: { transcript: text } }],
+          })
+        )
+      result('a')
+      result('a bracket')
+      expect(onDraftChange).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }))
+      if (final) result('a red bracket', true)
+      act(() => audio.recognition.onend?.())
+      expect(onDraftChange).toHaveBeenCalledOnce()
+      expect(screen.getByLabelText('Composer')).toHaveTextContent(
+        final ? 'a red bracket' : 'a bracket'
+      )
+      expect(audio.stopTrack).toHaveBeenCalledOnce()
+    } finally {
+      audio.restore()
+    }
+  }
+)
+
+it('explains when recognition ends without any text', async () => {
+  const audio = mockMicrophone()
+  try {
+    render(
+      <ComposerDictation
+        disabled={false}
+        onTranscript={vi.fn()}
+        onActiveChange={() => {}}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+    await screen.findByText('Listening for dictation')
+    fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }))
+    act(() => audio.recognition.onend?.())
+    expect(screen.getByRole('status')).toHaveTextContent('No speech detected')
+  } finally {
+    audio.restore()
+  }
+})
+
+it('keeps the unfinished suffix once if the browser never ends recognition', async () => {
+  const audio = mockMicrophone()
+  try {
+    const update = vi.fn()
+    render(
+      <ComposerDictation
+        disabled={false}
+        onTranscript={update}
+        onActiveChange={() => {}}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+    await screen.findByText('Listening for dictation')
+    expect(audio.recognition.start).toHaveBeenCalledWith()
+    expect(audio.recognition).toHaveProperty('interimResults', true)
+    const first = { isFinal: true, 0: { transcript: 'Make' } }
+    act(() =>
+      audio.recognition.onresult?.({ resultIndex: 0, results: [first] })
+    )
+    act(() =>
+      audio.recognition.onresult?.({
+        resultIndex: 1,
+        results: [first, { isFinal: false, 0: { transcript: 'a bracket' } }],
+      })
+    )
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }))
+    await act(() => vi.advanceTimersByTime(10000))
+    expect(update.mock.calls).toEqual([['Make'], ['a bracket']])
+    expect(audio.recognition.abort).toHaveBeenCalledOnce()
+    expect(audio.stopTrack).toHaveBeenCalledOnce()
+  } finally {
+    vi.useRealTimers()
     audio.restore()
   }
 })
