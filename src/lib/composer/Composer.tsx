@@ -435,7 +435,11 @@ export function Composer(props: Props) {
     }
   })
   return (
-    <div className={styles.composer} aria-busy={pending || attachments.loading}>
+    <div
+      className={styles.composer}
+      data-surface={surface}
+      aria-busy={pending || attachments.loading}
+    >
       <div
         ref={pill}
         inert={inMode}

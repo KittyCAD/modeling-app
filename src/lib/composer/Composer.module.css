@@ -16,7 +16,21 @@
   border-radius: 1.55rem;
   background: color-mix(in srgb, currentColor 3%, transparent);
   box-shadow: 0 2px 5px #00000008;
-  transition: border-color 0.12s ease;
+  transition: border-color 80ms ease;
+}
+.composer[data-surface="palette"] {
+  pointer-events: auto;
+}
+.composer[data-surface="palette"] > .pill {
+  background: oklch(var(--_surface-default));
+  box-shadow:
+    0 8px 28px #0002,
+    0 2px 5px #0001;
+}
+.composer[data-surface="palette"] > .pill:focus-within {
+  box-shadow:
+    0 0 0 2px #547aff22,
+    0 8px 28px #0002;
 }
 .pill:focus-within {
   border-color: #547aff;
@@ -256,8 +270,8 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .card > form {
-    animation: reveal 110ms ease-out 75ms backwards;
-    transition: opacity 75ms ease-out;
+    animation: reveal 75ms ease-out 45ms backwards;
+    transition: opacity 50ms ease-out;
   }
   .card[inert] > form {
     animation: none;

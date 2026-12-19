@@ -74,6 +74,7 @@ export const CommandBar = () => {
     }
   }, [cmd, isCommandBarOpen, isPaletteVisible, selectedCommand])
 
+  const selectingCommand = commandBarState.matches('Selecting command')
   const showsCodemodReview =
     commandBarState.matches('Review') &&
     reviewValidationDetails?.type === 'codemod'
@@ -194,13 +195,13 @@ export const CommandBar = () => {
       <WrapperComponent.Panel
         // The command actor owns visibility, not Popover's toggle state.
         {...(isArgumentThatShouldBeHardToDismiss ? { static: true } : {})}
-        className={`relative z-50 pointer-events-auto w-full ${
+        className={`relative z-50 w-full p-3 mx-auto ${
           showsCodemodReview ? 'max-w-3xl' : 'max-w-xl'
-        } p-3 mx-auto border rounded-3xl shadow-lg bg-chalkboard-10 dark:bg-chalkboard-100 dark:border-chalkboard-70`}
+        } ${selectingCommand ? 'pointer-events-none' : 'pointer-events-auto border rounded-3xl shadow-lg bg-chalkboard-10 dark:bg-chalkboard-100 dark:border-chalkboard-70'}`}
         as="div"
         data-testid="command-bar"
       >
-        {commandBarState.matches('Selecting command') ? (
+        {selectingCommand ? (
           <CommandComposer
             options={commands.filter(
               (command: Command) =>
@@ -227,7 +228,7 @@ export const CommandBar = () => {
         )}
         <div
           className={
-            commandBarState.matches('Selecting command')
+            selectingCommand
               ? 'hidden'
               : 'flex flex-col gap-2 !absolute right-2 top-2 m-0 p-0 border-none bg-transparent hover:bg-transparent'
           }

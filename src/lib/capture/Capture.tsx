@@ -77,7 +77,7 @@ function Capture({
         },
         { transform: 'none', borderRadius: '8px' },
       ],
-      { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+      { duration: 120, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
     )
     return () => enter.cancel()
   }, [image])

@@ -82,7 +82,7 @@ function animateCard(
   }
   const card = { transform: 'none', borderRadius: '1.25rem' }
   return panel.animate(closing ? [card, pill] : [pill, card], {
-    duration: 170,
+    duration: 115,
     easing: 'cubic-bezier(.2,.8,.2,1)',
     fill: closing ? 'forwards' : 'none',
   })

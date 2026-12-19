@@ -115,11 +115,11 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .toolbar {
-    animation: rise 150ms cubic-bezier(0.2, 0.8, 0.2, 1) 35ms backwards;
+    animation: rise 100ms cubic-bezier(0.2, 0.8, 0.2, 1) 20ms backwards;
   }
   .hint,
   .crop {
-    animation: reveal 100ms ease-out 80ms backwards;
+    animation: reveal 65ms ease-out 55ms backwards;
   }
 }
 @keyframes rise {
