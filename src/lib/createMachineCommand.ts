@@ -249,6 +249,7 @@ export function buildCommandArgument<
       allowUncalculated: arg.allowUncalculated,
       inputToKclValue: arg.inputToKclValue,
       kclValueToInput: arg.kclValueToInput,
+      reverseDirection: arg.reverseDirection,
       createVariable: arg.createVariable,
       variableName: arg.variableName,
       defaultValue: arg.defaultValue,

@@ -61,6 +61,7 @@ vi.mock('@src/lib/useCalculateKclExpression', () => ({
 }))
 
 import { CommandKclInput } from '@src/components/CommandBar/CommandKclInput'
+import { ReversibleLengthInput } from '@src/lib/modelingDialog/ReversibleLengthInput'
 import { app } from '@src/lib/boot'
 import { getInVariableCase } from '@src/lib/utils'
 
@@ -92,6 +93,40 @@ async function renderInput(
 }
 
 describe('CommandKclInput', () => {
+  it('reverses extrusion while leaving the length in the input', async () => {
+    const onChange = vi.fn<(change: CommandKclChange) => void>()
+    await act(async () => {
+      render(
+        <ReversibleLengthInput
+          {...dependencies}
+          name="length"
+          arg={{ inputType: 'kcl', required: true }}
+          label="Length"
+          value="50mm"
+          selectionRanges={{ graphSelections: [], otherSelections: [] }}
+          onChange={onChange}
+          onValidationChange={vi.fn()}
+        />
+      )
+    })
+    const toggle = screen.getByRole('button', { name: 'Reverse direction' })
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('textbox', { name: 'Length' })).toHaveTextContent(
+      '50mm'
+    )
+    expect(onChange).toHaveBeenLastCalledWith({
+      source: 'calculation',
+      value: expect.objectContaining({ valueText: '-(50mm)' }),
+    })
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(onChange).toHaveBeenLastCalledWith({
+      source: 'calculation',
+      value: expect.objectContaining({ valueText: '50mm' }),
+    })
+  })
+
   it('reports toggling variable creation as a user edit before recalculation', async () => {
     const onChange = await renderInput()
     onChange.mockClear()
