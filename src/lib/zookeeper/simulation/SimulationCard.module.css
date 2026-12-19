@@ -1,0 +1,219 @@
+.card {
+  --ink: oklch(var(--_foreground-default));
+  --muted: oklch(var(--_foreground-2));
+  --base: oklch(var(--_surface-default));
+  --raised: oklch(var(--_surface-2));
+  --line: oklch(var(--_border-4));
+  --a: #008569;
+  --b: #6558cb;
+  margin-block: 12px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--base);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: normal;
+  container-type: inline-size;
+}
+:global(.dark) .card {
+  --a: #79e7c7;
+  --b: #adb2ff;
+}
+.card header,
+.split > div,
+.toolbar,
+.toolbar > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.card header,
+.split > div {
+  justify-content: space-between;
+}
+.card header {
+  padding: 11px 12px 6px;
+}
+.card header span,
+.card details {
+  color: var(--muted);
+  font-size: 11px;
+}
+.card strong {
+  font-weight: 600;
+}
+.split {
+  padding: 0 12px 12px;
+}
+.split span {
+  text-transform: capitalize;
+  overflow-wrap: anywhere;
+}
+.split strong {
+  font-size: 19px;
+  margin-left: 2px;
+  letter-spacing: -0.03em;
+}
+.split span:nth-child(odd) {
+  color: var(--a);
+}
+.split span:nth-child(even) {
+  color: var(--b);
+}
+.split > div:first-child {
+  flex-wrap: wrap;
+}
+.split > div:last-child {
+  gap: 2px;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.split i {
+  height: 6px;
+  background: var(--a);
+}
+.split i:nth-child(even) {
+  background: var(--b);
+}
+.card dialog {
+  color: inherit;
+  background: var(--base);
+  padding: 0;
+  border: 0;
+}
+.card dialog:not(:modal) {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  margin: 0;
+}
+.card dialog:modal {
+  width: min(90vw, 1150px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: auto;
+}
+.card dialog::backdrop {
+  background: #080b10ae;
+}
+.card button,
+.card select {
+  color: var(--muted);
+  font: inherit;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.card button:hover,
+.card button[aria-pressed="true"],
+.card select {
+  background: var(--raised);
+  color: var(--ink);
+}
+.card button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.toolbar {
+  padding: 7px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 11.5px;
+}
+.toolbar > div {
+  gap: 1px;
+}
+.toolbar > :first-child {
+  margin-right: auto;
+  max-width: 100%;
+}
+.toolbar > div:nth-child(2) {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.toolbar > button {
+  padding: 5px;
+}
+.viewport {
+  height: clamp(210px, 68cqw, 350px);
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 40%, #202831, #13161c);
+  position: relative;
+  color: #d5dbe5;
+  overflow: hidden;
+}
+.card dialog:modal .viewport {
+  height: min(74vh, calc(92vh - 150px));
+}
+.viewport img,
+.viewport canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  object-fit: contain;
+}
+.viewport img {
+  background: white;
+}
+.viewport canvas {
+  cursor: grab;
+  touch-action: none;
+}
+.viewport canvas:active {
+  cursor: grabbing;
+}
+.card details {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+.card summary {
+  cursor: pointer;
+  list-style: revert;
+}
+.card small {
+  display: block;
+  overflow-wrap: anywhere;
+  margin: 7px 0;
+  font: 11px / 1.45 monospace;
+}
+.card details button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 325px) {
+  .toolbar button {
+    padding-inline: 4px;
+  }
+  .toolbar {
+    font-size: 11px;
+  }
+}
+
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 0 12px 10px;
+}
+.metrics strong {
+  display: block;
+  color: var(--a);
+  font-size: 15px;
+}
+.card details p {
+  color: var(--ink);
+  font-size: 12px;
+  margin: 6px 0;
+}

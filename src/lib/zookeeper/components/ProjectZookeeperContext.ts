@@ -9,6 +9,7 @@ import { createContext, type RefObject } from 'react'
 export const ProjectZookeeperContext = createContext<
   | {
       opening: OpenProjectSession
+      files: ProjectConversationInputs['files']
       auth: ProjectConversationInputs['auth']
       settings: ProjectConversationInputs['settings']
       editableCopy: ProjectConversationInputs['editableCopy']
