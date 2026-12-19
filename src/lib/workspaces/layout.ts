@@ -503,6 +503,16 @@ export function createArrangement(
     root: layout,
     statusBar: pruneStatus(statusBar, layout),
   })
+  // Layout edits preserve untouched leaf references. Restore just those leaves
+  // before saving so an explicit expansion wins and unrelated edits stay clean.
+  const temporary = signal<{
+    select: (root: Layout) => LayoutLeaf[]
+    folded: Map<LayoutLeaf, LayoutLeaf>
+    originals: Map<LayoutLeaf, LayoutLeaf>
+  }>()
+  const visible = computed(() =>
+    replaceLeaves(current.value.root, temporary.value?.folded)
+  )
   const reveal = signal<{ placementId: string } | undefined>()
   const dropPreview = signal<
     { placement: StatusPlacement; to: Destination } | undefined
@@ -576,6 +586,8 @@ export function createArrangement(
   }
   function record(next: Snapshot, changed?: HistoryStep['changed']) {
     const previous = current.peek()
+    const root = replaceLeaves(next.root, temporary.peek()?.originals)
+    if (root !== next.root) next = { ...next, root }
     if (!validLayout(next.root, workspace.defaultScope)) return
     if (next === previous) {
       apply(next)
@@ -651,7 +663,7 @@ export function createArrangement(
   function set(root: Layout) {
     const previous = current.peek()
     record(
-      root === previous.root
+      root === previous.root || root === visible.peek()
         ? previous
         : { root, statusBar: pruneStatus(previous.statusBar, root) }
     )
@@ -685,7 +697,24 @@ export function createArrangement(
       return handle(entry)
     },
     wasRemoved: (areaId: string) => removedAreas.has(areaId),
-    get: () => current.value.root,
+    get: () => visible.value,
+    savedLayout: () => current.value.root,
+    collapseTemporarily(select: ((root: Layout) => LayoutLeaf[]) | undefined) {
+      if (temporary.peek()?.select === select) return
+      if (!select) {
+        temporary.value = undefined
+        return
+      }
+      const folded = new Map<LayoutLeaf, LayoutLeaf>()
+      const originals = new Map<LayoutLeaf, LayoutLeaf>()
+      for (const item of select(current.peek().root)) {
+        if (item.collapsed) continue
+        const tab = { ...item, collapsed: true }
+        folded.set(item, tab)
+        originals.set(tab, item)
+      }
+      temporary.value = { select, folded, originals }
+    },
     statusBar: computed(() => current.value.statusBar),
     setStatus(statusBar: StatusLayout) {
       record({
@@ -700,7 +729,7 @@ export function createArrangement(
     dropPreview,
     reveal,
     revealPlacement(placementId: string) {
-      const root = current.peek().root
+      const root = visible.peek()
       const item = leaves(root).find((a) => a.id === placementId)
       if (!item || item.areaId === emptyId) return
       if (item.collapsed)
@@ -756,6 +785,20 @@ export function createArrangement(
         statusBar: definition.statusBar ?? emptyStatus,
       }),
   }
+}
+
+function replaceLeaves(
+  root: Layout,
+  replacements?: Map<LayoutLeaf, LayoutLeaf>
+): Layout {
+  if (!replacements?.size) return root
+  if (root.kind === 'area') return replacements.get(root) ?? root
+  const children = root.children.map((child) =>
+    replaceLeaves(child, replacements)
+  )
+  return children.some((child, index) => child !== root.children[index])
+    ? { ...root, children }
+    : root
 }
 
 export function leaves(root: Layout): LayoutLeaf[] {
