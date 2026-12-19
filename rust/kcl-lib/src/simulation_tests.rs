@@ -10593,3 +10593,24 @@ block_simulation!(kcl4_blocks_pipe_explicit);
 block_simulation!(kcl4_blocks_pipe_implicit);
 block_simulation!(kcl4_blocks_pipe_local);
 block_simulation!(pipe_callback_kcl3);
+mod gear_spur_profile {
+    const TEST_NAME: &str = "gear_spur_profile";
+
+    /// Test parsing KCL.
+    #[test]
+    fn parse() {
+        super::parse(TEST_NAME)
+    }
+
+    /// Test that parsing and unparsing KCL produces the original KCL input.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn unparse() {
+        super::unparse(TEST_NAME).await
+    }
+
+    /// Test that KCL is executed correctly.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn kcl_test_execute() {
+        super::execute(TEST_NAME).await
+    }
+}

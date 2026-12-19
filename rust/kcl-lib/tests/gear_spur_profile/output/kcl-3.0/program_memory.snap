@@ -1,0 +1,1049 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Variables in memory after executing gear_spur_profile.kcl
+---
+{
+  "a": {
+    "type": "Solid",
+    "value": {
+      "type": "Solid",
+      "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
+      "artifactId": "[uuid]",
+      "value": [
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudeArc"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        }
+      ],
+      "sketch": {
+        "creatorType": "sketch",
+        "type": "Sketch",
+        "id": "[uuid]",
+        "paths": [
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -0.11199156170965599,
+              15.281747331928035
+            ],
+            "tag": null,
+            "to": [
+              -0.8375197144371557,
+              17.22965643093121
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -0.8375197144371557,
+              17.22965643093121
+            ],
+            "tag": null,
+            "to": [
+              -2.1617490858213952,
+              17.114010076248945
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -2.1617490858213952,
+              17.114010076248945
+            ],
+            "tag": null,
+            "to": [
+              -2.538643444514949,
+              15.069825250758717
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -2.538643444514949,
+              15.069825250758717
+            ],
+            "tag": null,
+            "to": [
+              -2.304889041836772,
+              13.682218807811136
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "ccw": true,
+            "center": [
+              -0.0,
+              -0.0
+            ],
+            "from": [
+              -2.304889041836772,
+              13.682218807811136
+            ],
+            "radius": 13.875,
+            "tag": null,
+            "to": [
+              -4.186780440464044,
+              13.228246087193408
+            ],
+            "type": "Arc",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -4.186780440464044,
+              13.228246087193408
+            ],
+            "tag": null,
+            "to": [
+              -4.611390190973086,
+              14.569812082981063
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -4.611390190973086,
+              14.569812082981063
+            ],
+            "tag": null,
+            "to": [
+              -0.11199156170965599,
+              15.281747331928035
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          }
+        ],
+        "on": {
+          "type": "plane",
+          "artifactId": "[uuid]",
+          "id": "[uuid]",
+          "objectId": 0,
+          "kind": "Custom",
+          "origin": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "units": "mm"
+          },
+          "xAxis": {
+            "x": 1.0,
+            "y": 0.0,
+            "z": 0.0,
+            "units": null
+          },
+          "yAxis": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0,
+            "units": null
+          },
+          "zAxis": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.0,
+            "units": null
+          }
+        },
+        "start": {
+          "from": [
+            -0.11199156170965599,
+            15.281747331928035
+          ],
+          "to": [
+            -0.11199156170965599,
+            15.281747331928035
+          ],
+          "units": "mm",
+          "tag": null,
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          }
+        },
+        "artifactId": "[uuid]",
+        "originalId": "[uuid]",
+        "units": "mm",
+        "isClosed": "explicitly"
+      },
+      "startCapId": "[uuid]",
+      "endCapId": "[uuid]",
+      "units": "mm",
+      "sectional": false
+    }
+  },
+  "large42": {
+    "type": "Solid",
+    "value": {
+      "type": "Solid",
+      "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
+      "artifactId": "[uuid]",
+      "value": [
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudeArc"
+        }
+      ],
+      "sketch": {
+        "creatorType": "sketch",
+        "type": "Sketch",
+        "id": "[uuid]",
+        "paths": [
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              0.05956393049199524,
+              39.560626268470756
+            ],
+            "control2": [
+              0.05042621557834552,
+              39.705360582166286
+            ],
+            "from": [
+              0.06194695816087372,
+              39.49995142496221
+            ],
+            "tag": null,
+            "to": [
+              0.015738870765707683,
+              39.93142125147687
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              -0.01894847404693015,
+              40.157481920787454
+            ],
+            "control2": [
+              -0.07921717525412245,
+              40.46486282073721
+            ],
+            "from": [
+              0.015738870765707683,
+              39.93142125147687
+            ],
+            "tag": null,
+            "to": [
+              -0.18321192643887085,
+              40.84768007965625
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              -0.2872066776236193,
+              41.23049733857529
+            ],
+            "control2": [
+              -0.43495807309265727,
+              41.68874041257125
+            ],
+            "from": [
+              -0.18321192643887085,
+              40.84768007965625
+            ],
+            "tag": null,
+            "to": [
+              -0.6434925724291506,
+              42.21349983339667
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              -0.852027071765644,
+              42.738259254222086
+            ],
+            "control2": [
+              -1.1213735482723037,
+              43.329520247503176
+            ],
+            "from": [
+              -0.6434925724291506,
+              42.21349983339667
+            ],
+            "tag": null,
+            "to": [
+              -1.4669936650328745,
+              43.97553785443395
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -1.4669936650328745,
+              43.97553785443395
+            ],
+            "tag": null,
+            "to": [
+              -2.993193595923227,
+              43.89807276062725
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              -3.2716263603772413,
+              43.22038019813844
+            ],
+            "control2": [
+              -3.479721738249833,
+              42.604885762509355
+            ],
+            "from": [
+              -2.993193595923227,
+              43.89807276062725
+            ],
+            "tag": null,
+            "to": [
+              -3.6340511412949947,
+              42.06170851472161
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              -3.7883805443401566,
+              41.51853126693386
+            ],
+            "control2": [
+              -3.8889741934200157,
+              41.04768298192784
+            ],
+            "from": [
+              -3.6340511412949947,
+              42.06170851472161
+            ],
+            "tag": null,
+            "to": [
+              -3.953673153405051,
+              40.65630336240593
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              -4.018372113390086,
+              40.264923742884015
+            ],
+            "control2": [
+              -4.047207888953507,
+              39.95302018079025
+            ],
+            "from": [
+              -3.953673153405051,
+              40.65630336240593
+            ],
+            "tag": null,
+            "to": [
+              -4.0588276818160915,
+              39.72460910725586
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              -4.0704474746786765,
+              39.49619803372147
+            ],
+            "control2": [
+              -4.064883468456023,
+              39.351282329846725
+            ],
+            "from": [
+              -4.0588276818160915,
+              39.72460910725586
+            ],
+            "tag": null,
+            "to": [
+              -4.0611107490359535,
+              39.29067802270743
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "ccw": true,
+            "center": [
+              -0.0,
+              -0.0
+            ],
+            "from": [
+              -4.0611107490359535,
+              39.29067802270743
+            ],
+            "radius": 39.5,
+            "tag": null,
+            "to": [
+              -5.825907212404826,
+              39.06800231842485
+            ],
+            "type": "Arc",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -5.825907212404826,
+              39.06800231842485
+            ],
+            "tag": null,
+            "to": [
+              0.06194695816087372,
+              39.49995142496221
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          }
+        ],
+        "on": {
+          "type": "plane",
+          "artifactId": "[uuid]",
+          "id": "[uuid]",
+          "objectId": 2,
+          "kind": "Custom",
+          "origin": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "units": "mm"
+          },
+          "xAxis": {
+            "x": 1.0,
+            "y": 0.0,
+            "z": 0.0,
+            "units": null
+          },
+          "yAxis": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0,
+            "units": null
+          },
+          "zAxis": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.0,
+            "units": null
+          }
+        },
+        "start": {
+          "from": [
+            0.06194695816087372,
+            39.49995142496221
+          ],
+          "to": [
+            0.06194695816087372,
+            39.49995142496221
+          ],
+          "units": "mm",
+          "tag": null,
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          }
+        },
+        "artifactId": "[uuid]",
+        "originalId": "[uuid]",
+        "units": "mm",
+        "isClosed": "explicitly"
+      },
+      "startCapId": "[uuid]",
+      "endCapId": "[uuid]",
+      "units": "mm",
+      "sectional": false
+    }
+  },
+  "large85": {
+    "type": "Solid",
+    "value": {
+      "type": "Solid",
+      "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
+      "artifactId": "[uuid]",
+      "value": [
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudeArc"
+        }
+      ],
+      "sketch": {
+        "creatorType": "sketch",
+        "type": "Sketch",
+        "id": "[uuid]",
+        "paths": [
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              0.06816882104026789,
+              61.9143434164969
+            ],
+            "control2": [
+              0.06424456327413801,
+              62.01617022968117
+            ],
+            "from": [
+              0.06909190159544173,
+              61.874961424708246
+            ],
+            "tag": null,
+            "to": [
+              0.04764989576736702,
+              62.17952969972557
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              0.03105522826059604,
+              62.34288916976997
+            ],
+            "control2": [
+              0.001782377862454873,
+              62.56778030553206
+            ],
+            "from": [
+              0.04764989576736702,
+              62.17952969972557
+            ],
+            "tag": null,
+            "to": [
+              -0.04968498834016912,
+              62.85216820304685
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              -0.10115235454279312,
+              63.13655610056164
+            ],
+            "control2": [
+              -0.1748218820144356,
+              63.48043901757994
+            ],
+            "from": [
+              -0.04968498834016912,
+              62.85216820304685
+            ],
+            "tag": null,
+            "to": [
+              -0.2799412967586517,
+              63.88067982232178
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              -0.3850607115028678,
+              64.28092062706362
+            ],
+            "control2": [
+              -0.5216374617332633,
+              64.73751684093219
+            ],
+            "from": [
+              -0.2799412967586517,
+              63.88067982232178
+            ],
+            "tag": null,
+            "to": [
+              -0.6985373975450202,
+              65.2462607779498
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -0.6985373975450202,
+              65.2462607779498
+            ],
+            "tag": null,
+            "to": [
+              -2.2164310524789683,
+              65.21234494625698
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              -2.3704310252284744,
+              64.69620737822348
+            ],
+            "control2": [
+              -2.486477271063473,
+              64.23396655349008
+            ],
+            "from": [
+              -2.2164310524789683,
+              65.21234494625698
+            ],
+            "tag": null,
+            "to": [
+              -2.5736147311895,
+              63.829429959126415
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              -2.6607521913155274,
+              63.42489336476276
+            ],
+            "control2": [
+              -2.7189884172211016,
+              63.078063144212145
+            ],
+            "from": [
+              -2.5736147311895,
+              63.829429959126415
+            ],
+            "tag": null,
+            "to": [
+              -2.75770202782818,
+              62.79166024200883
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              -2.796415638435258,
+              62.50525733980552
+            ],
+            "control2": [
+              -2.8156143493969035,
+              62.27928315496971
+            ],
+            "from": [
+              -2.75770202782818,
+              62.79166024200883
+            ],
+            "tag": null,
+            "to": [
+              -2.824895886671517,
+              62.11534550673519
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "control1": [
+              -2.83417742394613,
+              61.951407858500666
+            ],
+            "control2": [
+              -2.8335495971968254,
+              61.849507389827295
+            ],
+            "from": [
+              -2.824895886671517,
+              62.11534550673519
+            ],
+            "tag": null,
+            "to": [
+              -2.8327127314364544,
+              61.810123471654364
+            ],
+            "type": "Bezier",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "ccw": true,
+            "center": [
+              0.000000000000013766765505351941,
+              -0.0
+            ],
+            "from": [
+              -2.8327127314364544,
+              61.810123471654364
+            ],
+            "radius": 61.875,
+            "tag": null,
+            "to": [
+              -4.50071906503328,
+              61.711094244857186
+            ],
+            "type": "Arc",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -4.50071906503328,
+              61.711094244857186
+            ],
+            "tag": null,
+            "to": [
+              0.06909190159544173,
+              61.874961424708246
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          }
+        ],
+        "on": {
+          "type": "plane",
+          "artifactId": "[uuid]",
+          "id": "[uuid]",
+          "objectId": 1,
+          "kind": "Custom",
+          "origin": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "units": "mm"
+          },
+          "xAxis": {
+            "x": 1.0,
+            "y": 0.0,
+            "z": 0.0,
+            "units": null
+          },
+          "yAxis": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0,
+            "units": null
+          },
+          "zAxis": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.0,
+            "units": null
+          }
+        },
+        "start": {
+          "from": [
+            0.06909190159544173,
+            61.874961424708246
+          ],
+          "to": [
+            0.06909190159544173,
+            61.874961424708246
+          ],
+          "units": "mm",
+          "tag": null,
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          }
+        },
+        "artifactId": "[uuid]",
+        "originalId": "[uuid]",
+        "units": "mm",
+        "isClosed": "explicitly"
+      },
+      "startCapId": "[uuid]",
+      "endCapId": "[uuid]",
+      "units": "mm",
+      "sectional": false
+    }
+  }
+}

@@ -4,6 +4,8 @@
 
 @settings(defaultLengthUnit = mm, kclVersion = 2.0, experimentalFeatures = allow)
 
+// Center a sun tooth and the ring and planet tooth spaces on the positive Y axis.
+// The phase offsets preserve the standard library's original tooth orientation.
 // Create the outer ring gear for the planetary gearset
 gear::ring(
   nTeeth = 40,
@@ -12,6 +14,7 @@ gear::ring(
   helixAngle = -25deg,
   gearHeight = 5,
 )
+  |> rotate(yaw = 90deg + 180deg / 40 - 92.61362865517846deg)
 
 // Create a central sun gear using a small helical gear
 gear::helical(
@@ -21,24 +24,25 @@ gear::helical(
   helixAngle = 25deg,
   gearHeight = 5,
 )
-  |> rotate(yaw = -4)
+  |> rotate(yaw = 90deg - 98.92868655355724deg)
 
 // Create the first helical planet gear
 numPlanetGears = 4
 planetGear = gear::helical(
-  nTeeth = 12,
+  nTeeth = 14,
   module = 1.5,
   pressureAngle = 14deg,
   helixAngle = -25deg,
   gearHeight = 5,
 )
+  |> rotate(yaw = 90deg + 180deg / 14 - 97.59524800582696deg)
 
 // Move the first planet gear into place, then copy it around the sun.
-translate(planetGear, y = (12 + 12) / 2 * 1.5 + 2)
+translate(planetGear, y = (12 + 14) / 2 * 1.5, global = true)
   |> patternCircular3d(
        instances = numPlanetGears,
        axis = Z,
        center = [0, 0, 0],
        arcDegrees = 360deg,
-       rotateDuplicates = false,
+       rotateDuplicates = true,
      )

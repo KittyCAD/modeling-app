@@ -1,0 +1,29 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Physical properties gear_spur_profile.kcl
+---
+{
+  "bounding_box": {
+    "center": {
+      "x": -0.039017878315533494,
+      "y": -0.0077334401158992705,
+      "z": 3.0000000000000004
+    },
+    "dimensions": {
+      "x": 41.29194819976271,
+      "y": 41.36956623902787,
+      "z": 6.000000000000001
+    },
+    "unit": "mm"
+  },
+  "surface_area": {
+    "unit": "mm2",
+    "value": 2811.560917711578
+  },
+  "weight": {
+    "material_density": 1000.0,
+    "material_density_unit": "kg:m3",
+    "unit": "g",
+    "value": 4.5488287531437095
+  }
+}

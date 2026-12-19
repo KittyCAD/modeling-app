@@ -68,8 +68,8 @@ description: Artifact commands planetary-gearset.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 0.0000000000000017824043331153832,
-          "y": 29.108871788279895,
+          "x": -0.03972223715387754,
+          "y": 29.10884468560016,
           "z": 0.0
         }
       }
@@ -90,10 +90,10 @@ description: Artifact commands planetary-gearset.kcl
         "segment": {
           "type": "circular_involute",
           "start_radius": 29.108871788279895,
-          "end_radius": 31.5,
+          "end_radius": 31.875,
           "angle": {
             "unit": "degrees",
-            "value": 90.0
+            "value": 90.07818637783842
           },
           "reverse": false
         }
@@ -108,8 +108,8 @@ description: Artifact commands planetary-gearset.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -2.1973289229399477,
-            "y": 31.42326758318446,
+            "x": -2.018233735368417,
+            "y": 31.81104144144641,
             "z": 0.0
           },
           "relative": false
@@ -125,10 +125,10 @@ description: Artifact commands planetary-gearset.kcl
         "segment": {
           "type": "circular_involute",
           "start_radius": 29.108871788279895,
-          "end_radius": 31.5,
+          "end_radius": 31.875,
           "angle": {
             "unit": "degrees",
-            "value": 625.0909707585723
+            "value": -95.1490709325185
           },
           "reverse": true
         }
@@ -143,8 +143,42 @@ description: Artifact commands planetary-gearset.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -4.553630786124239,
-            "y": 28.750493273162785,
+            "x": -2.5577987018658956,
+            "y": 28.384990149738172,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -4.496790650346177,
+            "y": 28.143007548003098,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -4.592859736830268,
+            "y": 28.744252577242648,
             "z": 0.0
           },
           "relative": false
@@ -329,7 +363,7 @@ description: Artifact commands planetary-gearset.kcl
         },
         "total_rotation_angle": {
           "unit": "degrees",
-          "value": -4.455168708487248
+          "value": -4.452910127818427
         },
         "angle_step_size": {
           "unit": "degrees",
@@ -370,6 +404,32 @@ description: Artifact commands planetary-gearset.kcl
         "type": "solid3d_get_adjacency_info",
         "object_id": "[uuid]",
         "edge_id": "[uuid]"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "set_object_transform",
+        "object_id": "[uuid]",
+        "transforms": [
+          {
+            "translate": null,
+            "rotate_rpy": {
+              "property": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.8863713448215407
+              },
+              "set": false,
+              "origin": {
+                "type": "local"
+              }
+            },
+            "rotate_angle_axis": null,
+            "scale": null
+          }
+        ]
       }
     },
     {
@@ -436,8 +496,8 @@ description: Artifact commands planetary-gearset.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 0.000000000000000534721299934615,
-          "y": 8.732661536483969,
+          "x": -0.1742345238030031,
+          "y": 8.73092319525843,
           "z": 0.0
         }
       }
@@ -461,7 +521,7 @@ description: Artifact commands planetary-gearset.kcl
           "end_radius": 10.5,
           "angle": {
             "unit": "degrees",
-            "value": 90.0
+            "value": 91.1432442762172
           },
           "reverse": false
         }
@@ -476,8 +536,8 @@ description: Artifact commands planetary-gearset.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -2.4214666427956213,
-            "y": 10.21697114108815,
+            "x": -2.2171350733980035,
+            "y": 10.263250560436903,
             "z": 0.0
           },
           "relative": false
@@ -496,7 +556,7 @@ description: Artifact commands planetary-gearset.kcl
           "end_radius": 10.5,
           "angle": {
             "unit": "degrees",
-            "value": 611.9038409048754
+            "value": -106.71412883089728
           },
           "reverse": true
         }
@@ -511,8 +571,50 @@ description: Artifact commands planetary-gearset.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -4.3663307682419825,
-            "y": 7.562706733246366,
+            "x": -2.049126523004558,
+            "y": 6.823980179683939,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 0.0000000000000013322676295501878,
+            "y": -0.0
+          },
+          "radius": 7.125,
+          "start": {
+            "unit": "degrees",
+            "value": 106.71412883089728
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 121.1432442762172
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -4.5163531214588994,
+            "y": 7.474084023683103,
             "z": 0.0
           },
           "relative": false
@@ -634,7 +736,7 @@ description: Artifact commands planetary-gearset.kcl
               "property": {
                 "x": 0.0,
                 "y": 0.0,
-                "z": -4.0
+                "z": -8.928686553557242
               },
               "set": false,
               "origin": {
@@ -711,8 +813,8 @@ description: Artifact commands planetary-gearset.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 0.000000000000000534721299934615,
-          "y": 8.732661536483969,
+          "x": -0.15669136182105028,
+          "y": 10.186900111097536,
           "z": 0.0
         }
       }
@@ -732,11 +834,11 @@ description: Artifact commands planetary-gearset.kcl
         "path": "[uuid]",
         "segment": {
           "type": "circular_involute",
-          "start_radius": 8.732661536483969,
-          "end_radius": 10.5,
+          "start_radius": 10.188105125897962,
+          "end_radius": 12.0,
           "angle": {
             "unit": "degrees",
-            "value": 90.0
+            "value": 90.88123429991549
           },
           "reverse": false
         }
@@ -751,8 +853,8 @@ description: Artifact commands planetary-gearset.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -2.4214666427956213,
-            "y": 10.21697114108815,
+            "x": -2.1965738082035395,
+            "y": 11.797248132726303,
             "z": 0.0
           },
           "relative": false
@@ -767,11 +869,11 @@ description: Artifact commands planetary-gearset.kcl
         "path": "[uuid]",
         "segment": {
           "type": "circular_involute",
-          "start_radius": 8.732661536483969,
-          "end_radius": 10.5,
+          "start_radius": 10.188105125897962,
+          "end_radius": 12.0,
           "angle": {
             "unit": "degrees",
-            "value": 611.9038409048754
+            "value": -104.30926171173843
           },
           "reverse": true
         }
@@ -786,8 +888,50 @@ description: Artifact commands planetary-gearset.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -4.3663307682419825,
-            "y": 7.562706733246366,
+            "x": -2.13171746687981,
+            "y": 8.357416206065098,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -0.0,
+            "y": -0.0
+          },
+          "radius": 8.625,
+          "start": {
+            "unit": "degrees",
+            "value": 104.30926171173843
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 116.59552001420121
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -4.561104349090067,
+            "y": 9.110094026576236,
             "z": 0.0
           },
           "relative": false
@@ -810,7 +954,7 @@ description: Artifact commands planetary-gearset.kcl
           "y": 0.0,
           "z": 0.0
         },
-        "num_repetitions": 11,
+        "num_repetitions": 13,
         "arc_degrees": 360.0,
         "rotate_duplicates": true
       }
@@ -853,7 +997,7 @@ description: Artifact commands planetary-gearset.kcl
         },
         "total_rotation_angle": {
           "unit": "degrees",
-          "value": -14.843033759394757
+          "value": -12.722600365195506
         },
         "angle_step_size": {
           "unit": "degrees",
@@ -904,15 +1048,41 @@ description: Artifact commands planetary-gearset.kcl
         "object_id": "[uuid]",
         "transforms": [
           {
-            "translate": {
+            "translate": null,
+            "rotate_rpy": {
               "property": {
                 "x": 0.0,
-                "y": 20.0,
-                "z": 0.0
+                "y": 0.0,
+                "z": 5.261894851315901
               },
               "set": false,
               "origin": {
                 "type": "local"
+              }
+            },
+            "rotate_angle_axis": null,
+            "scale": null
+          }
+        ]
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "set_object_transform",
+        "object_id": "[uuid]",
+        "transforms": [
+          {
+            "translate": {
+              "property": {
+                "x": 0.0,
+                "y": 19.5,
+                "z": 0.0
+              },
+              "set": false,
+              "origin": {
+                "type": "global"
               }
             },
             "rotate_rpy": null,
@@ -940,7 +1110,7 @@ description: Artifact commands planetary-gearset.kcl
         },
         "num_repetitions": 3,
         "arc_degrees": 360.0,
-        "rotate_duplicates": false
+        "rotate_duplicates": true
       }
     }
   ]
