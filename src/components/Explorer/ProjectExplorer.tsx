@@ -1067,7 +1067,7 @@ export function ProjectExplorerTree({
         }))
         const anyParentFolderHasError = errorsAsKeyValue.some(
           ({ key, value }) => {
-            return key.indexOf(child.path) >= 0
+            return isPathWithinFileExplorerEntry(key, child.path)
           }
         )
         const hasRuntimeError =
