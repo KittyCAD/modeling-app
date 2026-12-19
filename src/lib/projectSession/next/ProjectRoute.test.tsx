@@ -6,6 +6,12 @@ import { MAX_EDITOR_TEXT_FILE_BYTES } from '@src/lib/constants'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import homeAreas from '@src/lib/home/registry'
+import manufacture from '@src/lib/manufacturing/registry'
+import { factoryService } from '@src/lib/manufacturing/registry/contract'
+import { leaves } from '@src/lib/workspaces/layout'
+import { removeArea } from '@src/lib/workspaces/layoutEdits'
+import { ProjectSwitchGuard } from '@src/lib/workspaces/ProjectSwitchGuard'
+import ModalContainer from 'react-modal-promise'
 import apiAreas from '@src/lib/apiAccount/registry'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import {
@@ -73,7 +79,7 @@ import {
   autoUpdateReadySignal,
 } from '@src/lib/autoUpdate'
 import * as desktop from '@src/lib/isDesktop'
-import { signal } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import { contribute, factory, Registry, provide, slot } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import markdownExtension from '@src/lib/markdown/registry'
@@ -104,6 +110,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import {
@@ -194,6 +201,7 @@ function createSession(
 describe('project screen', () => {
   const inputs = () => projectShellInputs(services)
   let services: Registry
+  const signedIn = signal(false)
   const openProject = (
     title: string,
     files?: Project['contents']['children']
@@ -216,6 +224,7 @@ describe('project screen', () => {
   })
   beforeEach(async () => {
     vi.clearAllMocks()
+    signedIn.value = false
     services = new Registry()
     tabRegistration = slot([workspaces])
     fileInputs = slot([])
@@ -253,10 +262,11 @@ describe('project screen', () => {
       ),
       provide(routerService, createRouterRegistryService()),
       provide(authService, {
-        user: signal(undefined),
+        user: computed(() => (signedIn.value ? { id: 'test' } : undefined)),
+        token: signal('test'),
         useUser: () => undefined,
         hasMultipleSignedInEnvironments: async () => false,
-        isLoggedIn: signal(false),
+        isLoggedIn: signedIn,
         send: vi.fn(),
       } as unknown as AuthRegistryService),
       provide(
@@ -293,6 +303,11 @@ describe('project screen', () => {
     autoUpdateReadySignal.value = null
     vi.restoreAllMocks()
     await services.dispose()
+    vi.unstubAllGlobals()
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith('zds.workspace.manufacture'))
+        window.localStorage.removeItem(key)
+    }
   })
   it.each([
     '/project/cloud-id',
@@ -1620,6 +1635,92 @@ describe('project screen', () => {
       </>
     )
   }
+  it('reveals the quote form in the same project tab without replaying earlier launches', async ({
+    onTestFinished,
+  }) => {
+    await services.replace(menuEntries, [manufacture])
+    const session = openProject('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+      {
+        name: 'drawing.pdf',
+        path: '/projects/Bracket/drawing.pdf',
+        children: null,
+      },
+    ])
+    const path = '/local/%2Fprojects%2FBracket'
+    const model = path + '?file=main.kcl&workspace='
+    const drawing = path + '?file=drawing.pdf&workspace='
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/local/:path',
+          element: (
+            <>
+              <RouterServiceSync router={services.required(routerService)} />
+              <ProjectView inputs={inputs()} session={session} />
+            </>
+          ),
+        },
+      ],
+      { initialEntries: [model + 'code'] }
+    )
+    onTestFinished(() => router.dispose())
+    render(<RouterProvider router={router} />)
+    const tabs = services.required(workspaceTabsService)
+    await waitFor(() =>
+      expect(tabs.selection.peek()?.workspace.id).toBe('code')
+    )
+    const tab = tabs.activeId.peek()
+    if (!tab) throw new Error('Missing project tab')
+    const start = (workspace: string) =>
+      act(async () => {
+        await tabs.selection.peek()?.select(workspace, 'factory.part')
+      })
+    const visibleForm = () =>
+      screen.findByRole('button', { name: 'Collapse New Manufacturing Job' })
+    const collapsedForm = () =>
+      screen.findByRole('button', { name: 'Expand New Manufacturing Job' })
+    const current = () =>
+      router.state.location.pathname + router.state.location.search
+
+    await start('manufacture-kcl')
+    expect(await visibleForm()).toBeVisible()
+    expect(current()).toBe(model + 'manufacture-kcl')
+    expect(tabs.activeId.peek()).toBe(tab)
+    fireEvent.click(await visibleForm())
+    expect(await collapsedForm()).toBeVisible()
+    await act(() => router.navigate(-1))
+    expect(current()).toBe(model + 'code')
+    await act(() => router.navigate(1))
+    expect(await collapsedForm()).toBeVisible()
+
+    await start('manufacture-kcl')
+    expect(await visibleForm()).toBeVisible()
+    const layout = tabs.selection.peek()?.arrangement
+    if (!layout) throw new Error('Missing Manufacture layout')
+    const job = leaves(layout.get()).find(
+      (item) => item.areaId === 'factory.part'
+    )
+    if (!job) throw new Error('Missing job form')
+    act(() => layout.set(removeArea(layout.get(), job.id)))
+    expect(
+      screen.queryByRole('region', { name: 'New Manufacturing Job' })
+    ).toBeNull()
+    await start('manufacture-kcl')
+    expect(await visibleForm()).toBeVisible()
+
+    act(() =>
+      tabs.selection.peek()?.openFile?.('/projects/Bracket/drawing.pdf')
+    )
+    await waitFor(() => expect(current()).toBe(drawing + 'manufacture-file'))
+    await act(() =>
+      router.navigate(drawing + 'code', { state: workspaceTabHistory(tab) })
+    )
+    await start('manufacture-file')
+    expect(await visibleForm()).toBeVisible()
+    expect(current()).toBe(drawing + 'manufacture-file')
+    expect(tabs.activeId.peek()).toBe(tab)
+  })
   it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?sort_by=name'],
@@ -1656,6 +1757,40 @@ describe('project screen', () => {
     expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
     expect(router.state.location.search).toBe('?sort_by=name&workspace=home')
     router.dispose()
+  })
+  it('opens a collapsed global quote pane only on a new request', async ({
+    onTestFinished,
+  }) => {
+    await services.replace(menuEntries, [manufacture])
+    const href = '/home?workspace=manufacture'
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: [href],
+    })
+    onTestFinished(() => router.dispose())
+    render(<RouterProvider router={router} />)
+    const tabs = services.required(workspaceTabsService)
+    const visibleForm = () =>
+      screen.findByRole('button', { name: 'Collapse New Manufacturing Job' })
+    const collapsedForm = () =>
+      screen.findByRole('button', { name: 'Expand New Manufacturing Job' })
+    fireEvent.click(await visibleForm())
+    expect(await collapsedForm()).toBeVisible()
+    const id = tabs.activeId.peek()
+    if (!id) throw new Error('Missing Manufacture tab')
+    await act(() =>
+      router.navigate(href, {
+        state: {
+          ...workspaceTabHistory(id),
+          revealArea: tabs.requestArea(href, 'factory.jobs'),
+        },
+      })
+    )
+    expect(await visibleForm()).toBeVisible()
+    expect(tabs.activeId.peek()).toBe(id)
+    fireEvent.click(await visibleForm())
+    await act(() => router.navigate(-1))
+    await act(() => router.navigate(1))
+    expect(await collapsedForm()).toBeVisible()
   })
   it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
@@ -1903,8 +2038,201 @@ describe('project screen', () => {
     expect(services.required(editorsService).editors.peek()).toHaveLength(0)
     router.dispose()
   })
-  it.each(['rebind', 'replace save provider', 'finish normally'])(
-    'checks the close target after an asynchronous save (%s)',
+  it('asks before opening another project with an unfinished manufacturing submission', async ({
+    onTestFinished,
+  }) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ items: [] }))
+    )
+    signedIn.value = true
+    await services.replace(menuEntries, [manufacture])
+    const factory = services.required(factoryService)
+    const state = factory.peek()
+    if (!('account' in state)) throw new Error('Missing Manufacturing account')
+    const { account } = state
+    vi.spyOn(account, 'catalog').mockResolvedValue({
+      materials: ['Aluminum'],
+      finishes: ['Anodized'],
+      addresses: [],
+    })
+    const tabs = services.required(workspaceTabsService)
+    const projects = services.required(projectSessionService)
+    const bracket = createSession(
+      'Bracket',
+      ['main.kcl', 'other.kcl'].map((name) => ({
+        name,
+        path: '/projects/Bracket/' + name,
+        children: null,
+      }))
+    ).project.peek()
+    const plate = createSession('Plate', [
+      { name: 'main.kcl', path: '/projects/Plate/main.kcl', children: null },
+    ]).project.peek()
+    const openPlate = vi.fn(() => projects.openProject(plate, { reuse: true }))
+    const local = vi.fn(
+      ({ params }: { params: Record<string, string | undefined> }) => {
+        if (params.path === plate.contents.path) {
+          // A canonical URL can revalidate the route after the project opens.
+          const opening = projects.currentSession.peek()
+          return opening?.project.peek() === plate ? opening : openPlate()
+        }
+        return projects.openProject(bracket, { reuse: true })
+      }
+    )
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <>
+              <RouterServiceSync router={services.required(routerService)} />
+              <ProjectSwitchGuard />
+              <ModalContainer enterTimeout={0} exitTimeout={0} />
+              <Outlet />
+            </>
+          ),
+          children: createProjectShellRoutes({
+            inputs: inputs(),
+            local,
+            project: local,
+          }),
+        },
+      ],
+      {
+        initialEntries: [
+          '/local/%2Fprojects%2FBracket?file=main.kcl&workspace=manufacture-kcl',
+        ],
+      }
+    )
+    onTestFinished(() => router.dispose())
+    render(<RouterProvider router={router} />)
+    await screen.findByRole('region', { name: 'Project Files' })
+    const draft = {
+      projectRoot: bracket.contents.path,
+      parts: [
+        {
+          project: { root: bracket.contents.path, pdfs: [] },
+          source: 'Bracket',
+          entry: 'main.kcl',
+          files: [{ path: 'main.kcl', data: new Blob(['// main']) }],
+        },
+      ],
+    }
+    act(() => {
+      account.draft.value = draft
+    })
+    const tabId = tabs.activeId.peek()
+    if (!tabId) throw new Error('Missing project tab')
+    const opening = projects.currentSession.peek()
+    const dialog = { name: 'Discard your unfinished manufacturing submission?' }
+
+    await act(() =>
+      router.navigate(
+        '/local/%2Fprojects%2FBracket?file=other.kcl&workspace=manufacture-kcl',
+        { state: workspaceTabHistory(tabId) }
+      )
+    )
+    await waitFor(() =>
+      expect(
+        new URLSearchParams(router.state.location.search).get('file')
+      ).toBe('other.kcl')
+    )
+    expect(screen.queryByRole('dialog', dialog)).toBeNull()
+    const chooseWorkspace = (workspace: string) =>
+      act(async () => {
+        await tabs.selection.peek()?.select(workspace)
+      })
+    await chooseWorkspace('code')
+    expect(tabs.selection.peek()?.workspace.id).toBe('code')
+    expect(screen.queryByRole('dialog', dialog)).toBeNull()
+    expect(account.draft.peek()).toBe(draft)
+    await chooseWorkspace('manufacture-kcl')
+    expect(account.draft.peek()).toBe(draft)
+    const location = router.state.location
+    const open = async () => {
+      act(() => {
+        void tabs.openProject(
+          '/local/%2Fprojects%2FPlate?workspace=manufacture-project'
+        )
+      })
+      return screen.findByRole('dialog', dialog)
+    }
+    const expectUnchanged = () => {
+      expect(
+        local.mock.calls.some(
+          ([{ params }]) => params.path === plate.contents.path
+        )
+      ).toBe(false)
+      expect(router.state.location).toEqual(location)
+      expect(projects.currentSession.peek()).toBe(opening)
+      expect(tabs.activeId.peek()).toBe(tabId)
+      expect(account.draft.peek()).toBe(draft)
+    }
+
+    fireEvent.click(
+      within(await open()).getByRole('button', { name: 'Go back' })
+    )
+    await waitFor(() => expect(screen.queryByRole('dialog', dialog)).toBeNull())
+    expectUnchanged()
+
+    const stale = await open()
+    await act(() => router.navigate(-1))
+    fireEvent.click(
+      within(stale).getByRole('button', { name: 'Discard and continue' })
+    )
+    await waitFor(() => expect(screen.queryByRole('dialog', dialog)).toBeNull())
+    expect(account.draft.peek()).toBe(draft)
+    await act(() => router.navigate(1))
+    const confirm = await open()
+    expectUnchanged()
+    fireEvent.click(
+      within(confirm).getByRole('button', { name: 'Discard and continue' })
+    )
+    // The router can publish the URL before the tab switches to Plate.
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/local/%2Fprojects%2FPlate')
+      const tab = tabs.items.peek().find(({ id }) => id === tabId)
+      expect(tab?.href).toContain(router.state.location.pathname)
+    })
+    expect(openPlate).toHaveBeenCalledTimes(1)
+    expect(tabs.activeId.peek()).toBe(tabId)
+    expect(factory.peek()).toBe(state)
+    expect(account.draft.peek()).toEqual({})
+
+    // Closing the active tab also switches projects when its neighbor owns a different one.
+    await act(() =>
+      router.navigate(location.pathname + location.search, {
+        state: newWorkspaceTabHistory,
+      })
+    )
+    const sourceTab = tabs.activeId.peek()
+    expect(sourceTab).not.toBe(tabId)
+    act(() => {
+      account.draft.value = draft
+    })
+    let closing: Promise<void>
+    act(() => {
+      closing = tabs.closeTab()
+    })
+    const cancelClose = await screen.findByRole('dialog', dialog)
+    fireEvent.click(
+      within(cancelClose).getByRole('button', { name: 'Go back' })
+    )
+    await act(async () => {
+      await closing
+    })
+    expect(tabs.activeId.peek()).toBe(sourceTab)
+    expect(tabs.items.peek().some((tab) => tab.id === sourceTab)).toBe(true)
+    expect(account.draft.peek()).toBe(draft)
+    expect(openPlate).toHaveBeenCalledTimes(1)
+  })
+  it.each([
+    'rebind',
+    'replace save provider',
+    'finish normally',
+    'open project',
+  ])(
+    'checks the tab being closed or replaced after an asynchronous save (%s)',
     async (change) => {
       const pending = Promise.withResolvers<undefined>()
       const state = signal({ dirty: true, saving: false })
@@ -1944,8 +2272,14 @@ describe('project screen', () => {
       }
       visit('main.kcl')
       const id = tabs.activeId.peek()
-      const closing = tabs.closeTab()
+      const replacement =
+        '/local/%2Fprojects%2FPlate?workspace=manufacture-project'
+      const navigation =
+        change === 'open project'
+          ? tabs.openProject(replacement)
+          : tabs.closeTab()
       expect(save).toHaveBeenCalledWith(editor)
+      expect(navigate).not.toHaveBeenCalled()
       if (change === 'rebind') visit('other.kcl', id)
       if (change === 'replace save provider')
         await services.replace(saving, [
@@ -1953,10 +2287,14 @@ describe('project screen', () => {
         ])
       state.value = { dirty: false, saving: false }
       pending.resolve(undefined)
-      await closing
+      await navigation
       expect(navigate).toHaveBeenCalledTimes(
-        change === 'finish normally' ? 1 : 0
+        change === 'finish normally' || change === 'open project' ? 1 : 0
       )
+      if (change === 'open project')
+        expect(navigate).toHaveBeenCalledWith(replacement, {
+          state: { workspaceTabId: id, replaceProject: true },
+        })
       expect(tabs.items.peek().some((tab) => tab.id === id)).toBe(
         change !== 'finish normally'
       )
