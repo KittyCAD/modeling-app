@@ -1,33 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
 import Tooltip from '@src/components/Tooltip'
-import { reportRejection, trap } from '@src/lib/trap'
-import type { Registry } from 'plankton'
-import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import {
-  getProjectLibraryOperation,
-  projectLibraryRealizationsService,
-  projectLibraryTypesFacet,
-} from '@src/registry/contracts/projectLibraries'
-
-export async function refreshProjectLibraries(
-  registry: Registry,
-  libraries: readonly ProjectLibrary[]
-) {
-  const types = registry.observe(projectLibraryTypesFacet).value
-  const realizations = registry.optional(projectLibraryRealizationsService)
-  await Promise.all(
-    libraries.map(async (library) => {
-      const operation = getProjectLibraryOperation(
-        types.get(library.type),
-        library,
-        'refresh'
-      )
-      if (operation) trap(await operation.run({ library }))
-      else realizations?.invalidate({ libraryId: library.id })
-    })
-  )
-}
+import { reportRejection } from '@src/lib/trap'
+export { refreshProjectLibraries } from '@src/lib/homeProjects/libraries'
 
 export function RefreshProjectsButton({
   onRefresh,

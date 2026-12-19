@@ -35,7 +35,7 @@ vi.mock('@src/lib/boot', () => ({
   }),
 }))
 
-const openProject = vi.fn<(href: string) => Promise<void>>()
+const openProject = vi.fn<() => Promise<void>>()
 const refreshCloud = vi.fn<() => Promise<undefined>>()
 const invalidate = vi.fn()
 const canOpen = vi.fn((entry: HomeProjectEntry) =>
