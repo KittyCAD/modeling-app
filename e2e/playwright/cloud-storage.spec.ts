@@ -161,8 +161,8 @@ test.describe(
       'File units can be selected where the menu overlaps a project card',
       { tag: '@live-modeling' },
       async ({ page }) => {
-        // Use a short viewport to put the project card behind the open menu.
-        await page.setViewportSize({ width: 1100, height: 450 })
+        // Keep the status bar compact so the units menu overlaps the project card.
+        await page.setViewportSize({ width: 1000, height: 450 })
         const unitsMenu = page.getByRole('button', { name: 'File units' })
         await unitsMenu.click()
         const feet = page.getByRole('button', { name: 'Feet', exact: true })
