@@ -97,6 +97,58 @@ it('rounds a tolerance tie to even, like the engine', () => {
   expect(text).toContain('|.12}')
 })
 
+it.each([
+  [0.999, '1.00'],
+  [0.994, '.99'],
+  [-0.999, '-1.00'],
+  [-0.5, '-.50'],
+])('writes a %s tolerance as %s at precision 2', (tolerance, expected) => {
+  const control: GdtFeatureControl = {
+    target: { type: 'entity', id: 'face' },
+    leaderPosition: { type: 'normalizedPos', x: 0.5, y: 0.5 },
+    leaderType: 'dot',
+    leaderScale: 5,
+    controlFrame: {
+      characteristic: 'flatness',
+      diameter: false,
+      tolerance,
+      datums: [],
+    },
+    precision: 2,
+  }
+  const layout = layoutControlText(
+    annotationDefinition({ type: 'featureControl', ...control }),
+    control
+  )
+  // Without the backward underlines that follow each character.
+  const text = layout?.labels[0]?.text.replace(/[_`\\]/g, '')
+  expect(text).toContain(`|${expected}}`)
+})
+
+it('keeps the leading digit when a distance tolerance rounds to 1', () => {
+  const dimension: GdtDimension = {
+    from: {
+      target: { type: 'entity', id: 'a' },
+      position: { type: 'centroid' },
+    },
+    to: { target: { type: 'entity', id: 'b' }, position: { type: 'centroid' } },
+    tolerance: 0.999,
+    precision: 2,
+    arrowScale: 1,
+  }
+  const layout = layoutDimension(
+    annotationDefinition({ type: 'dimension', ...dimension }),
+    dimension,
+    [300, 0, 0],
+    300,
+    () => ({ width: 100, height: 40 })
+  )
+  const { quarterSpace, plusMinus } = MBD_GLYPHS
+  expect(layout?.labels[0]?.text).toBe(
+    `300.000${quarterSpace}${plusMinus}${quarterSpace}1.00`
+  )
+})
+
 it("writes a distance in the program's units, like the engine", () => {
   const dimension: GdtDimension = {
     from: {
