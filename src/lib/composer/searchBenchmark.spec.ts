@@ -249,11 +249,11 @@ it.runIf(process.env.POTION_BENCH)(
       'first score ms',
       performance.now() - loaded
     )
-    const fuzzy = commandBehavior(commands, () => {})
+    const fuzzy = commandBehavior(commands, () => undefined)
     let suggestions: Retrieval = []
     const combined = commandBehavior(
       commands,
-      () => {},
+      () => undefined,
       () => suggestions
     )
     const plain = commands.map((c) =>

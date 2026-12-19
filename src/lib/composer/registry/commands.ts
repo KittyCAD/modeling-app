@@ -8,6 +8,7 @@ import { commandKey, sortCommands } from '@src/lib/commandUtils'
 import type {
   AttachmentCommand,
   ComposerBehavior,
+  ComposerInput,
 } from '@src/lib/composer/registry/contract'
 import { draftSteps, type Retrieval } from '@src/lib/composer/retrieval'
 import { disabled } from '@src/lib/commands/disabled'
@@ -16,7 +17,7 @@ import Fuse from 'fuse.js'
 
 export function commandBehavior(
   options: Command[],
-  choose: (command: Command) => void,
+  choose: NonNullable<ComposerInput['commands']>['choose'],
   getSuggestions: () => Retrieval = () => [],
   attachments: readonly AttachmentCommand[] = []
 ): ComposerBehavior {
@@ -90,8 +91,7 @@ export function commandBehavior(
                 return false
               })
             }
-            choose(command)
-            return surface === 'palette' ? false : true
+            return choose(command) !== 'form' && surface !== 'palette'
           },
         })
       )

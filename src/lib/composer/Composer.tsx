@@ -1,3 +1,4 @@
+import { useComposerCard } from '@src/lib/composer/useComposerCard'
 import { autoUpdate } from '@floating-ui/dom'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
@@ -30,6 +31,7 @@ import type { ComposerTarget } from '@src/lib/composer/registry/launcher'
 import styles from './Composer.module.css'
 
 export interface Props {
+  mode?: (clearDraft: () => void) => ReactNode
   registerFocus?: (target: ComposerTarget) => () => void
   dictation?: DictationPreference
   commands?: ComposerInput['commands']
@@ -146,7 +148,10 @@ export function Composer(props: Props) {
     selected !== undefined && actions[selected] && !actions[selected].disabled
       ? selected
       : first
+  const inMode = !!props.mode
+  const card = useComposerCard(pill, inMode)
   const open =
+    !inMode &&
     !dismissed &&
     !dictating &&
     !pending &&
@@ -208,6 +213,24 @@ export function Composer(props: Props) {
       document.removeEventListener('focusin', outside, true)
     }
   }, [open, surface])
+  const previousMode = useRef(false)
+  useLayoutEffect(() => {
+    if (
+      previousMode.current &&
+      !inMode &&
+      document.activeElement === document.body
+    )
+      view.current?.focus()
+    previousMode.current = inMode
+  }, [inMode])
+  function clearDraft() {
+    const editor = view.current
+    if (!editor) return
+    editor.setState(createState('', props))
+    setText('')
+    props.onDraftChange?.('')
+    select(undefined)
+  }
   async function execute(action?: ComposerAction) {
     if (
       attachments.loading ||
@@ -247,10 +270,7 @@ export function Composer(props: Props) {
       if (submitted === false || view.current !== editor) return
       if (withAttachments) attachments.clear()
       if (editor.state.doc.toString() === text) {
-        editor.setState(createState('', props))
-        setText('')
-        props.onDraftChange?.('')
-        select(undefined)
+        clearDraft()
       }
       onClose?.()
     } catch (reason) {
@@ -415,6 +435,8 @@ export function Composer(props: Props) {
     <div className={styles.composer} aria-busy={pending || attachments.loading}>
       <div
         ref={pill}
+        inert={inMode}
+        style={inMode ? { visibility: 'hidden' } : undefined}
         className={styles.pill}
         onPasteCapture={props.onPasteCapture}
         {...attachments.events}
@@ -482,6 +504,17 @@ export function Composer(props: Props) {
           )}
         </div>
       </div>
+      {props.mode && (
+        <div
+          ref={card}
+          popover="manual"
+          className={styles.card}
+          role="dialog"
+          aria-label="Command"
+        >
+          {props.mode(clearDraft)}
+        </div>
+      )}
       {open && (
         <div
           ref={results}
@@ -509,7 +542,9 @@ export function Composer(props: Props) {
               onClick={() => void execute(a)}
             >
               <span>{a.label}</span>
-              {a.description && <small>{a.description}</small>}
+              {a.description && a.description.trim() !== a.label.trim() && (
+                <small>{a.description}</small>
+              )}
             </div>
           ))}
         </div>

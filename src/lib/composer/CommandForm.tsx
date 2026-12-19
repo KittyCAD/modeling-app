@@ -5,16 +5,19 @@ import type { ArgumentRenderer } from '@src/lib/composer/registry/contract'
 import { Effect } from 'effect'
 import { commandForm, prepareSubmission } from '@src/lib/composer/resolveForm'
 import { noAutofillFormProps } from '@src/lib/autofill'
+import composer from './Composer.module.css'
 import styles from './CommandForm.module.css'
 
 export function CommandForm({
   initial,
   renderers,
   onClose,
+  onCancel = onClose,
 }: {
   initial: CommandBarContext
   renderers: readonly ArgumentRenderer[]
   onClose: () => void
+  onCancel?: () => void
 }) {
   const command = initial.selectedCommand
   const [error, setError] = useState<string>()
@@ -77,6 +80,11 @@ export function CommandForm({
       }
     }
   }
+  function cancel() {
+    pending.current?.abort()
+    command?.onCancel?.()
+    onCancel()
+  }
   const title = command.displayName || String(command.name)
   const message =
     review &&
@@ -90,24 +98,61 @@ export function CommandForm({
       className={styles.form}
       aria-label={title}
       aria-busy={checking}
+      onKeyDown={(event) => {
+        if (
+          event.key === 'Escape' &&
+          !event.defaultPrevented &&
+          !event.nativeEvent.isComposing
+        ) {
+          event.preventDefault()
+          event.stopPropagation()
+          cancel()
+        }
+      }}
       onSubmit={(event) => {
         event.preventDefault()
         void submit()
       }}
     >
-      <header className="pr-7">
-        <h2 className="m-0 text-base font-semibold" data-testid="command-name">
-          {review && !error ? 'Review · ' : ''}
-          {title}
-        </h2>
-        {command.description && (
-          <MarkdownText
-            className="mt-1 text-sm text-2"
-            text={command.description}
-            allowImages={false}
-          />
-        )}
+      <header className="flex items-center justify-between gap-2">
+        <div className={composer.pin}>
+          <span
+            className="truncate font-medium"
+            data-testid="command-name"
+            title={title}
+          >
+            {title}
+          </span>
+          <button
+            type="button"
+            aria-label="Cancel"
+            title="Exit command (Esc)"
+            onClick={cancel}
+          >
+            ×
+          </button>
+        </div>
+        <button
+          type="submit"
+          data-testid={review ? 'command-bar-submit' : 'command-bar-continue'}
+          className={styles.run}
+          disabled={checking || !!(review && error)}
+        >
+          {checking
+            ? 'Checking…'
+            : review
+              ? 'Confirm'
+              : command.needsReview
+                ? 'Review'
+                : (command.submitLabel ?? 'Run')}
+        </button>
       </header>
+      {command.description && command.description.trim() !== title.trim() && (
+        <details className={styles.help}>
+          <summary>About this command</summary>
+          <MarkdownText text={command.description} allowImages={false} />
+        </details>
+      )}
       <fieldset disabled={checking} className={styles.fields}>
         {fields.map((field) => {
           const { name, arg, required, options, selected } = field
@@ -183,33 +228,6 @@ export function CommandForm({
           {error}
         </p>
       )}
-      <footer className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          className="rounded-full hover:bg-3 px-3 py-1.5"
-          onClick={() => {
-            pending.current?.abort()
-            command.onCancel?.()
-            onClose()
-          }}
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          data-testid={review ? 'command-bar-submit' : 'command-bar-continue'}
-          className={styles.run}
-          disabled={checking || !!(review && error)}
-        >
-          {checking
-            ? 'Checking…'
-            : review
-              ? 'Confirm'
-              : command.needsReview
-                ? 'Review'
-                : (command.submitLabel ?? 'Run')}
-        </button>
-      </footer>
     </form>
   )
 }

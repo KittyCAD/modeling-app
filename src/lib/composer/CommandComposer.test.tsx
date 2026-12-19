@@ -169,6 +169,39 @@ test('a result for a previous command catalog cannot select its replacement', as
   expect(screen.queryByRole('option', { name: /Delete/ })).toBeNull()
 })
 
+test('the command chip and Escape restore the same editor, query and cursor', () => {
+  const cancel = vi.fn()
+  const item: Command = {
+    ...command('rename', 'Rename'),
+    description: 'Rename',
+    onCancel: cancel,
+    args: { name: { inputType: 'string', required: true } },
+  }
+  mocks.renderers = [
+    { id: 'string', Component: ({ props }) => <input {...props} /> },
+  ]
+  render(<CommandComposer inline options={[item]} initialText="Rename" />)
+  const input = screen.getByRole('textbox')
+  const editor = EditorView.findFromDOM(input)!
+  act(() => editor.dispatch({ selection: { anchor: 2 } }))
+  for (const exit of ['chip', 'escape']) {
+    fireEvent.click(screen.getByRole('option', { name: 'Rename' }))
+    expect(screen.getByRole('dialog')).toHaveAttribute('popover', 'manual')
+    expect(screen.queryByText('About this command')).toBeNull()
+    expect(screen.queryByRole('listbox')).toBeNull()
+    const field = screen.getByLabelText('Name')
+    expect(field).toHaveFocus()
+    if (exit === 'chip')
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    else fireEvent.keyDown(field, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(input).toHaveFocus()
+    expect(input).toHaveTextContent('Rename')
+    expect(editor.state.selection.main.anchor).toBe(2)
+  }
+  expect(cancel).toHaveBeenCalledTimes(2)
+})
+
 test('inline forms use a contributed renderer and run the same operation as a headless caller', async () => {
   const run = vi.fn()
   const rename = defineOperation(

@@ -92,7 +92,7 @@ export function CommandComposer({
             argDefaultValues
           ),
         })
-        return
+        return 'form' as const
       }
       if (inline) commands.send({ type: 'Open' })
       commands.send({
@@ -122,16 +122,23 @@ export function CommandComposer({
     [choose, options, suggestions, sources]
   )
   const contributed = registry?.observe(composerBehaviorsFacet).value ?? []
-  if (form && valid)
-    return (
-      <CommandForm
-        initial={form.initial}
-        renderers={renderers}
-        onClose={close}
-      />
-    )
   return (
     <Composer
+      mode={
+        form && valid
+          ? (clear) => (
+              <CommandForm
+                initial={form.initial}
+                renderers={renderers}
+                onCancel={() => setForm(undefined)}
+                onClose={() => {
+                  clear()
+                  close()
+                }}
+              />
+            )
+          : undefined
+      }
       surface={inline ? 'inline' : 'palette'}
       label="Composer"
       dictation={

@@ -28,7 +28,10 @@ export interface ComposerInput {
       argument?: { key: string; value: string }
     }[]
     disabled: (command: Command) => boolean
-    choose: (command: Command, defaults?: Record<string, unknown>) => void
+    choose: (
+      command: Command,
+      defaults?: Record<string, unknown>
+    ) => 'form' | undefined
   }
   attach?: (files: File[]) => void
   hasFiles?: boolean

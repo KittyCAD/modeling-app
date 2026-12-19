@@ -156,8 +156,11 @@ function stepAction(
         : 'Run this step',
     run: () => {
       if (!available || commands.disabled(command)) return false
-      commands.choose(command, hint ? { [hint.key]: hint.value } : undefined)
-      return surface !== 'palette'
+      const result = commands.choose(
+        command,
+        hint ? { [hint.key]: hint.value } : undefined
+      )
+      return result !== 'form' && surface !== 'palette'
     },
   }
 }

@@ -42,8 +42,7 @@ function input() {
     args: { radius: { inputType: 'string', required: true } },
     previewArgument: { key: 'radius', kind: 'length' },
   }
-  const choose =
-    vi.fn<(command: Command, defaults?: Record<string, unknown>) => void>()
+  const choose = vi.fn<NonNullable<ComposerInput['commands']>['choose']>()
   return {
     text: 'private prompt',
     surface: 'palette',

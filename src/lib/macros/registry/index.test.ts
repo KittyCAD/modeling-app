@@ -56,7 +56,7 @@ it('isolates the macro collection across account changes and rejects a stale sav
     scopes: GLOBAL_COMMAND_SCOPES,
     onSubmit: vi.fn(),
   }
-  const choose = vi.fn<(c: Command) => void>()
+  const choose = vi.fn<(c: Command) => undefined>()
   const input = {
     surface: 'palette' as const,
     text: 'example then example',
