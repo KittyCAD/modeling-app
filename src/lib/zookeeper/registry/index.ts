@@ -1,3 +1,7 @@
+import { projectProvidersFacet } from '@src/lib/projectSession/registry/providers'
+import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
+import { personalResources } from '@src/lib/zookeeper/registry/resources'
+import { chatBehavior } from '@src/lib/zookeeper/registry/composer'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
 import { computed } from '@preact/signals-core'
@@ -60,7 +64,13 @@ const zookeeper = createZdsPlugin({
   description: 'AI-assisted modeling conversation and project editing tools.',
   items: [
     zookeeperRuntimeRegistryItem,
+    personalResources,
+    chatBehavior,
     zookeeperCreditsStatusBarItem,
+    contribute(projectProvidersFacet, () => ({
+      id: 'zookeeper',
+      Component: ProjectConversationProvider,
+    })),
     contribute(workspaceAreasFacet, () => zookeeperArea),
   ],
   defaultSetting: 'core',

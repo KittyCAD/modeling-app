@@ -1,21 +1,21 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { CustomIcon } from '@src/components/CustomIcon'
+
 import Tooltip from '@src/components/Tooltip'
 import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
-import { reportRejection } from '@src/lib/trap'
+
 import {
   ConversationQuestionPreview,
   useConversationPreview,
 } from '@src/lib/zookeeper/components/ConversationQuestionPreview'
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
 import { ConversationSummaryRow } from '@src/lib/zookeeper/components/ConversationSummaryRow'
-import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
+import Composer from '@src/lib/composer/Inline'
 import type { ConversationStatus } from '@src/lib/zookeeper/conversationStatus'
 import type { ZookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
 import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 
 const statusLabels: Partial<Record<ConversationStatus | 'unknown', string>> = {
   working: 'Working...',
@@ -45,7 +45,7 @@ export function HomeProjectConversations({
   const [nextTask, setNextTask] = useState<{ id: string; updatedAt: number }>()
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string>()
-  const input = useRef<HTMLInputElement>(null)
+
   const promptTooltipId = useId()
   const projectId = project.id
   const projectName = getHomeProjectDisplayName(project)
@@ -89,10 +89,6 @@ export function HomeProjectConversations({
     nextTask?.id === item?.id &&
     nextTask !== undefined &&
     nextTask.updatedAt === item?.updatedAt
-  useEffect(() => {
-    if (isNextTask) input.current?.focus()
-  }, [isNextTask])
-  const canSubmit = !disabled && !submitting && Boolean(task.trim())
   const previewLoading =
     !isNextTask &&
     !task &&
@@ -178,64 +174,47 @@ export function HomeProjectConversations({
           />
         </div>
       ) : onStart ? (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!canSubmit) return
-            const prompt = task.trim()
-            if (!item) {
-              onStart(prompt)
-              return
-            }
-            setSubmitting(true)
-            setError(undefined)
-            void service
-              .runConversationAction(project, item.id, getEditor, {
-                type: 'prompt',
-                prompt,
-              })
-              .then((failure) => {
-                if (failure) setError(failure.message)
-                else {
-                  setTask('')
-                  setNextTask(undefined)
-                }
-              })
-              .catch(reportRejection)
-              .finally(() => setSubmitting(false))
-          }}
-        >
-          <div className={`${taskRowClass} b-4`}>
-            <input
-              ref={input}
-              aria-label={`Prompt for ${projectName}`}
-              placeholder="Prompt"
-              enterKeyHint="send"
-              className="min-w-0 flex-1 self-stretch my-2 rounded border b-4 bg-1 px-2 text-xs"
-              value={task}
-              disabled={disabled || submitting}
-              onChange={(event) => setTask(event.target.value)}
-              onKeyDown={(event) =>
-                submitPromptOnEnter(event, () =>
-                  event.currentTarget.form?.requestSubmit()
-                )
+        <div className="px-2">
+          <Composer
+            surface="conversation"
+            label={`Prompt for ${projectName}`}
+            sendLabel={`Send prompt to ${projectName}`}
+            placeholder="Prompt"
+            disabled={disabled || submitting}
+            autoFocus={isNextTask}
+            onDraftChange={setTask}
+            onSubmit={async (text) => {
+              const prompt = text.trim()
+              if (!prompt) return false
+              if (!item) {
+                onStart(prompt)
+                return
               }
-            />
-            <button
-              type="submit"
-              aria-label={`Send prompt to ${projectName}`}
-              className="m-0 p-1"
-              disabled={!canSubmit}
-            >
-              <CustomIcon name="arrowRight" className="h-4 w-4" />
-            </button>
-          </div>
+              setSubmitting(true)
+              setError(undefined)
+              try {
+                const failure = await service.runConversationAction(
+                  project,
+                  item.id,
+                  getEditor,
+                  { type: 'prompt', prompt }
+                )
+                if (failure) {
+                  setError(failure.message)
+                  return false
+                }
+                setNextTask(undefined)
+              } finally {
+                setSubmitting(false)
+              }
+            }}
+          />
           {error && (
-            <p role="alert" className="px-2 pb-2 text-xs text-2">
+            <p role="alert" className="pb-2 text-xs text-2">
               {error}
             </p>
           )}
-        </form>
+        </div>
       ) : null}
       {activePreview && previewed && (
         <ConversationQuestionPreview

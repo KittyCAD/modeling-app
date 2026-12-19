@@ -22,4 +22,3 @@ A collection has a stable namespace, a label and a directory capability. `person
 - `resources/zookeeper.skills/<environment>/<account>/metric.md` can contain instructions such as “Use millimeters and show the dimensions.” Refocus the window to refresh the list. Type `$metric` in a message. The editor decorates the reference and reads the Markdown on submission. The instructions become part of the prompt sent to Zookeeper.
 
 Skills are instructions. They do not grant tools, execute scripts or change project permissions.
-

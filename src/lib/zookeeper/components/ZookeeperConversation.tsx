@@ -11,7 +11,7 @@ import Loading from '@src/components/Loading'
 import { MakeathonAnnouncement } from '@src/components/MakeathonAnnouncement'
 import Tooltip from '@src/components/Tooltip'
 import type { CaptureZoodleImage } from '@src/components/ViewportAnnotationOverlay'
-import { noAutofillInputProps } from '@src/lib/autofill'
+import Composer from '@src/lib/composer/Inline'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
@@ -23,7 +23,7 @@ import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
-import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
+
 import type { QueuedMessage } from '@src/lib/zookeeper/registry/controller'
 import {
   type Conversation,
@@ -369,9 +369,9 @@ export const ZookeeperConversationInput = (
   props: ZookeeperConversationInputProps
 ) => {
   const { registry } = useApp()
-  const refDiv = useRef<HTMLTextAreaElement>(null)
+
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [value, setValue] = useState<string>('')
+
   const [mode, setMode] = useState<MlCopilotModeId | undefined>(
     props.initialMlCopilotMode
   )
@@ -402,7 +402,6 @@ export const ZookeeperConversationInput = (
   }, [stopZoodleRuntimeExtension])
 
   // Without this the cursor ends up at the start of the text
-  useEffect(() => setValue(props.defaultPrompt || ''), [props.defaultPrompt])
 
   // A user pick is local to the current project/chat scope. When that scope
   // changes, resume following the resolved setting/server default.
@@ -451,14 +450,13 @@ export const ZookeeperConversationInput = (
     }
   }
 
-  const onClick = () => {
+  const onClick = (value: string) => {
     if (props.disabled) return
 
     if (!value && attachments.length === 0) return
-    if (!refDiv.current) return
 
     const zoodle = isZoodleActive ? captureZoodleAttachment(true) : undefined
-    if (trap(zoodle)) return
+    if (trap(zoodle)) return false
     const files = attachments.map(({ file }) => file)
     if (zoodle) {
       files.push(zoodle)
@@ -470,7 +468,7 @@ export const ZookeeperConversationInput = (
       getSelectableModeOption(mode, modeOptions)?.id,
       files
     )
-    setValue('')
+
     setAttachments([])
   }
 
@@ -674,7 +672,7 @@ export const ZookeeperConversationInput = (
   return (
     <div className="flex min-h-0 flex-col p-4 gap-2">
       <div
-        className={`relative flex min-h-0 flex-col gap-2 border b-4 p-2 focus-within:b-default ${isDraggingOver ? 'border-ml-green border-dashed' : ''}`}
+        className={`relative flex min-h-0 flex-col gap-2 ${isDraggingOver ? 'border-ml-green border-dashed' : ''}`}
         onDragOver={handleDragOver}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
@@ -694,25 +692,21 @@ export const ZookeeperConversationInput = (
           onChange={onFileInputChange}
           className="hidden"
         />
-        <textarea
-          {...noAutofillInputProps}
-          data-testid="ml-ephant-conversation-input"
-          enterKeyHint="send"
-          onChange={(e) => setValue(e.target.value)}
-          value={value}
-          ref={refDiv}
+        <Composer
+          surface="conversation"
+          label="Message Zookeeper"
+          testId="ml-ephant-conversation-input"
+          sendId="ml-ephant-conversation-input-button"
+          key={JSON.stringify([props.modeScopeKey, props.defaultPrompt])}
           placeholder={
-            props.isProcessing
-              ? 'Type a follow-up to queue...'
-              : props.hasAlreadySentPrompts
-                ? ''
-                : 'Create a gear with 10 teeth and use sensible defaults for everything else...'
+            props.isProcessing ? 'Queue a follow-up…' : 'Ask Zookeeper…'
           }
-          onKeyDown={(event) => submitPromptOnEnter(event, onClick)}
-          onPaste={handlePaste}
-          className="min-h-0 w-full overflow-auto bg-transparent text-sm outline-none"
-          style={{ height: '3lh' }}
-        ></textarea>
+          initialText={props.defaultPrompt}
+          disabled={props.disabled}
+          allowEmpty={attachments.length > 0 || isZoodleActive}
+          onPasteCapture={handlePaste}
+          onSubmit={onClick}
+        />
         {attachments.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {attachments.map(({ file, isPastedText }, index) => (
@@ -804,17 +798,6 @@ export const ZookeeperConversationInput = (
                 </Tooltip>
               </button>
             )}
-            <button
-              data-testid="ml-ephant-conversation-input-button"
-              disabled={props.disabled}
-              onClick={onClick}
-              className="m-0 p-1 rounded-sm border-none bg-ml-green hover:bg-ml-green text-chalkboard-100"
-            >
-              <CustomIcon name="arrowShortUp" className="w-5 h-5" />
-              <Tooltip position="top" hoverOnly={true}>
-                <span>{props.isProcessing ? 'Queue' : 'Send'}</span>
-              </Tooltip>
-            </button>
           </div>
         </div>
       </div>

@@ -8,7 +8,7 @@ import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
 import { useSignal } from '@preact/signals-react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
-import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
+
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import { filterStatusBarItemsForScopes } from '@src/lib/statusBar/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -57,10 +57,10 @@ export function ProjectView({
   useLayoutEffect(() => controller.connect(), [controller])
   const selected = controller.selection.value
   const active = selected.tabs ? selected.view : selection.active.value
-  const activeChatView = useSignal<EditorAreaGroup>()
+  const activeGroup = useSignal<EditorAreaGroup>()
   useEffect(() => {
-    activeChatView.value = active
-  }, [active, activeChatView])
+    activeGroup.value = active
+  }, [active, activeGroup])
   const model = active && inputs.modelingContexts.value?.value.get(active)
   const hasValidModel = useMemo(
     () =>
@@ -109,11 +109,12 @@ export function ProjectView({
       >
         <AppHeader items={inputs.header} appearance="project-shell" />
       </ProjectHeaderSessionContext.Provider>
-      <ProjectConversationProvider
-        opening={session}
-        inputs={inputs.conversation}
-        active={activeChatView}
-      >
+      {inputs.providers.value.reduceRight<React.ReactNode>(
+        (children, { id, Component }) => (
+          <Component key={id} opening={session} active={activeGroup}>
+            {children}
+          </Component>
+        ),
         <main
           aria-label="Editor views"
           className="isolate flex min-h-0 flex-1 flex-col"
@@ -131,7 +132,7 @@ export function ProjectView({
             definitions={inputs.definitions.value}
           />
         </main>
-      </ProjectConversationProvider>
+      )}
       <ProjectStatusBar
         editor={active?.editor}
         session={session}

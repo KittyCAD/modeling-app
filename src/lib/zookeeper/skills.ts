@@ -1,0 +1,61 @@
+import { Decoration, EditorView } from '@codemirror/view'
+import type { ComposerBehavior } from '@src/lib/composer/registry/contract'
+import type { ResourceDirectory } from '@src/lib/resources/directory'
+
+export const skillsNamespace = 'zookeeper.skills'
+const token = /(?:^|\s)\$([a-zA-Z0-9_-]+)(?![a-zA-Z0-9_-])/g
+
+/** Keep references editable. Only resolve a skill when sending a message. */
+export function skillBehavior(
+  names: readonly string[],
+  directory: ResourceDirectory
+): ComposerBehavior {
+  const available = new Set(names)
+  const decoration = Decoration.mark({ class: 'cm-composer-chip' })
+  return {
+    id: 'zookeeper.skills',
+    extensions: [
+      EditorView.decorations.compute(['doc'], (state) => {
+        const ranges = []
+        for (const match of state.doc.toString().matchAll(token)) {
+          if (!available.has(match[1])) continue
+          const end = match.index + match[0].length
+          ranges.push(decoration.range(end - match[1].length - 1, end))
+        }
+        return Decoration.set(ranges)
+      }),
+    ],
+    actions({ text, insert }) {
+      const prefix = text.match(/(?:^|\s)\$([a-zA-Z0-9_-]*)$/)?.[1]
+      if (prefix === undefined || available.has(prefix)) return []
+      return names
+        .filter((name) => name.startsWith(prefix))
+        .map((name) => ({
+          id: 'skill:' + name,
+          label: '$' + name,
+          description: 'Include personal instructions with your message',
+          run: () => {
+            insert(text.length - prefix.length, text.length, name + ' ')
+            return false
+          },
+        }))
+    },
+    async prepare(text) {
+      const references = new Set(
+        Array.from(text.matchAll(token), (match) => match[1]).filter((name) =>
+          available.has(name)
+        )
+      )
+      let prompt = text
+      for (const name of references) {
+        const instructions = await directory.read(name + '.md')
+        if (!instructions?.trim())
+          return Promise.reject(
+            new Error('Cannot read $' + name + '. Check your personal skills.')
+          )
+        prompt += '\n\nInstructions for $' + name + ':\n' + instructions
+      }
+      return prompt
+    },
+  }
+}

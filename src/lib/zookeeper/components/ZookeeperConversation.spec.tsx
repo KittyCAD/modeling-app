@@ -1,3 +1,13 @@
+import { EditorView } from '@codemirror/view'
+function enterPrompt(element: HTMLElement, text: string) {
+  const editor = EditorView.findFromDOM(element)!
+  act(() =>
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: text },
+      selection: { anchor: text.length },
+    })
+  )
+}
 import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
@@ -162,13 +172,13 @@ describe('ZookeeperConversation', () => {
     )
 
     const prompt = screen.getByTestId('ml-ephant-conversation-input')
-    fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
+    enterPrompt(prompt, 'Make a bracket')
     fireEvent.keyDown(prompt, { key: 'Enter', shiftKey: true })
     fireEvent.keyDown(prompt, { key: 'Enter', isComposing: true })
     expect(onProcess).not.toHaveBeenCalled()
 
     fireEvent.keyDown(prompt, { key: 'Enter' })
-    expect(onProcess.mock.calls).toEqual([['Make a bracket', undefined, []]])
+    expect(onProcess.mock.calls).toEqual([['Make a bracket\n', undefined, []]])
   })
 
   test('loads older messages without moving the visible exchange or resetting its card while activity arrives', () => {
@@ -1011,7 +1021,7 @@ describe('ZookeeperConversation', () => {
 
       const promptInput = screen.getByTestId('ml-ephant-conversation-input')
 
-      fireEvent.input(promptInput, { target: { textContent: promptText } })
+      enterPrompt(promptInput, promptText)
       fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
       expect(handleProcess).toHaveBeenCalledWith(promptText, mode, [])
@@ -1140,9 +1150,10 @@ describe('ZookeeperConversation', () => {
       screen.queryByTestId('ml-copilot-efforts-button')
     ).not.toBeInTheDocument()
 
-    fireEvent.change(screen.getByTestId('ml-ephant-conversation-input'), {
-      target: { value: 'Generate a cube' },
-    })
+    enterPrompt(
+      screen.getByTestId('ml-ephant-conversation-input'),
+      'Generate a cube'
+    )
     fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
     expect(handleProcess).toHaveBeenCalledWith('Generate a cube', undefined, [])
@@ -1186,9 +1197,10 @@ describe('ZookeeperConversation', () => {
       'Deep'
     )
 
-    fireEvent.change(screen.getByTestId('ml-ephant-conversation-input'), {
-      target: { value: 'Generate a cube' },
-    })
+    enterPrompt(
+      screen.getByTestId('ml-ephant-conversation-input'),
+      'Generate a cube'
+    )
     fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
     expect(handleProcess).toHaveBeenCalledWith('Generate a cube', 'deep', [])
@@ -1233,9 +1245,10 @@ describe('ZookeeperConversation', () => {
       'Deep'
     )
 
-    fireEvent.change(screen.getByTestId('ml-ephant-conversation-input'), {
-      target: { value: 'Generate a cube' },
-    })
+    enterPrompt(
+      screen.getByTestId('ml-ephant-conversation-input'),
+      'Generate a cube'
+    )
     fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
     expect(handleProcess).toHaveBeenCalledWith('Generate a cube', 'deep', [])
@@ -1274,9 +1287,10 @@ describe('ZookeeperConversation', () => {
       )
     })
 
-    fireEvent.change(screen.getByTestId('ml-ephant-conversation-input'), {
-      target: { value: 'Generate a cube' },
-    })
+    enterPrompt(
+      screen.getByTestId('ml-ephant-conversation-input'),
+      'Generate a cube'
+    )
     fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
     expect(handleProcess).toHaveBeenCalledWith('Generate a cube', 'deep', [])
@@ -2125,7 +2139,7 @@ describe('ZookeeperConversation', () => {
           }
 
           const input = screen.getByTestId('ml-ephant-conversation-input')
-          fireEvent.change(input, { target: { value: 'Make this part' } })
+          enterPrompt(input, 'Make this part')
           if (drawing === 'marked') {
             fireEvent.click(
               screen.getByRole('button', {
@@ -2251,7 +2265,7 @@ describe('ZookeeperConversation', () => {
       expect(first.name).not.toBe(second.name)
     })
 
-    test('allows native text paste at the 5,000-character limit', () => {
+    test('inserts pasted text in the editor at the 5,000-character limit', () => {
       renderConversation()
 
       const defaultAllowed = fireEvent.paste(
@@ -2264,7 +2278,12 @@ describe('ZookeeperConversation', () => {
         }
       )
 
-      expect(defaultAllowed).toBe(true)
+      expect(defaultAllowed).toBe(false)
+      expect(
+        EditorView.findFromDOM(
+          screen.getByTestId('ml-ephant-conversation-input')
+        )?.state.doc.toString()
+      ).toEqual('a'.repeat(5000))
       expect(
         screen.queryByRole('button', { name: /^Remove pasted-text-/ })
       ).not.toBeInTheDocument()
@@ -2276,14 +2295,14 @@ describe('ZookeeperConversation', () => {
       const textarea = screen.getByTestId('ml-ephant-conversation-input')
       const prompt = 'Use these requirements.'
       const text = 'first line\r\nsecond line\n'.padEnd(5001, 'a')
-      fireEvent.change(textarea, { target: { value: prompt } })
+      enterPrompt(textarea, prompt)
 
       const defaultAllowed = fireEvent.paste(textarea, {
         clipboardData: { files: [], getData: () => text },
       })
 
       expect(defaultAllowed).toBe(false)
-      expect(textarea).toHaveValue(prompt)
+      expect(textarea).toHaveTextContent(prompt)
       const preview = await screen.findByText(/^first line second line /)
       expect(preview.textContent.length).toBeLessThan(256)
 
@@ -2392,7 +2411,7 @@ describe('ZookeeperConversation', () => {
         await screen.findAllByRole('img', { name: 'Attachment preview' })
       ).toHaveLength(2)
 
-      fireEvent.input(textarea, { target: { textContent: 'Test prompt' } })
+      enterPrompt(textarea, 'Test prompt')
       fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
       expect(handleProcess).toHaveBeenCalledWith('Test prompt', undefined, [
@@ -2423,7 +2442,7 @@ describe('ZookeeperConversation', () => {
         await screen.findByRole('img', { name: 'Attachment preview' })
       ).toBeInTheDocument()
 
-      fireEvent.input(textarea, { target: { textContent: 'Test prompt' } })
+      enterPrompt(textarea, 'Test prompt')
       fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
       expect(

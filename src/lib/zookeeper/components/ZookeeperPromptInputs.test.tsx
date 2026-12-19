@@ -1,3 +1,15 @@
+import { EditorView } from '@codemirror/view'
+import { act } from '@testing-library/react'
+vi.mock('@src/lib/boot', () => ({ useApp: () => ({}) }))
+function enter(element: HTMLElement, insert: string) {
+  const editor = EditorView.findFromDOM(element)!
+  act(() =>
+    editor.dispatch({
+      changes: { from: 0, insert },
+      selection: { anchor: insert.length },
+    })
+  )
+}
 import type { KclManager } from '@src/lang/KclManager'
 import { ConversationQuestionPreview } from '@src/lib/zookeeper/components/ConversationQuestionPreview'
 import { HomeProjectConversations } from '@src/lib/zookeeper/components/HomeProjectConversations'
@@ -35,7 +47,7 @@ it('submits a Home project prompt once when Enter is held down', () => {
   )
 
   const prompt = screen.getByRole('textbox', { name: 'Prompt for Bracket' })
-  fireEvent.change(prompt, { target: { value: '  Make a bracket  ' } })
+  enter(prompt, '  Make a bracket  ')
   fireEvent.keyDown(prompt, { key: 'Enter' })
   fireEvent.keyDown(prompt, { key: 'Enter', repeat: true })
 
@@ -58,7 +70,7 @@ it('sends a drawer reply with Enter after text composition finishes', async () =
   )
 
   const prompt = screen.getByRole('textbox', { name: 'Reply to Zookeeper' })
-  fireEvent.change(prompt, { target: { value: '20 mm' } })
+  enter(prompt, '20 mm')
   fireEvent.keyDown(prompt, { key: 'Enter', shiftKey: true })
   fireEvent.keyDown(prompt, { key: 'Enter', isComposing: true })
   expect(reply).not.toHaveBeenCalled()

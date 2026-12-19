@@ -1,7 +1,7 @@
 import { ChatBubble } from '@src/components/ExchangeCard'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
+import Composer from '@src/lib/composer/Inline'
 import {
   useCallback,
   useEffect,
@@ -61,11 +61,10 @@ export function ConversationQuestionPreview({
   onClose: () => void
   onDismiss: () => void
 }) {
-  const [reply, setReply] = useState('')
   const [error, setError] = useState<string>()
   const [sending, setSending] = useState(false)
   const dialog = useRef<HTMLDivElement>(null)
-  const replyInput = useRef<HTMLTextAreaElement>(null)
+
   const mounted = useRef(false)
   const isReplyOnly = question === undefined
   const pendingQuestion = isReplyOnly ? undefined : questionChoices(question)
@@ -107,9 +106,6 @@ export function ConversationQuestionPreview({
     }
   }, [])
 
-  useLayoutEffect(() => {
-    if (isReplyOnly) replyInput.current?.focus({ preventScroll: true })
-  }, [isReplyOnly])
   const sendReply = async (message: string) => {
     const answer = message.trim()
     if (!answer || sending) return
@@ -119,14 +115,15 @@ export function ConversationQuestionPreview({
       if (!mounted.current) return
       if (failure) {
         setError(failure.message)
-        return
+        return false
       }
-      setReply('')
+
       onDismiss()
     } catch (failure) {
       if (mounted.current) {
         setError(failure instanceof Error ? failure.message : String(failure))
       }
+      return false
     } finally {
       if (mounted.current) setSending(false)
     }
@@ -200,66 +197,35 @@ export function ConversationQuestionPreview({
         aria-label="mlEphant"
         className={`col-start-1 row-start-1 z-10 h-7 w-7 justify-self-end translate-x-1 avatar bg-img-mel ${pendingQuestion ? 'self-end translate-y-1/2' : 'self-start'}`}
       />
-      <form
+      <div
         className={`pointer-events-auto col-start-2 ${pendingQuestion ? 'row-start-2' : 'row-start-1 row-end-3'}`}
-        onSubmit={(event) => {
-          event.preventDefault()
-          void sendReply(reply)
-        }}
       >
-        <div
-          className={`rounded-b-md border b-4 bg-1 p-2 focus-within:b-default ${pendingQuestion ? '' : 'rounded-tr-md'}`}
-        >
-          <div className="flex items-end gap-2">
-            <textarea
-              ref={replyInput}
-              aria-label="Reply to Zookeeper"
-              enterKeyHint="send"
-              readOnly={sending}
-              value={reply}
-              onChange={(event) => setReply(event.target.value)}
-              onKeyDown={(event) =>
-                submitPromptOnEnter(event, () =>
-                  event.currentTarget.form?.requestSubmit()
-                )
-              }
-              className="min-w-0 flex-1 resize-none overflow-auto border-none bg-transparent text-sm leading-5 outline-none"
-              rows={2}
-              placeholder={pendingQuestion ? 'Other' : 'Message Zookeeper'}
-            />
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-label={
-                  pendingQuestion ? 'Close question' : 'Close conversation'
-                }
-                onClick={onDismiss}
-                className="m-0 grid h-7 w-7 place-items-center rounded border-none bg-transparent p-0 text-2 hover:bg-primary/10"
-              >
-                <CustomIcon
-                  name="close"
-                  aria-hidden="true"
-                  className="h-4 w-4"
-                />
-              </button>
-              <button
-                type="submit"
-                aria-label="Send"
-                disabled={!reply.trim()}
-                aria-disabled={sending || undefined}
-                className="m-0 grid h-7 w-7 place-items-center rounded-sm border-none bg-ml-green p-0 text-chalkboard-100 hover:bg-ml-green disabled:opacity-60"
-              >
-                <CustomIcon name="arrowShortUp" className="h-5 w-5" />
-              </button>
-            </div>
-          </div>
-          {!pendingQuestion && error && (
-            <p role="alert" className="mt-2 text-sm text-2">
-              {error}
-            </p>
-          )}
+        <div className="flex items-center bg-1 px-2">
+          <Composer
+            surface="conversation"
+            label="Reply to Zookeeper"
+            disabled={sending}
+            autoFocus={isReplyOnly}
+            placeholder={pendingQuestion ? 'Other' : 'Message Zookeeper'}
+            onSubmit={sendReply}
+          />
+          <button
+            type="button"
+            aria-label={
+              pendingQuestion ? 'Close question' : 'Close conversation'
+            }
+            onClick={onDismiss}
+            className="m-0 grid h-7 w-7 place-items-center rounded border-none bg-transparent p-0 text-2 hover:bg-primary/10"
+          >
+            <CustomIcon name="close" aria-hidden="true" className="h-4 w-4" />
+          </button>
         </div>
-      </form>
+        {!pendingQuestion && error && (
+          <p role="alert" className="mt-2 text-sm text-2">
+            {error}
+          </p>
+        )}
+      </div>
     </div>,
     document.body
   )
