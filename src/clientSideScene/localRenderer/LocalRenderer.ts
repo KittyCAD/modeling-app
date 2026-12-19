@@ -295,6 +295,7 @@ export class LocalRenderer {
   private animationFrameId = -1
   private followMesh: Mesh | null = null
   private retainingFollowMesh = false
+  private followHandoffTimer: ReturnType<typeof setTimeout> | undefined
   private currentModel: Object3D | null = null
   private previewCrossfade: {
     canvas: HTMLCanvasElement
@@ -2316,6 +2317,8 @@ export class LocalRenderer {
   private readonly onExecutionDone = (event: Event) => {
     if (this.disposed || this.host.executing.peek()) return
 
+    clearTimeout(this.followHandoffTimer)
+    this.followHandoffTimer = undefined
     const { detail } = event as CustomEvent<SceneExecutionDoneDetail>
     this.cancelDeferredPreview()
 
@@ -2706,9 +2709,13 @@ export class LocalRenderer {
   }
 
   retainFollowMeshUntilReplacement() {
-    this.retainingFollowMesh = this.followMesh !== null
-    if (this.retainingFollowMesh)
-      console.info('[Follow preview] retaining mesh for final execution')
+    if (!this.followMesh || this.retainingFollowMesh) return
+    this.retainingFollowMesh = true
+    console.info('[Follow preview] retaining mesh for final execution')
+    this.followHandoffTimer = setTimeout(() => {
+      this.followHandoffTimer = undefined
+      if (!this.host.executing.peek()) this.clearRetainedFollowMesh()
+    }, 5000)
   }
 
   clearRetainedFollowMesh() {
@@ -2727,6 +2734,8 @@ export class LocalRenderer {
     }
     if (this.retainingFollowMesh && !mesh)
       console.info('[Follow preview] released retained mesh')
+    clearTimeout(this.followHandoffTimer)
+    this.followHandoffTimer = undefined
     this.retainingFollowMesh = false
     this.followMesh = mesh && this.createPreviewMesh(mesh)
     this.syncPreviewVisibility()

@@ -1397,6 +1397,30 @@ describe('local GLB loading', () => {
     }
   )
 
+  it('restores the loaded model if no execution replaces the retained Follow preview', () => {
+    vi.useFakeTimers()
+    const f = fixture()
+    try {
+      const model = new Group()
+      f.state.currentModel = model
+      f.gpu.scene.add(model)
+      f.renderer.setFollowMesh({
+        positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+        normals: new Float32Array(9),
+      })
+      f.renderer.retainFollowMeshUntilReplacement()
+      expect(model.visible).toBe(false)
+
+      vi.advanceTimersByTime(5000)
+
+      expect(model.visible).toBe(true)
+      expect(f.gpu.scene.children).toEqual([model])
+    } finally {
+      f.renderer.dispose()
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps a preview visible and blocks picking after final export fails until recovery', async () => {
     const f = planeFixture()
     vi.spyOn(console, 'error').mockImplementation(() => {})

@@ -1,5 +1,3 @@
-import { useSignals } from '@preact/signals-react/runtime'
-import { useIsFollowingZooKeeper } from '@src/lib/zookeeper/useFollowSession'
 import { useDialogReset } from '@src/components/ModelingDialog/useDialogReset'
 import { useApp } from '@src/lib/boot'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
@@ -15,14 +13,11 @@ export function ModelingDialogViewExtension({
   modelingState,
   modelingSend,
 }: EngineSceneViewExtensionProps) {
-  useSignals()
-  const tracking = useIsFollowingZooKeeper()
   const containerRef = useRef<HTMLDivElement>(null)
   const { commands, settings, wasmPromise, registry } = useApp()
   const state = commands.useState()
   const resetting = useDialogReset(commands.actor)
   if (
-    tracking ||
     resetting ||
     state.matches('Closed') ||
     !isModelingDialogCommand(state.context.selectedCommand)
