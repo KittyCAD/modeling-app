@@ -7,6 +7,7 @@ use kcl_api::UnitAngle;
 use kcl_api::UnitLength;
 use kcmc::shared::BodyType;
 use kittycad_modeling_cmds as kcmc;
+use serde::Deserialize;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -78,7 +79,7 @@ pub(super) fn coerce_geometry_array(
         })
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS)]
+#[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS, Deserialize)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct TyF64 {

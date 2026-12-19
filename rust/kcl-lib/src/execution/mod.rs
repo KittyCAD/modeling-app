@@ -169,6 +169,7 @@ mod artifact;
 pub(crate) use artifact::mermaid_tests::ArtifactGraphMermaidExt;
 pub(crate) mod cache;
 mod cad_op;
+mod checkpoint;
 pub(crate) mod exec_ast;
 pub mod fn_call;
 #[cfg(test)]
