@@ -1,3 +1,4 @@
+import { useFollowSession } from '@src/lib/zookeeper/useFollowSession'
 import { FilePreviewRequired } from '@src/lib/editors/textSource'
 import {
   isExtensionARelevantExtension,
@@ -64,13 +65,15 @@ export function createProjectPaneFiles(
   save?: EditorSave,
   history?: ProjectHistory,
   storage?: ProjectStorage,
-  navigateFile?: (path: string, newTab?: boolean) => void
+  navigateFile?: (path: string, newTab?: boolean) => void,
+  isFollowing?: () => boolean
 ) {
   const root = session.project.peek().contents.path
   const isCurrent = () =>
     !session.signal.aborted && projects.currentSession.peek() === session
   const readOnly = computed(
     () =>
+      isFollowing?.() ||
       !session.project.value.metadata.readWriteAccess ||
       storage?.writeAvailability.value.writable === false
   )
@@ -434,6 +437,7 @@ export function ProjectFilesPane({
   rowItems: readonly ProjectExplorerRowContextMenuItem[]
 }) {
   useSignals()
+  const follow = useFollowSession()
   const wasmInstance = use(wasm)
   const snapshot = session.project.value
   const activeSrc = active?.editor.src.value
@@ -447,9 +451,20 @@ export function ProjectFilesPane({
         save,
         history,
         storage,
-        openFile
+        openFile,
+        () => !!(follow?.running.value && follow.following.value)
       ),
-    [session, projects, editors, files, save, history, storage, openFile]
+    [
+      session,
+      projects,
+      editors,
+      files,
+      save,
+      history,
+      storage,
+      openFile,
+      follow,
+    ]
   )
   const readOnly = actions.readOnly.value
   const visible = useRef(active)
@@ -534,6 +549,7 @@ export function ProjectFilesPane({
           }
         : undefined
     const load = async (approvedBytes?: number) => {
+      if (follow?.running.peek()) follow.setFollow(false)
       const result = await actions.open(path, { intent, approvedBytes, active })
       if (!result || !actions.isCurrent()) return
       if (result instanceof FilePreviewRequired) {

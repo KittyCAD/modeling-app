@@ -1,3 +1,4 @@
+import { useIsFollowingZooKeeper } from '@src/lib/zookeeper/useFollowSession'
 import {
   ModelingMachineToolbar,
   type ModelingMachineToolbarProps as ToolbarProps,
@@ -98,6 +99,7 @@ export function Toolbar() {
   const { overallState, immediateState } = useNetworkContext()
   const { isStreamReady, isStreamAcceptingInput } = useAppState()
   useSignals()
+  const tracking = useIsFollowingZooKeeper()
   const disableModelingForUnrenderedChanges =
     shouldDisableModelingForUnrenderedChanges({
       settings: settingsValues,
@@ -106,17 +108,21 @@ export function Toolbar() {
     })
 
   return (
-    <Toolbar_
-      state={state}
-      send={send}
-      context={context}
-      overallState={overallState}
-      immediateState={immediateState}
-      isStreamReady={isStreamReady}
-      actor={actor}
-      isStreamAcceptingInput={isStreamAcceptingInput}
-      isExecuting={kclManager.isExecutingSignal.value}
-      disableModelingForUnrenderedChanges={disableModelingForUnrenderedChanges}
-    />
+    <div className="contents" inert={tracking}>
+      <Toolbar_
+        state={state}
+        send={send}
+        context={context}
+        overallState={overallState}
+        immediateState={immediateState}
+        isStreamReady={isStreamReady}
+        actor={actor}
+        isStreamAcceptingInput={isStreamAcceptingInput && !tracking}
+        isExecuting={kclManager.isExecutingSignal.value}
+        disableModelingForUnrenderedChanges={
+          disableModelingForUnrenderedChanges
+        }
+      />
+    </div>
   )
 }

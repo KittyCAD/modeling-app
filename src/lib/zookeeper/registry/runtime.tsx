@@ -30,7 +30,9 @@ import { getOpenPanes } from '@src/lib/layout/utils'
 import { projectRoute } from '@src/lib/routePaths'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
+  defineEngineSceneStreamLayer,
   defineEngineSceneViewExtension,
+  engineSceneStreamLayersFacet,
   engineSceneViewExtensionsFacet,
 } from '@src/registry/contracts/engineScene'
 import {
@@ -111,6 +113,7 @@ import {
   ZOOKEEPER_PROJECT_DRAWER,
   zookeeperHomeService,
   type HomePrompt,
+  zookeeperFollowService,
   zookeeperQuickPromptService,
   projectConnectionsService,
   conversationKey,
@@ -878,6 +881,11 @@ export function ZookeeperPaneOutlet({
     </Suspense>
   )
 }
+const FollowZooKeeper = lazy(async () => ({
+  default: (await import('@src/lib/zookeeper/components/FollowZooKeeper'))
+    .FollowZooKeeper,
+}))
+
 /** Home and the drawer share history, live controllers and the selected chat.
  * Their lifetime is independent of which pane is visible. */
 const conversationDirectory = defineFactory({
@@ -1243,6 +1251,30 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       drawerCount,
       isPaneOpen,
     } = directory
+    const follow = computed(() => {
+      const controller = projectController.value ?? runtime.session.value
+      const path = currentProject.value?.path
+      return controller?.follow?.available.value &&
+        controller.projectPath === path
+        ? controller.follow
+        : undefined
+    })
+    const followLayer = defineEngineSceneStreamLayer({
+      id: 'zookeeper.follow',
+      wrapperClassName: 'pointer-events-none',
+      Component: function FollowLayer() {
+        useSignals()
+        const session = follow.value
+        return session ? (
+          <Suspense fallback={null}>
+            <FollowZooKeeper
+              key={currentProject.value?.path}
+              follow={session}
+            />
+          </Suspense>
+        ) : null
+      },
+    })
     const PaneOutlet = (props: AreaTypeComponentProps) => (
       <ZookeeperPaneOutlet {...props} runtime={runtime} />
     )
@@ -1606,6 +1638,10 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         }
       },
       items: [
+        provide(zookeeperFollowService, { current: follow }),
+        contribute(engineSceneStreamLayersFacet, () => followLayer, {
+          key: followLayer.id,
+        }),
         contribute(layoutAreaLibraryFacet, () => areaLibrary.value),
         contribute(engineSceneViewExtensionsFacet, () => projectSwitchOverlay, {
           key: projectSwitchOverlay.id,

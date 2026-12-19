@@ -1356,6 +1356,45 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
+  it('keeps the loaded glTF while framing a temporary follow preview', () => {
+    const f = fixture()
+    const model = new Group()
+    f.state.currentModel = model
+    f.gpu.scene.add(model)
+    f.renderer.setFollowMesh({
+      positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      normals: new Float32Array(9),
+    })
+    expect(model.visible).toBe(false)
+    expect(f.renderer.getFitBounds()?.max.x).toBe(1000)
+    f.renderer.setFollowMesh(null)
+    expect(f.state.currentModel).toBe(model)
+    expect(model.visible).toBe(true)
+    expect(f.gpu.scene.children).toEqual([model])
+    expect(f.manager.rustContext.export).not.toHaveBeenCalled()
+    f.renderer.dispose()
+  })
+
+  it.each(['file switch', 'parse error'])(
+    'releases the last ZooKeeper preview on %s',
+    (reason) => {
+      const f = fixture()
+      f.renderer.setFollowMesh({
+        positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+        normals: new Float32Array(9),
+      })
+      f.renderer.retainFollowMeshUntilReplacement()
+      if (reason === 'file switch') {
+        f.manager.path = '/other.kcl'
+        f.manager.dispatchEvent(new CustomEvent('file-changed'))
+      } else {
+        f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
+      }
+      expect(f.gpu.scene.children).toHaveLength(0)
+      f.renderer.dispose()
+    }
+  )
+
   it('keeps a preview visible and blocks picking after final export fails until recovery', async () => {
     const f = planeFixture()
     vi.spyOn(console, 'error').mockImplementation(() => {})

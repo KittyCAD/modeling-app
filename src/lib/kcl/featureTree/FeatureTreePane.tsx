@@ -1,3 +1,4 @@
+import { useIsFollowingZooKeeper } from '@src/lib/zookeeper/useFollowSession'
 import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths'
 import fsZds from '@src/lib/fs-zds'
 import {
@@ -178,8 +179,11 @@ export function getImportedFeatureTreeSourcePath(
 }
 
 export function FeatureTreePane(props: AreaTypeComponentProps) {
+  useSignals()
+  const tracking = useIsFollowingZooKeeper()
   return (
     <LayoutPanel
+      inert={tracking}
       title={props.layout.label}
       id={`${props.layout.id}-pane`}
       className="border-none"

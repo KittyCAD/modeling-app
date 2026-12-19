@@ -1,3 +1,7 @@
+import {
+  createFollowSession,
+  type FollowSession,
+} from '@src/lib/zookeeper/follow'
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { posix } from '@chainner/node-path'
 import type { KclManager } from '@src/lang/KclManager'
@@ -28,11 +32,16 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
+function setupProcessor(
+  storage: 'local' | 'cloud',
+  previewTurn?: FollowSession,
+  projectPath = '/workspace/demo',
+  withModel = true
+) {
   const project = {
     name: 'demo',
-    path: '/workspace/demo',
-    default_file: '/workspace/demo/main.kcl',
+    path: projectPath,
+    default_file: `${projectPath}/main.kcl`,
     cloudProjectId: storage === 'cloud' ? 'remote' : undefined,
   } as Project
   const state = {
@@ -77,6 +86,7 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
   }
   const onApplied = vi.fn()
   const processor = new ZookeeperFileRequestProcessor({
+    previewTurn,
     getProject: () => state.project,
     isEditorCurrent: () => state.editorCurrent,
     isBackground: () => state.background,
@@ -105,7 +115,7 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
       exchangeId: id,
       projectNameCurrentlyOpened: 'demo',
       fileFocusedOnInEditor: {
-        path: options.activePath ?? '/workspace/demo/main.kcl',
+        path: options.activePath ?? project.default_file,
         name: 'main.kcl',
         children: null,
       },
@@ -186,6 +196,45 @@ it('leaves a cloud project alone when an edit arrives after a newer save', async
   expect(s.history.reserve).not.toHaveBeenCalled()
   expect(s.editor.clearModelSelection).not.toHaveBeenCalled()
   expect(s.onApplied).not.toHaveBeenCalled()
+})
+
+it('keeps the original editor and scene intact until the ZooKeeper turn ends, even after unfollowing', async () => {
+  const follow = createFollowSession()
+  const s = setupProcessor('local', follow)
+  class Socket extends EventTarget {
+    static OPEN = 1
+    readyState = 1
+    url = 'ws://localhost:8086/ws/ml/zookeeper'
+    send = vi.fn()
+    close = vi.fn()
+  }
+  vi.stubGlobal('WebSocket', Socket)
+  const ws = new Socket() as unknown as WebSocket
+  try {
+    follow.handleMessage(ws, { type: 'follow_preview_available' })
+    follow.start(ws)
+    s.receive(1)
+    const otherProject = setupProcessor(
+      'local',
+      createFollowSession(),
+      '/workspace/other'
+    )
+    otherProject.receive(1)
+    await otherProject.idle()
+    expect(otherProject.applyEdits).toHaveBeenCalledOnce()
+    follow.setFollow(false)
+    await Promise.resolve()
+    expect(s.applyEdits).not.toHaveBeenCalled()
+    expect(s.editor.applyProjectCode).not.toHaveBeenCalled()
+    expect(s.editor.refreshAfterEdit).not.toHaveBeenCalled()
+    expect(s.editor.clearModelSelection).not.toHaveBeenCalled()
+    expect(s.session.openFile).not.toHaveBeenCalled()
+  } finally {
+    follow.finish(ws)
+    vi.unstubAllGlobals()
+  }
+  await s.idle()
+  expect(s.applyEdits).toHaveBeenCalledOnce()
 })
 
 describe('local project edits', () => {
@@ -608,7 +657,7 @@ describe('local project edits', () => {
   })
 
   it('applies KCL edits from a turn that started on Markdown without opening a Modeling view', async () => {
-    const s = setupProcessor('local', false)
+    const s = setupProcessor('local', undefined, '/workspace/demo', false)
     s.enqueue(1, {
       files: { 'part.kcl': 'part = 42' },
       activePath: '/workspace/demo/notes.md',
