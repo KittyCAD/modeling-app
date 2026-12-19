@@ -1345,6 +1345,9 @@ describe('project system', () => {
         connected: true,
         disconnectAll: () => {},
       } as typeof kclManager.engineCommandManager.connection
+      const camera = kclManager.sceneInfra.camControls
+      const fit = vi.spyOn(camera, 'zoomToFit')
+      const isometric = vi.spyOn(camera, 'viewIsometric')
       vi.useFakeTimers()
       const openAlternatePromise = openedProject.openEditor(
         alternatePath,
@@ -1373,6 +1376,8 @@ describe('project system', () => {
         frameScene: expect.any(Function),
       })
       expect(sendUpdateFile).not.toHaveBeenCalled()
+      expect(fit).not.toHaveBeenCalled()
+      expect(isometric).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
       await app.dispose()
