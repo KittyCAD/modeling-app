@@ -1978,7 +1978,7 @@ export class ConnectionManager extends EventTarget {
     }
 
     const range: SourceRange = JSON.parse(rangeStr)
-    const command: PendingMessage['command'] = JSON.parse(commandStr)
+    const command: EngineCommand = JSON.parse(commandStr)
     const idToRangeMap: { [key: string]: SourceRange } =
       JSON.parse(idToRangeStr)
 

@@ -134,6 +134,29 @@ it('uploads only the entry and imports by default, then caches local fallback fo
   )
 })
 
+it('routes planeOf to normal execution before uploading a project', async () => {
+  const requests: EngineCommand[] = []
+  const model = await runtime(wasm, createSettings(), requests, {
+    geometryOnly: true,
+  })
+  const project = snapshot(`@settings(kclVersion = 3.0)
+s = sketch(on = XY) {
+  c = circle(start = [3mm, 0mm], center = [0mm, 0mm])
+}
+body = extrude(region(point = s.c.center, sketch = s), length = 5mm)
+p = planeOf(body, face = END)
+`)
+  // The recording peer cannot answer geometry queries. Only check routing.
+  await model.execute(project).catch(() => undefined)
+  expect(requests[0]).toMatchObject({
+    type: 'modeling_cmd_req',
+    cmd: { type: 'begin_execution' },
+  })
+  expect(requests).not.toContainEqual(
+    expect.objectContaining({ type: 'exec_kcl_project' })
+  )
+})
+
 it('honors the user opt-out on a cold local-renderer build', async () => {
   const settings = createSettings()
   settings.modeling.executeKclOnEngine.user = false
