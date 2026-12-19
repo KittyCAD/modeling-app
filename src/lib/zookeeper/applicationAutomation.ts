@@ -1,3 +1,4 @@
+import { proactiveWorkspaceChanges } from '@src/lib/zookeeper/workspacePreferences'
 import { effect, signal, type ReadonlySignal } from '@preact/signals-core'
 import { docsCommand, searchDocumentation } from '@src/lib/docs/command'
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
@@ -23,7 +24,6 @@ import {
 } from '@src/lib/zookeeper/applicationCommands'
 import {
   getApplicationInstructions,
-  proactiveWorkspaceChanges,
   proposePersonalInstructions,
 } from '@src/lib/zookeeper/applicationInstructions'
 import type {

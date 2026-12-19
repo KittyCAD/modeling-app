@@ -1,3 +1,4 @@
+import { setProactiveWorkspaceChanges } from '@src/lib/zookeeper/workspacePreferences'
 import { signal } from '@preact/signals-core'
 import { afterEach, expect, it, vi } from 'vitest'
 import { instructionFiles } from '@src/lib/zookeeper/applicationContext'
@@ -7,7 +8,6 @@ import {
   loadInstructionSettings,
   proposePersonalInstructions,
   saveInstructionSettings,
-  setProactiveWorkspaceChanges,
 } from '@src/lib/zookeeper/applicationInstructions'
 
 const account = signal('alice')

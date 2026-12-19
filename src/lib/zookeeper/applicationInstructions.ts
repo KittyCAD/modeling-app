@@ -1,3 +1,4 @@
+import { proactiveWorkspaceChanges } from '@src/lib/zookeeper/workspacePreferences'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import fsZds from '@src/lib/fs-zds'
@@ -16,8 +17,6 @@ type Files = Pick<
 const fileName = 'zookeeper.md'
 const modeKey = (id: string) => `zds.zookeeper.user.${id}.instructionMode`
 const textKey = (id: string) => `zds.zookeeper.user.${id}.${fileName}`
-const proactiveKey = (id: string) =>
-  `zds.zookeeper.user.${id}.proactiveWorkspaces`
 const missing = 'Could not read zookeeper.md. Using the default system prompt.'
 const unavailable =
   'Personal instruction storage is unavailable. Using the default system prompt.'
@@ -29,28 +28,6 @@ export interface InstructionSettings {
   text: string | undefined
   path?: string
   error?: string
-}
-
-export function proactiveWorkspaceChanges(
-  accountId: string | undefined
-): boolean {
-  if (!accountId) return false
-  try {
-    return localStorage.getItem(proactiveKey(accountId)) !== 'false'
-  } catch {
-    return false
-  }
-}
-
-export function setProactiveWorkspaceChanges(
-  accountId: string,
-  enabled: boolean
-) {
-  try {
-    localStorage.setItem(proactiveKey(accountId), String(enabled))
-  } catch {
-    return new Error('Could not save Workspace preferences.')
-  }
 }
 
 function selectedMode(accountId: string): InstructionMode {

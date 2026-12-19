@@ -1,3 +1,7 @@
+import {
+  proactiveWorkspaceChanges,
+  setProactiveWorkspaceChanges,
+} from '@src/lib/zookeeper/workspacePreferences'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { revealInFileExplorer } from '@src/lib/revealInFileExplorer'
@@ -7,9 +11,7 @@ import {
   type InstructionSettings,
   instructionsChanged,
   loadInstructionSettings,
-  proactiveWorkspaceChanges,
   saveInstructionSettings,
-  setProactiveWorkspaceChanges,
 } from '@src/lib/zookeeper/applicationInstructions'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 

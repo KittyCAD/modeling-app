@@ -1,3 +1,4 @@
+import { setProactiveWorkspaceChanges } from '@src/lib/zookeeper/workspacePreferences'
 import { signal } from '@preact/signals-core'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -13,7 +14,6 @@ import {
   getApplicationInstructions,
   loadInstructionSettings,
   saveInstructionSettings,
-  setProactiveWorkspaceChanges,
 } from '@src/lib/zookeeper/applicationInstructions'
 
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
