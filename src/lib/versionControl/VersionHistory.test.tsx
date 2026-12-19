@@ -10,22 +10,32 @@ it('keeps the first page on failure and retries the same cursor without duplicat
   const current = {
     id: 'latest',
     title: 'Bracket',
-    created_at: '2026-12-16T14:00:00Z',
-    is_current: true,
+    label: 'latest',
+    createdAt: '2026-12-16T14:00:00Z',
+    current: true,
   }
-  const previous = { ...current, id: 'older', is_current: false }
+  const previous = { ...current, id: 'older', current: false }
   const list = vi
     .fn()
-    .mockResolvedValueOnce({ items: [current], next_page: 'next' })
+    .mockResolvedValueOnce({ items: [current], nextCursor: 'next' })
     .mockRejectedValueOnce(new Error('Offline'))
     .mockResolvedValueOnce({ items: [current, previous] })
   render(
     <MemoryRouter>
       <VersionHistory
-        projectId="one"
-        list={list}
-        viewing="older"
-        href={(id) => '/version/' + id}
+        sources={[
+          {
+            provider: { id: 'test', label: 'Test' },
+            source: {
+              list,
+              viewing: 'older',
+              destination: (id) => ({
+                scope: 'project',
+                project: { kind: 'local', path: '/repo', versionId: id },
+              }),
+            },
+          },
+        ]}
       />
     </MemoryRouter>
   )
@@ -36,12 +46,46 @@ it('keeps the first page on failure and retries the same cursor without duplicat
   await user.click(screen.getByRole('button', { name: 'Retry' }))
   expect(await screen.findByRole('link', { name: /Viewing/ })).toHaveAttribute(
     'href',
-    '/version/older'
+    '/local/%2Frepo?version=older'
   )
   expect(screen.getAllByRole('link')).toHaveLength(2)
-  expect(list.mock.calls.map(([, cursor]) => cursor)).toEqual([
+  expect(list.mock.calls.map(([cursor]) => cursor)).toEqual([
     undefined,
     'next',
     'next',
   ])
+})
+
+it('keeps cursors and pending results separate when switching history sources', async () => {
+  const first = vi
+    .fn()
+    .mockResolvedValueOnce({ items: [], nextCursor: 'cloud-page' })
+    .mockImplementationOnce(() => new Promise(() => {}))
+  const second = vi.fn().mockResolvedValue({ items: [] })
+  const destination = (id: string) => ({
+    scope: 'project' as const,
+    project: { kind: 'cloud' as const, id: 'one', versionId: id },
+  })
+  render(
+    <MemoryRouter>
+      <VersionHistory
+        sources={[
+          {
+            provider: { id: 'cloud', label: 'Cloud' },
+            source: { list: first, destination },
+          },
+          {
+            provider: { id: 'other', label: 'Other' },
+            source: { list: second, destination },
+          },
+        ]}
+      />
+    </MemoryRouter>
+  )
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Load more' }))
+  await user.selectOptions(screen.getByRole('combobox'), 'other')
+  expect(first.mock.calls[1][1].aborted).toBe(true)
+  expect(second).toHaveBeenCalledWith(undefined, expect.any(AbortSignal))
+  expect(await screen.findByText('No saved versions.')).toBeVisible()
 })

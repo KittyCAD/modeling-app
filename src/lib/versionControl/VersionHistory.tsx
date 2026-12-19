@@ -1,12 +1,16 @@
 import { ActionButton } from '@src/components/ActionButton'
-import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import type {
+  RevisionPage,
+  VersionHistorySource,
+  VersionHistoryContribution,
+} from '@src/lib/versionControl/registry/contract'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
-import { newWorkspaceTabHistory } from '@src/lib/workspaces/tabs'
+import {
+  projectWorkspaceHref,
+  newWorkspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-
-type ListVersions = CloudStorageService['versions']['list']
-type Page = Awaited<ReturnType<ListVersions>>
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
@@ -14,32 +18,63 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
 })
 
 export function VersionHistory({
-  list,
-  projectId,
-  viewing,
-  href,
+  sources,
 }: {
-  list: ListVersions
-  projectId: string
-  viewing?: string
-  href: (versionId: string) => string
+  sources: readonly {
+    provider: Pick<VersionHistoryContribution, 'id' | 'label'>
+    source: VersionHistorySource
+  }[]
 }) {
-  const [history, setHistory] = useState<Page>({ items: [] })
+  const [selected, setSelected] = useState<string>()
+  const active =
+    sources.find((item) => item.provider.id === selected) ?? sources[0]
+  if (!active)
+    return (
+      <p className="p-3 text-xs text-2">
+        No version history available for this project.
+      </p>
+    )
+  return (
+    <>
+      {sources.length > 1 && (
+        <select
+          aria-label="History source"
+          value={active.provider.id}
+          onChange={(event) => setSelected(event.target.value)}
+        >
+          {sources.map(({ provider }) => (
+            <option key={provider.id} value={provider.id}>
+              {provider.label}
+            </option>
+          ))}
+        </select>
+      )}
+      <HistoryPage
+        key={JSON.stringify([active.provider.id, active.source.owner])}
+        source={active.source}
+      />
+    </>
+  )
+}
+
+function HistoryPage({ source }: { source: VersionHistorySource }) {
+  const { viewing } = source
+  const [history, setHistory] = useState<RevisionPage>({ items: [] })
   const [request, setRequest] = useState<{ cursor?: string }>({})
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
 
   useEffect(() => {
     const controller = new AbortController()
     const { cursor } = request
-    void list(projectId, cursor, controller.signal).then(
-      ({ items, next_page }) => {
+    void source.list(cursor, controller.signal).then(
+      ({ items, nextCursor }) => {
         if (controller.signal.aborted) return
         setHistory((previous) => {
           const merged = new Map(
             (cursor ? previous.items : []).map((v) => [v.id, v])
           )
           for (const version of items) merged.set(version.id, version)
-          return { items: [...merged.values()], next_page }
+          return { items: [...merged.values()], nextCursor }
         })
         setStatus('ready')
       },
@@ -48,7 +83,7 @@ export function VersionHistory({
       }
     )
     return () => controller.abort()
-  }, [list, projectId, request])
+  }, [source, request])
 
   function load(cursor?: string) {
     setStatus('loading')
@@ -69,12 +104,12 @@ export function VersionHistory({
       <div className="min-h-0 overflow-auto text-xs">
         <ol className="m-0 list-none p-0">
           {history.items.map((version) => {
-            const date = Date.parse(version.created_at)
+            const date = Date.parse(version.createdAt)
             const selected = version.id === viewing
             return (
               <li key={version.id}>
                 <Link
-                  to={href(version.id)}
+                  to={projectWorkspaceHref(source.destination(version.id))}
                   state={newWorkspaceTabHistory}
                   aria-current={selected || undefined}
                   title={`Open version ${version.id} view-only in a new tab`}
@@ -87,16 +122,16 @@ export function VersionHistory({
                     {selected ? (
                       <span>Viewing</span>
                     ) : (
-                      version.is_current && <span>Current</span>
+                      version.current && <span>Current</span>
                     )}
                   </span>
                   <span className="flex flex-wrap justify-between gap-x-2 text-2">
-                    <time dateTime={version.created_at}>
+                    <time dateTime={version.createdAt}>
                       {Number.isNaN(date)
-                        ? version.created_at
+                        ? version.createdAt
                         : dateFormat.format(date)}
                     </time>
-                    <code>{version.id.slice(-8)}</code>
+                    <code>{version.label}</code>
                   </span>
                 </Link>
               </li>
@@ -119,11 +154,11 @@ export function VersionHistory({
         {status === 'ready' && !history.items.length && (
           <p className="p-2">No saved versions.</p>
         )}
-        {status === 'ready' && history.next_page && (
+        {status === 'ready' && history.nextCursor && (
           <ActionButton
             Element="button"
             className="m-2"
-            onClick={() => load(history.next_page)}
+            onClick={() => load(history.nextCursor)}
           >
             Load more
           </ActionButton>

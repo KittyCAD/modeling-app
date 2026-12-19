@@ -1,19 +1,19 @@
+import { computed } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { VersionHistory } from '@src/lib/versionControl/VersionHistory'
+import { versionHistorySourcesFacet } from '@src/lib/versionControl/registry/contract'
 import {
   type AreaContribution,
   workspaceAreasFacet,
 } from '@src/lib/workspaces/registry/contract'
-import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
-import { observeService } from '@src/registry/inputs'
+import { observe } from '@src/registry/inputs'
 import { contribute, factory } from 'plankton'
-import { createElement } from 'react'
+import { createElement, useMemo } from 'react'
 
 export default factory({
   key: 'versionControl',
-  dependencies: { cloud: observeService(cloudStorageService) },
-  create: ({ cloud }) => {
+  dependencies: { providers: observe(versionHistorySourcesFacet) },
+  create: ({ providers }) => {
     const area: AreaContribution = {
       id: 'versionControl.history',
       label: 'Version history',
@@ -21,25 +21,20 @@ export default factory({
       icon: 'floppyDiskArrow',
       Component: function VersionHistoryArea({ opening }) {
         useSignals()
-        const { storage, version } = opening.project.value
-        const id = (version ?? storage)?.projectId
-        const versions = cloud.current.value?.versions
-        if (!id || !versions)
-          return createElement(
-            'p',
-            { className: 'p-3 text-xs text-2' },
-            'Version history is available for cloud projects only.'
-          )
+        const contributions = providers.value
+        const sources = useMemo(
+          () =>
+            computed(() =>
+              contributions.flatMap((provider) => {
+                const source = provider.bind(opening)
+                return source ? [{ provider, source }] : []
+              })
+            ),
+          [contributions, opening]
+        )
         return createElement(VersionHistory, {
-          key: JSON.stringify([versions.accountId.value, id]),
-          list: versions.list,
-          projectId: id,
-          viewing: version?.versionId,
-          href: (versionId) =>
-            projectWorkspaceHref({
-              scope: 'project',
-              project: { kind: 'cloud', id, versionId },
-            }),
+          sources: sources.value,
+          key: opening.project.value.contents.path,
         })
       },
     }
