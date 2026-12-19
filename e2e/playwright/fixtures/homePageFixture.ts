@@ -153,10 +153,10 @@ export class HomePageFixture {
     await listing.or(composer).first().waitFor({ state: 'visible' })
     if (await composer.isVisible()) {
       await this.page
-        .getByRole('combobox', { name: 'Workspace', exact: true })
+        .getByRole('button', { name: 'Filter libraries', exact: true })
         .click()
       await this.page
-        .getByRole('option', { name: 'Libraries', exact: true })
+        .getByRole('button', { name: 'Manage Libraries...', exact: true })
         .click()
       await listing.waitFor({ state: 'visible' })
     }

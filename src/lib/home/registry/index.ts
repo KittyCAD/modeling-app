@@ -11,9 +11,6 @@ import {
 const WelcomeLink = lazy(async () => ({
   default: (await import('@src/lib/home/GlobalContent')).WelcomeLink,
 }))
-const LibraryLinks = lazy(async () => ({
-  default: (await import('@src/lib/home/GlobalContent')).LibraryLinks,
-}))
 // The picker hides these starters once a project or file supplies the live Area.
 function starter(
   id: string,
@@ -66,18 +63,10 @@ const homeAreas: AreaContribution[] = [
     id: librariesId,
     scope: 'global',
     label: 'Libraries',
-    icon: 'folder',
-    Component: ({ children: libraries }) =>
-      libraries == null
-        ? createElement(LibraryLinks)
-        : createElement(
-            'div',
-            {
-              className:
-                'grid h-full grid-rows-[auto_minmax(0,1fr)] gap-4 p-4 lg:p-6',
-            },
-            libraries
-          ),
+    icon: 'library',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/LibrariesArea')).LibrariesArea,
+    })),
   },
   starter('home.files', 'files', 'Project Files', 'folder', 'EmptyFiles'),
   starter('home.viewer', 'kcl.modeling', '3D Viewer', 'model', 'EmptyViewer'),

@@ -143,17 +143,20 @@ export function homeComposerPrompt(page: Page) {
 }
 
 export async function waitForAppLoad(page: Page) {
-  const home = page.getByTestId('home-section').or(homeComposerPrompt(page))
+  const home = page
+    .getByTestId('home-section')
+    .or(page.locator('[data-area-type="cad"]'))
   // Code and Project Workspaces can load without a Modeling Area.
   const project = page
     .getByRole('main', { name: 'Editor views' })
     .locator('[data-workspace-canvas]')
+  const ready = home.or(project).first()
   const continueInBrowser = page.getByTestId('continue-to-web-app-button')
-  await expect(home.or(project).or(continueInBrowser)).toBeVisible({
+  await expect(ready.or(continueInBrowser)).toBeVisible({
     timeout: 20_000,
   })
   if (await continueInBrowser.isVisible()) await continueInBrowser.click()
-  await expect(home.or(project)).toBeVisible({ timeout: 20_000 })
+  await expect(ready).toBeVisible({ timeout: 20_000 })
   // A completed document navigation does not await the deferred app bootstrap
   // or its settings I/O. Fixture callers need the current, loaded actor.
   await page.waitForFunction(
@@ -277,7 +280,8 @@ export async function setup(
     cloudSyncEnabled = false,
     reload = true,
     mockApiRoutes = true,
-    useDefaultWorkspace = false,
+    useDefaultWorkspace = testInfo?.tags.includes('@default-workspace') ??
+      false,
   }: {
     cloudSyncEnabled?: boolean
     mockApiRoutes?: boolean

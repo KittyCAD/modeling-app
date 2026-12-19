@@ -1,9 +1,8 @@
-import { routerService } from '@src/registry/contracts/router'
-import {
-  refreshProjectLibraries,
-  visibleLibraries as filterVisibleLibraries,
-} from '@src/lib/homeProjects/libraries'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import { routerService } from '@src/registry/contracts/router'
+import { LibraryNavigation } from '@src/lib/home/LibraryNavigation'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { libraryView } from '@src/lib/workspaces/presets'
 import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -33,6 +32,10 @@ import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConf
 import { selectCommand } from '@src/lib/commandUtils'
 import { canReadWriteDirectory } from '@src/lib/desktop'
 import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
+import {
+  homeLibraries,
+  projectsInLibraries,
+} from '@src/lib/homeProjects/visibility'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import {
   IMPORT_PROJECT_COMMAND,
@@ -83,6 +86,7 @@ import {
   statusBarLocalItemsFacet,
 } from '@src/lib/statusBar/registry/contract'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
+import { refreshProjectLibraries } from '@src/lib/homeProjects/RefreshProjectsButton'
 import { HomeHeader } from '@src/routes/HomeHeader'
 import {
   type ProjectCardDragProps,
@@ -93,7 +97,14 @@ import {
   ProjectLibraryPreviewRow,
 } from '@src/routes/HomeProjectCards'
 import type { HTMLProps, ReactNode } from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import {
   // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useNavigate).
@@ -295,25 +306,110 @@ function useProjectLibraryDrag({
   )
 }
 
-// This route only opens in the desktop context for now,
-// as defined in Router.tsx, so we can use the desktop APIs and types.
-const Home = () => {
+function useLibrarySelection(libraryId?: string) {
+  const { registry, settings, commands } = useApp()
+  const settingsValues = settings.useSettings()
+  const librarySettings = settingsValues.app.libraries.current
+  const projectLibraryTypes = registry.observe(projectLibraryTypesFacet).value
+  // Saved libraries keep their order and win when providers contribute the same ID.
+  const projectLibraries = projectLibrariesFromSettings(
+    librarySettings,
+    projectLibraryTypes
+  ).map((library) => {
+    const libraryType = projectLibraryTypes.get(library.type)
+    return {
+      ...library,
+      icon: library.icon ?? libraryType?.icon,
+      presentation:
+        libraryType?.describeLibrary?.(library) ?? library.presentation,
+    }
+  })
+  const selectedProjectLibrary = libraryId
+    ? projectLibraries.find((library) => library.id === libraryId)
+    : undefined
+  const canCreateInLibrary = useCallback(
+    (library: ProjectLibrary) =>
+      getProjectLibraryCreateProjectOperation(
+        projectLibraryTypes.get(library.type),
+        library
+      ) !== undefined,
+    [projectLibraryTypes]
+  )
+
+  const openCreateProjectCommand = () =>
+    selectCommand(commands, {
+      groupId: 'projects',
+      name: 'Create project',
+      argDefaultValues:
+        selectedProjectLibrary && canCreateInLibrary(selectedProjectLibrary)
+          ? { libraryId: selectedProjectLibrary.id }
+          : undefined,
+    })
+
+  return {
+    openCreateProjectCommand,
+    libraryId,
+    projectLibraries,
+    projectLibraryTypes,
+    selectedProjectLibrary,
+    librarySettings,
+    canCreateInLibrary,
+  }
+}
+
+export function DockedLibraries({
+  projectWorkspace,
+}: {
+  projectWorkspace?: string
+}) {
+  useSignals()
+  const { registry, auth } = useApp()
+  const [libraryId, selectLibrary] = useState<string>()
+  const selection = useLibrarySelection(libraryId)
+  const [sort, setSort] = useState('modified:desc')
+  const cloud = registry.required(cloudStorageService)
+  const listing = auth.isLoggedIn.value && cloud.projectListStatus.value
+  // Direct project links bypass Home, where cloud libraries normally load.
+  useEffect(() => {
+    if (listing === 'unloaded' && !cloud.projectsLoading.peek())
+      void cloud.listProjects().catch(reportRejection)
+  }, [cloud, listing])
+
+  return (
+    <LibraryNavigation.Provider value={{ selectLibrary, projectWorkspace }}>
+      <Libraries
+        selection={selection}
+        sort={sort}
+        setSearchParams={({ sort_by }) => setSort(sort_by)}
+        docked
+      />
+    </LibraryNavigation.Provider>
+  )
+}
+
+function Libraries({
+  selection,
+  sort,
+  setSearchParams,
+  docked = false,
+}: {
+  selection: ReturnType<typeof useLibrarySelection>
+  sort: string
+  setSearchParams: (params: Record<string, string>) => void
+  docked?: boolean
+}) {
   useSignals()
   const app = useApp()
-  const { auth, billing, commands, settings, registry } = app
+  const { auth, commands, registry } = app
+  const {
+    libraryId,
+    projectLibraries,
+    projectLibraryTypes,
+    selectedProjectLibrary,
+    librarySettings,
+    canCreateInLibrary,
+  } = selection
   const keymap = registry.optional(keymapService)
-  const settingsActor = settings.actor
-  useQueryParamEffects()
-  useEffect(() => {
-    if (!keymap) {
-      return
-    }
-    keymap.applyScope(HOME_COMMAND_SCOPE)
-    return () => {
-      keymap.removeScope(HOME_COMMAND_SCOPE)
-    }
-  }, [keymap])
-  const navigate = useNavigate()
   const [readWriteProjectDir, setReadWriteProjectDir] = useState<{
     value: boolean
     error: unknown
@@ -334,38 +430,18 @@ const Home = () => {
       active = false
     }
   }, [app, directory])
-  const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const apiToken = auth.useToken()
-  const userId = auth.useUser()?.id
   const homeProjectEntries = registry.observe(homeProjectEntriesFacet).value
   const projectStatuses = useProjectStatuses(
     registry.required(cloudStorageService),
     homeProjectEntries,
     apiToken
   )
-  const homeSidebarItems = registry.observe(homeSidebarItemsFacet).value
-  const settingsValues = settings.useSettings()
-  const librarySettings = settingsValues.app.libraries.current
-  const [searchParams, setSearchParams] = useSearchParams()
-  const projectLibraryTypes = registry.observe(projectLibraryTypesFacet).value
-  // Saved libraries keep their order and win when providers contribute the same ID.
-  const projectLibraries = projectLibrariesFromSettings(
-    librarySettings,
-    projectLibraryTypes
-  ).map((library) => {
-    const libraryType = projectLibraryTypes.get(library.type)
-    return {
-      ...library,
-      icon: library.icon ?? libraryType?.icon,
-      presentation:
-        libraryType?.describeLibrary?.(library) ?? library.presentation,
-    }
-  })
   const projectLibraryRealizations = registry.optional(
     projectLibraryRealizationsService
   )
   const homeProjectActions = registry.required(homeProjectActionsService)
-  const visibleProjectLibraries = filterVisibleLibraries(
+  const visibleProjectLibraries = homeLibraries(
     projectLibraries,
     projectLibraryTypes
   )
@@ -384,15 +460,9 @@ const Home = () => {
         },
       ]
     })
-  const session = registry.required(projectSession)
-  const { libraryId } = useParams()
-  const selectedProjectLibrary = libraryId
-    ? projectLibraries.find((library) => library.id === libraryId)
-    : undefined
   const LibraryDetails =
     selectedProjectLibrary &&
     projectLibraryTypes.get(selectedProjectLibrary.type)?.homeDetails
-  const selectedProjectLibraryId = selectedProjectLibrary?.id
   const loadingLibraryIds = registry.observe(
     homeProjectLoadingLibraryIdsFacet
   ).value
@@ -411,23 +481,32 @@ const Home = () => {
     !visibleLibraries.some(({ id }) => loadingLibraryIds.includes(id))
   const refreshProjectList = () => {
     if (!projectsLoaded) return
-    void refreshProjectLibraries(registry, visibleLibraries).catch(
-      reportRejection
-    )
+    return refreshProjectLibraries(registry, visibleLibraries)
   }
   const scopedHomeProjectEntries =
     libraryId && !selectedProjectLibrary
       ? []
-      : homeProjectEntries.filter((project) =>
-          project.libraryIds?.some((id) =>
-            visibleLibraries.some((library) => library.id === id)
-          )
+      : projectsInLibraries(
+          homeProjectEntries,
+          new Set(visibleLibraries.map(({ id }) => id))
         )
-  const home = useMemo(() => homeWorkspaceFor(registry), [registry])
-  const tabs = home.tabs.value
-  const workspaceSelection = tabs?.selection.value
-  const { query, setQuery } = home
+  const tabs = registry.optional(workspaceTabsService)
+  const currentTab = tabs?.items.value.find(
+    (tab) => tab.id === tabs.activeId.value
+  )
+  const [localQuery, setLocalQuery] = useState('')
+  const search =
+    !docked && currentTab?.scope === 'global' ? currentTab.query : undefined
+  const query = search?.value ?? localQuery
+  const setQuery = (next: string) => {
+    if (search) search.value = next
+    else setLocalQuery(next)
+  }
   const searchResults = useProjectSearch(scopedHomeProjectEntries, query)
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (tabs && list.current) list.current.scrollTop = 0
+  }, [tabs, query, sort, libraryId])
   const projectSearchKeybinding = keymapKeystrokesDisplay(
     keymap
       ? findKeymapItemForCommand(
@@ -439,9 +518,6 @@ const Home = () => {
       : undefined,
     platform()
   )
-  const sort = searchParams.get('sort_by') ?? 'modified:desc'
-  const sidebarButtonClasses =
-    'flex items-center p-2 gap-2 leading-tight border-transparent dark:border-transparent enabled:dark:border-transparent enabled:hover:border-primary/50 enabled:dark:hover:border-inherit active:border-primary dark:bg-transparent hover:bg-transparent'
   const duplicateProjectToLibrary = useCallback(
     (project: HomeProjectEntry, libraryId?: string) => {
       if (!homeProjectActions.canDuplicateToLibrary(project)) {
@@ -461,14 +537,6 @@ const Home = () => {
       })
     },
     [commands, homeProjectActions]
-  )
-  const canCreateInLibrary = useCallback(
-    (library: ProjectLibrary) =>
-      getProjectLibraryCreateProjectOperation(
-        projectLibraryTypes.get(library.type),
-        library
-      ) !== undefined,
-    [projectLibraryTypes]
   )
   const importDroppedProject = useCallback(
     (transfer: DataTransfer, libraryId: string) => {
@@ -503,6 +571,147 @@ const Home = () => {
       }
     }
   }, [directoryLibraryIds, libraryId, projectLibraryRealizations])
+
+  return (
+    <>
+      <HomeHeader
+        data-testid="home-header"
+        onCreateProject={
+          docked || tabs ? selection.openCreateProjectCommand : undefined
+        }
+        onRefresh={refreshProjectList}
+        isRefreshing={!projectsLoaded}
+        title={
+          selectedProjectLibrary
+            ? selectedProjectLibrary.title
+            : libraryId
+              ? 'Library not found'
+              : 'Project Libraries'
+        }
+        library={selectedProjectLibrary}
+        isOverview={!libraryId}
+        showLibraryBackLink={Boolean(selectedProjectLibrary)}
+        allLibrariesHref={
+          tabs ? `${PATHS.HOME}?workspace=${libraryView.id}` : PATHS.HOME
+        }
+        libraryMenu={
+          selectedProjectLibrary && (
+            <ProjectLibraryMenuSlot
+              library={selectedProjectLibrary}
+              projectLibraryTypes={projectLibraryTypes}
+            />
+          )
+        }
+        query={query}
+        setQuery={setQuery}
+        sort={sort}
+        setSearchParams={setSearchParams}
+        readWriteProjectDir={readWriteProjectDir}
+        projectSearchKeybinding={docked ? undefined : projectSearchKeybinding}
+        libraryDetails={
+          selectedProjectLibrary && LibraryDetails ? (
+            <LibraryDetails
+              library={selectedProjectLibrary}
+              registry={registry}
+            />
+          ) : undefined
+        }
+        className={tabs ? '' : 'lg:col-start-2 lg:-col-end-1'}
+      />
+      <div
+        ref={list}
+        data-library-list
+        className={`home-project-list min-h-0 ${tabs ? '' : 'lg:col-start-2 lg:-col-end-1'} ${
+          selectedProjectLibrary &&
+          projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
+            ? 'rounded-sm ring-2 ring-inset ring-primary/30'
+            : ''
+        }`}
+        {...(selectedProjectLibrary &&
+          projectLibraryDrag.getLibraryDropTargetProps(selectedProjectLibrary))}
+      >
+        {libraryId ? (
+          <ProjectGrid
+            focusProjectId={
+              query
+                ? undefined
+                : registry.optional(routerService)?.location.value.state
+                    ?.focusProjectId
+            }
+            searchResults={searchResults ?? []}
+            projects={scopedHomeProjectEntries}
+            projectsLoaded={projectsInitiallyLoaded}
+            query={query}
+            sort={sort}
+            projectStatuses={projectStatuses}
+            projectActions={homeProjectActions}
+            fileOperations={app.fileOperations}
+            onDuplicateToLibrary={duplicateProjectToLibrary}
+            projectLibraryEmptyTestId="project-library-empty"
+          />
+        ) : (
+          <ProjectLibraryOverview
+            libraries={visibleLibraries}
+            searchResults={searchResults ?? []}
+            projects={scopedHomeProjectEntries}
+            projectsLoaded={projectsInitiallyLoaded}
+            settledLibraryIds={settledLibraryIds}
+            query={query}
+            sort={sort}
+            projectStatuses={projectStatuses}
+            projectActions={homeProjectActions}
+            fileOperations={app.fileOperations}
+            onDuplicateToLibrary={duplicateProjectToLibrary}
+            projectLibraryDrag={projectLibraryDrag}
+            projectLibraryTypes={projectLibraryTypes}
+            librarySections={librarySections}
+          />
+        )}
+      </div>
+    </>
+  )
+}
+
+// This route only opens in the desktop context for now,
+// as defined in Router.tsx, so we can use the desktop APIs and types.
+const Home = () => {
+  useSignals()
+  const app = useApp()
+  const { auth, billing, commands, settings, registry } = app
+  const keymap = registry.optional(keymapService)
+  const userId = auth.useUser()?.id
+  const settingsActor = settings.actor
+  useQueryParamEffects()
+  useEffect(() => {
+    if (!keymap) {
+      return
+    }
+    keymap.applyScope(HOME_COMMAND_SCOPE)
+    return () => {
+      keymap.removeScope(HOME_COMMAND_SCOPE)
+    }
+  }, [keymap])
+  const navigate = useNavigate()
+  const location = registry.required(routerService).location.value
+  const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
+  const apiToken = auth.useToken()
+  const home = useMemo(() => homeWorkspaceFor(registry), [registry])
+  const query = home.query
+  const workspaceSelection = home.tabs.value.selection.value
+  const homeSidebarItems = registry.observe(homeSidebarItemsFacet).value
+  const [searchParams, setSearchParams] = useSearchParams()
+  const session = registry.required(projectSession)
+  const { libraryId } = useParams()
+  const selection = useLibrarySelection(libraryId)
+  const {
+    projectLibraries,
+    selectedProjectLibrary,
+    canCreateInLibrary,
+    openCreateProjectCommand,
+  } = selection
+  const selectedProjectLibraryId = selectedProjectLibrary?.id
+  const sort = searchParams.get('sort_by') ?? 'modified:desc'
+  const sidebarButtonClasses = '!justify-start text-left'
 
   useEffect(() => {
     session.setCurrentProjectLibraryId(selectedProjectLibraryId)
@@ -613,15 +822,6 @@ const Home = () => {
       })
     }
   }
-  const openCreateProjectCommand = () =>
-    selectCommand(commands, {
-      groupId: 'projects',
-      name: 'Create project',
-      argDefaultValues:
-        selectedProjectLibrary && canCreateInLibrary(selectedProjectLibrary)
-          ? { libraryId: selectedProjectLibrary.id }
-          : undefined,
-    })
   const openImportProjectCommand = () =>
     selectCommand(commands, {
       ...IMPORT_PROJECT_COMMAND,
@@ -652,16 +852,15 @@ const Home = () => {
             data-testid="home-sidebar"
             className="flex min-h-full flex-col justify-between gap-6"
           >
-            <ul className="flex flex-col">
+            <ul className="flex flex-col gap-1">
               <li className="contents">
                 <ActionButton
+                  variant="primary"
+                  size="md"
                   Element="button"
                   onClick={openCreateProjectCommand}
                   className={sidebarButtonClasses}
-                  iconStart={{
-                    icon: 'plus',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
+                  iconStart={{ icon: 'plus' }}
                   data-testid="home-new-file"
                 >
                   Create project
@@ -670,14 +869,13 @@ const Home = () => {
               {projectLibraries.some(canCreateInLibrary) && (
                 <li className="contents">
                   <ActionButton
+                    variant="secondary"
+                    size="md"
                     Element="button"
                     tabIndex={0}
                     onClick={openImportProjectCommand}
                     className={sidebarButtonClasses}
-                    iconStart={{
-                      icon: 'importFolder',
-                      bgClassName: '!bg-transparent rounded-sm',
-                    }}
+                    iconStart={{ icon: 'importFolder' }}
                   >
                     Import project
                   </ActionButton>
@@ -685,6 +883,8 @@ const Home = () => {
               )}
               <li className="contents">
                 <ActionButton
+                  variant="secondary"
+                  size="md"
                   Element="button"
                   onClick={() =>
                     selectCommand(commands, {
@@ -701,17 +901,14 @@ const Home = () => {
                     })
                   }
                   className={sidebarButtonClasses}
-                  iconStart={{
-                    icon: 'importFile',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
+                  iconStart={{ icon: 'importFile' }}
                   data-testid="home-create-from-sample"
                 >
                   Create from a sample
                 </ActionButton>
               </li>
             </ul>
-            <ul className="flex flex-col">
+            <ul className="flex flex-col gap-1">
               <li className="contents">
                 <Announcements
                   token={apiToken}
@@ -734,16 +931,15 @@ const Home = () => {
                 ))}
               <li className="contents">
                 <ActionButton
+                  variant="ghost"
+                  size="md"
                   Element="externalLink"
                   to={withSiteBaseURL('/account')}
                   onClick={openExternalBrowserIfDesktop(
                     withSiteBaseURL('/account')
                   )}
                   className={sidebarButtonClasses}
-                  iconStart={{
-                    icon: 'person',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
+                  iconStart={{ icon: 'person' }}
                   data-testid="home-account"
                 >
                   View your account
@@ -751,16 +947,15 @@ const Home = () => {
               </li>
               <li className="contents">
                 <ActionButton
+                  variant="ghost"
+                  size="md"
                   Element="externalLink"
                   to={withSiteBaseURL('/blog')}
                   onClick={openExternalBrowserIfDesktop(
                     withSiteBaseURL('/blog')
                   )}
                   className={sidebarButtonClasses}
-                  iconStart={{
-                    icon: 'glasses',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
+                  iconStart={{ icon: 'glasses' }}
                   data-testid="home-blog"
                 >
                   Read the Zoo blog
@@ -770,93 +965,17 @@ const Home = () => {
           </aside>
         }
       >
-        <HomeHeader
-          data-testid="home-header"
-          onRefresh={refreshProjectList}
-          isRefreshing={!projectsLoaded}
-          title={
-            selectedProjectLibrary
-              ? selectedProjectLibrary.title
-              : libraryId
-                ? 'Library not found'
-                : 'Project Libraries'
-          }
-          library={selectedProjectLibrary}
-          isOverview={!libraryId}
-          showLibraryBackLink={Boolean(selectedProjectLibrary)}
-          libraryMenu={
-            selectedProjectLibrary && (
-              <ProjectLibraryMenuSlot
-                library={selectedProjectLibrary}
-                projectLibraryTypes={projectLibraryTypes}
-              />
-            )
-          }
-          query={query}
-          setQuery={setQuery}
+        <Libraries
+          selection={selection}
           sort={sort}
-          setSearchParams={setSearchParams}
-          readWriteProjectDir={readWriteProjectDir}
-          projectSearchKeybinding={projectSearchKeybinding}
-          libraryDetails={
-            selectedProjectLibrary && LibraryDetails ? (
-              <LibraryDetails
-                library={selectedProjectLibrary}
-                registry={registry}
-              />
-            ) : undefined
+          setSearchParams={({ sort_by }) =>
+            setSearchParams((current) => {
+              const next = new URLSearchParams(current)
+              next.set('sort_by', sort_by)
+              return next
+            })
           }
         />
-        <div
-          className={`home-project-list min-h-0 ${
-            selectedProjectLibrary &&
-            projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
-              ? 'rounded-sm ring-2 ring-inset ring-primary/30'
-              : ''
-          }`}
-          {...(selectedProjectLibrary &&
-            projectLibraryDrag.getLibraryDropTargetProps(
-              selectedProjectLibrary
-            ))}
-        >
-          {libraryId ? (
-            <ProjectGrid
-              focusProjectId={
-                query
-                  ? undefined
-                  : registry.optional(routerService)?.location.value.state
-                      ?.focusProjectId
-              }
-              searchResults={searchResults ?? []}
-              projects={scopedHomeProjectEntries}
-              projectsLoaded={projectsInitiallyLoaded}
-              query={query}
-              sort={sort}
-              projectStatuses={projectStatuses}
-              projectActions={homeProjectActions}
-              fileOperations={app.fileOperations}
-              onDuplicateToLibrary={duplicateProjectToLibrary}
-              projectLibraryEmptyTestId="project-library-empty"
-            />
-          ) : (
-            <ProjectLibraryOverview
-              libraries={visibleLibraries}
-              searchResults={searchResults ?? []}
-              projects={scopedHomeProjectEntries}
-              projectsLoaded={projectsInitiallyLoaded}
-              settledLibraryIds={settledLibraryIds}
-              query={query}
-              sort={sort}
-              projectStatuses={projectStatuses}
-              projectActions={homeProjectActions}
-              fileOperations={app.fileOperations}
-              onDuplicateToLibrary={duplicateProjectToLibrary}
-              projectLibraryDrag={projectLibraryDrag}
-              projectLibraryTypes={projectLibraryTypes}
-              librarySections={librarySections}
-            />
-          )}
-        </div>
       </HomeWorkspace>
       <StatusBar
         workspace={
@@ -998,6 +1117,7 @@ function ProjectLibraryOverview({
           <h2 className="text-2xl font-bold">{title}</h2>
           {actions && (
             <div
+              data-library-actions
               role="group"
               aria-label="Library actions"
               className="ml-auto flex flex-wrap items-center justify-end gap-2"
@@ -1022,6 +1142,7 @@ function ProjectLibraryOverview({
       <div className="flex flex-col gap-8">
         {projectsLoaded && libraryRows.length === 0 && (
           <p
+            data-library-empty
             data-testid="projects-none"
             className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
           >
@@ -1039,11 +1160,12 @@ function ProjectLibraryOverview({
             'Local Libraries',
             isDesktop() && (
               <ActionButton
+                variant="secondary"
+                size="sm"
                 Element="link"
                 to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
                 aria-label="Manage in Settings"
-                className="text-xs border-primary/10 dark:border-chalkboard-70"
-                iconStart={{ icon: 'settings', bgClassName: '!bg-transparent' }}
+                iconStart={{ icon: 'settings' }}
               >
                 Manage in Settings
               </ActionButton>
@@ -1056,7 +1178,6 @@ function ProjectLibraryOverview({
   )
 }
 interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
-  focusProjectId?: string
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
   projectsLoaded: boolean
@@ -1066,10 +1187,10 @@ interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
   projectActions: HomeProjectActionsService
   fileOperations: FileOperationsRegistryService
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
+  focusProjectId?: string
   projectLibraryEmptyTestId?: string
 }
 function ProjectGrid({
-  focusProjectId,
   searchResults,
   projects,
   projectsLoaded,
@@ -1079,6 +1200,7 @@ function ProjectGrid({
   projectActions,
   fileOperations,
   onDuplicateToLibrary,
+  focusProjectId,
   projectLibraryEmptyTestId,
   ...rest
 }: ProjectGridProps) {
@@ -1105,6 +1227,7 @@ function ProjectGrid({
             />
           ) : projectsLoaded ? (
             <p
+              data-library-empty
               data-testid="projects-none"
               className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
             >

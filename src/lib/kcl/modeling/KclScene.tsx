@@ -6,9 +6,41 @@ import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
-import { useEffect, useRef, Suspense } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, Suspense } from 'react'
+import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import { getThemeBackgroundColor } from '@src/lib/theme'
+import {
+  getViewportBackgroundColor,
+  getViewportTheme,
+} from '@src/lib/settings/viewportRendering'
+import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 
 const hiddenPlanes = { xy: false, xz: false, yz: false }
+
+function useModelingHeader(resource: KclSceneResource | undefined) {
+  const menu = useContext(AreaMenuTarget)
+  const appearance = resource?.preferences.appearance.value
+  const streamed = resource?.presentation === 'streamed'
+  useLayoutEffect(() => {
+    const header = menu?.closest('header')
+    if (!header || !appearance) return
+
+    const { theme, viewportRendering } = appearance
+    const forceDark =
+      streamed && getViewportTheme(theme, viewportRendering) !== theme
+    if (streamed) {
+      const { r, g, b } = getViewportBackgroundColor(theme, viewportRendering)
+      header.style.background = `rgb(${r * 255}, ${g * 255}, ${b * 255})`
+    } else {
+      header.style.background = getThemeBackgroundColor(theme)
+    }
+    if (forceDark) header.classList.add('dark')
+    return () => {
+      header.style.removeProperty('background')
+      if (forceDark) header.classList.remove('dark')
+    }
+  }, [menu, appearance, streamed])
+}
 
 /**
  * Renders one Modeling view using the session supplied by its mode context.
@@ -28,6 +60,7 @@ export function KclScene({
   const container = useRef<HTMLDivElement>(null)
   const { session, attachScene, attachCameraViewport } = context
   const resource = session.resource.value
+  useModelingHeader(resource)
   useEffect(() => {
     const element = viewport.current
     if (!element || !resource || !isPlaywright()) return
