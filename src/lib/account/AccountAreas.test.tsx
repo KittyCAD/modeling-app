@@ -269,7 +269,7 @@ it('uses the web session without a token and does not retry a rejected update', 
     target: { value: '' },
   })
   saveProfile()
-  expect(await screen.findByRole('alert')).toHaveTextContent(/Could not save/)
+  expect(await screen.findByRole('alert')).toHaveTextContent(/HTTP 405/)
   expect(userWrites()).toEqual([
     {
       method: 'PUT',
@@ -679,4 +679,25 @@ it('does not replace a profile when the fresh read belongs to another account', 
   saveProfile()
   await screen.findByRole('alert')
   expect(userWrites()).toEqual([])
+})
+
+it('keeps edits and shows the validation message and request reference', async () => {
+  await editProfile()
+  request
+    .mockResolvedValueOnce(Response.json(user))
+    .mockResolvedValueOnce(
+      Response.json(
+        { message: 'Username is already in use', request_id: 'req-123' },
+        { status: 400 }
+      )
+    )
+  fireEvent.change(screen.getByLabelText('Username'), {
+    target: { value: 'taken' },
+  })
+  saveProfile()
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /Username is already in use.*HTTP 400.*req-123/
+  )
+  expect(screen.getByLabelText('Username')).toHaveValue('taken')
+  expect(auth.send).not.toHaveBeenCalled()
 })

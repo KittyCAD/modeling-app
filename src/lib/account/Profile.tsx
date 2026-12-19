@@ -7,6 +7,7 @@ import {
   Link,
   LoadStatus,
   row,
+  saveErrorMessage,
   saveUser,
   Section,
   useResource,
@@ -33,7 +34,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
   const values = { ...user, company: org?.name || user.company }
   const [original, setOriginal] = useState<typeof values>()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<string>()
   const methods = useResource(token, providers)
   const displayName =
     [user.first_name, user.last_name].filter(Boolean).join(' ') ||
@@ -44,7 +45,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
     if (busy || !original) {
       return
     }
-    setError(false)
+    setError(undefined)
     const edits: Partial<Record<(typeof fields)[number][0], string>> = {}
     for (const [key] of fields) {
       const input = data.get(key)
@@ -65,10 +66,12 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
       if (await saveUser(props, edits)) {
         setOriginal(undefined)
       } else {
-        setError(true)
+        setError(
+          'Could not verify the account response. Reload to check your details.'
+        )
       }
-    } catch {
-      setError(true)
+    } catch (cause) {
+      setError(saveErrorMessage(cause))
     } finally {
       setBusy(false)
     }
@@ -133,11 +136,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
                 </label>
               ))}
             </fieldset>
-            {error && (
-              <p role="alert">
-                Could not save your profile. Check the fields and try again.
-              </p>
-            )}
+            {error && <p role="alert">Could not save your profile. {error}</p>}
             <div className="flex flex-wrap gap-2">
               <ActionButton
                 Element="button"
@@ -154,7 +153,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
                 disabled={busy}
                 onClick={() => {
                   setOriginal(undefined)
-                  setError(false)
+                  setError(undefined)
                 }}
               >
                 Cancel

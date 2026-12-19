@@ -189,6 +189,17 @@ async function updateUser(
   return true
 }
 
+export function saveErrorMessage(error: unknown) {
+  if (!(error instanceof ApiError)) {
+    return 'Check your connection and reload to verify the saved details.'
+  }
+  const request = error.request_id ? ` · Request ${error.request_id}` : ''
+  const validation =
+    [400, 409, 422].includes(error.status) && error.body?.message
+  const advice = error.status === 401 ? 'Sign in again.' : 'Try again later.'
+  return `${validation || advice} (HTTP ${error.status}${request})`
+}
+
 export function missingCustomer(error: unknown) {
   return (
     error instanceof ApiError &&

@@ -14,6 +14,7 @@ import {
   missingCustomer,
   LoadStatus,
   row,
+  saveErrorMessage,
   saveUser,
   Section,
   useResource,
@@ -296,20 +297,23 @@ function Usage(props: AccountProps & { methods?: PaymentMethod[] }) {
   const enabled = !!props.user.allow_pay_as_you_go
   const [confirm, setConfirm] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<string>()
   const hasCard = props.methods?.some(({ card }) => {
     const expiry = cardExpiry(card)
     return card && (!expiry || expiry.getTime() > Date.now())
   })
   async function change() {
     setSaving(true)
-    setError(false)
+    setError(undefined)
     try {
       if (await saveUser(props, { allow_pay_as_you_go: !enabled }))
         setConfirm(false)
-      else setError(true)
-    } catch {
-      setError(true)
+      else
+        setError(
+          'Could not verify the account response. Reload to check your details.'
+        )
+    } catch (cause) {
+      setError(saveErrorMessage(cause))
     } finally {
       setSaving(false)
     }
@@ -327,7 +331,7 @@ function Usage(props: AccountProps & { methods?: PaymentMethod[] }) {
           aria-checked={enabled}
           onClick={() => {
             setConfirm(!confirm)
-            setError(false)
+            setError(undefined)
           }}
           disabled={saving}
         >
@@ -366,15 +370,13 @@ function Usage(props: AccountProps & { methods?: PaymentMethod[] }) {
               disabled={saving}
               onClick={() => {
                 setConfirm(false)
-                setError(false)
+                setError(undefined)
               }}
             >
               Cancel
             </ActionButton>
           </div>
-          {error && (
-            <p role="alert">Unable to update usage. Please try again.</p>
-          )}
+          {error && <p role="alert">Unable to update usage. {error}</p>}
         </div>
       )}
     </div>
