@@ -1908,6 +1908,9 @@ impl ExecutorContext {
     }
 
     async fn run_with_caching_inner(&self, program: crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        if let Some(outcome) = self.reuse_remote(&program).await? {
+            return Ok(outcome);
+        }
         let plan = self.plan_cached_execution(&program).await?;
         // Import reads can yield to a reconnect. A cache hit must not publish
         // retired scene IDs just because it no longer sends engine commands.

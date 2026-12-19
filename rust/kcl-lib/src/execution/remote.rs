@@ -31,6 +31,51 @@ use crate::modules::ModuleSource;
 use crate::parsing::ast::types::ImportPath;
 
 impl ExecutorContext {
+    pub(super) async fn reuse_remote(&self, program: &Program) -> Result<Option<ExecOutcome>, KclErrorWithOutputs> {
+        let Some(result) = self.cache.unchanged_remote(program, &self.settings).await else {
+            return Ok(None);
+        };
+        self.engine
+            .validate_session(&self.engine_batch, SourceRange::default())
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        self.cache.write_old_memory(result.memory.clone()).await;
+        Ok(Some(result.outcome.clone()))
+    }
+
+    /// Default planes already exist. As for editing an existing sketch, keep
+    /// the loaded solid in Engine until the user commits the draft.
+    pub(crate) async fn draft_on_default_plane(
+        &self,
+        previous: &Program,
+        draft: &Program,
+    ) -> Result<Option<ExecOutcome>, KclErrorWithOutputs> {
+        let ctx = self.for_project_execution().await?;
+        let Some(result) = ctx.cache.unchanged_remote(previous, &ctx.settings).await else {
+            return Ok(None);
+        };
+        let mut local = ctx.clone();
+        local.engine = std::sync::Arc::new(super::EngineManager::new_mock());
+        local.context_type = super::ContextType::Mock;
+        local.engine_batch = Default::default();
+        local.execution_callbacks = None;
+        let config = super::MockConfig {
+            use_prev_memory: false,
+            ..Default::default()
+        };
+        let (state, main) = local.run_mock_returning_state(draft, &config).await?;
+        if state.global.estimated_geometry || state.issues().iter().any(|issue| issue.severity.is_err()) {
+            return Ok(None);
+        }
+        let (mut outcome, memory) = local.finish_mock(state, main).await?;
+        ctx.engine
+            .validate_session(&ctx.engine_batch, SourceRange::default())
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        ctx.cache.write_old_memory(memory).await;
+        outcome.engine_scene_generation = result.outcome.engine_scene_generation;
+        outcome.default_planes = result.outcome.default_planes.clone();
+        Ok(Some(outcome))
+    }
+
     /// Preflight the sketch state without publishing it or replacing a warm scene.
     #[cfg(any(target_arch = "wasm32", test))]
     pub async fn execute_editor_project(
@@ -43,6 +88,9 @@ impl ExecutorContext {
         // for the same file and session. Remote builds cannot seed that cache.
         if ctx.cache.has_cached_execution().await || program.ast.body.is_empty() {
             return ctx.run_with_caching(program.clone()).await;
+        }
+        if let Some(outcome) = ctx.reuse_remote(program).await? {
+            return Ok(outcome);
         }
         let Ok(project) = UploadedProject::collect(&ctx, program).await else {
             return ctx.run_with_caching(program.clone()).await;
@@ -81,7 +129,7 @@ impl ExecutorContext {
         if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
             return ctx.run_with_caching(program.clone()).await;
         }
-        ctx.cache.write_old_memory(memory).await;
+        ctx.cache.write_old_memory(memory.clone()).await;
         outcome.named_views = Some(crate::named_views::resolve_all(
             &outcome.artifact_graph,
             &outcome.operations.map,
@@ -90,6 +138,16 @@ impl ExecutorContext {
         outcome.source_range_to_object = metadata.source_range_to_object;
         outcome.var_solutions = metadata.var_solutions;
         outcome.refactor_metadata = metadata.refactor_metadata;
+        if !program.ast.has_import_statements() {
+            ctx.cache
+                .store_remote(super::cache::RemoteExecution {
+                    program: program.clone(),
+                    settings: ctx.settings.clone(),
+                    outcome: outcome.clone(),
+                    memory,
+                })
+                .await;
+        }
         Ok(outcome)
     }
 
@@ -777,6 +835,16 @@ mod tests {
         ctx.execute_editor_project(&program, &mock).await.unwrap();
         assert!(ctx.cache.read_old_memory_var("width").await.is_some());
         assert!(!ctx.cache.has_cached_execution().await);
+        let count = requests.lock().await.len();
+        let whitespace = Program::parse_no_errs("@settings(kclVersion = 3.0)\nwidth = 42\n  \n").unwrap();
+        ctx.execute_editor_project(&whitespace, &mock).await.unwrap();
+        let draft = Program::parse_no_errs("@settings(kclVersion = 3.0)\nwidth = 42\ns = sketch(on = XY) {}").unwrap();
+        assert!(ctx.draft_on_default_plane(&program, &draft).await.unwrap().is_some());
+        ctx.run_with_caching(program.clone()).await.unwrap();
+        assert_eq!(requests.lock().await.len(), count);
+        ctx.bust_cache().await;
+        ctx.execute_editor_project(&program, &mock).await.unwrap();
+        assert!(requests.lock().await.len() > count);
         assert!(matches!(
             requests.lock().await.first(),
             Some(WebSocketRequest::ExecKclProject { .. })
