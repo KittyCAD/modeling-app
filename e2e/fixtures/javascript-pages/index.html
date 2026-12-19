@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Open engine assembly in Zoo Design Studio</title>
+  <p role="status">Opening the engine project in Zoo Design Studio…</p>
+  <script type="module">
+    import { moduleFsViaObject, StorageName } from "/src/lib/fs-zds/index.ts";
+    import { parse } from "smol-toml";
+    import { PATHS } from "/src/lib/paths.ts";
+
+    async function openProject() {
+      const fs = await moduleFsViaObject({
+        type: StorageName.OPFS,
+        options: {},
+      });
+      const demo = !new URL(location.href).searchParams.has("ordinary");
+      const dir = demo
+        ? "/local-examples/open-frame-page"
+        : "/local-examples/open-frame-ordinary";
+      const files = import.meta.glob(
+        ["./*.kcl", "./project.toml", "./assembly.js"],
+        { query: "?raw", import: "default", eager: true },
+      );
+      await fs.mkdir(dir, { recursive: true });
+      let newProject = false;
+      for (const [name, contents] of Object.entries(files)) {
+        if (!demo && name === "./assembly.js") continue;
+        try {
+          await fs.writeFile(
+            fs.join(dir, name),
+            new TextEncoder().encode(contents),
+            { flag: "wx" },
+          );
+          if (name === "./project.toml") newProject = true;
+        } catch (error) {
+          if (error !== "EEXIST") throw error;
+        }
+      }
+      // A saved setting equal to the default can disappear from TOML. Seed this browser project once.
+      if (demo) {
+        const marker = fs.join(fs.dirname(dir), "." + fs.basename(dir) + "-javascript-page-seeded");
+        let seeded;
+        try {
+          seeded = await fs.stat(marker);
+        } catch (error) {
+          if (error !== "ENOENT") throw error;
+        }
+        if (newProject || !seeded) {
+          const config = fs.join(dir, "project.toml");
+          const existing = new TextDecoder().decode(await fs.readFile(config));
+          if (parse(existing).settings?.plugins?.javascriptPages === undefined) {
+            // Preserve settings, comments, and explicit choices in older demo projects.
+            const section = /^([ \t]*\[settings\.plugins\][ \t]*(?:#.*)?$)/m;
+            const next = section.test(existing)
+              ? existing.replace(section, "$1\njavascriptPages = true")
+              : existing + "\n[settings.plugins]\njavascriptPages = true\n";
+            parse(next);
+            await fs.writeFile(config, new TextEncoder().encode(next));
+          }
+          await fs.writeFile(marker, new Uint8Array());
+        }
+      }
+      const hash = demo ? "#page=assembly.js" : "";
+      location.replace(PATHS.FILE + "/" + encodeURIComponent(fs.join(dir, "engine.kcl")) + hash);
+    }
+    openProject().catch((error) => {
+      document.querySelector("[role=status]").textContent =
+        "Could not open the engine project. " + String(error);
+    });
+  </script>
+</html>

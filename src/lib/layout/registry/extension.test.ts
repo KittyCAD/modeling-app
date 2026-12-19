@@ -14,6 +14,7 @@ import { createLayoutExtension } from '@src/lib/layout/registry/extension'
 import type { Layout } from '@src/lib/layout/types'
 import { AreaType, LayoutType } from '@src/lib/layout/types'
 import {
+  applyLayoutContribution,
   createLayoutWithMetadata,
   findLayoutChildNode,
   togglePaneLayoutNode,
@@ -206,6 +207,59 @@ describe('layout extension', () => {
     await registry?.dispose()
     registry = undefined
   })
+  it.each([true, false])(
+    'drops the saved guide button and keeps the code pane open (guide open: %s)',
+    async (initiallyOpen) => {
+      const settings = createSettings()
+      const saved = structuredClone(playwrightLayoutConfig)
+      const id = 'assembly-guide'
+      applyLayoutContribution({
+        rootLayout: saved,
+        contribution: {
+          id,
+          kind: 'area',
+          initiallyOpen,
+          pane: {
+            id,
+            label: 'Assembly Guide',
+            icon: 'file',
+            type: LayoutType.Simple,
+            areaType: id,
+          },
+          placement: {
+            targetPaneId: DefaultLayoutToolbarID.Left,
+            position: 'start',
+          },
+        },
+      })
+      expect(
+        findLayoutChildNode({ rootLayout: saved, targetNodeId: id })
+      ).toBeDefined()
+      settings.layout.configs.user = {
+        default: createLayoutWithMetadata(saved),
+      }
+      registry = new Registry()
+      await registry.configure([
+        layoutForRuntime(playwrightRuntime, {
+          settings: createSettingsService({ settings }),
+        }),
+      ])
+      const rootLayout = registry.required(layoutService).get()
+      expect(
+        findLayoutChildNode({ rootLayout, targetNodeId: id })
+      ).toBeUndefined()
+      expect(
+        findLayoutChildNode({
+          rootLayout,
+          targetNodeId: DefaultLayoutToolbarID.Left,
+        })
+      ).toMatchObject({
+        activeIndices: [1],
+        sizes: [100],
+      })
+    }
+  )
+
   it('applies the tab preference to loading, opening, contributions, and resets', async () => {
     const settings = createSettings()
     const service = createSettingsService({

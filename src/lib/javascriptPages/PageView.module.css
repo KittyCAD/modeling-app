@@ -1,0 +1,36 @@
+.reader {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  color: var(--foreground);
+  container-type: inline-size;
+}
+.reader button {
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.35rem;
+  cursor: pointer;
+  font: inherit;
+}
+.reader button:hover,
+.reader button:focus-visible {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.page {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+.page article {
+  margin: 0 auto;
+  max-width: 54rem;
+  padding: clamp(1.1rem, 4cqw, 3.5rem);
+}
+.page h1 {
+  font-family: Georgia, serif;
+  font-weight: 500;
+  font-size: clamp(1.8rem, 4cqw, 2.8rem);
+  line-height: 1.08;
+  margin: 0.45rem 0 1rem;
+}

@@ -41,7 +41,6 @@ import homeAreas from '@src/lib/home/registry'
 import designAreas from '@src/lib/designAreas/registry'
 import { Setting } from '@src/lib/settings/Setting'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
-import analysis from '@src/lib/analysis/registry'
 import manufacture from '@src/lib/manufacturing/registry'
 import apiAreas from '@src/lib/apiAccount/registry'
 import projectExplorer from '@src/lib/projectExplorer/registry'
@@ -1710,7 +1709,7 @@ describe('project screen', () => {
       if (previous === null) window.localStorage.removeItem(key)
       else window.localStorage.setItem(key, previous)
     })
-    await services.replace(menuEntries, [workspaces, analysis, manufacture])
+    await services.replace(menuEntries, [workspaces, manufacture])
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?workspace=design'],
     })
@@ -1736,14 +1735,9 @@ describe('project screen', () => {
     ]) {
       expect(screen.getByRole('region', { name })).toBeVisible()
     }
-    for (const name of ['Analysis', 'Manufacture']) {
-      expect(
-        screen.getByRole('button', { name: 'Expand ' + name })
-      ).toHaveAttribute('aria-expanded', 'false')
-    }
-    fireEvent.click(screen.getByRole('button', { name: 'Expand Analysis' }))
-    expect(await screen.findByText('What do you want to test?')).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: 'Expand Manufacture' }))
+    const expand = screen.getByRole('button', { name: 'Expand Manufacture' })
+    expect(expand).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(expand)
     expect(screen.queryByText(/is unavailable/)).toBeNull()
     fireEvent.click(
       await screen.findByRole('button', { name: 'Manufacture your design' })

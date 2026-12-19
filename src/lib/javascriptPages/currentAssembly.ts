@@ -2,11 +2,11 @@ import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/lega
 import { visualGltfFormat } from '@src/clientSideScene/localRenderer/modelExport'
 import type { KclManager } from '@src/lang/KclManager'
 import type { ExecState } from '@src/lang/wasm'
-import { instructionPartOwners } from '@src/lib/assemblyInstructions/execute'
+import { partOwners } from '@src/lib/javascriptPages/geometry'
 import fsZds from '@src/lib/fs-zds'
 
-// Only a guide that actually reads a live scene retains its export.
-const guideExports = new WeakMap<ExecState, Uint8Array>()
+// Only a page that actually reads a live scene retains its export.
+const pageExports = new WeakMap<ExecState, Uint8Array>()
 
 export async function currentAssemblyGeometry(
   activeEditor: () => KclManager | null | undefined,
@@ -61,7 +61,7 @@ export async function currentAssemblyGeometry(
   signal.throwIfAborted()
   if (!isCurrent()) return
   let bytes =
-    guideExports.get(state) ??
+    pageExports.get(state) ??
     manager.sceneInfra.localRenderer?.getCurrentModelBytes()
   if (!bytes) {
     const files = await legacyLocalRendererHost(manager).exportModel({
@@ -72,12 +72,9 @@ export async function currentAssemblyGeometry(
   }
   signal.throwIfAborted()
   if (!bytes || !isCurrent()) return
-  guideExports.set(state, bytes)
+  pageExports.set(state, bytes)
   return {
     bytes,
-    owners: instructionPartOwners(
-      entry,
-      new Map(Object.entries(assembly.members))
-    ),
+    owners: partOwners(entry, new Map(Object.entries(assembly.members))),
   }
 }

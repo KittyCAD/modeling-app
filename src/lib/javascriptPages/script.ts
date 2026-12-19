@@ -1,7 +1,7 @@
 import {
   parseComposition,
   type Composition,
-} from '@src/lib/assemblyInstructions/guide'
+} from '@src/lib/javascriptPages/composition'
 import { isErr } from '@src/lib/trap'
 import { isArray, isRecord } from '@src/lib/utils'
 

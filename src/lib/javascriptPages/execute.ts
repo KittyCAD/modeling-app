@@ -1,7 +1,7 @@
 import {
-  loadInstructionGeometry,
+  loadPageGeometry,
   type SceneExecutionInput,
-} from '@src/lib/assemblyInstructions/execute'
+} from '@src/lib/javascriptPages/geometry'
 import {
   isPageScript,
   runPageScript,
@@ -21,7 +21,7 @@ export type CurrentAssembly = (
   signal: AbortSignal
 ) => Promise<NonNullable<PageResult['geometry']> | undefined>
 
-export async function pageGeometry(
+async function pageGeometry(
   input: SceneExecutionInput & { currentAssembly?: CurrentAssembly },
   assembly: string
 ) {
@@ -30,7 +30,7 @@ export async function pageGeometry(
     .currentAssembly?.(assembly, input.signal)
     .catch(() => undefined)
   input.signal.throwIfAborted()
-  return live ?? loadInstructionGeometry(input, assembly)
+  return live ?? loadPageGeometry(input, assembly)
 }
 
 export async function executePage(

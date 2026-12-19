@@ -3,7 +3,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { activeTextFileEdit } from '@src/lib/activeTextFile'
 import { useApp } from '@src/lib/boot'
 import { projectPageSources } from '@src/lib/javascriptPages/projectPageSources'
-import { readMarkdownGuide } from '@src/lib/assemblyInstructions/markdownGuide'
 import { PageView } from '@src/lib/javascriptPages/PageView'
 import { isPageScript } from '@src/lib/javascriptPages/script'
 import type { PageEngine } from '@src/lib/javascriptPages/engine'
@@ -26,11 +25,7 @@ export function ProjectPage({
   useSignals()
   const app = useApp()
   const edit = activeTextFileEdit.value
-  const markdown = file.path.endsWith('.md')
-  const sourceEdit =
-    edit && (markdown ? edit.path.endsWith('.md') : isPageScript(edit.path))
-      ? edit
-      : null
+  const sourceEdit = edit && isPageScript(edit.path) ? edit : null
   const editor = project.executingEditor.value
   const generation = editor?.engineSceneGenerationSignal.value
   const revision = engine.revision.value
@@ -47,8 +42,6 @@ export function ProjectPage({
       const contents = new TextDecoder().decode(
         await sources.read(file.path, signal)
       )
-      if (markdown)
-        return readMarkdownGuide(file.path, contents, sources, engine, signal)
       return engine.execute({ ...sources, src: file.path, contents, signal })
     }
     const timer = setTimeout(() => {
@@ -69,7 +62,6 @@ export function ProjectPage({
     files,
     file,
     sourceEdit,
-    markdown,
     app,
     engine,
     generation,
@@ -87,7 +79,6 @@ export function ProjectPage({
     <PageView
       key={file.path}
       result={output}
-      markdown={markdown}
       preferences={engine.preferences}
     />
   ) : (

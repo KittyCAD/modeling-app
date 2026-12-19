@@ -16,7 +16,6 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import home from '@src/lib/home/registry'
-import analysis from '@src/lib/analysis/registry'
 import manufacture from '@src/lib/manufacturing/registry'
 import {
   factoryJobsFacet,
@@ -169,7 +168,7 @@ it('switches between Homebase previews and keeps sample chats local', async () =
 
 it('places all four widgets under a single Welcome Area header', async () => {
   const { providers } = await setup()
-  await act(() => registry.replace(providers, [manufacture, analysis]))
+  await act(() => registry.replace(providers, [manufacture]))
   const welcome = within(screen.getByRole('region', { name: 'Welcome Area' }))
   expect(welcome.getAllByRole('combobox', { name: 'Area type' })).toHaveLength(
     1
@@ -204,38 +203,33 @@ it('places all four widgets under a single Welcome Area header', async () => {
 it('withdraws and restores the Homebase choices and Design starters with their plugins', async () => {
   const { router, providers } = await setup()
   const user = userEvent.setup()
-  async function checkChoices(hasAnalysis: boolean, hasManufacture: boolean) {
+  async function checkChoices(hasManufacture: boolean) {
     const welcome = within(screen.getByRole('region', { name: 'Welcome Area' }))
     expect(!!welcome.queryByRole('group', { name: 'Manufacture' })).toBe(
       hasManufacture
     )
     await user.click(welcome.getByRole('button', { name: 'Show area types' }))
-    expect(!!screen.queryByRole('option', { name: 'Analysis' })).toBe(
-      hasAnalysis
-    )
+    expect(screen.queryByRole('option', { name: 'Analysis' })).toBeNull()
     expect(!!screen.queryByRole('option', { name: 'Manufacture' })).toBe(
       hasManufacture
     )
     await user.keyboard('{Escape}')
   }
-  await checkChoices(false, false)
-  await act(() => registry.replace(providers, [analysis]))
-  await checkChoices(true, false)
+  await checkChoices(false)
   await act(() => registry.replace(providers, [manufacture]))
-  await checkChoices(false, true)
-  await act(() => registry.replace(providers, [analysis, manufacture]))
-  await checkChoices(true, true)
+  await checkChoices(true)
   await act(() => router.navigate('/home?workspace=design'))
-  click('Expand Analysis')
   click('Expand Manufacture')
-  await screen.findByText('What do you want to test?')
+  expect(
+    await screen.findByRole('region', { name: 'Manufacture' })
+  ).toBeVisible()
   await act(() => registry.replace(providers, []))
-  expect(screen.queryByRole('region', { name: 'Analysis' })).toBeNull()
   expect(screen.queryByRole('region', { name: 'Manufacture' })).toBeNull()
   expect(screen.queryByText(/is unavailable/)).toBeNull()
-  await act(() => registry.replace(providers, [analysis, manufacture]))
-  expect(await screen.findByText('What do you want to test?')).toBeVisible()
-  expect(screen.getByRole('region', { name: 'Manufacture' })).toBeVisible()
+  await act(() => registry.replace(providers, [manufacture]))
+  expect(
+    await screen.findByRole('region', { name: 'Manufacture' })
+  ).toBeVisible()
 })
 
 it('offers a starting action in all four widgets and keeps Homebase open in its own Tab', async () => {

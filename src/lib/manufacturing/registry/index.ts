@@ -141,9 +141,6 @@ function manufactureWorkspace(
 ): WorkspaceCandidate {
   const hasProject = scope !== 'global'
   const modeling = id === 'manufacture-kcl'
-  const guide = hasProject
-    ? area('guide', 'project', 'assembly-guide')
-    : area('guide', 'global', 'assembly-guide.start')
   const chat = hasProject
     ? area('ttc', 'project', 'ttc', true)
     : area('ttc', 'global', 'home.composer', true)
@@ -181,7 +178,7 @@ function manufactureWorkspace(
       label: 'Manufacture',
       defaultScope: scope,
       defaultVersion: 5,
-      optionalAreas: [guide, chat],
+      optionalAreas: [chat],
       fileRules: modeling
         ? [{ kind: 'extension', extension: '.kcl' }]
         : undefined,

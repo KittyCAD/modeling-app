@@ -5,10 +5,9 @@ import {
   type LocalRendererPreferences,
 } from '@src/lib/kcl/scene/presentationPreferences'
 import { kclExecutionSettingsFactory } from '@src/lib/kcl/scene/executionSettingsRegistry'
-import type { SceneExecutionInput } from '@src/lib/assemblyInstructions/execute'
+import type { SceneExecutionInput } from '@src/lib/javascriptPages/geometry'
 import {
   executePage,
-  pageGeometry,
   type CurrentAssembly,
 } from '@src/lib/javascriptPages/execute'
 import { observations as settingsInputs } from '@src/registry/contracts/settings'
@@ -24,7 +23,6 @@ export type PageEngine = {
   preferences: ReadonlySignal<LocalRendererPreferences>
   revision: ReadonlySignal<string>
   execute: (input: PageInput) => ReturnType<typeof executePage>
-  geometry: (input: PageInput) => ReturnType<typeof pageGeometry>
 }
 export const pageEngine = factory({
   dependencies: {
@@ -48,7 +46,6 @@ export const pageEngine = factory({
       exports: {
         preferences: preferences.localRenderer,
         execute: (input) => executePage(sceneInput(input)),
-        geometry: (input) => pageGeometry(sceneInput(input), input.src),
         revision: native.executeRevision,
       } satisfies PageEngine,
       dispose: preferences.dispose,

@@ -2,8 +2,7 @@ import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
 import type * as LiveAssembly from '@src/lib/javascriptPages/currentAssembly'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
-const launcher =
-  '/e2e/fixtures/assembly-instructions/index.html?guide=engine-generated'
+const launcher = '/e2e/fixtures/javascript-pages/index.html'
 const ready = expect.configure({ timeout: 60_000 })
 
 test.describe('JavaScript Page pane', () => {
@@ -12,7 +11,7 @@ test.describe('JavaScript Page pane', () => {
   test('opens the selected engine page with working part motion and cutaway @web', async ({
     page,
   }) => {
-    await page.goto(launcher + '&ui=page')
+    await page.goto(launcher)
     const pane = page.getByRole('region', {
       name: 'JavaScript Page',
       exact: true,
@@ -57,7 +56,7 @@ test.describe('JavaScript Page pane', () => {
   test('uses current engine geometry and rejects changed dependencies or another entry @web', async ({
     page,
   }) => {
-    await page.goto(launcher + '&ui=page')
+    await page.goto(launcher)
     const pane = page.getByRole('region', {
       name: 'JavaScript Page',
       exact: true,
@@ -110,12 +109,12 @@ test.describe('JavaScript Page pane', () => {
       reusedAfterEdit: false,
       reusedOther: false,
     })
-    // Keep the guide on the full engine while the modeling viewport opens a different file.
+    // Keep the page on the full engine while the modeling viewport opens a different file.
     const projectRoot = await page.evaluate(() => window.app.project!.path)
     await page.goto(
       '/file/' +
         encodeURIComponent(projectRoot + '/piston.kcl') +
-        '#page=instructions%2Fengine-generated%2Fassembly.js'
+        '#page=assembly.js'
     )
     await ready(
       pane.getByRole('heading', { name: 'Open-frame engine assembly' })
@@ -133,16 +132,14 @@ test.describe('JavaScript Page pane', () => {
   }) => {
     const toggle = page.getByRole('switch', { name: 'JavaScript Page' })
     const openOrdinary = async () => {
-      await page.goto(
-        '/e2e/fixtures/assembly-instructions/index.html?guide=engine&ui=legacy'
-      )
+      await page.goto(launcher + '?ordinary')
       await ready(
         page.getByRole('switch', { name: 'Project Files' })
       ).toBeVisible()
     }
     await openOrdinary()
     await expect(toggle).toHaveCount(0)
-    await page.goto(launcher + '&ui=page')
+    await page.goto(launcher)
     await ready(toggle).toBeChecked()
     await page.reload()
     await ready(toggle).toBeChecked()
@@ -169,7 +166,7 @@ test.describe('JavaScript Page pane', () => {
         })
       )
       .not.toContain('javascriptPages = true')
-    await page.goto(launcher + '&ui=page')
+    await page.goto(launcher)
     await ready(
       page.getByRole('switch', { name: 'Project Files' })
     ).toBeVisible()
@@ -181,7 +178,7 @@ test.describe('JavaScript Page pane', () => {
   test('imports local JS, switches files, and recovers from a bad script on edit @web', async ({
     page,
   }) => {
-    await page.goto(launcher + '&ui=page')
+    await page.goto(launcher)
     const pane = page.getByRole('region', {
       name: 'JavaScript Page',
       exact: true,

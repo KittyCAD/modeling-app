@@ -20,7 +20,6 @@ import { RecentJobs } from '@src/lib/manufacturing/RecentJobs'
 import { ManufacturingArea } from '@src/lib/designAreas/DesignAreas'
 import { GlobalFactoryArea } from '@src/lib/manufacturing/FactoryArea'
 import manufacture from '@src/lib/manufacturing/registry'
-import { workspaceGuide } from '@src/lib/assemblyInstructions/registry/workspaceGuide'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import {
   navigationFacet,
@@ -162,10 +161,9 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
   }
 })
 
-it('saves Manufacture changes with Assembly Instructions off and restores the guide in place', async () => {
+it('retains the rest of a saved Manufacture layout after retiring the guide', async () => {
   registry = new Registry()
-  const guide = slot([workspaceGuide])
-  await registry.configure([manufacture, guide])
+  await registry.configure([manufacture])
   const areas = registry.observe(workspaceAreasFacet)
   const workspaces = registry.get(workspaceDefinitionsFacet)
   expect(workspaces).toHaveLength(4)
@@ -187,19 +185,20 @@ it('saves Manufacture changes with Assembly Instructions off and restores the gu
         },
         () => [...otherAreas, ...areas.value]
       )
-    const tab = open()
-    const withGuide = updateLayout(tab.get(), 'manufacturing', () =>
+    const withGuide = updateLayout(workspace.layout, 'manufacturing', () =>
       workspace.defaultScope === 'global'
         ? area('guide', 'global', 'assembly-guide.start')
         : area('guide', 'project', 'assembly-guide')
     )
-    tab.set(
-      updateLayout(withGuide, 'guide', (node) => ({ ...node, collapsed: true }))
-    )
-    await registry.replace(guide, [])
-    expect(
-      areas.value.some((entry) => entry.id.startsWith('assembly-guide'))
-    ).toBe(false)
+    stored = JSON.stringify({
+      version: 4,
+      workspace: workspace.id,
+      defaultVersion: workspace.defaultVersion,
+      root: withGuide,
+      statusBar: { start: [], end: [], hidden: [] },
+    })
+    const tab = open()
+    expect(leaves(tab.get()).map((item) => item.id)).not.toContain('guide')
     tab.set(
       updateLayout(tab.get(), 'viewer', (node) => ({
         ...node,
@@ -216,13 +215,11 @@ it('saves Manufacture changes with Assembly Instructions off and restores the gu
       }))
     )
     expect(reopened.problem.value).toBeUndefined()
-    await registry.replace(guide, [workspaceGuide])
     const restored = leaves(open().get())
     expect(
       restored.filter((node) => node.collapsed).map((node) => node.id)
-    ).toEqual(expect.arrayContaining(['guide', 'job', 'viewer']))
-    const type = restored.find((node) => node.id === 'guide')?.areaId
-    expect(areas.value.some((entry) => entry.id === type)).toBe(true)
+    ).toEqual(expect.arrayContaining(['job', 'viewer']))
+    expect(restored.some((node) => node.id === 'guide')).toBe(false)
   }
 })
 
@@ -271,7 +268,6 @@ it('upgrades the previous Manufacture layout once without resetting custom arran
     'home.libraries',
     'files',
     'kcl.modeling',
-    'assembly-guide',
     'factory.part',
     'factory.history',
   ])

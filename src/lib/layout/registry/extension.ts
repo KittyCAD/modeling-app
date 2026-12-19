@@ -4,12 +4,17 @@ import {
   observations as layoutObservations,
   layoutService,
 } from '@src/lib/layout/registry/contract'
-import type { Layout, LayoutService } from '@src/lib/layout/types'
+import {
+  LayoutType,
+  type Layout,
+  type LayoutService,
+} from '@src/lib/layout/types'
 import {
   applyLayoutContribution,
   applyPaneOpenBehavior,
   createLayoutWithMetadata,
   defaultLayout,
+  findLayoutParentNode,
   loadLayout,
   saveLayout,
   setLayoutSaveHandler,
@@ -25,6 +30,30 @@ import type { UserFeaturesRegistryService } from '@src/registry/contracts/userFe
 import { userFeaturesExtension } from '@src/registry/extensions/userFeatures'
 import { factory as defineFactory, provide, type Factory } from 'plankton'
 import type { SnapshotFrom } from 'xstate'
+
+// Legacy toolbars persisted contributed buttons, including their open state.
+function removeSavedGuide(rootLayout: Layout) {
+  const targetNodeId = 'assembly-guide'
+  const toolbar = findLayoutParentNode({ rootLayout, targetNodeId })
+  if (toolbar?.type !== LayoutType.Panes) return
+  const index = toolbar.children.findIndex(
+    (child) =>
+      child.id === targetNodeId &&
+      child.type === LayoutType.Simple &&
+      child.areaType === targetNodeId
+  )
+  if (index < 0) return
+  togglePaneLayoutNode({
+    rootLayout,
+    targetNodeId,
+    shouldExpand: false,
+    paneOpenBehavior: 'multiple',
+  })
+  toolbar.children.splice(index, 1)
+  toolbar.activeIndices = toolbar.activeIndices.map((i) =>
+    i > index ? i - 1 : i
+  )
+}
 
 const DEFAULT_LAYOUT_CONFIG_NAME = 'default'
 const PLAYWRIGHT_LAYOUT_CONFIG_NAME = 'test'
@@ -214,6 +243,7 @@ export const createLayoutExtension = (
             }
           }
 
+          removeSavedGuide(layoutSignal.peek())
           hasHydratedLayout = true
           applyRegistryLayoutContributions()
           syncUserFeatureLayout()

@@ -150,26 +150,10 @@ export const modeling = {
   ],
 } satisfies Layout
 
-export function designToolAreas(hasProject: boolean) {
+export function manufactureArea(hasProject: boolean) {
   return hasProject
-    ? [
-        area('analysis', 'project', 'analysis', true),
-        area('factory.make', 'project', 'factory.make', true),
-      ]
-    : [
-        area('analysis', 'global', 'home.analysis', true),
-        area('factory.make', 'global', 'home.manufacture', true),
-      ]
-}
-
-export function designTools(hasProject = true): Layout {
-  return {
-    kind: 'split',
-    id: 'design-tools',
-    direction: 'vertical',
-    sizes: [44, 14],
-    children: designToolAreas(hasProject),
-  }
+    ? area('factory.make', 'project', 'factory.make', true)
+    : area('factory.make', 'global', 'home.manufacture', true)
 }
 
 // The v6 toolbar follows the Files move. Keep each pane paired with its weight.
@@ -329,7 +313,7 @@ export function designLayout(
         : scope === 'code'
           ? area('codeEditor', 'file', 'editors.code')
           : area('viewer', 'global', 'factory.viewer'),
-      designTools(hasProject),
+      manufactureArea(hasProject),
       hasProject
         ? projectChat
         : {
