@@ -1,8 +1,8 @@
-import { CustomIcon } from '@src/components/CustomIcon'
-import Tooltip from '@src/components/Tooltip'
+import { ModifiedSettingButton } from '@src/components/Settings/ModifiedSettingButton'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 
 interface SettingsSectionProps extends React.HTMLProps<HTMLDivElement> {
+  stacked?: boolean
   title: string
   description?: string
   className?: string
@@ -13,46 +13,42 @@ interface SettingsSectionProps extends React.HTMLProps<HTMLDivElement> {
 }
 
 export function SettingsSection({
+  stacked = false,
   title,
   id,
   description,
-  className,
+  className = '',
   children,
   parentLevel,
   settingHasChanged,
   onFallback,
-  headingClassName = 'text-lg font-normal capitalize tracking-wide',
+  headingClassName = 'text-sm font-medium capitalize',
 }: SettingsSectionProps) {
+  const resetLabel =
+    parentLevel === 'user' ? 'Reset to user preference' : 'Reset to default'
   return (
     <section
       data-testid={id}
       id={id}
-      className={
-        'group p-2 pl-0 grid grid-cols-2 gap-6 items-start ' +
-        className +
-        (settingHasChanged ? ' border-0 border-l-2 -ml-0.5 border-primary' : '')
-      }
+      className={`grid items-start ${
+        stacked
+          ? 'grid-cols-1 gap-1.5 pt-4 pb-[18px] border-b b-5 last:border-b-0'
+          : 'grid-cols-2 gap-5 py-2'
+      } ${className}`}
     >
-      <div className="ml-2">
+      <div>
         <div className="flex items-center gap-2">
           <h2 className={headingClassName}>{title}</h2>
           {onFallback && parentLevel && settingHasChanged && (
-            <button
-              onClick={onFallback}
-              className="hidden group-hover:block group-focus-within:block border-none p-0 hover:bg-warn-10 dark:hover:bg-warn-80 focus:bg-warn-10 dark:focus:bg-warn-80 focus:outline-none"
-            >
-              <CustomIcon name="refresh" className="w-4 h-4" />
-              <span className="sr-only">Roll back {title}</span>
-              <Tooltip position="right">
-                Roll back to match {parentLevel}
-              </Tooltip>
-            </button>
+            <ModifiedSettingButton
+              title={title}
+              resetLabel={resetLabel}
+              onReset={onFallback}
+            />
           )}
         </div>
         {description && (
-          <p className="mt-2 text-xs text-chalkboard-80 dark:text-chalkboard-30">
-            {description}
-          </p>
+          <p className="mt-1 max-w-[78ch] text-xs text-2">{description}</p>
         )}
       </div>
       <div className="min-w-0">{children}</div>

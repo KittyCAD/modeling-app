@@ -19,6 +19,16 @@ import { Outlet } from 'react-router-dom'
 function RootLayout() {
   const app = useApp()
   const router = app.registry.required(routerService)
+  const chatColorScheme = useSelector(
+    app.settings.actor,
+    (state) => state.context.app.chatColorScheme.current
+  )
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.dataset.chatColorScheme = chatColorScheme
+    return () => root.removeAttribute('data-chat-color-scheme')
+  }, [chatColorScheme])
+
   const reduceMotion = useSelector(app.settings.actor, (state) =>
     state.matches('loadingUser') ? null : state.context.app.reduceMotion.current
   )
