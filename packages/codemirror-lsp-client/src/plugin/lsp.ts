@@ -720,7 +720,7 @@ export class LanguageServerPlugin implements PluginValue {
       }
 
       const activeParameterIndex =
-        result.activeParameter || activeSignature.activeParameter
+        activeSignature.activeParameter ?? result.activeParameter
 
       // Create and add signature display element
       const signatureElement = this.createSignatureElement(
@@ -736,7 +736,7 @@ export class LanguageServerPlugin implements PluginValue {
         )
       }
 
-      if (activeParameterIndex) {
+      if (activeParameterIndex !== undefined) {
         // Add parameter documentation if available
         const activeParam = activeSignature.parameters?.[activeParameterIndex]
 
@@ -839,7 +839,7 @@ export class LanguageServerPlugin implements PluginValue {
     // If there are no parameters or no active parameter, just show the signature text
     if (
       parameters.length === 0 ||
-      !activeParameterIndex ||
+      activeParameterIndex === undefined ||
       !parameters[activeParameterIndex]
     ) {
       signatureElement.textContent = signatureText

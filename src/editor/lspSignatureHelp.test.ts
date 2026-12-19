@@ -81,6 +81,41 @@ describe('LSP signature help', () => {
     vi.restoreAllMocks()
   })
 
+  const objectsDoc = 'objects: Shapes to move.'
+  const xDoc = 'x: X offset.'
+  it.each([
+    [0, undefined, 'objects', [objectsDoc]],
+    [1, 0, 'objects', [objectsDoc]],
+    [1, undefined, 'x', [xDoc]],
+    [undefined, undefined, undefined, [objectsDoc, xDoc]],
+  ] as const)(
+    'renders parameter help with result.activeParameter %s and signature.activeParameter %s',
+    async (activeParameter, signatureParameter, highlighted, docs) => {
+      request.mockResolvedValueOnce({
+        activeParameter,
+        signatures: [
+          {
+            ...signature.signatures[0],
+            activeParameter: signatureParameter,
+            parameters: [
+              { label: 'objects', documentation: 'Shapes to move.' },
+              { label: 'x', documentation: 'X offset.' },
+            ],
+          },
+        ],
+      })
+
+      await plugin.showSignatureHelpTooltip(view, 9)
+
+      const active = tooltip()?.querySelector('.cm-signature-active-param')
+      expect(active?.textContent).toBe(highlighted)
+      const descriptions = tooltip()?.querySelectorAll('.cm-parameter-docs')
+      expect(
+        Array.from(descriptions ?? [], (el) => el.textContent.trim())
+      ).toEqual(docs)
+    }
+  )
+
   it('does not request signature help when pasting or repasting a program', async () => {
     const code = `@settings(defaultLengthUnit = mm, kclVersion = 2.0)
 
