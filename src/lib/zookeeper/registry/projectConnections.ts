@@ -1,3 +1,5 @@
+import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import {
   effect,
   signal,
@@ -15,7 +17,15 @@ type Dependencies = Extract<
   ZookeeperSessionControllerDependencies,
   { projectHost: unknown }
 >
-type Binding = Pick<Dependencies, 'projectHost'>
+type Binding = Pick<Dependencies, 'projectHost'> & {
+  activeGroup?: () => EditorAreaGroup | undefined
+}
+type Inputs = Dependencies &
+  Binding & {
+    connectCommands?: (
+      current: () => Binding | undefined
+    ) => ClientCommandTransport
+  }
 type Controller = ReturnType<typeof createZookeeperSessionController>
 
 /** The retained opening owns writes. Only the attached presentation supplies selection and scene inputs. */
@@ -63,13 +73,13 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
     for (const path of entries.peek().keys()) close(path)
   }
   function start(
-    deps: Dependencies,
+    deps: Inputs,
     create: typeof createZookeeperSessionController,
     retain: () => (() => void) | Error
   ) {
-    const { projectHost, ...persistent } = deps
+    const { projectHost, activeGroup, connectCommands, ...persistent } = deps
     const { path, cloudProjectId } = persistent.projectReference
-    const binding = signal<Binding | undefined>({ projectHost })
+    const binding = signal<Binding | undefined>({ projectHost, activeGroup })
     const opening = projectHost.identity()
     if (!opening) return new Error('The project opening has closed')
     const lease = locks.acquire(path)
@@ -81,7 +91,12 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
     }
     let controller: Controller
     try {
-      controller = create({ ...persistent, ...followPresentation(binding) })
+      controller = create({
+        ...persistent,
+        // The socket can outlive a Tab. Commands resolve the attached host on each request.
+        clientCommands: connectCommands?.(() => binding.peek()),
+        ...followPresentation(binding),
+      })
     } catch (error) {
       release()
       lease.release()
@@ -129,7 +144,7 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
     close,
     clear,
     async connect(
-      deps: Dependencies,
+      deps: Inputs,
       create: typeof createZookeeperSessionController,
       lifetime: AbortSignal,
       retain: () => (() => void) | Error
@@ -159,7 +174,10 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
         return
       const entry = entries.peek().get(path) ?? start(deps, create, retain)
       if (entry instanceof Error) return Promise.reject(entry)
-      const binding = { projectHost: deps.projectHost }
+      const binding = {
+        projectHost: deps.projectHost,
+        activeGroup: deps.activeGroup,
+      }
       entry.binding.value = binding
       lifetime.addEventListener(
         'abort',

@@ -70,6 +70,24 @@ it('disposes the scene only once when cleanup repeats', async () => {
     session.dispose()
     session.dispose()
     expect(resource.dispose).toHaveBeenCalledOnce()
+    expect(resource.dispose).toHaveBeenCalledWith('drop')
+  } finally {
+    session.dispose()
+  }
+})
+
+it('hands off the connection when deleting the editor before its viewport detaches', async () => {
+  const resource = scene()
+  const session = createKclSession(async () => resource)
+  const detach = session.attach(container(), { acquire: vi.fn() })
+  try {
+    await session.execute(snapshot, runSignal())
+    session.dispose()
+    detach()
+    expect(resource.dispose).toHaveBeenCalledOnce()
+    expect(resource.dispose).toHaveBeenCalledWith('handoff')
+    expect(session.resource.peek()).toBeUndefined()
+    expect(session.state.peek().type).toBe('closed')
   } finally {
     session.dispose()
   }

@@ -180,7 +180,9 @@ test.describe(
       await toolbar.featureTreePane
         .getByRole('button', { name: '28 Parameters', exact: true })
         .click()
-      const scroller = toolbar.featureTreePane.getByTestId('debug-panel')
+      const scroller = toolbar.featureTreePane.getByTestId(
+        'feature-tree-scroller'
+      )
       await expect
         .poll(() =>
           scroller.evaluate((node) => node.scrollHeight - node.clientHeight)

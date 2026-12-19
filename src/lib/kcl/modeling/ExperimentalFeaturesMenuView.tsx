@@ -34,6 +34,7 @@ export function ExperimentalFeaturesMenuView({
               </Tooltip>
             </Popover.Button>
             <Popover.Panel
+              data-status-popover
               className={`absolute bottom-full right-0 mb-2 w-48 bg-1
           border border-solid b-3 rounded
           shadow-lg`}

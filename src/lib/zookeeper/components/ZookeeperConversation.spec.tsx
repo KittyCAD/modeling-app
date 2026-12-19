@@ -1,3 +1,4 @@
+import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
 import { createActor, waitFor as waitForActor } from 'xstate'
@@ -863,8 +864,19 @@ describe('ZookeeperConversation', () => {
       />
     )
 
-    expect(screen.getByRole('alert')).toHaveTextContent(title)
-    expect(screen.getByRole('link', { name: actionLabel })).toBeInTheDocument()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent(title)
+    expect(alert).toHaveTextContent(
+      code === 'pay_as_you_go_disabled'
+        ? OUT_OF_CREDITS_BILLING_GUIDANCE
+        : title
+    )
+    expect(screen.getByRole('link', { name: actionLabel })).toHaveAttribute(
+      'href',
+      actionLabel === 'Contact support'
+        ? 'https://community.zoo.dev/'
+        : withSiteBaseURL('/account/billing')
+    )
   })
 
   test('allows migration while busy and follows ordinary input availability', () => {

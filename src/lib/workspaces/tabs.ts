@@ -1,4 +1,5 @@
-import { batch, type Signal, signal } from '@preact/signals-core'
+import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
+import { batch, computed, type Signal, signal } from '@preact/signals-core'
 import type {
   EditorAreaGroup,
   EditorsService,
@@ -6,7 +7,6 @@ import type {
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { PATHS } from '@src/lib/routePaths'
 import { PUBLISHED_VERSION } from '@src/lib/constants'
-import type { createArrangement } from '@src/lib/workspaces/layout'
 import type { TabBinding } from '@src/lib/workspaces/scope'
 
 type ProjectBinding = Exclude<TabBinding, { scope: 'global' }>
@@ -102,17 +102,25 @@ export function workspaceTabId(state: unknown, locationKey: string) {
   }
 }
 
+/** One connected route supplies the picker and Settings with the same live Tab. */
+export type ActiveWorkspace = {
+  tabId: string
+  openFile?: (path: string) => void
+  workspace: Workspace
+  arrangement: Arrangement
+  options: readonly Workspace[]
+  select: (id: string) => void | Promise<void>
+}
+
 export function createWorkspaceTabs() {
+  const source = signal<() => ActiveWorkspace | undefined>()
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
   // Bare Home and library links have no Tab ID. Remember which Home owned
   // each history entry so Back can distinguish identical /home destinations.
   const homeEntries = new Map<string, string>()
-  const layouts = new Map<
-    string,
-    Map<string, ReturnType<typeof createArrangement>>
-  >()
+  const layouts = new Map<string, Map<string, Arrangement>>()
   const presentations = new Map<string, Map<symbol, EditorAreaGroup>>()
   const owners = new Map<EditorAreaGroup, EditorsService>()
   let scenes: AbortController | undefined
@@ -170,6 +178,16 @@ export function createWorkspaceTabs() {
       items.value = next
     },
     activeId,
+    selection: computed(() => {
+      const selection = source.value?.()
+      return selection?.tabId === activeId.value ? selection : undefined
+    }),
+    connectSelection(read: () => ActiveWorkspace | undefined) {
+      source.value = read
+      return () => {
+        if (source.peek() === read) source.value = undefined
+      }
+    },
     get sceneLifetime() {
       scenes ??= new AbortController()
       return scenes.signal
@@ -196,11 +214,17 @@ export function createWorkspaceTabs() {
       owners.set(instance, editors)
       owned.set(view.editor.id, instance)
     },
-    arrangement(
-      tab: string,
-      workspace: string,
-      create: () => ReturnType<typeof createArrangement>
+    retainedDefinition(
+      tab: string | undefined,
+      id: string | undefined,
+      file?: string
     ) {
+      if (!tab || !id?.startsWith('user.')) return
+      const owner = items.peek().find((item) => item.id === tab)
+      if (!owner || (owner.scope !== 'global' && owner.file !== file)) return
+      return layouts.get(tab)?.get(id)?.definition
+    },
+    arrangement(tab: string, workspace: string, create: () => Arrangement) {
       let saved = layouts.get(tab)
       if (!saved) {
         saved = new Map()
@@ -314,6 +338,7 @@ export function createWorkspaceTabs() {
     },
     close,
     dispose: () => {
+      source.value = undefined
       for (const { id } of items.peek()) close(id)
     },
   }

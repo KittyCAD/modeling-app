@@ -1,3 +1,4 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import {
   expectActiveFile,
   projectHistoryButtons,
@@ -10,10 +11,7 @@ import {
   pauseAppClock,
   openLayoutPanes,
 } from '@e2e/playwright/lib/appTestUtils'
-import {
-  DefaultLayoutPaneID,
-  defaultLayoutConfig,
-} from '@src/lib/layout/configs/default'
+import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { setZookeeperConversationInProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import { expect, test } from '@e2e/playwright/base-test'
 import {
@@ -33,6 +31,7 @@ import { decode } from '@msgpack/msgpack'
 import type { BrowserContext, Page } from '@playwright/test'
 
 const projectId = '12902000-0000-4000-8000-000000000091'
+const isProjectUrl = (url: URL) => url.pathname === `/project/${projectId}`
 
 test.describe(
   'Modeling project drawer',
@@ -89,24 +88,15 @@ test.describe(
         })
       )
       await page.routeWebSocket('**/ws/ml/copilot**', () => {})
-      await setup(context, page, testInfo, [], { reload: false })
+      await setup(context, page, testInfo, [], {
+        reload: false,
+        useDefaultWorkspace: true,
+      })
 
       await page.goto(`/project/${projectId}`)
-      await showProjectDrawer(page)
       await expectSavedChat(page)
     })
 
-    async function showProjectDrawer(page: Page) {
-      await expect(page.getByTestId('stream')).toBeVisible({ timeout: 20_000 })
-      await page.waitForFunction(() =>
-        window.app.settings.actor.getSnapshot().matches('idle')
-      )
-      // The shared test layout places Zookeeper in the left toolbar.
-      await page.evaluate(
-        (layout) => window.app.layout.set(layout),
-        defaultLayoutConfig
-      )
-    }
     async function expectSavedChat(page: Page) {
       await expect(otherProject(page)).toBeVisible({ timeout: 15_000 })
       await otherProject(page).focus()
@@ -121,7 +111,6 @@ test.describe(
       page,
     }) => {
       await page.reload()
-      await showProjectDrawer(page)
       await expectSavedChat(page)
     })
 
@@ -185,7 +174,6 @@ test.describe(
 
       try {
         await page.reload()
-        await showProjectDrawer(page)
         await expect(
           drawer(page).getByRole('button', {
             name: 'New chat in Cloud memory model',
@@ -311,8 +299,9 @@ test(
       '.zoo/thumbnail.png': 'cached',
     }
     await mockPublication(context, 'maker', files)
-    await setup(context, page, testInfo, ['zds_project_shell_refactor'], {
+    await setup(context, page, testInfo, [], {
       reload: false,
+      useDefaultWorkspace: true,
     })
     const published = `/project/${projectId}?version=published`
     await context.route(
@@ -460,7 +449,7 @@ test(
     ).toBeVisible()
 
     await openLayoutPanes(page, DefaultLayoutPaneID.Zookeeper)
-    const zookeeper = page.locator(`#${DefaultLayoutPaneID.Zookeeper}-pane`)
+    const zookeeper = paneRegion(page, 'ttc')
     const notice = zookeeper.getByRole('status')
     await expect(notice.getByText('This project is view-only')).toBeVisible()
     await expect(zookeeper.getByRole('alert')).toHaveCount(0)
@@ -716,14 +705,14 @@ test(
 
     await page.getByRole('treeitem', { name: 'parts', exact: true }).click()
     await page.getByRole('treeitem', { name: 'note.md', exact: true }).click()
-    await expect(page.locator('#code-pane').getByRole('textbox')).toContainText(
+    await expect(paneRegion(page, 'code').getByRole('textbox')).toContainText(
       'original'
     )
     remote.project.files['parts/note.md'] = 'text changed on another client'
     remote.project.revision = 'remote-text'
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await page.clock.runFor(1)
-    await expect(page.locator('#code-pane').getByRole('textbox')).toContainText(
+    await expect(paneRegion(page, 'code').getByRole('textbox')).toContainText(
       'text changed on another client'
     )
   }
@@ -1130,7 +1119,7 @@ test(
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
       .click()
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
-    await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`))
+    await expect(page).toHaveURL(isProjectUrl)
     await expectActiveFile(page, 'main.kcl')
     const root = `/__zoo_cloud__/${projectId}`
     await page.evaluate(async (root) => {
@@ -1142,7 +1131,7 @@ test(
     expect(remote.project.files['parts/note.md']).toBe('saved cloud edit')
     expect(remote.uploads).toContain('1')
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`))
+    await expect(page).toHaveURL(isProjectUrl)
     await expectActiveFile(page, 'main.kcl')
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await expect
@@ -1190,7 +1179,7 @@ test(
       .getByTestId('project-link')
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
       .click()
-    await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`))
+    await expect(page).toHaveURL(isProjectUrl)
     await expectActiveFile(page, 'main.kcl')
     await expect
       .poll(() => page.evaluate(() => window.app.fileOperations.pending()))
@@ -1396,7 +1385,7 @@ test(
       .getByTestId('project-link')
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
       .click()
-    await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`))
+    await expect(page).toHaveURL(isProjectUrl)
     await expectActiveFile(page, 'main.kcl')
     await expect.poll(() => connected, { timeout: 30_000 }).toBe(true)
     await expect

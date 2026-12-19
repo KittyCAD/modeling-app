@@ -1,16 +1,17 @@
+import { useGesture } from '@src/lib/dragging/useGesture'
+import { tabCandidates, type TabDrop } from '@src/lib/workspaces/tabDrag'
+import { useState } from 'react'
 import { posix } from '@chainner/node-path'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { showsWorkspaceTabs } from '@src/lib/workspaces/tabActions'
+import type { CapabilityOf } from 'plankton'
 import { reportRejection } from '@src/lib/trap'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import type { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   historyForTab,
   versionLabel,
   type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
-import { useApp } from '@src/lib/boot'
-import { routerService } from '@src/registry/contracts/router'
 import { Link } from 'react-router-dom'
 
 const tabIcons = {
@@ -31,15 +32,16 @@ function tabLabel(tab: WorkspaceTab, showProject: boolean) {
   return `${project}/${nested}${name}`
 }
 
-export function WorkspaceTabs() {
-  const app = useApp()
-  useSignals()
-  const store = app.registry.optional(workspaceTabsService)
-  const router = app.registry.optional(routerService)
-  const path = router?.location.value.pathname
-  if (!store || !showsWorkspaceTabs(path)) return null
+type TabStrip = Pick<
+  CapabilityOf<typeof workspaceTabsService>,
+  'items' | 'activeId' | 'reorder' | 'newTab' | 'closeTab'
+>
 
+export function WorkspaceTabs({ store }: { store: TabStrip }) {
+  useSignals()
   const items = store.items.value
+  const drag = useGesture<TabDrop>(items)
+  const [preview, show] = useState<TabDrop['offsets']>()
   const active = store.activeId.value
   const showProject =
     new Set(
@@ -51,21 +53,60 @@ export function WorkspaceTabs() {
       aria-label="Workspace tabs"
       className="flex min-w-0 items-center gap-1 [-webkit-app-region:no-drag]"
     >
-      <div className="flex min-w-0 gap-1 overflow-x-auto py-1">
+      <div className="flex min-w-0 gap-1 overflow-x-auto py-0.5">
         {items.map((tab) => {
           const label = tabLabel(tab, showProject)
           const selected = active === tab.id
           return (
             <div
               key={tab.id}
-              className={`flex h-7 max-w-48 shrink-0 items-center rounded-md border pr-1 ${selected ? 'b-4 bg-default text-default shadow-sm' : 'border-transparent text-2 hover:bg-3/50 hover:text-default'}`}
+              style={{
+                transform: 'translateX(' + (preview?.get(tab.id) ?? 0) + 'px)',
+                transition: preview ? 'transform 140ms ease-out' : 'none',
+              }}
+              className={`flex h-7 max-w-48 shrink-0 items-center rounded-md pr-1 ${selected ? 'bg-default text-default shadow-sm dark:!bg-white/15' : 'text-2 hover:bg-3/50 hover:text-default'}`}
             >
               <Link
+                aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
+                draggable={false}
+                onPointerDown={(event) => {
+                  const strip = event.currentTarget.parentElement?.parentElement
+                  if (!strip || items.length < 2) return
+                  if (strip.children.length !== items.length) return
+                  const tabs = items.map(({ id }, index) => ({
+                    id,
+                    box: strip.children[index].getBoundingClientRect(),
+                  }))
+                  drag(event, {
+                    candidates: tabCandidates(
+                      tabs,
+                      items.indexOf(tab),
+                      strip.getBoundingClientRect(),
+                      event.clientX
+                    ),
+                    preview: (drop) => show(drop?.offsets),
+                    clear: () => show(undefined),
+                    commit: ({ index }) => store.reorder(tab.id, index),
+                  })
+                }}
+                onKeyDown={(event) => {
+                  if (
+                    !event.altKey ||
+                    !event.shiftKey ||
+                    !['ArrowLeft', 'ArrowRight'].includes(event.key)
+                  )
+                    return
+                  event.preventDefault()
+                  store.reorder(
+                    tab.id,
+                    items.indexOf(tab) + (event.key === 'ArrowLeft' ? -1 : 1)
+                  )
+                }}
                 to={tab.href}
                 state={historyForTab(tab)}
                 aria-current={selected ? 'page' : undefined}
                 title={tab.scope === 'file' ? tab.file : label}
-                className="flex h-full min-w-0 items-center gap-1.5 rounded px-2 text-sm font-medium !text-inherit no-underline focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                className="flex touch-pan-y select-none h-full min-w-0 items-center gap-1.5 rounded px-2 text-sm font-medium !text-inherit no-underline focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary"
               >
                 <CustomIcon
                   name={tabIcons[tab.scope]}

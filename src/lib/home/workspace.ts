@@ -1,3 +1,4 @@
+import type { Companion } from '@src/lib/workspaces/registry/companions'
 import {
   computed,
   effect,
@@ -23,27 +24,35 @@ export function createHomeWorkspace({
   router,
   definitions,
   areas,
+  companions,
 }: {
-  tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs> | undefined>
+  tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs>>
   router: ReadonlySignal<Pick<RouterRegistryService, 'location' | 'navigate'>>
   definitions: ReadonlySignal<readonly WorkspaceCandidate[]>
+  companions: ReadonlySignal<readonly Companion[]>
   areas: ReadonlySignal<readonly AreaContribution[]>
 }) {
   const localSearch = signal('')
   const search = computed(() => {
     const store = tabs.value
-    const tab = store?.items.value.find(
+    const tab = store.items.value.find(
       (item) => item.id === store.activeId.value
     )
     return tab?.scope === 'global' ? tab.query : localSearch
   })
   const route = computed(() => {
     const location = router.value.location.value
-    const requested = new URLSearchParams(location.search).get('workspace')
+    const requested =
+      new URLSearchParams(location.search).get('workspace') ?? undefined
+    const store = tabs.value
     const choices = workspaceChoices(
       definitions.value,
       { tab: { scope: 'global' } },
-      requested ?? undefined
+      requested,
+      store.retainedDefinition(
+        workspaceTabId(location.state, location.key) ?? store.activeId.peek(),
+        requested
+      )
     )
     return {
       location,
@@ -52,9 +61,20 @@ export function createHomeWorkspace({
     }
   })
   function connect() {
-    return effect(() => {
+    const disconnect = effect(() =>
+      tabs.value?.connectSelection(() => {
+        const view = screen.value
+        if (view?.kind !== 'workspace' || !view.tabId || !view.arrangement)
+          return
+        return {
+          ...view.selection,
+          tabId: view.tabId,
+          arrangement: view.arrangement,
+        }
+      })
+    )
+    const stop = effect(() => {
       const store = tabs.value
-      if (!store) return
       const { location, workspace, empty } = route.value
       if (empty) return store.visitEmpty()
       const { pathname, search, state, key } = location
@@ -66,10 +86,13 @@ export function createHomeWorkspace({
           workspace?.label
         )
     })
+    return () => {
+      stop()
+      disconnect()
+    }
   }
   const screen = computed(() => {
     const store = tabs.value
-    if (!store) return
     const { location, empty, workspace, options } = route.value
     if (!workspace) return
     if (empty) return { kind: 'empty' as const }
@@ -92,13 +115,18 @@ export function createHomeWorkspace({
       kind: 'workspace' as const,
       tabId,
       arrangement,
-      selection: { workspace, options, select },
+      selection: {
+        workspace,
+        options,
+        select,
+      },
     }
   })
   return {
     connect,
     screen,
     areas,
+    companions,
     tabs,
     get query() {
       return search.value.value

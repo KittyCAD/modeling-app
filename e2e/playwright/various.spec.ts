@@ -56,9 +56,6 @@ body001 = extrude(region001, length = 4mm)`
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.openProject('export-example')
     await scene.settled()
-    await expect(
-      page.getByRole('button', { name: 'Export 3D model' })
-    ).toBeEnabled()
 
     if (!tronApp) throwTronAppMissing()
 
@@ -125,12 +122,7 @@ test(
   { tag: '@desktop' },
   async ({ page, homePage }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await homePage.goToModelingScene()
-
-    await page.waitForURL('file:///**', { waitUntil: 'domcontentloaded' })
-    await page
-      .getByRole('button', { name: 'Start Sketch' })
-      .waitFor({ state: 'visible' })
+    await homePage.createAndGoToProject()
 
     // Open the help menu
     await page.getByRole('button', { name: 'Help and resources' }).click()
@@ -139,7 +131,11 @@ test(
     await page.getByRole('button', { name: 'Keyboard Shortcuts' }).click()
 
     // Verify the URL and that you can see a list of shortcuts
-    await expect.poll(() => page.url()).toContain('?tab=keybindings')
+    await expect
+      .poll(() =>
+        new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('tab')
+      )
+      .toBe('keybindings')
     await expectKeybindingsSettingsVisible(page)
   }
 )

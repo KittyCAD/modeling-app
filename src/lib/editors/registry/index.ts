@@ -9,7 +9,7 @@ import {
   type Signal,
   signal,
 } from '@preact/signals-core'
-import { CodeArea } from '@src/lib/editors/CodeMirrorView'
+import { CodeArea, CodeErrorIndicator } from '@src/lib/editors/CodeMirrorView'
 import { watchEditorCapabilities } from '@src/lib/editors/capabilities'
 import { createEditorClassification } from '@src/lib/editors/classification'
 import { createCodeSurface } from '@src/lib/editors/codeSurface'
@@ -363,6 +363,7 @@ const extension: Factory = defineFactory({
       }
     )({
       id: 'editors.code',
+      Indicator: CodeErrorIndicator,
       icon: 'code',
       independentSurface: true,
       focusPriority: 50,

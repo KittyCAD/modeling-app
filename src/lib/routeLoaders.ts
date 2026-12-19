@@ -353,11 +353,7 @@ export const redirectFileBookmark =
     const query = new URL(request.url).searchParams
     const child = params['*']
     const dialog =
-      child === 'settings' ||
-      child === 'telemetry' ||
-      (child && /^onboarding\/desktop(?:\/[a-z-]+)?$/.test(child))
-        ? '/' + child
-        : ''
+      child === 'settings' || child === 'telemetry' ? '/' + child : ''
     const mounted = mountedCloudPath(target)
     let route: string
     if (mounted !== undefined || !/^(?:[a-z]:)?[\\/]/i.test(target)) {

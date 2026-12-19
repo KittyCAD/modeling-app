@@ -67,7 +67,6 @@ function runTestForTheme(mode: Themes) {
       settings: {
         ...PLAYWRIGHT_LAYOUT_SETTINGS,
         app: {
-          onboarding_status: 'dismissed',
           appearance: {
             theme: mode,
           },

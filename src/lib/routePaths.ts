@@ -15,7 +15,6 @@ export const PATHS = {
   SETTINGS_KEYBINDINGS: `${SETTINGS}?tab=keybindings` as const,
   HOME_SETTINGS: `${HOME}${SETTINGS}` as const,
   SIGN_IN: '/signin',
-  ONBOARDING: '/onboarding',
   TELEMETRY: '/telemetry',
 } as const
 

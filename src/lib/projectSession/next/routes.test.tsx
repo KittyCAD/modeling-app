@@ -13,10 +13,6 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
-vi.mock('@src/routes/Onboarding', () => ({
-  OnboardingRootRoute: () => null,
-  onboardingRoutes: [],
-}))
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
 }))

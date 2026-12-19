@@ -119,7 +119,7 @@ export interface IElectronAPI {
 
   // Helper functions to create application Menus
   createEditorPageMenu: () => Promise<void>
-  createHomePageMenu: (tabbed?: boolean) => Promise<any>
+  createHomePageMenu: () => Promise<void>
   createModelingPageMenu: () => Promise<any>
   createFallbackMenu: () => Promise<any>
   enableMenu(menuId: string): Promise<any>

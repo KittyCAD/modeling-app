@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -69,6 +69,107 @@ it('moves only the plane visibility exchange across selection', () => {
   expect(() => missingBatch.receive(next)).toThrow(
     'Missing plane visibility batch'
   )
+})
+
+it('keeps preview exports out of recording and replay without consuming modeling frames', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'zds-cassette-test-'))
+  vi.stubEnv('ZDS_VCR_DIR', directory)
+  vi.stubEnv('ZDS_VCR_RECORDINGS', directory)
+  vi.stubEnv('ZDS_VCR_LIVE', 'false')
+  vi.stubEnv('ZDS_VCR_VERIFY', 'false')
+  const routeWebSocket = vi.fn()
+  const page = { routeWebSocket } as unknown as Page
+  const info = {
+    tags: ['@vcr'],
+    project: { name: 'chrome', testDir: directory },
+    file: join(directory, 'sample.spec.ts'),
+    titlePath: ['sample'],
+    status: 'passed',
+  } as unknown as TestInfo
+  const server = { onMessage: vi.fn(), send: vi.fn() }
+  const socket = {
+    connectToServer: vi.fn(() => server),
+    onMessage: vi.fn(),
+    send: vi.fn(),
+  }
+  const preview = frame('client', { type: 'preview_export', request_id: a })
+  const model = frame('client', {
+    type: 'modeling_cmd_req',
+    cmd_id: b,
+    cmd: { type: 'end_execution' },
+  })
+  const reply = frame('engine', { success: true, request_id: b })
+  const ping = frame('client', { type: 'ping' })
+  const pong = frame('engine', { success: true, resp: { type: 'pong' } })
+  try {
+    const finish = await installEngineCassette(page, info)
+    routeWebSocket.mock.lastCall?.[1](socket)
+    socket.onMessage.mock.lastCall?.[0](ping.wire)
+    server.onMessage.mock.lastCall?.[0](pong.wire)
+    socket.onMessage.mock.lastCall?.[0](preview.wire)
+    socket.onMessage.mock.lastCall?.[0](model.wire)
+    server.onMessage.mock.lastCall?.[0](reply.wire)
+    socket.onMessage.mock.lastCall?.[0](ping.wire)
+    server.onMessage.mock.lastCall?.[0](pong.wire)
+    await finish?.(true)
+    expect(server.send.mock.calls).toEqual([
+      [ping.wire],
+      [model.wire],
+      [ping.wire],
+    ])
+    const previewReply = JSON.parse(socket.send.mock.calls[1][0])
+    expect(previewReply).toMatchObject({
+      success: false,
+      request_id: a,
+      errors: [{ error_code: 'invalid_json' }],
+    })
+
+    const [filename] = await readdir(directory)
+    const path = join(directory, filename)
+    const [recorded] = JSON.parse(await readFile(path, 'utf8'))
+    expect(recorded).toEqual([ping, pong, model, reply])
+    const send = vi.fn()
+    const replay = replaySession(recorded, send)
+    replay.receive(ping)
+    replay.receive(model)
+    replay.receive(preview)
+    expect(send.mock.calls).toEqual([
+      [pong.wire],
+      [reply.wire],
+      [JSON.stringify(previewReply)],
+    ])
+    expect(replay.complete()).toBe(true)
+
+    await writeFile(path, JSON.stringify([[preview, model, reply]]))
+    socket.connectToServer.mockClear()
+    await installEngineCassette(page, info)
+    routeWebSocket.mock.lastCall?.[1](socket)
+    expect(socket.connectToServer).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllEnvs()
+    await rm(directory, { recursive: true })
+  }
+})
+
+it('replays the recorded handshake before synthesizing heartbeat replies', () => {
+  const ping = frame('client', { type: 'ping' })
+  const sessionData = frame('engine', {
+    success: true,
+    resp: { type: 'modeling_session_data' },
+  })
+  const pong = frame('engine', { success: true, resp: { type: 'pong' } })
+  const send = vi.fn()
+  const replay = replaySession([ping, sessionData, pong], send)
+
+  expect(send).not.toHaveBeenCalled()
+  replay.receive(ping)
+  expect(send.mock.calls).toEqual([[sessionData.wire], [pong.wire]])
+  expect(replay.complete()).toBe(true)
+
+  replay.receive(ping)
+  expect(send.mock.lastCall).toEqual([pong.wire])
+  expect(send).toHaveBeenCalledTimes(3)
+  expect(replay.complete()).toBe(true)
 })
 
 it('skips verification for a tagged test with no fresh recording on the shard', async () => {

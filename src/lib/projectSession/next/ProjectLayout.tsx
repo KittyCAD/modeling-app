@@ -23,6 +23,7 @@ export function ProjectLayout({
   opening,
   visibility,
   areas,
+  companions,
   definitions,
   active,
   editors,
@@ -31,6 +32,7 @@ export function ProjectLayout({
   selected?: ProjectWorkspaceSelection
   opening: OpenProjectSession
   visibility?: ProjectShellInputs['visibility']['value']
+  companions?: ProjectShellInputs['companions']['value']
   areas: readonly AreaContribution[]
   definitions: readonly WorkspaceCandidate[]
   active?: EditorAreaGroup
@@ -68,19 +70,17 @@ export function ProjectLayout({
   contributions.current = areas
   const fallback = useMemo(
     () =>
-      workspace &&
-      createArrangement(
-        workspace,
-        workspace.id === 'modeling' ? saved : undefined,
-        undefined,
-        () => contributions.current
-      ),
-    [workspace, saved]
+      !selected?.arrangement && workspace
+        ? createArrangement(
+            workspace,
+            workspace.id === 'modeling' ? saved : undefined,
+            undefined,
+            () => contributions.current
+          )
+        : undefined,
+    [workspace, saved, selected?.arrangement]
   )
-  const arrangement =
-    selected?.tabId && workspace && fallback
-      ? selected.tabs?.arrangement(selected.tabId, workspace.id, () => fallback)
-      : fallback
+  const arrangement = selected?.arrangement ?? fallback
   useLayoutEffect(
     () => arrangement && visibility?.attach(arrangement),
     [arrangement, visibility]
@@ -107,6 +107,8 @@ export function ProjectLayout({
     <WorkspaceHost
       key={workspace?.id}
       layout={layout}
+      companions={companions}
+      arrangement={arrangement}
       areas={areas}
       context={{
         scope: active ? 'file' : 'project',

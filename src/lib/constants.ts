@@ -39,8 +39,6 @@ export const PROJECT_ARTIFACTS_DIRECTORY = '.zoo'
 export const PROJECT_IMAGE_NAME = 'thumbnail.png'
 /** The default name given to new kcl files in a project */
 export const DEFAULT_FILE_NAME = 'Untitled'
-/** The default name for a tutorial project */
-export const ONBOARDING_PROJECT_NAME = 'tutorial-project'
 /**
  * The default starting constant name for various modeling operations.
  * These are used to generate unique names for new objects.
@@ -214,9 +212,6 @@ export const MAKE_TOAST_MESSAGES = {
   SUCCESS: 'Started print successfully.',
 }
 
-/** Toast id for the onboarding */
-export const ONBOARDING_TOAST_ID = 'onboarding-toast'
-
 /** Toast id for the wasm init err toast on web */
 export const WASM_INIT_FAILED_TOAST_ID = 'wasm-init-failed-toast'
 
@@ -309,12 +304,6 @@ export const VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM = 'vercel-playwright-token'
 /** Should we mark all the ML features as "beta"? */
 export const IS_ML_EXPERIMENTAL = true
 export const ML_EXPERIMENTAL_MESSAGE = 'This feature is experimental.'
-/**
- * HTML data-* attribute for tagging elements for highlighting
- * while in the onboarding flow.
- */
-export const ONBOARDING_DATA_ATTRIBUTE = 'onboarding-id'
-
 /** A query parameter that invokes a command */
 export const CMD_NAME_QUERY_PARAM = 'cmd'
 /** A query parameter that invokes a command */
