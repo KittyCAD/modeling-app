@@ -764,7 +764,7 @@ test(
 )
 
 test(
-  'detects remote revisions during Zookeeper work or unsaved edits and applies them when safe',
+  'applies cloud saves during a Zookeeper prompt but keeps unsaved local edits',
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
@@ -781,23 +781,17 @@ test(
     remote.project.files['main.kcl'] =
       '@settings(kclVersion = 3.0)\n// remote while busy\n'
     remote.project.revision = 'remote-busy'
-    const initialDownloads = remote.reads.downloads
-    const initialMetadata = remote.reads.metadata
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect
-      .poll(() => remote.reads.metadata)
-      .toBeGreaterThan(initialMetadata)
-    expect(remote.reads.downloads).toBe(initialDownloads)
-    await expect(page.locator('.cm-content').first()).not.toContainText(
-      'remote while busy'
-    )
-    await promptState.evaluate((state) => {
-      state.value = false
-    })
     await expect(page.locator('.cm-content').first()).toContainText(
       'remote while busy'
     )
+    expect(remote.downloadRequests.at(-1)?.revision).toBe('remote-busy')
+    await promptState.evaluate((state) => {
+      state.value = false
+    })
 
+    // Keep autosave from turning the local edit into a conflicting write.
+    await installPausedClock(page)
     await page.getByTestId('native-file-menu').evaluate((element) => {
       const editor = element.playwrightProject!.editor!
       editor.dispatch({
@@ -813,6 +807,7 @@ test(
     remote.project.revision = 'remote-dirty'
     const before = { ...remote.reads }
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.clock.runFor(1)
     await expect
       .poll(() => remote.reads.metadata)
       .toBeGreaterThan(before.metadata)
