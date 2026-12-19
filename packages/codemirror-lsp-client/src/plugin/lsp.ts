@@ -850,15 +850,18 @@ export class LanguageServerPlugin implements PluginValue {
     const paramLabel = parameters[activeParameterIndex].label
 
     if (typeof paramLabel === 'string') {
-      // Simple string replacement
+      const declaration = /^\w+$/.test(paramLabel)
+        ? new RegExp(String.raw`(?<=[(,]\s*@?)${paramLabel}(?=\??\s*[:,)])`)
+        : null
+      const match = declaration?.test(signatureText) ? declaration : paramLabel
       if (this.allowHTMLContent) {
         signatureElement.innerHTML = signatureText.replace(
-          paramLabel,
+          match,
           `<strong class="cm-signature-active-param">${paramLabel}</strong>`
         )
       } else {
         signatureElement.textContent = signatureText.replace(
-          paramLabel,
+          match,
           `«${paramLabel}»`
         )
       }
