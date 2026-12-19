@@ -1728,6 +1728,16 @@ impl ExecutorContext {
     ) -> Result<ExecOutcome, KclErrorWithOutputs> {
         let (exec_state, main_ref) = self.run_mock_returning_state(program, mock_config).await?;
 
+        let (outcome, state) = self.finish_mock(exec_state, main_ref).await?;
+        self.cache.write_old_memory(state).await;
+        Ok(outcome)
+    }
+
+    async fn finish_mock(
+        &self,
+        exec_state: ExecState,
+        main_ref: EnvironmentRef,
+    ) -> Result<(ExecOutcome, cache::SketchModeState), KclErrorWithOutputs> {
         // Restore any temporary variables, then save any newly created variables back to
         // memory in case another run wants to use them. Note this is just saved to the preserved
         // memory, not to the exec_state which is not cached for mock execution.
@@ -1758,9 +1768,7 @@ impl ExecutorContext {
             std_not_yet_added,
             kcl_version,
         };
-        self.cache.write_old_memory(state).await;
-
-        Ok(outcome)
+        Ok((outcome, state))
     }
 
     /// The mock-execution pipeline through interpretation: set up mock state,

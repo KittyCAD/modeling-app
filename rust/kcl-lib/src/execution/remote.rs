@@ -31,34 +31,57 @@ use crate::modules::ModuleSource;
 use crate::parsing::ast::types::ImportPath;
 
 impl ExecutorContext {
-    /// Rebuild geometry remotely, but keep local memory for sketches and expressions.
-    #[cfg(target_arch = "wasm32")]
+    /// Preflight the sketch state without publishing it or replacing a warm scene.
+    #[cfg(any(target_arch = "wasm32", test))]
     pub async fn execute_editor_project(
         &self,
         program: &Program,
         mock: &ExecutorContext,
     ) -> Result<ExecOutcome, KclErrorWithOutputs> {
         let ctx = self.for_project_execution().await?;
-        // A remote build replaces the scene, invalidating any local incremental plan.
-        ctx.bust_cache().await;
-        ctx.cache.clear_mem_cache().await;
-        let mut state = ExecState::new(&ctx);
-        let mut outcome = ctx.execute_remote_project(program, &mut state).await?;
-        let mut local = mock.clone().with_cache(ctx.cache.clone());
+        // Once a local build has populated the incremental cache, keep using it
+        // for the same file and session. Remote builds cannot seed that cache.
+        if ctx.cache.has_cached_execution().await || program.ast.body.is_empty() {
+            return ctx.run_with_caching(program.clone()).await;
+        }
+        let Ok(project) = UploadedProject::collect(&ctx, program).await else {
+            return ctx.run_with_caching(program.clone()).await;
+        };
+        let mut local = mock.clone();
         local.settings = ctx.settings.clone();
         local.execution_callbacks = None;
         let config = super::MockConfig {
             use_prev_memory: false,
             ..Default::default()
         };
-        let metadata = local.run_mock(program, &config).await;
+        let replay = async {
+            let (state, main) = local.run_mock_returning_state(program, &config).await.ok()?;
+            // planeOf can return a placeholder with a non-fatal error. Body
+            // type queries can guess silently. Neither is valid sketch memory.
+            if state.global.estimated_geometry || state.issues().iter().any(|issue| issue.severity.is_err()) {
+                return None;
+            }
+            local.finish_mock(state, main).await.ok()
+        }
+        .await;
+        let Some((metadata, memory)) = replay else {
+            return ctx.run_with_caching(program.clone()).await;
+        };
         ctx.engine
             .validate_session(&ctx.engine_batch, SourceRange::default())
             .map_err(KclErrorWithOutputs::no_outputs)?;
-        let Ok(metadata) = metadata else {
-            // Expressions that need real geometry cannot be evaluated by the mock.
+        ctx.bust_cache().await;
+        ctx.cache.clear_mem_cache().await;
+        let mut state = ExecState::new(&ctx);
+        let Some((mut outcome, _)) = ctx.execute_uploaded_project(program, &mut state, project).await? else {
             return ctx.run_with_caching(program.clone()).await;
         };
+        // Sketch entry indexes the local stack by remote object ID. Never mix
+        // results when the two executions assigned different objects to an ID.
+        if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
+            return ctx.run_with_caching(program.clone()).await;
+        }
+        ctx.cache.write_old_memory(memory).await;
         outcome.named_views = Some(crate::named_views::resolve_all(
             &outcome.artifact_graph,
             &outcome.operations.map,
@@ -91,6 +114,21 @@ impl ExecutorContext {
         let project = UploadedProject::collect(self, program)
             .await
             .map_err(KclErrorWithOutputs::no_outputs)?;
+        self.execute_uploaded_project(program, state, project).await?.ok_or_else(|| {
+            KclErrorWithOutputs::no_outputs(remote_error(
+                "Engine did not return an ExecKclProject response; update the engine to support remote KCL execution.",
+            ))
+        })
+    }
+
+    // None means the peer does not speak the project protocol. Actual KCL
+    // diagnostics and transport failures must not trigger a second execution.
+    async fn execute_uploaded_project(
+        &self,
+        program: &Program,
+        state: &mut ExecState,
+        project: UploadedProject,
+    ) -> Result<Option<(ExecOutcome, KclProject)>, KclErrorWithOutputs> {
         self.engine
             .validate_session(&self.engine_batch, SourceRange::default())
             .map_err(KclErrorWithOutputs::no_outputs)?;
@@ -121,9 +159,7 @@ impl ExecutorContext {
             .parse_websocket_response(response, range)
             .map_err(KclErrorWithOutputs::no_outputs)?;
         let OkWebSocketResponseData::ExecKclProject { result } = response else {
-            return Err(KclErrorWithOutputs::no_outputs(remote_error(
-                "Engine did not return an ExecKclProject response; update the engine to support remote KCL execution.",
-            )));
+            return Ok(None);
         };
         let outcome = project.outcome(*result, engine_scene_generation)?;
 
@@ -165,8 +201,16 @@ impl ExecutorContext {
                 .await
                 .map_err(|err| KclErrorWithOutputs::from_error_outcome(err, outcome.clone()))?;
         }
-        Ok((outcome, project.request))
+        Ok(Some((outcome, project.request)))
     }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn matching_scene(remote: &[kcl_api::Object], local: &[kcl_api::Object]) -> bool {
+    remote.len() == local.len()
+        && remote.iter().zip(local).all(|(a, b)| {
+            a.id == b.id && a.source == b.source && std::mem::discriminant(&a.kind) == std::mem::discriminant(&b.kind)
+        })
 }
 
 fn remote_error(message: impl Into<String>) -> KclError {
@@ -712,6 +756,40 @@ mod tests {
         async fn close(&self) -> Result<(), crate::engine_connection::TransportCloseError> {
             Ok(())
         }
+    }
+
+    #[tokio::test]
+    async fn editor_keeps_replayed_memory_without_a_second_build() {
+        let requests = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+        let mut engine = EngineManager::new_mock();
+        engine.transport = Arc::new(Box::new(RecordingTransport {
+            requests: requests.clone(),
+        }));
+        let ctx = ExecutorContext::new_with_engine(
+            Arc::new(engine),
+            ExecutorSettings {
+                geometry_only: true,
+                ..Default::default()
+            },
+        );
+        let mock = ExecutorContext::new_mock(None).await;
+        let program = Program::parse_no_errs("@settings(kclVersion = 3.0)\nwidth = 42").unwrap();
+        ctx.execute_editor_project(&program, &mock).await.unwrap();
+        assert!(ctx.cache.read_old_memory_var("width").await.is_some());
+        assert!(!ctx.cache.has_cached_execution().await);
+        assert!(matches!(
+            requests.lock().await.first(),
+            Some(WebSocketRequest::ExecKclProject { .. })
+        ));
+    }
+
+    #[test]
+    fn reject_incompatible_sketch_indices() {
+        let a = kcl_api::Object::placeholder(kcl_api::ObjectId(0), SourceRange::synthetic(), None);
+        let mut b = a.clone();
+        assert!(matching_scene(std::slice::from_ref(&a), std::slice::from_ref(&b)));
+        b.id = kcl_api::ObjectId(1);
+        assert!(!matching_scene(&[a], &[b]));
     }
 
     #[tokio::test]

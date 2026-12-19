@@ -149,6 +149,12 @@ impl Cache {
         self.owner.is_none() || self.owner == inner.owner
     }
 
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(super) async fn has_cached_execution(&self) -> bool {
+        let inner = self.storage.inner().read().await;
+        self.owns(&inner) && inner.old_ast.as_ref().is_some_and(|old| !old.main.ast.body.is_empty())
+    }
+
     /// Read the old AST state from the cache.
     pub(super) async fn read_old_ast(&self) -> Option<GlobalState> {
         let inner = self.storage.inner().read().await;

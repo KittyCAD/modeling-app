@@ -274,10 +274,10 @@ function createCoreSettings() {
       }),
       executeKclOnEngine: new Setting<boolean>({
         title: 'Execute KCL on Engine',
-        defaultValue: false,
+        defaultValue: true,
         hideOnLevel: 'project',
         description:
-          'Send KCL source and imports to Engine on the next full build. Sketch editing stays local. This experimental option requires Local Renderer.',
+          'Send KCL source and imported files to Engine for supported full builds with Local Renderer. Sketch editing stays local.',
         validate: (v) => typeof v === 'boolean',
         isEnabled: (context) => context.modeling.useLocalRenderer.current,
         commandConfig: { inputType: 'boolean' },

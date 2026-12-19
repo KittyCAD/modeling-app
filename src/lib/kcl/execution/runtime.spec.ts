@@ -99,7 +99,7 @@ async function runtime(
   runtimes.push(model)
   return model
 }
-it('uploads only the current entry and imports when engine execution is enabled', async () => {
+it('uploads only the entry and imports by default, then caches local fallback for an unsupported peer', async () => {
   const settings = createSettings()
   const requests: EngineCommand[] = []
   const model = await runtime(wasm, settings, requests, { geometryOnly: true })
@@ -109,24 +109,43 @@ it('uploads only the current entry and imports when engine execution is enabled'
     '/model/size.kcl': '@settings(kclVersion = 3.0)\nexport width = 42',
     '/model/unused.kcl': 'private = 1',
   })
-  settings.modeling.executeKclOnEngine.user = true
-  // This test engine only supports modeling commands. Surface its unexpected reply.
-  await expect(model.execute(project)).rejects.toThrow(/ExecKclProject/)
-  expect(requests).toMatchObject([
-    {
-      type: 'exec_kcl_project',
-      project: {
-        entrypoint: 'main.kcl',
-        files: [
-          { path: 'main.kcl', contents: [...new TextEncoder().encode(code)] },
-          { path: 'size.kcl' },
-        ],
-      },
-    },
-  ])
-  settings.modeling.executeKclOnEngine.user = false
+  // This test peer only speaks modeling commands.
   const result = await model.execute(project)
   expect(result.variables.answer).toMatchObject({ value: 42 })
+  expect(requests[0]).toMatchObject({
+    type: 'exec_kcl_project',
+    project: {
+      entrypoint: 'main.kcl',
+      files: [
+        { path: 'main.kcl', contents: [...new TextEncoder().encode(code)] },
+        { path: 'size.kcl' },
+      ],
+    },
+  })
+  requests.length = 0
+  const updated = await model.execute(
+    snapshot(code + ' + 1', {
+      '/model/size.kcl': '@settings(kclVersion = 3.0)\nexport width = 42',
+    })
+  )
+  expect(updated.variables.answer).toMatchObject({ value: 43 })
+  expect(requests).not.toContainEqual(
+    expect.objectContaining({ type: 'exec_kcl_project' })
+  )
+})
+
+it('honors the user opt-out on a cold local-renderer build', async () => {
+  const settings = createSettings()
+  settings.modeling.executeKclOnEngine.user = false
+  const requests: EngineCommand[] = []
+  const model = await runtime(wasm, settings, requests, { geometryOnly: true })
+  const result = await model.execute(
+    snapshot('@settings(kclVersion = 3.0)\nanswer = 42')
+  )
+  expect(result.variables.answer).toMatchObject({ value: 42 })
+  expect(requests).not.toContainEqual(
+    expect.objectContaining({ type: 'exec_kcl_project' })
+  )
 })
 
 it('executes current KCL and resolves imports from the captured project bytes', async () => {

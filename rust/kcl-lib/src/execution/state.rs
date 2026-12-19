@@ -132,6 +132,8 @@ pub(super) struct GlobalState {
     /// the entire execution, including while executing the body of the sketch
     /// block being edited.
     pub sketch_mode: bool,
+    /// The mock had to guess a geometry query. Do not publish this replay as editor memory.
+    pub estimated_geometry: bool,
     /// True when the engine being used for execution is CPU only with no graphical environment
     pub geometry_only: bool,
     /// Std's exported declarations skipped as not yet added. Set once by
@@ -601,6 +603,10 @@ impl ExecState {
                 true,
             ),
         }
+    }
+
+    pub(crate) fn mark_estimated_geometry(&mut self) {
+        self.global.estimated_geometry = true;
     }
 
     pub fn new_mock(exec_context: &super::ExecutorContext, mock_config: &MockConfig) -> Self {
@@ -1810,6 +1816,7 @@ impl GlobalState {
             segment_ids_edited,
             drag_anchors: Vec::new(),
             sketch_mode: false,
+            estimated_geometry: false,
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
             #[cfg(test)]
