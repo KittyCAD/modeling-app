@@ -11,7 +11,7 @@ import type {
   CommandArgumentConfig,
   CommandArgumentOption,
 } from '@src/lib/commandTypes'
-import { MAX_PROJECT_NAME_LENGTH, PROJECT_ENTRYPOINT } from '@src/lib/constants'
+import { MAX_PROJECT_NAME_LENGTH } from '@src/lib/constants'
 import {
   findHomeProjectByPath,
   getHomeProjectDeleteWarningMessage,
@@ -26,7 +26,7 @@ import {
   getProjectOptionNameFromDirectoryName,
 } from '@src/lib/projectDisplayName'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
+import { emptyProject } from '@src/lib/homeProjects/create'
 import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import {
   baseUnitLabels,
@@ -435,18 +435,7 @@ export function createProjectCommands({
         }
 
         const units = record.units ?? getDefaultProjectUnits()
-        const initialProject = {
-          entrypointFilePath: PROJECT_ENTRYPOINT,
-          files: [
-            {
-              requestedFileName: PROJECT_ENTRYPOINT,
-              requestedData: new TextEncoder().encode(
-                `@settings(defaultLengthUnit = ${units}, kclVersion = ${DEFAULT_KCL_VERSION})\n`
-              ),
-            },
-          ],
-        }
-
+        const initialProject = emptyProject(units)
         if (target) {
           return Promise.resolve(
             target.createProject.run({
