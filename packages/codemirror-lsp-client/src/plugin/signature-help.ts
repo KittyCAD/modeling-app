@@ -102,7 +102,7 @@ export default function lspSignatureHelpExt(
       let shouldTrigger = false
       let triggerPos = -1
 
-      changes.iterChanges((_fromA, _toA, _fromB, toB, inserted) => {
+      changes.iterChanges((_fromA, _toA, fromB, toB, inserted) => {
         if (shouldTrigger) return // Skip if already found a trigger
 
         const text = inserted.toString()
@@ -112,6 +112,11 @@ export default function lspSignatureHelpExt(
           if (text.includes(char)) {
             shouldTrigger = true
             triggerPos = toB
+            // KCL looks up the opening parenthesis in the updated document.
+            if (text === '()' && value.client.getName() === 'kcl') {
+              triggerPos = fromB
+              value.ensureDocSent()
+            }
             triggerCharacter = char
             break
           }
