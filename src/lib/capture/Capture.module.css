@@ -1,4 +1,6 @@
 .dialog {
+  /* The global palette host lets clicks pass through to the workspace. */
+  pointer-events: auto;
   position: fixed;
   inset: 0;
   margin: 0;
