@@ -502,6 +502,7 @@ function AreaHeader({
         data-area-instance={layout.id}
         title={action}
         aria-label={action}
+        data-collapse=""
         aria-expanded={!layout.collapsed}
         className="relative m-0 grid h-7 w-7 shrink-0 place-items-center rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
         onClick={() => host.toggle(layout)}
