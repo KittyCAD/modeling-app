@@ -62,3 +62,24 @@ The standalone protocol regression test uses Node 24 and the same release execut
 ```sh
 node --test tools/implicit-preview/worker.test.mjs
 ```
+
+## 6B.1b pacing diagnostics
+
+Run Chrome conditions sequentially. The default live benchmark retains normal frame pacing, per-edit tracing, and full-resolution pixel checks.
+
+```sh
+export MODES=field PACING_MONITOR=1
+node tools/implicit-preview/live.mjs target/pacing/paced 16
+PACING_DISABLE=frame-limit node tools/implicit-preview/live.mjs target/pacing/frame-limit 16
+PACING_DISABLE=gpu-vsync node tools/implicit-preview/live.mjs target/pacing/gpu-vsync 16
+PACING_DISABLE=frame-limit,gpu-vsync node tools/implicit-preview/live.mjs target/pacing/both 16
+PACING_TRACE=off node tools/implicit-preview/live.mjs target/pacing/lightweight 16
+PACING_CAPTURE=trace-only node tools/implicit-preview/live.mjs target/pacing/trace-only 16
+PACING_INITIAL_WAIT_MS=16000 node tools/implicit-preview/live.mjs target/pacing/initial-wait 4
+node tools/implicit-preview/pacing-control.mjs target/pacing/dom-static.json
+PACING_DOM_PAINT=1 node tools/implicit-preview/pacing-control.mjs target/pacing/dom-paint.json
+PACING_DOM_PAINT=1 PACING_DISABLE=gpu-vsync node tools/implicit-preview/pacing-control.mjs target/pacing/dom-paint-vsync.json
+node tools/implicit-preview/pacing-report.mjs target/pacing
+```
+
+The monitor records callbacks the fixture already requests, plus document focus and visibility. The lightweight run retains the full-resolution screenshot and pixel assertions but has no compositor presentation measurement. Its screenshot-receipt timing is a proxy. The trace-only run verifies each trace thumbnail and omits the separate CDP capture. The DOM controls omit Engine, WebGPU and tracing. Flag overrides apply only to the launched browser process and produce diagnostic measurements.

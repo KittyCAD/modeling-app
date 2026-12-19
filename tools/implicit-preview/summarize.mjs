@@ -19,6 +19,9 @@ const summary = {
   browser: report.browser,
   gpu: report.gpu,
   unpaced: report.unpaced,
+  disabledPacing: report.disabledPacing,
+  trace: report.trace,
+  capture: report.capture,
   startupMs: report.startupMs,
   modes: {},
 }

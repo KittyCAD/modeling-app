@@ -3,12 +3,25 @@ import { PNG } from 'pngjs'
 import { mkdir, readFile, writeFile, appendFile } from 'node:fs/promises'
 import { startWorker } from './worker.mjs'
 import { startTrace } from './trace.mjs'
+import { installPacingMonitor, pacingOverrides } from './pacing.mjs'
 import assert from 'node:assert/strict'
 
 const out = process.argv[2] || 'target/live-report'
 const runs = Number(process.argv[3] ?? 30)
 const url = process.env.ZDS_URL || 'http://127.0.0.1:3000'
-const unpaced = Boolean(process.env.UNPACED)
+const { disabled: disabledPacing, args: pacingArgs } = pacingOverrides(
+  process.env
+)
+const trace = process.env.PACING_TRACE || 'screenshots'
+assert.ok(['screenshots', 'off'].includes(trace))
+const monitor = process.env.PACING_MONITOR === '1'
+const capture = process.env.PACING_CAPTURE || 'full'
+assert.ok(['full', 'trace-only'].includes(capture))
+assert.ok(
+  capture !== 'trace-only' || (trace === 'screenshots' && !process.env.CONTROLS)
+)
+const initialWaitMs = Number(process.env.PACING_INITIAL_WAIT_MS || 0)
+assert.ok(Number.isFinite(initialWaitMs) && initialWaitMs >= 0)
 const source = (name) =>
   readFile(`target/implicit-fixtures/${name}.kcl`, 'utf8')
 await mkdir(out, { recursive: true })
@@ -24,7 +37,13 @@ const worker = await startWorker(
 const report = {
   controls: {},
   startupMs: worker.startupMs,
-  unpaced,
+  unpaced: disabledPacing.length > 0,
+  disabledPacing,
+  trace,
+  capture,
+  monitor,
+  initialWaitMs,
+  legacyScreenshot: Boolean(process.env.PLAYWRIGHT_LEGACY_SCREENSHOT),
   runs,
   samples: [],
   errors: [],
@@ -32,6 +51,9 @@ const report = {
 let browser
 async function open(name, top = true) {
   const p = await browser.newPage({ viewport: { width: 1000, height: 740 } })
+  if (monitor) {
+    await p.addInitScript(installPacingMonitor)
+  }
   p.on('pageerror', (e) => report.errors.push(e.message))
   p.on('request', (r) => {
     if (/implicit-fixtures/.test(r.url())) {
@@ -84,7 +106,11 @@ function check(image, count, index, radius) {
   }
 }
 async function run(p, mode, text, key, expected) {
-  const endTrace = expected && (await startTrace(p))
+  const endTrace = expected && trace === 'screenshots' && (await startTrace(p))
+  if (monitor) {
+    await p.evaluate(() => window.beginPacingSample())
+  }
+  const initiated = performance.now()
   const sample = await edit(p, text, mode)
   assert.equal(sample.status, 'ok', JSON.stringify(sample))
   assert.ok(
@@ -102,10 +128,28 @@ async function run(p, mode, text, key, expected) {
       )
     }
   }
-  const png = await p.screenshot({ path: `${out}/${key}-${mode}.png` })
-  const image = PNG.sync.read(png)
+  let image
+  let screenshotProxy
+  if (capture === 'full') {
+    const screenshotStarted = performance.now()
+    const png = await p.screenshot({ path: `${out}/${key}-${mode}.png` })
+    screenshotProxy = {
+      requestedAfterEditCallMs: screenshotStarted - initiated,
+      receivedAfterEditCallMs: performance.now() - initiated,
+    }
+    image = PNG.sync.read(png)
+  } else {
+    assert.ok(
+      Number.isFinite(sample.presentationMs),
+      `No verified trace image for ${key}`
+    )
+  }
+  if (monitor) {
+    sample.pacing = await p.evaluate(() => window.endPacingSample())
+    sample.screenshotProxy = screenshotProxy
+  }
   await writeFile(`${out}/${key}.kcl`, text)
-  if (expected) {
+  if (expected && image) {
     check(image, ...expected)
   }
   report.samples.push({ key, ...sample })
@@ -223,13 +267,23 @@ try {
   browser = await chromium.launch({
     executablePath: process.env.CHROME_BIN,
     headless: false,
-    args: [
-      '--enable-unsafe-webgpu',
-      '--ignore-gpu-blocklist',
-      ...(unpaced ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []),
-    ],
+    args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...pacingArgs],
   })
   report.browser = browser.version()
+  if (monitor) {
+    const cdp = await browser.newBrowserCDPSession()
+    try {
+      const { arguments: args } = await cdp.send(
+        'Browser.getBrowserCommandLine'
+      )
+      report.chromePacingArguments = args.filter((arg) =>
+        /vsync|frame-rate|background|occlud|compositor/i.test(arg)
+      )
+    } catch (error) {
+      report.chromeCommandLineDiagnostic = error.message
+    }
+    await cdp.detach()
+  }
   if (process.env.CONTROLS) {
     await controls()
   }
@@ -237,6 +291,9 @@ try {
     const hundred = await source('hundred')
     for (const mode of (process.env.MODES || 'field,native').split(',')) {
       const p = await open('hundred')
+      if (initialWaitMs) {
+        await p.waitForTimeout(initialWaitMs)
+      }
       await run(p, mode, hundred, 'first', [100, 0, 1])
       for (let i = 0; i < runs; i++) {
         const index = i < 2 * Math.ceil(runs / 4) ? 0 : 99

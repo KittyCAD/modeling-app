@@ -34,6 +34,12 @@ export async function startTrace(page) {
     if (!start || !submit) {
       throw Error('Missing timing marks')
     }
+    const done = find('done')
+    const elapsed = (event) => (event.ts - start.ts) / 1000
+    const traceTiming = {
+      traceSubmitMs: elapsed(submit),
+      traceCallbackMs: done ? elapsed(done) : null,
+    }
     const frames = []
     for (const e of events.filter((e) => e.name === 'Screenshot')) {
       const seq = e.args.frame_sequence
@@ -57,13 +63,14 @@ export async function startTrace(page) {
       if (shown) {
         frames.push({
           seq,
-          ms: (shown.ts - start.ts) / 1000,
+          ms: elapsed(shown),
+          drawMs: elapsed(draw),
           jpeg: e.args.snapshot,
         })
       }
     }
     frames.sort((a, b) => a.ms - b.ms)
-    for (const f of frames) {
+    for (const [index, f] of frames.entries()) {
       // Check the changed bore in the trace itself. The full-resolution
       // screenshot is tested separately against all expected centres.
       const valid = await page.evaluate(
@@ -108,9 +115,20 @@ export async function startTrace(page) {
         { jpeg: f.jpeg, expected }
       )
       if (valid) {
-        return { presentationMs: f.ms, frame: f.seq, jpeg: f.jpeg }
+        return {
+          ...traceTiming,
+          traceDrawMs: f.drawMs,
+          presentationMs: f.ms,
+          frame: f.seq,
+          rejectedEarlierCandidates: index,
+          jpeg: f.jpeg,
+        }
       }
     }
-    return { presentationMs: null, matchedCandidates: frames.length }
+    return {
+      ...traceTiming,
+      presentationMs: null,
+      matchedCandidates: frames.length,
+    }
   }
 }
