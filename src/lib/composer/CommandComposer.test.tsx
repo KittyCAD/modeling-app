@@ -173,7 +173,7 @@ test('the command chip and Escape restore the same editor, query and cursor', ()
   const cancel = vi.fn()
   const item: Command = {
     ...command('rename', 'Rename'),
-    description: 'Rename',
+    description: 'Rename the current project',
     onCancel: cancel,
     args: { name: { inputType: 'string', required: true } },
   }
@@ -185,7 +185,9 @@ test('the command chip and Escape restore the same editor, query and cursor', ()
   const editor = EditorView.findFromDOM(input)!
   act(() => editor.dispatch({ selection: { anchor: 2 } }))
   for (const exit of ['chip', 'escape']) {
-    fireEvent.click(screen.getByRole('option', { name: 'Rename' }))
+    fireEvent.click(
+      screen.getByRole('option', { name: /Rename the current project/ })
+    )
     expect(screen.getByRole('dialog')).toHaveAttribute('popover', 'manual')
     expect(screen.queryByText('About this command')).toBeNull()
     expect(screen.queryByRole('listbox')).toBeNull()

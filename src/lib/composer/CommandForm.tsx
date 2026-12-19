@@ -147,12 +147,6 @@ export function CommandForm({
                 : (command.submitLabel ?? 'Run')}
         </button>
       </header>
-      {command.description && command.description.trim() !== title.trim() && (
-        <details className={styles.help}>
-          <summary>About this command</summary>
-          <MarkdownText text={command.description} allowImages={false} />
-        </details>
-      )}
       <fieldset disabled={checking} className={styles.fields}>
         {fields.map((field) => {
           const { name, arg, required, options, selected } = field

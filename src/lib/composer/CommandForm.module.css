@@ -70,11 +70,26 @@
   }
 }
 
-.help {
-  font-size: 0.75rem;
+.dropdown {
+  position: relative;
+  min-width: 0;
 }
-.help summary {
-  cursor: pointer;
+.dropdown select {
+  appearance: none;
+  padding-inline-end: 2rem;
+  text-overflow: ellipsis;
+}
+.dropdown::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 0.875rem;
+  top: 50%;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
 }
 .form :is(p, small) {
   margin: 0;
@@ -85,7 +100,8 @@
     align-items: center;
     column-gap: 0.625rem;
   }
-  .field:only-child small {
-    grid-column: 1 / -1;
+  .field:only-child:not([data-wide="true"]):has(> small) {
+    grid-template-columns: fit-content(30%) minmax(0, 1fr) fit-content(32%);
+    overflow-wrap: anywhere;
   }
 }
