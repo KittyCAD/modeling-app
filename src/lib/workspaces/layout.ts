@@ -30,6 +30,8 @@ export interface Workspace {
   defaultScope: Scope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
   layout: Layout
+  /** Keep these placements and their sizes while their plugin is disabled. */
+  optionalAreas?: readonly Pick<LayoutLeaf, 'areaId' | 'scope'>[]
   statusBar?: StatusLayout
   defaultVersion: number
 }

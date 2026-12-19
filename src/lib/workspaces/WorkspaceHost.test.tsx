@@ -3,6 +3,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -112,7 +113,7 @@ it('slides the whole Workspace in opposite directions when switching back and fo
         layout={arrangement.get()}
         update={arrangement.set}
         areas={areas}
-        context={{ scope: 'global' }}
+        context={{ scope: 'global', welcome: null, libraries: null }}
       />
     )
   }
@@ -179,6 +180,73 @@ it('renders a placed starter when the picker offers its live counterpart', async
   expect(screen.queryByRole('option', { name: 'Welcome' })).toBeNull()
 })
 
+it('groups available Area types and moves the highlight across groups before confirming', async () => {
+  const user = userEvent.setup()
+  const update = vi.fn()
+  const options = [
+    ['account.billing', 'Billing'],
+    ['api.tokens', 'API tokens'],
+    ['interface', 'Interface'],
+    ['assembly-guide', 'Assembly Guide'],
+    ['assembly-guide.start', 'Assembly Guide'],
+    ['assembly-instructions', 'Assembly Instructions'],
+    ['assembly-instructions.guide', 'Assembly Instructions'],
+    ['manufacturing', 'Manufacturing'],
+    ['home.code', 'Code'],
+    ['cad', 'Projects'],
+  ] as const
+  render(
+    <WorkspaceHost
+      layout={area('cad', 'global')}
+      update={update}
+      areas={options.map(([id, label]) => ({
+        id,
+        label,
+        scope: 'global',
+        icon: 'layout',
+        Component: () => null,
+      }))}
+      context={{ scope: 'global' }}
+    />
+  )
+  const picker = screen.getByRole('combobox', { name: 'Area type' })
+  await user.click(picker)
+  const list = screen.getByRole('listbox')
+  expect(screen.queryByRole('button', { name: 'Area options' })).toBeNull()
+  expect(
+    within(list).queryAllByRole('option', { name: /^Assembly / })
+  ).toHaveLength(0)
+  expect(
+    within(list)
+      .getAllByRole('group')
+      .map((group) => group.getAttribute('aria-label'))
+  ).toEqual(['Universal', 'Design', 'Manufacture', 'Interface', 'Account'])
+  const universal = within(list).getByRole('group', { name: 'Universal' })
+  expect(
+    within(universal).getByRole('option', { name: 'Interface' })
+  ).toBeVisible()
+  const projects = within(list).getByRole('option', { name: 'Projects' })
+  const code = within(list).getByRole('option', { name: 'Code' })
+  fireEvent.wheel(projects, { deltaY: 100 })
+  await waitFor(() =>
+    expect(picker).toHaveAttribute('aria-activedescendant', code.id)
+  )
+  fireEvent.wheel(projects, { deltaY: -100 })
+  await waitFor(() =>
+    expect(picker).toHaveAttribute('aria-activedescendant', projects.id)
+  )
+  expect(update).not.toHaveBeenCalled()
+  await user.keyboard('cod')
+  expect(within(list).getAllByRole('group')).toHaveLength(1)
+  expect(within(list).getByRole('group', { name: 'Design' })).toHaveTextContent(
+    'Code'
+  )
+  await user.keyboard('{Enter}')
+  expect(update).toHaveBeenCalledWith(
+    expect.objectContaining({ areaId: 'home.code' })
+  )
+})
+
 it('offers only types in the current scope and replaces the content and menu together', async () => {
   const user = userEvent.setup()
   render(<Example />)
@@ -188,8 +256,8 @@ it('offers only types in the current scope and replaces the content and menu tog
   })
   await user.click(first.getByRole('button', { name: 'Show area types' }))
   expect(picker).toHaveFocus()
-  expect(picker.selectionStart).toBe(0)
-  expect(picker.selectionEnd).toBe('Welcome'.length)
+  expect(picker).toHaveValue('')
+  expect(picker).toHaveAttribute('placeholder', 'Search area type')
   expect(screen.queryByRole('option', { name: 'Files' })).toBeNull()
   await user.click(screen.getByRole('option', { name: 'Usage' }))
   expect(first.queryByText('Getting started')).toBeNull()
@@ -269,7 +337,7 @@ it('keeps keyboard focus when another Area opens beside the focused Area', async
         layout={layout}
         update={vi.fn()}
         areas={areas}
-        context={{ scope: 'global' }}
+        context={{ scope: 'global', welcome: null, libraries: null }}
       />
     )
   }
@@ -295,8 +363,8 @@ it('moves an existing presentation across Splits without remounting it', async (
   expect(screen.queryByRole('button', { name: 'Arrange Welcome' })).toBeNull()
   await user.click(screen.getByDisplayValue('Welcome'))
   await user.keyboard('Usage{ArrowDown}')
-  await user.click(screen.getByRole('button', { name: 'Area options' }))
-  expect(screen.queryByRole('listbox')).toBeNull()
+  await user.keyboard('{Shift>}{F10}{/Shift}')
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
   await user.click(
     await screen.findByRole('menuitem', { name: 'Move or swap' })
   )
@@ -325,7 +393,7 @@ it('searches compatible Areas and adds a keyboard selection to the draft', async
         layout={current.get()}
         update={current.set}
         areas={areas}
-        context={{ scope: 'global' }}
+        context={{ scope: 'global', welcome: null, libraries: null }}
       />
     )
   }
@@ -381,6 +449,25 @@ it('opens options from the Area picker by keyboard without changing the type', a
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
+it('restarts the scrollbar fade only on the element being scrolled', () => {
+  render(<Example />)
+  const first = screen.getByText('Getting started')
+  const second = screen.getByText('API calls')
+  const fade = { playState: 'running', currentTime: 150 }
+  const animate = vi.fn(() => fade)
+  const other = vi.fn()
+  Object.assign(first, { animate })
+  Object.assign(second, { animate: other })
+  fireEvent.scroll(first)
+  fireEvent.scroll(first)
+  expect(animate).toHaveBeenCalledTimes(1)
+  expect(fade.currentTime).toBe(0)
+  expect(other).not.toHaveBeenCalled()
+  fade.playState = 'finished'
+  fireEvent.scroll(first)
+  expect(animate).toHaveBeenCalledTimes(2)
+})
+
 it.each(['vertical', 'horizontal'] as const)(
   'keeps manual collapse and shows unread activity in a %s split',
   async (direction) => {
@@ -411,7 +498,7 @@ it.each(['vertical', 'horizontal'] as const)(
           layout={layout}
           update={update}
           areas={[chats, ...areas]}
-          context={{ scope: 'global' }}
+          context={{ scope: 'global', welcome: null, libraries: null }}
         />
       )
     }
