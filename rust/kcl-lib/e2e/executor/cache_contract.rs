@@ -92,7 +92,7 @@ async fn kcl_test_cache_contract_parse_reports_the_owned_plane_scene() {
 
 pub(super) async fn new_context(main: Option<std::path::PathBuf>, source: &str) -> ExecutorContext {
     let version = Program::parse_no_errs(source).unwrap().language_version().unwrap();
-    kcl_lib::test_server::new_context(true, main, false, version)
+    kcl_lib::test_server::new_context(true, main, true, version)
         .await
         .unwrap()
 }
