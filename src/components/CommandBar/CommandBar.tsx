@@ -3,7 +3,7 @@ import CommandBarArgument from '@src/components/CommandBar/CommandBarArgument'
 import CommandBarReview from '@src/components/CommandBar/CommandBarReview'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
 import { evaluateCommandBarArg } from '@src/components/CommandBar/utils'
-import CommandComboBox from '@src/components/CommandComboBox'
+import { CommandComposer } from '@src/lib/composer/CommandComposer'
 import { CustomIcon } from '@src/components/CustomIcon'
 import Loading from '@src/components/Loading'
 import Tooltip from '@src/components/Tooltip'
@@ -195,12 +195,12 @@ export const CommandBar = () => {
         {...(isArgumentThatShouldBeHardToDismiss ? { static: true } : {})}
         className={`relative z-50 pointer-events-auto w-full ${
           showsCodemodReview ? 'max-w-3xl' : 'max-w-xl'
-        } pt-2 mx-auto border rounded rounded-tl-none shadow-lg bg-chalkboard-10 dark:bg-chalkboard-100 dark:border-chalkboard-70`}
+        } p-3 mx-auto border rounded-3xl shadow-lg bg-chalkboard-10 dark:bg-chalkboard-100 dark:border-chalkboard-70`}
         as="div"
         data-testid="command-bar"
       >
         {commandBarState.matches('Selecting command') ? (
-          <CommandComboBox
+          <CommandComposer
             options={commands.filter(
               (command: Command) =>
                 isCommandVisibleInSearch(command) &&
@@ -224,7 +224,13 @@ export const CommandBar = () => {
             )}
           </>
         )}
-        <div className="flex flex-col gap-2 !absolute right-2 top-2 m-0 p-0 border-none bg-transparent hover:bg-transparent">
+        <div
+          className={
+            commandBarState.matches('Selecting command')
+              ? 'hidden'
+              : 'flex flex-col gap-2 !absolute right-2 top-2 m-0 p-0 border-none bg-transparent hover:bg-transparent'
+          }
+        >
           <button
             type="button"
             data-testid={interactions.commandPaletteClose.testId}

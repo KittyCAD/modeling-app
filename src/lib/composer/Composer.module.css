@@ -1,0 +1,107 @@
+.composer {
+  --line: color-mix(in srgb, currentColor 17%, transparent);
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  container-type: inline-size;
+  text-align: left;
+  font-size: 0.875rem;
+}
+.pill {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+  padding: 0.45rem;
+  padding-inline-start: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1.55rem;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  box-shadow: 0 2px 5px #00000008;
+  transition: border-color 0.12s ease;
+}
+.pill:focus-within {
+  border-color: #547aff;
+  box-shadow: 0 0 0 2px #547aff22;
+}
+.editor {
+  flex: 1;
+  min-width: 0;
+  margin-block: auto;
+}
+.editor :global(.cm-editor) {
+  outline: none;
+  background: transparent;
+  color: inherit;
+}
+.editor :global(.cm-scroller) {
+  font: inherit;
+  line-height: 1.5;
+  max-height: min(32vh, 12rem);
+  overflow: auto;
+}
+.editor :global(.cm-content) {
+  padding: 0.28rem 0;
+  caret-color: currentColor;
+}
+.editor :global(.cm-line) {
+  padding: 0;
+}
+.editor :global(.cm-placeholder) {
+  color: inherit;
+  opacity: 0.58;
+}
+.editor :global(.cm-composer-chip) {
+  color: inherit;
+  background: #537aff25;
+  border: 1px solid #537aff4a;
+  border-radius: 0.5rem;
+  padding: 0 0.24rem;
+  font-weight: 500;
+}
+.send {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  width: 2rem;
+  height: 2rem;
+  background: #365ff6;
+  color: white;
+  flex: none;
+}
+.send:disabled {
+  opacity: 0.42;
+}
+.results {
+  max-height: min(38vh, 20rem);
+  overflow: auto;
+  padding: 0.25rem;
+  margin-top: 0.375rem;
+}
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.625rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.option[aria-selected="true"] {
+  background: #517aff20;
+}
+.option[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+.option small {
+  opacity: 0.7;
+}
+@container (width < 16rem) {
+  .pill {
+    padding: 0.25rem 0.25rem 0.25rem 0.6rem;
+  }
+  .option small {
+    display: none;
+  }
+}

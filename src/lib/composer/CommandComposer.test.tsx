@@ -13,7 +13,9 @@ vi.mock('@src/lib/boot', () => ({
   useApp: () => ({ commands: { send: mocks.send } }),
 }))
 
-import CommandComboBox from '@src/components/CommandComboBox'
+import { CommandComposer } from '@src/lib/composer/CommandComposer'
+import { EditorView } from '@codemirror/view'
+import { act } from '@testing-library/react'
 
 function command(id: string, displayName: string): Command {
   return {
@@ -28,9 +30,12 @@ function command(id: string, displayName: string): Command {
 }
 
 function searchForReset() {
-  fireEvent.change(screen.getByTestId('cmd-bar-search'), {
-    target: { value: 'reset' },
-  })
+  const view = EditorView.findFromDOM(screen.getByTestId('cmd-bar-search'))!
+  act(() =>
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'reset' },
+    })
+  )
 }
 
 beforeEach(() => {
@@ -43,7 +48,7 @@ test('promotes a selected search result after remounting, including keyboard ord
   const resetView = command('reset-view', 'Reset view')
   const options = [resetLayout, resetView]
 
-  const firstRender = render(<CommandComboBox options={options} />)
+  const firstRender = render(<CommandComposer options={options} />)
   searchForReset()
 
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('Reset layout')
@@ -60,7 +65,7 @@ test('promotes a selected search result after remounting, including keyboard ord
 
   firstRender.unmount()
 
-  render(<CommandComboBox options={options} />)
+  render(<CommandComposer options={options} />)
   searchForReset()
 
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('Reset view')
@@ -87,7 +92,7 @@ test('keyboard selection follows filtered order and skips disabled commands', as
   const resetLayout = command('reset-layout', 'Reset layout')
   resetLayout.disabled = true
   options.push(resetView, resetLayout)
-  render(<CommandComboBox options={options} />)
+  render(<CommandComposer options={options} />)
   const input = screen.getByTestId('cmd-bar-search')
   fireEvent.keyDown(input, { key: 'ArrowDown' })
   fireEvent.keyDown(input, { key: 'End' })

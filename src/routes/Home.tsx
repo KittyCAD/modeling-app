@@ -1,3 +1,4 @@
+import InlineComposer from '@src/lib/composer/Inline'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
 import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
@@ -670,6 +671,7 @@ const Home = () => {
             data-testid="home-sidebar"
             className="flex min-h-full flex-col justify-between gap-6"
           >
+            <InlineComposer />
             <ul className="flex flex-col">
               <li className="contents">
                 <ActionButton
@@ -729,6 +731,7 @@ const Home = () => {
                 </ActionButton>
               </li>
             </ul>
+
             <ul className="flex flex-col">
               <li className="contents">
                 <Announcements
