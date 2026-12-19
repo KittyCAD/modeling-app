@@ -14,6 +14,7 @@ import { useCallback, useRef, useState } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
 import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
+import { useDialogReset } from '@src/components/ModelingDialog/useDialogReset'
 import { ModelingMachineContext } from '@src/machines/modelingMachineContext'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
 import usePlatform from '@src/hooks/usePlatform'
@@ -40,6 +41,7 @@ export function MachineModelingView({
   })
   const modelingSnapshot = owner.modelingSnapshot.value
   const commands = useSelector(owner.commands.actor, (snapshot) => snapshot)
+  const resetting = useDialogReset(owner.commands.actor)
   const project = useRef<LegacyProjectMetadata | undefined>(undefined)
   project.current = owner.model.systemDeps.project.value
   const container = useRef<HTMLDivElement>(null)
@@ -154,7 +156,7 @@ export function MachineModelingView({
           />
         </div>
       )}
-      {dialogOpen && (
+      {dialogOpen && !resetting && (
         <div
           ref={container}
           className="pointer-events-none absolute inset-2 z-50 flex items-start justify-end pt-[4.5rem]"

@@ -248,6 +248,65 @@ it.each(['standalone', 'project'])(
   }
 )
 
+it('opens a function call in its owning Modeling view and resets the draft when switching calls', async () => {
+  const opened = await openMachineTestView(
+    'local',
+    `@settings(kclVersion = 3.0)
+fn post(height) {
+  length = height * 2
+  return length
+}
+pillar = post(height = 10mm)
+second = post(height = 40mm)
+`
+  )
+  const { view, owner, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.context.viewExecution.state,
+  })
+  const openModeling = vi.fn()
+  try {
+    await act(async () =>
+      render(
+        <Suspense fallback={<p>Loading</p>}>
+          <ModelingFeatureTree
+            owner={owner}
+            context={behavior}
+            execution={execution.state}
+            revealSource={vi.fn()}
+            fileOperations={deps.fileOperations}
+            openModeling={openModeling}
+          />
+          <MachineModelingView owner={owner} context={behavior} />
+        </Suspense>
+      )
+    )
+    fireEvent.doubleClick(
+      await screen.findByRole('button', {
+        name: /Function call of post named pillar/,
+      })
+    )
+    await screen.findByRole('region', { name: 'Edit post' })
+    expect(openModeling).toHaveBeenCalledOnce()
+    const height = () => screen.getByRole('textbox', { name: /height/i })
+    expect(height()).toHaveTextContent('10mm')
+    await act(async () => {
+      fireEvent.doubleClick(
+        screen.getByRole('button', {
+          name: /Function call of post named second/,
+        })
+      )
+    })
+    expect(height()).toHaveTextContent('40mm')
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
 it('keeps selection changes in one Modeling view separate from its sibling', async () => {
   const first = await openMachineTestView()
   const second = await openMachineTestView()
