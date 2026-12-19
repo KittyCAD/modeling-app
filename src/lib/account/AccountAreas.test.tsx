@@ -237,6 +237,45 @@ it('keeps a paid plan’s last card, totals credits, and pages invoices without 
   expect(await screen.findByText('INV-1')).toBeVisible()
 })
 
+it.each([
+  { monthly: 2, oneTime: 3, charges: 25, showNote: true },
+  { monthly: 0, oneTime: 5, charges: 25, showNote: true },
+  { monthly: 5, oneTime: 0, charges: 25, showNote: true },
+  { monthly: 0, oneTime: 0, charges: 25, showNote: false },
+  { monthly: 5, oneTime: 0, charges: 0, showNote: false },
+  { monthly: 0, oneTime: 0, charges: 0, showNote: false },
+  { monthly: undefined, oneTime: 5, charges: 25, showNote: false },
+  { monthly: 5, oneTime: 0, charges: undefined, showNote: false },
+])(
+  'explains the balance with $monthly monthly credits, $oneTime one-time credits and $charges in recorded charges',
+  async ({ monthly, oneTime, charges, showNote }) => {
+    const respond = request.getMockImplementation()!
+    request.mockImplementation(async (url, init) => {
+      if (!new URL(String(url)).pathname.endsWith('/balance'))
+        return respond(url, init)
+      return Response.json({
+        monthly_api_credits_remaining_monetary_value: monthly,
+        stable_api_credits_remaining_monetary_value: oneTime,
+        total_due: charges,
+      })
+    })
+    render(<BillingArea />)
+    const balance = billingSection('Balance')
+    await balance.findByText('Recorded charges')
+    expect(balance.getByText(/after credits already applied/)).toBeVisible()
+    const note = balance.queryByText(/you still have usage credits available/i)
+    if (showNote) {
+      expect(note).toBeVisible()
+      expect(
+        balance.getByText(/earlier usage or unpaid invoices/)
+      ).toBeVisible()
+      expect(balance.getByText('$25.00')).toBeVisible()
+    } else {
+      expect(note).toBeNull()
+    }
+  }
+)
+
 it('lets a member remove a personal card while the organization has a paid plan', async () => {
   organization.current.value = member
   render(<BillingArea />)
