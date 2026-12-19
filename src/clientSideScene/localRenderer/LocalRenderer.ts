@@ -1,3 +1,4 @@
+import { publishLocalSceneMeasurements } from '@src/registry/extensions/engineScene/localSceneMeasurements'
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
 import {
   applyFaceDepthBias,
@@ -284,6 +285,7 @@ export interface LocalRendererProps {
 }
 
 export class LocalRenderer {
+  private disposeLocalMeasurements?: () => void
   private readonly container: HTMLDivElement
   private readonly host: LocalRendererHost
   private readonly settings: RendererSettings
@@ -1646,6 +1648,26 @@ export class LocalRenderer {
     return bounds.isEmpty() ? undefined : gltfToEngineBounds(bounds)
   }
 
+  private publishMeasurements(
+    generation: number | null,
+    gltf: KITTYCAD_GLTF | undefined
+  ) {
+    this.disposeLocalMeasurements = publishLocalSceneMeasurements(
+      this.host.executionEvents,
+      generation,
+      gltf,
+      (cmd) =>
+        this.host.commands.sendSceneCommand({
+          type: 'modeling_cmd_req',
+          cmd_id: uuidv4(),
+          cmd,
+        }),
+      () => !this.disposed && this.host.currentSceneGeneration() === generation,
+      undefined,
+      true
+    )
+  }
+
   private capturePreviewFrame(): HTMLCanvasElement | undefined {
     if (
       !this.executionPreviewModel ||
@@ -2004,6 +2026,8 @@ export class LocalRenderer {
   }
 
   private clearModel() {
+    this.disposeLocalMeasurements?.()
+    this.disposeLocalMeasurements = undefined
     this.clearExecutionPreview()
     const { gpu } = this
     this.modelBounds.makeEmpty()
@@ -2410,6 +2434,7 @@ export class LocalRenderer {
       this.clearModel()
       this.pickingSuspendedForPreview = false
       this.rebuildSelectionTargets()
+      this.publishMeasurements(sceneGeneration, undefined)
       this.nativeFinalModelVersion = version
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (isCurrent()) {
@@ -2507,6 +2532,7 @@ export class LocalRenderer {
       this.invalidateBaseRender()
       this.pickingSuspendedForPreview = false
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
+      this.publishMeasurements(sceneGeneration, gltf)
       this.nativeFinalModelVersion = version
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (!isCurrent()) return

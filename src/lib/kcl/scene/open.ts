@@ -6,6 +6,7 @@ import type { KclViewControlHost } from '@src/lib/kcl/modeling/KclViewControls'
 import { engineStreamZoomToFit, uuidv4 } from '@src/lib/utils'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import { createKclSceneSelection } from '@src/lib/kcl/scene/sceneSelection'
+import { getLocalSceneMeasurementState } from '@src/registry/extensions/engineScene/localSceneMeasurements'
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
 import { computed, effect } from '@preact/signals-core'
 import type { CameraViewState } from '@kittycad/lib'
@@ -64,6 +65,7 @@ export interface KclSceneResource {
   readonly element: HTMLElement
   readonly runtime: KclRuntime
   readonly presentation: ScenePresentation
+  readonly localMeasurement?: ReturnType<typeof getLocalSceneMeasurementState>
   readonly localHost: LocalRendererHost | undefined
   readonly viewControls?: KclViewControlHost
   readonly selection: SceneSelectionController
@@ -271,6 +273,9 @@ export async function openKclScene({
       runtime,
       presentation,
       localHost: view.localHost,
+      localMeasurement: view.localHost
+        ? getLocalSceneMeasurementState(model.events)
+        : undefined,
       selection: selectionBinding.selection,
       commands: {
         sendSceneCommand: (command, forceWebsocket) =>
