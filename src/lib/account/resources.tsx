@@ -21,14 +21,15 @@ export interface AccountProps {
 
 export function useResource<T>(
   token: string,
-  load: (client: Client) => Promise<T>
+  load: ((client: Client) => Promise<T>) | undefined
 ) {
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<{ data?: T; failed?: boolean }>({})
   useEffect(() => {
+    setResult({})
+    if (!load) return
     const controller = new AbortController()
     const { signal } = controller
-    setResult({})
     const client = createKCClient(token, undefined, {
       signal,
       cache: 'no-store',

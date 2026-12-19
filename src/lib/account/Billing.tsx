@@ -40,6 +40,19 @@ const organization = {
   makeDefault: payments.set_default_payment_method_for_org,
 }
 
+async function usesPrepaidCredits(client: Client) {
+  try {
+    return (await payments.get_user_bundles({ client })).prepaid
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      (error.status === 403 || error.status === 404)
+    )
+      return false
+    return Promise.reject(error)
+  }
+}
+
 async function loadMethods(
   client: Client,
   list: typeof payments.list_payment_methods_for_user
@@ -68,6 +81,7 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
   const subscription = useResource(token, api.subscription)
   const balance = useResource(token, api.balance)
   const methods = useResource(token, api.methods)
+  const prepaid = useResource(token, org ? undefined : usesPrepaidCredits)
   const plan = subscription.data?.modeling_app
   const canRemoveCard =
     member ||
@@ -87,11 +101,16 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
   const usage = (
     <>
       {user.block_message && <p role="status">{user.block_message}</p>}
-      <Usage
-        key={String(user.allow_pay_as_you_go)}
-        {...props}
-        methods={admin ? undefined : methods.data?.items}
-      />
+      {!org && prepaid.data == null && (
+        <LoadStatus {...prepaid} label="billing mode" />
+      )}
+      {(org || prepaid.data === false) && (
+        <Usage
+          key={String(user.allow_pay_as_you_go)}
+          {...props}
+          methods={admin ? undefined : methods.data?.items}
+        />
+      )}
     </>
   )
   const personalBilling = <Section title="Personal billing">{usage}</Section>
@@ -109,6 +128,7 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
               subscription.retry()
               balance.retry()
               methods.retry()
+              prepaid.retry()
               setRevision((n) => n + 1)
             }}
           >
