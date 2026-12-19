@@ -2,6 +2,30 @@
 
 For the current contribution contract and responsive design guidance, see [Author an Area type](../../../docs/app/authoring-areas.md).
 
+## Docs
+
+Select **Docs** in any Area picker to browse Zoo guides, KCL references, CLI commands, API operations and FAQs. Enter opens the first search result. Back returns to the previous article or search. Each copy has its own history.
+
+Zookeeper calls `docs.search` with a `query` and optional integer `offset` to search the bundled documentation. The command opens or reuses Docs in the current Workspace, shows the query and returns up to five excerpts with source URLs and a `next_offset` when more results exist. If an active interaction, layout constraint or user preference prevents showing the search, the results still arrive with `displayed: false`.
+
+To show a result alongside chat, use `application.area` with `area_id` set to `docs`, `action` set to `open` and the result URL in `value`. Omit `value` to browse topics. The action reuses a visible reader, preferring the focused copy, and opens one if needed. Back restores the previous article or search. Chat Undo can reverse a layout change.
+
+The reader and command load the same [bundled index](../docs/catalog.ts) on first use. Text search runs locally. Images, videos, interactive examples and live pricing rely on the website. API entries summarize operations and link to the full reference.
+
+To refresh the snapshot, run `python3 scripts/sync-zoo-docs.py /path/to/website <website-revision>` from the modeling-app root with PyYAML and the app's npm dependencies installed. The website checkout needs the documentation submodule commit pinned by that revision. The script records both revisions in [sources.txt](../docs/sources.txt). It uses the app's Markdown parser in Node.js to store searchable plain text alongside each article's Markdown in [pages.jsonl](../docs/pages.jsonl).
+
+## Account
+
+Choose **Account** in the Workspace picker or **Manage Zoo account** in the user menu. The menu opens a separate Tab and focuses it on subsequent visits. The [Account and Billing Areas](../account/registry/index.ts) are global, so either can be added independently without opening a project.
+
+**Account** edits profile details and email preferences. **Billing** shows the plan, credits, payment methods and invoices. Pay-as-you-go is always a personal preference.
+
+- Individual users manage their own billing.
+- Organization members can view the organization's plan and balance. They manage their personal payment methods and see their personal invoices. The API checks their personal account when they remove their last card.
+- Organization admins manage the organization's plan and payment methods. They can switch between organization and personal invoices.
+
+Adding a card, changing or canceling a plan, and reviewing account deletion open Zoo's website. Use **Refresh** in Billing after returning from the website.
+
 ## What an edit preserves
 
 A Tab supplies the resource binding and owns its live Workspace. The Workspace definition supplies the starting Layout. A user's saved arrangement applies to future Tabs, including for built-in Workspaces. Editing one Tab leaves other open Tabs alone.
@@ -169,9 +193,10 @@ personal instructions** to keep Zoo's defaults and add your preferences, or
 **Replace default system prompt** to write your own. Choose **Save instructions**.
 **Use default system prompt** keeps your text available for later.
 
-ZDS saves your text and prompt mode separately for each Zoo account on this
-device. On desktop, choose **Show zookeeper.md in folder** to edit your account's
-file. The browser keeps the text in local storage. ZDS leaves older instructions
+ZDS saves your text, prompt mode and proactive Workspace preference separately
+for each Zoo account on this device. Signing out discards unsaved edits.
+On desktop, choose **Show zookeeper.md in folder** to edit your account's file.
+The browser keeps the text in local storage. ZDS leaves older instructions
 without an account ID in place. To use them, copy them into your account's
 Settings.
 

@@ -1,5 +1,12 @@
 import { signal } from '@preact/signals-core'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it } from 'vitest'
 import {
@@ -53,6 +60,30 @@ it('clears unsaved settings and closes a proposal when accounts change', async (
   expect(
     screen.getByRole('textbox', { name: 'Personal instructions' })
   ).toHaveValue('')
+})
+
+it('discards a pending save even if the same account signs back in', async () => {
+  await proposePersonalInstructions(
+    account,
+    'Saved text',
+    () => true,
+    () => true
+  )
+  const { rerender } = render(<ZookeeperSettings accountId="alice" />)
+  const field = await screen.findByRole('textbox', {
+    name: 'Personal instructions',
+  })
+  fireEvent.change(field, { target: { value: 'Pending edit' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save instructions' }))
+  rerender(<ZookeeperSettings accountId={undefined} />)
+  expect(screen.queryByRole('combobox')).toBeNull()
+  rerender(<ZookeeperSettings accountId="alice" />)
+  expect(
+    await screen.findByRole('textbox', { name: 'Personal instructions' })
+  ).toHaveValue('Saved text')
+  expect((await getApplicationInstructions(account)).personalText).toBe(
+    'Saved text'
+  )
 })
 
 it('shows the default and lets users disable personal instructions without losing their edits', async () => {

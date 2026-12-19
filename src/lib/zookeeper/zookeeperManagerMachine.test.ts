@@ -1961,10 +1961,9 @@ describe('zookeeperManagerMachine', () => {
     }
   )
 
-  it('rejects oversized encoded prompts before sending anything', async () => {
-    const encode = vi
-      .spyOn(msgpack, 'encode')
-      .mockReturnValueOnce(new Uint8Array(ZOOKEEPER_MAX_MESSAGE_BYTES + 1))
+  function startMessageSend(
+    clientCommands?: ZookeeperManagerContext['clientCommands']
+  ) {
     const ws: TestWebSocket = new TestSocket() as TestWebSocket
     const send = vi.fn()
     ws.send = send
@@ -2001,7 +2000,7 @@ describe('zookeeperManagerMachine', () => {
     const actor = createActor(logic, {
       input: {
         context: {
-          ...zookeeperDefaultContext({}),
+          ...zookeeperDefaultContext({ input: { clientCommands } }),
           ws,
           conversation: { exchanges: [] },
         },
@@ -2010,6 +2009,32 @@ describe('zookeeperManagerMachine', () => {
     })
     const result = toPromise(actor)
     actor.start()
+    return { result, send }
+  }
+
+  it('cancels a prompt when the account changes before the prepared instructions reach the socket', async () => {
+    const accountId = signal('alice')
+    const { result, send } = startMessageSend({
+      accountId,
+      advertise: vi.fn(),
+      handleRequest: () => false,
+      async prepareTurn() {
+        accountId.value = 'bob'
+        return {
+          instructions: 'Default',
+          personalText: 'Private instructions',
+        }
+      },
+    })
+    await expect(result).rejects.toThrow('Prompt cancelled')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('rejects oversized encoded prompts before sending anything', async () => {
+    const encode = vi
+      .spyOn(msgpack, 'encode')
+      .mockReturnValueOnce(new Uint8Array(ZOOKEEPER_MAX_MESSAGE_BYTES + 1))
+    const { result, send } = startMessageSend()
 
     await expect(result).rejects.toThrow('Your project files are too large')
     expect(encode).toHaveBeenCalledOnce()
