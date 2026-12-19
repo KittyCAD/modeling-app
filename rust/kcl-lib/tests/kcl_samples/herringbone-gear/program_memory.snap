@@ -412,14 +412,14 @@ description: Variables in memory after executing herringbone-gear.kcl
           "faceId": "[uuid]",
           "id": "[uuid]",
           "sourceRange": [],
-          "tag": {
-            "commentStart": 1163,
-            "end": 1169,
-            "moduleId": 16,
-            "start": 1163,
-            "type": "TagDeclarator",
-            "value": "seg01"
-          },
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
           "type": "extrudePlane"
         },
         {
@@ -435,6 +435,13 @@ description: Variables in memory after executing herringbone-gear.kcl
           "sourceRange": [],
           "tag": null,
           "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudeArc"
         },
         {
           "faceId": "[uuid]",
@@ -455,20 +462,13 @@ description: Variables in memory after executing herringbone-gear.kcl
               "sourceRange": []
             },
             "from": [
-              0.0000000000000007426684721314096,
-              12.128696578449956
+              -0.06199375468964134,
+              12.128538142186928
             ],
-            "tag": {
-              "commentStart": 1163,
-              "end": 1169,
-              "moduleId": 16,
-              "start": 1163,
-              "type": "TagDeclarator",
-              "value": "seg01"
-            },
+            "tag": null,
             "to": [
-              -0.4609239410503864,
-              13.492129154457668
+              -0.5298806267557306,
+              13.489596974016273
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -479,13 +479,13 @@ description: Variables in memory after executing herringbone-gear.kcl
               "sourceRange": []
             },
             "from": [
-              -0.4609239410503864,
-              13.492129154457668
+              -0.5298806267557306,
+              13.489596974016273
             ],
             "tag": null,
             "to": [
-              -1.504830584785392,
-              13.41586690866805
+              -1.4362380219788191,
+              13.423383341923241
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -496,13 +496,13 @@ description: Variables in memory after executing herringbone-gear.kcl
               "sourceRange": []
             },
             "from": [
-              -1.504830584785392,
-              13.41586690866805
+              -1.4362380219788191,
+              13.423383341923241
             ],
             "tag": null,
             "to": [
-              -1.775799467596628,
-              12.00236942607373
+              -1.7013495112675894,
+              12.008775563420826
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -513,13 +513,53 @@ description: Variables in memory after executing herringbone-gear.kcl
               "sourceRange": []
             },
             "from": [
-              -1.775799467596628,
-              12.00236942607373
+              -1.7013495112675894,
+              12.008775563420826
             ],
             "tag": null,
             "to": [
-              -3.016284183551481,
-              11.74765127232507
+              -1.5780905951401514,
+              11.138766990718954
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "ccw": true,
+            "center": [
+              -0.0,
+              -0.0
+            ],
+            "from": [
+              -1.5780905951401514,
+              11.138766990718954
+            ],
+            "radius": 11.25,
+            "tag": null,
+            "to": [
+              -2.8534205861902713,
+              10.882117944513631
+            ],
+            "type": "Arc",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -2.8534205861902713,
+              10.882117944513631
+            ],
+            "tag": null,
+            "to": [
+              -3.0762908889426295,
+              11.732080593769899
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -530,13 +570,13 @@ description: Variables in memory after executing herringbone-gear.kcl
               "sourceRange": []
             },
             "from": [
-              -3.016284183551481,
-              11.74765127232507
+              -3.0762908889426295,
+              11.732080593769899
             ],
             "tag": null,
             "to": [
-              0.0000000000000007426684721314096,
-              12.128696578449956
+              -0.06199375468964134,
+              12.128538142186928
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -575,24 +615,18 @@ description: Variables in memory after executing herringbone-gear.kcl
         },
         "start": {
           "from": [
-            0.0000000000000007426684721314096,
-            12.128696578449956
+            -0.06199375468964134,
+            12.128538142186928
           ],
           "to": [
-            0.0000000000000007426684721314096,
-            12.128696578449956
+            -0.06199375468964134,
+            12.128538142186928
           ],
           "units": "mm",
           "tag": null,
           "__geoMeta": {
             "id": "[uuid]",
             "sourceRange": []
-          }
-        },
-        "tags": {
-          "seg01": {
-            "type": "TagIdentifier",
-            "value": "seg01"
           }
         },
         "artifactId": "[uuid]",
@@ -630,14 +664,14 @@ description: Variables in memory after executing herringbone-gear.kcl
           "faceId": "[uuid]",
           "id": "[uuid]",
           "sourceRange": [],
-          "tag": {
-            "commentStart": 1163,
-            "end": 1169,
-            "moduleId": 16,
-            "start": 1163,
-            "type": "TagDeclarator",
-            "value": "seg01"
-          },
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
           "type": "extrudePlane"
         },
         {
@@ -653,6 +687,13 @@ description: Variables in memory after executing herringbone-gear.kcl
           "sourceRange": [],
           "tag": null,
           "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudeArc"
         },
         {
           "faceId": "[uuid]",
@@ -673,20 +714,13 @@ description: Variables in memory after executing herringbone-gear.kcl
               "sourceRange": []
             },
             "from": [
-              0.0000000000000007426684721314096,
-              12.128696578449956
+              -0.06199375468964134,
+              12.128538142186928
             ],
-            "tag": {
-              "commentStart": 1163,
-              "end": 1169,
-              "moduleId": 16,
-              "start": 1163,
-              "type": "TagDeclarator",
-              "value": "seg01"
-            },
+            "tag": null,
             "to": [
-              -0.4609239410503864,
-              13.492129154457668
+              -0.5298806267557306,
+              13.489596974016273
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -697,13 +731,13 @@ description: Variables in memory after executing herringbone-gear.kcl
               "sourceRange": []
             },
             "from": [
-              -0.4609239410503864,
-              13.492129154457668
+              -0.5298806267557306,
+              13.489596974016273
             ],
             "tag": null,
             "to": [
-              -1.504830584785392,
-              13.41586690866805
+              -1.4362380219788191,
+              13.423383341923241
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -714,13 +748,13 @@ description: Variables in memory after executing herringbone-gear.kcl
               "sourceRange": []
             },
             "from": [
-              -1.504830584785392,
-              13.41586690866805
+              -1.4362380219788191,
+              13.423383341923241
             ],
             "tag": null,
             "to": [
-              -1.775799467596628,
-              12.00236942607373
+              -1.7013495112675894,
+              12.008775563420826
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -731,13 +765,53 @@ description: Variables in memory after executing herringbone-gear.kcl
               "sourceRange": []
             },
             "from": [
-              -1.775799467596628,
-              12.00236942607373
+              -1.7013495112675894,
+              12.008775563420826
             ],
             "tag": null,
             "to": [
-              -3.016284183551481,
-              11.74765127232507
+              -1.5780905951401514,
+              11.138766990718954
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "ccw": true,
+            "center": [
+              -0.0,
+              -0.0
+            ],
+            "from": [
+              -1.5780905951401514,
+              11.138766990718954
+            ],
+            "radius": 11.25,
+            "tag": null,
+            "to": [
+              -2.8534205861902713,
+              10.882117944513631
+            ],
+            "type": "Arc",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -2.8534205861902713,
+              10.882117944513631
+            ],
+            "tag": null,
+            "to": [
+              -3.0762908889426295,
+              11.732080593769899
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -748,13 +822,13 @@ description: Variables in memory after executing herringbone-gear.kcl
               "sourceRange": []
             },
             "from": [
-              -3.016284183551481,
-              11.74765127232507
+              -3.0762908889426295,
+              11.732080593769899
             ],
             "tag": null,
             "to": [
-              0.0000000000000007426684721314096,
-              12.128696578449956
+              -0.06199375468964134,
+              12.128538142186928
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -793,24 +867,18 @@ description: Variables in memory after executing herringbone-gear.kcl
         },
         "start": {
           "from": [
-            0.0000000000000007426684721314096,
-            12.128696578449956
+            -0.06199375468964134,
+            12.128538142186928
           ],
           "to": [
-            0.0000000000000007426684721314096,
-            12.128696578449956
+            -0.06199375468964134,
+            12.128538142186928
           ],
           "units": "mm",
           "tag": null,
           "__geoMeta": {
             "id": "[uuid]",
             "sourceRange": []
-          }
-        },
-        "tags": {
-          "seg01": {
-            "type": "TagIdentifier",
-            "value": "seg01"
           }
         },
         "artifactId": "[uuid]",
@@ -823,9 +891,5 @@ description: Variables in memory after executing herringbone-gear.kcl
       "units": "mm",
       "sectional": false
     }
-  },
-  "seg01": {
-    "type": "TagIdentifier",
-    "value": "seg01"
   }
 }

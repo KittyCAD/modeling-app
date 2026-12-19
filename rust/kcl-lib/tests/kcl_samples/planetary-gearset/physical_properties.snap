@@ -7,23 +7,23 @@ description: Physical properties planetary-gearset.kcl
     "center": {
       "x": 0.0,
       "y": 0.0,
-      "z": 2.5
+      "z": 2.5000000000000004
     },
     "dimensions": {
-      "x": 73.19288573934534,
-      "y": 73.19288573934534,
-      "z": 5.0
+      "x": 71.0896403197606,
+      "y": 71.0896403197606,
+      "z": 5.000000000000001
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 9592.889891197325
+    "value": 11651.53267200833
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 11.039182507688556
+    "value": 11.87398470726721
   }
 }

@@ -11,99 +11,115 @@ flowchart LR
       %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
     6["Segment<br>[253, 363, 0]"]
       %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    7["Segment<br>[253, 363, 0]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
     8["Segment<br>[253, 363, 0]"]
       %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    9[Solid2d]
+    10["Segment<br>[253, 363, 0]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    11[Solid2d]
   end
-  subgraph path11 [Path]
-    11["Path<br>[253, 363, 0]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    12["Segment<br>[253, 363, 0]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    13["Segment<br>[253, 363, 0]"]
+  subgraph path13 [Path]
+    13["Path<br>[253, 363, 0]<br>Consumed: true"]
       %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
     14["Segment<br>[253, 363, 0]"]
       %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
     15["Segment<br>[253, 363, 0]"]
       %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    16["Segment<br>[253, 363, 0]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
     17["Segment<br>[253, 363, 0]"]
       %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    18[Solid2d]
-  end
-  subgraph path19 [Path]
-    19["Path<br>[253, 363, 0]<br>Consumed: true"]
+    18["Segment<br>[253, 363, 0]"]
       %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    24[Solid2d]
+    19["Segment<br>[253, 363, 0]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    21["Segment<br>[253, 363, 0]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    22[Solid2d]
   end
-  subgraph path37 [Path]
-    37["Path<br>[378, 528, 0]<br>Consumed: false"]
+  subgraph path23 [Path]
+    23["Path<br>[253, 363, 0]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    30[Solid2d]
+  end
+  subgraph path47 [Path]
+    47["Path<br>[378, 528, 0]<br>Consumed: false"]
       %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    38["Segment<br>[405, 468, 0]"]
+    48["Segment<br>[405, 468, 0]"]
       %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path39 [Path]
-    39["Path Region<br>[548, 584, 0]<br>Consumed: true"]
+  subgraph path49 [Path]
+    49["Path Region<br>[548, 584, 0]<br>Consumed: true"]
       %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
-    40["Segment<br>[548, 584, 0]"]
+    50["Segment<br>[548, 584, 0]"]
       %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
   end
   1["Plane<br>[253, 363, 0]"]
     %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  7["Pattern Circular<br>[253, 363, 0]<br>Copies: 0<br>Faces: 0<br>Edges: 0"]
+  9["Pattern Circular<br>[253, 363, 0]<br>Copies: 0<br>Faces: 0<br>Edges: 0"]
     %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  10["Plane<br>[253, 363, 0]"]
+  12["Plane<br>[253, 363, 0]"]
     %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  16["Pattern Circular<br>[253, 363, 0]<br>Copies: 0<br>Faces: 0<br>Edges: 0"]
+  20["Pattern Circular<br>[253, 363, 0]<br>Copies: 0<br>Faces: 0<br>Edges: 0"]
     %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  20["SweepEdge Opposite"]
-  21["SweepEdge Opposite"]
-  22["SweepEdge Opposite"]
-  23["SweepEdge Opposite"]
-  25["Sweep Loft<br>[253, 363, 0]<br>Consumed: true"]
+  24["SweepEdge Opposite"]
+  25["SweepEdge Opposite"]
+  26["SweepEdge Opposite"]
+  27["SweepEdge Opposite"]
+  28["SweepEdge Opposite"]
+  29["SweepEdge Opposite"]
+  31["Sweep Loft<br>[253, 363, 0]<br>Consumed: true"]
     %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  26[Wall]
+  32[Wall]
     %% face_code_ref=Missing NodePath
-  27[Wall]
+  33[Wall]
     %% face_code_ref=Missing NodePath
-  28[Wall]
+  34[Wall]
     %% face_code_ref=Missing NodePath
-  29[Wall]
+  35[Wall]
     %% face_code_ref=Missing NodePath
-  30["Cap Start"]
+  36[Wall]
     %% face_code_ref=Missing NodePath
-  31["Cap End"]
+  37[Wall]
     %% face_code_ref=Missing NodePath
-  32["SweepEdge Adjacent"]
-  33["SweepEdge Adjacent"]
-  34["SweepEdge Adjacent"]
-  35["SweepEdge Adjacent"]
-  36["Plane<br>[378, 528, 0]"]
+  38["Cap Start"]
+    %% face_code_ref=Missing NodePath
+  39["Cap End"]
+    %% face_code_ref=Missing NodePath
+  40["SweepEdge Adjacent"]
+  41["SweepEdge Adjacent"]
+  42["SweepEdge Adjacent"]
+  43["SweepEdge Adjacent"]
+  44["SweepEdge Adjacent"]
+  45["SweepEdge Adjacent"]
+  46["Plane<br>[378, 528, 0]"]
     %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  41["Sweep Extrusion<br>[540, 606, 0]<br>Consumed: true"]
+  51["Sweep Extrusion<br>[540, 606, 0]<br>Consumed: true"]
     %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  42[Wall]
+  52[Wall]
     %% face_code_ref=Missing NodePath
-  43["Cap Start"]
+  53["Cap Start"]
     %% face_code_ref=Missing NodePath
-  44["Cap End"]
+  54["Cap End"]
     %% face_code_ref=Missing NodePath
-  45["SweepEdge Opposite"]
-  46["SweepEdge Adjacent"]
-  47["CompositeSolid Subtract<br>[625, 663, 0]<br>Consumed: false"]
+  55["SweepEdge Opposite"]
+  56["SweepEdge Adjacent"]
+  57["CompositeSolid Subtract<br>[625, 663, 0]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  48["StartSketchOnPlane<br>[884, 937, 16]"]
-    %% [ProgramBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 8 }, ReturnStatementArg, PipeBodyItem { index: 0 }]
-  49["StartSketchOnPlane<br>[884, 937, 16]"]
-    %% [ProgramBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 8 }, ReturnStatementArg, PipeBodyItem { index: 0 }]
-  50["SketchBlock<br>[378, 528, 0]"]
+  58["StartSketchOnPlane<br>[2712, 2765, 16]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 19 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  59["StartSketchOnPlane<br>[2712, 2765, 16]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 19 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  60["SketchBlock<br>[378, 528, 0]"]
     %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  51["SketchBlockConstraint Coincident<br>[471, 504, 0]"]
+  61["SketchBlockConstraint Coincident<br>[471, 504, 0]"]
     %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 1 }, ExpressionStatementExpr]
-  52["SketchBlockConstraint Radius<br>[507, 526, 0]"]
+  62["SketchBlockConstraint Radius<br>[507, 526, 0]"]
     %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 2 }, ExpressionStatementExpr]
   1 --- 2
-  1 <--x 19
-  1 <--x 48
+  1 <--x 23
+  1 <--x 58
   2 --- 3
   2 --- 4
   2 --- 5
@@ -111,90 +127,118 @@ flowchart LR
   2 --- 7
   2 --- 8
   2 --- 9
-  2 ---- 25
-  10 --- 11
-  10 <--x 49
-  11 --- 12
-  11 --- 13
-  11 --- 14
-  11 --- 15
-  11 --- 16
-  11 --- 17
-  11 --- 18
-  11 x---> 25
-  12 --- 21
-  12 --- 27
-  12 x--> 30
-  12 --- 33
+  2 --- 10
+  2 --- 11
+  2 ---- 31
+  12 --- 13
+  12 <--x 59
+  13 --- 14
+  13 --- 15
+  13 --- 16
+  13 --- 17
+  13 --- 18
+  13 --- 19
+  13 --- 20
+  13 --- 21
   13 --- 22
-  13 --- 28
-  13 x--> 30
-  13 --- 34
-  14 --- 23
-  14 --- 29
-  14 x--> 30
-  14 --- 35
-  15 --- 20
+  13 x---> 31
+  14 --- 25
+  14 --- 33
+  14 x--> 38
+  14 --- 41
   15 --- 26
-  15 x--> 30
-  15 --- 32
-  19 <--x 17
-  19 x--> 20
-  19 x--> 21
-  19 x--> 22
-  19 x--> 23
+  15 --- 34
+  15 x--> 38
+  15 --- 42
+  16 --- 27
+  16 --- 35
+  16 x--> 38
+  16 --- 43
+  17 --- 28
+  17 --- 36
+  17 x--> 38
+  17 --- 44
+  18 --- 29
+  18 --- 37
+  18 x--> 38
+  18 --- 45
   19 --- 24
-  19 x---> 25
-  25 --- 20
-  20 --- 26
-  20 x--> 31
-  25 --- 21
-  21 --- 27
-  21 x--> 31
-  25 --- 22
-  22 --- 28
-  22 x--> 31
-  25 --- 23
-  23 --- 29
-  23 x--> 31
-  25 --- 26
-  25 --- 27
-  25 --- 28
-  25 --- 29
-  25 --- 30
-  25 --- 31
-  25 --- 32
+  19 --- 32
+  19 x--> 38
+  19 --- 40
+  23 <--x 21
+  23 x--> 24
+  23 x--> 25
+  23 x--> 26
+  23 x--> 27
+  23 x--> 28
+  23 x--> 29
+  23 --- 30
+  23 x---> 31
+  31 --- 24
+  24 --- 32
+  24 x--> 39
+  31 --- 25
   25 --- 33
-  25 --- 34
-  25 --- 35
-  25 <--x 47
-  26 --- 32
-  33 <--x 26
-  27 --- 33
-  34 <--x 27
-  28 --- 34
-  35 <--x 28
-  29 --- 35
-  36 --- 37
-  36 <--x 39
-  36 <--x 50
-  37 --- 38
-  37 <--x 39
-  50 --- 37
-  38 <--x 40
-  39 --- 40
-  39 ---- 41
-  39 --- 47
-  40 --- 42
-  40 x--> 43
-  40 --- 45
-  40 --- 46
-  41 --- 42
-  41 --- 43
-  41 --- 44
-  41 --- 45
-  41 --- 46
-  42 --- 45
-  42 --- 46
-  45 <--x 44
+  25 x--> 39
+  31 --- 26
+  26 --- 34
+  26 x--> 39
+  31 --- 27
+  27 --- 35
+  27 x--> 39
+  31 --- 28
+  28 --- 36
+  28 x--> 39
+  31 --- 29
+  29 --- 37
+  29 x--> 39
+  31 --- 32
+  31 --- 33
+  31 --- 34
+  31 --- 35
+  31 --- 36
+  31 --- 37
+  31 --- 38
+  31 --- 39
+  31 --- 40
+  31 --- 41
+  31 --- 42
+  31 --- 43
+  31 --- 44
+  31 --- 45
+  31 <--x 57
+  32 --- 40
+  41 <--x 32
+  33 --- 41
+  42 <--x 33
+  34 --- 42
+  43 <--x 34
+  35 --- 43
+  44 <--x 35
+  36 --- 44
+  45 <--x 36
+  37 --- 45
+  46 --- 47
+  46 <--x 49
+  46 <--x 60
+  47 --- 48
+  47 <--x 49
+  60 --- 47
+  48 <--x 50
+  49 --- 50
+  49 ---- 51
+  49 --- 57
+  50 --- 52
+  50 x--> 53
+  50 --- 55
+  50 --- 56
+  51 --- 52
+  51 --- 53
+  51 --- 54
+  51 --- 55
+  51 --- 56
+  52 --- 55
+  52 --- 56
+  55 <--x 54
 ```

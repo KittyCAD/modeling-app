@@ -87,6 +87,55 @@ description: Operations executed planetary-gearset.kcl
           },
           {
             "type": "ExpressionStatementExpr"
+          },
+          {
+            "type": "PipeBodyItem",
+            "index": 0
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "rotate",
+      "unlabeledArg": {
+        "value": {
+          "type": "Solid",
+          "value": {
+            "artifactId": "[uuid]"
+          }
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {
+        "yaw": {
+          "value": {
+            "type": "Number",
+            "value": 1.8863713448215407,
+            "ty": {
+              "type": "Known",
+              "value": {
+                "type": "Angle",
+                "value": "degrees"
+              }
+            }
+          },
+          "sourceRange": []
+        }
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 0
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          },
+          {
+            "type": "PipeBodyItem",
+            "index": 1
           }
         ]
       },
@@ -200,12 +249,12 @@ description: Operations executed planetary-gearset.kcl
         "yaw": {
           "value": {
             "type": "Number",
-            "value": -4.0,
+            "value": -8.928686553557242,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "mm",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -310,7 +359,7 @@ description: Operations executed planetary-gearset.kcl
         "nTeeth": {
           "value": {
             "type": "Number",
-            "value": 12.0,
+            "value": 14.0,
             "ty": {
               "type": "Known",
               "value": {
@@ -346,6 +395,58 @@ description: Operations executed planetary-gearset.kcl
           },
           {
             "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "PipeBodyItem",
+            "index": 0
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "rotate",
+      "unlabeledArg": {
+        "value": {
+          "type": "Solid",
+          "value": {
+            "artifactId": "[uuid]"
+          }
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {
+        "yaw": {
+          "value": {
+            "type": "Number",
+            "value": 5.261894851315901,
+            "ty": {
+              "type": "Known",
+              "value": {
+                "type": "Angle",
+                "value": "degrees"
+              }
+            }
+          },
+          "sourceRange": []
+        }
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 3
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "PipeBodyItem",
+            "index": 1
           }
         ]
       },
@@ -364,10 +465,17 @@ description: Operations executed planetary-gearset.kcl
         "sourceRange": []
       },
       "labeledArgs": {
+        "global": {
+          "value": {
+            "type": "Bool",
+            "value": true
+          },
+          "sourceRange": []
+        },
         "y": {
           "value": {
             "type": "Number",
-            "value": 20.0,
+            "value": 19.5,
             "ty": {
               "type": "Default",
               "value": {
@@ -564,7 +672,7 @@ description: Operations executed planetary-gearset.kcl
         "rotateDuplicates": {
           "value": {
             "type": "Bool",
-            "value": false
+            "value": true
           },
           "sourceRange": []
         }
