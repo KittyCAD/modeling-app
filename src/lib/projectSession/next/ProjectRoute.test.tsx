@@ -514,7 +514,7 @@ describe('project screen', () => {
       screen.getByRole('button', { name: /User settings/ })
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('link', { name: /Manage Zoo account/ })
+      screen.getByRole('button', { name: /Manage Zoo account/ })
     ).toBeInTheDocument()
   })
   it.each(['/project/cloud-id', '/local/%2Fprojects%2FBracket'])(
