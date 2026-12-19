@@ -1,3 +1,8 @@
+import { routerService } from '@src/registry/contracts/router'
+import {
+  refreshProjectLibraries,
+  visibleLibraries as filterVisibleLibraries,
+} from '@src/lib/homeProjects/libraries'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
 import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
@@ -67,7 +72,6 @@ import {
 import {
   getHomeProjectEntriesForLibrary,
   getProjectLibraryCreateProjectOperation,
-  getProjectLibraryOperation,
   type ProjectLibraryTypeContribution,
   projectLibraryRealizationsService,
   projectLibraryTypesFacet,
@@ -361,11 +365,9 @@ const Home = () => {
     projectLibraryRealizationsService
   )
   const homeProjectActions = registry.required(homeProjectActionsService)
-  const visibleProjectLibraries = projectLibraries.filter(
-    ({ type, hiddenByDefault }) =>
-      !hiddenByDefault &&
-      (type === DIRECTORY_PROJECT_LIBRARY_TYPE ||
-        projectLibraryTypes.get(type)?.homeSection)
+  const visibleProjectLibraries = filterVisibleLibraries(
+    projectLibraries,
+    projectLibraryTypes
   )
   const librarySections = [...projectLibraryTypes.values()]
     .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -409,29 +411,9 @@ const Home = () => {
     !visibleLibraries.some(({ id }) => loadingLibraryIds.includes(id))
   const refreshProjectList = () => {
     if (!projectsLoaded) return
-    void Promise.all(
-      visibleLibraries.map((library) => {
-        const operation = getProjectLibraryOperation(
-          projectLibraryTypes.get(library.type),
-          library,
-          'refresh'
-        )
-        if (operation)
-          return Promise.resolve(
-            operation.run({
-              library,
-            })
-          )
-        projectLibraryRealizations?.invalidate({
-          libraryId: library.id,
-        })
-        return Promise.resolve()
-      })
+    void refreshProjectLibraries(registry, visibleLibraries).catch(
+      reportRejection
     )
-      .then((results) => {
-        for (const result of results) trap(result)
-      })
-      .catch(reportRejection)
   }
   const scopedHomeProjectEntries =
     libraryId && !selectedProjectLibrary
@@ -839,6 +821,12 @@ const Home = () => {
         >
           {libraryId ? (
             <ProjectGrid
+              focusProjectId={
+                query
+                  ? undefined
+                  : registry.optional(routerService)?.location.value.state
+                      ?.focusProjectId
+              }
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
               projectsLoaded={projectsInitiallyLoaded}
@@ -1068,6 +1056,7 @@ function ProjectLibraryOverview({
   )
 }
 interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
+  focusProjectId?: string
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
   projectsLoaded: boolean
@@ -1080,6 +1069,7 @@ interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
   projectLibraryEmptyTestId?: string
 }
 function ProjectGrid({
+  focusProjectId,
   searchResults,
   projects,
   projectsLoaded,
@@ -1106,6 +1096,7 @@ function ProjectGrid({
         <>
           {searchResults.length > 0 ? (
             <ProjectCardList
+              focusProjectId={focusProjectId}
               projects={sortedSearchResults}
               projectStatuses={projectStatuses}
               projectActions={projectActions}

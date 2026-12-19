@@ -16,6 +16,7 @@ import type {
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import type { NavigationDecision } from '@src/registry/contracts/router'
 export type ProjectAreaProps = {
   sceneLifetime?: AbortSignal
   opening: OpenProjectSession
@@ -42,6 +43,9 @@ export type AreaContribution =
     }
   | {
       scope: 'global'
+      /** Keep workspace-specific starters out of unrelated area pickers. */
+      availableIn?: (workspaceId: string) => boolean
+      fallbackFor?: string
       zookeeper?: AreaAutomation
       id: string
       label: string
@@ -58,12 +62,20 @@ type Navigation = {
   read: (url: URL) => ProjectDestination | undefined
   publish: typeof projectWorkspaceHref
 }
+export type ProjectSwitchGuardService = {
+  beforeSwitch: (from: string, to: string) => NavigationDecision | undefined
+}
+
 export const {
+  projectSwitchGuardService,
   workspaceDefinitionsFacet,
   workspaceAreasFacet,
   workspaceTabsService,
   navigationFacet,
 } = contract({
+  projectSwitchGuardService: service<ProjectSwitchGuardService>(
+    'workspaces.projectSwitchGuard'
+  ),
   workspaceTabsService: service<
     ReturnType<typeof createWorkspaceTabs> & ReturnType<typeof createTabActions>
   >('workspaces.tabs'),
