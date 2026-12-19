@@ -357,7 +357,7 @@ class SessionController implements ZookeeperSessionController {
   private requestedResumeId?: string
   private userStoppedTurn = false
   private savedConversationId: string | undefined
-  private readonly savingConversationIds = new Set<string>()
+  private readonly savingConversationIds = new Map<string, Promise<void>>()
   private steeredId: string | null = null
   private stopProjectEffect: (() => void) | undefined
   private stopFileWriteProgressEffect: (() => void) | undefined
@@ -1339,10 +1339,17 @@ class SessionController implements ZookeeperSessionController {
       if (zdsProject && projectBuffersAreSaved(zdsProject))
         return this.deps.session.storageFor(project.path).savedRevision?.()
     }
-    let revision = savedRevision()
+    let revision: string | undefined
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
     let resolveReferences: ResolveSelectionReferences | undefined
     try {
+      // Saving the chat ID changes project.toml and advances the cloud revision.
+      if (project.cloudProjectId)
+        await this.saveConversationId(this.actor.getSnapshot(), {
+          beforePrompt: true,
+        })
+      if (!this.active || !isCurrent() || !isValidContext()) return false
+      revision = savedRevision()
       if (!zdsProject && !context.shell) {
         editorCode = await readTextFile(this.deps.fileOperations, editorPath)
       }
@@ -1530,7 +1537,7 @@ class SessionController implements ZookeeperSessionController {
     this.writingFiles.value = this.legacyFileRequestProcessor.hasPendingRequests
     this.refreshDetachedThumbnail(snapshot)
     this.updateBilling(snapshot.context.awaitingResponse)
-    this.saveConversationId(snapshot)
+    void this.saveConversationId(snapshot)?.catch(reportRejection)
     if (
       this.requestedResumeId &&
       snapshot.context.conversationId === this.requestedResumeId &&
@@ -1620,12 +1627,16 @@ class SessionController implements ZookeeperSessionController {
     }
   }
 
-  private saveConversationId(snapshot: ZookeeperSnapshot) {
+  private saveConversationId(
+    snapshot: ZookeeperSnapshot,
+    { beforePrompt = false }: { beforePrompt?: boolean } = {}
+  ) {
     const projectId = this.projectId
     const conversationId = snapshot.context.conversationId
     // The server allocates an ID on connect, even for a never-sent first draft.
     if (
       'projectHost' in this.deps &&
+      !beforePrompt &&
       !snapshot.context.conversation?.exchanges.length
     )
       return
@@ -1634,13 +1645,13 @@ class SessionController implements ZookeeperSessionController {
       projectId === undefined ||
       projectId === uuidNIL ||
       conversationId === undefined ||
-      conversationId === this.lastSavedConversationId ||
-      this.savingConversationIds.has(conversationId)
+      conversationId === this.lastSavedConversationId
     ) {
       return
     }
 
-    this.savingConversationIds.add(conversationId)
+    const pending = this.savingConversationIds.get(conversationId)
+    if (pending) return pending
     const operation = this.deps.conversationStore
       .saveProjectConversationId({ projectId, conversationId })
       .then(() => {
@@ -1651,9 +1662,10 @@ class SessionController implements ZookeeperSessionController {
             conversationId,
           ]
         }
-      }, reportRejection)
+      })
       .finally(() => this.savingConversationIds.delete(conversationId))
-    void this.trackPersistence(operation)
+    this.savingConversationIds.set(conversationId, operation)
+    return this.trackPersistence(operation)
   }
 
   private trackPersistence<T>(operation: Promise<T>): Promise<T> {
@@ -1966,7 +1978,11 @@ class SessionController implements ZookeeperSessionController {
           this.pendingTurn.value = undefined
           this.updateConversationSignals(this.actor.getSnapshot())
         }
-        reportRejection(error)
+        trap(
+          error instanceof Error
+            ? error
+            : new Error('Could not prepare the prompt.', { cause: error })
+        )
       })
       .finally(() => {
         if (this.activeSubmission !== submission) {

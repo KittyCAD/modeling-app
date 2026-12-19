@@ -412,30 +412,45 @@ interface ZookeeperConversationInputProps {
   modeScopeKey?: string
 }
 
-// Let the textarea measure wrapped lines while its frame animates independently.
+// Updating the parent during resize delivery can trigger another layout while
+// Home is handing the composer off to the project. Apply the latest height
+// on the next frame and discard pending writes when the composer unmounts.
+function observeComposerHeight(
+  frame: HTMLElement,
+  content: Element,
+  property: string
+) {
+  let pending: number | undefined
+  const observer = new ResizeObserver(([entry]) => {
+    const height = entry.borderBoxSize[0]?.blockSize
+    if (pending !== undefined) cancelAnimationFrame(pending)
+    if (!height) return
+    pending = requestAnimationFrame(() => {
+      pending = undefined
+      frame.style.setProperty(property, `${height}px`)
+    })
+  })
+  observer.observe(content, { box: 'border-box' })
+  return () => {
+    observer.disconnect()
+    if (pending !== undefined) cancelAnimationFrame(pending)
+  }
+}
+
 function observePromptHeight(frame: HTMLDivElement | null) {
   const field = frame?.querySelector('textarea')
   if (!frame || !field || typeof ResizeObserver === 'undefined') return
-  const observer = new ResizeObserver(([entry]) => {
-    const height = entry.borderBoxSize[0]?.blockSize
-    if (height) frame.style.setProperty('--prompt-height', `${height}px`)
-  })
-  observer.observe(field, { box: 'border-box' })
-  return () => observer.disconnect()
+  return observeComposerHeight(frame, field, '--prompt-height')
 }
 
 function observeAttachmentHeight(tray: HTMLDivElement | null) {
   const previews = tray?.firstElementChild
   if (!tray || !previews || typeof ResizeObserver === 'undefined') return
-
-  const update = () => {
-    const { height } = previews.getBoundingClientRect()
-    tray.style.setProperty('--attachment-height', `${height}px`)
-  }
-  update()
-  const observer = new ResizeObserver(update)
-  observer.observe(previews, { box: 'border-box' })
-  return () => observer.disconnect()
+  tray.style.setProperty(
+    '--attachment-height',
+    `${previews.getBoundingClientRect().height}px`
+  )
+  return observeComposerHeight(tray, previews, '--attachment-height')
 }
 
 export const ZookeeperConversationInput = (
