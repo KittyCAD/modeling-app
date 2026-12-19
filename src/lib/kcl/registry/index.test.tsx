@@ -2,7 +2,6 @@ import type { Layout } from '@src/lib/workspaces/layout'
 import { editorSelectionLinksService } from '@src/lib/editors/selectionBridges/contract'
 import { createActor } from 'xstate'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
-import { MachineManager } from '@src/lib/MachineManager'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import {
   commandSystemService,
@@ -88,7 +87,6 @@ const testCommands = factory({
     const actor = createActor(commandBarMachine, {
       input: {
         commands: [],
-        machineManager: new MachineManager(),
         wasmInstancePromise: new Promise<ModuleType>(() => {}),
       },
     })

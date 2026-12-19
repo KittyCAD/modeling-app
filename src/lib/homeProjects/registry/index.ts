@@ -1,4 +1,6 @@
-import { factory, provide } from 'plankton'
+import { pathInput } from '@src/lib/homeProjects/PathControl'
+import { composerInputsFacet } from '@src/lib/composer/registry/contract'
+import { contribute, factory, provide } from 'plankton'
 import { observe, observeService } from '@src/registry/inputs'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { settingsService } from '@src/registry/contracts/settings'
@@ -21,6 +23,7 @@ export default factory({
   create(inputs) {
     return {
       items: [
+        contribute(composerInputsFacet, () => pathInput),
         provide(newProjectService, {
           destination() {
             const settings = inputs.settings.current.value?.current.value

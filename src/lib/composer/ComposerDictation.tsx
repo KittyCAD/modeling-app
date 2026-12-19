@@ -236,7 +236,7 @@ export function ComposerDictation({
             if (session.current) session.current.stop()
             else void start()
           }}
-          className="m-0 flex h-7 w-7 shrink-0 items-center justify-center rounded border-0 bg-default p-0 disabled:opacity-60"
+          className="m-0 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent hover:bg-3 p-0 disabled:opacity-60"
         >
           <svg
             viewBox="0 0 20 20"

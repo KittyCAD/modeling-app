@@ -49,7 +49,6 @@ import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { describe, expect, it, vi } from 'vitest'
 import { createActor } from 'xstate'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type { Command } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -106,7 +105,6 @@ it('defaults STL exports to binary and keeps ASCII available', () => {
 
   const context: CommandBarContext = {
     commands: [],
-    machineManager: {} as MachineManager,
     wasmInstancePromise: Promise.resolve({} as ModuleType),
     argumentsToSubmit: { type: 'stl' },
     argumentDrafts: {},
@@ -254,7 +252,6 @@ describe('GDT dialog text validation', () => {
         input: {
           commands: [command],
           wasmInstancePromise: Promise.resolve({} as ModuleType),
-          machineManager: {} as MachineManager,
         },
       }).start()
       try {

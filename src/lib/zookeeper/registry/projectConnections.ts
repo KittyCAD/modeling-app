@@ -136,6 +136,8 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
     return entry
   }
   return {
+    activeGroupForPath: (path: string) =>
+      entries.value.get(path)?.binding.value?.activeGroup?.(),
     forPath: (path: string) => entries.value.get(path)?.controller,
     updateToken(token: string) {
       for (const entry of entries.peek().values())

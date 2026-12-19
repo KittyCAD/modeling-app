@@ -3,18 +3,11 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { skillCommands } from '@src/lib/zookeeper/skillCommand'
 import { factory, contribute } from 'plankton'
 import { effect, signal } from '@preact/signals-core'
-import env, {
-  getEnvironmentNameFromEnv,
-  onEnvironmentDomainChange,
-} from '@src/env'
+import { personalStorage } from '@src/lib/resources/registry/personal'
 import { observeService } from '@src/registry/inputs'
-import { authService } from '@src/lib/auth/registry/contract'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { personalCollectionsFacet } from '@src/lib/resources/registry/contract'
-import {
-  personalDirectory,
-  projectDirectory,
-} from '@src/lib/resources/directory'
+import { projectDirectory } from '@src/lib/resources/directory'
 import {
   composerBehaviorsFacet,
   type ComposerBehavior,
@@ -26,37 +19,18 @@ import { reportRejection } from '@src/lib/trap'
 export const personalResources = factory({
   key: 'zookeeper.personalResources',
   dependencies: {
-    auth: observeService(authService),
+    collection: personalStorage,
     files: observeService(fileOperationsService),
     projects: observeService(projectSessionService),
   },
-  create({ auth, files, projects }) {
-    const environment = signal(getEnvironmentNameFromEnv(env()))
-    function collection(id: string, label: string) {
-      return {
-        id,
-        label,
-        directory() {
-          const user = auth.current.value
-          const account = user?.isLoggedIn.value && user.user.value?.id
-          const storage = files.current.value
-          return account && environment.value && storage
-            ? personalDirectory(storage, id, [environment.value, account])
-            : undefined
-        },
-      }
-    }
+  create({ collection, files, projects }) {
     const skills = collection(skillsNamespace, 'Personal skills')
     const conversations = collection(conversationsNamespace, 'Conversations')
     const current = signal<ComposerBehavior>({ id: skillsNamespace })
     const revision = signal(0)
     let stop: (() => void) | undefined
-    let unsubscribe: (() => void) | undefined
     return {
       start() {
-        unsubscribe = onEnvironmentDomainChange(() => {
-          environment.value = getEnvironmentNameFromEnv(env())
-        })
         stop = effect(() => {
           const generation = revision.value
           const directory = skills.directory()
@@ -105,7 +79,6 @@ export const personalResources = factory({
       },
       dispose() {
         stop?.()
-        unsubscribe?.()
       },
       items: [
         contribute(

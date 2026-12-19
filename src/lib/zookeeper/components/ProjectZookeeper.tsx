@@ -10,7 +10,6 @@ import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { reportRejection, isErr } from '@src/lib/trap'
-import { ZookeeperSelectionModel } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperPane } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import {
@@ -19,8 +18,6 @@ import {
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import { useContext, useEffect } from 'react'
-
-const emptySelection = { graphSelections: [], otherSelections: [] }
 
 /** Keep the chat connected for the project opening, including while its pane is closed. */
 export function ProjectZookeeperConnection({
@@ -137,7 +134,7 @@ export function ProjectZookeeperConnection({
             saving,
             refreshProject
           ),
-          activeGroup: () => activeGroup.peek(),
+          activeGroup: () => activeGroup.value,
           connectCommands:
             commands &&
             ((current) =>
@@ -223,8 +220,6 @@ export function ProjectZookeeperPane() {
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening
   const loggedIn = chat?.auth.value?.isLoggedIn.value
-  const document = chat?.document.value
-  const selections = document?.selectionRanges.value ?? emptySelection
   const controller = chat?.controller.value
   const project = opening?.project.value
   if (project && !project.metadata.readWriteAccess)
@@ -236,19 +231,17 @@ export function ProjectZookeeperPane() {
       </p>
     )
   return (
-    <ZookeeperSelectionModel.Provider value={document?.editor}>
-      <ZookeeperPane
-        controller={controller}
-        userAvatarSrc={chat.auth.value?.user.value?.image}
-        zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}
-        onMlCopilotModeChange={(mode) =>
-          chat.settings.value.send({
-            type: 'set.app.zookeeperMode',
-            data: { level: 'project', value: mode },
-          })
-        }
-        selectionRanges={selections}
-      />
-    </ZookeeperSelectionModel.Provider>
+    <ZookeeperPane
+      controller={controller}
+      userAvatarSrc={chat.auth.value?.user.value?.image}
+      zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}
+      onMlCopilotModeChange={(mode) =>
+        chat.settings.value.send({
+          type: 'set.app.zookeeperMode',
+          data: { level: 'project', value: mode },
+        })
+      }
+      selectionRanges={null}
+    />
   )
 }

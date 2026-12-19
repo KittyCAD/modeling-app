@@ -32,10 +32,7 @@ import {
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
 import { HomeProjectConversations } from '@src/lib/zookeeper/components/HomeProjectConversations'
-import {
-  zookeeperHomeService,
-  zookeeperQuickPromptService,
-} from '@src/lib/zookeeper/registry/contract'
+import { zookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   HomeProjectActionsService,
@@ -90,7 +87,6 @@ function AppProjectCard({
 }: AppProjectCardProps) {
   useSignals()
   const app = useApp()
-  const quickPrompt = app.registry.optional(zookeeperQuickPromptService)
   const homeConversations = app.registry.optional(zookeeperHomeService)
   const cardRef = useRef<HTMLLIElement>(null)
   const [isInView, setIsInView] = useState(false)
@@ -495,17 +491,15 @@ function AppProjectCard({
 
   function openProject({
     newTab,
-    message,
     conversationId,
   }: {
     newTab?: boolean
-    message?: string
     conversationId?: string
   }) {
     if (!canOpen || isBusy) return
     setIsOpening(true)
     void (async () => {
-      const target = message || conversationId ? libraryTarget : destination
+      const target = conversationId ? libraryTarget : destination
       if (!target) {
         setIsOpening(false)
         return
@@ -516,21 +510,16 @@ function AppProjectCard({
         // Navigation can finish before React commits the next view. Keep
         // this card busy until it unmounts after a successful handoff.
         const path = result.localProjectPath ?? projectPath
-        if (quickPrompt && message && path) {
-          await quickPrompt.openWithPrompt(path, message, result.address)
-        } else {
-          if (conversationId && path) {
-            homeConversations?.selectConversation(path, conversationId)
-          }
-          await navigate(projectRoute(result.address))
+        if (conversationId && path) {
+          homeConversations?.selectConversation(path, conversationId)
         }
+        await navigate(projectRoute(result.address))
       } else {
         setIsOpening(false)
       }
     })().catch((error: unknown) => {
       setIsOpening(false)
-      if (message) trap(error)
-      else reportRejection(error)
+      reportRejection(error)
     })
   }
 
@@ -584,12 +573,6 @@ function AppProjectCard({
             service={homeConversations}
             getEditor={() => app.singletons.kclManager}
             onOpen={(conversationId) => openProject({ conversationId })}
-            onStart={
-              quickPrompt && project.readWriteAccess && libraryTarget
-                ? (message) => openProject({ message })
-                : undefined
-            }
-            disabled={isBusy}
           />
         )
       }

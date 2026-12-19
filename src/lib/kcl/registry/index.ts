@@ -1,3 +1,4 @@
+import { modelingSelectionAttachment } from '@src/lib/kcl/registry/promptSelection'
 import {
   trackProjectThumbnail,
   type ProjectThumbnailState,
@@ -544,6 +545,9 @@ export const kclEditorsExtension = factory({
       dispose: handoffs.dispose,
       items: [
         provide(modelingViewContextsService, contexts),
+        modelingSelectionAttachment(
+          (group) => contexts.value.get(group)?.document?.value
+        ),
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),
         contribute(
           modelingInteractionViewsFacet,

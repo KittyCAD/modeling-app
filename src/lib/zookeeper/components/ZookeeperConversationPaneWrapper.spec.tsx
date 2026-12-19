@@ -98,6 +98,7 @@ vi.mock('@src/hooks/useModelingContext', () => ({
 }))
 
 vi.mock('@src/lib/boot', () => ({
+  useSingletons: () => ({ kclManager: {} }),
   useApp: () => ({
     registry,
     auth: {

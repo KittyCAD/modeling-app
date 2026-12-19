@@ -1,3 +1,5 @@
+import { planSequence } from '@src/lib/macros/run'
+import { Effect } from 'effect'
 import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
 import { createSceneSelection } from '@src/lib/kcl/scene/selection'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -293,3 +295,29 @@ it.each(['streamed', 'local'] as const)(
     expect(first.reset).toHaveBeenCalledOnce()
   }
 )
+
+it('awaits each camera movement and stops a macro if the scene changes', async () => {
+  const { registry, attach } = await setup()
+  const first = scene('local')
+  const second = scene('local')
+  const current = signal(first.resource)
+  const element = viewport()
+  onTestFinished(attach(element, () => current.value))
+  element.focus()
+  const movements = [{ id: 'kcl.camera.top' }, { id: 'kcl.camera.fit' }]
+  const catalog = () => registry.observe(commandsFacet).value
+  const done = Promise.withResolvers<undefined>()
+  first.axis.mockReturnValueOnce(done.promise)
+  const plan = planSequence(movements, catalog)!
+  const result = Effect.runPromise(Effect.either(plan.execute))
+  expect(first.axis).toHaveBeenCalledOnce()
+  expect(first.fit).not.toHaveBeenCalled()
+  current.value = second.resource
+  done.resolve(undefined)
+  expect((await result)._tag).toBe('Left')
+  expect(first.fit).not.toHaveBeenCalled()
+  expect(second.fit).not.toHaveBeenCalled()
+  await Effect.runPromise(planSequence(movements, catalog)!.execute)
+  expect(second.axis).toHaveBeenCalledOnce()
+  expect(second.fit).toHaveBeenCalledOnce()
+})

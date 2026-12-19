@@ -10,12 +10,11 @@ import {
 } from '@src/lib/zookeeper/components/ConversationQuestionPreview'
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
 import { ConversationSummaryRow } from '@src/lib/zookeeper/components/ConversationSummaryRow'
-import Composer from '@src/lib/composer/Inline'
 import type { ConversationStatus } from '@src/lib/zookeeper/conversationStatus'
 import type { ZookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
 import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId } from 'react'
 
 const statusLabels: Partial<Record<ConversationStatus | 'unknown', string>> = {
   working: 'Working...',
@@ -30,22 +29,13 @@ export function HomeProjectConversations({
   service,
   getEditor,
   onOpen,
-  onStart,
-  disabled,
 }: {
   project: HomeProjectEntry
   service: ZookeeperHomeService
   getEditor: () => ZookeeperSessionEditor
   onOpen: (conversationId: string) => void
-  onStart?: (prompt: string) => void
-  disabled: boolean
 }) {
   useSignals()
-  const [task, setTask] = useState('')
-  const [nextTask, setNextTask] = useState<{ id: string; updatedAt: number }>()
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string>()
-
   const promptTooltipId = useId()
   const projectId = project.id
   const projectName = getHomeProjectDisplayName(project)
@@ -85,16 +75,6 @@ export function HomeProjectConversations({
   const item = previewed ?? conversations[0]
   const statusLabel = item && statusLabels[item.status]
   const rowLabel = statusLabel ?? (previewed ? 'Task' : undefined)
-  const isNextTask =
-    nextTask?.id === item?.id &&
-    nextTask !== undefined &&
-    nextTask.updatedAt === item?.updatedAt
-  const previewLoading =
-    !isNextTask &&
-    !task &&
-    !submitting &&
-    !error &&
-    (item?.summaryLoading || service.isPreviewLoading(project))
   return (
     <>
       {item && rowLabel ? (
@@ -126,7 +106,7 @@ export function HomeProjectConversations({
             onCancel={() => service.cancelConversation(project, item.id)}
           />
         </div>
-      ) : item?.status === 'complete' && !isNextTask ? (
+      ) : item?.status === 'complete' ? (
         <div
           className={`${taskRowClass} justify-between border-transparent text-xs text-2`}
         >
@@ -147,22 +127,8 @@ export function HomeProjectConversations({
               {item.label}
             </Tooltip>
           </button>
-          {onStart && (
-            <button
-              type="button"
-              className="m-0 px-2 py-0.5"
-              aria-label={`Next task for ${projectName}`}
-              disabled={disabled}
-              onClick={() => {
-                setError(undefined)
-                setNextTask({ id: item.id, updatedAt: item.updatedAt })
-              }}
-            >
-              Next
-            </button>
-          )}
         </div>
-      ) : onStart && previewLoading ? (
+      ) : item?.summaryLoading || service.isPreviewLoading(project) ? (
         <div
           role="status"
           aria-label={`Loading task for ${projectName}`}
@@ -172,48 +138,6 @@ export function HomeProjectConversations({
             aria-hidden="true"
             className="animate-shimmer h-5 w-full rounded-md bg-4/25 motion-reduce:animate-none"
           />
-        </div>
-      ) : onStart ? (
-        <div className="px-2">
-          <Composer
-            surface="conversation"
-            label={`Prompt for ${projectName}`}
-            sendLabel={`Send prompt to ${projectName}`}
-            placeholder="Prompt"
-            disabled={disabled || submitting}
-            autoFocus={isNextTask}
-            onDraftChange={setTask}
-            onSubmit={async (text) => {
-              const prompt = text.trim()
-              if (!prompt) return false
-              if (!item) {
-                onStart(prompt)
-                return
-              }
-              setSubmitting(true)
-              setError(undefined)
-              try {
-                const failure = await service.runConversationAction(
-                  project,
-                  item.id,
-                  getEditor,
-                  { type: 'prompt', prompt }
-                )
-                if (failure) {
-                  setError(failure.message)
-                  return false
-                }
-                setNextTask(undefined)
-              } finally {
-                setSubmitting(false)
-              }
-            }}
-          />
-          {error && (
-            <p role="alert" className="pb-2 text-xs text-2">
-              {error}
-            </p>
-          )}
         </div>
       ) : null}
       {activePreview && previewed && (

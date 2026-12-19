@@ -242,8 +242,10 @@ export const ZookeeperConversationPane = (props: {
           })
         }}
         welcomeMessage={<ZookeeperConversationWelcome />}
-        onProcess={(prompt, mode, attachments) => {
-          controller.sendOrQueue(prompt, mode, attachments)
+        onProcess={(prompt, mode, attachments, selections) => {
+          if (selections)
+            controller.sendOrQueue(prompt, mode, attachments, selections)
+          else controller.sendOrQueue(prompt, mode, attachments)
         }}
         onReconnect={() => {
           if (

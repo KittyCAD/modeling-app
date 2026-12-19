@@ -1,3 +1,5 @@
+import { Effect, Schema } from 'effect'
+import { defineOperation, operationCommand } from '@src/lib/commands/operation'
 import {
   cameraViewDefinitions,
   createCameraKeymapItems,
@@ -59,19 +61,38 @@ export const cameraCommands = factory({
         }),
         ...cameraViewDefinitions.map(({ id: action, title }) => {
           const id = `kcl.camera.${action}`
-          return provideCommand({
-            id,
-            name: id,
-            groupId: 'kcl.camera',
-            displayName: title,
-            description: 'Move the camera in the focused Modeling view.',
-            needsReview: false,
-            scopes: [MODELING_VIEW_FOCUSED_SCOPE],
-            get disabled() {
-              return !camera.available(action === 'center')
-            },
-            onSubmit: () => camera.run(action),
-          })
+          return provideCommand(
+            operationCommand(
+              {
+                id,
+                name: id,
+                groupId: 'kcl.camera',
+                displayName: title,
+                description: 'Move the camera in the focused Modeling view.',
+                needsReview: false,
+                scopes: [MODELING_VIEW_FOCUSED_SCOPE],
+                get disabled() {
+                  return !camera.available(action === 'center')
+                },
+              },
+              {
+                ...defineOperation(Schema.Struct({}), () =>
+                  Effect.tryPromise({
+                    try: async () => camera.run(action),
+                    catch: (cause) =>
+                      new Error('Camera movement failed.', { cause }),
+                  }).pipe(
+                    Effect.flatMap((result) =>
+                      result === false
+                        ? Effect.fail(new Error('No active camera.'))
+                        : Effect.void
+                    )
+                  )
+                ),
+                sequenceTarget: camera.readReadyScene,
+              }
+            )
+          )
         }),
         ...createCameraKeymapItems({
           type: 'modeling',

@@ -1,3 +1,4 @@
+import { chatBehavior } from '@src/lib/zookeeper/registry/composer'
 import { EditorView } from '@codemirror/view'
 function enterPrompt(element: HTMLElement, text: string) {
   const editor = EditorView.findFromDOM(element)!
@@ -92,6 +93,7 @@ const captureViewportScreenshot = vi.fn<() => string>()
 const configureTestRegistry = async () => {
   const registry = new Registry()
   await registry.configure([
+    chatBehavior,
     provide(viewportScreenshotService, { capture: captureViewportScreenshot }),
     defineFactory({
       ...engineSceneRuntimeExtensionsSlot,
@@ -1961,7 +1963,7 @@ describe('ZookeeperConversation', () => {
     test('displays attachment button', () => {
       renderConversation()
       expect(
-        screen.getByTestId('ml-ephant-attachments-button')
+        screen.getByRole('button', { name: 'Add attachment' })
       ).toBeInTheDocument()
     })
 

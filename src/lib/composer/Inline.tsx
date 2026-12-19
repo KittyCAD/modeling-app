@@ -24,7 +24,13 @@ export default function Inline(props: Partial<Omit<Props, 'behaviors'>>) {
         registry?.observe(commandScopesFacet).value ?? []
       )
   return (
-    <section className="mx-auto w-full max-w-2xl py-2">
+    <section
+      className={
+        props.surface === 'conversation'
+          ? 'w-full'
+          : 'mx-auto w-full max-w-2xl py-2'
+      }
+    >
       <CommandComposer
         inline
         options={(state?.context.commands ?? []).filter(

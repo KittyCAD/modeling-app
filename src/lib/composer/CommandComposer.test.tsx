@@ -1,20 +1,38 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, expect, test, vi } from 'vitest'
-
+import {
+  composerInputsFacet,
+  type ArgumentRenderer,
+} from '@src/lib/composer/registry/contract'
+import { defineOperation, operationCommand } from '@src/lib/commands/operation'
+import { Effect, Schema } from 'effect'
 import { COMMAND_PALETTE_USAGE_STORAGE_KEY } from '@src/lib/commandPaletteUsage'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
+  renderers: [] as ArgumentRenderer[],
+  score: vi.fn(async () => [] as number[]),
 }))
 
 vi.mock('@src/lib/boot', () => ({
-  useApp: () => ({ commands: { send: mocks.send } }),
+  useApp: () => ({
+    registry: {
+      observe: (facet: unknown) => ({
+        value: facet === composerInputsFacet ? mocks.renderers : [],
+      }),
+      optional: () => mocks,
+    },
+    commands: {
+      send: mocks.send,
+      actor: { getSnapshot: () => ({ context: {} }) },
+    },
+  }),
 }))
 
-import { CommandComposer } from '@src/lib/composer/CommandComposer'
 import { EditorView } from '@codemirror/view'
+import { CommandComposer } from '@src/lib/composer/CommandComposer'
 import { act } from '@testing-library/react'
 
 function command(id: string, displayName: string): Command {
@@ -40,6 +58,7 @@ function searchForReset() {
 
 beforeEach(() => {
   mocks.send.mockClear()
+  mocks.renderers = []
   globalThis.localStorage.removeItem(COMMAND_PALETTE_USAGE_STORAGE_KEY)
 })
 
@@ -111,4 +130,89 @@ test('keyboard selection follows filtered order and skips disabled commands', as
     type: 'Select command',
     data: { command: resetView },
   })
+})
+
+test('a delayed suggestion never steals Enter from the message', async () => {
+  const onSubmit = vi.fn()
+  const candidate = command('shell', 'Shell')
+  mocks.score.mockResolvedValue([0.8])
+  render(
+    <CommandComposer
+      inline
+      options={[candidate]}
+      initialText="make it hollow"
+      onSubmit={onSubmit}
+    />
+  )
+  const suggested = await screen.findByRole('option', { name: /Shell/ })
+  expect(suggested).toHaveAttribute('aria-selected', 'false')
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('make it hollow'))
+  expect(mocks.send).not.toHaveBeenCalled()
+})
+
+test('a result for a previous command catalog cannot select its replacement', async () => {
+  const oldRequest = Promise.withResolvers<number[]>()
+  mocks.score
+    .mockReset()
+    .mockReturnValueOnce(oldRequest.promise)
+    .mockResolvedValue([])
+  const props = { initialText: 'make it hollow' }
+  const { rerender } = render(
+    <CommandComposer {...props} options={[command('shell', 'Shell')]} />
+  )
+  await waitFor(() => expect(mocks.score).toHaveBeenCalledOnce())
+  rerender(
+    <CommandComposer {...props} options={[command('delete', 'Delete')]} />
+  )
+  await act(async () => oldRequest.resolve([0.92]))
+  expect(screen.queryByRole('option', { name: /Delete/ })).toBeNull()
+})
+
+test('inline forms use a contributed renderer and run the same operation as a headless caller', async () => {
+  const run = vi.fn()
+  const rename = defineOperation(
+    Schema.Struct({ name: Schema.Trim }),
+    ({ name }) => Effect.sync(() => run(name))
+  )
+  const item = operationCommand(
+    {
+      ...command('rename', 'Rename'),
+      args: {
+        name: { inputType: 'string', renderer: 'demo.name', required: true },
+      },
+    },
+    rename
+  )
+  mocks.renderers = [
+    {
+      id: 'demo.name',
+      Component: ({ props, update }) => (
+        <input
+          {...props}
+          placeholder="Name here"
+          onChange={(e) => update(e.target.value)}
+        />
+      ),
+    },
+  ]
+  const chat = vi.fn()
+  render(
+    <CommandComposer
+      inline
+      options={[item]}
+      initialText="Rename"
+      onSubmit={chat}
+    />
+  )
+  fireEvent.click(screen.getByRole('option', { name: 'Rename' }))
+  fireEvent.change(await screen.findByPlaceholderText('Name here'), {
+    target: { value: '  Part  ' },
+  })
+  fireEvent.click(screen.getByText('Run'))
+  await waitFor(() => expect(run).toHaveBeenCalledExactlyOnceWith('Part'))
+  await Effect.runPromise(rename.invoke({ name: '  Part  ' }))
+  expect(run.mock.calls).toEqual([['Part'], ['Part']])
+  expect(chat).not.toHaveBeenCalled()
+  expect(mocks.send).not.toHaveBeenCalled()
 })

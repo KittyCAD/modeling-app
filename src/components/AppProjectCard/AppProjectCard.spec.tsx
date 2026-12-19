@@ -1,6 +1,6 @@
+import { AppContext } from '@src/lib/boot'
 import { createTestWasmRegistryItem } from '@src/unitTestUtils'
 import { App } from '@src/lib/app'
-import { AppContext } from '@src/lib/boot'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'

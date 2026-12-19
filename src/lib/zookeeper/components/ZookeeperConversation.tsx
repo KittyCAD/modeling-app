@@ -1,27 +1,36 @@
 import { createContext, useContext } from 'react'
 import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
-import { Popover } from '@headlessui/react'
+import {
+  ConversationMode,
+  getModeOption,
+  getSelectableModeOption,
+  getFirstSelectableMode,
+} from '@src/lib/zookeeper/components/ModeControl'
 import type { AttachmentRef, MlCopilotAccessDeniedCode } from '@kittycad/lib'
 import { ActionButton } from '@src/components/ActionButton'
 import { ConnectionRecovery } from '@src/components/ConnectionRecovery'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { ExchangeCard } from '@src/components/ExchangeCard'
-import { isExternalFileDrag } from '@src/components/Explorer/utils'
+import { useFileDraft } from '@src/lib/composer/attachments'
+import type { PromptAttachments } from '@src/lib/composer/registry/contract'
+import { previewFile } from '@src/lib/zookeeper/registry/attachments'
+import {
+  kclSelectionSource,
+  selectionPin,
+  promptSelection,
+} from '@src/lib/kcl/registry/promptSelection'
 import Loading from '@src/components/Loading'
 import { MakeathonAnnouncement } from '@src/components/MakeathonAnnouncement'
 import Tooltip from '@src/components/Tooltip'
 import type { CaptureZoodleImage } from '@src/components/ViewportAnnotationOverlay'
 import Composer from '@src/lib/composer/Inline'
-import { useApp, useSingletons } from '@src/lib/boot'
+import { useApp } from '@src/lib/boot'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { dataUrlToFile } from '@src/lib/screenshot'
-import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { err, reportRejection, trap } from '@src/lib/trap'
 import { isNonNullable } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
-import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
-import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 
 import type { QueuedMessage } from '@src/lib/zookeeper/registry/controller'
@@ -39,7 +48,7 @@ import {
   activateZoodleRuntimeExtension,
   deactivateZoodleRuntimeExtension,
 } from '@src/registry/extensions/engineScene/zoodleRuntimeExtension'
-import type { ChangeEvent, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import {
   useCallback,
   useEffect,
@@ -50,7 +59,6 @@ import {
 
 const MAX_INLINE_PASTE_LENGTH = 5_000
 
-export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
 export type { QueuedMessage }
 
 export interface ZookeeperConversationProps {
@@ -63,7 +71,8 @@ export interface ZookeeperConversationProps {
   onProcess: (
     request: string,
     mode: MlCopilotModeId | undefined,
-    attachments: File[]
+    attachments: File[],
+    selections?: Selections | null
   ) => void
   onCancel: () => void
   onMigrateKcl?: () => void
@@ -104,142 +113,20 @@ export interface ZookeeperConversationProps {
   onLoadOlderMessages?: () => void
 }
 
-const getModeOption = (
-  mode: MlCopilotModeId | undefined,
-  modeOptions?: MlCopilotModeOption[]
-): MlCopilotModeOption | undefined =>
-  modeOptions?.find((option) => option.id === mode)
-
-const getSelectableModeOption = (
-  mode: MlCopilotModeId | undefined,
-  modeOptions?: MlCopilotModeOption[]
-): MlCopilotModeOption | undefined => {
-  const option = getModeOption(mode, modeOptions)
-  return option && !option.disabled ? option : undefined
-}
-
-const getFirstSelectableMode = (
-  modeOptions?: MlCopilotModeOption[]
-): MlCopilotModeOption | undefined =>
-  modeOptions?.find((option) => !option.disabled)
-
-export interface MlCopilotModesProps {
-  onClick: (mode: MlCopilotModeId) => void
-  children: ReactNode
-  current?: MlCopilotModeId
-  modeOptions: MlCopilotModeOption[]
-}
-
-const MlCopilotModes = (props: MlCopilotModesProps) => {
-  return (
-    <>
-      <Popover className="relative min-w-0 max-w-full">
-        <Popover.Button
-          data-testid="ml-copilot-efforts-button"
-          className="h-7 max-w-full min-w-0 bg-default flex flex-row items-center gap-1 m-0 pl-1 pr-1.5 rounded-sm"
-        >
-          {props.children}
-          <CustomIcon
-            name="caretUp"
-            className="w-5 h-5 flex-none ui-open:rotate-180"
-          />
-        </Popover.Button>
-
-        <Popover.Panel className="absolute bottom-full left-0 z-20 flex flex-col gap-2 bg-default mb-1 p-2 border border-chalkboard-70 text-xs rounded-md min-w-[240px]">
-          {({ close }) => (
-            <>
-              {props.modeOptions.map((mode) => (
-                <button
-                  type="button"
-                  key={mode.id}
-                  disabled={mode.disabled}
-                  onClick={() => {
-                    if (mode.disabled) return
-                    close()
-                    props.onClick(mode.id)
-                  }}
-                  className={`flex w-full flex-row items-start gap-2 p-2 pr-4 rounded-md border text-left ${
-                    props.current === mode.id ? 'border-primary' : ''
-                  } ${
-                    mode.disabled
-                      ? 'cursor-not-allowed opacity-60'
-                      : 'cursor-pointer hover:bg-2'
-                  }`}
-                  data-testid={`ml-copilot-effort-button-${mode.id}`}
-                >
-                  <CustomIcon
-                    name={mode.icon}
-                    className="w-5 h-5 shrink-0 mt-0.5"
-                  />
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <span className="font-medium">{mode.label}</span>
-                    <span className="text-chalkboard-70 text-[11px] leading-tight">
-                      {mode.description}
-                    </span>
-                    {mode.disabled && (
-                      <span className="text-primary text-[11px] leading-tight">
-                        Upgrade your plan to use this mode.
-                      </span>
-                    )}
-                  </div>
-                </button>
-              ))}
-            </>
-          )}
-        </Popover.Panel>
-      </Popover>
-    </>
-  )
-}
-
 export interface ZookeeperExtraInputsProps {
-  context?: Extract<ZookeeperManagerPromptContext, { type: 'selections' }>
-  mode?: MlCopilotModeId
-  onSetMode: (mode: MlCopilotModeId) => void
-  onAttachFiles: () => void
   onCaptureScreenshot: () => void
   onAnnotateScreenshot: () => void
   attachmentsDisabled?: boolean
   isZoodleActive?: boolean
-  modeOptions?: MlCopilotModeOption[]
 }
 
 export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
-  const currentMode = getSelectableModeOption(props.mode, props.modeOptions)
-  const modeOptions = props.modeOptions ?? []
-
   return (
     <div
       className="flex min-w-0 flex-1 items-end"
       data-testid="ml-ephant-extra-inputs"
     >
       <div className="flex w-full min-w-0 flex-wrap items-end gap-1">
-        {props.context && (
-          <MlCopilotSelectionsContext selections={props.context} />
-        )}
-        {SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN && currentMode && (
-          <MlCopilotModes
-            onClick={props.onSetMode}
-            current={props.mode}
-            modeOptions={modeOptions}
-          >
-            <CustomIcon name={currentMode.icon} className="w-5 h-5 flex-none" />
-            <span className="min-w-0 truncate">{currentMode.label}</span>
-          </MlCopilotModes>
-        )}
-        <button
-          type="button"
-          data-testid="ml-ephant-attachments-button"
-          onClick={props.onAttachFiles}
-          disabled={props.attachmentsDisabled}
-          className="h-7 w-7 bg-default flex items-center justify-center rounded-sm m-0 p-0 flex-none disabled:opacity-60"
-          aria-label="Attach files"
-        >
-          <CustomIcon name="paperclip" className="w-5 h-5" />
-          <Tooltip position="top" hoverOnly={true}>
-            <span>Attach files</span>
-          </Tooltip>
-        </button>
         <button
           type="button"
           data-testid="ml-ephant-screenshot-button"
@@ -298,53 +185,6 @@ export interface ZookeeperContextsProps {
   contexts: ZookeeperManagerPromptContext[]
 }
 
-type SelectionContext = Extract<
-  ZookeeperManagerPromptContext,
-  { type: 'selections' }
->
-
-function MlCopilotSelectionsContext({
-  selections,
-}: {
-  selections: SelectionContext
-}) {
-  const model = useContext(ZookeeperSelectionModel)
-  return model ? (
-    <ZookeeperSelectionBadge selections={selections} model={model} />
-  ) : (
-    <LegacyZookeeperSelectionBadge selections={selections} />
-  )
-}
-
-function LegacyZookeeperSelectionBadge({
-  selections,
-}: {
-  selections: SelectionContext
-}) {
-  const { kclManager } = useSingletons()
-  return <ZookeeperSelectionBadge selections={selections} model={kclManager} />
-}
-
-function ZookeeperSelectionBadge({
-  selections,
-  model,
-}: {
-  selections: SelectionContext
-  model: SelectionModel
-}) {
-  const selectionText = getSelectionTypeDisplayText(
-    model.ast,
-    selections.data,
-    model.artifactGraph
-  )
-  return selectionText ? (
-    <button className="group/tool h-7 bg-default flex-none flex flex-row items-center gap-1 m-0 pl-1 pr-2 rounded-sm">
-      <CustomIcon name="clipboardCheckmark" className="w-6 h-6 block" />
-      {selectionText}
-    </button>
-  ) : null
-}
-
 interface ZookeeperConversationInputProps {
   contexts: ZookeeperManagerPromptContext[]
   onProcess: ZookeeperConversationProps['onProcess']
@@ -370,17 +210,14 @@ export const ZookeeperConversationInput = (
 ) => {
   const { registry } = useApp()
 
-  const fileInputRef = useRef<HTMLInputElement>(null)
-
+  const model = useContext(ZookeeperSelectionModel)
+  const fileDraft = useFileDraft()
+  const appendAttachments = fileDraft.append
   const [mode, setMode] = useState<MlCopilotModeId | undefined>(
     props.initialMlCopilotMode
   )
   const userHasPickedMode = useRef(false)
   const lastModeScopeKey = useRef(props.modeScopeKey)
-  const [attachments, setAttachments] = useState<
-    { file: File; isPastedText: boolean }[]
-  >([])
-  const [isDraggingOver, setIsDraggingOver] = useState(false)
   const [isZoodleActive, setIsZoodleActive] = useState(false)
   const captureZoodleImage = useRef<CaptureZoodleImage>(null)
   const zoodleUpdates = useRef(Promise.resolve())
@@ -400,8 +237,6 @@ export const ZookeeperConversationInput = (
       stopZoodleRuntimeExtension()
     }
   }, [stopZoodleRuntimeExtension])
-
-  // Without this the cursor ends up at the start of the text
 
   // A user pick is local to the current project/chat scope. When that scope
   // changes, resume following the resolved setting/server default.
@@ -450,14 +285,11 @@ export const ZookeeperConversationInput = (
     }
   }
 
-  const onClick = (value: string) => {
-    if (props.disabled) return
-
-    if (!value && attachments.length === 0) return
-
+  const onClick = (value: string, attachments?: PromptAttachments) => {
+    if (props.disabled) return false
+    const files = [...(attachments?.files ?? [])]
     const zoodle = isZoodleActive ? captureZoodleAttachment(true) : undefined
     if (trap(zoodle)) return false
-    const files = attachments.map(({ file }) => file)
     if (zoodle) {
       files.push(zoodle)
       stopZoodleRuntimeExtension()
@@ -466,51 +298,11 @@ export const ZookeeperConversationInput = (
     props.onProcess(
       value,
       getSelectableModeOption(mode, modeOptions)?.id,
-      files
+      files,
+      ...(selectionsContext || attachments?.references.length
+        ? [promptSelection(attachments)]
+        : [])
     )
-
-    setAttachments([])
-  }
-
-  const deduplicateFileName = (
-    name: string,
-    existingNames: string[]
-  ): string => {
-    if (!existingNames.includes(name)) return name
-    const dotIndex = name.lastIndexOf('.')
-    const base = dotIndex !== -1 ? name.slice(0, dotIndex) : name
-    const ext = dotIndex !== -1 ? name.slice(dotIndex) : ''
-    let i = 1
-    while (existingNames.includes(`${base}-${i}${ext}`)) i++
-    return `${base}-${i}${ext}`
-  }
-
-  const appendAttachments = (
-    files: File[],
-    { isPastedText = false }: { isPastedText?: boolean } = {}
-  ) => {
-    if (!files.length) return
-    setAttachments((current) => {
-      const next = [...current]
-      for (const file of files) {
-        const newName = deduplicateFileName(
-          file.name,
-          next.map((f) => f.file.name)
-        )
-        if (newName !== file.name) {
-          next.push({
-            file: new File([file], newName, {
-              type: file.type,
-              lastModified: file.lastModified,
-            }),
-            isPastedText,
-          })
-        } else {
-          next.push({ file, isPastedText })
-        }
-      }
-      return next
-    })
   }
 
   const appendDataUrlAttachment = (dataUrl: string, fileName: string) => {
@@ -519,11 +311,6 @@ export const ZookeeperConversationInput = (
       return
     }
     appendAttachments([file])
-  }
-
-  const onAttachFiles = () => {
-    if (props.disabled) return
-    fileInputRef.current?.click()
   }
 
   const onCaptureScreenshot = () => {
@@ -573,57 +360,6 @@ export const ZookeeperConversationInput = (
     }
   }
 
-  const onFileInputChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? [])
-    if (!files.length) return
-
-    appendAttachments(files)
-
-    event.target.value = ''
-  }
-
-  const onRemoveAttachment = (index: number) => {
-    setAttachments((current) => current.filter((_, i) => i !== index))
-  }
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-  }
-
-  const handleDragEnter = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (props.disabled) return
-    if (isExternalFileDrag(e)) {
-      setIsDraggingOver(true)
-    }
-  }
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    // Only set to false if we're leaving the container (not entering a child)
-    const rect = e.currentTarget.getBoundingClientRect()
-    const x = e.clientX
-    const y = e.clientY
-    if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) {
-      setIsDraggingOver(false)
-    }
-  }
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setIsDraggingOver(false)
-    if (props.disabled) return
-
-    const files = Array.from(e.dataTransfer.files)
-    if (!files.length) return
-
-    appendAttachments(files)
-  }
-
   const handlePaste = (e: React.ClipboardEvent) => {
     if (props.disabled) return
 
@@ -671,96 +407,54 @@ export const ZookeeperConversationInput = (
 
   return (
     <div className="flex min-h-0 flex-col p-4 gap-2">
-      <div
-        className={`relative flex min-h-0 flex-col gap-2 ${isDraggingOver ? 'border-ml-green border-dashed' : ''}`}
-        onDragOver={handleDragOver}
-        onDragEnter={handleDragEnter}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        {isDraggingOver && (
-          <div className="absolute inset-0 bg-ml-green/10 flex items-center justify-center pointer-events-none z-10 rounded">
-            <span className="text-sm text-ml-green font-medium">
-              Drop files to attach
-            </span>
-          </div>
-        )}
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          onChange={onFileInputChange}
-          className="hidden"
-        />
-        <Composer
-          surface="conversation"
-          label="Message Zookeeper"
-          testId="ml-ephant-conversation-input"
-          sendId="ml-ephant-conversation-input-button"
-          key={JSON.stringify([props.modeScopeKey, props.defaultPrompt])}
-          placeholder={
-            props.isProcessing ? 'Queue a follow-up…' : 'Ask Zookeeper…'
-          }
-          initialText={props.defaultPrompt}
-          disabled={props.disabled}
-          allowEmpty={attachments.length > 0 || isZoodleActive}
-          onPasteCapture={handlePaste}
-          onSubmit={onClick}
-        />
-        {attachments.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {attachments.map(({ file, isPastedText }, index) => (
-              <div
-                key={`${file.name}-${file.lastModified}-${file.size}`}
-                className={`relative flex items-center gap-1 rounded bg-chalkboard-10 dark:bg-chalkboard-90 border border-chalkboard-20 dark:border-chalkboard-80 text-xs ${isImageMimetype(file.type) ? '' : 'py-1 pl-2 pr-8'}`}
-                title={file.name}
-              >
-                <ZookeeperAttachment
-                  file={file}
-                  className="m-0 flex min-w-0 items-center gap-1 border-0 bg-transparent p-0 text-left text-xs focus-visible:ring-2 focus-visible:ring-ml-green"
-                >
-                  <ZookeeperAttachmentPreview
-                    file={file}
-                    isPastedText={isPastedText}
-                  />
-                </ZookeeperAttachment>
-                <button
-                  type="button"
-                  onClick={() => onRemoveAttachment(index)}
-                  className="group absolute right-0 top-0 m-0 flex h-6 w-6 items-center justify-center rounded-sm border-none bg-transparent p-0 hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-appForeground"
-                  aria-label={
-                    isImageMimetype(file.type)
-                      ? `Remove image ${index + 1}`
-                      : `Remove ${file.name}`
-                  }
-                >
-                  <CustomIcon
-                    name="close"
-                    className="w-5 h-5 rounded-sm bg-chalkboard-20 text-chalkboard-80 dark:bg-chalkboard-80 dark:text-chalkboard-20 group-hover:brightness-110"
-                  />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+      <div className="relative flex min-h-0 flex-col gap-2">
+        <ConversationMode.Provider
+          value={{
+            current: mode,
+            modeOptions: props.modeOptions ?? [],
+            onClick: (m) => {
+              userHasPickedMode.current = true
+              setMode(m)
+              props.onMlCopilotModeChange?.(m)
+            },
+          }}
+        >
+          <Composer
+            surface="conversation"
+            label="Message Zookeeper"
+            testId="ml-ephant-conversation-input"
+            sendId="ml-ephant-conversation-input-button"
+            key={JSON.stringify([props.modeScopeKey, props.defaultPrompt])}
+            placeholder={
+              props.isProcessing ? 'Queue a follow-up…' : 'Ask Zookeeper…'
+            }
+            initialText={props.defaultPrompt}
+            disabled={props.disabled}
+            allowEmpty={isZoodleActive}
+            fileDraft={fileDraft}
+            preview={previewFile}
+            attachmentSources={
+              model && selectionsContext
+                ? [
+                    kclSelectionSource(() =>
+                      selectionPin(model, selectionsContext.data)
+                    ),
+                  ]
+                : []
+            }
+            onPasteCapture={handlePaste}
+            onSubmit={onClick}
+          />
+        </ConversationMode.Provider>
         <div
           className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-1"
           data-testid="ml-ephant-composer-actions"
         >
           <ZookeeperExtraInputs
-            context={selectionsContext}
-            mode={mode}
-            onSetMode={(m) => {
-              userHasPickedMode.current = true
-              setMode(m)
-              props.onMlCopilotModeChange?.(m)
-            }}
-            onAttachFiles={onAttachFiles}
             onCaptureScreenshot={onCaptureScreenshot}
             onAnnotateScreenshot={onAnnotateScreenshot}
             attachmentsDisabled={props.disabled}
             isZoodleActive={isZoodleActive}
-            modeOptions={props.modeOptions}
           />
           <div className="flex flex-none flex-row gap-1">
             {props.onRestoreMigration && (
@@ -1133,6 +827,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
           ) : null}
           <div className="flex shrink-0 flex-col border-t b-4">
             <ZookeeperConversationInput
+              key={props.modeScopeKey}
               contexts={props.contexts}
               disabled={props.disabled || props.isLoading}
               hasPromptCompleted={props.hasPromptCompleted}

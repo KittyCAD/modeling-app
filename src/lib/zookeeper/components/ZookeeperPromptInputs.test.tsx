@@ -17,8 +17,19 @@ import type { ZookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 
-it('submits a Home project prompt once when Enter is held down', () => {
-  const start = vi.fn()
+it('keeps project cards free of prompt inputs and opens completed conversations', () => {
+  const open = vi.fn()
+  const items: ReturnType<ZookeeperHomeService['conversationsFor']> = [
+    {
+      id: 'task',
+      label: 'Make a bracket',
+      summaryLoading: false,
+      status: 'complete',
+      preparing: false,
+      queuedPromptCount: 0,
+      updatedAt: 1,
+    },
+  ]
   const service: ZookeeperHomeService = {
     watchProject: vi.fn(),
     conversationsFor: () => [],
@@ -29,7 +40,7 @@ it('submits a Home project prompt once when Enter is held down', () => {
     setPaneOpen: vi.fn(),
   }
 
-  render(
+  const card = (service: ZookeeperHomeService) => (
     <HomeProjectConversations
       project={{
         id: 'bracket',
@@ -40,18 +51,16 @@ it('submits a Home project prompt once when Enter is held down', () => {
       }}
       service={service}
       getEditor={() => ({}) as KclManager}
-      onOpen={vi.fn()}
-      onStart={start}
-      disabled={false}
+      onOpen={open}
     />
   )
-
-  const prompt = screen.getByRole('textbox', { name: 'Prompt for Bracket' })
-  enter(prompt, '  Make a bracket  ')
-  fireEvent.keyDown(prompt, { key: 'Enter' })
-  fireEvent.keyDown(prompt, { key: 'Enter', repeat: true })
-
-  expect(start.mock.calls).toEqual([['Make a bracket']])
+  const { rerender } = render(card(service))
+  expect(screen.queryByRole('textbox')).toBeNull()
+  rerender(card({ ...service, conversationsFor: () => items }))
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.queryByRole('button', { name: /Next task/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Done for Bracket' }))
+  expect(open).toHaveBeenCalledWith('task')
 })
 
 it('sends a drawer reply with Enter after text composition finishes', async () => {

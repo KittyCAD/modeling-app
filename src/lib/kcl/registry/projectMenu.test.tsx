@@ -19,7 +19,6 @@ import {
   contextualCommandsService,
   MODE_MODELING_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
-import { MachineManager } from '@src/lib/MachineManager'
 import { settingsService } from '@src/registry/contracts/settings'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { createCommandsExtension } from '@src/registry/extensions/commands'
@@ -81,11 +80,7 @@ async function setup() {
   const registry = new Registry()
   disposers.push(() => registry.dispose())
   await registry.configure([
-    createCommandsExtension(
-      factory({
-        create: () => ({ exports: { manager: new MachineManager() } }),
-      })
-    ),
+    createCommandsExtension(),
     provideWasmPromise(() => new Promise<ModuleType>(() => {})),
     provide(editorsService, editors as EditorsService),
     provide(settingsService, settings),

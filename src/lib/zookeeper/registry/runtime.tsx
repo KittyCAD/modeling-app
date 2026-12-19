@@ -1378,7 +1378,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     }
     type Intent =
       | { type: 'select'; conversationId?: string }
-      | { type: 'prompt'; prompt: string }
+      | { type: 'prompt'; prompt: string; attachments?: File[] }
     const pendingDestination = signal<{
       id: string
       projectPath: string
@@ -1460,7 +1460,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           controller.sendOrQueue(
             request.intent.prompt,
             mode?.project ?? mode?.user,
-            []
+            request.intent.attachments ?? []
           )
         })
         return () => {
@@ -1493,10 +1493,11 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
                 projectController.value = undefined
             }
           },
-          openWithPrompt(projectPath, prompt, address) {
+          openWithPrompt(projectPath, prompt, address, attachments) {
             return navigateToConversation(address, projectPath, {
               type: 'prompt',
               prompt,
+              attachments,
             })
           },
         }),

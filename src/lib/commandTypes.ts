@@ -1,3 +1,4 @@
+import type { Operation } from '@src/lib/commands/operation'
 import type { KclExpressionInputContext } from '@src/components/CommandBar/CommandKclInput'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EntityType } from '@kittycad/lib'
@@ -15,7 +16,6 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { Artifact } from '@src/lang/std/artifactGraph'
 import type { Expr, Name, VariableDeclaration } from '@src/lang/wasm'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
   CommandBarContext,
@@ -134,6 +134,9 @@ export type Command<
   name: CommandName
   groupId: T['id']
   needsReview: boolean
+  operation?: Operation
+  /** Action label for a command with a single form submission. */
+  submitLabel?: string
   reviewMessage?:
     | ReactNode
     | ((commandBarContext: CommandBarContext) => ReactNode)
@@ -151,6 +154,10 @@ export type Command<
   }
   displayName?: string
   description?: string
+  /** Natural language examples for retrieval, never executed as arguments. */
+  examples?: readonly string[]
+  /** A single literal the Composer can show in a proposed step. */
+  previewArgument?: { key: string; kind: 'length' | 'angle' }
   icon?: Icon
   hide?: TARGET[number]
   hideFromSearch?: boolean
@@ -199,6 +206,7 @@ export type CommandArgumentConfig<
 > = {
   /** Whether to offer this argument in the current machine context. */
   available?: (context: C) => boolean
+  renderer?: string
   displayName?: string
   description?: string
   /** Reference documentation shown on demand, separate from command-bar hints. */
@@ -230,7 +238,6 @@ export type CommandArgumentConfig<
         | ((
             commandBarContext: {
               argumentsToSubmit: Record<string, unknown>
-              machineManager?: MachineManager
             }, // Should be the commandbarMachine's context, but it creates a circular dependency
             machineContext?: C
           ) => ReadonlyArray<CommandArgumentOption<OutputType>>)
@@ -391,6 +398,7 @@ export type CommandArgument<
   OutputType,
   T extends AnyStateMachine = AnyStateMachine,
 > = {
+  renderer?: string
   displayName?: string
   description?: string
   /** Reference documentation shown on demand, separate from command-bar hints. */

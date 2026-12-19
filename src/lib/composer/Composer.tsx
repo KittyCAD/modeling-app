@@ -15,12 +15,17 @@ import {
 } from 'react'
 import type {
   ComposerAction,
+  ComposerControl,
+  ComposerInput,
+  ComposerAttachmentSource,
   ComposerBehavior,
   Surface,
 } from '@src/lib/composer/registry/contract'
+import { useAttachments, useFileDraft } from '@src/lib/composer/attachments'
 import styles from './Composer.module.css'
 
 export interface Props {
+  commands?: ComposerInput['commands']
   surface: Surface
   label: string
   placeholder?: string
@@ -33,10 +38,11 @@ export interface Props {
   onDraftChange?: (text: string) => void
   sendLabel?: string
   initialText?: string
-  onSubmit?: (
-    text: string
-  ) => boolean | undefined | Promise<boolean | undefined>
-  controls?: ReactNode
+  onSubmit?: ComposerAction['run']
+  attachmentSources?: readonly ComposerAttachmentSource[]
+  fileDraft?: ReturnType<typeof useFileDraft>
+  preview?: (file: File, pasted: boolean) => ReactNode
+  controls?: readonly ComposerControl[]
   sendId?: string
   allowEmpty?: boolean
   hideSend?: boolean
@@ -55,7 +61,7 @@ export function Composer(props: Props) {
   useSignals()
   const { surface, label, testId, behaviors, disabled, onClose } = props
   const [text, setText] = useState(props.initialText ?? '')
-  const [selected, select] = useState<number>()
+  const [selectedId, select] = useState<string>()
   const [pending, setPending] = useState(false)
   const [dictating, setDictating] = useState(false)
   const [error, setError] = useState('')
@@ -76,11 +82,31 @@ export function Composer(props: Props) {
     })
     editor.focus()
   }
-  const input = { text, surface, insert }
-  const actions = behaviors.flatMap((b) => b.actions?.(input) ?? [])
-  if (!props.onSubmit)
+  const localDraft = useFileDraft()
+  const attachments = useAttachments(
+    Array.from(
+      new Map(props.attachmentSources?.map((s) => [s.id, s])).values()
+    ),
+    surface,
+    behaviors.find((b) => b.attachmentContext)?.attachmentContext?.(),
+    props.fileDraft ?? localDraft,
+    !!disabled || pending,
+    setError,
+    props.preview ?? behaviors.find((b) => b.preview)?.preview
+  )
+  const hasFiles = (props.fileDraft ?? localDraft).items.length > 0
+  const input = { text, surface, insert, hasFiles, commands: props.commands }
+  const menu = behaviors
+    .map((b) => b.menu?.(input))
+    .find((result) => result !== undefined)
+  const actions = menu
+    ? [...menu]
+    : hasFiles
+      ? []
+      : behaviors.flatMap((b) => b.actions?.(input) ?? [])
+  if (!menu && !props.onSubmit)
     actions.push(...behaviors.flatMap((b) => b.fallback?.(input) ?? []))
-  if (props.onSubmit && text.trim() && actions.length)
+  if (!menu && props.onSubmit && text.trim() && actions.length)
     actions.push({
       id: 'send',
       label: 'Send message',
@@ -88,16 +114,29 @@ export function Composer(props: Props) {
       run: props.onSubmit,
     })
   const first = actions.findIndex((a) => !a.disabled && !a.explicit)
+  const position = actions.findIndex((a) => a.id === selectedId)
+  const selected = position < 0 ? undefined : position
   const index =
     selected !== undefined && actions[selected] && !actions[selected].disabled
       ? selected
       : first
   const active = actions[index]
   async function execute(action?: ComposerAction) {
-    if (dictating || disabled || busy.current || action?.disabled) return
+    if (
+      attachments.loading ||
+      dictating ||
+      disabled ||
+      busy.current ||
+      (!action && menu !== undefined) ||
+      action?.disabled
+    )
+      return
     const editor = view.current
     if (!editor) return
-    if (!action && (!props.onSubmit || (!text.trim() && !props.allowEmpty)))
+    if (
+      !action &&
+      (!props.onSubmit || (!text.trim() && !props.allowEmpty && !hasFiles))
+    )
       return
     busy.current = true
     setPending(true)
@@ -108,9 +147,18 @@ export function Composer(props: Props) {
         for (const behavior of behaviors)
           if (behavior.prepare) message = await behavior.prepare(message)
       if (view.current !== editor || initial.current.disabled) return
-      const result = action ? action.run(message) : props.onSubmit?.(message)
+      const send = action?.run ?? props.onSubmit
+      const withAttachments =
+        (!action || action.message) && (hasFiles || attachments.hasPins)
+      const result = withAttachments
+        ? send?.([message, ...attachments.text].filter(Boolean).join('\n\n'), {
+            files: attachments.files,
+            references: attachments.references,
+          })
+        : send?.(message)
       const submitted = result instanceof Promise ? await result : result
       if (submitted === false || view.current !== editor) return
+      if (withAttachments) attachments.clear()
       if (editor.state.doc.toString() === text) {
         editor.setState(createState('', props))
         setText('')
@@ -233,56 +281,74 @@ export function Composer(props: Props) {
         do {
           pos = (pos + actions.length + (down ? 1 : -1)) % actions.length
         } while (actions[pos].disabled)
-        select(pos)
+        select(actions[pos].id)
         return true
       }
       return false
     }
   })
   return (
-    <div className={styles.composer} aria-busy={pending}>
-      <div className={styles.pill} onPasteCapture={props.onPasteCapture}>
-        <div className={styles.editor} ref={root} />
-        {props.controls}
-        <ComposerDictation
-          disabled={!!disabled || pending}
-          onActiveChange={setDictating}
-          onTranscript={(value) => {
-            const editor = view.current
-            if (!editor) return
-            const { from, to } = editor.state.selection.main
-            const space =
-              from > 0 && !/\s/.test(editor.state.sliceDoc(from - 1, from))
-                ? ' '
-                : ''
-            insert(from, to, space + value)
-          }}
-        />
-        {!props.hideSend && (
-          <button
-            type="button"
-            className={styles.send}
-            disabled={
-              dictating || disabled || pending || (!active && !props.onSubmit)
-            }
-            aria-label={active?.label ?? props.sendLabel ?? 'Send'}
-            data-testid={props.sendId}
-            onClick={() => void execute(active)}
-          >
-            <svg
-              aria-hidden
-              width="18"
-              height="18"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
+    <div className={styles.composer} aria-busy={pending || attachments.loading}>
+      <div
+        className={styles.pill}
+        onPasteCapture={props.onPasteCapture}
+        {...attachments.events}
+      >
+        {attachments.chips}
+        <div className={styles.row}>
+          {attachments.menu}
+          <div className={styles.editor} ref={root} />
+          {props.controls?.map(({ id, Component }) => (
+            <Component
+              key={id}
+              surface={surface}
+              disabled={!!disabled || pending || dictating}
+            />
+          ))}
+          <ComposerDictation
+            disabled={!!disabled || pending}
+            onActiveChange={setDictating}
+            onTranscript={(value) => {
+              const editor = view.current
+              if (!editor) return
+              const { from, to } = editor.state.selection.main
+              const space =
+                from > 0 && !/\s/.test(editor.state.sliceDoc(from - 1, from))
+                  ? ' '
+                  : ''
+              insert(from, to, space + value)
+            }}
+          />
+          {!props.hideSend && (
+            <button
+              type="button"
+              className={styles.send}
+              disabled={
+                attachments.loading ||
+                dictating ||
+                disabled ||
+                pending ||
+                (!active && (menu !== undefined || !props.onSubmit))
+              }
+              aria-label={active?.label ?? props.sendLabel ?? 'Send'}
+              data-testid={props.sendId}
+              onClick={() => void execute(active)}
             >
-              <path d="M10 16V4m-5 5 5-5 5 5" />
-            </svg>
-          </button>
-        )}
+              <svg
+                aria-hidden
+                width="18"
+                height="18"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              >
+                <path d="M10 16V4m-5 5 5-5 5 5" />
+              </svg>
+            </button>
+          )}
+        </div>
       </div>
       {actions.length > 0 ? (
         <div
@@ -302,7 +368,7 @@ export function Composer(props: Props) {
               data-testid={a.testId}
               onMouseDown={(event) => event.preventDefault()}
               onMouseMove={() => {
-                if (!a.disabled && !a.explicit) select(i)
+                if (!a.disabled && !a.explicit) select(a.id)
               }}
               onClick={() => void execute(a)}
             >

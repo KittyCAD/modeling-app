@@ -1,3 +1,20 @@
+import { createElement } from 'react'
+import { useSignals } from '@preact/signals-react/runtime'
+import { settingsService } from '@src/registry/contracts/settings'
+import {
+  ConversationModeControl,
+  ProjectModeControl,
+  projectMode,
+} from '@src/lib/zookeeper/components/ModeControl'
+import {
+  composerControlsFacet,
+  type ComposerControl,
+} from '@src/lib/composer/registry/contract'
+import { promptSelection } from '@src/lib/kcl/registry/promptSelection'
+import {
+  fileContributions,
+  previewFile,
+} from '@src/lib/zookeeper/registry/attachments'
 import { newProjectService } from '@src/lib/homeProjects/registry/contract'
 import type { ComposerAction } from '@src/lib/composer/registry/contract'
 import { factory, contribute } from 'plankton'
@@ -22,6 +39,7 @@ export const chatBehavior = factory({
   key: 'zookeeper.composer',
   dependencies: {
     auth: observeService(authService),
+    settings: observeService(settingsService),
     newProject: observeService(newProjectService),
     sessions: observeService(projectSessionService),
     connections: observeService(projectConnectionsService),
@@ -31,11 +49,49 @@ export const chatBehavior = factory({
     actions: observeService(homeProjectActionsService),
   },
   create(inputs) {
+    const modeControl: ComposerControl = {
+      id: 'zookeeper.mode',
+      Component: ({ surface, disabled }) => {
+        useSignals()
+        if (surface === 'conversation')
+          return createElement(ConversationModeControl, { disabled })
+        const settings = inputs.settings.current.value
+        const session = inputs.sessions.current.value?.currentSession.value
+        const project = session?.project.value
+        if (
+          !settings ||
+          !project?.metadata.readWriteAccess ||
+          !inputs.auth.current.value?.isLoggedIn.value
+        )
+          return null
+        const controller = inputs.connections.current.value?.forPath(
+          project.contents.path
+        )
+        if (!controller) return null
+        return createElement(ProjectModeControl, {
+          controller,
+          settings,
+          disabled,
+          below: surface === 'palette',
+        })
+      },
+    }
     const behavior: ComposerBehavior = {
       id: 'zookeeper',
-      fallback: ({ surface, text }) => {
+      preview: previewFile,
+      attachmentContext: () => {
+        const session = inputs.sessions.current.value?.currentSession.value
+        if (session)
+          return inputs.connections.current.value?.activeGroupForPath?.(
+            session.project.value.contents.path
+          )
+      },
+      fallback: ({ surface, text, hasFiles }) => {
         const prompt = text.trim()
-        if (surface === 'conversation' || !prompt || prompt.startsWith('/'))
+        if (
+          surface === 'conversation' ||
+          (!hasFiles && (!prompt || prompt.startsWith('/')))
+        )
           return []
         const auth = inputs.auth.current.value
         const account = auth?.user.value?.id
@@ -61,7 +117,7 @@ export const chatBehavior = factory({
               label: 'Ask Zookeeper',
               description: project.metadata.title,
               message: true,
-              run: (message) => {
+              run: (message, attachments) => {
                 if (
                   inputs.connections.current
                     .peek()
@@ -73,7 +129,18 @@ export const chatBehavior = factory({
                 )
                   return false
                 inputs.home.current.peek()?.setPaneOpen(true)
-                controller.sendOrQueue(message, undefined, [])
+                const settings = inputs.settings.current.peek()
+                controller.sendOrQueue(
+                  message,
+                  settings
+                    ? projectMode(
+                        controller.actor.getSnapshot().context,
+                        settings
+                      )
+                    : undefined,
+                  attachments?.files ?? [],
+                  promptSelection(attachments)
+                )
               },
             },
           ]
@@ -89,7 +156,7 @@ export const chatBehavior = factory({
                 label: 'Create new project and ask Zookeeper',
                 description: destination.label,
                 message: true,
-                run: async (message) => {
+                run: async (message, attachments) => {
                   const current = () =>
                     auth.isLoggedIn.peek() &&
                     auth.user.peek()?.id === account &&
@@ -102,7 +169,8 @@ export const chatBehavior = factory({
                   await quick.openWithPrompt(
                     project.path,
                     message,
-                    project.address
+                    project.address,
+                    ...(attachments?.files.length ? [attachments.files] : [])
                   )
                 },
               },
@@ -130,7 +198,7 @@ export const chatBehavior = factory({
               description: 'Zookeeper',
               explicit: true,
               message: true,
-              run: async (message) => {
+              run: async (message, attachments) => {
                 if (auth.user.peek()?.id !== account || !auth.isLoggedIn.peek())
                   return false
                 const result = await actions.open(p)
@@ -148,13 +216,24 @@ export const chatBehavior = factory({
                       'Open this project before starting a conversation.'
                     )
                   )
-                await quick.openWithPrompt(path, message, result.address)
+                await quick.openWithPrompt(
+                  path,
+                  message,
+                  result.address,
+                  ...(attachments?.files.length ? [attachments.files] : [])
+                )
               },
             })
           ),
         ]
       },
     }
-    return { items: [contribute(composerBehaviorsFacet, () => behavior)] }
+    return {
+      items: [
+        contribute(composerControlsFacet, () => modeControl),
+        contribute(composerBehaviorsFacet, () => behavior),
+        ...fileContributions,
+      ],
+    }
   },
 })

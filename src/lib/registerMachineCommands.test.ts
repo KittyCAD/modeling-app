@@ -1,6 +1,5 @@
 import { expect, it, vi } from 'vitest'
 import { assign, createActor, setup } from 'xstate'
-import { MachineManager } from '@src/lib/MachineManager'
 import { registerMachineCommands } from '@src/lib/registerMachineCommands'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
@@ -26,7 +25,6 @@ function fixture(forceDisable = false) {
     input: {
       commands: [],
       wasmInstancePromise: Promise.resolve({} as ModuleType),
-      machineManager: new MachineManager(),
     },
   }).start()
   const unregister = registerMachineCommands(commands, {

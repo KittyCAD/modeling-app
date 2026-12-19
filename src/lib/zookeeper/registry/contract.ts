@@ -61,7 +61,8 @@ export const zookeeperQuickPromptService = service<{
   openWithPrompt: (
     projectPath: string,
     prompt: string,
-    address: ProjectAddress
+    address: ProjectAddress,
+    attachments?: File[]
   ) => Promise<void>
   attach: (controller: ZookeeperSessionController) => () => void
 }>('zookeeper.quickPrompt')

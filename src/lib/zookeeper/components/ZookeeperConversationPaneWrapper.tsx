@@ -15,7 +15,8 @@ import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import { useModelingContext } from '@src/hooks/useModelingContext'
-import { useApp } from '@src/lib/boot'
+import { ZookeeperSelectionModel } from '@src/lib/zookeeper/components/ZookeeperConversation'
+import { useApp, useSingletons } from '@src/lib/boot'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import type { LayoutPanelProps } from '@src/components/layout/Panel'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
@@ -44,6 +45,7 @@ export function ZookeeperConversationPaneWrapper(
   const canMigrateKcl =
     projectSignal.value?.executingEditor.value?.kclProgramVersionSignal
       .value === '2.0'
+  const { kclManager } = useSingletons()
   const { context: contextModeling } = useModelingContext()
   const settingsValues = settings.useSettings()
   const user = auth.useUser()
@@ -76,20 +78,22 @@ export function ZookeeperConversationPaneWrapper(
     return <ZookeeperPane renderFrame={renderFrame} onCopy={onCopy} />
   }
   return (
-    <ZookeeperPane
-      renderFrame={renderFrame}
-      controller={props.controller}
-      canMigrateKcl={canMigrateKcl}
-      selectionRanges={contextModeling.selectionRanges}
-      zookeeperMode={settingsValues.app.zookeeperMode}
-      userAvatarSrc={user?.image}
-      onMlCopilotModeChange={(mode: MlCopilotModeId | undefined) =>
-        settings.actor.send({
-          type: 'set.app.zookeeperMode',
-          data: { level: 'project', value: mode },
-        })
-      }
-    />
+    <ZookeeperSelectionModel.Provider value={kclManager}>
+      <ZookeeperPane
+        renderFrame={renderFrame}
+        controller={props.controller}
+        canMigrateKcl={canMigrateKcl}
+        selectionRanges={contextModeling.selectionRanges}
+        zookeeperMode={settingsValues.app.zookeeperMode}
+        userAvatarSrc={user?.image}
+        onMlCopilotModeChange={(mode: MlCopilotModeId | undefined) =>
+          settings.actor.send({
+            type: 'set.app.zookeeperMode',
+            data: { level: 'project', value: mode },
+          })
+        }
+      />
+    </ZookeeperSelectionModel.Provider>
   )
 }
 
