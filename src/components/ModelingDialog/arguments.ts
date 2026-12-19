@@ -193,6 +193,8 @@ export async function resolveArguments(
         allowArrays: arg.inputType !== 'kcl' || arg.allowArrays,
         allowStringArrays:
           arg.inputType === 'kcl' ? arg.allowStringArrays : undefined,
+        explicitAngleUnits:
+          arg.inputType === 'kcl' ? arg.explicitAngleUnits : undefined,
       })
       if (isErr(parsed) || 'errors' in parsed)
         return new Error(`Invalid expression for ${arg.displayName || name}.`)
