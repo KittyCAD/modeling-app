@@ -48,6 +48,8 @@ const area = Schema.Struct({
 })
 const leaf = Schema.Struct({
   ...area.fields,
+  /** Only the source preference persists. A live tab or project belongs to the arrangement. */
+  binding: Schema.optional(Schema.Literal('workspace', 'selection', 'tab')),
   collapsed: Schema.Boolean,
   autoCollapse: Schema.optional(Schema.Boolean),
   /** Presentation follows the placement even when its source is pinned. */
@@ -242,6 +244,13 @@ export function validLayout(root: Layout): boolean {
   function visit(node: Layout): boolean {
     if (ids.has(node.id)) return false
     ids.add(node.id)
+    if (
+      node.kind === 'area' &&
+      node.scope === 'global' &&
+      node.binding &&
+      node.binding !== 'workspace'
+    )
+      return false
     if (node.kind === 'area' && node.areaId === emptyId)
       return node.scope === 'global' && !node.collapsed
     // Area scope describes its input. The placement can use a pinned tab
@@ -602,9 +611,10 @@ export function createArrangement(
     )
   }
   return {
-    // Pins reference live openings and never enter a saved workspace definition.
-    pins: signal(
-      new Map<string, { areaId: string; source: symbol | HeadlessSource }>()
+    pins: signal(new Map<string, { areaId: string; source: symbol }>()),
+    projectSelection: signal<HeadlessSource>(),
+    followsSelection: computed(() =>
+      leaves(current.value.root).some((item) => item.binding === 'selection')
     ),
     definition: workspace,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),

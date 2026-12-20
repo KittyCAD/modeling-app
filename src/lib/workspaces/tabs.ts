@@ -33,7 +33,7 @@ export type WorkspaceTab =
       readonly href: string
       readonly scope: 'project' | 'file'
       readonly opening: OpenProjectSession
-      readonly openFile?: (path: string) => void
+      readonly openFile?: (path: string, newTab?: boolean) => void
       readonly file?: string
       readonly preferred?: string
     }
@@ -131,11 +131,19 @@ export function workspaceTabId(state: unknown, locationKey: string) {
 /** One connected route supplies the picker and Settings with the same live Tab. */
 export type ActiveWorkspace = WorkspaceManagement & {
   tabId: string
-  openFile?: (path: string) => void
+  openFile?: (path: string, newTab?: boolean) => void
   workspace: Workspace
   arrangement: Arrangement
 }
 export type WorkspaceSelection = ReadonlySignal<ActiveWorkspace | undefined>
+
+// Projects follows the workspace's chosen opening even when the tab stays global.
+export function selectedProject(tabs: ReturnType<typeof createWorkspaceTabs>) {
+  const bound = tabs.selection?.value?.arrangement.projectSelection.value
+  if (bound) return bound.opening.project.value
+  const tab = tabs.items.value.find((item) => item.id === tabs.activeId.value)
+  return tab && tab.scope !== 'global' ? tab.opening.project.value : undefined
+}
 
 export function createWorkspaceTabs(location?: () => Location | undefined) {
   const initialHome = homeTab('home', PATHS.HOME)
@@ -191,8 +199,10 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
       })
       for (const [key, owner] of homeEntries)
         if (owner === id) homeEntries.delete(key)
-      for (const layout of layouts.get(id)?.values() ?? [])
+      for (const layout of layouts.get(id)?.values() ?? []) {
         layout.pins.value = new Map()
+        layout.projectSelection.value = undefined
+      }
       layouts.delete(id)
     }
     selectView(id)
@@ -310,7 +320,8 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
             identity: identities.get(tab.id),
             label: tab.file ? title + ' / ' + tab.file : title,
             opening: tab.opening,
-            openFile: tab.openFile,
+            openFile:
+              tab.openFile && ((path: string) => tab.openFile?.(path, true)),
             active,
             editors: active && owners.get(active),
           },
@@ -427,7 +438,7 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
       publish = projectWorkspaceHref,
       preferred?: string,
       replaceProject = false,
-      openFile?: (path: string) => void
+      openFile?: (path: string, newTab?: boolean) => void
     ) {
       const href = publish(binding, requestedWorkspace)
       const preview = requestedWorkspace === 'home.preview'

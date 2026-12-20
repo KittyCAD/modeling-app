@@ -1,3 +1,5 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import type { ComponentProps } from 'react'
 import { pinProject } from '@src/lib/workspaces/pinProject'
 import { area } from '@src/lib/workspaces/presets'
 import { createArrangement } from '@src/lib/workspaces/layout'
@@ -173,6 +175,20 @@ function SettingsDialog() {
         Close settings
       </button>
     </section>
+  )
+}
+function TestWorkspace(
+  props: Omit<ComponentProps<typeof WorkspaceHost>, 'layout' | 'update'> & {
+    arrangement: ReturnType<typeof createArrangement>
+  }
+) {
+  useSignals()
+  return (
+    <WorkspaceHost
+      {...props}
+      layout={props.arrangement.get()}
+      update={props.arrangement.set}
+    />
   )
 }
 function createSession(
@@ -1075,12 +1091,10 @@ describe('project screen', () => {
       })
       render(
         <MemoryRouter>
-          <WorkspaceHost
+          <TestWorkspace
             tabs={tabs}
             arrangement={arrangement}
             areas={services.get(workspaceAreasFacet)}
-            layout={layout}
-            update={arrangement.set}
             context={{ scope: 'global' }}
           />
         </MemoryRouter>
@@ -1975,8 +1989,14 @@ describe('project screen', () => {
       direction: 'horizontal' as const,
       sizes: [50, 50],
       children: [
-        area('browser', 'project', 'files'),
-        area('viewer', 'file', 'test.preview'),
+        {
+          ...area('browser', 'project', 'files'),
+          binding: 'selection' as const,
+        },
+        {
+          ...area('viewer', 'file', 'test.preview'),
+          binding: 'selection' as const,
+        },
       ],
     }
     const arrangement = createArrangement({
@@ -1989,7 +2009,6 @@ describe('project screen', () => {
     const src = '/projects/Bracket/main.kcl'
     const result = pinProject(
       arrangement,
-      ['browser', 'viewer'],
       projects,
       {
         contents: {
@@ -2010,12 +2029,10 @@ describe('project screen', () => {
     expect(opening?.project.peek().metadata.title).toBe('Bracket')
     render(
       <MemoryRouter>
-        <WorkspaceHost
+        <TestWorkspace
           tabs={tabs}
           arrangement={arrangement}
           areas={services.get(workspaceAreasFacet)}
-          layout={layout}
-          update={arrangement.set}
           context={{ scope: 'global' }}
         />
       </MemoryRouter>
@@ -2406,12 +2423,10 @@ describe('project screen', () => {
       defaultVersion: 1,
     })
     const host = render(
-      <WorkspaceHost
+      <TestWorkspace
         tabs={store}
         arrangement={arrangement}
         areas={services.get(workspaceAreasFacet)}
-        layout={layout}
-        update={arrangement.set}
         context={{ scope: 'global' }}
       />
     )

@@ -72,7 +72,7 @@ it('publishes a new project file only after writing it and rejects read-only Pro
     id: 'user.project.test',
     label: 'Team',
     defaultScope: 'project' as const,
-    layout: area('files', 'project'),
+    layout: { ...area('files', 'project'), binding: 'tab' as const },
     defaultVersion: 1,
   }
   const id = await saveToProject(opening, projects, undefined, item)
@@ -80,6 +80,7 @@ it('publishes a new project file only after writing it and rejects read-only Pro
   expect(path).toMatch(/^\/one\/.*\.workspace\.json$/)
   expect(parseDefinition(text)).toMatchObject({
     id,
+    layout: item.layout,
     label: 'Team',
     defaultScope: 'project',
   })

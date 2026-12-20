@@ -543,33 +543,42 @@ it('follows the chosen open project until Unpin or source closure', async () => 
     defaultScope: 'global',
     layout,
   })
-  render(
-    <WorkspaceHost
-      tabs={tabs}
-      arrangement={arrangement}
-      layout={layout}
-      update={arrangement.set}
-      areas={[
-        {
-          scope: 'project',
-          id: 'files',
-          label: 'Files',
-          icon: 'folder',
-          pinnable: true,
-          Unbound: () => <p>Choose a project</p>,
-          Component: ({ opening }) => (
-            <p>Files for {opening.project.value.metadata.title}</p>
-          ),
-        },
-      ]}
-      context={{ scope: 'global' }}
-    />
+  function Host() {
+    useSignals()
+    return (
+      <WorkspaceHost
+        tabs={tabs}
+        arrangement={arrangement}
+        layout={arrangement.get()}
+        update={arrangement.set}
+        areas={[
+          {
+            scope: 'project',
+            id: 'files',
+            label: 'Files',
+            icon: 'folder',
+            pinnable: true,
+            Unbound: () => <p>Choose a project</p>,
+            Component: ({ opening }) => (
+              <p>Files for {opening.project.value.metadata.title}</p>
+            ),
+          },
+        ]}
+        context={{ scope: 'global' }}
+      />
+    )
+  }
+  render(<Host />)
+  await user.click(screen.getByRole('button', { name: 'Show area types' }))
+  await user.click(
+    screen.getByRole('option', { name: 'Follow project selection' })
   )
+  expect(arrangement.get()).toEqual({ ...layout, binding: 'selection' })
   async function pin() {
     await user.click(screen.getByRole('button', { name: 'Show area types' }))
     await user.click(screen.getByRole('option', { name: 'Bracket' }))
     expect(screen.getByText('Files for Bracket')).toBeVisible()
-    expect(arrangement.get()).toEqual(layout)
+    expect(arrangement.get()).toEqual({ ...layout, binding: 'tab' })
   }
   await pin()
   await user.click(screen.getByRole('button', { name: 'Unpin Files' }))
@@ -650,7 +659,7 @@ it.each([
     else await user.keyboard('Files{Enter}')
     if (titles.length > 1) {
       const group = await screen.findByRole('group', {
-        name: 'Pin Files to an open tab',
+        name: 'Files source',
       })
       expect(screen.getByText('Choose a project')).toBeVisible()
       expect(within(group).getByRole('option', { name: 'Plate' })).toBeVisible()
