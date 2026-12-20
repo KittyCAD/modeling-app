@@ -16,6 +16,7 @@ import {
 } from 'three'
 import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import { triTable } from 'three/addons/objects/MarchingCubes.js'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { applyFieldMaterial } from '@src/clientSideScene/localRenderer/implicit/appearance'
 import {
   packFieldScene,
@@ -110,9 +111,14 @@ async function smoke(device) {
 function gridFor(low, high, resolution) {
   const extent = high.map((x, i) => x - low[i])
   const pitch = Math.max(...extent) / resolution
-  const cells = extent.map((span) => Math.ceil(span / pitch) + 2)
-  const paddedLow = low.map((x) => x - pitch)
-  const step = cells.map(() => pitch)
+  // A nearly planar body can be thinner than the longest-axis pitch.
+  // Keep interior samples along that axis without densifying its wide faces.
+  const minimumInteriorCells = 3
+  const step = extent.map((span) =>
+    Math.min(pitch, span / minimumInteriorCells)
+  )
+  const cells = extent.map((span, axis) => Math.ceil(span / step[axis]) + 2)
+  const paddedLow = low.map((x, axis) => x - step[axis])
   return { low: paddedLow, step, cells }
 }
 
@@ -187,8 +193,41 @@ async function createExtractor(device, mode) {
       worker?.terminate()
       table?.destroy()
     },
-    async extract({ data, width, low, high }, resolution) {
-      const { low: paddedLow, step, cells } = gridFor(low, high, resolution)
+    async extract(field, resolution, isCurrent) {
+      const grid = gridFor(field.low, field.high, resolution)
+      if (!gpu || resolution <= 64) return this.extractSlab(field, grid)
+      // Bound the worst-case triangle buffer while leaving all tiles on one lattice.
+      const [nx, ny, nz] = grid.cells
+      const maxBytes = Math.min(
+        32 * 1024 * 1024,
+        device.limits.maxStorageBufferBindingSize
+      )
+      const depth = Math.max(1, Math.floor(maxBytes / (nx * ny * 15 * 16)))
+      const chunks = []
+      let length = 0
+      for (let z = 0; z < nz; z += depth) {
+        if (!isCurrent())
+          throw new DOMException('Preview superseded', 'AbortError')
+        const tile = await this.extractSlab(field, {
+          ...grid,
+          cells: [nx, ny, Math.min(depth, nz - z)],
+          startZ: z,
+        })
+        chunks.push(tile)
+        length += tile.length
+      }
+      const positions = new Float32Array(length)
+      let offset = 0
+      for (const chunk of chunks) {
+        positions.set(chunk, offset)
+        offset += chunk.length
+      }
+      return positions
+    },
+    async extractSlab(
+      { data, width },
+      { low: paddedLow, step, cells, startZ = 0 }
+    ) {
       const sampleBytes = cells.reduce((product, n) => product * (n + 1), 4)
       const vertexBytes = cells.reduce((product, n) => product * n, 15 * 16)
       const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC
@@ -217,7 +256,7 @@ async function createExtractor(device, mode) {
         const grid = new ArrayBuffer(48)
         new Float32Array(grid, 0, 4).set(paddedLow)
         new Float32Array(grid, 16, 4).set(step)
-        new Uint32Array(grid, 32, 4).set(cells)
+        new Uint32Array(grid, 32, 4).set([...cells, startZ])
         device.queue.writeBuffer(uniform, 0, grid)
         device.queue.writeTexture(
           { texture },
@@ -291,7 +330,14 @@ async function createExtractor(device, mode) {
   }
 }
 
-async function buildMesh(device, packed, mode, resolution, webgl) {
+export async function buildMesh(
+  device,
+  packed,
+  mode,
+  resolution,
+  webgl,
+  { isCurrent = () => true, smooth = false, detailFor = () => resolution } = {}
+) {
   const extractor = await createExtractor(device, mode)
   const geometryCache = new Map()
   const model = new Group()
@@ -299,15 +345,26 @@ async function buildMesh(device, packed, mode, resolution, webgl) {
   let drawnTriangles = 0
   try {
     for (const body of packed.bodies) {
+      if (!isCurrent())
+        throw new DOMException('Preview superseded', 'AbortError')
       const source = body.prototype ?? body
       let geometry = geometryCache.get(source)
       if (!geometry) {
-        const positions = await extractor.extract(source, resolution)
+        const positions = await extractor.extract(
+          source,
+          detailFor(source),
+          isCurrent
+        )
         geometry = new BufferGeometry()
         geometry.setAttribute(
           'position',
           new Float32BufferAttribute(positions, 3)
         )
+        if (smooth) {
+          const indexed = mergeVertices(geometry, 1e-6)
+          geometry.dispose()
+          geometry = indexed
+        }
         geometry.computeVertexNormals()
         geometryCache.set(source, geometry)
         uniqueTriangles += positions.length / 9
@@ -321,8 +378,13 @@ async function buildMesh(device, packed, mode, resolution, webgl) {
         mesh.matrix.copy(body.matrix)
       }
       model.add(mesh)
-      drawnTriangles += geometry.attributes.position.count / 3
+      drawnTriangles +=
+        (geometry.index?.count ?? geometry.attributes.position.count) / 3
     }
+  } catch (error) {
+    for (const geometry of geometryCache.values()) geometry.dispose()
+    for (const mesh of model.children) mesh.material.dispose()
+    throw error
   } finally {
     extractor.dispose()
   }

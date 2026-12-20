@@ -23,7 +23,7 @@ const edges = array(
 );
 
 fn point(p: vec3u) -> vec3f {
-    return grid.low.xyz + vec3f(p) * grid.step.xyz;
+    return grid.low.xyz + vec3f(p + vec3u(0, 0, grid.cells.w)) * grid.step.xyz;
 }
 
 fn index(p: vec3u) -> u32 {

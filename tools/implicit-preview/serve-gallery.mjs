@@ -44,11 +44,102 @@ const server = await createServer({
             "'/documents'"
           )
         }
+        if (id.endsWith('/localRenderer/LocalWebGPUSceneView.tsx')) {
+          // The demo does not need an offscreen, full-resolution thumbnail draw.
+          return code.replace(
+            'const captureThumbnail = host.captureThumbnail',
+            'const captureThumbnail = undefined'
+          )
+        }
         if (id.endsWith('/localRenderer/LocalRenderer.ts')) {
           return code
             .replace(
+              "import { meshFromPackedFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'",
+              "import { buildMesh } from '/tools/implicit-preview/mesh-comparison-browser.js'"
+            )
+            .replace(
               "new URLSearchParams(window.location.search).get('implicitSection') === '1'",
-              "window.location.port === '15289'"
+              'false'
+            )
+            .replace(
+              '    const model = this.implicitModel\n    if (!model) return\n    const { token, firstDraw } = model',
+              '    const model = this.implicitModel\n    if (model) { model.selectionSettled.resolve(); return }\n    if (!model) return\n    const { token, firstDraw } = model'
+            )
+            .replace(
+              /    const root = meshFromPackedFieldScene\([\s\S]*?\n    this\.requestImplicitSelection\(\)/,
+              `    const isCurrent = () => !this.disposed && this.gpu === gpu && this.appliedImplicitField === field
+    const packed = field.field
+    delete this.container.dataset.implicitMeshDetail
+    delete this.container.dataset.implicitMeshFrames
+    this.showImplicitNotice('Building mesh preview…')
+    void buildMesh(gpu.device, packed, 'gpu', 32, false, { isCurrent }).then(async ({model: root}) => {
+      if (!isCurrent()) {
+        disposeObject3D(root)
+        return
+      }
+      this.implicitNotice?.remove()
+      this.implicitNotice = null
+      gpu.scene.add(root)
+      root.updateMatrixWorld(true)
+      this.modelBounds.setFromObject(root)
+      const model = {
+        token: field.token,
+        root,
+        firstDraw: Promise.withResolvers<boolean>(),
+        selectionSettled: Promise.withResolvers<void>(),
+      }
+      this.implicitModel = model
+      this.container.dataset.implicitMeshDetail = '32'
+      this.updateAmbientOcclusionScale(this.modelBounds)
+      if (this.cameraFraming.phase === 'initial-load') {
+        this.frameCamera(false).catch(reportRejection)
+      }
+      this.invalidateBaseRender()
+      const isCurrentModel = () => isCurrent() && this.implicitModel === model
+      const isWheel = new URLSearchParams(location.search).get('file')?.startsWith('01 Wheel/')
+      const presented = []
+      const waitForFrame = async (detail) => {
+        if (!(await model.firstDraw.promise) || !isCurrentModel()) return false
+        // Let the current mesh finish drawing and reach a browser paint
+        // before scheduling more extraction work on the same device.
+        await gpu.device.queue.onSubmittedWorkDone()
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        if (!isCurrentModel()) return false
+        presented.push(detail)
+        this.container.dataset.implicitMeshFrames = presented.join(',')
+        return true
+      }
+      try {
+        if (!(await waitForFrame(32))) return
+        for (const detail of isWheel ? [64, 256] : [64]) {
+          const {model: refined} = await buildMesh(gpu.device, packed, 'gpu', 64, false, {
+            isCurrent: isCurrentModel, smooth: true,
+            detailFor: ({low, high}) => high.some((v, i) => v - low[i] > 200) ? detail : 64,
+          })
+          if (!isCurrentModel()) {
+            disposeObject3D(refined)
+            return
+          }
+          const previous = model.root
+          gpu.scene.remove(previous)
+          gpu.scene.add(refined)
+          refined.updateMatrixWorld(true)
+          model.root = refined
+          model.firstDraw = Promise.withResolvers<boolean>()
+          this.container.dataset.implicitMeshDetail = String(detail)
+          disposeObject3D(previous)
+          this.invalidateBaseRender()
+          if (!(await waitForFrame(detail))) return
+        }
+      } catch (error) {
+        if (isCurrentModel()) console.warn('Mesh preview refinement failed', error)
+      }
+    }).catch((error) => {
+      if (!isCurrent()) return
+      this.implicitNotice?.remove()
+      this.showImplicitNotice('Mesh preview could not be built')
+      console.error(error)
+    })`
             )
             .replace(
               /await this\.resetCamera\(\);?\s*\}\s*finally\s*\{/,

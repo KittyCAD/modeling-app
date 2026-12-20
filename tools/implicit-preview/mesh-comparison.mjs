@@ -11,7 +11,10 @@ const webgl = process.env.MESH_WEBGL === '1'
 assert(!webgl || mode === 'cpu', 'WebGL is supported for the CPU control')
 assert(['smoke', 'ray', 'gpu', 'worker', 'cpu'].includes(mode))
 assert(
-  out && Number.isInteger(resolution) && resolution >= 8 && resolution <= 64
+  out &&
+    Number.isInteger(resolution) &&
+    resolution >= 8 &&
+    resolution <= (mode === 'gpu' ? 256 : 64)
 )
 const refinement = refineDetail === undefined ? null : Number(refineDetail)
 assert(
@@ -19,7 +22,7 @@ assert(
     (mode === 'gpu' &&
       Number.isInteger(refinement) &&
       refinement > resolution &&
-      refinement <= 64)
+      refinement <= 256)
 )
 const origin = new URL(process.env.ZDS_URL ?? 'http://127.0.0.1:15289')
 assert(origin.protocol === 'http:' && origin.hostname === '127.0.0.1')
