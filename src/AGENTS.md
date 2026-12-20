@@ -91,7 +91,7 @@ After reviewing, tell the human what should be smoke tested and whether the PR's
 - Before adding a keyboard handler, inspect the existing keymap extension and reuse its dispatch and customization mechanisms.
 - Reserve direct keyboard handlers for intrinsic widget interactions, such as arrow-key navigation, Escape dismissal, and text editing. Do not use them to implement application shortcuts.
 - Cover focus routing, command availability, and user remapping when adding shortcuts.
-- See the [Modeling camera contributions](src/lib/kcl/registry/cameraCommands.ts) for command, scope, and keymap registration, and the [focus adapter](src/lib/kcl/modeling/cameraCommands.ts) for targeting a view.
+- See the [Modeling camera contributions](lib/kcl/registry/cameraCommands.ts) for command, scope, and keymap registration, and the [focus adapter](lib/kcl/modeling/cameraCommands.ts) for targeting a view.
 
 ## Tests
 
