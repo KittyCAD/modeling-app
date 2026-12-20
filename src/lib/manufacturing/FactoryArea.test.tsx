@@ -211,9 +211,9 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
         },
       ],
     })
-    expect(home?.layout).toMatchObject(expectedLayout('kcl.modeling', 'global'))
+    expect(home?.layout).toMatchObject(expectedLayout('viewer', 'global'))
     expect(projectWorkspace?.layout).toMatchObject(
-      expectedLayout('kcl.modeling', 'project')
+      expectedLayout('viewer', 'project')
     )
     for (const { workspace } of definitions.value) {
       const areaIds = areaChoices(areas.value, 'global', []).choices.map(
@@ -231,7 +231,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
       })
     expect(match('main.kcl')?.id).toBe('manufacture-kcl')
     expect(match('main.kcl')?.layout).toMatchObject(
-      expectedLayout('kcl.modeling', 'project')
+      expectedLayout('viewer', 'project')
     )
     expect(match('README.md')).toBeUndefined()
     const [navigation] = registry.get(navigationFacet)
@@ -248,7 +248,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
     )
     expect(target('workspace=other&file=main.kcl')).toBeUndefined()
     expect(match('bracket.STEP')?.layout).toMatchObject(
-      expectedLayout('kcl.modeling', 'project')
+      expectedLayout('viewer', 'project')
     )
     await registry.replace(extensions, [])
     expect(areas.value.map((area) => area.id)).toEqual(['cad'])
@@ -393,21 +393,32 @@ it('upgrades the previous Manufacture layout once without resetting custom arran
         direction: 'vertical',
         children: [{ areaId: 'home.libraries' }, { areaId: 'files' }],
       },
-      viewer,
+      area('viewer', 'file'),
       { id: 'factory' },
     ],
   })
   expect(leaves(restored).map((item) => item.areaId)).toEqual([
     'home.libraries',
     'files',
-    'kcl.modeling',
+    'viewer',
     'factory.part',
     'manufacturing',
   ])
   expect(
     leaves(restored).find((item) => item.areaId === 'files')?.collapsed
   ).toBe(true)
-  expect(restore(restored, 5)).toEqual(restored)
+  expect(restore(restored, 6)).toEqual(restored)
+  const customized: Layout = {
+    kind: 'split',
+    id: 'manufacture',
+    direction: 'vertical',
+    sizes: [24, 76],
+    children: [area('files', 'project'), viewer],
+  }
+  expect(restore(customized, 5)).toEqual({
+    ...customized,
+    children: [area('files', 'project'), area('viewer', 'file')],
+  })
   expect(restore(viewer)).toEqual(viewer)
 })
 

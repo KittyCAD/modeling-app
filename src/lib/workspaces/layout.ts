@@ -443,8 +443,8 @@ export function createArrangement(
       const previous = previousPair(workspace, parsed.defaultVersion)
       const upgradeFactory =
         workspace.layout.id === 'manufacture' &&
-        workspace.defaultVersion === 5 &&
-        parsed.defaultVersion === 4
+        workspace.defaultVersion === 6 &&
+        [4, 5].includes(parsed.defaultVersion)
       const upgradeInterface =
         ['api', 'interface-project', 'interface-file'].includes(workspace.id) &&
         workspace.defaultVersion === 3 &&
@@ -470,7 +470,17 @@ export function createArrangement(
         validLayout(candidate)
       ) {
         if (upgradeFactory) {
-          layout = upgradeManufacture(candidate)
+          layout =
+            parsed.defaultVersion === 4
+              ? upgradeManufacture(candidate)
+              : candidate
+          if (layout.kind === 'split' && layout.id === 'manufacture') {
+            layout = updateLayout(layout, 'viewer', (node) =>
+              node.kind === 'area' && node.areaId === 'kcl.modeling'
+                ? { ...node, areaId: 'viewer' }
+                : node
+            )
+          }
         } else if (
           previousHome &&
           candidate.kind === 'area' &&

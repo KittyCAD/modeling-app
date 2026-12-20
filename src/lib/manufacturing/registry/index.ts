@@ -124,7 +124,7 @@ function manufactureWorkspace(
   const chat = hasProject
     ? area('ttc', 'project', 'ttc', true)
     : area('ttc', 'global', 'home.composer', true)
-  const viewer = area('viewer', 'file', 'kcl.modeling')
+  const viewer = area('viewer', 'file')
   const browser: Layout = {
     kind: 'split',
     id: 'manufacture-browser',
@@ -150,7 +150,7 @@ function manufactureWorkspace(
       projectWorkspaceId: 'manufacture-project',
       label: 'Manufacture',
       defaultScope: scope,
-      defaultVersion: 5,
+      defaultVersion: 6,
       fileRules: modeling
         ? [{ kind: 'extension', extension: '.kcl' }]
         : undefined,
@@ -197,7 +197,7 @@ const navigation = factory({
         matches({ tab }) {
           if (tab.scope !== 'file' || /\.kcl$/i.test(tab.file.path))
             return false
-          // STEP opens portal guidance. Keep support files browsable in Manufacture.
+          // Keep support files browsable alongside KCL and STEP previews.
           const search = router.current.value?.location.value.search
           return (
             stepExtension.test(tab.file.path) ||
