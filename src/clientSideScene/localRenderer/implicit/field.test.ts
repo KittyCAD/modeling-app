@@ -1,7 +1,11 @@
 import {
   fieldMesh,
+  meshFromPackedFieldScene,
   packField,
+  packFieldScene,
 } from '@src/clientSideScene/localRenderer/implicit/field'
+import { Box3, Group, Mesh } from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
 function fixture() {
@@ -100,4 +104,185 @@ it('keeps the full meridian separate from bounds and rejects mixed turns', () =>
   ]) {
     expect(() => packField({ ...base, nodes })).toThrow()
   }
+})
+
+it('packs separate bodies into depth-writing proxies with individual IDs and bounds', () => {
+  const { body, bounds, nodes } = fixture()
+  const scene = packFieldScene({
+    version: 2,
+    revision: 3,
+    bodies: [
+      { body, bounds, nodes },
+      {
+        body: 'other',
+        bounds: [
+          [8, -3, -4],
+          [12, 3, 0],
+        ],
+        nodes: [{ ...nodes[0], origin: [10, 0, 0] }],
+      },
+    ],
+  })
+  expect(scene.bodies.map((part) => part.body)).toEqual(['test', 'other'])
+  const root = meshFromPackedFieldScene(scene)
+  expect(root).toBeInstanceOf(Group)
+  const [first, second] = root.children
+  expect(first.userData.implicitBodyId).toBe('test')
+  expect(second.userData.implicitBodyId).toBe('other')
+  const firstBox = new Box3().setFromObject(first)
+  const secondBox = new Box3().setFromObject(second)
+  expect(firstBox.max.x).toBeCloseTo(0.0021, 7)
+  expect(secondBox.min.x).toBeCloseTo(0.0079, 7)
+  const geometry = new Box3().setFromObject(root)
+  expect(geometry.min.x).toBeCloseTo(-0.0021, 7)
+  expect(geometry.max.x).toBeCloseTo(0.0121, 7)
+  for (const mesh of [first, second]) {
+    if (
+      !(mesh instanceof Mesh) ||
+      !(mesh.material instanceof MeshStandardNodeMaterial)
+    )
+      throw Error('Expected a field proxy')
+    expect(mesh.material.depthWrite).toBe(true)
+    expect(mesh.material.depthTest).toBe(true)
+    expect(mesh.material.depthNode).toBeDefined()
+    mesh.material.dispose()
+    mesh.geometry.dispose()
+  }
+})
+
+it('sizes rows from the widest sweep and preserves all curves below the limit', () => {
+  const base = fixture()
+  const polygon = Array.from({ length: 24 }, (_, i) => [
+    Math.cos((2 * Math.PI * i) / 24),
+    Math.sin((2 * Math.PI * i) / 24),
+  ])
+  const curves = polygon.map((a, i) => ['line', a, polygon[(i + 1) % 24]])
+  const node = { ...base.nodes[0], curves, op: 'union' }
+  const { data, width } = packField({
+    ...base,
+    nodes: [...base.nodes, node],
+  })
+  expect(width).toBe(54)
+  expect(data.slice(width * 4 + 200, width * 4 + 204)).toEqual(
+    new Float32Array([...polygon[23], ...polygon[0]])
+  )
+  expect(data.slice(width * 4 - 8, width * 4 - 5)).toEqual(
+    new Float32Array(base.bounds[0])
+  )
+  expect(() =>
+    packField({
+      ...base,
+      nodes: [...base.nodes, { ...node, curves: Array(65).fill(curves[0]) }],
+    })
+  ).toThrow('Invalid field node')
+})
+
+it('rejects duplicate, malformed and oversized scenes', () => {
+  const { body, bounds, nodes } = fixture()
+  const part = { body, bounds, nodes }
+  const make = (bodies: unknown[]) => ({ version: 2, revision: 0, bodies })
+  expect(() => packFieldScene(make([part, part]))).toThrow(
+    'Duplicate field body ID'
+  )
+  expect(() => packFieldScene(make([part, null]))).toThrow('Invalid field body')
+  expect(() => packFieldScene(make(Array(129).fill(part)))).toThrow(
+    'Invalid field scene'
+  )
+  const fullBody = [
+    ...nodes,
+    ...Array(127).fill({ ...nodes[0], op: 'subtract' }),
+  ]
+  expect(() =>
+    packFieldScene(
+      make(
+        Array.from({ length: 9 }, (_, i) => ({
+          ...part,
+          body: String(i),
+          nodes: fullBody,
+        }))
+      )
+    )
+  ).toThrow('Field scene row limit exceeded')
+})
+
+it('reuses one prototype mesh payload across independent rigid instances', () => {
+  const { bounds, nodes } = fixture()
+  const prototype = { id: 'part', bounds, nodes }
+  const model = (body: string, origin: number[]) => ({
+    body,
+    prototype: 'part',
+    bounds: [
+      [origin[0] - 3, origin[1] - 2, origin[2] - 4],
+      [origin[0] + 3, origin[1] + 2, origin[2]],
+    ],
+    transform: {
+      origin,
+      axes: [
+        [0, 1, 0],
+        [-1, 0, 0],
+        [0, 0, 1],
+      ],
+    },
+  })
+  const bodies = [model('first', [10, 20, 30]), model('second', [30, 20, 30])]
+  const wire = { version: 2, revision: 8, bodies, prototypes: [prototype] }
+  const packed = packFieldScene(wire)
+  const [partA, partB] = packed.bodies
+  if (!('prototype' in partA) || !('prototype' in partB))
+    throw Error('Expected references to the same prototype')
+  expect(partA.prototype).toBe(partB.prototype)
+  const root = meshFromPackedFieldScene(packed)
+  const [a, b] = root.children
+  if (!(a instanceof Mesh) || !(b instanceof Mesh))
+    throw Error('Missing instance mesh')
+  expect(a.geometry).toBe(b.geometry)
+  expect(a.material).toBe(b.material)
+  expect(a.userData.implicitBodyId).toBe('first')
+  expect(b.userData.implicitBodyId).toBe('second')
+  const box = new Box3().setFromObject(a)
+  expect(box.min.x).toBeCloseTo(0.0069, 7)
+  expect(box.min.y).toBeCloseTo(0.0259, 7)
+  expect(box.max.z).toBeCloseTo(-0.0179, 7)
+  const combined = new Box3().setFromObject(root)
+  expect(combined.max.x).toBeCloseTo(0.0331, 7)
+  expect(() => packFieldScene({ ...wire, prototypes: [] })).toThrow(
+    'Invalid field instance'
+  )
+  expect(() =>
+    packFieldScene({
+      ...wire,
+      bodies: [
+        {
+          ...bodies[0],
+          transform: {
+            ...bodies[0].transform,
+            axes: [
+              [1, 0, 0],
+              [0, 1, 0],
+              [0, 0, -1],
+            ],
+          },
+        },
+      ],
+    })
+  ).toThrow('Invalid field transform')
+  if (a.material instanceof MeshStandardNodeMaterial) a.material.dispose()
+  a.geometry.dispose()
+})
+
+it('packs a circular inner boundary in the general profile rows', () => {
+  const base = fixture()
+  const curves = [
+    ['line', [-2, -3], [2, -3]],
+    ['line', [2, -3], [2, 3]],
+    ['line', [2, 3], [-2, 3]],
+    ['line', [-2, 3], [-2, -3]],
+    ['circle', [0, 0], 1],
+  ]
+  const { data } = packField({
+    ...base,
+    nodes: [{ ...base.nodes[0], curves }],
+  })
+  expect(data[15]).toBe(0)
+  expect(data.slice(52, 55)).toEqual(new Float32Array([0, 0, -1]))
 })

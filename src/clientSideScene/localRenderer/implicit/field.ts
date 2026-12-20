@@ -1,8 +1,11 @@
+import { isArray } from '@src/lib/utils'
 import {
   BackSide,
   BoxGeometry,
   DataTexture,
   FloatType,
+  Group,
+  Matrix4,
   Mesh,
   RGBAFormat,
   Vector3,
@@ -11,6 +14,10 @@ import {
   cameraProjectionMatrix,
   cameraViewMatrix,
   cameraWorldMatrix,
+  mat4,
+  modelWorldMatrix,
+  modelWorldMatrixInverse,
+  positionLocal,
   positionWorld,
   texture,
   vec3,
@@ -18,7 +25,7 @@ import {
 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
-import source from './march.wgsl?raw'
+import source from '@src/clientSideScene/localRenderer/implicit/march.wgsl?raw'
 
 type XY = [number, number]
 type XYZ = [number, number, number]
@@ -34,35 +41,81 @@ type Sweep = {
   length: number
 }
 type Turn = { op: 'revolve'; axis: XYZ }
-type Snapshot = {
-  version: number
-  revision: number
+type Bounds = [XYZ, XYZ]
+type FieldBody = {
   body: string
-  bounds: [XYZ, XYZ]
+  bounds: Bounds
   nodes: ((Sweep | Turn) & { origin: XYZ; curves: Curve[] })[]
 }
+type FieldPrototype = Omit<FieldBody, 'body'> & { id: string }
+type FieldInstance = {
+  body: string
+  bounds: Bounds
+  prototype: string
+  transform: { origin: XYZ; axes: [XYZ, XYZ, XYZ] }
+}
+const MAX_BODIES = 128
+const MAX_SCENE_ROWS = 1024
+const MAX_BODY_ROWS = 128
+const MAX_CURVES = 64
+
 function finite(n: number) {
   return Number.isFinite(n) && Math.abs(n) <= 1e5
 }
 function vector(v: number[], size = 3) {
-  return Array.isArray(v) && v.length === size && v.every(finite)
+  return isArray(v) && v.length === size && v.every(finite)
 }
-function validate(s: Snapshot) {
+function validBounds(bounds: Bounds) {
+  return (
+    isArray(bounds) &&
+    bounds.length === 2 &&
+    bounds.every((v) => vector(v)) &&
+    bounds[0].every((v, i) => v < bounds[1][i])
+  )
+}
+function orthonormal(axes: Vector3[]) {
+  return axes.every((a, j) =>
+    axes.every((b, k) => Math.abs(a.dot(b) - Number(j === k)) <= 1e-5)
+  )
+}
+function rigidTransform(transform: FieldInstance['transform']) {
   if (
-    s.version !== 1 ||
-    !Number.isSafeInteger(s.revision) ||
-    s.revision < 0 ||
-    typeof s.body !== 'string' ||
-    !Array.isArray(s.bounds) ||
-    s.bounds.length !== 2 ||
-    !s.bounds.every((a) => vector(a)) ||
-    !Array.isArray(s.nodes) ||
-    !s.nodes.length ||
-    s.nodes.length > 128
+    typeof transform !== 'object' ||
+    !transform ||
+    !vector(transform.origin) ||
+    !isArray(transform.axes) ||
+    transform.axes.length !== 3 ||
+    !transform.axes.every((axis) => vector(axis))
   ) {
-    throw Error('Invalid snapshot')
+    throw Error('Invalid field transform')
+  }
+  const [x, y, z] = transform.axes.map((a) => new Vector3(...a))
+  if (!orthonormal([x, y, z]) || new Vector3().crossVectors(x, y).dot(z) <= 0) {
+    throw Error('Invalid field transform')
+  }
+  for (const axis of [x, y, z]) axis.set(axis.x, axis.z, -axis.y)
+  const [tx, ty, tz] = transform.origin
+  return new Matrix4()
+    .makeBasis(x, z, y.negate())
+    .setPosition(tx * 0.001, tz * 0.001, -ty * 0.001)
+}
+function validateBody(s: FieldBody) {
+  if (
+    typeof s !== 'object' ||
+    !s ||
+    typeof s.body !== 'string' ||
+    !s.body ||
+    !validBounds(s.bounds) ||
+    !isArray(s.nodes) ||
+    !s.nodes.length ||
+    s.nodes.length > MAX_BODY_ROWS
+  ) {
+    throw Error('Invalid field body')
   }
   for (const n of s.nodes) {
+    if (typeof n !== 'object' || !n) {
+      throw Error('Invalid field node')
+    }
     const turn = n.op === 'revolve'
     if (
       turn &&
@@ -78,14 +131,14 @@ function validate(s: Snapshot) {
         (!['base', 'subtract', 'union'].includes(n.op) ||
           ![n.x, n.y, n.normal].every((a) => vector(a)) ||
           !finite(n.length))) ||
-      !Array.isArray(n.curves) ||
+      !isArray(n.curves) ||
       !n.curves.length ||
-      n.curves.length > (turn ? 64 : 11)
+      n.curves.length > MAX_CURVES
     ) {
       throw Error('Invalid field node')
     }
     for (const c of n.curves) {
-      if (!Array.isArray(c) || !vector(c[1], 2)) {
+      if (!isArray(c) || !vector(c[1], 2)) {
         throw Error('Invalid curve')
       }
       if (c[0] === 'line' && vector(c[2], 2)) {
@@ -109,18 +162,20 @@ function validate(s: Snapshot) {
   return s
 }
 const march = wgslFn(source)
+const identityMatrix = mat4(new Matrix4())
 
 // One row per sweep or full turn. Four frame texels, then pairs of curve endpoints and arc parameters.
-export function packField(input: unknown) {
+function packBody(input: FieldBody) {
   const {
+    body,
     bounds: [low, high],
     nodes,
-  } = validate(input as Snapshot)
-  if (low.some((v, i) => v >= high[i])) {
-    throw Error('Empty field bounds')
-  }
-  // Preserve the compact extrusion rows. A standalone meridian can be longer.
-  const width = Math.max(28, 6 + 2 * nodes[0].curves.length)
+  } = input
+  // Keep compact rows for typical parts, reserving the last two texels for bounds.
+  const width = Math.max(
+    28,
+    ...nodes.map(({ curves }) => 6 + 2 * curves.length)
+  )
   const stride = width * 4
   const data = new Float32Array(stride * nodes.length)
   nodes.forEach((node, i) => {
@@ -134,13 +189,7 @@ export function packField(input: unknown) {
     } else {
       const { x, y, normal, length } = node
       const axes = [x, y, normal].map((a) => new Vector3(...a))
-      if (
-        (i === 0) !== (op === 'base') ||
-        !length ||
-        axes.some((a, j) =>
-          axes.some((b, k) => Math.abs(a.dot(b) - Number(j === k)) > 1e-5)
-        )
-      ) {
+      if ((i === 0) !== (op === 'base') || !length || !orthonormal(axes)) {
         throw Error('Invalid field frame or operation')
       }
       data.set(
@@ -160,11 +209,13 @@ export function packField(input: unknown) {
     curves.forEach((c, j) => {
       const at = row + 16 + j * 8
       if (c[0] === 'circle') {
-        if (curves.length !== 1) {
-          throw Error('Compound circle')
+        if (curves.length === 1) {
+          data.set([...c[1], c[2], 1], row + 16)
+          data[row + 15] += 1
+        } else {
+          // The general profile loop distinguishes a full circle from an arc by radius sign.
+          data.set([...c[1], -c[2]], at + 4)
         }
-        data.set([...c[1], c[2], 1], row + 16)
-        data[row + 15] += 1
       } else if (c[0] === 'line') {
         if (c[1][0] === c[2][0] && c[1][1] === c[2][1]) {
           throw Error('Empty segment')
@@ -217,6 +268,7 @@ export function packField(input: unknown) {
       const next = nodes[i + 1]
       if (
         next.op !== 'subtract' ||
+        next.curves.length !== 1 ||
         next.curves[0][0] !== 'circle' ||
         next.length !== frame.length ||
         (['origin', 'x', 'y', 'normal'] as const).some((key) =>
@@ -232,11 +284,117 @@ export function packField(input: unknown) {
   }
   data.set(low, stride - 8)
   data.set(high, stride - 4)
-  return { data: data.subarray(0, used * stride), low, high, width }
+  return { body, data: data.subarray(0, used * stride), low, high, width }
+}
+
+function fieldHeader(input: unknown) {
+  const s = input as {
+    version: number
+    revision: number
+    bodies: (FieldBody | FieldInstance)[]
+    prototypes?: FieldPrototype[]
+  }
+  if (
+    typeof s !== 'object' ||
+    !s ||
+    !Number.isSafeInteger(s.revision) ||
+    s.revision < 0
+  ) {
+    throw Error('Invalid field snapshot')
+  }
+  return s
+}
+
+export function packField(input: unknown): PackedField {
+  if (fieldHeader(input).version !== 1) throw Error('Unsupported field version')
+  return packBody(validateBody(input as FieldBody))
+}
+
+export type PackedField = ReturnType<typeof packBody>
+type PackedInstance = {
+  body: string
+  bounds: Bounds
+  prototype: PackedField
+  matrix: Matrix4
+}
+export type PackedFieldScene = { bodies: (PackedField | PackedInstance)[] }
+
+export function packFieldScene(input: unknown): PackedFieldScene {
+  const { version, bodies, prototypes } = fieldHeader(input)
+  if (version === 1)
+    return { bodies: [packBody(validateBody(input as FieldBody))] }
+  if (
+    version !== 2 ||
+    !isArray(bodies) ||
+    !bodies.length ||
+    bodies.length > MAX_BODIES ||
+    (prototypes !== undefined &&
+      (!isArray(prototypes) || prototypes.length > MAX_BODIES))
+  ) {
+    throw Error('Invalid field scene')
+  }
+
+  let rows = 0
+  const pack = (body: FieldBody) => {
+    const validated = validateBody(body)
+    rows += validated.nodes.length
+    if (rows > MAX_SCENE_ROWS) throw Error('Field scene row limit exceeded')
+    return packBody(validated)
+  }
+  const packedPrototypes = new Map<string, PackedField>()
+  for (const prototype of prototypes ?? []) {
+    if (
+      typeof prototype !== 'object' ||
+      !prototype ||
+      typeof prototype.id !== 'string'
+    ) {
+      throw Error('Invalid field prototype')
+    }
+    if (packedPrototypes.has(prototype.id))
+      throw Error('Duplicate field prototype ID')
+    packedPrototypes.set(
+      prototype.id,
+      pack({ ...prototype, body: prototype.id })
+    )
+  }
+
+  const seen = new Set<string>()
+  return {
+    bodies: bodies.map((body) => {
+      if (
+        typeof body !== 'object' ||
+        !body ||
+        typeof body.body !== 'string' ||
+        !body.body
+      ) {
+        throw Error('Invalid field body')
+      }
+      if (seen.has(body.body)) throw Error('Duplicate field body ID')
+      seen.add(body.body)
+      if (!('prototype' in body)) return pack(body)
+
+      const prototype = packedPrototypes.get(body.prototype)
+      if (!prototype || 'nodes' in body || !validBounds(body.bounds)) {
+        throw Error('Invalid field instance')
+      }
+      return {
+        body: body.body,
+        bounds: body.bounds,
+        prototype,
+        matrix: rigidTransform(body.transform),
+      }
+    }),
+  }
 }
 
 export function fieldMesh(input: unknown) {
-  const { data, low, high, width } = packField(input)
+  return meshFromPackedField(packField(input))
+}
+
+export function meshFromPackedField(
+  { body, data, low, high, width }: PackedField,
+  instance = false
+) {
   const map = new DataTexture(
     data,
     width,
@@ -257,19 +415,50 @@ export function fieldMesh(input: unknown) {
   const material = new MeshStandardNodeMaterial({
     color: '#9da7b0',
     side: BackSide,
+    depthWrite: true,
   })
   const hit = (
     march({
       rows: texture(map),
       back: positionWorld,
+      proxy: positionLocal,
+      model: instance ? modelWorldMatrix : identityMatrix,
+      inverseModel: instance ? modelWorldMatrixInverse : identityMatrix,
       world: cameraWorldMatrix,
       view: cameraViewMatrix,
       proj: cameraProjectionMatrix,
     }) as Node<'vec4'>
   ).toVar()
   material.normalNode = hit.xyz
-  material.depthNode = hit.w.abs()
+  // An exhausted ray is a far-plane diagnostic in the reversed depth buffer.
+  material.depthNode = hit.w.lessThan(0).select(0, hit.w)
   material.emissiveNode = hit.w.lessThan(0).select(vec3(10, 0, 10), vec3(0))
   material.addEventListener('dispose', () => map.dispose())
-  return new Mesh(box, material)
+  const mesh = new Mesh(box, material)
+  mesh.userData.implicitBodyId = body
+  return mesh
+}
+
+export function meshFromPackedFieldScene({ bodies }: PackedFieldScene) {
+  const resources = new Map<
+    PackedField,
+    ReturnType<typeof meshFromPackedField>
+  >()
+  const models = bodies.map((body) => {
+    if (!('prototype' in body)) return meshFromPackedField(body)
+
+    let template = resources.get(body.prototype)
+    if (!template) {
+      template = meshFromPackedField(body.prototype, true)
+      resources.set(body.prototype, template)
+    }
+    const model = new Mesh(template.geometry, template.material)
+    model.userData.implicitBodyId = body.body
+    model.matrixAutoUpdate = false
+    model.matrix.copy(body.matrix)
+    model.matrixWorldNeedsUpdate = true
+    return model
+  })
+  if (models.length === 1) return models[0]
+  return new Group().add(...models)
 }

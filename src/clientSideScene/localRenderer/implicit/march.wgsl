@@ -1,14 +1,18 @@
-fn march(rows: texture_2d<f32>, back: vec3f, world: mat4x4f, view: mat4x4f, proj: mat4x4f) -> vec4f {
+fn march(rows: texture_2d<f32>, back: vec3f, proxy: vec3f, model: mat4x4f, inverseModel: mat4x4f, world: mat4x4f, view: mat4x4f, proj: mat4x4f) -> vec4f {
     let eye = world[3].xyz;
     let perspective = proj[3].w == 0.0;
     let ray = select(-world[2].xyz, normalize(back-eye), perspective);
-    let dir = vec3f(ray.x,-ray.z,ray.y);
-    let exitPoint = vec3f(back.x,-back.z,back.y)*1000.0;
+    let localRay = (inverseModel * vec4f(ray, 0.0)).xyz;
+    let dir = vec3f(localRay.x,-localRay.z,localRay.y);
+    let exitPoint = vec3f(proxy.x,-proxy.z,proxy.y)*1000.0;
     // Start at the front of the proxy, clamped to the camera for inside views.
     let width = i32(textureDimensions(rows).x);
     let lo = textureLoad(rows,vec2i(width-2,0),0).xyz - 0.1;
     let hi = textureLoad(rows,vec2i(width-1,0),0).xyz + 0.1;
-    let span = (exitPoint-select(hi,lo,dir>=vec3f(0.0)))/select(dir,vec3f(1e-12),abs(dir)<vec3f(1e-12));
+    // The proxy exit lies inside each parallel slab. Such an axis does not bound entry.
+    let parallel = abs(dir)<vec3f(1e-12);
+    let face = select(hi,lo,dir>=vec3f(0.0));
+    let span = select((exitPoint-face)/select(dir,vec3f(1.0),parallel),vec3f(1e20),parallel);
     var t = min(min(span.x,span.y),span.z);
     if perspective { t = min(t,distance(eye,back)*1000.0); }
     // Grazing a curved silhouette can take longer than a planar sweep.
@@ -24,7 +28,7 @@ fn march(rows: texture_2d<f32>, back: vec3f, world: mat4x4f, view: mat4x4f, proj
                         field(rows,p+e.yyx,vec3f(0.0))-field(rows,p-e.yyx,vec3f(0.0)));
             let clip=proj*view*vec4f(back-ray*(t*0.001),1.0);
             if clip.z<0.0 || clip.z>clip.w {discard;}
-            return vec4f(normalize((view*vec4f(n.x,n.z,-n.y,0.0)).xyz),clip.z/clip.w);
+            return vec4f(normalize((view*model*vec4f(n.x,n.z,-n.y,0.0)).xyz),clip.z/clip.w);
         }
         t -= abs(d);
     }
@@ -63,7 +67,11 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
                 let b=edge.zw;
                 let ab=b-a;
                 let crosses=(a.y>q.y)!=(b.y>q.y);
-                if arc.z>0.0 {
+                if arc.z<0.0 {
+                    let d=distance(q,arc.xy)+arc.z;
+                    profile=min(profile,abs(d));
+                    if d<0.0 {inside=!inside;}
+                } else if arc.z>0.0 {
                     let u=q-arc.xy;
                     let r=arc.z;
                     let nearest=arc.xy+r*u/max(length(u),1e-10);

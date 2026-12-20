@@ -3,7 +3,7 @@ import { signal } from '@preact/signals-core'
 import { OrthographicCamera, PerspectiveCamera, Vector3 } from 'three'
 import { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import { Themes } from '@src/lib/theme'
-import { fieldMesh } from './field'
+import { meshFromPackedFieldScene, packFieldScene } from './field'
 if (!import.meta.env.DEV) {
   throw Error('Development only')
 }
@@ -130,7 +130,7 @@ async function present(name, native, data, liveRevision, signal) {
   if (field && liveRevision !== undefined && field.revision !== liveRevision) {
     throw Error('Wrong field revision')
   }
-  const model = field && fieldMesh(field)
+  const model = field && meshFromPackedFieldScene(packFieldScene(field))
   const prepareMs = performance.now() - start
   const submitted = new Promise((resolve, reject) => {
     const abort = () => {
