@@ -76,7 +76,7 @@
   }
 }
 
-@container composer (height < 18rem) and (width >= 24rem) {
+@container composer (height < 18rem) or ((height < 20rem) and (width < 25rem)) {
   .greeting {
     @apply grid justify-center gap-x-4 py-2.5 text-left;
     grid-template-columns: auto auto;
@@ -86,5 +86,48 @@
     grid-row: span 2;
     align-self: center;
     margin: 0;
+  }
+}
+
+@container composer (height < 20rem) and (width < 25rem) {
+  .greeting {
+    @apply gap-x-3 py-0;
+  }
+
+  .greeting h2 {
+    @apply text-lg;
+    line-height: 1.25;
+  }
+
+  .greeting p {
+    @apply mt-1;
+  }
+
+  .mascot {
+    width: 3rem;
+  }
+
+  .banner {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .banner h3 {
+    @apply col-start-1 text-xs;
+  }
+
+  .badge {
+    flex-shrink: 0;
+  }
+}
+
+@container composer (height < 20rem) and (width < 20rem) {
+  .mascot {
+    grid-row: auto;
+    justify-self: end;
+    width: 2rem;
+  }
+
+  .greeting p {
+    @apply col-span-full text-center;
   }
 }

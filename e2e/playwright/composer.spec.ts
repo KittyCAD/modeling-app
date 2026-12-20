@@ -20,9 +20,27 @@ test.beforeEach(async ({ context, page }, info) => {
   )
   await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
     socket.onMessage((frame) => {
-      if (typeof frame === 'string' && JSON.parse(frame).type === 'headers') {
+      if (typeof frame !== 'string') return
+      const { type } = JSON.parse(frame)
+      if (type === 'headers') {
         socket.send(
           JSON.stringify({ conversation_id: { conversation_id: randomUUID() } })
+        )
+      } else if (type === 'list_modes') {
+        socket.send(
+          JSON.stringify({
+            modes_response: {
+              default_mode: 'standard',
+              modes: [
+                {
+                  id: 'standard',
+                  label: 'Thoughtful',
+                  description: 'Reason through the design.',
+                  icon: 'brain',
+                },
+              ],
+            },
+          })
         )
       }
     })
@@ -241,6 +259,36 @@ test(
     await expect(outline).toBeHidden()
   }
 )
+
+test(
+  'Short Zookeeper Areas keep Send in view when the prompt controls wrap',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page }) => {
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const send = page.getByRole('button', { name: 'Send', exact: true })
+    await page.getByRole('combobox', { name: 'Workspace', exact: true }).click()
+    await page.getByRole('option', { name: 'Design', exact: true }).click()
+    await expect(page).toHaveURL(/workspace=design/)
+    await prompt.focus()
+    await expect(
+      page.getByRole('combobox', { name: 'Project', exact: true })
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Reasoning effort' })
+    ).toHaveText('Thoughtful')
+    // The default Design layout gives Zookeeper 358 x 289 and 358 x 268.
+    for (const height of [806, 754]) {
+      await page.setViewportSize({ width: 1510, height })
+      await expect(send).toBeInViewport({ ratio: 1 })
+      await expect(
+        page.getByRole('button', { name: 'Dismiss announcements' })
+      ).toBeInViewport({ ratio: 1 })
+    }
+    await prompt.fill('Draw a bracket with two holes. '.repeat(8))
+    await expect(send).toBeInViewport({ ratio: 1 })
+  }
+)
+
 test(
   'Dismissing the announcement keeps the greeting and prompt in place',
   { tag: ['@web', '@browsers', '@zookeeper'] },

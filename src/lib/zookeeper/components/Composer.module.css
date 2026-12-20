@@ -68,14 +68,31 @@
   flex: none;
 }
 
-@container composer (height < 18rem) {
+@container composer (height < 18rem) and (width >= 25rem) {
   .welcomeScroll {
     flex-shrink: 0;
   }
 
-  .input textarea {
-    min-height: 48px;
-    padding: 6px 8px 2px;
+  .input [data-zookeeper-composer] {
+    min-height: 2lh;
+    max-height: min(4lh, 100cqb - 9rem);
+    margin-block: 6px 2px;
+    padding-block: 0;
+  }
+}
+
+@container composer (height < 20rem) and (width < 25rem) {
+  .welcomeScroll {
+    /* Leave room for the prompt even when its controls wrap to three rows. */
+    min-height: clamp(2rem, 100cqb - 9.5rem, 4rem);
+    padding-bottom: 4px;
+  }
+
+  .input [data-zookeeper-composer] {
+    min-height: 1lh;
+    max-height: clamp(2lh, 100cqb - 12rem, 4lh);
+    margin-block: 8px 4px;
+    padding-block: 0;
   }
 }
 
