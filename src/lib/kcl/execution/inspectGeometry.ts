@@ -1,3 +1,4 @@
+import type { ExecState } from '@src/lang/wasm'
 import type { ModelingCmd, ModelingCmdReq } from '@kittycad/lib'
 import type { SceneConnection } from '@src/lib/kcl/scene/connection'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
@@ -27,7 +28,7 @@ export interface KclGeometryService {
     signal: AbortSignal
   ): Promise<GeometrySummary>
 }
-interface Inputs {
+export interface Inputs {
   wasm: Promise<ModuleType>
   settings: SettingsRegistryService
   nativeSettings: SceneExecutionSettings
@@ -78,10 +79,11 @@ async function describeBodies(send: SceneConnection['send'], ids: string[]) {
   })
 }
 
-async function inspectBody(
+export async function inspectBody(
   { wasm, settings, nativeSettings, token }: Inputs,
   snapshot: KclSourceSnapshot,
-  signal: AbortSignal
+  signal: AbortSignal,
+  publish: (result: ExecState) => void
 ): Promise<GeometrySummary | undefined> {
   const { openKclGeometryExecution } = await import('@src/lib/kcl/scene/open')
   const source = snapshot.files.get(snapshot.src)
@@ -118,93 +120,13 @@ async function inspectBody(
     onDisconnect: (error) => disconnected.abort(error),
   })
   if (isErr(scene)) return disconnectFailure(scene)
-  const send = async (cmd: ModelingCmd) => {
-    run.throwIfAborted()
-    const response = await scene.send({
-      type: 'modeling_cmd_req',
-      cmd_id: uuidv4(),
-      cmd,
-    })
-    run.throwIfAborted()
-    const reply = isArray(response) ? response[0] : response
-    if (reply?.success && isModelingResponse(reply))
-      return reply.resp.data.modeling_response
-  }
   try {
     run.throwIfAborted()
     if (!scene.isConnected()) return
-    await scene.runtime.execute(snapshot)
-
-    // Bound each batch and stop as soon as we can confirm a second solid.
-    const pageSize = 32
-    const seen = new Set<string>()
-    let confirmed = 0
-    let hasSolid = false
-    let incomplete = false
-    for (let skip = 0; ; skip += pageSize) {
-      const result = await send({
-        type: 'scene_get_entity_ids',
-        filter: ['solid3d'],
-        skip,
-        take: pageSize,
-      }).catch(() => undefined)
-      run.throwIfAborted()
-      if (!scene.isConnected()) return
-      // A partial scan can pass only after a solid has been identified.
-      const partial = hasSolid ? 'solid-incomplete' : undefined
-      const page =
-        result?.type === 'scene_get_entity_ids'
-          ? result.data?.entity_ids?.[0]
-          : undefined
-      if (
-        !isArray(page) ||
-        !page.every((id) => typeof id === 'string' && id.length > 0)
-      )
-        return partial
-      if (page.length === 0) {
-        if (skip === 0) return 'empty'
-        break
-      }
-      if (skip === 0 && page.length === 1) {
-        const body = await send({
-          type: 'solid3d_get_body_type',
-          object_id: page[0],
-        })
-        if (body?.type === 'solid3d_get_body_type') return body.data.body_type
-        return
-      }
-
-      const ids = [...new Set(page)].filter((id) => !seen.has(id))
-      if (!ids.length) return partial
-      for (const id of ids) seen.add(id)
-      const bodies = await describeBodies(scene.send, ids).catch(
-        () => undefined
-      )
-      run.throwIfAborted()
-      if (!scene.isConnected()) return
-      if (!bodies) return partial
-      for (const body of bodies) {
-        if (body.type === 'surface') continue
-        if (body.type !== 'solid') {
-          incomplete = true
-          continue
-        }
-        hasSolid = true
-        if (body.visibility !== 'visible' && body.visibility !== 'hidden')
-          incomplete = true
-        if (
-          body.visibility === 'visible' ||
-          (body.visibility === 'hidden' && hiddenByModel.has(body.id))
-        ) {
-          confirmed++
-          if (confirmed === 2) return 'multiple'
-        }
-      }
-      if (page.length < pageSize) break
-    }
-    if (hasSolid)
-      return incomplete || confirmed !== 1 ? 'solid-incomplete' : 'solid'
-    if (!incomplete) return 'surface'
+    const result = await scene.runtime.execute(snapshot)
+    const summary = await inspectScene(scene, run, hiddenByModel)
+    if (summary === 'solid') publish(result)
+    return summary
   } catch {
     return disconnectFailure()
   } finally {
@@ -212,7 +134,7 @@ async function inspectBody(
   }
 }
 
-function sameSource(a: KclSourceSnapshot, b: KclSourceSnapshot) {
+export function sameSource(a: KclSourceSnapshot, b: KclSourceSnapshot) {
   if (a.src !== b.src || a.files.size !== b.files.size) return false
   for (const [path, bytes] of a.files) {
     const other = b.files.get(path)
@@ -226,27 +148,93 @@ function sameSource(a: KclSourceSnapshot, b: KclSourceSnapshot) {
   return true
 }
 
-/** Reuse the last conclusive solid check only for identical inputs within this execution context. */
-export function createGeometryInspector(
-  inputs: Inputs,
-  lifetime: AbortSignal
-): KclGeometryService {
-  let last: KclSourceSnapshot | undefined
-  return {
-    async inspect(snapshot, signal) {
-      const run = AbortSignal.any([lifetime, signal])
-      run.throwIfAborted()
-      if (last && sameSource(last, snapshot)) return 'solid'
-      const captured = {
-        src: snapshot.src,
-        files: new Map(
-          [...snapshot.files].map(([path, bytes]) => [path, bytes.slice()])
-        ),
-      }
-      const result = await inspectBody(inputs, captured, run)
-      run.throwIfAborted()
-      if (result === 'solid') last = captured
-      return result ?? 'unknown'
-    },
+/** Geometry queries must stay on the connection that produced the entities. */
+export async function inspectScene(
+  scene: Pick<SceneConnection, 'send'> & { isConnected(): boolean },
+  run: AbortSignal,
+  hiddenByModel?: ReadonlySet<string>
+): Promise<GeometrySummary | undefined> {
+  const send = async (cmd: ModelingCmd) => {
+    run.throwIfAborted()
+    const response = await scene.send({
+      type: 'modeling_cmd_req',
+      cmd_id: uuidv4(),
+      cmd,
+    })
+    run.throwIfAborted()
+    const reply = isArray(response) ? response[0] : response
+    if (reply?.success && isModelingResponse(reply))
+      return reply.resp.data.modeling_response
   }
+  // Bound each batch and stop as soon as we can confirm a second solid.
+  const pageSize = 32
+  const seen = new Set<string>()
+  let confirmed = 0
+  let hasSolid = false
+  let incomplete = false
+  for (let skip = 0; ; skip += pageSize) {
+    const result = await send({
+      type: 'scene_get_entity_ids',
+      filter: ['solid3d'],
+      skip,
+      take: pageSize,
+    }).catch(() => undefined)
+    run.throwIfAborted()
+    if (!scene.isConnected()) return
+    // A partial scan can pass only after a solid has been identified.
+    const partial = hasSolid ? 'solid-incomplete' : undefined
+    const page =
+      result?.type === 'scene_get_entity_ids'
+        ? result.data?.entity_ids?.[0]
+        : undefined
+    if (
+      !isArray(page) ||
+      !page.every((id) => typeof id === 'string' && id.length > 0)
+    )
+      return partial
+    if (page.length === 0) {
+      if (skip === 0) return 'empty'
+      break
+    }
+    if (skip === 0 && page.length === 1) {
+      const body = await send({
+        type: 'solid3d_get_body_type',
+        object_id: page[0],
+      })
+      if (body?.type === 'solid3d_get_body_type') return body.data.body_type
+      return
+    }
+
+    // Interactive hide/show commands can mask a second solid. An isolated
+    // execution is authoritative when several objects need disambiguation.
+    if (!hiddenByModel) return
+    const ids = [...new Set(page)].filter((id) => !seen.has(id))
+    if (!ids.length) return partial
+    for (const id of ids) seen.add(id)
+    const bodies = await describeBodies(scene.send, ids).catch(() => undefined)
+    run.throwIfAborted()
+    if (!scene.isConnected()) return
+    if (!bodies) return partial
+    for (const body of bodies) {
+      if (body.type === 'surface') continue
+      if (body.type !== 'solid') {
+        incomplete = true
+        continue
+      }
+      hasSolid = true
+      if (body.visibility !== 'visible' && body.visibility !== 'hidden')
+        incomplete = true
+      if (
+        body.visibility === 'visible' ||
+        (body.visibility === 'hidden' && hiddenByModel.has(body.id))
+      ) {
+        confirmed++
+        if (confirmed === 2) return 'multiple'
+      }
+    }
+    if (page.length < pageSize) break
+  }
+  if (hasSolid)
+    return incomplete || confirmed !== 1 ? 'solid-incomplete' : 'solid'
+  if (!incomplete) return 'surface'
 }

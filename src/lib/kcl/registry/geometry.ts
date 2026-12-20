@@ -5,17 +5,18 @@ import { observations as auth } from '@src/lib/auth/registry/contract'
 import { observations as settings } from '@src/registry/contracts/settings'
 import { observations as wasm } from '@src/registry/contracts/wasm'
 import { observations as execution } from '@src/lib/kcl/scene/executionSettingsContract'
+import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
 import {
-  createGeometryInspector,
-  type KclGeometryService,
-} from '@src/lib/kcl/execution/inspectGeometry'
+  createGeometryExecution,
+  geometrySession,
+} from '@src/lib/kcl/execution/geometry'
 
 /** Retire outstanding engine work and cached geometry when the execution inputs change. */
 export const kclGeometryExtension = factory({
   key: 'kcl.geometry',
   dependencies: { auth, settings, wasm, execution },
   create: ({ auth, settings, wasm, execution }) => {
-    let current: KclGeometryService | undefined
+    let current: ReturnType<typeof createGeometryExecution> | undefined
     const geometry: KclGeometryService = {
       async inspect(snapshot, signal) {
         if (!current) return 'unknown'
@@ -23,6 +24,7 @@ export const kclGeometryExtension = factory({
       },
     }
     return {
+      exports: geometrySession.bind(null, () => current),
       items: [provide(kclGeometryService, geometry)],
       start: () =>
         effect(() => {
@@ -34,7 +36,7 @@ export const kclGeometryExtension = factory({
           if (!nativeSettings || !service || !module) return
           void nativeSettings.executeRevision.value
           const lifetime = new AbortController()
-          current = createGeometryInspector(
+          current = createGeometryExecution(
             { wasm: module, settings: service, nativeSettings, token },
             lifetime.signal
           )

@@ -1,3 +1,4 @@
+import { createReadOnlyGeometry } from '@src/lib/kcl/execution/editorGeometry'
 import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
 import { lazy } from 'react'
 const EmptyViewer = lazy(async () => ({
@@ -127,6 +128,7 @@ export const kclEditorsExtension = factory({
     modelExportActions: modelingViewActions,
     camera: cameraCommands,
     render: renderCommands,
+    bindGeometry: kclGeometryExtension,
     nativeSettings: kclExecutionSettingsFactory,
     sources: projectSourcesExtension,
     projectsInput,
@@ -145,6 +147,7 @@ export const kclEditorsExtension = factory({
     modelExportActions,
     camera,
     render,
+    bindGeometry,
     nativeSettings,
     sources,
     projectsInput,
@@ -197,15 +200,18 @@ export const kclEditorsExtension = factory({
       nativeSettings,
       readTheme,
     })
-    const drawingsView = defineDrawingsArea({
-      capability: execution.capability,
-      getExecutors: () => executorsInput.executorsService.required(),
-      getSettings: () => settingsInput.settingsService.required(),
-      getWasm,
-      getToken: () => auth.authService.current.value?.token.peek(),
-      nativeSettings,
-      attachRender: render.attach,
-    })
+    const drawingsView = defineDrawingsArea(
+      createReadOnlyGeometry({
+        bind: bindGeometry,
+        capability: execution.capability,
+        getExecutors: () => executorsInput.executorsService.required(),
+        getSettings: () => settingsInput.settingsService.required(),
+        getWasm,
+        getToken: () => auth.authService.current.value?.token.peek(),
+        nativeSettings,
+        attachRender: render.attach,
+      })
+    )
     function openModeling(instance: EditorAreaGroup) {
       const editors = editorsInput.editorsService.required()
       const result = editors.selectArea(instance.id, 'kcl.modeling')
@@ -329,7 +335,7 @@ export const kclEditorsExtension = factory({
       viewExecution = createKclViewExecution(
         executor,
         execution.capability,
-        session,
+        bindGeometry(session, 'interactive'),
         () => settingsRevision.value,
         () => nativeSettings.configuration.peek()
       )
@@ -686,7 +692,6 @@ export const kclEditorsExtension = factory({
 
 export default [
   kclExecutionSettingsExtension,
-  kclGeometryExtension,
   [
     kclEditorsExtension,
     kclLanguageServer,
