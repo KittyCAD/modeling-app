@@ -34,6 +34,13 @@ const radius = /\bbore\s*=\s*circle\(start\s*=\s*\[(-[\d.]+),/
 const replayGenerated = process.env.EDITOR_REPLAY_GENERATED === '1'
 const authorImplicit = process.env.EDITOR_AUTHOR_IMPLICIT === '1'
 const modelingLoop = process.env.EDITOR_MODELING_LOOP === '1'
+const chamferInteraction = process.env.EDITOR_CHAMFER_INTERACTION
+assert.ok(
+  !chamferInteraction ||
+    (process.env.EDITOR_FIXTURE &&
+      ((mode === 'implicit' && chamferInteraction === 'author') ||
+        (mode === 'native' && chamferInteraction === 'replay')))
+)
 const rollingReplay = process.env.EDITOR_ROLLING_REPLAY === '1'
 const coldOnly = process.env.EDITOR_COLD_ONLY === '1'
 const coldTrace = process.env.EDITOR_COLD_TRACE
@@ -98,7 +105,9 @@ assert.ok(
   !authorImplicit || (mode === 'implicit' && !replayGenerated),
   'Live authoring requires the implicit editor and the original one-hole fixture'
 )
-if (rollingReplay) {
+if (chamferInteraction) {
+  assert.match(fixture, /bevel = chamfer\([\s\S]*?tag = \$bevelFace,?\s*\)/)
+} else if (rollingReplay) {
   assert.equal(mode, 'implicit')
   assert.match(fixture, /selected = edgeId\(result,/)
   assert.match(
@@ -134,6 +143,7 @@ assert.ok(
     selectionReuse,
     coldOnly,
     rollingReplay,
+    chamferInteraction,
   ].filter(Boolean).length <= 1,
   'Run the individual browser probes separately'
 )
@@ -142,6 +152,7 @@ assert.ok(
   'Rim operation requires implicit mode'
 )
 const status = {
+  chamferInteraction,
   rollingReplay,
   mode,
   authorImplicit,
@@ -165,7 +176,12 @@ let authoringEndRequest
 let heldAuthoringEnd
 const heldSelection = []
 const pendingFiles = []
-const captureMeshes = rimOperation || rimReplay || modelingLoop || rollingReplay
+const captureMeshes =
+  rimOperation ||
+  rimReplay ||
+  modelingLoop ||
+  rollingReplay ||
+  chamferInteraction
 const recordedMeshes = new Set()
 function recordPublicGeometry(message) {
   const token = message.execution_token
@@ -1251,16 +1267,18 @@ cloud-sync = false
       { timeout: waitMs }
     )
   }
-  async function drawRectangle(name, corner, opposite) {
+  async function drawRectangle(name, corner, opposite, focus) {
     const before = await source()
     const lines = (text) => text.match(/\bline\(start\s*=/g)?.length ?? 0
     const midpoint = corner.map(
       (coordinate, i) => (coordinate + opposite[i]) / 2
     )
-    await page.evaluate(
-      (point) => window.selectionEvidence.focusTop(point, 45),
-      midpoint
-    )
+    if (focus) await focus(midpoint)
+    else
+      await page.evaluate(
+        (point) => window.selectionEvidence.focusTop(point, 45),
+        midpoint
+      )
     await page.getByTestId('corner-rectangle').click({ timeout: 10000 })
     const first = await clickWorld(corner)
     const next = await page.evaluate(
@@ -1298,7 +1316,7 @@ cloud-sync = false
     await checkpoint(name + '-exited', { beforeExit, committed })
   }
 
-  async function extrudeRectangle(name, point, length) {
+  async function extrudeRectangle(name, point, length, options = {}) {
     const before = await state()
     const previousSource = await source()
     await page.getByTestId('extrude').click({ timeout: 10000 })
@@ -1310,10 +1328,12 @@ cloud-sync = false
     })
     // The dialog covers the right half of the stream. Pan the world-space
     // witness into the uncovered left half before sending a real mouse click.
-    await page.evaluate(
-      ([x, y, z]) => window.selectionEvidence.focusTop([x + 7, y, z], 45),
-      point
-    )
+    if (options.focus) await options.focus(point)
+    else
+      await page.evaluate(
+        ([x, y, z]) => window.selectionEvidence.focusTop([x + 7, y, z], 45),
+        point
+      )
     const click = await clickWorld(point)
     const picker = await page.evaluate(() =>
       window.selectionEvidence.profilePicker()
@@ -1358,7 +1378,9 @@ cloud-sync = false
     const id = names.at(-1)?.[1]
     assert.ok(id, 'Extrude UI output did not declare a result body')
     await writeFile(`${output}/${name}.kcl`, generated)
-    const committed = await verifyReady(before.revision, before.implicitToken)
+    const committed = options.fieldOnly
+      ? await waitForField(before.implicitToken)
+      : await verifyReady(before.revision, before.implicitToken)
     assert.equal(status.sockets.length, 1)
     await checkpoint(name + '-committed', {
       submittedAt,
@@ -1368,6 +1390,53 @@ cloud-sync = false
       id,
     })
     return id
+  }
+
+  async function runChamferInteraction() {
+    // Independent native-tested frame for the tagged bevel fixture.
+    const axis = Math.SQRT1_2
+    const normal = [axis, axis, 0]
+    const world = (u, v) => [28.5 - u * axis, 28.5 + u * axis, v]
+    const focus = (point) =>
+      page.evaluate(
+        ({ point, normal }) =>
+          window.selectionEvidence.focusFace(point, normal, 45),
+        { point, normal }
+      )
+    const center = world(-10.5, 17)
+    await focus(center)
+    if (chamferInteraction === 'replay') {
+      assert.match(await source(), /faceOf\(bevel, face = bevelFace\)/)
+      assert.match(await source(), /extrude\([^\n]+length = 3\)/)
+      await checkpoint('native-generated-replay')
+      return
+    }
+    const click = await clickWorld(center)
+    await page.waitForFunction(
+      () =>
+        window.selectionEvidence
+          .state()
+          ?.references.some(({ artifact }) => artifact?.type === 'edgeCut'),
+      null,
+      { timeout: waitMs }
+    )
+    const selected = (await state()).references.find(
+      ({ artifact }) => artifact?.type === 'edgeCut'
+    )
+    await checkpoint('chamfer-face-selected', { click, selected })
+    assert.equal(selected.reference.type, 'face')
+    const before = await source()
+    await clickWorld(center, 'right')
+    const action = page.getByText('Start sketch on selection', { exact: true })
+    await action.click({ timeout: 10000 })
+    await waitForSketch(before)
+    assert.match(await source(), /faceOf\(bevel, face = bevelFace\)/)
+    await checkpoint('chamfer-sketch-started')
+    await drawRectangle('chamfer-sketch', world(-12, 15), world(-9, 19), focus)
+    await extrudeRectangle('chamfer-extrusion', center, 3, {
+      focus: () => focus(world(-4, 17)),
+      fieldOnly: true,
+    })
   }
 
   async function runModelingLoop() {
@@ -1677,6 +1746,8 @@ cloud-sync = false
       await attempt('rim-operation', tryRimFillet)
     } else if (modelingLoop) {
       await attempt('modeling-loop', runModelingLoop)
+    } else if (chamferInteraction) {
+      await attempt('chamfer-interaction', runChamferInteraction)
     } else if (selectionReuse) {
       await attempt('selection-reuse', runSelectionReuse)
     } else if (authorImplicit) {

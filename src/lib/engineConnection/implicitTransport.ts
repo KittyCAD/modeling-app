@@ -53,9 +53,84 @@ export interface ImplicitSelectionGlb {
   buildMs: number
 }
 
+type Vector = [number, number, number]
+
+export interface ImplicitAnnularCaps {
+  body_id: string
+  inner_radius_mm: number
+  outer_radius_mm: number
+  caps: [
+    { face_id: string; center_mm: Vector; outward: Vector },
+    { face_id: string; center_mm: Vector; outward: Vector },
+  ]
+}
+
 export type ImplicitSelectionResult =
   | ImplicitSelectionGlb
-  | { unsupported: true }
+  | { unsupported: true; annularCaps?: ImplicitAnnularCaps[] }
+
+function parseAnnularCaps(value: unknown): ImplicitAnnularCaps[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 128) return
+  const isRecord = (v: unknown): v is Record<string, unknown> =>
+    typeof v === 'object' && v !== null
+  const positive = (v: unknown): v is number =>
+    typeof v === 'number' && Number.isFinite(v) && v > 0
+  const vector = (v: unknown): v is Vector =>
+    Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
+  const dot = (a: Vector, b: Vector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  const cap = (v: unknown): v is ImplicitAnnularCaps['caps'][0] =>
+    isRecord(v) &&
+    typeof v.face_id === 'string' &&
+    v.face_id.length > 0 &&
+    vector(v.center_mm) &&
+    vector(v.outward) &&
+    Math.abs(dot(v.outward, v.outward) - 1) < 1e-6
+  const bodies = new Set<string>()
+  const faces = new Set<string>()
+  const parsed: ImplicitAnnularCaps[] = []
+  for (const row of value) {
+    if (!isRecord(row)) return
+    const { body_id, inner_radius_mm, outer_radius_mm, caps } = row
+    if (
+      typeof body_id !== 'string' ||
+      !body_id ||
+      bodies.has(body_id) ||
+      !positive(inner_radius_mm) ||
+      !positive(outer_radius_mm) ||
+      inner_radius_mm >= outer_radius_mm ||
+      !Array.isArray(caps) ||
+      caps.length !== 2
+    )
+      return
+    const [a, b] = caps
+    if (
+      !cap(a) ||
+      !cap(b) ||
+      a.face_id === b.face_id ||
+      faces.has(a.face_id) ||
+      faces.has(b.face_id) ||
+      Math.abs(dot(a.outward, b.outward) + 1) >= 1e-6
+    )
+      return
+    const [x, y, z] = a.center_mm
+    const axis: Vector = [
+      x - b.center_mm[0],
+      y - b.center_mm[1],
+      z - b.center_mm[2],
+    ]
+    const length = Math.hypot(...axis)
+    if (
+      !positive(length) ||
+      Math.abs(dot(axis, a.outward) / length - 1) >= 1e-6
+    )
+      return
+    bodies.add(body_id)
+    faces.add(a.face_id)
+    faces.add(b.face_id)
+    parsed.push({ body_id, inner_radius_mm, outer_radius_mm, caps: [a, b] })
+  }
+  return parsed
+}
 
 interface PendingSelection extends SnapshotIdentity {
   promise: Promise<ImplicitSelectionResult | null>
@@ -216,7 +291,10 @@ export class ImplicitFieldTransport {
       pending.execution_token === this.selectionToken &&
       message.reason === 'unsupported'
     ) {
-      this.finishSelection({ unsupported: true })
+      const annularCaps = parseAnnularCaps(message.annular_caps)
+      this.finishSelection(
+        annularCaps ? { unsupported: true, annularCaps } : { unsupported: true }
+      )
       return
     }
     if (

@@ -71,7 +71,11 @@ describe('IntegerIdPicker', () => {
     read
       .mockResolvedValueOnce(new Uint32Array([1]))
       .mockResolvedValueOnce(new Uint32Array([1]))
-    expect(await picker.pick(input)).toEqual({ target: body, stale: false })
+    expect(await picker.pick(input)).toEqual({
+      target: body,
+      stale: false,
+      fieldPixelNdc: [expect.closeTo(0.1), expect.closeTo(-0.1)],
+    })
     expect(orders).toEqual([
       [1, 2],
       [-1, -2],

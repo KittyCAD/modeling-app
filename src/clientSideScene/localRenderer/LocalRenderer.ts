@@ -54,6 +54,8 @@ import type {
   LocalRendererHost,
 } from '@src/clientSideScene/localRenderer/host'
 import { meshFromPackedFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'
+import { implicitAnnularCapAtPixel } from '@src/clientSideScene/localRenderer/implicit/annularCapPick'
+import type { ImplicitAnnularCaps } from '@src/lib/engineConnection/implicitTransport'
 import { implicitSketchSupport } from '@src/clientSideScene/localRenderer/implicitSketchSupport'
 import { createSectionControl } from '@src/lib/implicitSection/sectionControl'
 import {
@@ -311,6 +313,7 @@ export class LocalRenderer {
     token: string
     root: Object3D
     firstDraw: PromiseWithResolvers<boolean>
+    selectionSettled: PromiseWithResolvers<void>
   } | null = null
   private readonly sectionControl?: ReturnType<typeof createSectionControl>
   private implicitNotice: HTMLDivElement | null = null
@@ -327,6 +330,7 @@ export class LocalRenderer {
     token: string
     version: number
     generation: number | null
+    annularCaps?: Map<string, ImplicitAnnularCaps>
     stage:
       | 'requested'
       | 'received'
@@ -683,8 +687,12 @@ export class LocalRenderer {
     this.targetsByEntityId.clear()
     this.facesByBodyMesh.clear()
     if (this.implicitBodySelectionToken && this.implicitModel) {
-      const bodyFilter = getBodySelectionType(this.host.selectionFilter.peek())
-      if (bodyFilter === undefined) {
+      const filter = this.host.selectionFilter.peek()
+      const bodyFilter = getBodySelectionType(filter)
+      const capTargets = filter.includes('face')
+        ? this.implicitSelectionAttempt?.annularCaps
+        : undefined
+      if (bodyFilter === undefined && !capTargets?.size) {
         gpu.integerIdPicker.clearModel()
         gpu.selectionHighlightRenderer.clearModel()
         this.clearHover()
@@ -695,6 +703,9 @@ export class LocalRenderer {
         if (object instanceof Mesh) bodies.push(object)
       })
       gpu.integerIdPicker.setFieldBodies(bodies, (body) => {
+        if (bodyFilter === undefined) {
+          return capTargets?.has(body.userData.implicitBodyId) ?? false
+        }
         const id = this.meshSelectionId(body)
         if (!id || !this.canSelectImplicitBody(id)) return false
         addToGroup(this.targetsByEntityId, id, body)
@@ -1012,7 +1023,33 @@ export class LocalRenderer {
         (isHover && requestVersion !== this.hoverRequestVersion)
       )
         return {}
-      const target = result?.target ?? null
+      let target = result?.target ?? null
+      let fieldFace: string | undefined
+      if (
+        this.implicitBodySelectionToken &&
+        !getBodySelectionType(filter) &&
+        result?.fieldPixelNdc &&
+        target
+      ) {
+        const body = this.implicitSelectionAttempt?.annularCaps?.get(
+          target.userData.implicitBodyId
+        )
+        if (body && this.camera) {
+          const face = implicitAnnularCapAtPixel(
+            this.camera,
+            result.fieldPixelNdc,
+            body
+          )
+          const artifact = face ? this.host.artifacts().get(face) : undefined
+          if (
+            artifact?.type === 'cap' &&
+            artifact.sweepId === this.implicitBodyReferenceId(body.body_id)
+          )
+            fieldFace = artifact.id
+        }
+        // A field proxy cannot highlight an individual trimmed face.
+        target = null
+      }
       const annotationId = annotationIdOf(target)
       const bodyId =
         this.isImplicit &&
@@ -1023,6 +1060,7 @@ export class LocalRenderer {
           ? this.meshSelectionId(target)
           : undefined
       const entityId =
+        fieldFace ||
         annotationId ||
         (typeof target?.userData.edgeUuid === 'string' &&
           target.userData.edgeUuid) ||
@@ -1157,6 +1195,30 @@ export class LocalRenderer {
     return field?.kind === 'ready' && this.selectionGlbToken === field.token
       ? this.selectionGlbToken
       : null
+  }
+
+  /** Wait only for this displayed revision's topology to become available. */
+  async waitForImplicitSelection(signal?: AbortSignal): Promise<boolean> {
+    const field = this.host.implicitField?.peek()
+    if (signal?.aborted || field?.kind !== 'ready') return false
+    const current = () =>
+      !signal?.aborted &&
+      field === this.host.implicitField?.peek() &&
+      this.implicitSelectionToken === field.token &&
+      this.isLoadedSceneCurrent()
+    if (current()) return true
+    const model = this.implicitModel
+    if (model?.token !== field.token || !this.host.loadImplicitSelection)
+      return false
+    const canceled = Promise.withResolvers<void>()
+    const onAbort = () => canceled.resolve()
+    signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      await Promise.race([model.selectionSettled.promise, canceled.promise])
+      return current()
+    } finally {
+      signal?.removeEventListener('abort', onAbort)
+    }
   }
 
   /** Current field body picks supply solid owners, without a topology lease. */
@@ -2411,8 +2473,9 @@ export class LocalRenderer {
       this.host.onImplicitSelectionChanged?.(null)
     }
     if (!preserveFrame) this.host.sceneInfra.camControls.cancelZoomToFit()
-    const { root, firstDraw } = this.implicitModel
+    const { root, firstDraw, selectionSettled } = this.implicitModel
     firstDraw.resolve(false)
+    selectionSettled.resolve()
     this.gpu?.scene.remove(root)
     disposeObject3D(root)
     this.implicitModel = null
@@ -2501,6 +2564,7 @@ export class LocalRenderer {
       token: field.token,
       root,
       firstDraw: Promise.withResolvers<boolean>(),
+      selectionSettled: Promise.withResolvers<void>(),
     }
     this.sectionControl?.show(
       this.modelBounds.min.y * 1000,
@@ -3045,6 +3109,7 @@ export class LocalRenderer {
   ) {
     const field = this.host.implicitField?.peek()
     const version = this.executionVersion
+    const selectionSettled = this.implicitModel?.selectionSettled
     const isCurrent = () =>
       !this.disposed &&
       !this.host.executing.peek() &&
@@ -3071,6 +3136,10 @@ export class LocalRenderer {
       if ('unsupported' in result) {
         if (!(await firstDraw) || !isCurrent()) return
         attempt.stage = 'field-bodies'
+        if (result.annularCaps)
+          attempt.annularCaps = new Map(
+            result.annularCaps.map((body) => [body.body_id, body])
+          )
         this.rebuildSelectionTargets()
         this.host.onImplicitSelectionChanged?.(token)
         return
@@ -3139,6 +3208,8 @@ export class LocalRenderer {
       ) {
         attempt.stage = 'superseded'
         this.requestImplicitSelection()
+      } else if (this.implicitSelectionAttempt === attempt) {
+        selectionSettled?.resolve()
       }
     }
   }

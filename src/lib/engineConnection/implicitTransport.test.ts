@@ -122,6 +122,40 @@ it.each([
   }
 )
 
+it('admits exact optional cap metadata and keeps body picks for a malformed packet', async () => {
+  const { field, sent } = transport()
+  field.receive(JSON.stringify({ ...JSON.parse(ready), selection_glb: true }))
+  field.begin('current')
+  const snapshot = field.pull('succeeded_and_drained')
+  field.receive(JSON.stringify(result(sent[0])))
+  await snapshot
+  const disc = {
+    body_id: 'disc',
+    inner_radius_mm: 3,
+    outer_radius_mm: 6,
+    caps: [
+      { face_id: 'start', center_mm: [0, 0, 0], outward: [0, 0, -1] },
+      { face_id: 'end', center_mm: [0, 0, 2], outward: [0, 0, 1] },
+    ],
+  }
+  for (const [packet, expected] of [
+    [[disc], { unsupported: true, annularCaps: [disc] }],
+    [[disc, disc], { unsupported: true }],
+  ]) {
+    const selection = field.pullSelection('current')
+    field.receive(
+      JSON.stringify({
+        ...sent.at(-1),
+        version: 1,
+        type: 'implicit_selection_glb_error',
+        reason: 'unsupported',
+        annular_caps: packet,
+      })
+    )
+    expect(await selection).toEqual(expected)
+  }
+})
+
 it('retires outstanding replies when the socket closes', async () => {
   const { field } = transport()
   field.receive(ready)

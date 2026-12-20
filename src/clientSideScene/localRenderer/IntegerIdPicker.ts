@@ -69,6 +69,7 @@ export type IntegerIdPickResult = {
   target: Mesh | null
   // The targets changed while the ID was being read back.
   stale: boolean
+  fieldPixelNdc?: [number, number]
 }
 
 export interface PickBufferIO {
@@ -424,9 +425,14 @@ export class IntegerIdPicker {
       if (!targetById[first]) return { target: null, stale: false }
       const second = decodeSelectionId(await readField(true), 0, false)
       const stale = version !== this.version
+      if (stale || first !== second) return { target: null, stale }
       return {
-        target: !stale && first === second ? targetById[first] : null,
-        stale,
+        target: targetById[first],
+        stale: false,
+        fieldPixelNdc: [
+          (2 * (readbackPixelX + 0.5)) / target.width - 1,
+          1 - (2 * (readbackPixelY + 0.5)) / target.height,
+        ],
       }
     }
 

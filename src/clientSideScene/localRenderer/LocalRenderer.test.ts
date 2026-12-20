@@ -607,16 +607,26 @@ describe('local GLB loading', () => {
       expect(load).toHaveBeenCalledWith('superseded')
       expect(parse).not.toHaveBeenCalled()
 
+      const supersededWait = f.renderer.waitForImplicitSelection()
       field.value = { kind: 'pending' }
       field.value = { kind: 'ready', token: 'current', field: snapshot }
+      expect(await supersededWait).toBe(false)
       await Promise.resolve()
       expect(load).toHaveBeenCalledWith('current')
       expect(decode).not.toHaveBeenCalled()
       expect(parse).not.toHaveBeenCalled()
       expect(f.renderer.getPickView()).toBeNull()
 
+      const cancellation = new AbortController()
+      const canceledWait = f.renderer.waitForImplicitSelection(
+        cancellation.signal
+      )
+      cancellation.abort()
+      expect(await canceledWait).toBe(false)
+      const pendingWait = f.renderer.waitForImplicitSelection()
       frame?.(performance.now())
       await vi.waitFor(() => expect(parse).toHaveBeenCalledOnce())
+      expect(await pendingWait).toBe(false)
       expect(decode).toHaveBeenCalledOnce()
       expect(f.renderer.implicitFieldSubmission?.token).toBe('current')
       expect(f.renderer.implicitSelectionToken).toBeNull()

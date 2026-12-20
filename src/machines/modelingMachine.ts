@@ -242,6 +242,21 @@ async function enterSketchSolveFromSketchBlockArtifact({
     wasmInstance,
   }
 
+  const support = sketchBlockArtifact.planeId
+    ? kclManager.artifactGraph.get(sketchBlockArtifact.planeId)
+    : undefined
+  if (
+    engineCommandManager.implicitFieldEnabled() &&
+    (support?.type === 'cap' ||
+      support?.type === 'wall' ||
+      support?.type === 'edgeCut') &&
+    !(await kclManager.sceneInfra.localRenderer?.waitForImplicitSelection(
+      signal
+    ))
+  ) {
+    return reject(new Error('No current planar sketch support'))
+  }
+
   const planeData = await getPlaneDataFromSketchBlock(
     sketchBlockArtifact,
     kclManager.artifactGraph,

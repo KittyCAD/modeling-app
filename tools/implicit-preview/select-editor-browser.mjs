@@ -181,6 +181,19 @@ export async function attachSelectionObservations(observeStartup) {
       })
       await nextFrame(renderer)
     },
+    async focusFace([x, y, z], [nx, ny, nz], distance) {
+      const { scene, renderer } = current()
+      await scene.sceneInfra.camControls.lookAt({
+        center: { x, y, z },
+        vantage: {
+          x: x + distance * nx,
+          y: y + distance * ny,
+          z: z + distance * nz,
+        },
+        up: { x: 0, y: 0, z: 1 },
+      })
+      await nextFrame(renderer)
+    },
     async sideCamera() {
       const { scene, renderer } = current()
       const controls = scene.sceneInfra.camControls
