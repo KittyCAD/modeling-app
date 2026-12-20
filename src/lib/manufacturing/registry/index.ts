@@ -1,6 +1,4 @@
 import { routerService } from '@src/registry/contracts/router'
-import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
-import { projectRoute } from '@src/lib/routePaths'
 import { stepExtension } from '@src/lib/manufacturing/part'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
@@ -15,17 +13,13 @@ import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import {
   navigationFacet,
-  beforeProjectSwitchFacet,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 import { observeService } from '@src/registry/inputs'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
-import {
-  createFactoryAccount,
-  hasSubmissionChanges,
-} from '@src/lib/manufacturing/account'
+import { createFactoryAccount } from '@src/lib/manufacturing/account'
 import {
   factoryService,
   type FactoryState,
@@ -36,9 +30,9 @@ const account = factory({
   key: 'factory.account',
   dependencies: {
     auth: observeService(authService),
-    router: observeService(routerService),
+    projects: observeService(projectSessionService),
   },
-  create: ({ auth, router }) => {
+  create: ({ auth, projects }) => {
     const state = signal<FactoryState>({
       message: 'Checking Zoo Manufacturing access…',
     })
@@ -46,58 +40,19 @@ const account = factory({
     const userId = computed(() => auth.current.value?.user.value?.id)
     let generation = 0
     return {
-      items: [
-        provide(factoryService, state),
-        contribute(beforeProjectSwitchFacet, () => () => {
-          const value = state.value
-          if (!('account' in value)) return false
-          const { account } = value
-          const draft = account.draft.value
-          if (draft.receipt) return false
-          if (
-            account.pending.value ||
-            account.readingPart.value ||
-            account.uncertain.value ||
-            draft.copyUncertain
-          )
-            return new Error(
-              'Finish the current manufacturing request before switching projects.'
-            )
-          return (
-            hasSubmissionChanges(draft) &&
-            'Switching projects will discard your unfinished manufacturing submission.'
-          )
-        }),
-      ],
+      items: [provide(factoryService, state)],
       start: () => {
-        // Keep the quote through cancellation and loader failure. Only the
-        // arrival of a different project can retire its unsent parts.
-        let previous: string | undefined
+        // A draft owns its source even after the last tab leaves that project.
+        const source = computed(() => {
+          const value = state.value
+          if ('account' in value) return value.account.draft.value.opening
+        })
         const stop = effect(() => {
-          const path = router.current.value?.location.value.pathname
-          const project = path && getProjectShellBasePath(path)
-          const changed = project && project !== previous
-          previous = project
-          const value = state.peek()
-          if (!changed || !('account' in value)) return
-          const { account } = value
-          const draft = account.draft.peek()
-          const owner = (draft.parts?.[0] ?? draft.candidate)?.project
-          if (
-            owner &&
-            projectRoute(
-              owner.id
-                ? { type: 'cloud', projectId: owner.id }
-                : { type: 'local', path: owner.root }
-            ) === project
-          )
-            return
-          if (
-            !draft.receipt &&
-            account.canReplace(draft) &&
-            (draft.candidate || hasSubmissionChanges(draft))
-          )
-            account.draft.value = {}
+          const opening = source.value
+          if (!opening) return
+          const release = projects.current.value?.retain(opening)
+          if (release instanceof Error) return
+          return release
         })
         const release = effect(() => {
           const identity = auth.current.value

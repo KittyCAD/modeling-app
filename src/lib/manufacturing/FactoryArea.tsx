@@ -34,7 +34,7 @@ import styles from './Factory.module.css'
 
 function Request({
   account,
-  binding,
+  binding: source,
   message,
 }: {
   account?: FactoryAccount
@@ -45,6 +45,10 @@ function Request({
   const [local] = useState(() => signal<FactoryDraft>({}))
   const draft = account?.draft ?? local
   const state = draft.value
+  const binding =
+    state.opening && state.opening !== source?.opening
+      ? { opening: state.opening, pinned: true, activePath: undefined }
+      : source
   const { parts = [], projectRoot, order, receipt, picking } = state
   const pending = account?.pending.value
   const part = parts[0]
@@ -357,6 +361,7 @@ function Request({
                     draft.value = {
                       ...state,
                       fields,
+                      opening: binding?.opening,
                       parts: next,
                       projectRoot: projectRoot ?? state.projectRoot,
                       picking: undefined,
@@ -457,13 +462,13 @@ function FactoryArea({ binding }: { binding?: Binding }) {
   )
 }
 
-function projectBinding({ opening, active }: ProjectAreaProps) {
+function projectBinding({ opening, active, pinned }: ProjectAreaProps) {
   const root = opening.project.value.contents.path
   const src = active?.editor.src.value
   const activePath = src
     ? getRelativePathIfContained(root, src)?.replaceAll('\\', '/')
     : undefined
-  return { opening, activePath }
+  return { opening, activePath, pinned }
 }
 
 export function ProjectFactoryArea(props: ProjectAreaProps) {

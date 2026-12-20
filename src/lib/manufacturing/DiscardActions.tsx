@@ -8,11 +8,10 @@ export const discardQuestion =
 type Confirmation = InstanceProps<boolean> & {
   source?: string
   project?: string
-  switching?: boolean
 }
 
 export const confirmDiscard = create<Confirmation, boolean>(
-  function ConfirmDiscard({ isOpen, onResolve, source, project, switching }) {
+  function ConfirmDiscard({ isOpen, onResolve, source, project }) {
     const keep = () => onResolve(false)
     return (
       <Dialog open={isOpen} onClose={keep} className="fixed inset-0 z-50">
@@ -28,10 +27,8 @@ export const confirmDiscard = create<Confirmation, boolean>(
                   Your unfinished submission is for <strong>{source}</strong>.{' '}
                 </>
               )}
-              {switching
-                ? 'Switching projects will discard your unsaved submission details'
-                : 'Discard it to start a new job'}
-              {!switching && project && (
+              Discard it to start a new job
+              {project && (
                 <>
                   {' '}
                   in <strong>{project}</strong>

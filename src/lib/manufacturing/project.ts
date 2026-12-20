@@ -187,13 +187,15 @@ export async function moveReviewedProject(
   const orgId = account.orgId
   const storage = app.registry.optional(cloudStorageService)
   const sessions = app.registry.optional(projectSessionService)
-  const opening = sessions?.currentSession.peek()
+  const opening =
+    account.draft.peek().opening ?? sessions?.currentSession.peek()
   const current = () =>
     !account.lifetime.aborted &&
     currentDraft() &&
     opening &&
     !opening.signal.aborted &&
-    sessions?.currentSession.peek() === opening &&
+    (account.draft.peek().opening ?? sessions?.currentSession.peek()) ===
+      opening &&
     opening.project.peek().storage?.projectId === id &&
     app.registry.optional(cloudStorageService) === storage
   if (

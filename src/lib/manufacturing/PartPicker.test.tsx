@@ -340,3 +340,22 @@ it.each(['tab file', 'project listing', 'active project', 'account'])(
     another.dispose()
   }
 )
+
+it('captures from a pinned opening while another project is selected', async () => {
+  const { account, opening, projects } = await openPickerProject()
+  const select = vi.fn()
+  act(() => {
+    openBracket(projects, ['plate.kcl'], 'plate')
+  })
+  const { result } = renderHook(() =>
+    usePartPicker({ binding: { opening, pinned: true }, select })
+  )
+  expect(result.current.entries).toContain('main.kcl')
+  expect(result.current.entries).not.toContain('plate.kcl')
+  await act(() => result.current.chooseProjectPart('main.kcl'))
+  expect(select).toHaveBeenCalledWith(
+    expect.objectContaining({ entry: 'main.kcl' }),
+    '/Bracket'
+  )
+  account.dispose()
+})

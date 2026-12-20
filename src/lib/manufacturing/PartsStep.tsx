@@ -129,6 +129,7 @@ export function PartsStep({
         }
         account.draft.value = {
           ...draft,
+          opening: binding?.opening,
           candidate: part,
           fields: withoutCandidate(),
           projectRoot,
@@ -227,6 +228,7 @@ export function PartsStep({
     if (candidate)
       account.draft.value = {
         ...draft,
+        opening: parts.length ? draft.opening : undefined,
         candidate: undefined,
         fields: withoutCandidate(),
         projectRoot: parts[0]?.project.root,
@@ -292,6 +294,7 @@ export function PartsStep({
       parts: remaining,
       fields,
       order: undefined,
+      opening: remaining.length || candidate ? draft.opening : undefined,
       projectRoot: remaining[0]?.project?.root ?? candidate?.project.root,
       editing: edit?.part === part ? undefined : edit,
     }

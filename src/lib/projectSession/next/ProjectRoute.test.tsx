@@ -13,7 +13,6 @@ import manufacture from '@src/lib/manufacturing/registry'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
 import { removeArea } from '@src/lib/workspaces/layoutEdits'
-import { ProjectSwitchGuard } from '@src/lib/workspaces/ProjectSwitchGuard'
 import ModalContainer from 'react-modal-promise'
 import apiAreas from '@src/lib/apiAccount/registry'
 import { commandsFacet } from '@src/registry/contracts/commands'
@@ -2277,7 +2276,7 @@ describe('project screen', () => {
     expect(services.required(editorsService).editors.peek()).toHaveLength(0)
     router.dispose()
   })
-  it('asks before opening another project with an unfinished manufacturing submission', async ({
+  it('retains the quote source while rebinding the Manufacture tab', async ({
     onTestFinished,
   }) => {
     vi.stubGlobal(
@@ -2325,7 +2324,6 @@ describe('project screen', () => {
           element: (
             <>
               <RouterServiceSync router={services.required(routerService)} />
-              <ProjectSwitchGuard />
               <ModalContainer enterTimeout={0} exitTimeout={0} />
               <Outlet />
             </>
@@ -2347,6 +2345,7 @@ describe('project screen', () => {
     render(<RouterProvider router={router} />)
     await screen.findByRole('region', { name: 'Project Files' })
     const draft = {
+      opening: projects.currentSession.peek(),
       projectRoot: bracket.contents.path,
       parts: [
         {
@@ -2387,45 +2386,10 @@ describe('project screen', () => {
     expect(account.draft.peek()).toBe(draft)
     await chooseWorkspace('manufacture-kcl')
     expect(account.draft.peek()).toBe(draft)
-    const location = router.state.location
-    const open = async () => {
-      act(() => {
-        void tabs.openProject(
-          '/local/%2Fprojects%2FPlate?workspace=manufacture-project'
-        )
-      })
-      return screen.findByRole('dialog', dialog)
-    }
-    const expectUnchanged = () => {
-      expect(
-        local.mock.calls.some(
-          ([{ params }]) => params.path === plate.contents.path
-        )
-      ).toBe(false)
-      expect(router.state.location).toEqual(location)
-      expect(projects.currentSession.peek()).toBe(opening)
-      expect(tabs.activeId.peek()).toBe(tabId)
-      expect(account.draft.peek()).toBe(draft)
-    }
-
-    fireEvent.click(
-      within(await open()).getByRole('button', { name: 'Go back' })
-    )
-    await waitFor(() => expect(screen.queryByRole('dialog', dialog)).toBeNull())
-    expectUnchanged()
-
-    const stale = await open()
-    await act(() => router.navigate(-1))
-    fireEvent.click(
-      within(stale).getByRole('button', { name: 'Discard and continue' })
-    )
-    await waitFor(() => expect(screen.queryByRole('dialog', dialog)).toBeNull())
-    expect(account.draft.peek()).toBe(draft)
-    await act(() => router.navigate(1))
-    const confirm = await open()
-    expectUnchanged()
-    fireEvent.click(
-      within(confirm).getByRole('button', { name: 'Discard and continue' })
+    await act(() =>
+      tabs.openProject(
+        '/local/%2Fprojects%2FPlate?workspace=manufacture-project'
+      )
     )
     // The router can publish the URL before the tab switches to Plate.
     await waitFor(() => {
@@ -2436,48 +2400,13 @@ describe('project screen', () => {
     expect(openPlate).toHaveBeenCalledTimes(1)
     expect(tabs.activeId.peek()).toBe(tabId)
     expect(factory.peek()).toBe(state)
-    expect(account.draft.peek()).toEqual({})
-
-    // Closing the active tab also switches projects when its neighbor owns a different one.
-    await act(() =>
-      router.navigate(location.pathname + location.search, {
-        state: newWorkspaceTabHistory,
-      })
-    )
-    const sourceTab = tabs.activeId.peek()
-    expect(sourceTab).not.toBe(tabId)
-    act(() => {
-      account.draft.value = draft
-    })
-    let closing: Promise<void>
-    act(() => {
-      closing = tabs.closeTab()
-    })
-    const cancelClose = await screen.findByRole('dialog', dialog)
-    fireEvent.click(
-      within(cancelClose).getByRole('button', { name: 'Go back' })
-    )
-    await act(async () => {
-      await closing
-    })
-    expect(tabs.activeId.peek()).toBe(sourceTab)
-    expect(tabs.items.peek().some((tab) => tab.id === sourceTab)).toBe(true)
     expect(account.draft.peek()).toBe(draft)
-    expect(openPlate).toHaveBeenCalledTimes(1)
-
+    expect(projects.currentSession.peek()).not.toBe(opening)
+    expect(opening?.signal.aborted).toBe(false)
     act(() => {
-      void tabs.closeTab()
+      account.draft.value = {}
     })
-    const approveClose = await screen.findByRole('dialog', dialog)
-    fireEvent.click(
-      within(approveClose).getByRole('button', { name: 'Discard and continue' })
-    )
-    await waitFor(() => {
-      expect(tabs.activeId.peek()).toBe(tabId)
-      expect(tabs.items.peek().some((tab) => tab.id === sourceTab)).toBe(false)
-    })
-    expect(screen.queryByRole('dialog', dialog)).toBeNull()
-    expect(account.draft.peek()).toEqual({})
+    expect(opening?.signal.aborted).toBe(true)
   })
   it.each([
     'rebind',

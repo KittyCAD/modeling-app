@@ -25,16 +25,18 @@ import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import type { FileEntry } from '@src/lib/project'
 import { projectFilePathParts } from '@src/lib/pathUtils'
 import { getRelativePathIfContained } from '@src/lib/paths'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   projectSessionService,
   type OpenProjectSession,
 } from '@src/lib/projectSession/next/contract'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { listProjectFiles } from '@src/lib/projectSession/next/fileTree'
 import styles from './Factory.module.css'
 
 export interface Binding {
   opening: OpenProjectSession
   activePath?: string
+  pinned?: boolean
 }
 
 interface PickerProps {
@@ -82,18 +84,13 @@ export function usePartPicker({
   const root = project?.contents.path
   const id = project?.storage?.projectId
   const current = binding?.activePath
-  const session = app.registry.optional(projectSessionService)
-  const tabs = app.registry.optional(workspaceTabsService)
   const factory = app.registry.optional(factoryService)
   const state = factory?.value
   const account = state && 'account' in state ? state.account : undefined
   const { paths, pdfs } = projectFiles(
     root ?? '',
-    root &&
-      opening &&
-      !project?.version &&
-      session?.currentSession.value === opening
-      ? session.listFiles()
+    root && project && !project.version
+      ? listProjectFiles(project.contents.children)
       : []
   )
   const entries = Array.from(paths.keys())
@@ -130,12 +127,13 @@ export function usePartPicker({
       })
       return
     }
+    // A following Area can change source before React delivers new props.
+    const tabs = app.registry.optional(workspaceTabsService)
+    const sessions = app.registry.optional(projectSessionService)
+    const currentTab = () =>
+      tabs?.items.peek().find((item) => item.id === tabs.activeId.peek())
+    const startTab = currentTab()
     const controller = new AbortController()
-    const getTab = () => {
-      const tabId = tabs?.activeId.peek()
-      return tabs?.items.peek().find((item) => item.id === tabId)
-    }
-    const tab = getTab()
     const signal = AbortSignal.any([
       controller.signal,
       opening.signal,
@@ -152,27 +150,20 @@ export function usePartPicker({
     readingPart.value = signal
     const stillOwnsSelection = () => {
       if (
-        session?.currentSession.peek() !== opening ||
+        opening.signal.aborted ||
         opening.project.peek().version ||
         opening.project.peek().contents.path !== root ||
         opening.project.peek().storage?.projectId !== id ||
         app.registry.optional(factoryService)?.peek() !== state
       )
         return false
-      if (!tabs) return true
-      const active = getTab()
-      return (
-        tab?.scope !== 'global' &&
-        tab?.opening === opening &&
-        active?.scope !== 'global' &&
-        active?.opening === opening &&
-        active.id === tab.id &&
-        active.scope === tab.scope &&
-        active.file === tab.file &&
-        (requestedEntry === undefined
-          ? tab.scope === 'file' && tab.file === entry
-          : current === undefined || tab.file === current)
+      if (
+        !binding?.pinned &&
+        (currentTab() !== startTab ||
+          sessions?.currentSession.peek() !== opening)
       )
+        return false
+      return !signal.aborted && task.current?.controller === controller
     }
 
     let error: string | Error | undefined
@@ -220,7 +211,10 @@ export function usePartPicker({
         stillOwnsSelection() &&
         (opening.project.peek().contents.children ===
           project.contents.children ||
-          (session && projectFiles(root, session.listFiles()).paths.has(entry)))
+          projectFiles(
+            root,
+            listProjectFiles(opening.project.peek().contents.children)
+          ).paths.has(entry))
       if (!validChoice()) {
         error = changed
         return

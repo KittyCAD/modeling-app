@@ -328,7 +328,7 @@ export function JobForm({
     return (
       !opening.signal.aborted &&
       app.registry.optional(projectSessionService) === sessions &&
-      sessions?.currentSession.value === opening
+      (draft.opening ?? sessions?.currentSession.value) === opening
     )
   }
 
@@ -689,7 +689,7 @@ export function JobForm({
   const targetId = destination?.destinationLibrary ? destination.id : undefined
   const pinned = !!order?.jobId
   const preparedProjectIsOpen = () => {
-    const session = sessions?.currentSession.value
+    const session = draft.opening ?? sessions?.currentSession.value
     return (
       session &&
       isCurrentOpening(session) &&
