@@ -35,6 +35,11 @@ export async function attachEditorBenchmark() {
     settled: renderer.isModelSettled,
     loadFailed: renderer.nativeFinalExportFailed,
     preview: Boolean(renderer.executionPreviewModel),
+    implicitToken:
+      runtime.implicitField?.peek()?.kind === 'ready'
+        ? runtime.implicitField.peek().token
+        : null,
+    implicitSubmission: renderer.implicitFieldSubmission ?? null,
     finalModelInstalled: Boolean(
       renderer.currentModel &&
         renderer.nativeFinalModelVersion === renderer.executionVersion
@@ -75,11 +80,14 @@ export async function attachEditorBenchmark() {
       return
     }
     const s = state()
-    const kind = s.preview
-      ? 'preview'
-      : s.finalModelInstalled
-        ? 'final-glb'
-        : 'other'
+    const kind =
+      s.implicitToken && s.implicitSubmission?.token === s.implicitToken
+        ? 'implicit-field'
+        : s.preview
+          ? 'preview'
+          : s.finalModelInstalled
+            ? 'final-glb'
+            : 'other'
     const mark = `editor-frame-${measurement.key}-${measurement.frames.length}`
     performance.mark(mark)
     measurement.frames.push({ kind, mark, ms: now() - measurement.start, ...s })

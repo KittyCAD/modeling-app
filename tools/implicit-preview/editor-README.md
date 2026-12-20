@@ -1,4 +1,4 @@
-# Cached native ZDS editor benchmark
+# Local ZDS editor benchmark
 
 This opt-in runner opens a local OPFS project in the regular ZDS application. It dispatches one transaction to the same editor document for each text edit. The unchanged case invokes the view's normal Render action. The application owns the WASM interpreter cache, WebSocket, native Engine session, and loaded model. Command summaries and browser signals are observed from Playwright. The runner does not replace the modeling transport.
 
@@ -50,3 +50,25 @@ The runner requires a matching selectable GLB at cold settlement and on both sid
 Frame observation continues for 1.6 seconds after settlement on traced edits to allow a naturally scheduled draw. That window is excluded from settlement and selectable measurements. The selectable time is the first observation from a browser-side 25 ms check or the settlement check, whichever comes first. It measures readiness to select, separately from presentation. The trace counts renderer markers, compositor screenshots, draws and presentation feedback separately. A passing post-settlement PNG is a screenshot witness and never supplies a presentation timestamp.
 
 The local wire recorder stores only known command types, request and batch member IDs, the batch response flag, response types, error codes and timestamps. It decodes ordinary and zstd-framed MessagePack replies in the Node harness and discards export payloads. The geometry witness is the separate untessellated Rhino export captured after timing.
+
+## Experimental field session
+
+Build the workspace Wasm package with the normal modeling-app build. Start a second copy of the local Vite command on a different port with `VITE_ZOO_IMPLICIT_FIELD=1` and set its app URLs to that port. Both copies can use the same local development, geometry-only Engine. Run browsers serially so that the Engine session and GPU are available to each run.
+
+```sh
+export ZDS_URL=http://127.0.0.1:5191
+EDITOR_MODE=implicit node tools/implicit-preview/editor.mjs "$out/implicit-one"
+EDITOR_MODE=implicit EDITOR_WORKLOAD=ten \
+  EDITOR_INPUTS=../implicit-results/phase-6b1b-implicit-execution/inputs-10 \
+  node tools/implicit-preview/editor.mjs "$out/implicit-ten"
+EDITOR_MODE=implicit EDITOR_WORKLOAD=full \
+  node tools/implicit-preview/editor.mjs "$out/implicit-hundred"
+node tools/implicit-preview/editor-recovery.mjs "$out/implicit-recovery"
+```
+
+Repeat the same workloads against the native Vite copy without `EDITOR_MODE`. The field run requires zero native solid constructions and an unselectable, token-matched field. It saves the field payload for each screenshot instead of exporting a native boundary. The snapshot reply, renderer submission and compositor presentation are three separate observations. The recovery probe delays one field reply through a local Playwright route and observes the native fallback socket separately.
+
+For a stalled successor viewport, run the recovery probe with
+`RECOVERY_DIAGNOSTICS=1 RECOVERY_NATIVE_WAIT_MS=95000`. It records browser
+heartbeat, adapter startup and sanitized CDP stack frames. Use this run to
+diagnose fallback latency outside the normal-paced editor benchmark.

@@ -37,7 +37,8 @@ export function createKclSceneSelection(
   // Stop using references as soon as execution starts. `invalidate` clears the
   // view selection and dialog fields and prevents pending picks from updating them.
   const stopExecuting = effect(() => {
-    if (runtime.executing.value) selection.invalidate()
+    if (runtime.executing.value || runtime.implicitField?.value)
+      selection.invalidate()
   })
   const executionDone = (event: Event) => {
     if (!(event instanceof CustomEvent)) return
@@ -49,6 +50,7 @@ export function createKclSceneSelection(
     if (
       !runtime.executing.peek() &&
       detail.successful &&
+      !runtime.implicitField?.peek() &&
       !runtime.failed.peek()
     )
       selection.setModel({ sceneId, executionId: Symbol('execution') })

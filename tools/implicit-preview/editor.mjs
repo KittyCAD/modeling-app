@@ -1,4 +1,4 @@
-// Opt-in benchmark for the real local editor, browser WASM, and native WebSocket.
+// Opt-in benchmark for the real local editor, browser WASM, and Engine WebSocket.
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { zstdDecompressSync } from 'node:zlib'
@@ -19,7 +19,8 @@ const isEngine = (url) =>
   url.origin === engine.origin && url.pathname === engine.pathname
 
 const workload = process.env.EDITOR_WORKLOAD || 'smoke'
-assert.ok(['smoke', 'pair', 'full'].includes(workload))
+assert.ok(['smoke', 'ten', 'pair', 'full'].includes(workload))
+const useImplicit = process.env.EDITOR_MODE === 'implicit'
 const repeats = Number(process.env.EDITOR_REPEATS || '1')
 assert.ok(Number.isSafeInteger(repeats) && repeats >= 1)
 const requireLoaded = process.env.EDITOR_ALLOW_EXPORT_FAILURE !== '1'
@@ -36,6 +37,7 @@ const seedUrl = new URL('/__implicit_editor_seed__', origin)
 const editorUrl = new URL(`/local/${encodeURIComponent(project)}`, origin)
 await mkdir(out, { recursive: true })
 const report = {
+  mode: useImplicit ? 'implicit' : 'native',
   workload,
   repeats,
   requireLoaded,
@@ -45,6 +47,7 @@ const report = {
   events: [],
   samples: [],
 }
+const fields = new Map()
 const hostTime = () => performance.timeOrigin + performance.now()
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN,
@@ -81,7 +84,9 @@ try {
     })
   )
   const page = await context.newPage()
-  page.on('pageerror', () => report.logs.push({ kind: 'pageerror' }))
+  page.on('pageerror', (error) =>
+    report.logs.push({ kind: 'pageerror', message: error.name })
+  )
   page.on('console', (message) => {
     if (message.type() === 'error' && report.logs.length < 50) {
       report.logs.push({
@@ -118,6 +123,7 @@ try {
         batchIds: request.requests?.map((item) => item.cmd_id),
         responses: request.responses,
         format: request.cmd?.format?.type,
+        token: request.execution_token,
       })
     })
     ws.on('framereceived', ({ payload }) => {
@@ -135,6 +141,9 @@ try {
       } catch {
         return
       }
+      if (response.type === 'implicit_snapshot_result') {
+        fields.set(response.execution_token, response.field)
+      }
       const id = ArrayBuffer.isView(response.request_id)
         ? Buffer.from(response.request_id).toString('hex')
         : response.request_id
@@ -143,6 +152,13 @@ try {
         direction: 'received',
         id,
         response: response.resp?.type,
+        implicitType: response.type?.startsWith('implicit_')
+          ? response.type
+          : undefined,
+        token: response.execution_token,
+        fieldBytes: response.bytes,
+        nativeSolids: response.native_solids,
+        reason: response.reason,
         success: response.success,
         compressed: compressed || undefined,
         errors: response.errors?.map((error) => error.error_code),
@@ -225,6 +241,23 @@ try {
   }
   assert.equal(report.cold.status.failed, false, 'Cold KCL run failed')
   const assertLoaded = (status, label) => {
+    if (useImplicit) {
+      assert.ok(
+        status.implicitToken && !status.selectable,
+        `Missing unselectable field at ${label}`
+      )
+      const reply = report.events.find(
+        (event) =>
+          event.implicitType === 'implicit_snapshot_result' &&
+          event.token === status.implicitToken
+      )
+      assert.equal(
+        reply?.nativeSolids,
+        0,
+        `Unexpected native solids at ${label}`
+      )
+      return
+    }
     if (requireLoaded) {
       assert.ok(
         status.selectable &&
@@ -258,11 +291,32 @@ try {
   await page.screenshot({ path: `${out}/editor.png` })
   await page.evaluate(() => window.editorBenchmark.frameCamera())
   await page.waitForTimeout(450)
-  const expectedBase = { count: workload === 'smoke' ? 1 : 100, enlarged: [] }
+  const expectedBase = {
+    count: workload === 'smoke' ? 1 : workload === 'ten' ? 10 : 100,
+    enlarged: [],
+  }
   const atlas = await page.evaluate(() => window.editorBenchmark.atlas())
+  const coldImage = await page.screenshot({ path: `${out}/cold.png` })
+  report.cold.screenshot = await page.evaluate(classifyImage, {
+    data: coldImage.toString('base64'),
+    encoding: 'image/png',
+    atlas,
+    expected: expectedBase,
+  })
   async function boundary(name) {
     try {
       const state = await page.evaluate(() => window.editorBenchmark.state())
+      if (useImplicit) {
+        const field = fields.get(state.implicitToken)
+        if (!field) throw new Error('Missing recorded field payload')
+        const filename = `${name}.field.json`
+        await writeFile(`${out}/${filename}`, field)
+        return {
+          filename,
+          generation: state.generation,
+          token: state.implicitToken,
+        }
+      }
       const files = await page.evaluate(() =>
         window.editorBenchmark.exportBoundary()
       )
@@ -335,7 +389,7 @@ try {
   report.cold.commands = compact(
     report.events.slice(firstInput()).filter((e) => e.format !== 'rhino')
   )
-  if (requireLoaded) {
+  if (requireLoaded && !useImplicit) {
     assert.ok(report.cold.commands.glb.some((item) => item.success))
   }
   async function transition(
@@ -439,6 +493,7 @@ try {
     const commands = compact(report.events.slice(from, to))
     if (
       requireLoaded &&
+      !useImplicit &&
       measurement.before.generation !== measurement.after.generation
     ) {
       assert.ok(
@@ -462,6 +517,11 @@ try {
         (event) =>
           event.direction === 'sent' && event.types.includes('begin_execution')
       )
+      const snapshot = timeline.find(
+        (event) =>
+          event.implicitType === 'implicit_snapshot_result' &&
+          event.token === measurement.after.implicitToken
+      )
       const sample = {
         key,
         unchanged,
@@ -471,7 +531,18 @@ try {
         cameraStable,
         firstCommandMs: firstCommand ? firstCommand.atMs - started : null,
         beginCommandMs: begin ? begin.atMs - started : null,
+        snapshotReplyMs: snapshot ? snapshot.atMs - started : null,
         presentationMs: shown?.presentationMs ?? null,
+        fieldSubmissionMs:
+          measurement.after.implicitToken &&
+          measurement.before.implicitToken !==
+            measurement.after.implicitToken &&
+          measurement.after.implicitSubmission?.token ===
+            measurement.after.implicitToken
+            ? measurement.after.implicitSubmission.submittedAt +
+              (await page.evaluate(() => performance.timeOrigin)) -
+              started
+            : null,
         shown,
         selectableObservedMs:
           measurement.before.generation !== measurement.after.generation &&
@@ -505,13 +576,16 @@ try {
       )
     }
   }
-  if (workload === 'smoke') {
-    const edited = source.replace(
-      'start = [-35, -22.5]',
-      'start = [-34.55, -22.5]'
-    )
+  if (workload === 'smoke' || workload === 'ten') {
+    const edited =
+      workload === 'ten'
+        ? await readFile(`${fixtureDir}/first.kcl`, 'utf8')
+        : source.replace('start = [-35, -22.5]', 'start = [-34.55, -22.5]')
     assert.notEqual(edited, source)
-    await transition('smoke-radius', edited, { count: 1, enlarged: [0] })
+    await transition('smoke-radius', edited, {
+      count: expectedBase.count,
+      enlarged: [0],
+    })
   } else {
     const names = ['base', 'first', 'last', 'comment', 'prefix']
     const inputs = Object.fromEntries(
@@ -560,6 +634,9 @@ try {
       }
     }
   }
+} catch (error) {
+  report.failure = { name: error.name }
+  throw error
 } finally {
   await browser.close()
   await writeFile(`${out}/smoke.json`, `${JSON.stringify(report, null, 2)}\n`)

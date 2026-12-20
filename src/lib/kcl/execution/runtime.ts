@@ -1,25 +1,20 @@
-import { isExecutionInterruption } from '@src/lang/executionInterruption'
-import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
-import * as Cause from 'effect/Cause'
-import * as Effect from 'effect/Effect'
-import * as Exit from 'effect/Exit'
-import type { Node } from '@rust/kcl-lib/bindings/Node'
-import type { Program } from '@src/lang/wasm'
-import {
-  compilationIssuesToDiagnostics,
-  kclErrorsToDiagnostics,
-  KCLError,
-  KclParseFailure,
-} from '@src/lang/errors'
-import {
-  executionDiagnosticMessages,
-  executionWarningMessages,
-} from '@src/lib/kcl/logs/diagnosticMessages'
-import { getSettingsAnnotation } from '@src/lang/queryAst'
-import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { batch, signal } from '@preact/signals-core'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
-import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
+import type { Node } from '@rust/kcl-lib/bindings/Node'
+import type {
+  ImplicitFieldView,
+  LocalRendererHost,
+} from '@src/clientSideScene/localRenderer/host'
+import { packFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'
+import {
+  compilationIssuesToDiagnostics,
+  KCLError,
+  KclParseFailure,
+  kclErrorsToDiagnostics,
+} from '@src/lang/errors'
+import { isExecutionInterruption } from '@src/lang/executionInterruption'
+import { getSettingsAnnotation } from '@src/lang/queryAst'
+import type { Program } from '@src/lang/wasm'
 import {
   type ExecState,
   emptyExecState,
@@ -28,20 +23,29 @@ import {
   parse,
   resultIsOk,
 } from '@src/lang/wasm'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { FILE_EXT } from '@src/lib/constants'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import fsZds from '@src/lib/fs-zds'
 import {
   type KclSourceSnapshot,
   publishedSources,
 } from '@src/lib/kcl/execution/sources'
 import {
+  executionDiagnosticMessages,
+  executionWarningMessages,
+} from '@src/lib/kcl/logs/diagnosticMessages'
+import {
   type SceneExecutionDoneDetail,
   SceneExecutionEvents,
 } from '@src/lib/kcl/scene/execution'
+import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
+import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { createNativeContext } from '@src/lib/wasmRuntime'
+import * as Cause from 'effect/Cause'
+import * as Effect from 'effect/Effect'
+import * as Exit from 'effect/Exit'
 
 type NativeEngine = Pick<
   ConnectionManager,
@@ -54,7 +58,30 @@ type NativeEngine = Pick<
   | 'executionIsStale'
   | 'rejectAllModelingCommands'
   | 'waitForAllModelingCommands'
->
+> &
+  Partial<
+    Pick<ConnectionManager, 'implicitFieldEnabled' | 'pullImplicitSnapshot'>
+  >
+
+/** The scene owner may replay this captured input once on a fresh native scene. */
+export class ImplicitFieldFallback extends Error {
+  constructor(
+    readonly reason: 'unsupported' | 'unrenderable',
+    cause?: unknown
+  ) {
+    super('Implicit execution requires a fresh native scene', { cause })
+  }
+}
+
+/** An unpublished Wasm owner can have cached a revision that the viewport never received. */
+export class ImplicitFieldReplayRequired extends Error {
+  constructor() {
+    super('The implicit scene requires a fresh execution owner')
+  }
+}
+
+const interrupted = () =>
+  new DOMException('Modeling execution interrupted', 'AbortError')
 
 // WASM can reject with a serialized KCL error containing partial geometry.
 // Keep that rejection intact for `executionProgram` to pass to `errFromErrWithOutputs`.
@@ -69,7 +96,8 @@ const fromPromise = <A>(work: () => Promise<A>) =>
 export async function createKclRuntime(
   wasmPromise: Promise<ModuleType>,
   engine: NativeEngine,
-  getSettings: () => object
+  getSettings: () => object,
+  fieldSupported?: () => boolean | null | undefined
 ) {
   const wasm = await wasmPromise
   let files: ReadonlyMap<string, Uint8Array> = new Map()
@@ -87,6 +115,10 @@ export async function createKclRuntime(
   const program = signal<Node<Program> | null>(null)
   const fileSettings = signal<KclSettingsAnnotation>({})
   const executionRevision = signal(0)
+  const implicitField = signal<ImplicitFieldView | null>(null)
+  let currentField: Extract<ImplicitFieldView, { kind: 'ready' }> | undefined
+  let inputRevision = 0
+  const isImplicit = () => engine.implicitFieldEnabled?.() === true
   const executionElapsedMs = signal<number | null>(null)
   let elapsedTimer: ReturnType<typeof setInterval> | undefined
   const failed = signal(false)
@@ -178,94 +210,182 @@ export async function createKclRuntime(
   }
   const executionProgram = (
     snapshot: KclSourceSnapshot,
-    configuration: string
+    configuration: string,
+    sourceRevision: number
   ) =>
-    Effect.gen(function* () {
-      sources.value = undefined
-      const path = fsZds.join(snapshot.src)
-      entrypoint = path
-      files = new Map(
-        [...snapshot.files].map(([path, bytes]) => [
-          fsZds.join(path),
-          bytes.slice(),
-        ])
-      )
-      yield* fromPromise(() =>
-        native.open_project(
-          0,
-          JSON.stringify([
-            {
-              id: 0,
-              path,
-              text: new TextDecoder().decode(files.get(path)),
-            },
-          ]),
-          0
+    Effect.suspend(() => {
+      const fieldMode = isImplicit()
+      const connection = engine.engineSessionId
+      const fieldIsCurrent = () =>
+        !disposed &&
+        inputRevision === sourceRevision &&
+        engine.engineSessionId === connection
+      return Effect.gen(function* () {
+        sources.value = undefined
+        const path = fsZds.join(snapshot.src)
+        entrypoint = path
+        files = new Map(
+          [...snapshot.files].map(([path, bytes]) => [
+            fsZds.join(path),
+            bytes.slice(),
+          ])
         )
-      )
-      const source = files.get(fsZds.join(snapshot.src))
-      if (!source)
-        return yield* Effect.fail(
-          new Error('The KCL entrypoint is missing from its snapshot')
+        yield* fromPromise(() =>
+          native.open_project(
+            0,
+            JSON.stringify([
+              {
+                id: 0,
+                path,
+                text: new TextDecoder().decode(files.get(path)),
+              },
+            ]),
+            0
+          )
         )
-      const code = new TextDecoder().decode(source)
-      const ast = parse(code, wasm)
-      if (ast instanceof KCLError) {
-        if (!disposed) logs.value = executionDiagnosticMessages([ast])
-        return yield* Effect.fail(
-          new KclParseFailure(kclErrorsToDiagnostics([ast], code))
-        )
-      }
-      if (isErr(ast)) return yield* Effect.fail(ast)
-      if (!resultIsOk(ast)) {
-        if (!disposed) logs.value = executionDiagnosticMessages(ast.errors)
-        return yield* Effect.fail(
-          new KclParseFailure(compilationIssuesToDiagnostics(ast.errors, code))
-        )
-      }
-      const annotation = getSettingsAnnotation(ast.program, wasm)
-      if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
-      const delta: SceneGraphDelta = yield* fromPromise(() =>
-        native.execute(JSON.stringify(ast.program), snapshot.src, configuration)
-      )
-      yield* fromPromise(() => engine.waitForAllModelingCommands()).pipe(
-        // Unexpected command-drain rejections use the legacy Logs fallback.
-        Effect.tapError((error) =>
-          Effect.sync(() => {
-            if (
-              !disposed &&
-              !(error instanceof KCLError) &&
-              !isExecutionInterruption(error)
+        if (fieldMode && !fieldIsCurrent())
+          return yield* Effect.fail(interrupted())
+        const source = files.get(fsZds.join(snapshot.src))
+        if (!source)
+          return yield* Effect.fail(
+            new Error('The KCL entrypoint is missing from its snapshot')
+          )
+        const code = new TextDecoder().decode(source)
+        const ast = parse(code, wasm)
+        if (ast instanceof KCLError) {
+          if (!disposed) logs.value = executionDiagnosticMessages([ast])
+          return yield* Effect.fail(
+            new KclParseFailure(kclErrorsToDiagnostics([ast], code))
+          )
+        }
+        if (isErr(ast)) return yield* Effect.fail(ast)
+        if (!resultIsOk(ast)) {
+          if (!disposed) logs.value = executionDiagnosticMessages(ast.errors)
+          return yield* Effect.fail(
+            new KclParseFailure(
+              compilationIssuesToDiagnostics(ast.errors, code)
             )
-              logs.value = [String(error)]
-          })
+          )
+        }
+        const annotation = getSettingsAnnotation(ast.program, wasm)
+        if (disposed)
+          return yield* Effect.fail(new Error('The KCL scene closed'))
+        const delta: SceneGraphDelta = yield* fromPromise(async () => {
+          const program = JSON.stringify(ast.program)
+          if (fieldMode && !fieldIsCurrent())
+            return Promise.reject(interrupted())
+          try {
+            return await native.execute(
+              program,
+              snapshot.src,
+              configuration,
+              fieldMode || undefined
+            )
+          } catch (cause) {
+            if (
+              fieldMode &&
+              fieldIsCurrent() &&
+              !isExecutionInterruption(cause)
+            ) {
+              // A failure-only pull cannot publish a field. It preserves the
+              // server's typed first failure across the Wasm error envelope.
+              const outcome = await engine
+                .pullImplicitSnapshot?.('failed')
+                .catch(() => undefined)
+              if (!fieldIsCurrent()) return Promise.reject(interrupted())
+              if (
+                outcome?.type === 'implicit_snapshot_error' &&
+                outcome.reason === 'unsupported'
+              )
+                return Promise.reject(
+                  new ImplicitFieldFallback('unsupported', cause)
+                )
+            }
+            return Promise.reject(cause)
+          }
+        })
+        yield* fromPromise(() => engine.waitForAllModelingCommands()).pipe(
+          // Unexpected command-drain rejections use the legacy Logs fallback.
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (
+                !disposed &&
+                !(error instanceof KCLError) &&
+                !isExecutionInterruption(error)
+              )
+                logs.value = [String(error)]
+            })
+          )
         )
-      )
-      const result = execStateFromRust(delta.exec_outcome)
-      if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
-      executedConfiguration = configuration
-      batch(() => {
-        state.value = result
-        program.value = ast.program
-        fileSettings.value = isErr(annotation) ? {} : annotation
-        logs.value = executionWarningMessages(result.issues)
-        failed.value = false
+        const result = execStateFromRust(delta.exec_outcome)
+        if (fieldMode) {
+          if (!fieldIsCurrent()) return yield* Effect.fail(interrupted())
+          if (fieldSupported?.() === false)
+            return yield* Effect.fail(new ImplicitFieldFallback('unrenderable'))
+          const snapshot = yield* fromPromise(() =>
+            engine.pullImplicitSnapshot!('succeeded_and_drained')
+          )
+          if (!fieldIsCurrent()) return yield* Effect.fail(interrupted())
+          if (snapshot?.type === 'implicit_snapshot_error') {
+            if (
+              snapshot.reason === 'unsupported' ||
+              snapshot.reason === 'unrenderable'
+            )
+              return yield* Effect.fail(
+                new ImplicitFieldFallback(snapshot.reason)
+              )
+            return yield* Effect.fail(
+              new Error(`Implicit snapshot rejected: ${snapshot.reason}`)
+            )
+          }
+          if (snapshot) {
+            const decoded: unknown = JSON.parse(snapshot.field)
+            const field = packFieldScene(decoded)
+            currentField = {
+              kind: 'ready',
+              token: snapshot.execution_token,
+              field,
+            }
+          } else if (
+            !currentField ||
+            result.engineSceneGeneration !== state.peek().engineSceneGeneration
+          ) {
+            return yield* Effect.fail(new ImplicitFieldReplayRequired())
+          }
+          if (!fieldIsCurrent()) return yield* Effect.fail(interrupted())
+          implicitField.value = currentField
+        }
+        if (disposed)
+          return yield* Effect.fail(new Error('The KCL scene closed'))
+        executedConfiguration = configuration
+        batch(() => {
+          state.value = result
+          program.value = ast.program
+          fileSettings.value = isErr(annotation) ? {} : annotation
+          logs.value = executionWarningMessages(result.issues)
+          failed.value = false
+        })
+        sources.value = publishedSources(snapshot, files)
+        return result
       })
-      sources.value = publishedSources(snapshot, files)
-      return result
     }).pipe(
       // Native error output can contain newly created planes/artifacts. Preserve
       // that output for the renderer while rejecting the failed execution itself.
       Effect.catchAllCause((cause) =>
         Effect.suspend(() => {
           const failure = Cause.squash(cause)
+          if (
+            failure instanceof ImplicitFieldFallback ||
+            failure instanceof ImplicitFieldReplayRequired
+          )
+            return Effect.fail(failure)
           if (isErr(failure)) return Effect.fail(failure)
           if (isExecutionInterruption(failure))
             return Effect.fail(
               new DOMException('Modeling execution interrupted', 'AbortError')
             )
           const error = errFromErrWithOutputs(failure)
-          if (!disposed)
+          if (!disposed && !isImplicit())
             state.value = {
               ...state.peek(),
               artifactGraph: error.artifactGraph,
@@ -291,7 +411,11 @@ export async function createKclRuntime(
     configuration: object = getSettings()
   ) => {
     const capturedSettings = JSON.stringify(configuration)
+    const sourceRevision = ++inputRevision
     return enqueue(async () => {
+      const fieldMode = isImplicit()
+      if (fieldMode && sourceRevision !== inputRevision)
+        return Promise.reject(interrupted())
       // The WASM Promise cannot be interrupted safely. Keep this Effect
       // uninterruptible so `enqueue` waits for native execution to settle before
       // `dispose` frees the context. Successful runs also drain engine commands;
@@ -304,6 +428,7 @@ export async function createKclRuntime(
             batch(() => {
               logs.value = []
               executing.value = true
+              if (fieldMode) implicitField.value = { kind: 'pending' }
             })
             const started = performance.now()
             executionElapsedMs.value = 0
@@ -312,20 +437,31 @@ export async function createKclRuntime(
             }, 100)
             return { stopTracking, started }
           }),
-          () => executionProgram(snapshot, capturedSettings),
+          () => executionProgram(snapshot, capturedSettings, sourceRevision),
           ({ stopTracking, started }, exit) =>
             Effect.sync(() => {
               const successful = Exit.isSuccess(exit)
-              const isInterrupted =
-                Exit.isFailure(exit) &&
-                isExecutionInterruption(Cause.squash(exit.cause))
+              const failure = Exit.isFailure(exit)
+                ? Cause.squash(exit.cause)
+                : undefined
+              const fallback =
+                failure instanceof ImplicitFieldFallback ||
+                failure instanceof ImplicitFieldReplayRequired
+              const isInterrupted = isExecutionInterruption(failure)
               clearInterval(elapsedTimer)
               executionElapsedMs.value = performance.now() - started
-              if (!disposed) failed.value = !successful
+              if (!disposed && !fallback) failed.value = !successful
+              if (
+                fieldMode &&
+                !successful &&
+                !fallback &&
+                sourceRevision === inputRevision
+              )
+                implicitField.value = { kind: 'failed' }
               engine.executionIsStale = false
               executing.value = false
               stopTracking()
-              if (!disposed)
+              if (!disposed && !fallback)
                 events.dispatchEvent(
                   new CustomEvent<SceneExecutionDoneDetail>(
                     SceneExecutionEvents.ExecutionDone,
@@ -380,12 +516,21 @@ export async function createKclRuntime(
     // The native call must unwind before the queue advances. Reject only
     // modeling RPCs so camera and scene commands remain usable.
     interrupt: () => {
+      if (isImplicit()) {
+        // Let the guarded queue see the actual ordered End from Wasm; rejecting
+        // its inflight promises could strand the previous execution scope.
+        inputRevision++
+        implicitField.value = { kind: 'pending' }
+        return
+      }
       if (!executing.peek() || engine.executionIsStale) return
       engine.executionIsStale = true
       engine.rejectAllModelingCommands()
     },
     /** The machine owns native edits until external source/settings changes require a full executor run. */
     borrowModel: (invalidate: () => Promise<void>) => {
+      if (isImplicit())
+        return new Error('Sketch editing requires a native scene')
       if (disposed || disposing || sketch)
         return new Error('The native model already has an editing owner')
       const owner: ModelOwner = {
@@ -456,6 +601,7 @@ export async function createKclRuntime(
     executing,
     logs,
     failed,
+    implicitField,
     events,
     execute: async (
       snapshot: KclSourceSnapshot,
@@ -484,7 +630,11 @@ export async function createKclRuntime(
     exportModel: (
       format: Parameters<LocalRendererHost['exportModel']>[0]
     ): ReturnType<LocalRendererHost['exportModel']> =>
-      enqueue(async () => native.export(JSON.stringify(format), settings())),
+      enqueue(async () => {
+        if (isImplicit())
+          return Promise.reject(new Error('Export requires a native scene'))
+        return native.export(JSON.stringify(format), settings())
+      }),
     dispose() {
       if (disposing) return disposing
       disposing = (async () => {
@@ -492,6 +642,8 @@ export async function createKclRuntime(
           await sketch?.invalidate()
         } finally {
           disposed = true
+          inputRevision++
+          if (isImplicit()) implicitField.value = { kind: 'failed' }
           sources.value = undefined
           clearInterval(elapsedTimer)
           await queue

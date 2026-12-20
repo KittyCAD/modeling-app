@@ -46,7 +46,11 @@ import { IntegerIdPicker } from '@src/clientSideScene/localRenderer/IntegerIdPic
 import { HDR_ENV_MAP_URL } from '@src/clientSideScene/localRenderer/maps'
 import { SelectionHighlightRenderer } from '@src/clientSideScene/localRenderer/SelectionHighlightRenderer'
 import { MbdRenderer } from '@src/clientSideScene/localRenderer/mbd/MbdRenderer'
-import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
+import type {
+  ImplicitFieldView,
+  LocalRendererHost,
+} from '@src/clientSideScene/localRenderer/host'
+import { meshFromPackedFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'
 import {
   SceneExecutionEvents,
   type SceneExecutionDoneDetail,
@@ -294,6 +298,10 @@ export class LocalRenderer {
   private readonly disposers: (() => void)[] = []
   private animationFrameId = -1
   private currentModel: Object3D | null = null
+  private appliedImplicitField: ImplicitFieldView | null = null
+  private implicitModel: { token: string; root: Object3D } | null = null
+  private implicitNotice: HTMLDivElement | null = null
+  private fieldSubmission: { token: string; submittedAt: number } | null = null
   private previewCrossfade: {
     canvas: HTMLCanvasElement
     animation: Animation
@@ -467,7 +475,7 @@ export class LocalRenderer {
           this.onFileChanged
         ),
       host.onDiagnosticsChanged?.(() => {
-        if (!host.executing.peek() && host.hasErrors()) {
+        if (!this.isImplicit && !host.executing.peek() && host.hasErrors()) {
           this.failedPreviewVersion = this.executionVersion
           this.settleFailedPreview()
         }
@@ -485,6 +493,7 @@ export class LocalRenderer {
         }
       }),
       host.selectionFilter.subscribe(() => this.rebuildSelectionTargets()),
+      host.implicitField?.subscribe(this.applyImplicitField) ?? (() => {}),
       host.sceneInfra.baseUnitChange.add(this.syncPlaneScale),
       () => dprDetector.dispose()
     )
@@ -523,6 +532,7 @@ export class LocalRenderer {
   }
 
   private getSelectedTargets() {
+    if (this.isImplicit) return []
     return this.selectedEntityIds
       .flatMap((id) => {
         const artifact = this.host.artifacts().get(id)
@@ -590,6 +600,11 @@ export class LocalRenderer {
     const { planeRenderer, edgeRenderer, sketchLineRenderer } = gpu
     planeRenderer.updateDefaultPlanes(this.host.defaultPlanes())
     planeRenderer.setDefaultVisibility(this.settings.defaultPlaneVisibility)
+    if (this.isImplicit) {
+      gpu.integerIdPicker.clearModel()
+      gpu.selectionHighlightRenderer.clearModel()
+      return
+    }
     const targets = Array.from(planeRenderer.planes.values()).flatMap(
       ({ meshes }) => meshes
     )
@@ -735,7 +750,7 @@ export class LocalRenderer {
     // Lets the command that changed the selection be sent first, and lets only
     // the last command of a burst ask.
     await Promise.resolve()
-    if (version !== this.selectionRequestVersion) {
+    if (version !== this.selectionRequestVersion || this.isImplicit) {
       return
     }
     const response = await this.host.commands.sendSceneCommand({
@@ -744,7 +759,11 @@ export class LocalRenderer {
       cmd: { type: 'select_get' },
     })
     // The selection changed again while the engine was answering.
-    if (this.disposed || version !== this.selectionRequestVersion) {
+    if (
+      this.disposed ||
+      this.isImplicit ||
+      version !== this.selectionRequestVersion
+    ) {
       return
     }
     // A reply from the engine arrives wrapped in a one-element array
@@ -772,6 +791,7 @@ export class LocalRenderer {
       const controls = this.host.sceneInfra.camControls
       if (
         !this.settings.pickingEnabled ||
+        this.isImplicit ||
         this.pickingSuspendedForPreview ||
         this.host.executing.peek() ||
         // The old model stays on screen until the new one has loaded,
@@ -800,6 +820,7 @@ export class LocalRenderer {
 
       if (
         this.disposed ||
+        this.isImplicit ||
         !this.settings.pickingEnabled ||
         this.pickingSuspendedForPreview ||
         this.host.executing.peek() ||
@@ -899,13 +920,35 @@ export class LocalRenderer {
    * nothing to wait for.
    */
   get isModelSettled() {
+    const field = this.host.implicitField?.peek()
     return (
       this.disposed ||
       this.initializationFailed ||
-      (!this.host.executing.peek() &&
+      (field?.kind !== 'pending' &&
+        (!field ||
+          field.kind !== 'ready' ||
+          !field.field ||
+          !this.implicitModel ||
+          this.fieldSubmission?.token === field.token) &&
+        !this.host.executing.peek() &&
         this.settledVersion === this.executionVersion &&
         this.facesPickable)
     )
+  }
+
+  private get isImplicit() {
+    return this.host.implicitField?.peek() != null
+  }
+
+  /** A null capability means GPU initialization is still in progress. */
+  get implicitFieldSupported(): boolean | null {
+    if (this.disposed || this.initializationFailed) return false
+    return this.gpu ? this.gpu.device !== null : null
+  }
+
+  /** A viewport draw submission, before compositor presentation. */
+  get implicitFieldSubmission() {
+    return this.fieldSubmission
   }
 
   /** Reports that the execution's model has loaded. */
@@ -985,6 +1028,7 @@ export class LocalRenderer {
    */
   isLoadedSceneCurrent() {
     return (
+      !this.isImplicit &&
       this.activeFilePath === this.host.filePath?.() &&
       this.loadedSceneGeneration ===
         (this.host.currentSceneGeneration() ?? this.host.sceneGeneration.peek())
@@ -1272,13 +1316,13 @@ export class LocalRenderer {
   private render(size?: FrameSize) {
     const { camera, gpu } = this
     if (!camera || !gpu) {
-      return
+      return false
     }
     const { renderer, scene, selectionHighlightRenderer } = gpu
     const width = size?.width ?? this.container.clientWidth
     const height = size?.height ?? this.container.clientHeight
     if (width === 0 || height === 0) {
-      return
+      return false
     }
     const pixelRatio = size ? 1 : window.devicePixelRatio
     if (
@@ -1401,7 +1445,11 @@ export class LocalRenderer {
       this.baseRenderDirty = false
     }
 
-    selectionHighlightRenderer.render(camera, !this.executionPreviewModel)
+    selectionHighlightRenderer.render(
+      camera,
+      !this.isImplicit && !this.executionPreviewModel
+    )
+    return true
   }
 
   subscribeFrames(listener: () => void) {
@@ -1592,7 +1640,19 @@ export class LocalRenderer {
         return
       }
 
-      this.render()
+      const rendered = this.render()
+      const model = this.implicitModel
+      if (rendered && model && this.fieldSubmission?.token !== model.token) {
+        const submittedAt = performance.now()
+        this.fieldSubmission = {
+          token: model.token,
+          submittedAt,
+        }
+        performance.mark(`implicit-field-submit-${model.token}`, {
+          startTime: submittedAt,
+        })
+        this.settle()
+      }
       this.frameListeners.forEach((listener) => listener())
     })
   }
@@ -1609,6 +1669,9 @@ export class LocalRenderer {
    */
   getFitBounds(): Box3 | undefined {
     const bounds = this.gpu?.planeRenderer.getVisibleBounds() ?? new Box3()
+    if (this.implicitModel) {
+      bounds.union(gltfToEngineBounds(this.modelBounds))
+    }
     if (this.executionPreviewModel) {
       bounds.union(
         gltfToEngineBounds(new Box3().setFromObject(this.executionPreviewModel))
@@ -1748,6 +1811,7 @@ export class LocalRenderer {
   }
 
   private readonly captureExecutionPreview = async (command: EngineCommand) => {
+    if (this.isImplicit) return
     const commands =
       command.type === 'modeling_cmd_batch_req'
         ? command.requests.map((request) => request.cmd)
@@ -1802,6 +1866,7 @@ export class LocalRenderer {
   private canAcceptPreview(version: number) {
     return (
       !this.disposed &&
+      !this.isImplicit &&
       version === this.executionVersion &&
       this.nativeFinalModelVersion !== version &&
       !this.host.commands.executionIsStale &&
@@ -1812,6 +1877,7 @@ export class LocalRenderer {
   }
 
   private async requestNativePreview() {
+    if (this.isImplicit) return
     const version = this.executionVersion
     const connectionId = this.host.commands.connection?.id
     const startedAt = performance.now()
@@ -2008,6 +2074,7 @@ export class LocalRenderer {
   }
 
   private clearModel() {
+    this.clearImplicitField()
     this.clearExecutionPreview()
     const { gpu } = this
     this.modelBounds.makeEmpty()
@@ -2033,6 +2100,72 @@ export class LocalRenderer {
       this.drawnFaces = null
     }
 
+    this.invalidateBaseRender()
+  }
+
+  private clearImplicitField() {
+    this.implicitNotice?.remove()
+    this.implicitNotice = null
+    this.fieldSubmission = null
+    if (!this.implicitModel) return
+    this.host.sceneInfra.camControls.cancelZoomToFit()
+    const { root } = this.implicitModel
+    this.gpu?.scene.remove(root)
+    disposeObject3D(root)
+    this.implicitModel = null
+    this.modelBounds.makeEmpty()
+    this.invalidateBaseRender()
+  }
+
+  private showImplicitNotice(message: string) {
+    const notice = document.createElement('div')
+    notice.textContent = message
+    notice.className =
+      'pointer-events-none absolute bottom-3 left-3 rounded bg-2 px-2.5 py-1.5 text-xs text-1'
+    notice.setAttribute('role', 'status')
+    this.container.append(notice)
+    this.implicitNotice = notice
+    this.settle()
+  }
+
+  private readonly applyImplicitField = (field: ImplicitFieldView | null) => {
+    if (this.disposed || (!field && !this.appliedImplicitField)) return
+    const entering = field !== null && this.appliedImplicitField === null
+    this.appliedImplicitField = field
+    if (entering) {
+      // Invalidate an in-flight GLB installation before leaving native mode.
+      this.invalidateExecution()
+      this.selectedEntityIds = []
+      this.clearModel()
+      this.gpu?.planeRenderer.updateOffsetPlanes(new Map())
+      this.rebuildSelectionTargets()
+    } else {
+      this.clearImplicitField()
+    }
+    if (!field || field.kind === 'pending') return
+    if (field.kind === 'failed') {
+      this.showImplicitNotice('Model couldn’t be updated')
+      return
+    }
+    if (!field.field) {
+      this.settle()
+      return
+    }
+    const { gpu } = this
+    if (!gpu) return // initialize() installs the latest ready field.
+    if (!gpu.device) {
+      this.showImplicitNotice('Implicit display requires WebGPU')
+      return
+    }
+    const root = meshFromPackedFieldScene(field.field)
+    gpu.scene.add(root)
+    root.updateMatrixWorld(true)
+    this.modelBounds.setFromObject(root)
+    this.implicitModel = { token: field.token, root }
+    this.updateAmbientOcclusionScale(this.modelBounds)
+    if (this.cameraFraming.phase === 'initial-load') {
+      this.frameCamera(false).catch(reportRejection)
+    }
     this.invalidateBaseRender()
   }
 
@@ -2204,10 +2337,11 @@ export class LocalRenderer {
             command.cmd.type === 'select_remove' ||
             command.cmd.type === 'select_clear')
         ) {
+          if (this.isImplicit) return Promise.resolve({})
           this.syncSelectionFromEngine().catch(reportRejection)
           return null
         }
-        return this.settings.pickingEnabled
+        return this.settings.pickingEnabled || this.isImplicit
           ? this.handleLocalSelectionCommand(command, context)
           : null
       })
@@ -2241,7 +2375,9 @@ export class LocalRenderer {
     // So load the current file's finished execution here, in case ExecutionDone
     // was missed. A file switch empties execState, so an execution from the
     // previous file doesn't count.
-    if (
+    if (this.isImplicit) {
+      this.applyImplicitField(this.host.implicitField?.peek() ?? null)
+    } else if (
       !host.executing.peek() &&
       host.currentSceneGeneration() !== null &&
       !host.hasErrors()
@@ -2315,6 +2451,7 @@ export class LocalRenderer {
 
     const { detail } = event as CustomEvent<SceneExecutionDoneDetail>
     this.cancelDeferredPreview()
+    if (this.isImplicit) return
 
     // A parse failure can retain the generation of the previous build.
     const generation = this.host.currentSceneGeneration()
@@ -2395,6 +2532,7 @@ export class LocalRenderer {
   }
 
   private async refreshModel() {
+    if (this.isImplicit) return
     const version = this.executionVersion
 
     // Read the signal instead of execState, because the signal updates
@@ -2403,6 +2541,7 @@ export class LocalRenderer {
 
     const isCurrent = () =>
       !this.disposed &&
+      !this.isImplicit &&
       version === this.executionVersion &&
       this.failedPreviewVersion !== version
     // Reference planes do not depend on a successful GLB export.
@@ -2609,7 +2748,12 @@ export class LocalRenderer {
   private async frameCamera(preview: boolean) {
     const { phase, reset } = this.cameraFraming
     const controls = this.host.sceneInfra.camControls
-    if (!preview && phase === 'initial-load' && !this.currentModel) {
+    if (
+      !preview &&
+      phase === 'initial-load' &&
+      !this.currentModel &&
+      !this.implicitModel
+    ) {
       if (reset === 'requested') {
         this.cameraFraming = { phase, reset: 'host-policy' }
         await this.resetCamera()

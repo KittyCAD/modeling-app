@@ -1,5 +1,6 @@
 import { createSceneSelection } from '@src/lib/kcl/scene/selection'
 import { signal } from '@preact/signals-core'
+import type { ImplicitFieldView } from '@src/clientSideScene/localRenderer/host'
 import { emptyExecState } from '@src/lang/wasm'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
@@ -73,6 +74,7 @@ export function createTestKclRuntime() {
     executing: signal(false),
     logs: signal<string[]>([]),
     failed: signal(false),
+    implicitField: signal<ImplicitFieldView | null>(null),
     execute: vi.fn<KclRuntime['execute']>(async () => emptyExecState()),
     exportModel: vi
       .fn<KclRuntime['exportModel']>()

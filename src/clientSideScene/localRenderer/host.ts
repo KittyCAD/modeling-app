@@ -1,10 +1,17 @@
 import type { EntityType } from '@kittycad/lib'
 import type { ReadonlySignal, Signal } from '@preact/signals-core'
+import type { PackedFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type RustContext from '@src/lib/rustContext'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
+
+/** Only the execution owner may publish a field to the local presentation. */
+export type ImplicitFieldView =
+  | { kind: 'pending' }
+  | { kind: 'failed' }
+  | { kind: 'ready'; token: string; field: PackedFieldScene | null }
 
 /** Execution and interaction inputs consumed by the local presentation, independent of editor ownership. */
 export interface LocalRendererHost {
@@ -19,6 +26,8 @@ export interface LocalRendererHost {
   readonly executing: ReadonlySignal<boolean>
   /** Published together with the artifact graph, after execution finishes. */
   readonly sceneGeneration: ReadonlySignal<number | null>
+  /** Null uses the ordinary native presentation. A ready null field is empty. */
+  readonly implicitField?: ReadonlySignal<ImplicitFieldView | null>
   /** Current execution result; null when no model is available for this source. */
   currentSceneGeneration: () => number | null
   readonly selectionFilter: ReadonlySignal<EntityType[]>

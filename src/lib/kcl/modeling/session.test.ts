@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals-core'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { emptyExecState } from '@src/lang/wasm'
+import { ImplicitFieldFallback } from '@src/lib/kcl/execution/runtime'
 import type {
   KclGeometryResource,
   KclSceneResource,
@@ -42,6 +43,40 @@ function container(width = 200) {
   })
   return element
 }
+
+it('retires the field owner and retries the captured input once natively', async () => {
+  const field = scene('local')
+  const native = scene('local')
+  const retired = Promise.withResolvers<undefined>()
+  const unsupported = new ImplicitFieldFallback('unsupported')
+  const failed = new Error('Native execution failed')
+  vi.mocked(field.dispose).mockReturnValue(retired.promise)
+  vi.mocked(field.runtime.execute).mockRejectedValueOnce(unsupported)
+  vi.mocked(native.runtime.execute).mockRejectedValueOnce(failed)
+  const open = vi
+    .fn<OpenKclScene>()
+    .mockResolvedValueOnce(field)
+    .mockResolvedValueOnce(native)
+  const session = createKclSession(open)
+  session.attach(container())
+  try {
+    const settings = { defaultUnit: 'mm' }
+    const run = session.execute(snapshot, runSignal(), settings)
+    await vi.waitFor(() => expect(field.dispose).toHaveBeenCalledWith('drop'))
+    expect(open).toHaveBeenCalledOnce()
+    retired.resolve(undefined)
+    expect(await run).toBe(failed)
+    expect(failed.cause).toBe(unsupported)
+    expect(open.mock.calls.map((call) => call[4])).toEqual([false, true])
+    expect(native.runtime.execute).toHaveBeenCalledExactlyOnceWith(
+      snapshot,
+      settings
+    )
+  } finally {
+    retired.resolve(undefined)
+    session.dispose()
+  }
+})
 
 it('waits for a visible size and retains the scene across presentation attachments', async () => {
   const resource = scene()

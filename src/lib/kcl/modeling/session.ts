@@ -1,19 +1,23 @@
-import { canAutomaticallyRecoverEngine } from '@src/lib/engineConnection/recovery'
 import type { CameraViewState } from '@kittycad/lib'
-import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { effect, signal } from '@preact/signals-core'
 import type { ExecState } from '@src/lang/wasm'
+import { canAutomaticallyRecoverEngine } from '@src/lib/engineConnection/recovery'
+import {
+  ImplicitFieldFallback,
+  ImplicitFieldReplayRequired,
+} from '@src/lib/kcl/execution/runtime'
+import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
+import type {
+  ConnectionDisposition,
+  SceneConnectionPolicy,
+} from '@src/lib/kcl/scene/connectionHandoff'
 import type {
   KclGeometryResource,
   KclSceneResource,
   OpenKclScene,
 } from '@src/lib/kcl/scene/open'
-import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
+import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { isErr, reportRejection } from '@src/lib/trap'
-import type {
-  ConnectionDisposition,
-  SceneConnectionPolicy,
-} from '@src/lib/kcl/scene/connectionHandoff'
 
 type KclConnectionState =
   | { type: 'preparing' | 'connecting' | 'ready' | 'closed' | 'idle' }
@@ -78,6 +82,8 @@ export function createKclSession<
   const observers = new Set<ResizeObserver>()
   const detachments = new Set<() => void>()
   let started = false
+  let forceNative = false
+  let sourceEpoch = 0
   let disposed = false
   let queue: Promise<unknown> = Promise.resolve()
   let retired: Promise<void> | undefined
@@ -196,7 +202,8 @@ export function createKclSession<
         size,
         owner.lifetime.signal,
         (error) => fail(error, owner),
-        policy && observeConnectionOpening(policy, connecting)
+        policy && observeConnectionOpening(policy, connecting),
+        forceNative
       )
       if (opened instanceof Error) {
         fail(opened, owner)
@@ -362,6 +369,9 @@ export function createKclSession<
     resource,
     element,
     isParked: () => parked,
+    noteSourceEdit: () => {
+      sourceEpoch++
+    },
     /** Replace renderer-bound resources while retaining this view's camera and executor input. */
     replaceScene: () => {
       retryCount = 0
@@ -481,8 +491,9 @@ export function createKclSession<
       if (!disposed && !signal.aborted && !started && sizeWithoutViewport)
         beginOpeningAttempt(sizeWithoutViewport)
       const owner = attempt
+      const capturedEpoch = sourceEpoch
       lastInput = Date.now()
-      return enqueue(async () => {
+      const runAgainst = async (owner: typeof attempt) => {
         const scene = await owner.ready.promise
         if (scene instanceof Error) return scene
         if (!current(owner) || signal.aborted)
@@ -528,6 +539,35 @@ export function createKclSession<
         } finally {
           clearTimeout(timer)
         }
+      }
+      return enqueue(async () => {
+        const result = await runAgainst(owner)
+        if (
+          !(
+            result instanceof ImplicitFieldFallback ||
+            result instanceof ImplicitFieldReplayRequired
+          ) ||
+          forceNative
+        )
+          return result
+        if (!current(owner) || signal.aborted || sourceEpoch !== capturedEpoch)
+          return new Error('KCL execution was cancelled')
+        // Retire the entire owner (including its Wasm cache) before retrying.
+        // The retry stays in this session queue and owns the same captured input.
+        forceNative = result instanceof ImplicitFieldFallback
+        replaceScene('snapshot', false)
+        const replacement = attempt
+        const ready = await replacement.ready.promise
+        if (ready instanceof Error) return ready
+        if (signal.aborted || sourceEpoch !== capturedEpoch)
+          return new Error('KCL execution was cancelled')
+        const retried = await runAgainst(replacement)
+        if (isErr(retried)) {
+          // The native failure remains visible; retain the implicit cause for
+          // diagnostics when it does not already have a cause.
+          if (retried.cause === undefined) retried.cause = result
+        }
+        return retried
       })
     },
     /** Close waiting calls/listeners synchronously and initiate resource disposal through `retire`. */

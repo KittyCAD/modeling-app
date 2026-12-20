@@ -236,7 +236,7 @@ export const kclEditorsExtension = factory({
       const viewId = uuidv4()
       let viewExecution: KclViewExecution | undefined
       const session = createKclSession(
-        async (size, signal, onDisconnect, connectionPolicy) => {
+        async (size, signal, onDisconnect, connectionPolicy, forceNative) => {
           const wasm = getWasm()
           const renderer = presentation.peek()
           const version = await readKclVersion(
@@ -257,6 +257,7 @@ export const kclEditorsExtension = factory({
             size,
             signal,
             connectionPolicy,
+            forceNative,
             onDisconnect: (error) => {
               if (
                 !(
@@ -334,7 +335,10 @@ export const kclEditorsExtension = factory({
       // engine work as soon as the shared editor changes.
       onDispose(
         editor.subscribe((update) => {
-          if (update.docChanged) session.resource.peek()?.runtime.interrupt()
+          if (update.docChanged) {
+            session.noteSourceEdit()
+            session.resource.peek()?.runtime.interrupt()
+          }
         })
       )
       onDispose(

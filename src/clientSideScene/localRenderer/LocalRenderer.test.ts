@@ -15,6 +15,8 @@ import { type ReadonlySignal, signal } from '@preact/signals-core'
 import type { TessellationResponse } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 import type { KclManager } from '@src/lang/KclManager'
 import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/legacyHost'
+import type { ImplicitFieldView } from '@src/clientSideScene/localRenderer/host'
+import { packFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import type ModelingAppFile from '@src/lib/modelingAppFile'
@@ -92,9 +94,11 @@ type RendererInternals = {
   initialize(): Promise<void>
   scheduleRender(): void
   prepareDepth(): void
-  render(size: FrameSize): void
+  render(size?: FrameSize): boolean
   gpu: FakeGpu | null
   currentModel: Group | null
+  implicitModel: { token: string; root: Object3D } | null
+  implicitNotice: HTMLDivElement | null
   executionPreviewModel: Object3D | null
   nextExecutionPreviewAt: number
   nativePreviewBusy: boolean
@@ -137,7 +141,7 @@ function fakeGpu() {
       domElement: document.createElement('canvas'),
       getPixelRatio: vi.fn(() => 1),
     },
-    device: null,
+    device: null as { destroy(): void } | null,
     scene: new Scene(),
     envMapLoader: { dispose: vi.fn() },
     edgeRenderer: lines(),
@@ -188,7 +192,8 @@ function fixture(
   ),
   claimInitialCameraFrame?: () => boolean,
   executionRevision?: ReadonlySignal<number>,
-  framingCamera = signal(false)
+  framingCamera = signal(false),
+  implicitField?: ReadonlySignal<ImplicitFieldView | null>
 ) {
   const manager = Object.assign(new EventTarget(), {
     path: '/model.kcl',
@@ -253,6 +258,7 @@ function fixture(
       claimInitialCameraFrame,
       executionRevision,
       framingCamera,
+      implicitField,
     },
     {
       theme: Themes.Light,
@@ -396,6 +402,146 @@ describe('local GLB loading', () => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })
+
+  it.each([1, 2])(
+    'installs and disposes %i field bodies while withholding native exports and picking',
+    async (count) => {
+      const field = signal<ImplicitFieldView | null>(null)
+      const f = fixture(undefined, () => false, undefined, signal(false), field)
+      f.gpu.device = { destroy: vi.fn() }
+      f.renderer.setPickingEnabled(true)
+      try {
+        f.done()
+        await f.renderer.modelLoadSettled
+        expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+
+        field.value = { kind: 'pending' }
+        expect(f.renderer.isModelSettled).toBe(false)
+        expect(f.state.currentModel).toBeNull()
+        await f.state.captureExecutionPreview(previewCheckpoint)
+        f.done()
+
+        const part = {
+          body: 'field',
+          bounds: [
+            [-2, -2, 0],
+            [2, 2, 4],
+          ],
+          nodes: [
+            {
+              op: 'base',
+              origin: [0, 0, 0],
+              x: [1, 0, 0],
+              y: [0, 1, 0],
+              normal: [0, 0, 1],
+              length: 4,
+              curves: [['circle', [0, 0], 2]],
+            },
+          ],
+        }
+        const snapshot =
+          count === 1
+            ? { version: 1, revision: 0, ...part }
+            : {
+                version: 2,
+                revision: 0,
+                bodies: [
+                  part,
+                  {
+                    body: 'another-field',
+                    bounds: [
+                      [8, -2, 0],
+                      [12, 2, 4],
+                    ],
+                    nodes: [{ ...part.nodes[0], origin: [10, 0, 0] }],
+                  },
+                ],
+              }
+        field.value = {
+          kind: 'ready',
+          token: 'new-field',
+          field: packFieldScene(snapshot),
+        }
+        expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
+        expect(
+          f.manager.engineCommandManager.sendCommand
+        ).not.toHaveBeenCalled()
+        const model = f.state.implicitModel?.root
+        if (!model) throw Error('Missing installed field')
+        const parts = model instanceof Group ? model.children : [model]
+        expect(parts).toHaveLength(count)
+        vi.spyOn(f.gpu.planeRenderer, 'getVisibleBounds').mockReturnValue(
+          new Box3()
+        )
+        expect(f.renderer.getFitBounds()?.max.x).toBeCloseTo(
+          count === 1 ? 2.1 : 12.1,
+          4
+        )
+        expect(f.gpu.scene.children).toContain(model)
+        expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
+        expect(f.renderer.getPickView()).toBeNull()
+        await expect(
+          f.state.handleLocalSelectionCommand(
+            {
+              type: 'modeling_cmd_req',
+              cmd_id: 'pick',
+              cmd: {
+                type: 'query_entity_type_with_point',
+                selected_at_window: { x: 1, y: 1 },
+                selection_type: 'add',
+              },
+            },
+            { streamDimensions: { width: 10, height: 10 } }
+          )
+        ).resolves.toEqual({})
+        expect(f.gpu.integerIdPicker.pick).not.toHaveBeenCalled()
+        expect(f.renderer.implicitFieldSubmission).toBeNull()
+
+        let frame: FrameRequestCallback | undefined
+        vi.stubGlobal(
+          'requestAnimationFrame',
+          vi.fn((callback: FrameRequestCallback) => {
+            frame = callback
+            return 1
+          })
+        )
+        vi.spyOn(f.state, 'render').mockReturnValue(true)
+        vi.spyOn(f.state, 'scheduleRender').mockRestore()
+        f.state.camera = new PerspectiveCamera()
+        f.state.scheduleRender()
+        frame?.(performance.now())
+        expect(f.renderer.implicitFieldSubmission).toEqual({
+          token: 'new-field',
+          submittedAt: expect.any(Number),
+        })
+
+        const disposed = vi.fn()
+        for (const part of parts) {
+          if (!(part instanceof Mesh)) throw Error('Missing field mesh')
+          part.geometry.addEventListener('dispose', disposed)
+        }
+        field.value = { kind: 'failed' }
+        expect(f.renderer.implicitFieldSubmission).toBeNull()
+        expect(f.gpu.scene.children).not.toContain(model)
+        expect(disposed).toHaveBeenCalledTimes(count)
+        expect(f.state.implicitNotice?.textContent).toBe(
+          'Model couldn’t be updated'
+        )
+        field.value = { kind: 'ready', token: 'empty', field: null }
+        expect(f.state.implicitNotice).toBeNull()
+        expect(f.renderer.isModelSettled).toBe(true)
+        expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
+
+        field.value = null
+        f.done()
+        await f.renderer.modelLoadSettled
+        expect(f.manager.rustContext.export).toHaveBeenCalledTimes(2)
+        expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+      } finally {
+        f.renderer.dispose()
+      }
+    }
+  )
 
   it.each([true, false])(
     'limits projected face lookups after filtering visibility (%s)',

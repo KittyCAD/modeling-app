@@ -101,6 +101,7 @@ export async function openKclScene({
   onDisconnect,
   kclVersion,
   connectionPolicy,
+  forceNative = false,
 }: {
   wasm: Promise<ModuleType>
   settings: SettingsRegistryService
@@ -113,6 +114,7 @@ export async function openKclScene({
   signal: AbortSignal
   onDisconnect: (error: Error) => void
   connectionPolicy?: SceneConnectionPolicy
+  forceNative?: boolean
 }): Promise<KclSceneResource | Error> {
   let lease: SceneTransportLease | undefined
   let runtime: KclRuntime | undefined
@@ -153,10 +155,17 @@ export async function openKclScene({
   }
 
   try {
+    const isolatedLocalField =
+      import.meta.env.DEV &&
+      import.meta.env.VITE_ZOO_IMPLICIT_FIELD === '1' &&
+      presentation === 'local'
     const open = async (
       lifetime: AbortSignal
     ): Promise<SceneTransportLease | Error> => {
-      const manager = new ConnectionManager({ settingsActor: settings.actor })
+      const manager = new ConnectionManager({
+        settingsActor: settings.actor,
+        allowImplicitField: isolatedLocalField && !forceNative,
+      })
       const connection = await connectScene({
         manager,
         token: token ?? '',
@@ -188,15 +197,16 @@ export async function openKclScene({
           }),
       }
     }
-    const transport = connectionPolicy
-      ? await connectionPolicy.acquire({
-          signal,
-          token,
-          kclVersion,
-          presentation,
-          open,
-        })
-      : await open(signal)
+    const transport =
+      connectionPolicy && !isolatedLocalField
+        ? await connectionPolicy.acquire({
+            signal,
+            token,
+            kclVersion,
+            presentation,
+            open,
+          })
+        : await open(signal)
     if (isErr(transport)) {
       await dispose()
       return transport
@@ -212,8 +222,11 @@ export async function openKclScene({
       () => disposed || signal.aborted,
       onDisconnect
     )
-    runtime = await createKclRuntime(wasm, manager, () =>
-      nativeSettings.configuration.peek()
+    runtime = await createKclRuntime(
+      wasm,
+      manager,
+      () => nativeSettings.configuration.peek(),
+      () => infra?.localRenderer?.implicitFieldSupported
     )
     if (signal.aborted) {
       await dispose()
@@ -542,7 +555,8 @@ export type OpenKclScene<T = KclSceneResource> = (
   size: { width: number; height: number },
   signal: AbortSignal,
   onDisconnect: (error: Error) => void,
-  connectionPolicy?: SceneConnectionPolicy
+  connectionPolicy?: SceneConnectionPolicy,
+  forceNative?: boolean
 ) => Promise<T | Error>
 
 /** Machine hosts require the scene's native command and interaction dependencies. */
