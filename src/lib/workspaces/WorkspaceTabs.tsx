@@ -12,7 +12,8 @@ import {
   historyForTab,
   type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
-import { Link } from 'react-router-dom'
+import { WorkspaceTabLink } from '@src/lib/workspaces/WorkspaceTabLink'
+import './WorkspaceTabs.module.css'
 
 const tabIcons = {
   global: 'layout',
@@ -67,7 +68,8 @@ export function WorkspaceTabs({ store }: { store: TabStrip }) {
               }}
               className={`flex h-7 max-w-48 shrink-0 items-center rounded-md pr-1 ${selected ? 'bg-default text-default shadow-sm dark:!bg-white/15' : 'text-2 hover:bg-3/50 hover:text-default'}`}
             >
-              <Link
+              <WorkspaceTabLink
+                tab={tab}
                 aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
                 draggable={false}
                 onPointerDown={(event) => {
@@ -115,7 +117,7 @@ export function WorkspaceTabs({ store }: { store: TabStrip }) {
                   className={`h-4 w-4 shrink-0 ${selected ? 'text-primary' : 'text-2'}`}
                 />
                 <span className="truncate">{label}</span>
-              </Link>
+              </WorkspaceTabLink>
 
               <button
                 type="button"
