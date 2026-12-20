@@ -1,14 +1,24 @@
 // Capture an unchanged local KCL sample and one controlled edit in the real editor.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
 import { decode } from '@msgpack/msgpack'
 import { chromium } from '@playwright/test'
+import { PNG } from 'pngjs'
 import { attachEditorBenchmark } from './editor-browser.mjs'
 import { classifyImage } from './editor-trace.mjs'
 
 const samples = {
+  'gear-rack': {
+    edit: ['instances = 63', 'instances = 55'],
+    bodies: 64,
+    editedBodies: 56,
+    center: [0, 6, 2.5],
+    distance: 210,
+    axis: 'z',
+  },
   'round-table': {
     edit: ['tableTopRadius = 350', 'tableTopRadius = 375'],
     bodies: 3,
@@ -89,6 +99,14 @@ const samples = {
     distance: 500,
     axis: 'z',
   },
+  'flat-bladed-impeller': {
+    edit: ['bladeCount = 4', 'bladeCount = 5'],
+    bodies: 5,
+    editedBodies: 6,
+    center: [0, 0, 16],
+    distance: 500,
+    axis: 'z',
+  },
   'impeller-original': {
     control: 'controls/impeller-original.kcl',
     edit: ['bladeCount = 4', 'bladeCount = 5'],
@@ -100,13 +118,25 @@ const samples = {
   },
 }
 const [sample, out] = process.argv.slice(2)
+const projectRoot = process.env.EDITOR_PROJECT_DIR
+const openOnly = Boolean(projectRoot)
+const gearWitnesses = process.env.EDITOR_GEAR_WITNESSES === '1'
+assert.ok(!gearWitnesses || (openOnly && sample === 'gear-rack'))
 assert.ok(
-  Object.hasOwn(samples, sample) && out,
+  (openOnly || Object.hasOwn(samples, sample)) &&
+    typeof sample === 'string' &&
+    /^[a-z0-9-]+$/.test(sample) &&
+    out,
   'Use <sample-name> <output-directory>'
 )
-const fixture = samples[sample]
+const fixture = openOnly
+  ? { bodies: Number(process.env.EDITOR_EXPECTED_BODIES) }
+  : samples[sample]
+if (openOnly) assert.ok(Number.isInteger(fixture.bodies) && fixture.bodies > 0)
 const mode = process.env.EDITOR_MODE || 'implicit'
 assert.ok(['implicit', 'native'].includes(mode))
+const expectRefusal = process.env.EDITOR_EXPECT_FIELD_REFUSAL === '1'
+assert.ok(!expectRefusal || (openOnly && mode === 'implicit'))
 const origin = new URL(process.env.ZDS_URL || 'http://127.0.0.1:15194')
 const engine = new URL(
   process.env.EDITOR_ENGINE_WS || 'ws://127.0.0.1:18094/ws/modeling/commands'
@@ -122,11 +152,24 @@ const isEngine = (url) =>
 const control = (path) =>
   new URL(`../../../implicit-results/assembly/${path}`, import.meta.url)
 const source = await readFile(
-  fixture.control
-    ? control(fixture.control)
-    : new URL(`../../public/kcl-samples/${sample}/main.kcl`, import.meta.url),
+  projectRoot
+    ? resolve(projectRoot, 'main.kcl')
+    : fixture.control
+      ? control(fixture.control)
+      : new URL(`../../public/kcl-samples/${sample}/main.kcl`, import.meta.url),
   'utf8'
 )
+const projectFiles = openOnly
+  ? await Promise.all(
+      (await readdir(projectRoot, { recursive: true }))
+        .filter((name) => name.endsWith('.kcl'))
+        .sort()
+        .map(async (name) => [
+          name,
+          await readFile(resolve(projectRoot, name), 'utf8'),
+        ])
+    )
+  : [['main.kcl', source]]
 if (fixture.edit) {
   assert.equal(
     source.split(fixture.edit[0]).length,
@@ -136,7 +179,9 @@ if (fixture.edit) {
 }
 const edited = fixture.editedControl
   ? await readFile(control(fixture.editedControl), 'utf8')
-  : source.replace(...fixture.edit)
+  : fixture.edit
+    ? source.replace(...fixture.edit)
+    : source
 const seedUrl = new URL('/__assembly_editor_seed__', origin)
 const document = `assembly-${sample}`
 const editorUrl = new URL(
@@ -149,6 +194,9 @@ const report = {
   sample,
   mode,
   sourceSha256: sha256(source),
+  sourceFiles: Object.fromEntries(
+    projectFiles.map(([name, text]) => [name, sha256(text)])
+  ),
   editedSha256: sha256(edited),
   edit: fixture.edit,
   sockets: [],
@@ -156,6 +204,7 @@ const report = {
   cases: {},
 }
 const snapshots = new Map()
+const selectionReplies = new Map()
 const timeout = Number(process.env.EDITOR_WAIT_MS || 120000)
 assert.ok(Number.isSafeInteger(timeout) && timeout > 0)
 
@@ -250,12 +299,18 @@ try {
       if (message.type === 'implicit_snapshot_result') {
         snapshots.set(frame.token, { field: message.field, frame })
       }
+      if (
+        message.type === 'implicit_selection_glb_result' ||
+        message.type === 'implicit_selection_glb_error'
+      ) {
+        selectionReplies.set(frame.token, { frame, glb: message.glb })
+      }
       report.frames.push(frame)
     })
   })
   await page.goto(seedUrl.href)
   await page.evaluate(
-    async ({ document, source }) => {
+    async ({ document, projectFiles }) => {
       const root = await navigator.storage.getDirectory()
       const documents = await root.getDirectoryHandle('documents', {
         create: true,
@@ -269,7 +324,15 @@ try {
         await stream.write(text)
         await stream.close()
       }
-      await write(folder, 'main.kcl', source)
+      for (const [name, text] of projectFiles) {
+        const parts = name.split('/')
+        const file = parts.pop()
+        let parent = folder
+        for (const part of parts) {
+          parent = await parent.getDirectoryHandle(part, { create: true })
+        }
+        await write(parent, file, text)
+      }
       await write(
         root,
         'settings.toml',
@@ -287,11 +350,39 @@ try {
         ].join('\n')
       )
     },
-    { document, source }
+    { document, projectFiles }
   )
   const coldStarted = startTime()
+  report.coldStartedAtMs = coldStarted
   await page.goto(editorUrl.href, { waitUntil: 'domcontentloaded', timeout })
   await page.bringToFront()
+  if (expectRefusal) {
+    const deadline = Date.now() + timeout
+    while (Date.now() < deadline) {
+      const refusal = report.frames.find(
+        ({ type }) => type === 'implicit_snapshot_error'
+      )
+      if (refusal) {
+        assert.equal(report.sockets[refusal.index].field, true)
+        assert.equal(snapshots.size, 0, 'Refused execution published a field')
+        report.fieldRefusal = refusal
+        break
+      }
+      await page.waitForTimeout(50)
+    }
+    assert.ok(report.fieldRefusal, 'No typed field refusal received')
+  } else {
+    await driveEditor(page, coldStarted)
+  }
+} catch (error) {
+  report.failure = { name: error.name, message: error.message }
+  throw error
+} finally {
+  await browser.close()
+  await writeFile(`${out}/editor.json`, JSON.stringify(report, null, 2) + '\n')
+}
+
+async function driveEditor(page, coldStarted) {
   await page.waitForFunction(
     () => window.app?.settings.actor.getSnapshot().matches('idle'),
     null,
@@ -315,12 +406,42 @@ try {
       .find((view) => view.executor.editor.src.peek()?.endsWith('/main.kcl'))
       .session.resource.peek()
     const controls = scene.sceneInfra.camControls
+    window.assemblyInteractive = () => {
+      const renderer = scene.sceneInfra.localRenderer
+      const view = renderer.camera
+      const rect = renderer.gpu?.renderer.domElement.getBoundingClientRect()
+      const bodies = new Set()
+      renderer.currentModel?.traverse((mesh) => {
+        if (mesh.userData.selectionBodyUuid)
+          bodies.add(mesh.userData.selectionBodyUuid)
+        else if (mesh.userData.bodyMeshIndex !== undefined)
+          bodies.add(mesh.userData.bodyMeshIndex)
+      })
+      return {
+        camera: view?.projectionMatrix.elements,
+        viewMatrix: view?.matrixWorld.elements,
+        rect: rect?.toJSON(),
+        bodies: bodies.size,
+        selectionLabel: document
+          .querySelector('[aria-label="Scene selection"]')
+          ?.textContent?.trim(),
+        displayed: scene.selection.displayed
+          .peek()
+          .map(({ reference }) => reference),
+        fieldFailure: scene.runtime.implicitField?.peek()?.kind === 'failed',
+      }
+    }
     window.assemblyCamera = async ({ axis, center, distance }) => {
       const [x, y, z] = center
       await controls.setCameraToAxis({ axis, target: { x, y, z }, distance })
       const renderer = scene.sceneInfra.localRenderer
-      await new Promise((resolve) => {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          unsubscribe()
+          reject(new Error('No frame after the camera change'))
+        }, 6000)
         const unsubscribe = renderer.subscribeFrames(() => {
+          clearTimeout(timer)
           unsubscribe()
           resolve()
         })
@@ -374,7 +495,7 @@ try {
     })
     if (mode === 'implicit') {
       assert.ok(
-        state.implicitToken && !state.selectable,
+        state.implicitToken && (openOnly || !state.selectable),
         'Expected current unselectable field'
       )
       const snapshot = snapshots.get(state.implicitToken)
@@ -425,15 +546,164 @@ try {
           ),
         'Missing successful GLB wire reply'
       )
-      const files = await page.evaluate(() =>
-        window.editorBenchmark.exportBoundary()
+      if (!openOnly) {
+        const files = await page.evaluate(() =>
+          window.editorBenchmark.exportBoundary()
+        )
+        const witness = files.find((file) => file.name.endsWith('.3dm'))
+        assert.ok(witness, 'Missing native 3dm witness')
+        await writeFile(
+          `${out}/${name}.3dm`,
+          Buffer.from(witness.bytes, 'base64')
+        )
+      }
+    }
+    if (openOnly) {
+      if (mode === 'implicit') {
+        const deadline = Date.now() + 6000
+        while (
+          !selectionReplies.has(state.implicitToken) &&
+          Date.now() < deadline
+        )
+          await page.waitForTimeout(50)
+        const reply = selectionReplies.get(state.implicitToken)
+        result.selectionReply = reply?.frame ?? null
+        if (reply?.glb)
+          await writeFile(
+            `${out}/${name}.selection.glb`,
+            Buffer.from(reply.glb, 'base64')
+          )
+      }
+      const before = await page.evaluate(() => window.assemblyInteractive())
+      const shot = await page.screenshot({ path: `${out}/${name}.png` })
+      result.firstScreenshotObservedMs = startTime() - started
+      const selectedState = await page.evaluate(() =>
+        window.editorBenchmark.state()
       )
-      const witness = files.find((file) => file.name.endsWith('.3dm'))
-      assert.ok(witness, 'Missing native 3dm witness')
-      await writeFile(
-        `${out}/${name}.3dm`,
-        Buffer.from(witness.bytes, 'base64')
-      )
+      result.installedPicker = selectedState.selectable
+      result.visibleModelBodiesWithIdentity = before.bodies
+      if (mode === 'native')
+        assert.equal(
+          before.bodies,
+          fixture.bodies,
+          'Native picker body count differs from the Engine audit'
+        )
+      if (before.rect) {
+        const rect = before.rect
+        await page.mouse.move(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2
+        )
+        await page.mouse.wheel(0, -180)
+        try {
+          await page.waitForFunction(
+            ({ camera, viewMatrix }) => {
+              const next = window.assemblyInteractive()
+              return (
+                JSON.stringify([next.camera, next.viewMatrix]) !==
+                JSON.stringify([camera, viewMatrix])
+              )
+            },
+            before,
+            { timeout: 3500 }
+          )
+          result.cameraNavigation = true
+          await page.screenshot({ path: `${out}/zoom.png` })
+        } catch {
+          result.cameraNavigation = false
+        }
+      }
+      if (selectedState.selectable && before.rect) {
+        const rect = before.rect
+        for (const [x, y] of [
+          [0.5, 0.5],
+          [0.42, 0.54],
+          [0.59, 0.53],
+          [0.5, 0.62],
+          [0.48, 0.48],
+        ]) {
+          await page.mouse.click(
+            rect.left + x * rect.width,
+            rect.top + y * rect.height
+          )
+          try {
+            await page.waitForFunction(
+              () => {
+                const { displayed, selectionLabel } =
+                  window.assemblyInteractive()
+                return (
+                  displayed.length > 0 ||
+                  /^1 (edge|face|body|solid)/i.test(selectionLabel ?? '')
+                )
+              },
+              null,
+              { timeout: 1300 }
+            )
+          } catch {
+            // A miss gives no selection; try another viewport position.
+            continue
+          }
+          const picked = await page.evaluate(() => window.assemblyInteractive())
+          result.viewportPick = {
+            references: picked.displayed,
+            statusLabel: picked.selectionLabel,
+          }
+          await page.screenshot({ path: `${out}/picked.png` })
+          break
+        }
+      }
+      if (gearWitnesses && mode === 'implicit') {
+        await page.evaluate(() =>
+          window.assemblyCamera({
+            axis: 'z',
+            center: [0, 6, 2.5],
+            distance: 210,
+          })
+        )
+        const file = await page.screenshot({ path: `${out}/teeth-top.png` })
+        const png = PNG.sync.read(file)
+        const rack = JSON.parse(snapshots.get(state.implicitToken).field)
+        const points = rack.bodies.flatMap(({ bounds: [lo, hi] }) =>
+          hi[0] - lo[0] < 2
+            ? [
+                [(lo[0] + hi[0]) / 2, 11.55, 5],
+                [(lo[0] + hi[0]) / 2, 13.2, 5],
+              ]
+            : []
+        )
+        const positions = await page.evaluate(
+          (points) => window.assemblyProject(points),
+          points
+        )
+        const pixel = ([x, y]) => {
+          if (x <= 0 || x >= 1 || y <= 0 || y >= 1) return null
+          const i =
+            (Math.round(x * png.width) +
+              Math.round(y * png.height) * png.width) *
+            4
+          return [...png.data.subarray(i, i + 3)]
+        }
+        const probes = []
+        for (let i = 0; i < positions.length; i += 2) {
+          const inside = pixel(positions[i])
+          const outside = pixel(positions[i + 1])
+          const separation =
+            inside && outside
+              ? Math.hypot(...inside.map((v, j) => v - outside[j]))
+              : null
+          probes.push({ x: points[i][0], inside, outside, separation })
+        }
+        await writeFile(
+          `${out}/teeth-probes.json`,
+          JSON.stringify(probes, null, 2) + '\n'
+        )
+        result.toothWitness = {
+          sampled: probes.length,
+          material: probes.filter(({ separation }) => separation > 16).length,
+        }
+      }
+      result.screenshotBytes = shot.byteLength
+      return
     }
     await page.evaluate((camera) => window.assemblyCamera(camera), {
       axis: fixture.axis,
@@ -514,7 +784,13 @@ try {
         'Expected visible material at each pattern copy'
       )
     }
-    if (sample === 'impeller-before-hub' || sample === 'impeller-original') {
+    if (
+      [
+        'impeller-before-hub',
+        'impeller-original',
+        'flat-bladed-impeller',
+      ].includes(sample)
+    ) {
       const count = name === 'edit' ? 5 : 4
       const blades = Array.from({ length: count }, (_, i) => {
         const turn = (i * 2 * Math.PI) / count
@@ -528,7 +804,18 @@ try {
         [90, 90, 20],
         ...blades,
       ])
-      if (sample === 'impeller-before-hub') {
+      if (sample === 'flat-bladed-impeller') {
+        result.borePixels = await checkMaterialPoints([
+          [0, 0, 0],
+          [15, 0, 37.5],
+          [30, 0, 2.5],
+        ])
+        assert.ok(
+          result.borePixels.every((probe) => probe.correct),
+          'Expected a clear bore, hub and back plate'
+        )
+      }
+      if (sample !== 'impeller-original') {
         assert.ok(
           result.patternPixels.every((probe) => probe.correct),
           'Expected visible material at each blade'
@@ -547,21 +834,23 @@ try {
 
   const cold = await settled(source, 0)
   await capture('cold', cold, coldStarted, 0)
-  const before = report.frames.length
-  const editStarted = await page.evaluate(
-    (text) => window.editorBenchmark.begin('assembly-edit', text, false),
-    edited
-  )
-  const warm = await settled(edited, cold.revision)
-  const measurement = await page.evaluate(() => {
-    window.editorBenchmark.observeSettlement()
-    return window.editorBenchmark.end()
-  })
-  assert.ok(warm.generation > cold.generation, 'Did not rebuild scene')
-  if (mode === 'implicit')
-    assert.notEqual(warm.implicitToken, cold.implicitToken)
-  await capture('edit', warm, editStarted, before)
-  report.cases.edit.measurement = measurement
+  if (!openOnly) {
+    const before = report.frames.length
+    const editStarted = await page.evaluate(
+      (text) => window.editorBenchmark.begin('assembly-edit', text, false),
+      edited
+    )
+    const warm = await settled(edited, cold.revision)
+    const measurement = await page.evaluate(() => {
+      window.editorBenchmark.observeSettlement()
+      return window.editorBenchmark.end()
+    })
+    assert.ok(warm.generation > cold.generation, 'Did not rebuild scene')
+    if (mode === 'implicit')
+      assert.notEqual(warm.implicitToken, cold.implicitToken)
+    await capture('edit', warm, editStarted, before)
+    report.cases.edit.measurement = measurement
+  }
   assert.deepEqual(
     report.sockets,
     [
@@ -572,10 +861,4 @@ try {
     ],
     'Unexpected fallback or handshake'
   )
-} catch (error) {
-  report.failure = { name: error.name, message: error.message }
-  throw error
-} finally {
-  await browser.close()
-  await writeFile(`${out}/editor.json`, JSON.stringify(report, null, 2) + '\n')
 }

@@ -96,3 +96,43 @@ node tools/implicit-preview/capture.mjs tmp/revolve 0 --revolve
 The worker loads four original KCL files. The GPU receives a standalone meridian of up to 64 monotone pieces and an axis. The shader evaluates the profile at the radius and axial height. The Engine excludes collapsed axis segments and splits arcs only for display. These fixtures have no selection or editor integration.
 
 The top-view bike hub washer exceeded the 1% silhouette gate on the first run. The capture retains the failure and writes both masks' deviations from the original sample's nominal radii in `report.json`, ordered native then field. The annulus diagnostic assumes the original dimensions, 36 mm orthographic view height and near-axial camera.
+
+## Skew cylinder rolling fillet
+
+Use the release implicit example and the Engine environment described above. Pass the skew replay folder produced by Engine's `examples/implicit/rolling_supports.py`. The script checks the exact KCL, runs sharp, R2 and R1 revisions through the implicit worker and probes the packed WebGPU field against the Rust evaluator. Use the local Vite URL and Chrome executable for this checkout.
+
+```sh
+node tools/implicit-preview/rolling-preview.mjs "$out/skew/implicit"
+```
+
+Open `/implicit-preview.html?case=skew` on that server. Use `case=skew-sharp` or `case=skew-edit` for the corresponding controls and append `&detail` for the same close-up camera.
+
+For real editor execution, use the implicit selection setup in [the editor guide](editor-README.md) with a rebuilt Engine server. This test waits for matching field and selection revisions, edits KCL from R2 to R1 and back, then checks real viewport clicks on the blend and each tangent rail at every revision. Use a server built with the skew selection exporter.
+
+```sh
+EDITOR_FIXTURE=../engine/assets/tests/api/kcl/implicit/05c-skew-union.kcl \
+EDITOR_ROLLING_REPLAY=1 node tools/implicit-preview/select-editor.mjs "$out/live-skew"
+```
+
+
+For tilted and stopped bores, pass the implicit replay directories created by
+the Engine rolling support and stopped bore scripts to the GPU probe runner.
+Each directory must contain the matching KCL, job and result.
+
+```sh
+node tools/implicit-preview/rolling-bore.mjs "$out/supports/bore/implicit" "$out/stops/wall-2-r2/implicit"
+```
+
+Use `?case=rolling-bore` or `?case=rolling-stop&detail` on the preview page
+with those generated field fixtures. The clipped bore preview has no selection mesh.
+
+### Flat-bladed impeller
+
+With the same local field server and editor environment, run
+`node tools/implicit-preview/editor-assembly.mjs flat-bladed-impeller "$out/impeller"`.
+The replay loads the shipped sample, changes four blades to five and checks
+every blade, the bore, the hub and the plate in top view. For perspective
+views, copy `cold.field.json` and `edit.field.json` from the run to
+`target/implicit-fixtures/impeller-cold.json` and `impeller-edit.json`.
+Open `/implicit-preview.html?case=impeller-cold&perspective` or use
+`case=impeller-edit` with the same camera.
