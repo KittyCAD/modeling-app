@@ -114,7 +114,7 @@ it('slides the whole Workspace in opposite directions when switching back and fo
         layout={arrangement.get()}
         update={arrangement.set}
         areas={areas}
-        context={{ scope: 'global', welcome: null, libraries: null }}
+        context={{ scope: 'global' }}
       />
     )
   }
@@ -345,7 +345,7 @@ it('keeps keyboard focus when another Area opens beside the focused Area', async
         layout={layout}
         update={vi.fn()}
         areas={areas}
-        context={{ scope: 'global', welcome: null, libraries: null }}
+        context={{ scope: 'global' }}
       />
     )
   }
@@ -385,13 +385,17 @@ it('moves an existing presentation across Splits without remounting it', async (
 
 it('searches compatible Areas and adds a keyboard selection to the draft', async () => {
   const user = userEvent.setup()
-  const current = createArrangement({
-    id: 'test',
-    label: 'Test',
-    defaultVersion: 1,
-    defaultScope: 'global',
-    layout: area('welcome', 'global'),
-  })
+  const current = createArrangement(
+    {
+      id: 'test',
+      label: 'Test',
+      defaultVersion: 1,
+      defaultScope: 'global',
+      layout: area('welcome', 'global'),
+    },
+    undefined,
+    { getItem: () => null, setItem: vi.fn() }
+  )
   current.begin()
   function Draft() {
     useSignals()
@@ -401,7 +405,7 @@ it('searches compatible Areas and adds a keyboard selection to the draft', async
         layout={current.get()}
         update={current.set}
         areas={areas}
-        context={{ scope: 'global', welcome: null, libraries: null }}
+        context={{ scope: 'global' }}
       />
     )
   }
@@ -487,7 +491,7 @@ it.each(['vertical', 'horizontal'] as const)(
           layout={layout}
           update={update}
           areas={[chats, ...areas]}
-          context={{ scope: 'global', welcome: null, libraries: null }}
+          context={{ scope: 'global' }}
         />
       )
     }
@@ -536,13 +540,17 @@ it('follows the chosen open project until Unpin or source closure', async () => 
   if (!id) throw Error('Expected a source')
   tabs.visitHome('/home', 'home')
   const layout = area('pane', 'project', 'files')
-  const arrangement = createArrangement({
-    id: 'test',
-    label: 'Test',
-    defaultVersion: 1,
-    defaultScope: 'global',
-    layout,
-  })
+  const arrangement = createArrangement(
+    {
+      id: 'test',
+      label: 'Test',
+      defaultVersion: 1,
+      defaultScope: 'global',
+      layout,
+    },
+    undefined,
+    { getItem: () => null, setItem: vi.fn() }
+  )
   function Host() {
     useSignals()
     return (
