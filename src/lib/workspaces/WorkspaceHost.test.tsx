@@ -580,9 +580,13 @@ it('follows the chosen open project until Unpin or source closure', async () => 
   tabs.dispose()
 })
 
-it.each([['Bracket'], ['Bracket', 'Plate']].map((titles) => ({ titles })))(
-  'selects Files from Home with $titles open',
-  async ({ titles }) => {
+it.each([
+  { titles: ['Bracket'], mouse: false },
+  { titles: ['Bracket', 'Plate'], mouse: false },
+  { titles: ['Bracket', 'Plate'], mouse: true },
+])(
+  'selects Files from Home with $titles open (mouse $mouse)',
+  async ({ titles, mouse }) => {
     const user = userEvent.setup()
     const tabs = createWorkspaceTabs()
     const projects = createProjectSessionService({
@@ -642,9 +646,10 @@ it.each([['Bracket'], ['Bracket', 'Plate']].map((titles) => ({ titles })))(
     }
     render(<Host />)
     await user.click(screen.getByRole('button', { name: 'Show area types' }))
-    await user.keyboard('Files{Enter}')
+    if (mouse) await user.click(screen.getByRole('option', { name: 'Files' }))
+    else await user.keyboard('Files{Enter}')
     if (titles.length > 1) {
-      const group = screen.getByRole('group', {
+      const group = await screen.findByRole('group', {
         name: 'Pin Files to an open tab',
       })
       expect(screen.getByText('Choose a project')).toBeVisible()

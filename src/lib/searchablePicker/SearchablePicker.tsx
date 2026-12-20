@@ -60,6 +60,7 @@ export function SearchablePicker({
   const input = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const openingMenu = useRef(false)
+  const continuePicking = useRef(false)
   const [query, setQuery] = useState<string>()
   const selected = options.find((option) => option.id === value)
   const compact = placement !== 'header'
@@ -80,11 +81,7 @@ export function SearchablePicker({
         if (openingMenu.current) return
         setQuery('')
         if (onChange(id) === 'continue') {
-          // Headless UI closes after invoking onChange.
-          queueMicrotask(() => {
-            if (document.activeElement === input.current)
-              trigger.current?.click()
-          })
+          continuePicking.current = true
         }
       }}
     >
@@ -150,6 +147,12 @@ export function SearchablePicker({
               }}
             />
           </div>
+          <ContinuePicking
+            open={open}
+            pending={continuePicking}
+            trigger={trigger}
+            input={input}
+          />
           {open && (
             <Options
               trigger={trigger}
@@ -172,6 +175,26 @@ export function SearchablePicker({
       )}
     </Combobox>
   )
+}
+
+// Keyboard and pointer selections close at different times. Wait for the actual close.
+function ContinuePicking({
+  open,
+  pending,
+  trigger,
+  input,
+}: {
+  open: boolean
+  pending: RefObject<boolean>
+  trigger: RefObject<HTMLButtonElement | null>
+  input: RefObject<HTMLInputElement | null>
+}) {
+  useLayoutEffect(() => {
+    if (open || !pending.current) return
+    pending.current = false
+    if (document.activeElement === input.current) trigger.current?.click()
+  }, [open, pending, trigger, input])
+  return null
 }
 
 /** Split panels clip overflow, so anchor the list to the trigger in viewport coordinates. */
@@ -327,7 +350,12 @@ function Options({
       <Combobox.Options
         as="div"
         onMouseDown={(event) => {
-          if (wheeling.current) event.preventDefault()
+          // Keep focus on the input while choosing an option in the portal.
+          if (
+            event.target instanceof Element &&
+            event.target.closest('[role="option"]')
+          )
+            event.preventDefault()
         }}
         onPointerMove={() => {
           wheeling.current = false
