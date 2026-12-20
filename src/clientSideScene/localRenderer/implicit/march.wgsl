@@ -45,6 +45,14 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
         let y=textureLoad(rows,vec2i(2,i),0);
         let z=textureLoad(rows,vec2i(3,i),0);
         let v=p-base.xyz;
+        if z.w==4.0 {
+            // Clip the inner, cap-facing quadrant. The rim constraint is
+            // 1-Lipschitz along a unit ray and composes with the target via max.
+            let q=vec2f(x.w-length(cross(v,x.xyz)),dot(v,x.xyz));
+            let trim=length(max(q,vec2f(0.0)))-base.w;
+            result=max(result,trim);
+            continue;
+        }
         let turn=z.w>=2.0;
         var q=vec2f(dot(v,x.xyz),dot(v,y.xyz));
         if turn { q.x=length(cross(v,y.xyz)); }

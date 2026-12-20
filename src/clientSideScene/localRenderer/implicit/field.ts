@@ -41,11 +41,19 @@ type Sweep = {
   length: number
 }
 type Turn = { op: 'revolve'; axis: XYZ }
+type Rim = {
+  op: 'rim'
+  origin: XYZ
+  axis: XYZ
+  major: number
+  radius: number
+}
+type FieldNode = ((Sweep | Turn) & { origin: XYZ; curves: Curve[] }) | Rim
 type Bounds = [XYZ, XYZ]
 type FieldBody = {
   body: string
   bounds: Bounds
-  nodes: ((Sweep | Turn) & { origin: XYZ; curves: Curve[] })[]
+  nodes: FieldNode[]
 }
 type FieldPrototype = Omit<FieldBody, 'body'> & { id: string }
 type FieldInstance = {
@@ -112,9 +120,25 @@ function validateBody(s: FieldBody) {
   ) {
     throw Error('Invalid field body')
   }
-  for (const n of s.nodes) {
+  for (const [index, n] of s.nodes.entries()) {
     if (typeof n !== 'object' || !n) {
       throw Error('Invalid field node')
+    }
+    if (n.op === 'rim') {
+      if (
+        index === 0 ||
+        !vector(n.origin) ||
+        !vector(n.axis) ||
+        Math.abs(Math.hypot(...n.axis) - 1) > 1e-5 ||
+        !finite(n.major) ||
+        !finite(n.radius) ||
+        n.radius <= 0 ||
+        n.major <= n.radius
+      ) {
+        // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- Snapshot validation rejects invalid packets.
+        throw Error('Invalid rounded rim')
+      }
+      continue
     }
     const turn = n.op === 'revolve'
     if (
@@ -164,7 +188,8 @@ function validateBody(s: FieldBody) {
 const march = wgslFn(source)
 const identityMatrix = mat4(new Matrix4())
 
-// One row per sweep or full turn. Four frame texels, then pairs of curve endpoints and arc parameters.
+// One row per operation. Sweeps and turns use four frame texels followed
+// by pairs of curve endpoints and arc parameters. A rim uses only the frame.
 function packBody(input: FieldBody) {
   const {
     body,
@@ -174,13 +199,18 @@ function packBody(input: FieldBody) {
   // Keep compact rows for typical parts, reserving the last two texels for bounds.
   const width = Math.max(
     28,
-    ...nodes.map(({ curves }) => 6 + 2 * curves.length)
+    ...nodes.map((node) => (node.op === 'rim' ? 6 : 6 + 2 * node.curves.length))
   )
   const stride = width * 4
   const data = new Float32Array(stride * nodes.length)
   nodes.forEach((node, i) => {
-    const { op, origin, curves } = node
     const row = i * stride
+    if (node.op === 'rim') {
+      data.set([...node.origin, node.radius, ...node.axis, node.major], row)
+      data[row + 15] = 4
+      return
+    }
+    const { op, origin, curves } = node
     if (op === 'revolve') {
       data.set(origin, row)
       data[row + 7] = curves.length

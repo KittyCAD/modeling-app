@@ -84,6 +84,39 @@ it('groups only consecutive circle cuts with identical frames and signed lengths
   expect(data[336 + 3]).toBe(-5)
 })
 
+it('packs a posed rim trim after its target and keeps circle cuts on either side separate', () => {
+  const base = fixture()
+  const cut = { ...base.nodes[0], op: 'subtract' }
+  const rim = {
+    op: 'rim',
+    origin: [1, 2, 3],
+    axis: [0, -1, 0],
+    major: 1.25,
+    radius: 0.25,
+  }
+  const { data, width } = packField({
+    ...base,
+    nodes: [...base.nodes, cut, cut, rim, cut],
+  })
+  const stride = width * 4
+  expect(data.length).toBe(4 * stride)
+  expect(data[stride + 7]).toBe(2)
+  expect(data.slice(2 * stride, 2 * stride + 8)).toEqual(
+    new Float32Array([1, 2, 3, 0.25, 0, -1, 0, 1.25])
+  )
+  expect(data[2 * stride + 15]).toBe(4)
+  expect(data[3 * stride + 7]).toBe(1)
+
+  for (const nodes of [
+    [rim],
+    [...base.nodes, { ...rim, axis: [0, -2, 0] }],
+    [...base.nodes, { ...rim, major: rim.radius }],
+    [...base.nodes, { ...rim, radius: 0 }],
+  ]) {
+    expect(() => packField({ ...base, nodes })).toThrow('Invalid rounded rim')
+  }
+})
+
 it('keeps the full meridian separate from bounds and rejects mixed turns', () => {
   const base = fixture()
   const turn = {
