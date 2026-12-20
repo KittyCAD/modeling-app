@@ -37,12 +37,10 @@ it('renders Welcome and Libraries without Home and keeps sorting inside the proj
     ],
     { initialEntries: ['/project?workspace=design'] }
   )
-  const disconnect = app.registry
-    .required(routerService)
-    .seed({
-      location: router.state.location,
-      navigate: router.navigate.bind(router),
-    })
+  const disconnect = app.registry.required(routerService).seed({
+    location: router.state.location,
+    navigate: router.navigate.bind(router),
+  })
   const view = render(<RouterProvider router={router} />)
   try {
     expect(await screen.findByTestId('home-new-file')).toBeVisible()
