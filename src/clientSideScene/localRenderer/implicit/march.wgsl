@@ -1,4 +1,4 @@
-fn march(rows: texture_2d<f32>, back: vec3f, proxy: vec3f, model: mat4x4f, inverseModel: mat4x4f, world: mat4x4f, view: mat4x4f, proj: mat4x4f) -> vec4f {
+fn march(rows: texture_2d<f32>, back: vec3f, proxy: vec3f, model: mat4x4f, inverseModel: mat4x4f, world: mat4x4f, view: mat4x4f, proj: mat4x4f, section: vec4f) -> vec4f {
     let eye = world[3].xyz;
     let perspective = proj[3].w == 0.0;
     let ray = select(-world[2].xyz, normalize(back-eye), perspective);
@@ -15,11 +15,42 @@ fn march(rows: texture_2d<f32>, back: vec3f, proxy: vec3f, model: mat4x4f, inver
     let span = select((exitPoint-face)/select(dir,vec3f(1.0),parallel),vec3f(1e20),parallel);
     var t = min(min(span.x,span.y),span.z);
     if perspective { t = min(t,distance(eye,back)*1000.0); }
+    var lower = -0.001;
+    if any(section.xyz != vec3f(0.0)) {
+        // Clamp entry to the camera's near plane before testing for a cap.
+        let clipBack = proj * view * vec4f(back, 1.0);
+        let clipRay = proj * view * vec4f(ray, 0.0);
+        let near = 1000.0 * (clipBack.w - clipBack.z) / (clipRay.w - clipRay.z);
+        t = min(t, near);
+        lower = 0.0;
+        let a = dot(section.xyz, back) - section.w;
+        let b = dot(section.xyz, ray);
+        if abs(b) < 1e-7 {
+            if a > 0.0 { discard; }
+        } else {
+            let plane = 1000.0 * a / b;
+            if b > 0.0 {
+                lower = max(0.0, plane);
+            } else {
+                if plane <= t && plane >= 0.0 {
+                    t = plane;
+                    let p = exitPoint - dir * t;
+                    if field(rows, p, vec3f(0.0)) < 0.0 {
+                        let clip = clipBack - clipRay * (t * 0.001);
+                        if clip.z < 0.0 || clip.z > clip.w { discard; }
+                        return vec4f((view * vec4f(section.xyz, 0.0)).xyz, clip.z / clip.w);
+                    }
+                } else {
+                    t = min(t, plane);
+                }
+            }
+        }
+    }
     // Grazing a curved silhouette can take longer than a planar sweep.
     let last=textureLoad(rows,vec2i(3,i32(textureDimensions(rows).y)-1),0);
     let budget=select(1024,2048,last.w>=5.0);
     for(var step=0; step<budget; step++){
-        if t < -0.001 { discard; }
+        if t < lower { discard; }
         let p = exitPoint-dir*t;
         let d = field(rows,p,dir);
         if abs(d)<0.0005 {
@@ -33,7 +64,7 @@ fn march(rows: texture_2d<f32>, back: vec3f, proxy: vec3f, model: mat4x4f, inver
         }
         t -= abs(d);
     }
-    if t < -0.001 { discard; }
+    if t < lower { discard; }
     // An exhausted ray is a diagnostic pixel, never an invisible miss.
     return vec4f(0.0,0.0,1.0,-1.0);
 }

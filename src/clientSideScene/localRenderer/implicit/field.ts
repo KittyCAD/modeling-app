@@ -21,6 +21,7 @@ import {
   positionWorld,
   texture,
   vec3,
+  vec4,
   wgslFn,
 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
@@ -287,6 +288,7 @@ function validateBody(s: FieldBody) {
 }
 const march = wgslFn(source)
 const identityMatrix = mat4(new Matrix4())
+const noSection = vec4(0)
 
 // One row per operation. Sweeps and turns use four frame texels followed
 // by pairs of curve endpoints and arc parameters. A rim uses only the frame.
@@ -588,7 +590,8 @@ export function fieldMesh(input: unknown) {
 
 export function meshFromPackedField(
   { body, data, low, high, width, material: style }: PackedField,
-  instance = false
+  instance = false,
+  section: Node<'vec4'> = noSection
 ) {
   const map = new DataTexture(
     data,
@@ -622,6 +625,7 @@ export function meshFromPackedField(
       world: cameraWorldMatrix,
       view: cameraViewMatrix,
       proj: cameraProjectionMatrix,
+      section,
     }) as Node<'vec4'>
   ).toVar()
   material.normalNode = hit.xyz
@@ -634,7 +638,10 @@ export function meshFromPackedField(
   return mesh
 }
 
-export function meshFromPackedFieldScene({ bodies }: PackedFieldScene) {
+export function meshFromPackedFieldScene(
+  { bodies }: PackedFieldScene,
+  section?: Node<'vec4'>
+) {
   const resources = new Map<
     PackedField,
     {
@@ -643,14 +650,15 @@ export function meshFromPackedFieldScene({ bodies }: PackedFieldScene) {
     }
   >()
   const models = bodies.map((body) => {
-    if (!('prototype' in body)) return meshFromPackedField(body)
+    if (!('prototype' in body)) return meshFromPackedField(body, false, section)
 
     const key = JSON.stringify(body.material ?? null)
     let shared = resources.get(body.prototype)
     if (!shared) {
       const mesh = meshFromPackedField(
         { ...body.prototype, material: body.material },
-        true
+        true,
+        section
       )
       shared = { mesh, materials: new Map([[key, mesh.material]]) }
       resources.set(body.prototype, shared)

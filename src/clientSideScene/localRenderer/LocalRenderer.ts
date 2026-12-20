@@ -55,6 +55,7 @@ import type {
 } from '@src/clientSideScene/localRenderer/host'
 import { meshFromPackedFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'
 import { implicitSketchSupport } from '@src/clientSideScene/localRenderer/implicitSketchSupport'
+import { createSectionControl } from '@src/lib/implicitSection/sectionControl'
 import {
   SceneExecutionEvents,
   type SceneExecutionDoneDetail,
@@ -311,6 +312,7 @@ export class LocalRenderer {
     root: Object3D
     firstDraw: PromiseWithResolvers<boolean>
   } | null = null
+  private readonly sectionControl?: ReturnType<typeof createSectionControl>
   private implicitNotice: HTMLDivElement | null = null
   private selectionGlbToken: string | null = null
   private readonly implicitRegions = new Map<
@@ -458,6 +460,26 @@ export class LocalRenderer {
     }
     this.onModelLoadSettled = props.onModelLoadSettled
     this.onRendererFailed = props.onRendererFailed
+    if (
+      import.meta.env.DEV &&
+      new URLSearchParams(window.location.search).get('implicitSection') === '1'
+    ) {
+      this.sectionControl = createSectionControl(
+        container,
+        (visibilityChanged) => {
+          if (visibilityChanged) {
+            this.syncSectionVisibility()
+            this.clearHover()
+            this.rebuildSelectionTargets()
+            this.updateSelection()
+          }
+          // The plane changes only shader uniforms. Camera depth fit stays valid.
+          this.baseRenderDirty = true
+          this.scheduleRender()
+        }
+      )
+      this.disposers.push(this.sectionControl.dispose)
+    }
     this.backfaceColor.value.set(props.backfaceColor)
     const materialPlugin = modelMaterialPlugin(this.backfaceColor, {
       current: () => this.settings.viewportRendering,
@@ -883,7 +905,8 @@ export class LocalRenderer {
         if (
           !this.implicitSelectionToken ||
           this.host.executing.peek() ||
-          !this.isLoadedSceneCurrent()
+          !this.isLoadedSceneCurrent() ||
+          this.sectionActive
         )
           return {}
         const region = this.implicitRegions.get(
@@ -1112,6 +1135,7 @@ export class LocalRenderer {
     if (
       this.disposed ||
       !this.implicitSelectionToken ||
+      this.sectionActive ||
       !this.isLoadedSceneCurrent() ||
       this.host.executing.peek() ||
       !this.host.artifacts().has(faceId) ||
@@ -1132,8 +1156,26 @@ export class LocalRenderer {
     return this.implicitSelectionToken ? this.selectionGlbTiming : null
   }
 
+  private get sectionActive() {
+    return this.isImplicit && this.sectionControl?.enabled === true
+  }
+
   private get implicitPickingBlocked() {
-    return this.isImplicit && !this.implicitSelectionToken
+    return (
+      this.sectionActive || (this.isImplicit && !this.implicitSelectionToken)
+    )
+  }
+
+  private syncSectionVisibility() {
+    if (!this.sectionControl) return
+    const ready = this.appliedImplicitField?.kind === 'ready'
+    const showGlb = ready && !this.sectionActive
+    if (this.currentModel) this.currentModel.visible = showGlb
+    if (this.drawnModel) this.drawnModel.visible = showGlb
+    if (this.implicitModel)
+      this.implicitModel.root.visible =
+        ready && (!this.currentModel || this.sectionActive)
+    this.gpu?.mbdRenderer.setVisible(!this.sectionActive)
   }
 
   /** A viewport draw submission, before compositor presentation. */
@@ -1218,7 +1260,7 @@ export class LocalRenderer {
    */
   isLoadedSceneCurrent() {
     return (
-      !this.implicitPickingBlocked &&
+      (!this.isImplicit || this.implicitSelectionToken !== null) &&
       this.activeFilePath === this.host.filePath?.() &&
       this.loadedSceneGeneration ===
         (this.host.currentSceneGeneration() ?? this.host.sceneGeneration.peek())
@@ -1655,6 +1697,7 @@ export class LocalRenderer {
       !camera ||
       !currentModel ||
       !this.isLoadedSceneCurrent() ||
+      this.sectionActive ||
       !this.facesPickable ||
       this.host.executing.peek()
     ) {
@@ -1721,6 +1764,7 @@ export class LocalRenderer {
       !canvas ||
       !this.currentModel ||
       !this.isLoadedSceneCurrent() ||
+      this.sectionActive ||
       !this.facesPickable ||
       this.host.executing.peek() ||
       limit <= 0
@@ -1968,7 +2012,7 @@ export class LocalRenderer {
       if (this.currentModel) this.currentModel.visible = true
       if (this.drawnModel) this.drawnModel.visible = true
     }
-    this.gpu?.mbdRenderer.setVisible(true)
+    this.gpu?.mbdRenderer.setVisible(!this.sectionActive)
     this.invalidateBaseRender()
   }
 
@@ -2267,7 +2311,7 @@ export class LocalRenderer {
     if (this.failedPreviewVersion === version) this.settleFailedPreview()
   }
 
-  private clearModel(preserveFieldFrame = false) {
+  private clearModel(preserveFieldFrame = false, retainField = false) {
     this.implicitSketchBrep = undefined
     if (this.selectionGlbToken) {
       this.selectionGlbToken = null
@@ -2276,7 +2320,7 @@ export class LocalRenderer {
       this.host.onImplicitSelectionChanged?.(null)
     }
     this.implicitRegions.clear()
-    this.clearImplicitField(preserveFieldFrame)
+    if (!retainField) this.clearImplicitField(preserveFieldFrame)
     this.clearExecutionPreview()
     const { gpu } = this
     this.modelBounds.makeEmpty()
@@ -2306,6 +2350,7 @@ export class LocalRenderer {
   }
 
   private clearImplicitField(preserveFrame = false) {
+    this.sectionControl?.hide()
     this.implicitNotice?.remove()
     this.implicitNotice = null
     if (!preserveFrame) this.fieldSubmission = null
@@ -2335,11 +2380,15 @@ export class LocalRenderer {
     if (this.disposed || (!field && !this.appliedImplicitField)) return
     const entering = field !== null && this.appliedImplicitField === null
     this.appliedImplicitField = field
-    if (this.selectionGlbToken && field?.kind === 'pending') {
+    if (
+      field?.kind === 'pending' &&
+      (this.selectionGlbToken || (this.sectionControl && this.implicitModel))
+    ) {
       // Keep GPU resources until we know whether the interpreter reused this token.
       // Pending fields cannot be drawn or picked.
       if (this.currentModel) this.currentModel.visible = false
       if (this.drawnModel) this.drawnModel.visible = false
+      this.syncSectionVisibility()
       this.selectedEntityIds = []
       this.clearHover()
       this.rebuildSelectionTargets()
@@ -2354,6 +2403,7 @@ export class LocalRenderer {
     ) {
       if (this.currentModel) this.currentModel.visible = true
       if (this.drawnModel) this.drawnModel.visible = true
+      this.syncSectionVisibility()
       this.rebuildSelectionTargets()
       this.host.onImplicitSelectionChanged?.(field.token)
       this.invalidateBaseRender()
@@ -2385,7 +2435,10 @@ export class LocalRenderer {
       this.showImplicitNotice('Implicit display requires WebGPU')
       return
     }
-    const root = meshFromPackedFieldScene(field.field)
+    const root = meshFromPackedFieldScene(
+      field.field,
+      this.sectionControl?.plane
+    )
     gpu.scene.add(root)
     root.updateMatrixWorld(true)
     this.modelBounds.setFromObject(root)
@@ -2394,6 +2447,11 @@ export class LocalRenderer {
       root,
       firstDraw: Promise.withResolvers<boolean>(),
     }
+    this.sectionControl?.show(
+      this.modelBounds.min.y * 1000,
+      this.modelBounds.max.y * 1000
+    )
+    this.syncSectionVisibility()
     this.updateAmbientOcclusionScale(this.modelBounds)
     if (this.cameraFraming.phase === 'initial-load') {
       this.frameCamera(false).catch(reportRejection)
@@ -2571,7 +2629,7 @@ export class LocalRenderer {
             command.cmd.type === 'select_clear')
         ) {
           if (this.isImplicit) {
-            if (!this.implicitPickingBlocked && !host.executing.peek()) {
+            if (this.implicitSelectionToken && !host.executing.peek()) {
               const { cmd } = command
               if (cmd.type === 'select_clear') this.selectedEntityIds = []
               if (cmd.type === 'select_entity') {
@@ -2969,11 +3027,12 @@ export class LocalRenderer {
       }
       attempt.stage = 'parsed'
       const parsedAt = performance.now()
-      // Keep framing the same solved scene while its selectable mesh replaces the field.
-      this.clearModel(true)
+      // Keep the field available for clipping in the opt-in viewport.
+      this.clearModel(true, this.sectionControl !== undefined)
       this.selectionGlbToken = token
       this.loadedSceneGeneration = generation
       this.installModel(gltf)
+      this.syncSectionVisibility()
       if (!this.facesPickable) {
         attempt.stage = 'failed'
         const submission = this.fieldSubmission
