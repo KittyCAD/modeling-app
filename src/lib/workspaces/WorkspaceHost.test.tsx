@@ -169,7 +169,8 @@ it('renders the contributed empty view under the same picker identity', async ()
     id: 'files',
     label: 'Project Files',
     icon: 'folder',
-    Empty: () => <p>Choose a project</p>,
+    pinnable: true,
+    Unbound: () => <p>Choose a project</p>,
     Component: () => <p>Bound</p>,
   }
   render(
@@ -573,7 +574,8 @@ it('follows the chosen open project until Unpin or source closure', async () => 
           id: 'files',
           label: 'Files',
           icon: 'folder',
-          Empty: () => <p>Choose a project</p>,
+          pinnable: true,
+          Unbound: () => <p>Choose a project</p>,
           Component: ({ opening }) => (
             <p>Files for {opening.project.value.metadata.title}</p>
           ),

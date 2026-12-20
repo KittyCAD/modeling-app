@@ -119,8 +119,10 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
-  /** The same placement can exist before a matching editor opens. */
-  Empty?: ComponentType
+  /** Allow this Area to take its file from an open tab. */
+  pinnable?: boolean
+  /** Rendered when no compatible project or file is bound. */
+  Unbound?: ComponentType
   /** A compact action that stays available when the primary Area collapses. */
   Indicator?: ComponentType<{ instance: EditorAreaGroup; reveal: () => void }>
   zookeeper?: AreaAutomation

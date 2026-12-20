@@ -177,7 +177,15 @@ function AreaContent({
           .areaState(context.active)
           .value.available.some((item) => item.id === area.id)))
   ) {
-    return area.Empty ? <area.Empty /> : null
+    return area.Unbound ? (
+      <area.Unbound />
+    ) : (
+      <p className="m-auto p-4 text-center text-sm text-2">
+        {area.scope === 'file'
+          ? 'No compatible file is bound.'
+          : 'No project is bound.'}
+      </p>
+    )
   }
   if (area.scope === 'project')
     return (
@@ -347,7 +355,10 @@ function AreaHeader({
     }
   }, [])
   const options = host.areas.filter(showInAreaPicker)
-  const pins = host.sources
+  const area = host.areas.find((a) => a.id === layout.areaId)
+  const pins = (
+    area && area.scope !== 'global' && area.pinnable ? host.sources : []
+  )
     .filter((s) => compatible(s, layout))
     .map((source) => ({
       id: 'source:' + source.id,
@@ -357,7 +368,6 @@ function AreaHeader({
   const actions = host.pinned(layout)
     ? [{ id: 'source:', label: 'Follow workspace', source: undefined }, ...pins]
     : pins
-  const area = host.areas.find((a) => a.id === layout.areaId)
   const label = area?.label ?? layout.areaId
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
   return (
@@ -877,6 +887,12 @@ export function WorkspaceHost({
   function pinned(layout: LayoutLeaf) {
     const pin = pins?.get(layout.id)
     if (!pin || pin.areaId !== layout.areaId) return
+    if (
+      !choices.some(
+        (a) => a.id === pin.areaId && a.scope !== 'global' && a.pinnable
+      )
+    )
+      return
     return sources.find(
       (s) => s.identity === pin.source && compatible(s, layout)
     )

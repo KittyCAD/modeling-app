@@ -55,7 +55,8 @@ export function createFeatureTreeArea(
       openModeling: () => openModeling(instance),
     }))({
       id: 'kcl.feature-tree',
-      Empty: () => (
+      pinnable: true,
+      Unbound: () => (
         <p className="m-auto p-4 text-center text-sm text-2">
           Open a KCL model to see its sketches and features.
         </p>

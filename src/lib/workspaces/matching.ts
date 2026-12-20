@@ -134,10 +134,10 @@ export function areaChoices(
   const choices = areas
     .filter((a) => {
       if (a.scope === 'global') return true
-      if (a.scope === 'project') return scope !== 'global' || !!a.Empty
+      if (a.scope === 'project') return scope !== 'global' || !!a.pinnable
       return (
         !disabled.has(a.id) &&
-        (!!a.Empty ||
+        (!!a.pinnable ||
           (scope !== 'global' && available.some((item) => item.id === a.id)))
       )
     })

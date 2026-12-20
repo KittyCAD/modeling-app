@@ -46,7 +46,10 @@ export type AreaContribution =
       label: string
       icon: CustomIconName
       Component: ComponentType<ProjectAreaProps>
-      Empty?: ComponentType
+      /** Allow this Area to take its project from an open tab. */
+      pinnable?: boolean
+      /** Rendered when no compatible project or file is bound. */
+      Unbound?: ComponentType
     }
   | {
       scope: 'global'

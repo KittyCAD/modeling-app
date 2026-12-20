@@ -107,7 +107,7 @@ export function createHomeWorkspace({
         .find(
           (item) =>
             item.id === request.areaId &&
-            (item.scope === 'global' || !!item.Empty)
+            (item.scope === 'global' || !!item.pinnable)
         )
       if (!area) return
       const arrangement = store.arrangement(id, workspace.id, () =>

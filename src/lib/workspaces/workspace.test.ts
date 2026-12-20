@@ -193,10 +193,16 @@ it('keeps one Area identity across empty and bound placements', () => {
     label: 'Browse',
     icon: 'folder',
     Component: () => null,
-    Empty: () => null,
+    pinnable: true,
+    Unbound: () => null,
   }
   for (const scope of ['global', 'project', 'file'] as const)
     expect(areaChoices([browser], scope, []).choices).toEqual([browser])
+  const plain = { ...browser, Unbound: undefined }
+  expect(areaChoices([plain], 'global', []).choices).toEqual([plain])
+  expect(
+    areaChoices([{ ...browser, pinnable: false }], 'global', []).choices
+  ).toEqual([])
 })
 
 it('prefers compatible choices and breaks equal priorities in registration order', () => {
