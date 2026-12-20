@@ -41,7 +41,11 @@ assert.ok(
       ((mode === 'implicit' && chamferInteraction === 'author') ||
         (mode === 'native' && chamferInteraction === 'replay')))
 )
-const rollingReplay = process.env.EDITOR_ROLLING_REPLAY === '1'
+const rollingField = process.env.EDITOR_ROLLING_FIELD
+const rollingReplay =
+  process.env.EDITOR_ROLLING_REPLAY === '1' || Boolean(rollingField)
+const radiusPattern = /radius = ([0-9.]+)/
+const fieldRadii = { r2: ['1', '0.5'], r3: ['2', '1'], r4: ['4', '2'] }
 const coldOnly = process.env.EDITOR_COLD_ONLY === '1'
 const coldTrace = process.env.EDITOR_COLD_TRACE
 const shaderCache = process.env.EDITOR_SHADER_CACHE
@@ -107,6 +111,10 @@ assert.ok(
 )
 if (chamferInteraction) {
   assert.match(fixture, /bevel = chamfer\([\s\S]*?tag = \$bevelFace,?\s*\)/)
+} else if (rollingField) {
+  assert.equal(mode, 'implicit')
+  assert(Object.hasOwn(fieldRadii, rollingField))
+  assert.equal(fixture.match(radiusPattern)?.[1], fieldRadii[rollingField][0])
 } else if (rollingReplay) {
   assert.equal(mode, 'implicit')
   assert.match(fixture, /selected = edgeId\(result,/)
@@ -183,6 +191,7 @@ const captureMeshes =
   rollingReplay ||
   chamferInteraction
 const recordedMeshes = new Set()
+const rollingNodes = new Map()
 function recordPublicGeometry(message) {
   const token = message.execution_token
   if (
@@ -198,6 +207,9 @@ function recordPublicGeometry(message) {
     typeof message.field === 'string'
   ) {
     recordedMeshes.add(key)
+    if (rollingField) {
+      rollingNodes.set(token, JSON.parse(message.field).nodes)
+    }
     pendingFiles.push(writeFile(`${output}/${token}.field.json`, message.field))
     return
   }
@@ -1667,26 +1679,56 @@ cloud-sync = false
   }
 
   if (rollingReplay) {
-    await attempt('skew-union', async () => {
+    const [original, changed] = rollingField
+      ? fieldRadii[rollingField]
+      : ['2', '1']
+    await attempt(rollingField || 'skew-union', async () => {
       await navigateScene()
       await attachScene()
       let previous = null
       for (const [name, from, to] of [
-        ['rounded', null, '2'],
-        ['edited', '2', '1'],
-        ['restored', '1', '2'],
+        ['rounded', null, original],
+        ['edited', original, changed],
+        ['restored', changed, original],
       ]) {
-        if (from) await editLiteral(/radius = (\d+)\)/, from, to)
+        if (from) await editLiteral(radiusPattern, from, to)
         const current = await waitForField(previous)
-        await verifyReady(-1, previous)
+        if (!rollingField) await verifyReady(-1, previous)
         previous = current.implicitToken
         assert.equal(
           await source(),
-          fixture.replace('radius = 2)', 'radius = ' + to + ')')
+          fixture.replace(radiusPattern, 'radius = ' + to)
         )
-        await page.evaluate(() => window.selectionEvidence.sideCamera())
+        if (rollingField) {
+          const nodes = rollingNodes.get(current.implicitToken)
+          const last = nodes.at(-1)
+          assert.equal(
+            last.op,
+            { r2: 'rollingTrace', r3: 'rollingBore', r4: 'rollingCorner' }[
+              rollingField
+            ]
+          )
+          assert.equal(Math.abs(last.offset ?? last.radius), Number(to))
+          if (name === 'restored') {
+            assert.deepEqual(
+              nodes,
+              rollingNodes.get(status.checkpoints.rounded.state.implicitToken)
+            )
+          }
+          await page.evaluate(async (id) => {
+            const scene = window.selectionEvidence
+            if (id === 'r2')
+              await scene.focusFace([0, 2, 14], [0.4, -0.8, 0.45], 34)
+            if (id === 'r3')
+              await scene.focusFace([0, 0, 5], [0.3, 0.75, 0.59], 38)
+            if (id === 'r4')
+              await scene.focusFace([0, 0, 10], [0.55, 0.65, 0.52], 53)
+          }, rollingField)
+        } else {
+          await page.evaluate(() => window.selectionEvidence.sideCamera())
+        }
         await checkpoint(name)
-        await verifyRollingPick(name, Number(to))
+        if (!rollingField) await verifyRollingPick(name, Number(to))
       }
     })
   } else if (coldOnly) {

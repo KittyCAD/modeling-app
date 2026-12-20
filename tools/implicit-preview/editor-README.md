@@ -211,3 +211,20 @@ orientation cube's WebGL draw, and `EDITOR_COLD_SKIP_PLANE_LABELS=1`
 suppresses only default-plane label construction. These are separate
 diagnostics that rewrite one local Vite module response for the launched
 browser. The source files and native defaults stay in place.
+
+## Rolling fillets in the regular editor
+
+Start the geometry-only release Engine and the local implicit editor as above. For example, with Engine on 18286, start `node tools/implicit-preview/serve-desktop-timing.mjs 15286 18286 implicit`. With Chrome available, run from modeling-app in a second terminal. Choose a fresh output root.
+
+```sh
+export ZDS_URL=http://127.0.0.1:15286
+export EDITOR_ENGINE_WS=ws://127.0.0.1:18286/ws/modeling/commands
+out=target/rolling-editor
+for file in ../engine/assets/tests/api/kcl/implicit/r[234]-*.kcl; do
+  name=$(basename "$file" .kcl)
+  EDITOR_ROLLING_FIELD="${name%%-*}" EDITOR_FIXTURE="$file" \
+    node tools/implicit-preview/select-editor.mjs "$out/$name" || exit 1
+done
+```
+
+Each case opens the original KCL, edits its radius with keyboard input and restores it. The runner checks the source text, the submitted revision, the blend operation and radius, the restored field nodes and zero native builds on one connection. It captures three screenshots and the field packets. These checks cover rendering and source editing. Keep `EDITOR_ROLLING_REPLAY=1` for the skew-cylinder test that additionally requires selectable geometry and verifies both tangent rails.
