@@ -11,7 +11,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import { routerService } from '@src/registry/contracts/router'
 import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
@@ -34,7 +33,10 @@ import {
 } from '@src/lib/homeProjects/visibility'
 import { ListSearch } from '@src/lib/homeProjects/ListSearch'
 import { useListSort } from '@src/lib/homeProjects/ListSort'
-import { recentProjectHref } from '@src/lib/workspaces/tabs'
+import {
+  recentProjectHref,
+  newWorkspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
 import {
   type HomeProjectEntry,
   homeProjectActionsService,
@@ -281,11 +283,9 @@ function ProjectRow({
       if (tabs) {
         await tabs.openProject(project)
       } else {
-        await openNewTab(
-          undefined,
-          registry.required(routerService).navigate,
-          href
-        )
+        await registry
+          .required(routerService)
+          .navigate(href, { state: newWorkspaceTabHistory })
       }
     } finally {
       setOpening(false)

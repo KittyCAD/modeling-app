@@ -3,7 +3,7 @@ import { useApp } from '@src/lib/boot'
 import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { homeProjectActionsService } from '@src/registry/contracts/homeProjects'
 import { visibleHomeProjects } from '@src/lib/homeProjects/visibility'
-import { WorkspaceTabLink } from '@src/lib/workspaces/WorkspaceTabLink'
+import { Link } from 'react-router-dom'
 import {
   recentProjectHref,
   newWorkspaceTabHistory,
@@ -19,12 +19,12 @@ export function LibraryLinks() {
   const actions = registry.required(homeProjectActionsService)
   return (
     <div className="flex h-full flex-col gap-2 overflow-auto p-3 text-sm">
-      <WorkspaceTabLink
+      <Link
         to={`${PATHS.HOME}?workspace=${libraryView.id}`}
         state={newWorkspaceTabHistory}
       >
         Browse all libraries
-      </WorkspaceTabLink>
+      </Link>
       {entries.map((entry) => {
         const href = recentProjectHref(entry)
         const { openDisabledReason, readOnlyProjectDescription } =
@@ -42,7 +42,7 @@ export function LibraryLinks() {
           )
         return (
           href && (
-            <WorkspaceTabLink
+            <Link
               key={entry.id}
               className="truncate rounded px-2 py-1 hover:bg-3"
               aria-description={readOnlyProjectDescription}
@@ -50,7 +50,7 @@ export function LibraryLinks() {
               state={newWorkspaceTabHistory}
             >
               {entry.title || entry.name}
-            </WorkspaceTabLink>
+            </Link>
           )
         )
       })}
@@ -59,12 +59,12 @@ export function LibraryLinks() {
 }
 export function WelcomeLink() {
   return (
-    <WorkspaceTabLink
+    <Link
       to={PATHS.HOME}
       state={newWorkspaceTabHistory}
       className="grid h-full place-items-center p-2 text-sm"
     >
       Open Home
-    </WorkspaceTabLink>
+    </Link>
   )
 }
