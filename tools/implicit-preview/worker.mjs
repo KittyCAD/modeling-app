@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 // Only the runner knows the socket and executable. The browser supplies KCL.
-export async function startWorker(executable) {
+export async function startWorker(executable, { cwd } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'zds-kcl-'))
   const address = join(dir, 'engine.sock')
   const server = createServer()
@@ -29,6 +29,7 @@ export async function startWorker(executable) {
       signal: AbortSignal.timeout(30000),
     })
     child = spawn(executable, ['--preview-worker', address], {
+      cwd,
       stdio: ['ignore', 'inherit', 'inherit'],
     })
     const exited = once(child, 'exit').then(([code]) => {
@@ -68,7 +69,7 @@ export async function startWorker(executable) {
     return {
       close,
       startupMs: performance.now() - start,
-      async run({ revision, mode, source }) {
+      async run({ revision, mode, source, snapshot = true }) {
         if (busy) {
           throw Error('Overlapping requests')
         }
@@ -76,11 +77,12 @@ export async function startWorker(executable) {
           !Number.isSafeInteger(revision) ||
           revision < 1 ||
           !['field', 'native'].includes(mode) ||
-          typeof source !== 'string'
+          typeof source !== 'string' ||
+          typeof snapshot !== 'boolean'
         ) {
           throw Error('Invalid edit')
         }
-        const line = `${JSON.stringify({ id: ++id, revision, mode, source })}\n`
+        const line = `${JSON.stringify({ id: ++id, revision, mode, source, ...(snapshot ? {} : { snapshot }) })}\n`
         if (Buffer.byteLength(line) > 256 * 1024) {
           throw Error('Source too large')
         }

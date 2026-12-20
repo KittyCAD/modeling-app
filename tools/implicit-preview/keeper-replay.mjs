@@ -167,14 +167,16 @@ try {
   report.browserStartupMs = performance.now() - browserStart
   worker = await startWorker(resolve(executable))
   report.engineStartupMs = worker.startupMs
-  const evaluate = createLocalKeeperTool({
-    worker,
-    allowField: true,
-    render: (request) =>
-      page.evaluate((data) => window.keeperPreview.render(data), request),
-  })
+  const render = (request) =>
+    page.evaluate((data) => window.keeperPreview.render(data), request)
+  const frame = () => ({ bounds, padding })
+  const native = createLocalKeeperTool({ worker, render, frame })
+  const field = createLocalKeeperTool({ worker, render, frame, mode: 'field' })
   const execute = (source, views, mode) =>
-    evaluate({ source, mode, snapshotViews: views, bounds, padding })
+    (mode === 'native' ? native : field)({
+      source,
+      snapshotViews: views,
+    })
 
   async function sample({
     fixture,
