@@ -1,0 +1,12 @@
+@settings(defaultLengthUnit = mm, kclVersion = "3.0")
+
+outline = sketch(on = XY) {
+  bottom = line(start = [-40, -25], end = [40, -25])
+  right = line(start = [40, -25], end = [40, 25])
+  top = line(start = [40, 25], end = [-40, 25])
+  left = line(start = [-40, 25], end = [-40, -25])
+}
+profile = region(point = [0, 0], sketch = outline)
+
+block = extrude(profile, length = 35)
+bevel = chamfer(block, edges = [{sideFaces = [profile.tags.right, profile.tags.top]}], length = 8, tag = $bevelFace)
