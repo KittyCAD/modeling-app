@@ -16,7 +16,8 @@ fn march(rows: texture_2d<f32>, back: vec3f, proxy: vec3f, model: mat4x4f, inver
     var t = min(min(span.x,span.y),span.z);
     if perspective { t = min(t,distance(eye,back)*1000.0); }
     // Grazing a curved silhouette can take longer than a planar sweep.
-    let budget=select(512,1024,textureLoad(rows,vec2i(3,0),0).w>=2.0);
+    let last=textureLoad(rows,vec2i(3,i32(textureDimensions(rows).y)-1),0);
+    let budget=select(1024,2048,last.w>=5.0);
     for(var step=0; step<budget; step++){
         if t < -0.001 { discard; }
         let p = exitPoint-dir*t;
@@ -39,12 +40,20 @@ fn march(rows: texture_2d<f32>, back: vec3f, proxy: vec3f, model: mat4x4f, inver
 
 fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
     var result=1e10;
+    // Rolling offsets use Euclidean distances, never ray-scaled slab bounds.
+    let rolling=textureLoad(rows,vec2i(3,i32(textureDimensions(rows).y)-1),0).w>=5.0;
     for(var i=0; i<i32(textureDimensions(rows).y);i++){
         let base=textureLoad(rows,vec2i(0,i),0);
         let x=textureLoad(rows,vec2i(1,i),0);
         let y=textureLoad(rows,vec2i(2,i),0);
         let z=textureLoad(rows,vec2i(3,i),0);
         let v=p-base.xyz;
+        if z.w==6.0 {
+            return rollingBore(v,base.w,x,y,z.xyz,result);
+        }
+        if z.w==5.0 {
+            return rollingUnion(rows,i,v,base.w,x,result,any(ray!=vec3f(0.0)));
+        }
         if z.w==4.0 {
             // Clip the inner, cap-facing quadrant. The rim constraint is
             // 1-Lipschitz along a unit ray and composes with the target via max.
@@ -108,11 +117,104 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
         // beside a wall. Both scaled constraints are 1-Lipschitz along the ray.
         // A zero ray requests the ordinary extrusion field for normal probes.
         var d=length(max(vec2f(profile,h),vec2f(0.0)))+min(max(profile,h),0.0);
-        if any(ray!=vec3f(0.0)) {
+        if !rolling && any(ray!=vec3f(0.0)) {
             let transverse=length(vec2f(dot(ray,x.xyz),dot(ray,y.xyz)));
             d=max(profile/max(transverse,0.00001),h/max(abs(dot(ray,z.xyz)),0.00001));
         }
         result=select(min(result,d),max(result,-d),y.w<0.0);
     }
     return result;
+}
+
+// Projection onto one expanded cylinder is sufficient when the centre
+// also clears the other. Only two active walls need the rolling path.
+fn clearsOther(p:vec3f, a:vec4f, axis:vec3f, b:vec4f, other:vec3f)->bool {
+    let local=p-a.xyz;
+    let radial=local-axis*dot(local,axis);
+    let r=length(radial);
+    if r>=a.w || r==0.0 {return false;}
+    let q=p+radial*(a.w/r-1.0)-b.xyz;
+    return length(q-other*dot(q,other))>=b.w;
+}
+
+fn rollingUnion(rows:texture_2d<f32>, i:i32, p:vec3f, radius:f32, path:vec4f, sharp:f32, advancing:bool)->f32 {
+    let along=dot(p,path.xyz);
+    if sharp<=-radius {return sharp;}
+    // Added material stays within one radius of the sharp union. Beyond
+    // both expanded walls the point itself is a feasible ball centre.
+    if sharp>=radius {return select(sharp,max(radius,sharp-radius),advancing);}
+    let a=textureLoad(rows,vec2i(4,i),0);
+    let u=textureLoad(rows,vec2i(5,i),0);
+    let b=textureLoad(rows,vec2i(6,i),0);
+    let v=textureLoad(rows,vec2i(7,i),0);
+    if along<=0.0 || abs(dot(p,u.xyz))>=u.w || abs(dot(p,v.xyz))>=v.w ||
+       clearsOther(p,a,u.xyz,b,v.xyz) || clearsOther(p,b,v.xyz,a,u.xyz) {return sharp;}
+
+    let count=i32(path.w);
+    var best=1e10;
+    var start=textureLoad(rows,vec2i(8,i),0).xyz;
+    for(var j=0;j<count;j++){
+        let end=textureLoad(rows,vec2i(8+2*((j+1)%count),i),0).xyz;
+        let bend=textureLoad(rows,vec2i(9+2*j,i),0);
+        let delta=p-start;
+        let chord=end-start;
+        start=end;
+        var t=clamp(dot(delta,chord)/max(dot(chord,chord),1e-15),0.0,1.0);
+        // The curve departs from its chord by at most |bend|/4.
+        let gap=delta-t*chord;
+        if dot(gap,gap)>(best+bend.w)*(best+bend.w) {continue;}
+        for(var k=0;k<3;k++){
+            let residual=t*chord+t*(1.0-t)*bend.xyz-delta;
+            let tangent=chord+(1.0-2.0*t)*bend.xyz;
+            let curvature=dot(tangent,tangent)-2.0*dot(residual,bend.xyz);
+            if curvature<=0.0 {break;}
+            t=clamp(t-dot(residual,tangent)/curvature,0.0,1.0);
+        }
+        best=min(best,min(length(delta),length(t*chord+t*(1.0-t)*bend.xyz-delta)));
+    }
+    // A sampled centre upper-bounds nearest distance. Discount the Engine's
+    // interpolation allowance for exterior advances, keeping normal probes raw.
+    var d=radius-best;
+    if advancing && d>0.0 {d=max(0.0,d-0.00015);}
+    return min(sharp,max(d,-along));
+}
+
+// Match RollingBlend::apply. Keep the original plate (including the stop
+// wall) as a constraint on the full envelope, never truncate its spine.
+fn rollingBore(p:vec3f,radius:f32,major:vec4f,bore:vec4f,normal:vec3f,sharp:f32)->f32 {
+    let height=dot(p,normal);
+    let flat=p-height*normal;
+    let a=major.w;
+    let b=bore.w;
+    if height>0.0 && length(cross(flat,bore.xyz))>=b {return sharp;}
+    let radial=p-dot(p,bore.xyz)*bore.xyz;
+    let rho=length(radial);
+    if rho>=b {
+        if height<=0.0 {return sharp;}
+    } else if rho<1e-8 {
+        if height<=0.0 {return sharp;}
+    } else if dot(p+radial*(b/rho-1.0),normal)<=0.0 {return sharp;}
+
+    // First-quadrant ellipse projection. Start below the Lagrange root
+    // using the same monotone iteration as the Engine's ellipse evaluator.
+    let x=abs(dot(flat,major.xyz));
+    let y=abs(dot(flat,cross(normal,major.xyz)));
+    let delta=(a-b)*(a+b);
+    var uv=vec2f(1.0,0.0);
+    if y<1e-7 {
+        if delta>0.0 {
+            let u=min(a*x/delta,1.0);
+            uv=vec2f(u,sqrt(max(0.0,1.0-u*u)));
+        }
+    } else {
+        var s=max(a*x-delta,b*y);
+        for(var j=0;j<24;j++){
+            let denom=vec2f(s+delta,s);
+            uv=vec2f(a*x,b*y)/denom;
+            let f=dot(uv,uv)-1.0;
+            if abs(f)<2e-7 {break;}
+            s+=0.5*f/dot(uv,uv/denom);
+        }
+    }
+    return max(sharp,length(vec3f(vec2f(x,y)-vec2f(a,b)*uv,height))-radius);
 }

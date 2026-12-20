@@ -319,3 +319,76 @@ it('packs a circular inner boundary in the general profile rows', () => {
   expect(data[15]).toBe(0)
   expect(data.slice(52, 55)).toEqual(new Float32Array([0, 0, -1]))
 })
+
+it('packs a closed rolling path only after the two cylinder operands', () => {
+  const base = fixture()
+  const union = { ...base.nodes[0], op: 'union' }
+  const wall = { offset: [0, 0, 0], radius: 3, axis: [0, 0, 1], clearance: 5 }
+  const rolling = {
+    op: 'rollingUnion',
+    origin: [1, 2, 3],
+    direction: [1, 0, 0],
+    radius: 1,
+    walls: [wall, { ...wall, axis: [1, 0, 0] }],
+    samples: Array.from({ length: 256 }, (_, k) => [
+      Math.cos((k * Math.PI) / 128),
+      Math.sin((k * Math.PI) / 128),
+      0,
+    ]),
+  }
+  const pack = (node: unknown) =>
+    packField({ ...base, nodes: [...base.nodes, union, node] })
+  const { data, width } = pack(rolling)
+  const row = width * 8
+  expect(data[row + 15]).toBe(5)
+  expect(data[row + 7]).toBe(128)
+  expect(data[row + 32]).toBe(1)
+  expect(data[row + 32 + 255 * 4]).toBeCloseTo(
+    4 * rolling.samples[255][0] - 2 * (rolling.samples[254][0] + 1),
+    7
+  )
+  for (const change of [
+    { samples: rolling.samples.slice(1) },
+    { walls: [wall] },
+    { radius: -1 },
+    { direction: [0, 0, 0] },
+  ]) {
+    expect(() => pack({ ...rolling, ...change })).toThrow(
+      'Invalid rolling union'
+    )
+  }
+  expect(() => packField({ ...base, nodes: [...base.nodes, rolling] })).toThrow(
+    'Invalid rolling union'
+  )
+})
+
+it('packs the offset ellipse only after a subtraction and rejects invalid frames', () => {
+  const base = fixture()
+  const cut = { ...base.nodes[0], op: 'subtract' }
+  const bore = {
+    op: 'rollingBore',
+    origin: [1, 2, 3],
+    major: [1, 0, 0],
+    normal: [0, 0, 1],
+    axis: [0.6, 0, 0.8],
+    semiaxes: [5, 4],
+    radius: 1,
+  }
+  const pack = (node: unknown) =>
+    packField({ ...base, nodes: [...base.nodes, cut, node] })
+  const { data, width } = pack(bore)
+  const row = width * 8
+  expect([3, 7, 11, 15].map((i) => data[row + i])).toEqual([1, 5, 4, 6])
+  for (const change of [
+    { radius: 0 },
+    { semiaxes: [4, 5] },
+    { semiaxes: [2, 1] },
+    { normal: [1, 0, 0] },
+    { axis: [0, 0, 0] },
+  ]) {
+    expect(() => pack({ ...bore, ...change })).toThrow('Invalid rolling bore')
+  }
+  expect(() => packField({ ...base, nodes: [...base.nodes, bore] })).toThrow(
+    'Invalid rolling bore'
+  )
+})

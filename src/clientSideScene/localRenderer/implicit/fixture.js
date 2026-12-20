@@ -83,9 +83,13 @@ const show = async (name, mode) => {
   return present(name, native, data)
 }
 async function setCamera(name) {
+  const skew = name?.startsWith('skew')
+  const bore = name?.startsWith('rolling-')
   const stopped = name === 'stopped'
   const turn = new Map([
     ['cone', [4, 7]],
+    ['impeller-cold', [5, 97]],
+    ['impeller-edit', [5, 97]],
     ['engine-valve', [40, 49]],
     ['golf-tee', [35, 40]],
     ['bike-hub-washer', [2.75, 18]],
@@ -95,10 +99,26 @@ async function setCamera(name) {
       ? [30, 20, 17.5]
       : [0, 0, turn?.[0] ?? (name === 'angled' ? 0 : 6)])
   )
+  if (skew) controls.target.set(...(q.has('detail') ? [13, 2, 22] : [0, 1, 0]))
   if (stopped && q.has('detail')) {
     controls.target.set(13, 13, 8)
   }
-  const h = turn ? turn[1] : stopped ? (q.has('detail') ? 11 : 45) : 43,
+  if (bore) controls.target.set(2, name === 'rolling-stop' ? -4 : 0, 2)
+  const h = bore
+      ? q.has('detail')
+        ? 13
+        : 40
+      : skew
+        ? q.has('detail')
+          ? 18
+          : 62
+        : turn
+          ? turn[1]
+          : stopped
+            ? q.has('detail')
+              ? 11
+              : 45
+            : 43,
     w = (h * innerWidth) / innerHeight
   const camera = q.has('perspective')
     ? new PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 10000)
@@ -109,11 +129,17 @@ async function setCamera(name) {
     .set(
       ...(q.has('top')
         ? [0, -0.001, 1]
-        : stopped
-          ? [1, 1.6, 1.15]
-          : turn && name !== 'bike-hub-washer'
-            ? [0.45, -1, 0.42]
-            : [0.45, -1, 1.65])
+        : bore
+          ? [0.45, 1, 0.95]
+          : skew
+            ? q.has('detail')
+              ? [1, -0.45, 0.24]
+              : [0.48, -1, 0.35]
+            : stopped
+              ? [1, 1.6, 1.15]
+              : turn && name !== 'bike-hub-washer'
+                ? [0.45, -1, 0.42]
+                : [0.45, -1, 1.65])
     )
     .normalize()
     .multiplyScalar(turn && q.has('perspective') ? h * 3.5 : 145)

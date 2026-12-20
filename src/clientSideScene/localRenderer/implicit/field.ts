@@ -48,7 +48,28 @@ type Rim = {
   major: number
   radius: number
 }
-type FieldNode = ((Sweep | Turn) & { origin: XYZ; curves: Curve[] }) | Rim
+type RollingBore = {
+  op: 'rollingBore'
+  origin: XYZ
+  axis: XYZ
+  normal: XYZ
+  major: XYZ
+  semiaxes: XY
+  radius: number
+}
+type RollingUnion = {
+  op: 'rollingUnion'
+  origin: XYZ
+  direction: XYZ
+  radius: number
+  walls: { offset: XYZ; axis: XYZ; radius: number; clearance: number }[]
+  samples: XYZ[]
+}
+type FieldNode =
+  | RollingBore
+  | RollingUnion
+  | ((Sweep | Turn) & { origin: XYZ; curves: Curve[] })
+  | Rim
 type Bounds = [XYZ, XYZ]
 type FieldBody = {
   body: string
@@ -123,6 +144,57 @@ function validateBody(s: FieldBody) {
   for (const [index, n] of s.nodes.entries()) {
     if (typeof n !== 'object' || !n) {
       throw Error('Invalid field node')
+    }
+    if (n.op === 'rollingBore') {
+      if (
+        index !== 2 ||
+        s.nodes.length !== 3 ||
+        s.nodes[1].op !== 'subtract' ||
+        !vector(n.origin) ||
+        ![n.major, n.normal, n.axis].every(
+          (v) => vector(v) && Math.abs(Math.hypot(...v) - 1) < 1e-5
+        ) ||
+        !vector(n.semiaxes, 2) ||
+        !finite(n.radius) ||
+        n.radius <= 0 ||
+        n.semiaxes[1] <= n.radius ||
+        n.semiaxes[0] < n.semiaxes[1] ||
+        Math.abs(new Vector3(...n.major).dot(new Vector3(...n.normal))) > 1e-5
+      ) {
+        throw Error('Invalid rolling bore')
+      }
+      continue
+    }
+    if (n.op === 'rollingUnion') {
+      if (
+        index !== 2 ||
+        s.nodes.length !== 3 ||
+        s.nodes[1].op !== 'union' ||
+        !vector(n.origin) ||
+        !vector(n.direction) ||
+        Math.abs(Math.hypot(...n.direction) - 1) > 1e-5 ||
+        !finite(n.radius) ||
+        n.radius <= 0 ||
+        !isArray(n.samples) ||
+        n.samples.length !== 256 ||
+        !n.samples.every((p) => vector(p)) ||
+        !isArray(n.walls) ||
+        n.walls.length !== 2 ||
+        !n.walls.every(
+          (w) =>
+            w &&
+            vector(w.offset) &&
+            vector(w.axis) &&
+            Math.abs(Math.hypot(...w.axis) - 1) < 1e-5 &&
+            finite(w.radius) &&
+            w.radius > n.radius &&
+            finite(w.clearance) &&
+            w.clearance > n.radius
+        )
+      ) {
+        throw Error('Invalid rolling union')
+      }
+      continue
     }
     if (n.op === 'rim') {
       if (
@@ -199,12 +271,63 @@ function packBody(input: FieldBody) {
   // Keep compact rows for typical parts, reserving the last two texels for bounds.
   const width = Math.max(
     28,
-    ...nodes.map((node) => (node.op === 'rim' ? 6 : 6 + 2 * node.curves.length))
+    ...nodes.map((node) =>
+      node.op === 'rollingUnion'
+        ? 8 + node.samples.length
+        : node.op === 'rim' || node.op === 'rollingBore'
+          ? 6
+          : 6 + 2 * node.curves.length
+    )
   )
   const stride = width * 4
   const data = new Float32Array(stride * nodes.length)
   nodes.forEach((node, i) => {
     const row = i * stride
+    if (node.op === 'rollingBore') {
+      data.set(
+        [
+          ...node.origin,
+          node.radius,
+          ...node.major,
+          node.semiaxes[0],
+          ...node.axis,
+          node.semiaxes[1],
+          ...node.normal,
+          6,
+        ],
+        row
+      )
+      return
+    }
+    if (node.op === 'rollingUnion') {
+      data.set(
+        [
+          ...node.origin,
+          node.radius,
+          ...node.direction,
+          node.samples.length / 2,
+        ],
+        row
+      )
+      data[row + 15] = 5
+      node.walls.forEach((w, k) =>
+        data.set(
+          [...w.offset, w.radius, ...w.axis, w.clearance],
+          row + 16 + k * 8
+        )
+      )
+      // Each pair stores a chord start and the bend coefficient of the
+      // interpolating quadratic. The final chord wraps to the first point.
+      const samples = node.samples
+      for (let k = 0; k < samples.length; k += 2) {
+        const a = samples[k],
+          m = samples[k + 1],
+          b = samples[(k + 2) % samples.length]
+        const bend = m.map((v, j) => 4 * v - 2 * (a[j] + b[j]))
+        data.set([...a, 0, ...bend, Math.hypot(...bend) / 4], row + 32 + k * 4)
+      }
+      return
+    }
     if (node.op === 'rim') {
       data.set([...node.origin, node.radius, ...node.axis, node.major], row)
       data[row + 15] = 4
