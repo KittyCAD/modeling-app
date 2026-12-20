@@ -65,6 +65,26 @@ export function getBodyEdges(gltf: KITTYCAD_GLTF): DrawnEdge[] {
   )
 }
 
+/** Follow the solid's topology so only its own edges move with an occurrence. */
+export function getSolidEdges(
+  gltf: KITTYCAD_GLTF,
+  solidIndex: number
+): DrawnEdge[] {
+  const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
+  const solid = brep?.solids[solidIndex]
+  if (!brep || !solid) return []
+  const indices = new Set<number>()
+  for (const [shell] of solid.shells) {
+    for (const [face] of brep.shells[shell].faces) {
+      for (const [loop] of brep.faces[face].loops) {
+        for (const [edge] of brep.loops[loop].edges) indices.add(edge)
+      }
+    }
+  }
+  // A guide uses the visible batch. It doesn't need separate picking geometry.
+  return Array.from(indices, (index) => ({ index }))
+}
+
 export function getSketchSegmentEdges(gltf: KITTYCAD_GLTF): DrawnEdge[] {
   return (gltf.userData.KITTYCAD?.sketches ?? []).map(
     ({ edge, segmentId }) => ({ index: edge, uuid: segmentId })

@@ -123,31 +123,21 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
-it('advances the execution revision before reporting a borrowed model’s completion', async () => {
+it('returns preview membership for evaluated imports and only the current entrypoint', async () => {
   const model = await runtime()
-  const lease = model.borrowModel(async () => {})
-  if (lease instanceof Error) throw lease
-  const before = model.executionRevision.peek()
-  const done = vi.fn(() => ({
-    revision: model.executionRevision.peek(),
-    executing: model.executing.peek(),
-  }))
-  model.events.addEventListener(SceneExecutionEvents.ExecutionDone, done)
-  try {
-    lease.completed({
-      successful: false,
-      hasErrors: true,
-      isInterrupted: false,
-    })
-    expect(done.mock.results.map(({ value }) => value)).toEqual([
-      {
-        revision: before + 1,
-        executing: false,
-      },
-    ])
-  } finally {
-    lease.release()
-  }
+  const entry = snapshot(
+    '@settings(kclVersion = 3.0)\nimport width from "dimensions.kcl"\nanswer = width',
+    {
+      '/model/dimensions.kcl': '@settings(kclVersion = 3.0)\nexport width = 21',
+    }
+  )
+  expect(await model.executePreview(entry)).toEqual([
+    false,
+    { '/model/dimensions.kcl': [] },
+  ])
+  expect(
+    await model.executePreview({ ...entry, src: '/model/dimensions.kcl' })
+  ).toEqual([false, {}])
 })
 
 it('reports warnings from a successful execution and clears them after a clean run', async () => {

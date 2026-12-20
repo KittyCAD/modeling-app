@@ -38,6 +38,7 @@
     "@floating-ui/dom": "^1.7.6",
     "@headlessui/react": "^1.7.19",
     "@headlessui/tailwindcss": "^0.2.2",
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@jitl/quickjs-singlefile-cjs-release-sync": "^0.32.0",
     "@kittycad/lib": "^4.5.48",
     "@lezer/highlight": "^1.2.4",
