@@ -16,7 +16,6 @@ import type {
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { ProjectSwitchCheck } from '@src/lib/workspaces/projectSwitch'
 export type ProjectAreaProps = {
   pinned?: boolean
   sceneLifetime?: AbortSignal
@@ -70,16 +69,11 @@ type Navigation = {
   publish: typeof projectWorkspaceHref
 }
 export const {
-  beforeProjectSwitchFacet,
   workspaceDefinitionsFacet,
   workspaceAreasFacet,
   workspaceTabsService,
   navigationFacet,
 } = contract({
-  beforeProjectSwitchFacet: new Facet<
-    ProjectSwitchCheck,
-    readonly ProjectSwitchCheck[]
-  >('workspaces.beforeProjectSwitch', (checks) => checks),
   workspaceTabsService: service<
     ReturnType<typeof createWorkspaceTabs> &
       ReturnType<typeof createTabActions> & {

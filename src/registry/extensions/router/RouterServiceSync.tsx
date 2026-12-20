@@ -1,12 +1,7 @@
 import type { RouterRegistryService } from '@src/registry/contracts/router'
 import { useLayoutEffect } from 'react'
-import type { BlockerFunction } from 'react-router-dom'
-// eslint-disable-next-line zds/no-react-router-hooks -- Router adapter owns the location and blocker.
-import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
-
-export function useNavigationBlocker(check: BlockerFunction) {
-  return { blocker: useBlocker(check), location: useLocation() }
-}
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: React Router adapter seeds the current router service (useLocation, useNavigate).
+import { useLocation, useNavigate } from 'react-router-dom'
 
 export function RouterServiceSync({
   router,

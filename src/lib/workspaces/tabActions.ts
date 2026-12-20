@@ -46,11 +46,6 @@ export function createTabActions(
   getSave: () => EditorSave | undefined
 ) {
   let closing = false
-  // A blocked navigate() returns immediately. The router releases this tab only
-  // after the requested location commits, or cancels it when the dialog closes.
-  let pending:
-    | { state: object; ready: () => boolean; hold(): (ok: boolean) => void }
-    | undefined
   async function leaveTabs(
     targets: readonly WorkspaceTab[],
     replacement?: string
@@ -106,41 +101,14 @@ export function createTabActions(
       }
       // An edit can arrive while a different document is saving.
       if (unsaved().length) return
-      async function navigate(href: string, state: object, replace = false) {
-        const source = store.activeId.peek()
-        let held: Promise<boolean> | undefined
-        function ready() {
-          return (
-            stillCurrent() &&
-            store.activeId.peek() === source &&
-            !unsaved().length
-          )
-        }
-        pending = {
-          state,
-          ready,
-          hold() {
-            const answer = Promise.withResolvers<boolean>()
-            held = answer.promise
-            return answer.resolve
-          },
-        }
-        try {
-          await router?.navigate(href, {
-            ...(replace && { replace }),
-            state,
-          })
-          return (await held) ?? true
-        } finally {
-          pending = undefined
-        }
-      }
       if (replacement) {
         const target = targets[0]
         if (store.activeId.peek() !== target.id) return
-        await navigate(replacement, {
-          ...workspaceTabHistory(target.id),
-          replaceProject: true,
+        await router.navigate(replacement, {
+          state: {
+            ...workspaceTabHistory(target.id),
+            replaceProject: true,
+          },
         })
         return
       }
@@ -153,11 +121,13 @@ export function createTabActions(
         let switched = false
         await transitionTab(store, neighbor ?? 'empty', async () => {
           if (!stillCurrent() || unsaved().length) return
-          switched = await navigate(
-            neighbor?.href ?? PATHS.HOME,
-            neighbor ? historyForTab(neighbor) : { emptyWorkspace: true },
-            true
-          )
+          await router.navigate(neighbor?.href ?? PATHS.HOME, {
+            state: neighbor
+              ? historyForTab(neighbor)
+              : { emptyWorkspace: true },
+            replace: true,
+          })
+          switched = true
         })
         if (!switched || !stillCurrent() || unsaved().length) return
       }
@@ -168,10 +138,6 @@ export function createTabActions(
   }
 
   return {
-    holdNavigation(state: unknown) {
-      if (!pending || pending.state !== state) return
-      return { ready: pending.ready, finish: pending.hold() }
-    },
     openProject: async (
       entry: string | Parameters<typeof recentProjectHref>[0]
     ) => {
