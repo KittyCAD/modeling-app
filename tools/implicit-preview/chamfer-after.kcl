@@ -1,0 +1,39 @@
+@settings(defaultLengthUnit = mm, kclVersion = "3.0")
+
+outline = sketch(on = XY) {
+  bottom = line(start = [-40, -25], end = [40, -25])
+  right = line(start = [40, -25], end = [40, 25])
+  top = line(start = [40, 25], end = [-40, 25])
+  left = line(start = [-40, 25], end = [-40, -25])
+}
+profile = region(point = [0, 0], sketch = outline)
+
+block = extrude(profile, length = 35)
+bevel = chamfer(
+  block,
+  edges = [
+    {
+      sideFaces = [profile.tags.right, profile.tags.top]
+    }
+  ],
+  length = 8,
+  tag = $bevelFace,
+)
+
+sketch001 = sketch(on = faceOf(bevel, face = bevelFace)) {
+  line1 = line(start = [var -12.01mm, var 15.04mm], end = [var -9.01mm, var 15.04mm])
+  line2 = line(start = [var -9.01mm, var 15.04mm], end = [var -9.01mm, var 19.01mm])
+  line3 = line(start = [var -9.01mm, var 19.01mm], end = [var -12.01mm, var 19.01mm])
+  line4 = line(start = [var -12.01mm, var 19.01mm], end = [var -12.01mm, var 15.04mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+  parallel([line2, line4])
+  parallel([line3, line1])
+  perpendicular([line1, line2])
+  horizontal(line3)
+}
+hidden001 = hide(sketch001)
+region001 = region(segments = [sketch001.line4, sketch001.line1])
+extrude001 = extrude(region001, length = 3)

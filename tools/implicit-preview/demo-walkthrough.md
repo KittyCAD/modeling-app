@@ -1,5 +1,41 @@
 # Implicit editor demo
 
+## Click-through gallery
+
+Use sibling checkouts of `modeling-app` and `engine` on `spike/implicit-hybrid`.
+For all 31 demos, also check out `KittyCAD/kcl-corpus` alongside them
+(tested at `77edb66c782851f64fd8889bb3a711de3f391d5f`). Without it, six
+extra models including the tractor are skipped.
+
+Follow Engine's README for your platform and build with
+`cargo build --release --bin engine-api`. Load the local SDK and license
+environment. From Engine run
+
+```sh
+ZOO_ENV=Development target/release/engine-api server --geometry-only \
+  --public-address 127.0.0.1:18289 --metrics-address 127.0.0.1:18290
+```
+
+Install app dependencies and build both Wasm packages per CONTRIBUTING.md.
+In a second terminal at the modeling-app root run
+
+```sh
+node tools/implicit-preview/serve-gallery.mjs
+```
+
+Expect 80 KCL files including imported parts. In one Chrome tab in a fresh
+profile, open http://127.0.0.1:15289/demo. The engine accepts one connected
+editor at a time. The gallery launcher uses browser-local project storage,
+enables implicit execution and section controls, and sets demo camera angles.
+Revisiting /demo adds missing files and preserves existing files and settings.
+Edits live in that browser profile on that origin. Export a copy before
+clearing site data. Cloud services and ZooKeeper are outside this demo.
+
+Start with the ball bearing in main.kcl, then open 03 Tractor/01-tractor.kcl
+for a visual example. Use 07 Editing/09-chamfer-start.kcl for face picking
+and 08 Fillets/11-skew-cylinders.kcl for the rolling-ball example.
+The numbered walkthrough below uses separate test ports.
+
 Start the [local services](#local-services) first. Run the browser checks one at a time from the modeling-app checkout, using fresh output directories. Set `CHROME_BIN` to your Chrome executable if needed.
 
 Check that a face or body selects before starting the recording. In the
