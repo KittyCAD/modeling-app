@@ -233,8 +233,9 @@ describe('project screen', () => {
   let operations: typeof testFileOperations
   let fileInputs: ReturnType<typeof slot>
   let menuEntries: ReturnType<typeof slot>
-  const readFile = vi.fn(async (_src: string) =>
-    new TextEncoder().encode('loaded contents')
+  const readFile = vi.fn(
+    async (_src: string): Promise<Uint8Array> =>
+      new TextEncoder().encode('loaded contents')
   )
   beforeAll(async () => {
     await moduleFsViaModuleImport({
@@ -1999,6 +2000,99 @@ describe('project screen', () => {
     expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
     expect(router.state.location.search).toBe('?sort_by=name&workspace=home')
     router.dispose()
+  })
+  it('binds Manufacture to a project and follows file clicks without navigating', async ({
+    onTestFinished,
+  }) => {
+    const root = await mkdtemp(join(tmpdir(), 'manufacture-pin-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    await writeFile(join(root, 'main.kcl'), '// first')
+    await writeFile(join(root, 'part.step'), 'STEP')
+    const read = readFile.mockImplementation((path) =>
+      testFileOperations.readFile(path)
+    )
+    onTestFinished(() => {
+      read.mockReset()
+    })
+    await services.replace(fileInputs, [
+      provideWasmPromise(() =>
+        Promise.resolve({
+          import_file_extensions: () => [],
+        } as unknown as ModuleType)
+      ),
+    ])
+    await services.replace(menuEntries, [
+      manufacture,
+      contribute(workspaceAreasFacet, () => ({
+        id: 'viewer',
+        label: '3D Viewer',
+        icon: 'model' as const,
+        scope: 'file' as const,
+        pinnable: true,
+        matches: () => true,
+        bind: () => () => <div>Bound viewer</div>,
+      })),
+    ])
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home?workspace=manufacture'],
+    })
+    onTestFinished(() => router.dispose())
+    render(<RouterProvider router={router} />)
+    await screen.findByRole('button', {
+      name: 'Collapse New Manufacturing Job',
+    })
+    const tabs = services.required(workspaceTabsService)
+    const previous = tabs.items.peek()
+    const location = router.state.location
+    await act(() => tabs.openProject({ localProjectPath: root }))
+    expect(await screen.findByText('Bound viewer')).toBeVisible()
+    const source = () =>
+      tabs.selection.peek()?.arrangement.projectSelection.peek()
+    const first = source()
+    if (!first) throw Error('Expected a headless viewer')
+    expect(first.active?.editor.src.peek()).toBe(join(root, 'main.kcl'))
+    expect(
+      screen.getByRole('button', { name: 'Unpin New Manufacturing Job' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Unpin Project Files' })
+    ).toBeVisible()
+    await userEvent.click(
+      await screen.findByRole('treeitem', { name: 'part.step' })
+    )
+    await waitFor(() => expect(source()).not.toBe(first))
+    const second = source()
+    if (!second) throw Error('Expected a headless file')
+    expect(second.active?.editor.src.peek()).toBe(join(root, 'part.step'))
+    expect(second.opening).toBe(first.opening)
+    expect(screen.getAllByTitle(second.label)).toHaveLength(3)
+    expect(
+      services.required(projectSessionService).currentSession.peek()
+    ).toBeUndefined()
+    expect(tabs.items.peek()).toBe(previous)
+    expect(router.state.location).toBe(location)
+
+    // A delayed earlier click cannot replace the latest file.
+    const pending = Promise.withResolvers<Uint8Array>()
+    read.mockImplementationOnce(() => pending.promise)
+    second.openFile?.(join(root, 'main.kcl'))
+    second.openFile?.(join(root, 'part.step'))
+    await waitFor(() => expect(source()).not.toBe(second))
+    const latest = source()
+    if (!latest) throw Error('Expected a pinned file')
+    await act(async () => {
+      pending.resolve(new TextEncoder().encode('// late'))
+      await pending.promise
+    })
+    expect(source()).toBe(latest)
+    expect(latest.active?.editor.src.peek()).toBe(join(root, 'part.step'))
+
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(undefined)
+    latest.openFile?.(join(root, 'main.kcl'), true)
+    expect(navigate).toHaveBeenCalledWith(
+      '/local/' + encodeURIComponent(root) + '?file=main.kcl',
+      expect.objectContaining({ state: newWorkspaceTabHistory })
+    )
   })
   it('opens a collapsed global quote pane only on a new request', async ({
     onTestFinished,

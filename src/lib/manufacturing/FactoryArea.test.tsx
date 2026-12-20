@@ -223,6 +223,11 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
       expect(areaIds).toContain('factory.part')
       expect(workspace.projectWorkspaceId).toBe('manufacture-project')
       expect(workspace.globalId).toBe('manufacture')
+      expect(
+        leaves(workspace.layout)
+          .filter((item) => item.binding === 'selection')
+          .map((item) => item.id)
+      ).toEqual(['files', 'viewer', 'job'])
       expect(validLayout(workspace.layout)).toBe(true)
     }
     const match = (path: string) =>
@@ -417,8 +422,19 @@ it('upgrades the previous Manufacture layout once without resetting custom arran
   }
   expect(restore(customized, 5)).toEqual({
     ...customized,
-    children: [area('files', 'project'), area('viewer', 'file')],
+    children: [
+      { ...area('files', 'project'), binding: 'selection' },
+      { ...area('viewer', 'file'), binding: 'selection' },
+    ],
   })
+  const customizedBindings: Layout = {
+    ...customized,
+    children: [
+      { ...area('files', 'project'), binding: 'workspace' },
+      area('viewer', 'file', 'editors.code'),
+    ],
+  }
+  expect(restore(customizedBindings, 6)).toEqual(customizedBindings)
   expect(restore(viewer)).toEqual(viewer)
 })
 

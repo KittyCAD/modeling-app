@@ -453,8 +453,8 @@ export function createArrangement(
       const previous = previousPair(workspace, parsed.defaultVersion)
       const upgradeFactory =
         workspace.layout.id === 'manufacture' &&
-        workspace.defaultVersion === 6 &&
-        [4, 5].includes(parsed.defaultVersion)
+        workspace.defaultVersion === 7 &&
+        [4, 5, 6].includes(parsed.defaultVersion)
       const upgradeInterface =
         ['api', 'interface-project', 'interface-file'].includes(workspace.id) &&
         workspace.defaultVersion === 3 &&
@@ -488,6 +488,17 @@ export function createArrangement(
             layout = updateLayout(layout, 'viewer', (node) =>
               node.kind === 'area' && node.areaId === 'kcl.modeling'
                 ? { ...node, areaId: 'viewer' }
+                : node
+            )
+          }
+          // Adopt the new source only for unchanged preset placements.
+          for (const preset of leaves(workspace.layout)) {
+            if (!preset.binding) continue
+            layout = updateLayout(layout, preset.id, (node) =>
+              node.kind === 'area' &&
+              node.areaId === preset.areaId &&
+              !node.binding
+                ? { ...node, binding: preset.binding }
                 : node
             )
           }
