@@ -338,8 +338,6 @@ export function JobForm({
       !tabs ||
       app.registry.optional(workspaceTabsService) !== tabs ||
       !tab ||
-      tab.scope === 'global' ||
-      tab.opening !== opening ||
       activeTab() !== tab
     )
       return 'Return to the original local project tab and review the job again.'
@@ -481,7 +479,14 @@ export function JobForm({
       const client = account.clientFor(account.lifetime)
       const copy = source.id
         ? undefined
-        : await reviewCopy(app, client, account.orgId, parts, source.root)
+        : await reviewCopy(
+            app,
+            client,
+            account.orgId,
+            parts,
+            source.root,
+            opening
+          )
       if (!current()) return
       if (isErr(copy)) {
         setError(copy.message)
@@ -599,6 +604,7 @@ export function JobForm({
               account.orgId,
               snapshot,
               { ...choice, libraryId },
+              opening,
               () => current() && !copyProblem(opening, tab)
             )
           : await moveReviewedProject(
@@ -659,7 +665,13 @@ export function JobForm({
       finish(result)
       const copy = copyHandoff.current
       if (copy && snapshot.lines[0].part.project.id === copy.id) {
-        if (copyProblem(copy.opening, copy.tab)) return
+        // Never replace an unrelated tab with the submitted cloud copy.
+        if (
+          copy.tab.scope === 'global' ||
+          copy.tab.opening !== copy.opening ||
+          copyProblem(copy.opening, copy.tab)
+        )
+          return
         try {
           await tabs?.openProject(
             projectWorkspaceHref(
@@ -689,10 +701,10 @@ export function JobForm({
   const targetId = destination?.destinationLibrary ? destination.id : undefined
   const pinned = !!order?.jobId
   const preparedProjectIsOpen = () => {
-    const session = draft.opening ?? sessions?.currentSession.value
+    const session = sessions?.currentSession.value
     return (
       session &&
-      isCurrentOpening(session) &&
+      !session.signal.aborted &&
       session.project.value.storage?.projectId === targetId
     )
   }

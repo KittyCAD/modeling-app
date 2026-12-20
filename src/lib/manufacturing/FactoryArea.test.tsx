@@ -1695,11 +1695,13 @@ async function prepareProjectSubmission({
   local = false,
   pendingDrawing = false,
   savedAfterReview = {},
+  browseElsewhere = false,
 }: {
   multiple?: boolean
   local?: boolean
   pendingDrawing?: boolean
   savedAfterReview?: Record<string, string>
+  browseElsewhere?: boolean
 } = {}) {
   registry = new Registry()
   const org = { id: 'workshop', name: 'Prototype Workshop' }
@@ -1903,7 +1905,15 @@ async function prepareProjectSubmission({
       return part
     })
   )
+  if (browseElsewhere) {
+    projects.openProject({
+      contents: { name: 'Other', path: '/Other', children: [] },
+      metadata: { title: 'Other', readWriteAccess: true },
+    })
+    tabs.visitHome('/home?workspace=manufacture', 'home')
+  }
   account.draft.value = {
+    opening: browseElsewhere ? opening : undefined,
     parts,
     projectRoot: root,
     fields: partSpecFields(...entries),
@@ -3109,4 +3119,16 @@ it('keeps a quote after editing a profile and releases it for a different user',
   expect(state.peek()).not.toBe(initial)
   expect(initial.account.lifetime.aborted).toBe(true)
   expect(initial.account.draft.peek()).toEqual({})
+})
+
+it('copies the retained quote source without replacing an unrelated tab', async () => {
+  const { approve, navigate, jobs } = await prepareProjectSubmission({
+    local: true,
+    browseElsewhere: true,
+  })
+  await approve()
+  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(jobs()).toHaveLength(1)
+  expect(uploadProject).toHaveBeenCalledOnce()
+  expect(navigate).not.toHaveBeenCalled()
 })
