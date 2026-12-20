@@ -11,6 +11,10 @@
 .count button {
   @apply inline-flex items-center gap-1 border-0 rounded m-0 bg-transparent text-xs text-default px-2 py-1 hover:bg-3;
 }
+.jump:focus-visible,
+.body :is(button, a):focus-visible {
+  @apply outline outline-1 outline-offset-1 outline-primary;
+}
 .first,
 .links,
 .intro,
@@ -40,6 +44,10 @@
 .index input {
   @apply w-full px-3 py-2 my-3 rounded-md border b-4 bg-2 text-default text-sm;
 }
+.index input:focus {
+  @apply rounded-[7px] outline outline-1 -outline-offset-1;
+  outline-color: color-mix(in srgb, var(--primary) 72%, currentColor);
+}
 .filters {
   @apply flex items-center flex-wrap gap-1.5 mb-3;
 }
@@ -47,10 +55,11 @@
   @apply w-full text-sm font-medium mb-0.5;
 }
 .filters button {
-  @apply m-0 px-2 py-1.5 border b-4 rounded-md text-xs bg-transparent hover:bg-2 text-default;
+  @apply m-0 px-2 py-1.5 border border-transparent rounded-md text-xs bg-2 hover:bg-3 hover:border-transparent text-default;
 }
 .filters button[aria-pressed="true"] {
-  @apply border-primary bg-primary/10;
+  @apply border-primary/70 bg-primary/20;
+  color: color-mix(in srgb, var(--primary) 28%, currentColor);
 }
 .count {
   @apply justify-between py-1 text-xs min-h-9;

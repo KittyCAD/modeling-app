@@ -36,7 +36,10 @@ import {
   ComposerDictation,
   finishDictation,
 } from '@src/lib/zookeeper/components/ComposerDictation'
-import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
+import {
+  ZookeeperAnnouncements,
+  ZookeeperGreeting,
+} from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import homeStyles from './Composer.module.css'
 import {
@@ -53,6 +56,7 @@ import {
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
+import { ZookeeperNotice } from '@src/lib/zookeeper/components/ZookeeperNotice'
 import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
 import type { QueuedMessage } from '@src/lib/zookeeper/registry/controller'
 import {
@@ -102,7 +106,7 @@ export interface ZookeeperConversationProps {
   contexts: ZookeeperManagerPromptContext[]
   // Callers can provide a local component today, then swap to a remotely
   // authored source later without changing the conversation layout below.
-  welcomeMessage?: ReactNode | ((prompt: ComposerPrompt) => ReactNode)
+  welcomeMessage?: ReactNode
   onProcess: (
     request: string,
     mode: MlCopilotModeId | undefined,
@@ -276,7 +280,11 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
     >
       <div className="mr-auto flex min-w-0 flex-wrap items-center gap-1">
         {props.composer?.projectPicker && (
-          <div className="min-w-0 max-w-full">
+          <div
+            className={
+              props.composer.home ? 'min-w-0 max-w-full' : styles.projectName
+            }
+          >
             {props.composer.projectPicker}
           </div>
         )}
@@ -320,7 +328,6 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
             <ActionButton
               Element="button"
               size="sm"
-              iconOnly
               type="button"
               data-testid="ml-ephant-annotate-screenshot-button"
               onClick={props.onAnnotateScreenshot}
@@ -330,8 +337,9 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
               aria-label="Zoodle"
             >
               <CustomIcon name="sketch" className="w-5 h-5" />
+              <span className={styles.zoodleLabel}>Zoodle</span>
               <Tooltip position="top" hoverOnly={true}>
-                <span>Zoodle</span>
+                <span>Annotate a screenshot with Zoodle</span>
               </Tooltip>
             </ActionButton>
           </>
@@ -845,7 +853,7 @@ export const ZookeeperConversationInput = (
       <ZookeeperPromptField
         onIntroSweepEnd={props.composer?.onIntroSweepEnd}
         ref={composerBox}
-        className={`flex min-h-0 flex-col px-1.5 pb-1.5 ${isDraggingOver ? 'outline outline-1 -outline-offset-1 outline-dashed outline-chat' : ''}`}
+        className={`flex min-h-0 flex-col px-2.5 pb-2.5 ${isDraggingOver ? 'outline outline-1 -outline-offset-1 outline-dashed outline-chat' : ''}`}
         onDragOver={handleDragOver}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
@@ -899,7 +907,9 @@ export const ZookeeperConversationInput = (
               ? 'Type a follow-up to queue...'
               : props.hasAlreadySentPrompts
                 ? 'Ask a follow-up…'
-                : 'What would you like to do?'
+                : home
+                  ? 'What would you like to design?'
+                  : 'Describe your design...'
           }
           onKeyDown={(event) => {
             if (commandLocked) return
@@ -1017,9 +1027,10 @@ export const ZookeeperConversationInput = (
               <ActionButton
                 Element="button"
                 type="button"
-                size="sm"
+                size="md"
                 iconOnly
                 data-testid="ml-ephant-conversation-cancel-button"
+                className={styles.submitAction}
                 onClick={props.onCancel}
                 variant="secondary"
                 aria-label="Cancel"
@@ -1033,9 +1044,10 @@ export const ZookeeperConversationInput = (
             <ActionButton
               Element="button"
               type="button"
-              size="sm"
+              size="md"
               iconOnly
               data-testid="ml-ephant-conversation-input-button"
+              className={`${styles.submitAction} ${styles.send}`}
               disabled={props.disabled}
               onClick={onClick}
               variant="zookeeper"
@@ -1336,6 +1348,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
         ? 'welcome'
         : 'chat'
       : undefined
+  const heading = useRef<HTMLHeadingElement>(null)
   const column = useHomeChatTransition(scene)
   // The controller briefly queues the first prompt while it connects. Keep
   // the queue controls available if setup stalls, or a follow-up is queued.
@@ -1429,9 +1442,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                 <>
                   {shouldShowWelcomeMessage && (
                     <div data-testid="ml-ephant-conversation-welcome-section">
-                      {typeof props.welcomeMessage === 'function'
-                        ? props.welcomeMessage(prompt)
-                        : props.welcomeMessage}
+                      {props.welcomeMessage}
                     </div>
                   )}
                   {(props.canLoadOlderMessages || props.olderMessagesError) && (
@@ -1457,7 +1468,10 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                       {props.canLoadOlderMessages && (
                         <ActionButton
                           Element="button"
+                          variant="secondary"
+                          size="sm"
                           type="button"
+                          tabIndex={-1}
                           onClick={loadOlderMessages}
                           disabled={
                             props.isLoadingOlderMessages ||
@@ -1478,37 +1492,35 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                       {lastExchange &&
                       !isEndOfStream &&
                       props.interruptedTurnAwaitingResume ? (
-                        <div
-                          className="m-4 flex flex-col gap-2 rounded-md border border-chat bg-chat/10 p-4 text-left"
+                        <ZookeeperNotice
                           role="status"
-                        >
-                          <p className="font-semibold">
-                            {props.isResumingInterruptedTurn
+                          title={
+                            props.isResumingInterruptedTurn
                               ? 'Resuming your request...'
-                              : 'This request was interrupted before it finished.'}
-                          </p>
+                              : 'This request was interrupted before it finished.'
+                          }
+                          description={
+                            props.isResumingInterruptedTurn
+                              ? undefined
+                              : "Review the current project, then resume when you're ready."
+                          }
+                        >
                           {!props.isResumingInterruptedTurn && (
-                            <>
-                              <p className="text-sm text-chalkboard-70 dark:text-chalkboard-30">
-                                Review the current project, then resume when
-                                you're ready.
-                              </p>
-                              <ActionButton
-                                Element="button"
-                                variant="zookeeper"
-                                size="sm"
-                                type="button"
-                                aria-label="Resume interrupted request"
-                                className="h-7 w-fit focus-visible:outline-appForeground"
-                                iconStart={{ icon: 'arrowRight' }}
-                                onClick={props.onResumeInterruptedTurn}
-                                tabIndex={0}
-                              >
-                                Resume interrupted request
-                              </ActionButton>
-                            </>
+                            <ActionButton
+                              Element="button"
+                              variant="zookeeper"
+                              size="sm"
+                              type="button"
+                              aria-label="Resume interrupted request"
+                              className="w-fit"
+                              iconStart={{ icon: 'arrowRight' }}
+                              onClick={props.onResumeInterruptedTurn}
+                              tabIndex={0}
+                            >
+                              Resume interrupted request
+                            </ActionButton>
                           )}
-                        </div>
+                        </ZookeeperNotice>
                       ) : null}
                     </>
                   ) : null}
@@ -1601,10 +1613,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
           >
             {emptyHome && (
               <div className={homeStyles.welcomeScroll}>
-                <ZookeeperConversationWelcome
-                  variant="global"
-                  prompt={prompt}
-                />
+                <ZookeeperGreeting home heading={heading} />
               </div>
             )}
             <ZookeeperConversationInput
@@ -1639,6 +1648,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               modeOptions={props.modeOptions}
               modeScopeKey={props.modeScopeKey}
             />
+            {emptyHome && (
+              <div className={homeStyles.welcome}>
+                <ZookeeperAnnouncements home heading={heading} />
+              </div>
+            )}
           </div>
         </div>
         {props.showMakeathonAnnouncement ? (

@@ -115,7 +115,10 @@ function Request({
             </ActionButton>
           </div>
         ) : account?.uncertain.value ? (
-          <div role="alert" className={styles.stack}>
+          <div
+            role="alert"
+            className={`${styles.stack} ${styles.submissionWarning}`}
+          >
             <h2 className={styles.title}>
               Check Zoo Manufacturing before submitting again
             </h2>

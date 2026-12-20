@@ -36,7 +36,7 @@ import {
   factoryService,
   isManufactureProject,
 } from '@src/lib/manufacturing/registry/contract'
-import { Manufacturing } from '@src/lib/manufacturing/JobsList'
+import { JobStatus, Manufacturing } from '@src/lib/manufacturing/JobsList'
 import { routerService } from '@src/registry/contracts/router'
 import styles from './Factory.module.css'
 
@@ -61,9 +61,7 @@ function JobSummary({ job }: { job: RecentJob }) {
       <strong title={job.id} className="truncate font-medium">
         {job.title}
       </strong>
-      <span className={styles.status} data-tone={job.tone}>
-        {job.status}
-      </span>
+      <JobStatus job={job} />
     </div>
   )
 }
@@ -295,7 +293,7 @@ function JobDetail({
   return (
     <div className={styles.stack}>
       <button
-        className="m-0 inline-flex items-center gap-1 self-start border-0 bg-transparent p-0 text-sm text-primary"
+        className="m-0 inline-flex items-center gap-1 self-start border-0 bg-transparent p-0 text-sm text-primary hover:underline"
         type="button"
         onClick={back}
       >
@@ -394,13 +392,15 @@ function JobDetail({
       ) : failed ? (
         <div role="alert" className={styles.stack}>
           Could not load this job.
-          <button
+          <ActionButton
+            Element="button"
             type="button"
-            className={styles.secondary}
+            variant="primary"
+            className="self-start"
             onClick={() => retry(attempt + 1)}
           >
             Try again
-          </button>
+          </ActionButton>
         </div>
       ) : (
         <span role="status">Loading job…</span>

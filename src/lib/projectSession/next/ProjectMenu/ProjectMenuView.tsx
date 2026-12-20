@@ -2,7 +2,6 @@ import { Popover } from '@headlessui/react'
 import {
   HeaderMenuItems,
   type HeaderMenuItem,
-  headerMenuPanelClassName,
 } from '@src/lib/appHeader/HeaderMenu'
 import {
   groupProjectMenuItems,
@@ -28,7 +27,7 @@ export function ProjectMenuView({
       {trigger}
       <Popover.Panel
         data-testid="project-sidebar-menu"
-        className={`${headerMenuPanelClassName} left-0`}
+        className="studio-menu z-30 absolute top-full left-0 mt-1 w-56 p-0.5"
       >
         {({ close }) => <HeaderMenuItems groups={groups} close={close} />}
       </Popover.Panel>

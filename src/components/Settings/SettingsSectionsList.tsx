@@ -40,7 +40,7 @@ export function SettingsSectionsList({
           className={`flex items-center gap-2 m-0 px-2 py-1.5 border-none capitalize text-left text-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
             selected === category
               ? 'bg-primary/20 hover:bg-primary/20 font-medium'
-              : 'hover:bg-primary/10'
+              : 'hover:bg-3/60'
           }`}
         >
           <CustomIcon

@@ -66,7 +66,7 @@
   @apply border-t b-4/50 pt-4;
 }
 .deletion summary {
-  @apply flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-2 hover:text-default focus-visible:outline-primary;
+  @apply flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-2 hover:text-default focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary;
 }
 .deletion summary::-webkit-details-marker {
   display: none;
@@ -77,7 +77,7 @@
 .deletion[open] > :not(summary) {
   margin-top: 0.75rem;
 }
-.area :is(p, dl, dd, ul, h3, h4) {
+:where(.area) :is(p, dl, dd, ul, h3, h4) {
   margin: 0;
 }
 .area :is(button, a) {
@@ -227,7 +227,7 @@
 :global([data-reduce-motion]) .entry {
   transition: none;
 }
-.entry:is(:hover, :focus-within) {
+.entry:has(:is(a[href], button:enabled)):is(:hover, :focus-within) {
   @apply bg-2/50 outline outline-1 -outline-offset-1 outline-color-4;
 }
 @container account (width < 24rem) {

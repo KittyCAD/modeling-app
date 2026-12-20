@@ -23,6 +23,7 @@ import {
   useSharedResource,
 } from '@src/lib/account/resources'
 import { Invoices, money } from '@src/lib/account/Invoices'
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import styles from './Account.module.css'
 
 const personal = {
@@ -407,7 +408,11 @@ function Usage(props: AccountProps & { methods?: PaymentMethod[] }) {
               Cancel
             </ActionButton>
           </div>
-          {error && <p role="alert">Unable to update usage. {error}</p>}
+          {error && (
+            <p role="alert" className={areaNotice.inlineError}>
+              Unable to update usage. {error}
+            </p>
+          )}
         </div>
       )}
     </div>
@@ -546,7 +551,11 @@ function Cards({
           )
         })}
       </ul>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className={areaNotice.inlineError}>
+          {error}
+        </p>
+      )}
     </>
   )
 }

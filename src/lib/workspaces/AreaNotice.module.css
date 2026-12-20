@@ -1,0 +1,28 @@
+.info {
+  @apply m-3 overflow-auto rounded-lg bg-2 px-4 py-3 text-sm text-2;
+  overflow-wrap: anywhere;
+}
+
+.inlineError {
+  @apply my-1.5 rounded-md bg-destroy-60/15 px-3 py-2 text-[13px] leading-normal;
+  color: color-mix(
+    in srgb,
+    var(--destroy-60) 40%,
+    oklch(var(--_foreground-default))
+  );
+  overflow-wrap: anywhere;
+}
+
+.blockingError {
+  @apply rounded-lg bg-destroy-60/20 p-3 text-[13px] leading-normal ring-1 ring-inset ring-destroy-60/45;
+  color: color-mix(
+    in srgb,
+    var(--destroy-60) 15%,
+    oklch(var(--_foreground-default))
+  );
+  overflow-wrap: anywhere;
+}
+
+.blockingError button {
+  @apply m-0 rounded-md border-0 bg-destroy-60/25 px-2 py-1.5 text-xs text-inherit enabled:hover:bg-destroy-60/40 focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary disabled:opacity-50;
+}

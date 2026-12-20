@@ -43,6 +43,30 @@
   padding: 8px 10px;
 }
 
+[data-zookeeper-prompt] .submitAction {
+  --button-height: 2.125rem;
+  --button-icon: 1.5rem;
+  border-radius: 0.625rem;
+}
+
+[data-zookeeper-prompt] .send {
+  background-color: color-mix(
+    in srgb,
+    var(--chat-accent) 28%,
+    oklch(var(--_surface-2))
+  );
+  color: color-mix(
+    in srgb,
+    var(--chat-accent) 40%,
+    oklch(var(--_foreground-default))
+  );
+}
+
+.projectName {
+  min-width: 0;
+  max-width: min(100%, max(5rem, 100% - 9.5rem));
+}
+
 .modeMenu {
   position: absolute;
   right: 0;
@@ -54,7 +78,12 @@
 }
 
 @container projectChat (width < 21rem) {
-  .modeIcon {
+  .projectName {
+    max-width: min(100%, max(5rem, 100% - 6.5rem));
+  }
+
+  .modeIcon,
+  .zoodleLabel {
     display: none;
   }
 }

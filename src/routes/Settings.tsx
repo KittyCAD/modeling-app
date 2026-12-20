@@ -123,7 +123,7 @@ export const SettingsView = ({
       <Dialog.Panel
         data-testid="settings-dialog-panel"
         data-command-bar-host
-        className="rounded relative mx-auto bg-default border b-4 w-[min(90vw,129.44vh)] aspect-[1.618] shadow-lg flex flex-col"
+        className="studio-dialog relative mx-auto w-[min(90vw,129.44vh)] aspect-[1.618] flex flex-col"
       >
         <SettingsHeader
           close={close}
@@ -139,12 +139,12 @@ export const SettingsView = ({
           }
         />
         <div
-          className={`flex-1 grid grid-rows-1 overflow-hidden rounded-b ${
+          className={`flex-1 grid grid-rows-1 overflow-hidden rounded-b-xl ${
             searchParamTab === 'user' || searchParamTab === 'project'
               ? 'grid-cols-[auto_minmax(0,1fr)] bg-2/50 dark:bg-default'
               : searchParamTab === 'keybindings'
-                ? 'grid-cols-1 p-5'
-                : 'grid-cols-1'
+                ? 'grid-cols-1 bg-default p-5'
+                : 'grid-cols-1 bg-default'
           }`}
         >
           {searchParamTab === 'user' || searchParamTab === 'project' ? (

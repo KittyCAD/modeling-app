@@ -242,30 +242,31 @@ describe('ZookeeperConversation', () => {
     }
   })
 
-  test('the project welcome uses the Analysis starters without submitting', () => {
+  test('the project announcement only offers dismissal and leaves the draft intact', () => {
     const { prompt, onProcess } = renderComposer([], {
       composer: { autoFocus: false },
-      welcomeMessage: (draft) => (
-        <ZookeeperConversationWelcome prompt={draft} />
-      ),
+      welcomeMessage: <ZookeeperConversationWelcome />,
     })
-    const pressure = screen.getByRole('button', {
-      name: 'What’s the pressure drop?',
+    expect(prompt).toHaveAttribute('placeholder', 'Describe your design...')
+    const announcement = screen.getByRole('region', {
+      name: 'New Simulations on Pro and up',
     })
-    fireEvent.click(pressure)
-    expect(prompt).toHaveFocus()
-    expect(screen.getByDisplayValue(/inlet and outlet/)).toBe(prompt)
-    fireEvent.click(pressure)
-    expect(prompt).toHaveValue('')
+    expect(within(announcement).getAllByRole('button')).toHaveLength(1)
+    fireEvent.change(prompt, { target: { value: 'Use aluminum.' } })
+    fireEvent.click(
+      within(announcement).getByRole('button', {
+        name: 'Dismiss announcements',
+      })
+    )
+    expect(announcement).toHaveAttribute('aria-hidden', 'true')
+    expect(prompt).toHaveValue('Use aluminum.')
     expect(onProcess).not.toHaveBeenCalled()
   })
 
   test('the live feed remains available as an alternative to the simulation announcement', () => {
     renderComposer([], {
       composer: { autoFocus: false },
-      welcomeMessage: (draft) => (
-        <ZookeeperConversationWelcome prompt={draft} announcement="feed" />
-      ),
+      welcomeMessage: <ZookeeperConversationWelcome announcement="feed" />,
     })
     expect(
       screen.getByRole('heading', {
@@ -274,7 +275,7 @@ describe('ZookeeperConversation', () => {
       })
     ).toBeVisible()
     expect(screen.getByText('No announcements right now.')).toBeVisible()
-    expect(screen.queryByText('Simulations on Pro')).toBeNull()
+    expect(screen.queryByText(/Simulations on Pro/)).toBeNull()
   })
 
   test('Home skips a brief queue flash but lets you remove a stalled first message', async () => {
@@ -1074,7 +1075,7 @@ describe('ZookeeperConversation', () => {
     )
 
     const alert = screen.getByRole('alert')
-    expect(alert).toHaveClass('border-chat', 'bg-chat/10')
+    expect(alert).toHaveClass('bg-2', 'b-3/40')
     expect(alert).toHaveTextContent('Your payment needs attention.')
     expect(alert).toHaveTextContent('Update or confirm your payment method')
     expect(

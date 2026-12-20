@@ -238,7 +238,7 @@ export default function Docs({
                       <li key={hit.path}>
                         <button
                           type="button"
-                          className={styles.row}
+                          className={`${styles.row} ${styles.result}`}
                           aria-label={hit.title}
                           onClick={() => show(hit.path)}
                         >

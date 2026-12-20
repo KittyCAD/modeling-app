@@ -11,6 +11,7 @@ import {
   summarize,
   type UsageWindow,
 } from '@src/lib/apiAccount/analyticsData'
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import styles from './Analytics.module.css'
 
 const guidance = {
@@ -291,7 +292,7 @@ export function AnalyticsArea() {
   return user ? (
     <Analytics key={user.id} token={auth.token.value} />
   ) : (
-    <p className="p-5 text-sm">
+    <p className={areaNotice.info}>
       Sign in to compare daily requests, prices and failures for your Zoo
       account.
     </p>

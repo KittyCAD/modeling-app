@@ -44,6 +44,7 @@ afterEach(async () => {
   await registry.dispose()
   vi.unstubAllGlobals()
   localStorage.removeItem('zds.workspace.api')
+  localStorage.removeItem('zds.workspace.home.dashboard')
 })
 
 const example = {
@@ -287,7 +288,39 @@ it('keeps the one-time view out of another Interface tab and clears it when its 
   expect(screen.queryByText(example.token)).toBeNull()
 })
 
-it('reuses the Interface tab for each Home shortcut without creating a key', async () => {
+it('opens the existing Interface workspace without starting token creation', async () => {
+  const flow = await setup()
+  click('Cancel')
+  await flow.home()
+  expect(
+    screen.getByText('Automate CAD with Zoo’s APIs, MCP, and CLI.')
+  ).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Create an API Token' })
+  ).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Manage API Tokens' })).toBeNull()
+  click('Interface Workspace')
+  await screen.findByRole('button', { name: 'Get API Token' })
+  expect(screen.queryByLabelText('Token label')).toBeNull()
+  expect(flow.tabs.activeId.peek()).toBe(flow.id)
+  expect(flow.tabs.items.peek()).toHaveLength(2)
+  expect(flow.posts()).toBe(0)
+})
+
+function saveInterfaceShortcuts() {
+  localStorage.setItem(
+    'zds.workspace.home.dashboard',
+    JSON.stringify({
+      version: 3,
+      workspace: 'home.dashboard',
+      defaultVersion: 1,
+      root: area('saved-shortcuts', 'global', 'interface'),
+    })
+  )
+}
+
+it('reuses the Interface tab for each saved shortcut without creating a key', async () => {
+  saveInterfaceShortcuts()
   const flow = await setup()
   click('Cancel')
   for (const [label, pane, heading] of [
@@ -319,6 +352,7 @@ it('reuses the Interface tab for each Home shortcut without creating a key', asy
 })
 
 it('expands a saved guide pane without overwriting its siblings or targeting another copy', async () => {
+  saveInterfaceShortcuts()
   const hidden = area('guide', 'global', 'api.integrations', true)
   const other = area('another', 'global', 'api.integrations', true)
   const tokens = area('keys', 'global', 'api.tokens')

@@ -24,7 +24,10 @@ import { DEFAULT_PROJECT_NAME } from '@src/lib/constants'
 import { err } from '@src/lib/trap'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
-import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
+import {
+  ZookeeperAnnouncements,
+  ZookeeperGreeting,
+} from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import { loadProjectChat } from '@src/lib/zookeeper/components/ProjectChat'
 import styles from './Composer.module.css'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
@@ -90,6 +93,7 @@ function HomeComposerContent() {
   const signedIn = app.auth.isLoggedIn.value
   const [projectActivity, setProjectActivity] = useState<ProjectActivity>()
   const creating = useRef<number>(undefined)
+  const heading = useRef<HTMLHeadingElement>(null)
   const column = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const prompt = useComposerPrompt(firstPromptKey())
@@ -257,7 +261,7 @@ function HomeComposerContent() {
       >
         <div className={styles.welcomeScroll}>
           <div className={styles.welcome} data-busy={!!activity || undefined}>
-            <ZookeeperConversationWelcome variant="global" prompt={prompt} />
+            <ZookeeperGreeting home heading={heading} />
           </div>
           {activity && (
             <section
@@ -310,6 +314,9 @@ function HomeComposerContent() {
           queue={[]}
           onRemoveFromQueue={() => {}}
         />
+        <div className={styles.welcome} data-busy={!!activity || undefined}>
+          <ZookeeperAnnouncements home heading={heading} />
+        </div>
         {!signedIn && (
           <p role="status" className="px-2 text-sm">
             Sign in to start a design with Zookeeper.

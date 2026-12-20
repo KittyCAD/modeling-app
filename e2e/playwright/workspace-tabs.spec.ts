@@ -41,7 +41,7 @@ test(
   async ({ page, homePage }) => {
     await page
       .locator('[data-area-type="cad"]')
-      .getByRole('button', { name: 'Create Project', exact: true })
+      .getByRole('button', { name: 'Create CAD Project', exact: true })
       .click()
     await homePage.projectTextName.fill('Mascot')
     await homePage.projectButtonContinue.click()

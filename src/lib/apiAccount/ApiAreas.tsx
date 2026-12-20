@@ -24,11 +24,8 @@ import { authService } from '@src/lib/auth/registry/contract'
 import { useApp } from '@src/lib/boot'
 import { createKCClient } from '@src/lib/kcClient'
 import { reportRejection } from '@src/lib/trap'
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import styles from './Tokens.module.css'
-
-const button =
-  'rounded border b-4 bg-2 px-3 py-1.5 hover:bg-3 disabled:opacity-50'
-const panel = 'h-full w-full overflow-auto p-3 text-sm'
 
 const tokensIntro =
   'A token is a private key that lets another app use your Zoo account.'
@@ -50,7 +47,7 @@ function AccountArea({
   return user ? (
     <Content key={user.id} token={auth.token.value} placement={placement} />
   ) : (
-    <p className={panel}>{intro} Sign in to manage this account.</p>
+    <p className={areaNotice.info}>{intro} Sign in to manage this account.</p>
   )
 }
 
@@ -555,13 +552,13 @@ export function CallHistory({ token }: { token: string }) {
   }, [token, pages])
   const next = result?.next_page
   return (
-    <div data-reading-surface className={panel + ' ' + styles.history}>
+    <div data-reading-surface className={styles.history}>
       <AreaMenu>
         <button
           type="button"
           aria-label="Refresh"
           title="Refresh usage"
-          className="rounded border-0 p-1 bg-transparent hover:bg-3"
+          className="rounded-md border-0 p-1 bg-transparent text-2 hover:bg-3/60 hover:text-default focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary"
           onClick={() => setPages([])}
         >
           <CustomIcon name="refresh" className="w-4 h-4" aria-hidden />
@@ -569,7 +566,9 @@ export function CallHistory({ token }: { token: string }) {
       </AreaMenu>
       <p className="mt-0 mb-2 text-xs text-2">{usageIntro}</p>
       {failed ? (
-        <p role="alert">Unable to load API calls. Refresh to retry.</p>
+        <p role="alert" className={areaNotice.inlineError}>
+          Unable to load API calls. Refresh to retry.
+        </p>
       ) : !result ? (
         <p role="status">Loading calls...</p>
       ) : result.items.length === 0 ? (
@@ -597,16 +596,16 @@ export function CallHistory({ token }: { token: string }) {
               const name = requestName(path)
               return (
                 <tr key={call.id} className="border-t b-4">
-                  <td className="py-2 pr-2 text-2">
+                  <td className="text-2">
                     {new Date(call.created_at).toLocaleString()}
                   </td>
-                  <td className="py-2 pr-2">
+                  <td>
                     {name && <div className="font-medium">{name}</div>}
                     <code className="text-2">
                       {call.method} {path}
                     </code>
                   </td>
-                  <td className="pr-2">
+                  <td>
                     {statusText(call.status_code)}{' '}
                     <span className="text-2">{call.status_code}</span>
                   </td>
@@ -623,14 +622,14 @@ export function CallHistory({ token }: { token: string }) {
       )}
       <div className="mt-4 flex justify-between">
         <button
-          className={button}
+          className={styles.page}
           disabled={!pages.length}
           onClick={() => setPages((p) => p.slice(0, -1))}
         >
           Newer
         </button>
         <button
-          className={button}
+          className={styles.page}
           disabled={!next}
           onClick={() => {
             if (next) setPages([...pages, next])

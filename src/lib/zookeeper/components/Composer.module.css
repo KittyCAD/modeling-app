@@ -37,7 +37,7 @@
 }
 
 .conversation {
-  --column-width: min(39rem, 100cqi - 1.5rem);
+  --column-width: min(36rem, 100cqi - 1.5rem);
   display: flex;
   width: 100%;
   flex-direction: column;
@@ -49,13 +49,15 @@
 
 .welcomeScroll {
   position: relative;
-  padding-bottom: clamp(8px, 6cqb, 24px);
+  padding-bottom: clamp(8px, 3.5cqb, 20px);
+  min-height: min(100%, 4rem);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-gutter: stable both-edges;
 }
 
 .welcomeScroll > *,
+.conversation > .welcome,
 .input {
   width: var(--column-width);
   max-width: 100%;
@@ -66,7 +68,11 @@
   flex: none;
 }
 
-@container composer (height < 8rem) {
+@container composer (height < 18rem) {
+  .welcomeScroll {
+    flex-shrink: 0;
+  }
+
   .input textarea {
     min-height: 48px;
     padding: 6px 8px 2px;

@@ -1,3 +1,4 @@
+import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Spinner } from '@src/components/Spinner'
 import type { KclManager } from '@src/lang/KclManager'
@@ -29,10 +30,8 @@ function CoordinateInput({
   testId: string
 }) {
   return (
-    <label className="flex gap-4 items-center border-solid border-b border-chalkboard-50">
-      <span className="text-chalkboard-70 dark:text-chalkboard-40 w-4">
-        {label}
-      </span>
+    <label className="flex gap-4 items-center border-b border-transparent">
+      <span className="text-2 w-4">{label}</span>
       <input
         {...noAutofillInputProps}
         ref={inputRef}
@@ -43,12 +42,9 @@ function CoordinateInput({
         onChange={(e) => onChange(e.target.value)}
         onFocus={(e) => e.target.select()}
         onKeyDown={onKeyDown}
-        className="flex-1 px-2 py-1 bg-transparent focus:outline-none"
+        className={`${commandBarStyles.field} flex-1 px-2 py-1 placeholder:text-2`}
       />
-      <CustomIcon
-        name="equal"
-        className="w-5 h-5 text-chalkboard-70 dark:text-chalkboard-40"
-      />
+      <CustomIcon name="equal" className="w-5 h-5 text-2" />
       <span
         className={
           calculation.calcResult === 'NAN'
@@ -294,7 +290,7 @@ function CommandBarVector3DInput({
       data-can-submit={canSubmit}
     >
       <div className="mx-4 mt-4 mb-2">
-        <span className="capitalize text-chalkboard-80 dark:text-chalkboard-20 block mb-4">
+        <span className="capitalize text-default block mb-4">
           {arg.displayName || arg.name}
         </span>
         <div className="space-y-2">
@@ -327,7 +323,7 @@ function CommandBarVector3DInput({
           />
         </div>
       </div>
-      <p className="mx-4 mb-4 text-sm text-chalkboard-70 dark:text-chalkboard-40">
+      <p className="mx-4 mb-4 text-sm text-2">
         Currently, you need to enter all XYZ values manually. Support for
         selecting references directly in the 3D scene is in development.
       </p>

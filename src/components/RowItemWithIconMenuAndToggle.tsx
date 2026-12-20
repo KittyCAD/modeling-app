@@ -30,12 +30,12 @@ export function RowItemWithIconMenuAndToggle({
   return (
     <div
       ref={menuRef}
-      className={`flex select-none items-center group/visibilityToggle my-0 py-0.5 px-1 ${props.disabled ? 'opacity-50 cursor-not-allowed' : ''} ${isSelected ? 'bg-primary/25 hover:bg-primary/25' : ''} hover:bg-2'}`}
+      className={`flex select-none items-center group/visibilityToggle my-0 py-0.5 px-1 ${props.disabled ? 'opacity-50 cursor-not-allowed' : ''} ${isSelected ? 'bg-primary/25' : !props.disabled ? 'hover:bg-2' : ''}`}
       data-testid="feature-tree-operation-item"
     >
       <button
         {...props}
-        className={`reset min-w-[0px] py-0.5 flex-1 flex items-center gap-2 text-left text-base !border-transparent ${props.className}`}
+        className={`reset min-w-[0px] py-0.5 flex-1 flex items-center gap-2 text-left text-base !border-transparent focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-primary ${props.className}`}
       >
         {icon ? (
           <CustomIcon
@@ -56,6 +56,7 @@ export function RowItemWithIconMenuAndToggle({
       {Toggle ?? null}
       {menuItems ? (
         <ContextMenu
+          className="studio-menu"
           menuTargetElement={menuRef}
           items={menuItems}
           callback={(e) => {

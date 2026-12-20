@@ -336,11 +336,7 @@ function AppProjectCard({
   const details = (
     <>
       {project.kclFileCount !== undefined && (
-        <span
-          className={
-            list ? libraryListStyles.count : 'px-2 text-chalkboard-60 text-xs'
-          }
-        >
+        <span className={list ? undefined : 'px-2 text-chalkboard-60 text-xs'}>
           {project.source === 'local' &&
           project.status === 'local' &&
           !remoteProjectId &&
@@ -370,8 +366,8 @@ function AppProjectCard({
         </span>
       )}
       {summary ? (
-        <span className={libraryListStyles.edited}>
-          <span className="block text-2">{editedLabel}</span>
+        <span>
+          <span className="sr-only">{editedLabel}</span>
           <span
             data-testid="project-edit-date"
             title={
@@ -582,7 +578,13 @@ function AppProjectCard({
         ) : undefined
       }
       badges={list ? undefined : badges}
-      details={details}
+      details={
+        list ? (
+          <div className={libraryListStyles.metadata}>{details}</div>
+        ) : (
+          details
+        )
+      }
       renderContextMenu={({ menuTargetElement }) => (
         <ContextMenu
           menuTargetElement={menuTargetElement}
@@ -719,6 +721,12 @@ function AppProjectCard({
           aria-disabled={!canOpen || isBusy}
         >
           {children}
+          {list && navigation && (
+            <span className={libraryListStyles.current} aria-hidden="true">
+              <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+              Current
+            </span>
+          )}
           {openDisabledReason && (
             <Tooltip position="bottom" aria-hidden="true">
               {openDisabledReason}

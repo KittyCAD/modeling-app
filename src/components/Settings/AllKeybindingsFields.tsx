@@ -444,7 +444,7 @@ function NewKeybindingRow({
     <tr className="border-0 border-b border-solid border-primary/40 align-top bg-primary/5 dark:bg-primary/10">
       <td className="px-2 py-3">
         <input
-          className="w-48 bg-transparent text-sm font-medium block"
+          className="studio-field w-48 text-sm font-medium block"
           value={title}
           placeholder="Title"
           onChange={(event) => setTitle(event.target.value)}
@@ -482,7 +482,7 @@ function NewKeybindingRow({
       </td>
       <td className="px-2 py-3">
         <textarea
-          className="min-h-8 w-48 resize-y bg-transparent font-mono text-xs"
+          className="studio-field min-h-8 w-48 resize-y font-mono text-xs"
           value={argumentsText}
           placeholder='{"tab":"project"}'
           onChange={(event) => setArgumentsText(event.target.value)}
@@ -574,7 +574,7 @@ function SearchableTextField({
     >
       <div className="relative">
         <Combobox.Input
-          className={`${className ?? ''} bg-transparent ${
+          className={`${className ?? ''} studio-field ${
             hasError
               ? 'rounded border border-destroy-50 px-1 dark:border-destroy-60'
               : ''
@@ -587,19 +587,19 @@ function SearchableTextField({
           }}
         />
         {filteredOptions.length > 0 && (
-          <Combobox.Options className="absolute left-0 top-full z-50 mt-1 max-h-64 min-w-full overflow-y-auto rounded border border-chalkboard-30 bg-chalkboard-10 shadow-sm dark:border-chalkboard-70 dark:bg-chalkboard-100">
+          <Combobox.Options className="absolute left-0 top-full z-50 mt-1 max-h-64 min-w-full overflow-y-auto studio-menu">
             {filteredOptions.map((option) => (
               <Combobox.Option
                 key={option.id}
                 value={option.id}
-                className="flex cursor-pointer flex-col gap-1 px-2 py-1.5 ui-active:bg-primary/10 dark:ui-active:bg-chalkboard-90"
+                className="flex cursor-pointer flex-col gap-1 px-2 py-1.5"
               >
                 <span className="text-xs font-medium">{option.title}</span>
-                <span className="font-mono text-[11px] text-chalkboard-60 dark:text-chalkboard-50">
+                <span className="font-mono text-[11px] text-2">
                   {option.id}
                 </span>
                 {option.description && (
-                  <span className="line-clamp-2 text-[11px] text-chalkboard-60 dark:text-chalkboard-50">
+                  <span className="line-clamp-2 text-[11px] text-2">
                     {option.description}
                   </span>
                 )}
@@ -739,7 +739,7 @@ function WhenField({
         <Combobox value="" onChange={addContext}>
           <div className="relative">
             <Combobox.Input
-              className="w-28 bg-transparent text-xs"
+              className="studio-field w-28 text-xs"
               displayValue={() => query}
               placeholder="Add context"
               onChange={(event) => setQuery(event.target.value)}
@@ -751,15 +751,15 @@ function WhenField({
               }}
             />
             {filteredOptions.length > 0 && (
-              <Combobox.Options className="absolute left-0 top-full z-50 mt-1 max-h-64 min-w-44 overflow-y-auto rounded border border-chalkboard-30 bg-chalkboard-10 shadow-sm dark:border-chalkboard-70 dark:bg-chalkboard-100">
+              <Combobox.Options className="absolute left-0 top-full z-50 mt-1 max-h-64 min-w-44 overflow-y-auto studio-menu">
                 {filteredOptions.map((option) => (
                   <Combobox.Option
                     key={option.id}
                     value={option.id}
-                    className="flex cursor-pointer flex-col gap-1 px-2 py-1.5 ui-active:bg-primary/10 dark:ui-active:bg-chalkboard-90"
+                    className="flex cursor-pointer flex-col gap-1 px-2 py-1.5"
                   >
                     <span className="text-xs font-medium">{option.title}</span>
-                    <span className="font-mono text-[11px] text-chalkboard-60 dark:text-chalkboard-50">
+                    <span className="font-mono text-[11px] text-2">
                       {option.id}
                     </span>
                   </Combobox.Option>

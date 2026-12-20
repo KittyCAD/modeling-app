@@ -42,6 +42,19 @@
   @apply text-chalkboard-10;
 }
 
+.tooltip:not(
+    :global([data-area-type="kcl.modeling"] *),
+    :global([data-area-type="cad"] *),
+    :global([data-area-type="manufacturing"] *),
+    :global([data-area-type^="factory."] *)
+  ) {
+  @apply rounded-lg border b-4/50 bg-2 text-default;
+
+  & :global(kbd.hotkey) {
+    @apply rounded-md bg-3 b-4/50 text-2;
+  }
+}
+
 .tooltip:dir(rtl) {
   --isRTL: 1;
 }

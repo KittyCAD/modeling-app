@@ -2,6 +2,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import type { Executor } from '@src/lib/executors/registry/contract'
 import { attachSafeLinkHandler } from '@src/lib/markdown'
 import { markdownExecutorCapability } from '@src/lib/markdown/executor'
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import { useEffect, useRef, useMemo } from 'react'
 import styles from './MarkdownPreview.module.css'
 
@@ -38,7 +39,9 @@ export function MarkdownPreview({
       {running ? (
         <p role="status">Rendering Markdown...</p>
       ) : error ? (
-        <p role="alert">{error.message}</p>
+        <p role="alert" className={`${areaNotice.blockingError} m-2.5`}>
+          {error.message}
+        </p>
       ) : (
         <div
           className={`parsed-markdown ${styles.document}`}

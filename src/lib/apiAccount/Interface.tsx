@@ -1,20 +1,24 @@
 import { useSignals } from '@preact/signals-react/runtime'
+import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import type { SetupGuide } from '@src/lib/apiAccount/Integrations'
 import { useApp } from '@src/lib/boot'
+import { WorkspaceIntro } from '@src/lib/home/WorkspaceIntro'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import { shortcutTarget } from '@src/lib/apiAccount/placement'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import { matchesWorkspace } from '@src/lib/workspaces/matching'
-import { area } from '@src/lib/workspaces/presets'
+import { area, homeTools } from '@src/lib/workspaces/presets'
 import {
+  type GlobalAreaProps,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import styles from './Interface.module.css'
 
 interface Shortcut {
@@ -56,7 +60,7 @@ const shortcuts: Shortcut[] = [
   },
 ]
 
-export function Interface() {
+export function Interface({ placement }: GlobalAreaProps) {
   useSignals()
   const { registry } = useApp()
   const tabs = registry.optional(workspaceTabsService)
@@ -73,7 +77,7 @@ export function Interface() {
     types.some((type) => type.scope === 'global' && type.id === areaId)
   )
 
-  async function open({ areaId, guide, action }: Shortcut) {
+  async function open(shortcut?: Shortcut) {
     if (!workspace || !tabs || !router) return
     const existing = tabs.items.peek().find((tab) => {
       if (tab.scope !== 'global') return false
@@ -84,6 +88,17 @@ export function Interface() {
       )
     })
     const tabId = existing?.id ?? 'home:' + crypto.randomUUID()
+    const params = new URLSearchParams(existing?.href.split('?')[1])
+    params.set('workspace', workspace.id)
+    params.delete('action')
+    if (!shortcut) {
+      await router.navigate(
+        { pathname: PATHS.HOME, search: params.toString() },
+        { state: workspaceTabHistory(tabId) }
+      )
+      return
+    }
+    const { areaId, guide, action } = shortcut
     const arrangement = tabs.arrangement(tabId, workspace.id, () =>
       createArrangement(workspace, undefined, undefined, () =>
         registry.get(workspaceAreasFacet)
@@ -102,11 +117,8 @@ export function Interface() {
       })
     }
     arrangement.revealPlacement(target.id)
-    const params = new URLSearchParams(existing?.href.split('?')[1])
-    params.set('workspace', workspace.id)
     if (guide) params.set('guide', guide)
     if (action) params.set('action', action)
-    else params.delete('action')
     await router.navigate(
       { pathname: PATHS.HOME, search: params.toString() },
       {
@@ -116,9 +128,40 @@ export function Interface() {
   }
 
   if (!workspace || !tabs || !router || !available.length)
-    return (
-      <p className="p-3 text-sm text-2">Interface tools are unavailable.</p>
+    return <p className={areaNotice.info}>Interface tools are unavailable.</p>
+
+  const onHome =
+    placement &&
+    homeTools(placement.arrangement.get()).some(
+      (item) => item.id === placement.id
     )
+  const create = available.find((shortcut) => shortcut.action === 'new-token')
+  if (onHome && create) {
+    return (
+      <div className={styles.area}>
+        <WorkspaceIntro heading="Automate CAD with Zoo’s APIs, MCP, and CLI.">
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="primary"
+            onClick={() => void open(create).catch(reportRejection)}
+          >
+            <CustomIcon name={create.icon} aria-hidden />
+            {create.label}
+          </ActionButton>
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="secondary"
+            onClick={() => void open().catch(reportRejection)}
+          >
+            <CustomIcon name="arrowRight" aria-hidden />
+            Interface Workspace
+          </ActionButton>
+        </WorkspaceIntro>
+      </div>
+    )
+  }
 
   return (
     <div className={styles.area}>

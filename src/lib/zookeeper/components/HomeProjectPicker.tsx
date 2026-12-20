@@ -1,12 +1,17 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { visibleHomeLibraries } from '@src/lib/homeProjects/visibility'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import type { Project } from '@src/lib/projectSession/next/types'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
-import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+import {
+  homeProjectEntriesFacet,
+  homeProjectLoadingLibraryIdsFacet,
+  homeProjectSettledLibraryIdsFacet,
+} from '@src/registry/contracts/homeProjects'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
@@ -40,10 +45,20 @@ export function HomeProjectPicker({
       </div>
     )
   const { ids } = visibleHomeLibraries(registry)
-  const projects = (
+  const entries =
     registry.optional(recentChatsService)?.projects.value ??
     registry.observe(homeProjectEntriesFacet).value
-  ).filter(
+  if (!project && !entries.length && ids.size) {
+    const loading = registry.observe(homeProjectLoadingLibraryIdsFacet).value
+    const settled = registry.observe(homeProjectSettledLibraryIdsFacet).value
+    if (
+      registry.optional(cloudStorageService)?.projectListStatus.value !==
+        'failed' &&
+      [...ids].every((id) => settled.includes(id) && !loading.includes(id))
+    )
+      return null
+  }
+  const projects = entries.filter(
     (entry) =>
       entry.readWriteAccess &&
       (entry.localProjectPath || entry.remoteProjectId) &&

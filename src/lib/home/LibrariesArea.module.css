@@ -43,16 +43,6 @@
   @apply grid grid-cols-1 gap-1;
 }
 
-.libraries
-  [data-project-cards]
-  > li
-  > a[aria-current]
-  h3
-  > span:first-child::before {
-  content: "";
-  @apply size-[6px] shrink-0 rounded-full bg-primary;
-}
-
 @container designArea (width < 28rem) {
   .libraries [data-library-create] {
     width: var(--button-height);
@@ -80,13 +70,21 @@
   flex: 1 1 auto;
 }
 
+.libraries [data-library-header] h1 {
+  @apply text-lg font-semibold leading-snug tracking-tight;
+}
+
+.libraries [data-library-details] > p {
+  @apply text-2;
+}
+
 @container designArea (width < 56rem) {
   .libraries [data-library-header] {
     @apply flex-col items-stretch gap-2;
   }
 
   .libraries [data-library-header] h1 {
-    @apply truncate text-base;
+    @apply truncate;
   }
 
   .libraries [data-library-header] > div:first-child,
@@ -104,8 +102,16 @@
     @apply hidden;
   }
 
+  .libraries [data-library-list] div:has(> h2) {
+    @apply mb-1 gap-2;
+  }
+
   .libraries h2 {
-    @apply text-sm font-semibold;
+    @apply text-xs font-medium text-2;
+  }
+
+  .libraries section:has(> [data-library-summary]) {
+    @apply gap-1 py-0;
   }
 
   .libraries [data-library-summary],
@@ -113,8 +119,12 @@
     @apply gap-1.5;
   }
 
+  .libraries [data-library-summary] > a:first-child > div {
+    @apply h-6 w-6 bg-transparent text-2;
+  }
+
   .libraries [data-library-summary] > a:first-child span {
-    @apply text-sm;
+    @apply text-sm font-medium;
   }
 
   .libraries [data-library-description] {

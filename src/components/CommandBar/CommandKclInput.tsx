@@ -19,6 +19,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
+import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Spinner } from '@src/components/Spinner'
 import {
@@ -514,7 +515,7 @@ export function CommandKclInput({
       <FieldContainer
         className={
           inline
-            ? 'flex gap-4 items-center mx-4 my-4 border-solid border-b border-chalkboard-50'
+            ? 'flex gap-4 items-center mx-4 my-4 border-b border-transparent'
             : 'flex flex-col gap-1'
         }
       >
@@ -530,7 +531,11 @@ export function CommandKclInput({
           id={inputId}
           data-testid="cmd-bar-arg-value"
           ref={editorRef}
-          className={inline ? styles.editor : styles.compactEditor}
+          className={
+            inline
+              ? `${styles.editor} ${commandBarStyles.field}`
+              : styles.compactEditor
+          }
         />
         {(inline || !isEmpty) && (
           <span
@@ -605,7 +610,11 @@ export function CommandKclInput({
                 id={`${inputId}-variable-name`}
                 name={`${inputId}-variable-name`}
                 aria-label="Variable name"
-                className="min-w-0 flex-1 border-0 border-b border-chalkboard-50 bg-transparent focus:outline-none"
+                className={`min-w-0 flex-1 border-0 border-b ${
+                  inline
+                    ? `${commandBarStyles.field} border-transparent`
+                    : 'border-chalkboard-50 bg-transparent focus:outline-none'
+                }`}
                 placeholder="Variable name"
                 value={newVariableName}
                 autoFocus
