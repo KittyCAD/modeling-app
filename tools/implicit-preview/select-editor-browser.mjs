@@ -1,5 +1,5 @@
 // Read-only observations of the active editor and its normal picking state.
-export async function attachSelectionObservations() {
+export async function attachSelectionObservations(observeStartup) {
   if (!window.app) return false
   const { modelingViewContextsService } = await import(
     '/src/lib/kcl/registry/contract.ts'
@@ -12,14 +12,92 @@ export async function attachSelectionObservations() {
     const scene = view?.session.resource.peek()
     return { view, scene, renderer: scene?.sceneInfra.localRenderer }
   }
+  if (observeStartup && !window.selectionStartupEvidence) {
+    const timeline = []
+    window.selectionStartupEvidence = timeline
+    let prior
+    const probe = setInterval(() => {
+      const { scene, renderer } = current()
+      const field = scene?.runtime.implicitField?.peek()
+      const readiness = {
+        connected: Boolean(scene?.isConnected()),
+        running: scene?.runtime.executing.peek() ?? null,
+        gpu: Boolean(renderer?.gpu),
+        fieldSupported: renderer?.implicitFieldSupported ?? null,
+        fieldStatus: field?.kind ?? null,
+        fieldToken: field?.kind === 'ready' ? field.token : null,
+        fieldSubmission: renderer?.implicitFieldSubmission ?? null,
+        selectionStage: renderer?.implicitSelectionLoad?.stage ?? null,
+        picking: scene?.selection.pickingEnabled.peek() ?? false,
+        visible: document.visibilityState,
+        focused: document.hasFocus(),
+      }
+      const key = JSON.stringify(readiness)
+      if (key !== prior) {
+        prior = key
+        timeline.push({ at: performance.now(), ...readiness })
+      }
+      if (readiness.selectionStage === 'installed' || timeline.length >= 80)
+        clearInterval(probe)
+    }, 50)
+  }
   const { scene, renderer } = current()
   if (scene?.presentation !== 'local' || !renderer || !scene.isConnected())
     return false
 
   let stopWatchingFields
   const fieldPublications = []
+  const nextFrame = (renderer) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        stop()
+        reject(new Error('No renderer frame after camera change'))
+      }, 5000)
+      const stop = renderer.subscribeFrames(() => {
+        clearTimeout(timer)
+        stop()
+        resolve()
+      })
+      renderer.invalidateBaseRender()
+    })
   window.selectionEvidence = {
     source: () => current().view?.executor.editor.state.doc.toString(),
+    render: () => current().view?.render(),
+    artifactKinds(ids) {
+      const graph = current().scene?.runtime.state.peek().artifactGraph
+      return ids.map((id) => ({ id, kind: graph?.get(id)?.type ?? null }))
+    },
+    profilePicker() {
+      const { scene, renderer } = current()
+      const graph = scene?.runtime.state.peek().artifactGraph
+      const regions = []
+      renderer?.currentModel?.traverse((object) => {
+        if (!object.userData.isSketchRegion) return
+        const id = object.userData.faceUuid
+        regions.push({
+          id,
+          vertices: object.geometry.getAttribute('position')?.count,
+          targets: renderer.targetsByEntityId.get(id)?.length ?? 0,
+          artifact: graph?.get(id)?.type ?? null,
+        })
+      })
+      return {
+        regions,
+        implicitRegions: [...(renderer?.implicitRegions ?? [])].map(
+          ([id, info]) => ({
+            id,
+            path: info.path,
+            point: info.point,
+            artifact: graph?.get(info.path)?.type ?? null,
+          })
+        ),
+        filter: renderer?.host.selectionFilter.peek() ?? null,
+        internal: scene?.selection.internalPicking.peek() ?? null,
+        hoveredRegion: renderer?.hoveredTarget?.userData.isSketchRegion
+          ? renderer.hoveredTarget.userData.faceUuid
+          : null,
+      }
+    },
     state: () => {
       const { view, scene, renderer } = current()
       if (!scene || !renderer) return null
@@ -63,6 +141,7 @@ export async function attachSelectionObservations() {
           gpu: Boolean(renderer.gpu),
           facesPickable: renderer.facesPickable,
           fieldSupported: renderer.implicitFieldSupported,
+          implicitSelectionLoad: renderer.implicitSelectionLoad ?? null,
         },
         pickingEnabled: scene.selection.pickingEnabled.peek(),
         currentLocalPicker: Boolean(
@@ -97,18 +176,16 @@ export async function attachSelectionObservations() {
       const controls = scene.sceneInfra.camControls
       await controls.setCameraToAxis({ axis: 'z' })
       await controls.zoomToFit({ padding: 0.35 })
-      await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          stop()
-          reject(new Error('No renderer frame after camera change'))
-        }, 5000)
-        const stop = renderer.subscribeFrames(() => {
-          clearTimeout(timer)
-          stop()
-          resolve()
-        })
-        renderer.invalidateBaseRender()
+      await nextFrame(renderer)
+    },
+    async focusTop([x, y, z], distance) {
+      const { scene, renderer } = current()
+      await scene.sceneInfra.camControls.setCameraToAxis({
+        axis: 'z',
+        target: { x, y, z },
+        distance,
       })
+      await nextFrame(renderer)
     },
     project([x, y, z]) {
       const { renderer } = current()

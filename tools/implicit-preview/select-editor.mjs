@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { zstdDecompressSync } from 'node:zlib'
 import { decode } from '@msgpack/msgpack'
 import { chromium } from '@playwright/test'
+import { PNG } from 'pngjs'
 import { attachSelectionObservations } from './select-editor-browser.mjs'
 
 const [output] = process.argv.slice(2)
@@ -32,7 +33,46 @@ const fixture = await readFile(
 const radius = /\bbore\s*=\s*circle\(start\s*=\s*\[(-[\d.]+),/
 const replayGenerated = process.env.EDITOR_REPLAY_GENERATED === '1'
 const authorImplicit = process.env.EDITOR_AUTHOR_IMPLICIT === '1'
+const modelingLoop = process.env.EDITOR_MODELING_LOOP === '1'
+const loopFromProfile = process.env.EDITOR_LOOP_FROM_PROFILE === '1'
+assert.ok(
+  !loopFromProfile || (modelingLoop && process.env.EDITOR_FIXTURE),
+  'Resuming a modeling loop requires the saved authored profile KCL'
+)
+const selectionReuse = process.env.EDITOR_SELECTION_REUSE === '1'
+assert.ok(
+  !selectionReuse || mode === 'implicit',
+  'Selection reuse requires implicit mode'
+)
 const rimOperation = process.env.EDITOR_RIM_OPERATION === '1'
+const rimStage = process.env.EDITOR_RIM_STAGE ?? 'baseline'
+assert.ok(
+  ['baseline', 'field', 'selectable'].includes(rimStage),
+  'Unknown rim verification stage'
+)
+assert.ok(
+  rimStage === 'baseline' || rimOperation,
+  'Rim stage requires the rim operation'
+)
+const rimReplay = process.env.EDITOR_REPLAY_RIM
+const rimPickReference = process.env.EDITOR_RIM_PICK_REFERENCE
+assert.ok(
+  !rimPickReference || rimReplay === 'selectable',
+  'A replayed rim pick requires selectable replay'
+)
+assert.ok(
+  rimReplay === undefined ||
+    ['refusal', 'field', 'selectable', 'native'].includes(rimReplay),
+  'Unknown rim replay stage'
+)
+if (rimReplay) {
+  assert.ok(
+    process.env.EDITOR_FIXTURE,
+    'Rim replay requires the actual saved Fillet KCL'
+  )
+  assert.equal(mode, rimReplay === 'native' ? 'native' : 'implicit')
+  assert.match(fixture, /\bfillet\([\s\S]+\bsideFaces\s*=/)
+}
 assert.ok(
   !authorImplicit || (mode === 'implicit' && !replayGenerated),
   'Live authoring requires the implicit editor and the original one-hole fixture'
@@ -56,9 +96,15 @@ assert.ok(
   'Stale GLB control requires implicit mode'
 )
 assert.ok(
-  [controlledStale, authorImplicit, replayGenerated, rimOperation].filter(
-    Boolean
-  ).length <= 1,
+  [
+    controlledStale,
+    authorImplicit,
+    replayGenerated,
+    rimOperation,
+    rimReplay,
+    modelingLoop,
+    selectionReuse,
+  ].filter(Boolean).length <= 1,
   'Run the individual browser probes separately'
 )
 assert.ok(
@@ -71,6 +117,11 @@ const status = {
   controlledStale,
   replayGenerated,
   rimOperation,
+  rimStage,
+  rimReplay,
+  modelingLoop,
+  loopFromProfile,
+  selectionReuse,
   sockets: [],
   wire: [],
   diagnostics: [],
@@ -82,6 +133,40 @@ let holdAuthoringEnd = false
 let authoringEndRequest
 let heldAuthoringEnd
 const heldSelection = []
+const pendingFiles = []
+const captureMeshes = rimOperation || rimReplay || modelingLoop
+const recordedMeshes = new Set()
+function recordPublicGeometry(message) {
+  const token = message.execution_token
+  if (
+    !captureMeshes ||
+    typeof token !== 'string' ||
+    !/^[a-f0-9-]{36}$/i.test(token)
+  )
+    return
+  const key = `${message.type}:${token}`
+  if (recordedMeshes.has(key)) return
+  if (
+    message.type === 'implicit_snapshot_result' &&
+    typeof message.field === 'string'
+  ) {
+    recordedMeshes.add(key)
+    pendingFiles.push(writeFile(`${output}/${token}.field.json`, message.field))
+    return
+  }
+  if (
+    message.type === 'implicit_selection_glb_result' &&
+    typeof message.glb === 'string'
+  ) {
+    recordedMeshes.add(key)
+    pendingFiles.push(
+      writeFile(
+        `${output}/${token}.selection.glb`,
+        Buffer.from(message.glb, 'base64')
+      )
+    )
+  }
+}
 const time = () => performance.timeOrigin + performance.now()
 const writeEvidence = () =>
   writeFile(`${output}/evidence.json`, JSON.stringify(status, null, 2) + '\n')
@@ -197,6 +282,7 @@ try {
         } catch {
           return
         }
+        if (direction === 'framereceived') recordPublicGeometry(msg)
         status.wire.push({
           socket: index,
           at: time(),
@@ -210,10 +296,23 @@ try {
           token: msg.execution_token,
           success: msg.success,
           nativeSolids: msg.native_solids,
+          buildMs:
+            msg.type === 'implicit_selection_glb_result'
+              ? msg.build_ms
+              : undefined,
+          payloadBytes:
+            msg.type === 'implicit_selection_glb_result' ||
+            msg.type === 'implicit_snapshot_result'
+              ? msg.bytes
+              : undefined,
           snapshotEvaluation:
             msg.type === 'implicit_snapshot' ? msg.evaluation : undefined,
           snapshotError:
             msg.type === 'implicit_snapshot_error' ? msg.reason : undefined,
+          selectionError:
+            msg.type === 'implicit_selection_glb_error'
+              ? msg.reason
+              : undefined,
           errorCodes: msg.errors?.map(({ error_code }) => error_code),
         })
       })
@@ -258,6 +357,11 @@ cloud-sync = false
   const state = () => page.evaluate(() => window.selectionEvidence?.state())
   const source = () => page.evaluate(() => window.selectionEvidence.source())
   async function checkpoint(name, extra = {}) {
+    if (name === 'cold' || name === 'cold-blocked') {
+      status.startupReadiness = await page
+        .evaluate(() => window.selectionStartupEvidence ?? [])
+        .catch(() => [])
+    }
     status.checkpoints[name] = {
       at: time(),
       state: await state(),
@@ -313,12 +417,14 @@ cloud-sync = false
     }
     return current
   }
-  async function openScene() {
+  async function navigateScene() {
     await page.goto(editorURL.href, {
       waitUntil: 'domcontentloaded',
       timeout: waitMs,
     })
     await page.bringToFront()
+  }
+  async function attachScene() {
     await page.waitForFunction(
       () => window.app?.settings.actor.getSnapshot().matches('idle'),
       null,
@@ -327,7 +433,10 @@ cloud-sync = false
     const deadline = Date.now() + waitMs
     while (true) {
       try {
-        if (await page.evaluate(attachSelectionObservations)) break
+        if (
+          await page.evaluate(attachSelectionObservations, mode === 'implicit')
+        )
+          break
       } catch (error) {
         if (!error.message.includes('Execution context was destroyed'))
           throw error
@@ -335,21 +444,106 @@ cloud-sync = false
       assert.ok(Date.now() < deadline, 'No connected local editor')
       await page.waitForTimeout(200)
     }
+  }
+  async function openScene() {
+    await navigateScene()
+    await attachScene()
     await verifyReady()
     await page.evaluate(() => window.selectionEvidence.topCamera())
+  }
+  async function recordedFrame(predicate, failure) {
+    const deadline = Date.now() + waitMs
+    while (Date.now() < deadline) {
+      const reply = status.wire.find(predicate)
+      if (reply) return reply
+      await page.waitForTimeout(25)
+    }
+    throw new Error(failure)
+  }
+  async function replayRim() {
+    if (rimReplay === 'refusal') {
+      await navigateScene()
+      const refused = await recordedFrame(
+        (frame) =>
+          frame.direction === 'framereceived' &&
+          frame.type === 'implicit_snapshot_error',
+        'Expected a typed implicit field refusal'
+      )
+      const request = status.wire.find(
+        (frame) =>
+          frame.type === 'implicit_snapshot' && frame.token === refused.token
+      )
+      assert.equal(request?.snapshotEvaluation, 'succeeded_and_drained')
+      assert.equal(refused.snapshotError, 'unrenderable')
+      assert.equal(status.sockets[refused.socket]?.field, true)
+      await checkpoint('rim-replay-typed-refusal', { refused, request })
+      return
+    }
+    if (rimReplay === 'field') {
+      await navigateScene()
+      await attachScene()
+      await waitForField()
+      await page.evaluate(() => window.selectionEvidence.topCamera())
+    } else {
+      await openScene()
+    }
+    assert.equal(await source(), fixture, 'Replay changed the saved KCL')
+    await checkpoint('rim-replay-view')
+    const blendRadius = Number(fixture.match(rimRadius)?.[1])
+    assert.ok(Number.isFinite(blendRadius) && blendRadius > 0)
+    await captureRim('rim-replay-closeup', blendRadius)
+    if (rimPickReference) {
+      const prior = JSON.parse(await readFile(rimPickReference, 'utf8'))
+      const edge = prior.checkpoints['rim-operation-dialog'].selected.reference
+      assert.equal(edge.type, 'edge')
+      assert.equal(edge.side_faces.length, 2)
+      await verifyRoundedPick('rim-replay', blendRadius, edge)
+    }
+  }
+  async function waitForField(previousToken = null) {
+    await page.waitForFunction(
+      (previous) => {
+        const view = window.selectionEvidence?.state()
+        return (
+          view &&
+          !view.running &&
+          !view.executing &&
+          !view.failure &&
+          view.implicitToken &&
+          view.implicitToken !== previous &&
+          view.fieldSubmission?.token === view.implicitToken
+        )
+      },
+      previousToken,
+      { timeout: waitMs }
+    )
+    const view = await state()
+    const reply = status.wire.find(
+      (frame) =>
+        frame.type === 'implicit_snapshot_result' &&
+        frame.token === view.implicitToken
+    )
+    assert.equal(reply?.nativeSolids, 0)
+    assert.equal(
+      status.sockets.length,
+      1,
+      'Field operation replaced its original connection'
+    )
+    assert.equal(status.sockets[0].field, true)
+    return view
   }
   async function clickWorld(world, button = 'left') {
     const viewportPoint = await page.evaluate(
       (point) => window.selectionEvidence.project(point),
       world
     )
-    const onViewport = await page.evaluate(
-      ({ x, y }) =>
-        Boolean(
-          document.elementFromPoint(x, y)?.closest('[data-testid="stream"]')
-        ),
-      viewportPoint
-    )
+    const onViewport = await page.evaluate(({ x, y }) => {
+      const target = document.elementFromPoint(x, y)
+      return (
+        Boolean(target?.closest('[data-testid="stream"]')) &&
+        !target?.closest('[data-testid="modeling-dialog"]')
+      )
+    }, viewportPoint)
     assert.ok(onViewport, 'The projected witness is obscured by editor UI')
     await page.mouse.click(viewportPoint.x, viewportPoint.y, { button })
     return { world, viewportPoint }
@@ -360,13 +554,17 @@ cloud-sync = false
       return true
     } catch (error) {
       status.failures.push({ case: name, message: error.message })
+      const failedSource = await source().catch(() => undefined)
+      if (typeof failedSource === 'string') {
+        await writeFile(`${output}/${name}-blocked.kcl`, failedSource)
+      }
       await checkpoint(name + '-blocked')
       await page.keyboard.press('Escape')
       return false
     }
   }
-  async function pickCap(name) {
-    const cap = await clickWorld([5, 5, 12])
+  async function pickCap(name, world = [5, 5, 12]) {
+    const cap = await clickWorld(world)
     const clickTime = time()
     await page.waitForFunction(
       () =>
@@ -384,11 +582,12 @@ cloud-sync = false
       String(selected.artifact.subType).toLowerCase() === 'end'
     await checkpoint(name + '-face', { ...cap, clickTime, selected })
     assert.ok(capEnd, 'Picked face did not resolve to the extruded end cap')
+    return selected
   }
-  async function requestSketch(name) {
-    await pickCap(name)
+  async function requestSketch(name, world = [5, 5, 12]) {
+    await pickCap(name, world)
     const before = await source()
-    await clickWorld([5, 5, 12], 'right')
+    await clickWorld(world, 'right')
     const action = page.getByText('Start sketch on selection', { exact: true })
     await action.waitFor({ timeout: 8000 })
     assert.ok(await action.isEnabled(), 'Start sketch on selection is disabled')
@@ -708,13 +907,16 @@ cloud-sync = false
     }
   }
   async function editRadius(from, to) {
+    return editLiteral(radius, from, to)
+  }
+  async function editLiteral(pattern, from, to) {
     const codeButton = page.getByTestId('code-pane-button')
     if ((await codeButton.getAttribute('aria-expanded')) !== 'true')
       await codeButton.click()
     const code = page.getByTestId('area-editors.code').locator('.cm-content')
     await code.focus()
     const original = await source()
-    const match = original.match(radius)
+    const match = original.match(pattern)
     assert.equal(match?.[1], from)
     const fromOffset = match.index + match[0].indexOf(from)
     // The chosen literal may be scrolled out of view. Use the normal
@@ -732,7 +934,7 @@ cloud-sync = false
       { fromOffset, toOffset: fromOffset + from.length }
     )
     await page.keyboard.insertText(to)
-    assert.equal((await source()).match(radius)?.[1], to)
+    assert.equal((await source()).match(pattern)?.[1], to)
   }
   async function edgeControl(radiusMm, name = 'edited-rim-edge') {
     const ring = await clickWorld([-36 + radiusMm, -22.5, 12])
@@ -748,6 +950,112 @@ cloud-sync = false
       { timeout: 6000 }
     )
     await checkpoint(name, ring)
+  }
+  const rimRadius = /\bradius\s*=\s*(\d+(?:\.\d+)?)/
+  const rimPoint = (distance) => [-36 + distance, -22.5, 12]
+  async function captureRim(name, blendRadius) {
+    await page.evaluate(() =>
+      window.selectionEvidence.focusTop([-36, -22.5, 12], 7)
+    )
+    // Isolated world-space witnesses on a shared camera pose. These are raw
+    // pixels, so the result keeps presentation separate from software draw submission.
+    const samples = [
+      ['bore', 0.55],
+      ['insideBlend', 1 + blendRadius * 0.35],
+      ['outwardBlend', 1 + blendRadius * 0.65],
+      ['cap', 1 + blendRadius + 0.2],
+    ]
+    const points = samples.map(([label, distance]) => ({
+      label,
+      world: rimPoint(distance),
+    }))
+    const locations = await page.evaluate(
+      (witnesses) =>
+        witnesses.map((w) => ({
+          ...w,
+          viewportPoint: window.selectionEvidence.project(w.world),
+        })),
+      points
+    )
+    const path = `${output}/${name}.png`
+    await page.mouse.move(0, 0)
+    const data = await page.screenshot({ path, scale: 'css' })
+    const png = PNG.sync.read(data)
+    for (const witness of locations) {
+      const { x, y } = witness.viewportPoint
+      const offset = (Math.round(y) * png.width + Math.round(x)) * 4
+      witness.rgba = Array.from(png.data.subarray(offset, offset + 4))
+    }
+    status.checkpoints[name] = {
+      at: time(),
+      state: await state(),
+      witnesses: locations,
+    }
+    await writeEvidence()
+  }
+  async function verifyRoundedPick(name, blendRadius, oldReference) {
+    const point = await clickWorld(rimPoint(1 + blendRadius * 0.55))
+    const started = time()
+    await page.waitForFunction(
+      () =>
+        window.selectionEvidence
+          .state()
+          ?.references.some(
+            ({ reference, artifact }) =>
+              reference.type === 'face' && artifact?.type === 'edgeCut'
+          ),
+      null,
+      { timeout: 9000 }
+    )
+    const blend = (await state()).references.find(
+      ({ artifact }) => artifact?.type === 'edgeCut'
+    )
+    assert.ok(
+      blend,
+      'Rounded face did not resolve to its originating edgeCut artifact'
+    )
+    await checkpoint(`${name}-blend-picked`, {
+      point,
+      blend,
+      observationDelayMs: time() - started,
+    })
+    const originalFaces = await page.evaluate(
+      (ids) => window.selectionEvidence.artifactKinds(ids),
+      oldReference.side_faces
+    )
+    const contacts = [
+      ['bore', 1, originalFaces.find(({ kind }) => kind === 'wall')?.id],
+      [
+        'cap',
+        1 + blendRadius,
+        originalFaces.find(({ kind }) => kind === 'cap')?.id,
+      ],
+    ]
+    for (const [seam, distance, originalFace] of contacts) {
+      assert.ok(
+        originalFace,
+        `No solved ${seam} contact in the selected sharp edge`
+      )
+      const witness = await clickWorld(rimPoint(distance))
+      await page.waitForFunction(
+        ({ blendId, originalFace }) =>
+          window.selectionEvidence
+            .state()
+            ?.references.some(
+              ({ reference }) =>
+                reference.type === 'edge' &&
+                reference.side_faces.length === 2 &&
+                reference.side_faces.includes(blendId) &&
+                reference.side_faces.includes(originalFace)
+            ),
+        { blendId: blend.reference.face_id, originalFace },
+        { timeout: 9000 }
+      )
+      const side = (await state()).references.find(
+        ({ reference }) => reference.type === 'edge'
+      )
+      await checkpoint(`${name}-${seam}-seam`, { witness, side, originalFace })
+    }
   }
   async function tryRimFillet() {
     const before = await state()
@@ -821,6 +1129,240 @@ cloud-sync = false
       assert.equal(reply?.nativeSolids, 0)
       assert.equal(status.sockets.length, 1)
     }
+    if (rimStage !== 'baseline') {
+      const ready = await waitForField(before.implicitToken)
+      if (rimStage === 'selectable')
+        await verifyReady(before.revision, before.implicitToken)
+      await captureRim('rim-created-closeup', 0.25)
+      if (rimStage === 'selectable')
+        await verifyRoundedPick('rim-created', 0.25, selected.reference)
+      await editLiteral(rimRadius, '0.25', '0.4')
+      const edited = await waitForField(ready.implicitToken)
+      if (rimStage === 'selectable')
+        await verifyReady(ready.revision, ready.implicitToken)
+      await captureRim('rim-radius-edited-closeup', 0.4)
+      if (rimStage === 'selectable')
+        await verifyRoundedPick('rim-radius-edited', 0.4, selected.reference)
+      await writeFile(`${output}/rim-fillet-edited.kcl`, await source())
+      assert.notEqual(edited.implicitToken, ready.implicitToken)
+    }
+  }
+
+  async function waitForSketch(previous) {
+    await page.getByTestId('sketch-exit').waitFor({ timeout: waitMs })
+    await page.waitForFunction(
+      (text) =>
+        window.selectionEvidence.state()?.activeInteraction === 'kcl.sketch' &&
+        window.selectionEvidence.source() !== text,
+      previous,
+      { timeout: waitMs }
+    )
+  }
+  async function drawRectangle(name, corner, opposite) {
+    const before = await source()
+    const lines = (text) => text.match(/\bline\(start\s*=/g)?.length ?? 0
+    const midpoint = corner.map(
+      (coordinate, i) => (coordinate + opposite[i]) / 2
+    )
+    await page.evaluate(
+      (point) => window.selectionEvidence.focusTop(point, 45),
+      midpoint
+    )
+    await page.getByTestId('corner-rectangle').click({ timeout: 10000 })
+    const first = await clickWorld(corner)
+    const next = await page.evaluate(
+      (point) => window.selectionEvidence.project(point),
+      opposite
+    )
+    // The first click only seeds draft IDs. The rectangle tool does not
+    // publish its four source lines until normal pointer motion updates it.
+    const deadline = Date.now() + 12000
+    while (lines(await source()) < lines(before) + 4 && Date.now() < deadline) {
+      await page.mouse.move(next.x + 1, next.y)
+      await page.mouse.move(next.x, next.y)
+      await page.waitForTimeout(150)
+    }
+    assert.equal(
+      lines(await source()),
+      lines(before) + 4,
+      'Opposite-corner mouse movement did not publish a four-line rectangle draft'
+    )
+    await checkpoint(name + '-draft', { first, opposite, viewportPoint: next })
+    const second = await clickWorld(opposite)
+    const sketch = await source()
+    assert.equal(lines(sketch), lines(before) + 4)
+    await writeFile(`${output}/${name}.kcl`, sketch)
+    await checkpoint(name + '-drawing', { first, second })
+    const beforeExit = await state()
+    await page.getByTestId('sketch-exit').click()
+    await page
+      .getByTestId('sketch-exit')
+      .waitFor({ state: 'hidden', timeout: waitMs })
+    const committed = await verifyReady()
+    assert.equal(await source(), sketch)
+    if (mode === 'implicit')
+      assert.notEqual(committed.implicitToken, beforeExit.implicitToken)
+    await checkpoint(name + '-exited', { beforeExit, committed })
+  }
+
+  async function extrudeRectangle(name, point, length) {
+    const before = await state()
+    const previousSource = await source()
+    await page.getByTestId('extrude').click({ timeout: 10000 })
+    const dialog = page.getByTestId('modeling-dialog')
+    await dialog.waitFor({ timeout: waitMs })
+    const profiles = dialog.getByRole('button', {
+      name: 'Select Profiles',
+      exact: true,
+    })
+    // The dialog covers the right half of the stream. Pan the world-space
+    // witness into the uncovered left half before sending a real mouse click.
+    await page.evaluate(
+      ([x, y, z]) => window.selectionEvidence.focusTop([x + 7, y, z], 45),
+      point
+    )
+    const click = await clickWorld(point)
+    const picker = await page.evaluate(() =>
+      window.selectionEvidence.profilePicker()
+    )
+    await checkpoint(name + '-region-clicked', { click, picker })
+    await page.waitForFunction(
+      () =>
+        [
+          ...document.querySelectorAll(
+            '[data-testid="modeling-dialog"] button'
+          ),
+        ].some(
+          (item) =>
+            item.getAttribute('aria-label') === 'Select Profiles' &&
+            /1 region/i.test(item.textContent ?? '')
+        ),
+      null,
+      { timeout: 11000 }
+    )
+    assert.match(await profiles.innerText(), /1 region/i)
+    await checkpoint(name + '-region-picked', { click })
+    if (length !== 5) {
+      const input = dialog.getByRole('textbox', { name: /^length(?: \*)?$/i })
+      await input.click()
+      await page.keyboard.press('ControlOrMeta+A')
+      await page.keyboard.insertText(String(length))
+    }
+    const submit = dialog.getByRole('button', { name: 'Submit', exact: true })
+    assert.ok(await submit.isEnabled(), 'Picked region did not enable Extrude')
+    const submittedAt = time()
+    await submit.click()
+    await dialog.waitFor({ state: 'hidden', timeout: waitMs })
+    await page.waitForFunction(
+      (text) => window.selectionEvidence.source() !== text,
+      previousSource,
+      { timeout: waitMs }
+    )
+    const generated = await source()
+    const extrudes = (text) => text.match(/\bextrude\(/g)?.length ?? 0
+    assert.equal(extrudes(generated), extrudes(previousSource) + 1)
+    const names = [...generated.matchAll(/\b(\w+)\s*=\s*extrude\(/g)]
+    const id = names.at(-1)?.[1]
+    assert.ok(id, 'Extrude UI output did not declare a result body')
+    await writeFile(`${output}/${name}.kcl`, generated)
+    const committed = await verifyReady(before.revision, before.implicitToken)
+    assert.equal(status.sockets.length, 1)
+    await checkpoint(name + '-committed', {
+      submittedAt,
+      readyAt: time(),
+      before,
+      committed,
+      id,
+    })
+    return id
+  }
+
+  async function runModelingLoop() {
+    if (!loopFromProfile) {
+      const prior = await source()
+      await page.getByTestId('sketch').click({ timeout: 10000 })
+      await page
+        .getByRole('button', { name: 'Cancel Sketch' })
+        .waitFor({ timeout: 12000 })
+      await page
+        .getByRole('button', { name: 'Top plane' })
+        .click({ timeout: 12000 })
+      await waitForSketch(prior)
+      assert.match(
+        (await source()).slice(prior.length),
+        /\bsketch\(on\s*=\s*XY/
+      )
+      await checkpoint('standalone-sketch-started')
+      await drawRectangle('standalone-sketch', [46, -6, 0], [62, 10, 0])
+    }
+    const first = await extrudeRectangle('first-extrusion', [54, 2, 0], 5)
+    const cap = [54, 2, 5]
+    await page.evaluate(
+      (point) => window.selectionEvidence.focusTop(point, 45),
+      cap
+    )
+    const before = await requestSketch('first-extrusion-cap', cap)
+    await waitForSketch(before)
+    const added = (await source()).slice(before.length)
+    assert.match(
+      added,
+      new RegExp(`faceOf\\(\\s*${first}\\s*,\\s*face\\s*=\\s*END\\)`)
+    )
+    await drawRectangle('attached-sketch', [51, -1, 5], [57, 5, 5])
+    await extrudeRectangle('second-extrusion', [54, 2, 5], 3)
+    await page.evaluate(() => window.selectionEvidence.focusTop([54, 2, 8], 36))
+    await pickCap('second-extrusion-cap', [54, 2, 8])
+    await checkpoint('modeling-loop-complete')
+  }
+
+  async function runSelectionReuse() {
+    const first = await state()
+    const unchangedStart = status.wire.length
+    await page.evaluate(() => window.selectionEvidence.render())
+    await verifyReady()
+    await page.waitForTimeout(250)
+    const unchanged = await state()
+    const unchangedRequests = status.wire
+      .slice(unchangedStart)
+      .filter(
+        (frame) =>
+          frame.direction === 'framesent' &&
+          frame.type === 'implicit_selection_glb'
+      )
+    assert.equal(unchanged.implicitToken, first.implicitToken)
+    await checkpoint('selection-unchanged-render', { first, unchangedRequests })
+
+    const button = page.getByTestId('code-pane-button')
+    if ((await button.getAttribute('aria-expanded')) !== 'true')
+      await button.click()
+    const code = page.getByTestId('area-editors.code').locator('.cm-content')
+    await code.focus()
+    await page.keyboard.press('ControlOrMeta+End')
+    const commentStart = status.wire.length
+    await page.keyboard.insertText('\n// Selection reuse control\n')
+    assert.ok((await source()).endsWith('// Selection reuse control\n'))
+    const comment = await verifyReady(unchanged.revision)
+    await page.waitForTimeout(250)
+    const commentRequests = status.wire
+      .slice(commentStart)
+      .filter(
+        (frame) =>
+          frame.direction === 'framesent' &&
+          frame.type === 'implicit_selection_glb'
+      )
+    assert.equal(comment.implicitToken, first.implicitToken)
+    assert.equal(status.sockets.length, 1)
+    await checkpoint('selection-comment-only', { first, commentRequests })
+    assert.equal(
+      unchangedRequests.length,
+      0,
+      'Unchanged Render requested a replacement GLB'
+    )
+    assert.equal(
+      commentRequests.length,
+      0,
+      'Comment edit requested a replacement GLB for the same token'
+    )
   }
 
   async function awaitHeldSelection(index) {
@@ -900,7 +1442,9 @@ cloud-sync = false
     }
   }
 
-  if (replayGenerated) {
+  if (rimReplay) {
+    await attempt('rim-kcl-replay', replayRim)
+  } else if (replayGenerated) {
     await attempt('generated-source-replay', async () => {
       await openScene()
       assert.equal(await source(), fixture)
@@ -917,6 +1461,10 @@ cloud-sync = false
       await attempt('controlled-stale', controlledSupersession)
     } else if (rimOperation) {
       await attempt('rim-operation', tryRimFillet)
+    } else if (modelingLoop) {
+      await attempt('modeling-loop', runModelingLoop)
+    } else if (selectionReuse) {
+      await attempt('selection-reuse', runSelectionReuse)
     } else if (authorImplicit) {
       await attempt('cold-cap', () =>
         enterAndDraw('cold-cap', [10, 8, 12], [16, 8, 12])
@@ -1009,5 +1557,6 @@ cloud-sync = false
   if (status.failures.length) process.exitCode = 1
 } finally {
   await browser.close()
+  await Promise.all(pendingFiles)
   await writeEvidence()
 }
