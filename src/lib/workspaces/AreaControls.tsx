@@ -22,7 +22,6 @@ import {
 } from '@src/lib/workspaces/layoutEdits'
 
 export type Editing = {
-  reveal?: boolean
   pins: (item: LayoutLeaf) => { label: string; run: () => void }[]
   track: (point?: Point) => void
   start: (
@@ -157,7 +156,7 @@ export function AreaControls({
                     ?.focus()
                 }
               }}
-              className="workspaceDropdown fixed z-50 flex max-h-[min(20rem,90vh)] w-56 flex-col overflow-y-auto rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
+              className="fixed z-50 flex max-h-[min(20rem,90vh)] w-56 flex-col overflow-y-auto rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
             >
               {item.areaId !== emptyId &&
                 action('Move or swap', () => edit.pick(item.id))}
