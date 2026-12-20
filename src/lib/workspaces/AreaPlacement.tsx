@@ -181,12 +181,6 @@ export function AreaSlot({
 }
 
 // A collapsed portal retains its children while its DOM is detached.
-export const AreaPresentation =
-  createContext<LayoutLeaf['presentation']>(undefined)
-export function useAreaPresentation() {
-  return useContext(AreaPresentation)
-}
-
 const AreaVisibility = createContext(true)
 
 export function useAreaVisibility() {

@@ -108,6 +108,16 @@ export function changeType(
   area: Pick<LayoutLeaf, 'scope' | 'areaId' | 'binding'>
 ) {
   return updateLayout(root, id, (node) =>
-    node.kind === 'area' ? { ...node, ...area, binding: area.binding } : node
+    node.kind === 'area'
+      ? {
+          ...node,
+          ...area,
+          binding: area.binding,
+          config:
+            node.areaId === area.areaId && node.scope === area.scope
+              ? node.config
+              : undefined,
+        }
+      : node
   )
 }

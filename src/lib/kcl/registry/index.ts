@@ -84,6 +84,7 @@ import { createKclExecution } from '@src/lib/kcl/execution/executor'
 import { createLogsView } from '@src/lib/kcl/registry/logs'
 import { defineDrawingsArea } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesArea } from '@src/lib/kcl/registry/variables'
+import { modelingPreview } from '@src/lib/kcl/modeling/preview'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { createSceneHandoffs } from '@src/lib/kcl/scene/connectionHandoff'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
@@ -205,7 +206,8 @@ export const kclEditorsExtension = factory({
     const contexts = signal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>(
       new Map()
     )
-    const modelingView = defineEditorArea(({ editor, instance, onDispose }) => {
+    const modelingView = defineEditorArea((host) => {
+      const { editor, instance, onDispose } = host
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
       const scene = openScene(
         { editor, instance, onDispose },
@@ -261,7 +263,7 @@ export const kclEditorsExtension = factory({
       onDispose(render.attach(editor, requestRender))
       let behavior: ReturnType<typeof createModelingBehavior>
       const context: ModelingViewRuntime = {
-        preview: signal(false),
+        preview: modelingPreview(host, () => context.selection.clear()),
         settings,
         get behavior() {
           return behavior

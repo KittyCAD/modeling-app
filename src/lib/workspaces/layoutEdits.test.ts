@@ -9,6 +9,7 @@ import {
   type Workspace,
 } from '@src/lib/workspaces/layout'
 import {
+  changeType,
   duplicateArea,
   moveArea,
   removeArea,
@@ -168,4 +169,45 @@ it('submits the final draft as one undoable edit after local undo and redo', () 
   current.undo()
   expect(current.get()).toEqual(initial.layout)
   expect(current.canUndo()).toBe(false)
+})
+
+it('keeps Area settings when repinning and drops them when switching types', () => {
+  const layout = {
+    ...area('model', 'file', 'kcl.modeling'),
+    config: { preview: true },
+  }
+  const pinned = changeType(layout, 'model', {
+    areaId: 'kcl.modeling',
+    scope: 'file',
+    binding: 'tab',
+  })
+  expect(leaves(pinned)[0].config).toEqual({ preview: true })
+  const code = changeType(pinned, 'model', {
+    areaId: 'editors.code',
+    scope: 'file',
+  })
+  expect(leaves(code)[0].config).toBeUndefined()
+})
+
+it('applies new placement defaults to a saved layout and respects explicit overrides', () => {
+  const storage = memory()
+  const model = area('model', 'file', 'kcl.modeling')
+  const workspace = { ...initial, layout: model }
+  createArrangement(workspace, undefined, storage).set({
+    ...model,
+    binding: 'tab',
+  })
+  const updated = {
+    ...workspace,
+    layout: { ...model, config: { preview: true } },
+  }
+  const restored = createArrangement(updated, undefined, storage)
+  expect(restored.get()).toMatchObject({
+    binding: 'tab',
+    config: { preview: true },
+  })
+  restored.set({ ...model, config: { preview: false } })
+  expect(createArrangement(updated, undefined, storage).get()).toMatchObject({
+    config: { preview: false },
+  })
 })

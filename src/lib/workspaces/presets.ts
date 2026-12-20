@@ -46,7 +46,7 @@ function projectHome(preview: boolean): Workspace {
   if (preview)
     children.push({
       ...area('modeling-scene', 'file', 'kcl.modeling'),
-      presentation: 'preview',
+      config: { preview: true },
     })
   return {
     id: 'home.preview',

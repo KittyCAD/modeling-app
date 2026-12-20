@@ -1,16 +1,12 @@
-import { useLayoutEffect } from 'react'
-import { useAreaPresentation } from '@src/lib/workspaces/AreaPlacement'
-import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
+import { computed, effect } from '@preact/signals-core'
+import type { EditorAreaHost } from '@src/lib/editors/registry/contract'
 
-export function useModelingPreview(view: ModelingViewContext) {
-  const presentation = useAreaPresentation()
-  useLayoutEffect(() => {
-    const preview = view.preview
-    if (!preview || presentation !== 'preview') return
-    preview.value = true
-    return () => {
-      view.selection.clear()
-      preview.value = false
-    }
-  }, [view, presentation])
+/** Preview belongs to this placement. A retained scene must lose its picks when editing resumes. */
+export function modelingPreview(
+  { config, onDispose }: Pick<EditorAreaHost, 'config' | 'onDispose'>,
+  clearSelection: () => void
+) {
+  const preview = computed(() => config?.value?.preview === true)
+  onDispose(effect(() => (preview.value ? clearSelection : undefined)))
+  return preview
 }
