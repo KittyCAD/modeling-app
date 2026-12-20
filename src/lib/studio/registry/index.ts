@@ -25,6 +25,12 @@ export default factory({
   create({ commands, models, projects, files }) {
     const studio = new Studio()
     let disposed = false
+    let rendering: string | undefined
+
+    function finishRender() {
+      if (rendering) toast.dismiss(rendering)
+      rendering = undefined
+    }
 
     function command(action: 'toggle' | 'save') {
       const id = `zds.studio.${action}`
@@ -63,7 +69,9 @@ export default factory({
               if (error) trap(error)
               return
             }
-            const png = await studio.capture(renderer)
+            if (rendering) return
+            rendering = toast.loading('Rendering high-resolution Studio PNG...')
+            const png = await studio.capture(renderer).finally(finishRender)
             const contents = new Uint8Array(await png.arrayBuffer())
             if (disposed || currentRenderer() !== renderer) return
             await exportSave({
@@ -83,6 +91,7 @@ export default factory({
       items: [command('toggle'), command('save')],
       dispose() {
         disposed = true
+        finishRender()
         studio.dispose()
       },
     }

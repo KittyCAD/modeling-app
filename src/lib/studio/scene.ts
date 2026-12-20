@@ -2,6 +2,8 @@ import { isArray } from '@src/lib/utils'
 import {
   Box3,
   Color,
+  FloatType,
+  type Camera,
   type Material,
   Mesh,
   MeshBasicMaterial,
@@ -11,6 +13,7 @@ import {
   UnsignedByteType,
   Vector3,
 } from 'three'
+import { ssaaPass } from 'three/examples/jsm/tsl/display/SSAAPassNode.js'
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js'
 import { renderOutput, rtt } from 'three/tsl'
 import {
@@ -113,16 +116,28 @@ export class StudioScene extends Scene {
     this.setFaces(faces)
   }
 
-  // The depth pass for ambient occlusion is single-sampled. Smooth silhouettes
-  // after tone mapping without allocating a supersampled 4K render target.
-  output(renderer: WebGPURenderer, lit: Node) {
-    this.color?.dispose()
-    this.color = rtt(
-      renderOutput(lit, renderer.toneMapping, renderer.outputColorSpace),
-      null,
-      null,
-      { depthBuffer: false, type: UnsignedByteType }
+  // Accumulate 16 subpixel samples for a still. The renderer uses reversed
+  // depth, so the sample and destination depth textures must both be floats.
+  exportPass(camera: Camera) {
+    const scenePass = ssaaPass(this, camera)
+    scenePass.sampleLevel = 4
+    const depth = scenePass.renderTarget.depthTexture
+    if (depth) depth.type = FloatType
+    return scenePass
+  }
+
+  output(renderer: WebGPURenderer, lit: Node, supersampled: boolean) {
+    const result = renderOutput(
+      lit,
+      renderer.toneMapping,
+      renderer.outputColorSpace
     )
+    if (supersampled) return result
+    this.color?.dispose()
+    this.color = rtt(result, null, null, {
+      depthBuffer: false,
+      type: UnsignedByteType,
+    })
     return fxaa(this.color)
   }
 

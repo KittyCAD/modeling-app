@@ -27,7 +27,11 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('@src/lib/exportSave', () => ({ exportSave: vi.fn() }))
 vi.mock('react-hot-toast', () => ({
-  default: { loading: vi.fn(), error: vi.fn() },
+  default: {
+    loading: vi.fn(() => 'progress'),
+    dismiss: vi.fn(),
+    error: vi.fn(),
+  },
 }))
 
 async function setup() {
@@ -61,6 +65,7 @@ async function setup() {
 it('targets the live editor and drops pending output when Studio is removed', async () => {
   const { preview, save, legacy, registry, toggle, capture, dispose } =
     await setup()
+  const dismiss = vi.spyOn(toast, 'dismiss')
   expect(preview.displayName).toBe('Toggle Studio Mode')
   expect(save.displayName).toBe('Save Studio Render')
   expect(preview.scopes).toEqual([MODE_MODELING_COMMAND_SCOPE])
@@ -71,7 +76,10 @@ it('targets the live editor and drops pending output when Studio is removed', as
   legacy.localRenderer = {}
   const saving = save.onSubmit()
   expect(capture.mock.calls[0][0]).toBe(legacy.localRenderer)
+  await save.onSubmit()
+  expect(capture).toHaveBeenCalledOnce()
   await registry.configure([])
+  expect(dismiss).toHaveBeenCalledWith('progress')
   pending.resolve(new Blob(['png']))
   await saving
   expect(dispose).toHaveBeenCalledOnce()

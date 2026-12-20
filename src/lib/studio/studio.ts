@@ -1,8 +1,11 @@
 import type { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
+import { disposeDrawnFaces } from '@src/clientSideScene/localRenderer/faceBatches'
+import { detailedFaces } from '@src/lib/studio/geometry'
+import { reportRejection } from '@src/lib/trap'
 import { StudioScene } from '@src/lib/studio/scene'
 import styles from './studio.module.css'
 
-const LONG_EDGE = 3840
+const LONG_EDGE = 5120
 const NOT_READY = 'Wait for a model to load before using Studio.'
 export type StudioRenderer = Pick<
   LocalRenderer,
@@ -19,6 +22,7 @@ function encodePng(canvas: HTMLCanvasElement) {
 }
 
 export class Studio {
+  private disposed = false
   private readonly active = new Map<StudioRenderer, StudioScene>()
 
   toggle(renderer: StudioRenderer) {
@@ -46,17 +50,31 @@ export class Studio {
       width: Math.max(1, Math.round(view.width * scale)),
       height: Math.max(1, Math.round(view.height * scale)),
     }
-    const active = this.active.get(renderer)
-    const scene = active ?? new StudioScene(view)
+    const camera = view.camera.clone()
+    // A disconnected or older engine can still save the loaded viewport mesh.
+    const detail = await detailedFaces(view).catch(reportRejection)
+    let scene: StudioScene | undefined
     try {
-      const png = renderer.readFrame(encodePng, size, scene)
+      if (this.disposed || renderer.getStudioView()?.faces !== view.faces) {
+        return Promise.reject(new Error('The model changed during rendering.'))
+      }
+      scene = new StudioScene({
+        renderer: view.renderer,
+        faces: detail?.objects ?? view.faces,
+      })
+      const png = renderer.readFrame(encodePng, size, { scene, camera })
       return png ?? Promise.reject(new Error(NOT_READY))
     } finally {
-      if (!active) scene.dispose()
+      scene?.dispose()
+      if (detail) {
+        disposeDrawnFaces(detail)
+        for (const face of detail.unbatched) face.geometry.dispose()
+      }
     }
   }
 
   dispose() {
+    this.disposed = true
     for (const renderer of this.active.keys()) renderer.setStudioScene(null)
   }
 }

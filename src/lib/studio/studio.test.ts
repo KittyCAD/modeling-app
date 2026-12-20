@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, Mesh } from 'three'
+import { BoxGeometry, Color, Mesh, PerspectiveCamera } from 'three'
 import {
   CubeRenderTarget,
   MeshStandardNodeMaterial,
@@ -6,6 +6,8 @@ import {
   type WebGPURenderer,
 } from 'three/webgpu'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { KITTYCAD_GLTF_BREP } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import { matchFinishes } from '@src/lib/studio/geometry'
 import { Studio, type StudioRenderer } from '@src/lib/studio/studio'
 import type { StudioScene } from '@src/lib/studio/scene'
 
@@ -37,10 +39,15 @@ function fixture() {
   const canvas = document.createElement('canvas')
   const blob = new Blob(['png'], { type: 'image/png' })
   const encode = vi.spyOn(canvas, 'toBlob').mockImplementation((cb) => cb(blob))
+  const camera = new PerspectiveCamera()
+  const exportModel = vi.fn(async () => [])
   const renderer: StudioRenderer = {
     getStudioView: () => ({
       renderer: {} as WebGPURenderer,
       faces,
+      sourceFaces: faces,
+      camera,
+      exportModel,
       container,
       width: 600,
       height: 800,
@@ -49,14 +56,18 @@ function fixture() {
       current?.dispose()
       current = scene
     },
-    readFrame(read, size, scene) {
-      expect(size).toEqual({ width: 2880, height: 3840 })
-      expect(scene?.environment).toBe(light.texture)
+    readFrame(read, size, frame) {
+      expect(size).toEqual({ width: 3840, height: 5120 })
+      expect(frame?.camera).not.toBe(camera)
+      expect(frame?.camera.position.x).toBe(0)
+      expect(frame?.scene.environment).toBe(light.texture)
       return read(canvas)
     },
   }
   return {
     studio,
+    camera,
+    exportModel,
     renderer,
     current: () => current,
     container,
@@ -94,9 +105,72 @@ it.each([0.7, 1])(
   }
 )
 
+it('matches split faces across reordered solids and rejects missing or mixed finishes', () => {
+  const { metal, paint } = fixture()
+  const faces = [new Mesh(undefined, metal), new Mesh(undefined, paint)]
+  faces.forEach((face, index) => {
+    face.userData = {
+      faceUuid: String(index),
+      bodyMeshIndex: index,
+      materialIndex: index,
+    }
+  })
+  const brep: KITTYCAD_GLTF_BREP = {
+    solids: [1, 0].map((mesh) => ({
+      mesh,
+      shells: [[1 - mesh, 1]],
+      extras: { KITTYCAD: { material: mesh } },
+    })),
+    shells: [
+      {
+        faces: [
+          [0, 1],
+          [1, 1],
+        ],
+      },
+      { faces: [[2, 1]] },
+    ],
+    faces: ['0', '0', '1'].map((uuid) => ({
+      surface: [0, 1],
+      loops: [],
+      extras: { KITTYCAD: { uuid } },
+    })),
+    loops: [],
+    edges: [],
+    vertices: [],
+    surfaces: [],
+    curves3D: [],
+  }
+  const mapped = matchFinishes(brep, faces)
+  expect(mapped?.get(0)).toBe(paint)
+  expect(mapped?.get(1)).toBe(metal)
+  brep.faces[1].extras.KITTYCAD.uuid = 'missing'
+  expect(matchFinishes(brep, faces)).toBeUndefined()
+  brep.faces[1].extras.KITTYCAD.uuid = '1'
+  expect(matchFinishes(brep, faces)).toBeUndefined()
+})
+
+it('drops a stale frame if the model changes while waiting for geometry', async () => {
+  const f = fixture()
+  const read = vi.spyOn(f.renderer, 'readFrame')
+  const capture = f.studio.capture(f.renderer)
+  f.renderer.getStudioView = () => null
+  await expect(capture).rejects.toThrow('model changed')
+  expect(read).not.toHaveBeenCalled()
+})
+
 it('captures at the viewport aspect and releases only temporary resources', async () => {
   const f = fixture()
-  await expect(f.studio.capture(f.renderer)).resolves.toBe(f.blob)
+  const capture = f.studio.capture(f.renderer)
+  f.camera.position.x = 10
+  await expect(capture).resolves.toBe(f.blob)
+  f.camera.position.x = 0
+  expect(f.exportModel).toHaveBeenCalledWith(
+    expect.objectContaining({
+      tessellation: { mode: 'accurate' },
+      extras: ['geometry_uuids'],
+    })
+  )
   expect(f.encode).toHaveBeenCalledWith(expect.any(Function), 'image/png')
   expect(f.current()).toBeNull()
   expect(f.dispose).toHaveBeenCalledOnce()
@@ -105,8 +179,8 @@ it('captures at the viewport aspect and releases only temporary resources', asyn
   f.encode.mockImplementationOnce((cb) => cb(null))
   await expect(f.studio.capture(f.renderer)).rejects.toThrow('encode')
   expect(f.current()).toBe(active)
-  expect(f.dispose).toHaveBeenCalledOnce()
+  expect(f.dispose).toHaveBeenCalledTimes(2)
   f.studio.dispose()
   expect(f.current()).toBeNull()
-  expect(f.dispose).toHaveBeenCalledTimes(2)
+  expect(f.dispose).toHaveBeenCalledTimes(3)
 })

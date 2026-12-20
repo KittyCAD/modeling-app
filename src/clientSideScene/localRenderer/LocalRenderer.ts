@@ -990,6 +990,7 @@ export class LocalRenderer {
     const { clientWidth: width, clientHeight: height } = this.container
     if (
       !this.gpu ||
+      !this.camera ||
       !this.isModelSettled ||
       !this.isLoadedSceneCurrent() ||
       this.executionPreviewModel ||
@@ -1004,6 +1005,9 @@ export class LocalRenderer {
       renderer: this.gpu.renderer,
       container: this.container,
       faces: this.drawnFaces.objects,
+      sourceFaces: this.drawnFaces.faces,
+      exportModel: this.host.exportModel,
+      camera: this.camera,
       width,
       height,
     }
@@ -1376,10 +1380,13 @@ export class LocalRenderer {
 
           // GTAO expects a regular depth texture. The renderer itself can keep
           // using MSAA, but this intermediate pass must be single-sampled.
-          const scenePass = pass(scene, camera, {
-            samples: 0,
-          })
-          if (LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT) {
+          const exporting = studio && size
+          const scenePass = exporting
+            ? studio.exportPass(camera)
+            : pass(scene, camera, { samples: 0 })
+          // Reconstruct normals from depth when accumulating color samples.
+          const useNormals = LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT && !exporting
+          if (useNormals) {
             scenePass.setMRT(
               mrt({
                 output,
@@ -1387,10 +1394,10 @@ export class LocalRenderer {
               })
             )
           }
-          const scenePassColor = LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT
+          const scenePassColor = useNormals
             ? scenePass.getTextureNode('output')
             : scenePass.getTextureNode()
-          const scenePassNormal = LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT
+          const scenePassNormal = useNormals
             ? scenePass.getTextureNode('normal')
             : null
           const scenePassDepth = scenePass.getTextureNode('depth')
@@ -1412,6 +1419,7 @@ export class LocalRenderer {
             ? (denoisePass.noiseNode as unknown as { value: Texture }).value
             : null
           this.configureAmbientOcclusion(aoPass, denoisePass, studio)
+          if (exporting) aoPass.samples.value = 96
 
           const pipeline = new RenderPipeline(renderer)
           pipeline.outputColorTransform = false
@@ -1424,7 +1432,9 @@ export class LocalRenderer {
           // enough contrast to make the setting visibly effective.
           const ambientOcclusion = aoOutput.r.mul(0.8).add(0.2)
           const lit = scenePassColor.mul(vec4(vec3(ambientOcclusion), 1))
-          pipeline.outputNode = studio ? studio.output(renderer, lit) : lit
+          pipeline.outputNode = studio
+            ? studio.output(renderer, lit, !!size)
+            : lit
 
           this.ambientOcclusionPipeline = {
             camera,
@@ -1607,24 +1617,31 @@ export class LocalRenderer {
   readFrame<T>(
     read: (canvas: HTMLCanvasElement) => T,
     size?: FrameSize,
-    studio?: StudioScene
+    studio?: {
+      scene: StudioScene
+      camera: PerspectiveCamera | OrthographicCamera
+    }
   ) {
     const { camera, gpu } = this
     if (!gpu || !camera) return undefined
     if (size) {
-      widenCameraToAspect(camera, size.width / size.height)
       this.baseRenderDirty = true
       try {
+        this.camera = studio?.camera ?? camera
+        widenCameraToAspect(this.camera, size.width / size.height)
         // Give a Studio export fresh AO passes at its own resolution, even
         // when the viewport was already drawn in this animation frame.
         if (studio) {
           this.depthDirty = true
           this.disposeAmbientOcclusionPipeline()
         }
-        this.render(size, studio)
+        this.render(size, studio?.scene)
         return read(gpu.renderer.domElement)
       } finally {
-        if (studio) this.disposeAmbientOcclusionPipeline()
+        if (studio) {
+          this.camera = camera
+          this.disposeAmbientOcclusionPipeline()
+        }
         // Copies the shared camera again, which also marks the base dirty.
         this.updateLocalCamera()
         this.render()
@@ -2929,9 +2946,12 @@ export function assignFaceUuids(gltf: KITTYCAD_GLTF) {
     // Each solid has its own glTF mesh, so this groups the faces by body.
     object.userData.bodyMeshIndex = meshIndex
     // Faces without triangles have no primitive, so primitives can't be matched to faces by order.
+    const primitive =
+      gltf.parser.json.meshes?.[meshIndex]?.primitives?.[primitiveIndex]
+    // Keep the source material identity before coplanar faces get depth-biased copies.
+    object.userData.materialIndex = primitive?.material
     const faceIndex: number | null | undefined =
-      gltf.parser.json.meshes?.[meshIndex]?.primitives?.[primitiveIndex]?.extras
-        ?.KITTYCAD?.faceIndex
+      primitive?.extras?.KITTYCAD?.faceIndex
     const face =
       typeof faceIndex === 'number' ? brep.faces[faceIndex] : undefined
     const uuid = face?.extras?.KITTYCAD?.uuid
