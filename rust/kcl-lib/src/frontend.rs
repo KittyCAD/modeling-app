@@ -894,27 +894,7 @@ impl SketchApi for FrontendState {
         sketch: ObjectId,
     ) -> ExecResult<SceneGraph> {
         // TODO: Check version.
-        #[cfg(not(target_arch = "wasm32"))]
-        let _ = sketch;
-        #[cfg(target_arch = "wasm32")]
-        if self.scene_graph.sketch_mode != Some(sketch) {
-            web_sys::console::warn_1(
-                &format!(
-                    "WARNING: exit_sketch: current state's sketch mode ID doesn't match the given sketch ID; state={:#?}, given={sketch:?}",
-                    self.scene_graph.sketch_mode
-                )
-                .into(),
-            );
-        }
-        self.scene_graph.sketch_mode = None;
-
-        // Execute.
-        let outcome = ctx.run_with_caching(self.program.clone()).await?;
-
-        // exit_sketch doesn't run freedom analysis, just clears sketch_mode
-        self.update_state_after_exec(outcome, false);
-
-        Ok(self.scene_graph_for_ui())
+        Ok(self.exit_sketch_with_outcome(ctx, sketch).await?.new_graph)
     }
 
     async fn delete_sketch(
@@ -1973,6 +1953,40 @@ impl FrontendState {
     pub async fn evaluate_expression(&self, ctx: &ExecutorContext, mut program: Program) -> ExecResult<ExecOutcome> {
         program.ast.inner_attrs.clone_from(&self.program.ast.inner_attrs);
         ctx.run_mock(&program, &MockConfig::default()).await
+    }
+
+    /// Complete a sketch and retain the execution outcome for the scene owner.
+    pub async fn exit_sketch_with_outcome(
+        &mut self,
+        ctx: &ExecutorContext,
+        sketch: ObjectId,
+    ) -> ExecResult<SceneGraphDelta> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = sketch;
+        #[cfg(target_arch = "wasm32")]
+        if self.scene_graph.sketch_mode != Some(sketch) {
+            web_sys::console::warn_1(
+                &format!(
+                    "WARNING: exit_sketch: current state's sketch mode ID doesn't match the given sketch ID; state={:#?}, given={sketch:?}",
+                    self.scene_graph.sketch_mode
+                )
+                .into(),
+            );
+        }
+        self.scene_graph.sketch_mode = None;
+
+        // Execute.
+        let outcome = ctx.run_with_caching(self.program.clone()).await?;
+
+        // exit_sketch doesn't run freedom analysis, just clears sketch_mode
+        let outcome = self.update_state_after_exec(outcome, false);
+
+        Ok(SceneGraphDelta {
+            new_graph: self.scene_graph_for_ui(),
+            new_objects: Vec::new(),
+            invalidates_ids: true,
+            exec_outcome: outcome,
+        })
     }
 
     pub async fn hack_set_program(&mut self, ctx: &ExecutorContext, program: Program) -> ExecResult<SetProgramOutcome> {

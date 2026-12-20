@@ -1000,6 +1000,7 @@ pub struct ExecutorContext {
     /// KCL. This might need to be false if the engine server is disabling
     /// rendering because it's in a headless context.
     pub configure_engine_render: bool,
+    full_replay: bool,
     /// If the last execution needed order-independent transparency (OIT).
     /// In a CPU-only engine, this to see if you should enable OIT in the engine.
     /// In a GPU-enabled engine, this is done for you by the KCL runtime during the `appearance` function.
@@ -1236,6 +1237,12 @@ impl ExecutorContext {
         self
     }
 
+    /// Keep exact cache hits and fully replay changed programs on a guarded field session.
+    pub fn with_full_replay(mut self, full_replay: bool) -> Self {
+        self.full_replay = full_replay;
+        self
+    }
+
     /// Create a live executor with the legacy sketch paths used by
     /// `ExecKclProject`. The engine calls this constructor directly. Released
     /// CLI and Python clients deserialize the entire response, including paths
@@ -1281,6 +1288,7 @@ impl ExecutorContext {
             node_path_format: NodePathFormat::Current,
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
+            full_replay: false,
             needs_oit: Default::default(),
         }
     }
@@ -1297,6 +1305,7 @@ impl ExecutorContext {
             node_path_format: self.node_path_format,
             machine_call_depth_limit: self.machine_call_depth_limit,
             configure_engine_render: true,
+            full_replay: self.full_replay,
             needs_oit: self.needs_oit.clone(),
         }
     }
@@ -1432,6 +1441,7 @@ impl ExecutorContext {
             node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
+            full_replay: false,
             needs_oit: Default::default(),
         }
     }
@@ -1449,6 +1459,7 @@ impl ExecutorContext {
             node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
+            full_replay: false,
             needs_oit: Default::default(),
         }
     }
@@ -1473,6 +1484,7 @@ impl ExecutorContext {
             node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
+            full_replay: false,
             needs_oit: Default::default(),
         })
     }
@@ -1490,6 +1502,7 @@ impl ExecutorContext {
             node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
+            full_replay: false,
             needs_oit: Default::default(),
         }
     }
@@ -1867,8 +1880,11 @@ impl ExecutorContext {
 
     /// Plan, execute, and save in separate phases so cache-management stack
     /// frames are not held underneath deep KCL execution in debug builds.
-    pub fn run_with_caching(&self, program: crate::Program) -> impl Future<Output = Result<ExecOutcome, KclErrorWithOutputs>> + '_ {
-        self.run_with_caching_policy(program, false)
+    pub fn run_with_caching(
+        &self,
+        program: crate::Program,
+    ) -> impl Future<Output = Result<ExecOutcome, KclErrorWithOutputs>> + '_ {
+        self.run_with_caching_policy(program, self.full_replay)
     }
 
     /// Opt-in field sessions keep exact cache hits, but require a leading clear
@@ -3053,6 +3069,7 @@ pub(crate) fn new_mock_executor_context(project_directory: Option<TypedPath>) ->
         node_path_format: Default::default(),
         machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
         configure_engine_render: true,
+        full_replay: false,
         needs_oit: Default::default(),
     }
 }
@@ -3702,6 +3719,7 @@ appearance(body, color = "#dba09a", opacity = {opacity})
             node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
+            full_replay: false,
             needs_oit: Default::default(),
         };
         let mut exec_state = ExecState::new_with_memory_backend(&ctx, backend);
@@ -6887,6 +6905,7 @@ face = disc()
             node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
+            full_replay: false,
             needs_oit: Default::default(),
         }
     }
@@ -9420,6 +9439,7 @@ feature(2mm, label = "outer")
             node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
+            full_replay: false,
             needs_oit: Default::default(),
         };
         let mut exec_state = ExecState::new(&ctx);

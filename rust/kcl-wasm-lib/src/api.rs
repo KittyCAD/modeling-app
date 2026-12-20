@@ -181,7 +181,12 @@ impl Context {
     /// Set the current program AST and execute it. Temporary hack for
     /// development purposes only.
     #[wasm_bindgen]
-    pub async fn hack_set_program(&self, program_ast_json: &str, settings: &str) -> Result<JsValue, JsValue> {
+    pub async fn hack_set_program(
+        &self,
+        program_ast_json: &str,
+        settings: &str,
+        full_replay: Option<bool>,
+    ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
         let program: Program =
@@ -192,6 +197,7 @@ impl Context {
             .executor_for_operation(settings, None, ExecutionMode::Engine)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
+        let ctx = ctx.with_full_replay(full_replay.unwrap_or(false));
 
         let result = guard
             .hack_set_program(&ctx, program)
@@ -250,6 +256,7 @@ impl Context {
         version_json: &str,
         args_json: &str,
         settings: &str,
+        full_replay: Option<bool>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
@@ -266,6 +273,7 @@ impl Context {
             .executor_for_operation(settings, None, ExecutionMode::Engine)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
+        let ctx = ctx.with_full_replay(full_replay.unwrap_or(false));
 
         let (source_delta, scene_graph_delta, sketch_id) = guard
             .new_sketch(&ctx, project, file, version, args)
@@ -331,7 +339,13 @@ impl Context {
 
     /// Exit sketch mode.
     #[wasm_bindgen]
-    pub async fn exit_sketch(&self, version_json: &str, sketch_json: &str, settings: &str) -> Result<JsValue, JsValue> {
+    pub async fn exit_sketch(
+        &self,
+        version_json: &str,
+        sketch_json: &str,
+        settings: &str,
+        full_replay: Option<bool>,
+    ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
         let version: kcl_lib::front::Version =
@@ -343,6 +357,16 @@ impl Context {
             .executor_for_operation(settings, None, ExecutionMode::Engine)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
+        let full_replay = full_replay.unwrap_or(false);
+        let ctx = ctx.with_full_replay(full_replay);
+        if full_replay {
+            let delta = guard
+                .exit_sketch_with_outcome(&ctx, sketch)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?;
+            return JsValue::from_serde(&delta)
+                .map_err(|e| format!("Could not serialize exit sketch outcome. {TRUE_BUG} Details: {e}").into());
+        }
 
         let result = guard
             .exit_sketch(&ctx, version, sketch)
@@ -360,6 +384,7 @@ impl Context {
         version_json: &str,
         sketch_json: &str,
         settings: &str,
+        full_replay: Option<bool>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
@@ -372,6 +397,7 @@ impl Context {
             .executor_for_operation(settings, None, ExecutionMode::Engine)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
+        let ctx = ctx.with_full_replay(full_replay.unwrap_or(false));
 
         let result = guard
             .delete_sketch(&ctx, version, sketch)

@@ -7032,6 +7032,7 @@ d = b + c
             node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
+            full_replay: false,
             needs_oit: Default::default(),
         };
         let mut exec_state = ExecState::new(&exec_ctxt);

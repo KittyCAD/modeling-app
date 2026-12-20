@@ -3100,6 +3100,7 @@ result = countdown(9000)
             node_path_format: Default::default(),
             machine_call_depth_limit: 10_000,
             configure_engine_render: true,
+            full_replay: false,
             needs_oit: Default::default(),
         };
         let mut exec_state = ExecState::new(&exec_ctxt);
