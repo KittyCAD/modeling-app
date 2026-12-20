@@ -5,8 +5,9 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
 import { decode } from '@msgpack/msgpack'
-import { chromium } from '@playwright/test'
+import { chromium, expect } from '@playwright/test'
 import { PNG } from 'pngjs'
+import { openDesktopTiming } from './desktop-timing.mjs'
 import { attachEditorBenchmark } from './editor-browser.mjs'
 import { classifyImage } from './editor-trace.mjs'
 
@@ -121,7 +122,9 @@ const [sample, out] = process.argv.slice(2)
 const projectRoot = process.env.EDITOR_PROJECT_DIR
 const openOnly = Boolean(projectRoot)
 const gearWitnesses = process.env.EDITOR_GEAR_WITNESSES === '1'
+const bearingWitnesses = process.env.EDITOR_BEARING_WITNESSES === '1'
 assert.ok(!gearWitnesses || (openOnly && sample === 'gear-rack'))
+assert.ok(!bearingWitnesses || (openOnly && sample === 'pillow-block-bearing'))
 assert.ok(
   (openOnly || Object.hasOwn(samples, sample)) &&
     typeof sample === 'string' &&
@@ -184,7 +187,7 @@ const edited = fixture.editedControl
     : source
 const seedUrl = new URL('/__assembly_editor_seed__', origin)
 const document = `assembly-${sample}`
-const editorUrl = new URL(
+let editorUrl = new URL(
   `/local/${encodeURIComponent('/documents/' + document)}`,
   origin
 )
@@ -207,18 +210,51 @@ const snapshots = new Map()
 const selectionReplies = new Map()
 const timeout = Number(process.env.EDITOR_WAIT_MS || 120000)
 assert.ok(Number.isSafeInteger(timeout) && timeout > 0)
+const electronBin = process.env.ZDS_TIMING_ELECTRON
+assert(
+  !electronBin || openOnly,
+  'Desktop assembly timing requires an unchanged project directory'
+)
+const viewport = { width: 1300, height: 900 }
+const timingSettings = [
+  '[settings.modeling]',
+  'use_local_renderer = true',
+  'enable_ssao = false',
+  'camera_projection = "orthographic"',
+  '[settings.app.appearance]',
+  'theme = "light"',
+  '[settings.plugins]',
+  'zookeeper = false',
+  'cloud-sync = false',
+  '',
+].join('\n')
 
 await mkdir(out, { recursive: true })
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_BIN,
-  headless: false,
-  args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'],
-})
+let browser
+let desktop
 try {
-  const context = await browser.newContext({
-    viewport: { width: 1300, height: 900 },
-    serviceWorkers: 'block',
-  })
+  let context
+  if (electronBin) {
+    desktop = await openDesktopTiming({
+      executablePath: electronBin,
+      app: origin,
+      engine,
+      files: Object.fromEntries(projectFiles),
+      settings: timingSettings,
+      viewport,
+      wait: timeout,
+    })
+    editorUrl = desktop.editor
+    context = desktop.context
+    Object.assign(report, desktop.version)
+  } else {
+    browser = await chromium.launch({
+      executablePath: process.env.CHROME_BIN,
+      headless: false,
+      args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'],
+    })
+    context = await browser.newContext({ viewport, serviceWorkers: 'block' })
+  }
   await context.route('**/*', (route) =>
     new URL(route.request().url()).origin === origin.origin
       ? route.continue()
@@ -234,7 +270,7 @@ try {
       body: '<title>Local assembly seed</title>',
     })
   )
-  const page = await context.newPage()
+  const page = desktop?.page ?? (await context.newPage())
   page.on('websocket', (ws) => {
     const url = new URL(ws.url())
     if (!isEngine(url)) return
@@ -308,50 +344,37 @@ try {
       report.frames.push(frame)
     })
   })
-  await page.goto(seedUrl.href)
-  await page.evaluate(
-    async ({ document, projectFiles }) => {
-      const root = await navigator.storage.getDirectory()
-      const documents = await root.getDirectoryHandle('documents', {
-        create: true,
-      })
-      const folder = await documents.getDirectoryHandle(document, {
-        create: true,
-      })
-      async function write(directory, name, text) {
-        const file = await directory.getFileHandle(name, { create: true })
-        const stream = await file.createWritable()
-        await stream.write(text)
-        await stream.close()
-      }
-      for (const [name, text] of projectFiles) {
-        const parts = name.split('/')
-        const file = parts.pop()
-        let parent = folder
-        for (const part of parts) {
-          parent = await parent.getDirectoryHandle(part, { create: true })
+  if (!desktop) {
+    await page.goto(seedUrl.href)
+    await page.evaluate(
+      async ({ document, projectFiles, timingSettings }) => {
+        const root = await navigator.storage.getDirectory()
+        const documents = await root.getDirectoryHandle('documents', {
+          create: true,
+        })
+        const folder = await documents.getDirectoryHandle(document, {
+          create: true,
+        })
+        async function write(directory, name, text) {
+          const file = await directory.getFileHandle(name, { create: true })
+          const stream = await file.createWritable()
+          await stream.write(text)
+          await stream.close()
         }
-        await write(parent, file, text)
-      }
-      await write(
-        root,
-        'settings.toml',
-        [
-          '[settings.modeling]',
-          'use_local_renderer = true',
-          'enable_ssao = false',
-          'camera_projection = "orthographic"',
-          '[settings.app.appearance]',
-          'theme = "light"',
-          '[settings.plugins]',
-          'zookeeper = false',
-          'cloud-sync = false',
-          '',
-        ].join('\n')
-      )
-    },
-    { document, projectFiles }
-  )
+        for (const [name, text] of projectFiles) {
+          const parts = name.split('/')
+          const file = parts.pop()
+          let parent = folder
+          for (const part of parts) {
+            parent = await parent.getDirectoryHandle(part, { create: true })
+          }
+          await write(parent, file, text)
+        }
+        await write(root, 'settings.toml', timingSettings)
+      },
+      { document, projectFiles, timingSettings }
+    )
+  }
   const coldStarted = startTime()
   report.coldStartedAtMs = coldStarted
   await page.goto(editorUrl.href, { waitUntil: 'domcontentloaded', timeout })
@@ -372,17 +395,24 @@ try {
     }
     assert.ok(report.fieldRefusal, 'No typed field refusal received')
   } else {
-    await driveEditor(page, coldStarted)
+    await driveEditor(page, coldStarted, desktop?.capture)
   }
 } catch (error) {
   report.failure = { name: error.name, message: error.message }
   throw error
 } finally {
-  await browser.close()
+  await desktop?.close()
+  await browser?.close()
   await writeFile(`${out}/editor.json`, JSON.stringify(report, null, 2) + '\n')
 }
 
-async function driveEditor(page, coldStarted) {
+async function driveEditor(page, coldStarted, desktopCapture) {
+  const captureWindow = async (path) => {
+    if (!desktopCapture) return page.screenshot({ path })
+    const pixels = await desktopCapture()
+    if (path) await writeFile(path, pixels)
+    return pixels
+  }
   await page.waitForFunction(
     () => window.app?.settings.actor.getSnapshot().matches('idle'),
     null,
@@ -575,8 +605,30 @@ async function driveEditor(page, coldStarted) {
           )
       }
       const before = await page.evaluate(() => window.assemblyInteractive())
-      const shot = await page.screenshot({ path: `${out}/${name}.png` })
+      const shot = await captureWindow(`${out}/${name}.png`)
       result.firstScreenshotObservedMs = startTime() - started
+      if (bearingWitnesses) {
+        assert(before.rect, 'Bearing viewport unavailable')
+        let frame = shot
+        let observed = result.firstScreenshotObservedMs
+        let witness = bearingPixels(frame, before.rect)
+        if (!witness.ok) {
+          await expect
+            .poll(
+              async () => {
+                frame = await captureWindow()
+                observed = startTime() - started
+                witness = bearingPixels(frame, before.rect)
+                return witness.ok
+              },
+              { timeout, intervals: [100, 200, 400] }
+            )
+            .toBe(true)
+        }
+        result.firstVerifiedScreenshotMs = observed
+        result.bearingPixels = witness
+        await writeFile(`${out}/${name}-verified.png`, frame)
+      }
       const selectedState = await page.evaluate(() =>
         window.editorBenchmark.state()
       )
@@ -608,7 +660,7 @@ async function driveEditor(page, coldStarted) {
             { timeout: 3500 }
           )
           result.cameraNavigation = true
-          await page.screenshot({ path: `${out}/zoom.png` })
+          await captureWindow(`${out}/zoom.png`)
         } catch {
           result.cameraNavigation = false
         }
@@ -648,7 +700,7 @@ async function driveEditor(page, coldStarted) {
             references: picked.displayed,
             statusLabel: picked.selectionLabel,
           }
-          await page.screenshot({ path: `${out}/picked.png` })
+          await captureWindow(`${out}/picked.png`)
           break
         }
       }
@@ -861,4 +913,39 @@ async function driveEditor(page, coldStarted) {
     ],
     'Unexpected fallback or handshake'
   )
+}
+
+function bearingPixels(bytes, rect) {
+  const { data, width, height } = PNG.sync.read(bytes)
+  let blueStock = 0
+  let darkRace = 0
+  let paleBore = 0
+  for (let v = 0.2; v < 0.8; v += 0.005) {
+    const y = Math.round(rect.top + v * rect.height)
+    for (let u = 0.1; u < 0.9; u += 0.005) {
+      const x = Math.round(rect.left + u * rect.width)
+      if (x < 0 || x >= width || y < 0 || y >= height) continue
+      const i = 4 * (y * width + x)
+      const [r, g, b] = data.subarray(i, i + 3)
+      if (b > 100 && b > r * 1.6 && b > g * 1.25) blueStock++
+      if (Math.abs(u - 0.5) < 0.14 && Math.abs(v - 0.48) < 0.14) {
+        if (
+          Math.max(r, g, b) < 90 &&
+          Math.max(r, g, b) - Math.min(r, g, b) < 30
+        )
+          darkRace++
+        if (
+          Math.min(r, g, b) > 180 &&
+          Math.max(r, g, b) - Math.min(r, g, b) < 25
+        )
+          paleBore++
+      }
+    }
+  }
+  return {
+    ok: blueStock > 1700 && darkRace > 60 && paleBore > 60,
+    blueStock,
+    darkRace,
+    paleBore,
+  }
 }

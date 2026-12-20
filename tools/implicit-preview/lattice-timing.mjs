@@ -7,6 +7,7 @@ import { decode } from '@msgpack/msgpack'
 import { chromium, expect } from '@playwright/test'
 import { PNG } from 'pngjs'
 
+import { openDesktopTiming } from './desktop-timing.mjs'
 import { attachEditorBenchmark } from './editor-browser.mjs'
 
 const [out, mode, repeat = '3'] = process.argv.slice(2)
@@ -47,7 +48,7 @@ const viewport = { width: 1300, height: 900 }
 const wait = Number(process.env.EDITOR_WAIT_MS ?? 90000)
 assert(Number.isSafeInteger(wait) && wait > 0)
 const seed = new URL('/__lattice_timing_seed__', app)
-const editor = new URL(
+let editor = new URL(
   '/local/' + encodeURIComponent('/documents/lattice-timing'),
   app
 )
@@ -57,12 +58,34 @@ const clock = () => performance.timeOrigin + performance.now()
 const trace = process.env.LATTICE_STARTUP_TRACE === '1'
 const pipelineTrace = process.env.LATTICE_PIPELINE_TRACE === '1'
 const disableGpuVsync = process.env.LATTICE_DISABLE_GPU_VSYNC === '1'
+const electronBin = process.env.ZDS_TIMING_ELECTRON
+assert(
+  !electronBin || !disableGpuVsync,
+  'Desktop measurements use normal pacing'
+)
 const passivePixels = process.env.LATTICE_PASSIVE_PIXELS === '1'
+const measureClick = process.env.LATTICE_MEASURE_CLICK === '1'
+const omitCubeContext = process.env.LATTICE_DIAGNOSTIC_OMIT_CUBE_CONTEXT === '1'
+const settings = [
+  '[settings.modeling]',
+  'use_local_renderer = true',
+  'enable_ssao = false',
+  'camera_projection = "orthographic"',
+  '[settings.app.appearance]',
+  'theme = "light"',
+  '[settings.plugins]',
+  'zookeeper = false',
+  'cloud-sync = false',
+  '',
+].join('\n')
 const report = {
   mode,
+  runtime: electronBin ? 'electron' : 'chrome',
   viewport,
   trace,
   pipelineTrace,
+  measureClick,
+  omitCubeContext,
   passivePixels,
   paced: !disableGpuVsync,
   hashes: Object.fromEntries(
@@ -86,26 +109,61 @@ await mkdir(out)
 const save = () =>
   writeFile(`${out}/report.json`, JSON.stringify(report, null, 2) + '\n')
 let browser
+let desktop
+let page
 
 try {
-  browser = await chromium.launch({
-    executablePath: process.env.CHROME_BIN,
-    headless: false,
-    args: [
-      '--enable-unsafe-webgpu',
-      '--ignore-gpu-blocklist',
-      ...(disableGpuVsync ? ['--disable-gpu-vsync'] : []),
-    ],
-  })
-  const context = await browser.newContext({
-    viewport,
-    serviceWorkers: 'block',
-  })
+  let context
+  if (electronBin) {
+    desktop = await openDesktopTiming({
+      executablePath: electronBin,
+      app,
+      engine,
+      files: { 'main.kcl': initial },
+      settings,
+      viewport,
+      wait,
+    })
+    context = desktop.context
+    editor = desktop.editor
+    Object.assign(report, desktop.version)
+    report.graphics = await desktop.graphics()
+  } else {
+    browser = await chromium.launch({
+      executablePath: process.env.CHROME_BIN,
+      headless: false,
+      args: [
+        '--enable-unsafe-webgpu',
+        '--ignore-gpu-blocklist',
+        ...(disableGpuVsync ? ['--disable-gpu-vsync'] : []),
+      ],
+    })
+    context = await browser.newContext({
+      viewport,
+      serviceWorkers: 'block',
+    })
+  }
   await context.route('**/*', (route) =>
     new URL(route.request().url()).origin === app.origin
       ? route.continue()
       : route.abort()
   )
+  if (omitCubeContext) {
+    // Diagnostic A/B only. Leave the model view and the rest of KCL unchanged.
+    report.cubeModuleReplacements = 0
+    await context.route(
+      (url) =>
+        url.origin === app.origin &&
+        url.pathname === '/src/components/gizmo/GizmoRenderer.ts',
+      (route) => {
+        report.cubeModuleReplacements++
+        return route.fulfill({
+          contentType: 'application/javascript',
+          body: 'export default class { setTheme() {} setDisabled() {} dispose() {} }',
+        })
+      }
+    )
+  }
   await context.routeWebSocket(
     (url) => !engineSocket(url) && url.host !== app.host,
     (socket) => socket.close()
@@ -116,7 +174,14 @@ try {
       body: '<title>Local Lattice timing</title>',
     })
   )
-  const page = await context.newPage()
+  page = desktop?.page ?? (await context.newPage())
+  if (desktop) {
+    report.pageErrors = []
+    page.on('pageerror', (error) => {
+      if (report.pageErrors.length < 10)
+        report.pageErrors.push(String(error.message).slice(0, 400))
+    })
+  }
   page.on('websocket', (socket) => {
     const url = new URL(socket.url())
     if (!engineSocket(url)) return
@@ -167,37 +232,29 @@ try {
     }
   })
 
-  await page.goto(seed.href)
-  await page.evaluate(async (source) => {
-    const root = await navigator.storage.getDirectory()
-    const docs = await root.getDirectoryHandle('documents', { create: true })
-    const folder = await docs.getDirectoryHandle('lattice-timing', {
-      create: true,
-    })
-    async function write(dir, name, text) {
-      const handle = await dir.getFileHandle(name, { create: true })
-      const writer = await handle.createWritable()
-      await writer.write(text)
-      await writer.close()
-    }
-    await write(folder, 'main.kcl', source)
-    await write(
-      root,
-      'settings.toml',
-      [
-        '[settings.modeling]',
-        'use_local_renderer = true',
-        'enable_ssao = false',
-        'camera_projection = "orthographic"',
-        '[settings.app.appearance]',
-        'theme = "light"',
-        '[settings.plugins]',
-        'zookeeper = false',
-        'cloud-sync = false',
-        '',
-      ].join('\n')
+  if (!desktop) {
+    await page.goto(seed.href)
+    await page.evaluate(
+      async ({ source, settings }) => {
+        const root = await navigator.storage.getDirectory()
+        const docs = await root.getDirectoryHandle('documents', {
+          create: true,
+        })
+        const folder = await docs.getDirectoryHandle('lattice-timing', {
+          create: true,
+        })
+        async function write(dir, name, text) {
+          const handle = await dir.getFileHandle(name, { create: true })
+          const writer = await handle.createWritable()
+          await writer.write(text)
+          await writer.close()
+        }
+        await write(folder, 'main.kcl', source)
+        await write(root, 'settings.toml', settings)
+      },
+      { source: initial, settings }
     )
-  }, initial)
+  }
 
   const cdp = await context.newCDPSession(page)
   cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
@@ -220,6 +277,23 @@ try {
       window.latticeLongTasks = []
       window.latticeDeviceCalls = []
       window.latticePipeline = []
+      window.latticeAdapters = []
+      if (navigator.gpu) {
+        const requestAdapter = navigator.gpu.requestAdapter.bind(navigator.gpu)
+        navigator.gpu.requestAdapter = async (...args) => {
+          const adapter = await requestAdapter(...args)
+          const info = adapter?.info
+          if (info)
+            window.latticeAdapters.push({
+              vendor: info.vendor,
+              architecture: info.architecture,
+              device: info.device,
+              description: info.description,
+              fallback: info.isFallbackAdapter,
+            })
+          return adapter
+        }
+      }
       new PerformanceObserver((list) => {
         for (const entry of list.getEntries())
           window.latticeLongTasks.push({
@@ -323,8 +397,14 @@ try {
     await cdp.send('Profiler.start')
   }
   const coldStart = clock()
+  // Force a document navigation in desktop, whose project route lives after a hash.
+  if (desktop) editor.searchParams.set('desktop-timing', '1')
   await page.goto(editor.href, { waitUntil: 'domcontentloaded', timeout: wait })
   await page.bringToFront()
+  assert.deepEqual(await page.evaluate(() => [innerWidth, innerHeight]), [
+    viewport.width,
+    viewport.height,
+  ])
   const timeOrigin = await page.evaluate(() => performance.timeOrigin)
   report.timeOrigin = timeOrigin
   await expect
@@ -353,6 +433,9 @@ try {
     ].find(({ executor }) => executor.editor.src.peek()?.endsWith('/main.kcl'))
     const { sceneInfra } = view.session.resource.peek()
     const renderer = sceneInfra.localRenderer
+    void renderer.gpu?.device?.lost.then(({ reason, message }) => {
+      window.latticeGpuLoss = { at: performance.now(), reason, message }
+    })
     if (pipeline) {
       for (const name of [
         'render',
@@ -385,11 +468,11 @@ try {
       }
     }
     window.latticeTiming = {
-      async focus() {
+      async focus(picking = false) {
         await sceneInfra.camControls.setCameraToAxis({
           axis: '-y',
-          target: { x: 20, y: 0, z: 20 },
-          distance: 105,
+          target: picking ? { x: 30, y: 0, z: 0 } : { x: 20, y: 0, z: 20 },
+          distance: picking ? 86 : 105,
         })
       },
       witnesses() {
@@ -421,6 +504,7 @@ try {
           radius: [1, -1].flatMap((dx) =>
             [1, -1].map((dz) => uv(20 + dx * 4.24, 0, 20 + dz * 4.24))
           ),
+          firstCopy: uv(20, 0, 0),
           camera: [
             ...camera.matrixWorldInverse.elements,
             ...camera.projectionMatrix.elements,
@@ -471,6 +555,7 @@ try {
             assert(!failure, `Selection failure: ${failure?.reason}`)
           }
           state = current
+          report.lastObservedStage = { label, state }
           return (
             current.matches &&
             current.revision > previous &&
@@ -487,6 +572,11 @@ try {
       )
       .toBe(true)
     const pickerObservedAt = clock()
+    assert.equal(
+      await page.evaluate(() => performance.timeOrigin),
+      timeOrigin,
+      'Document reloaded during the timed run'
+    )
     if (mode === 'implicit') {
       const field = JSON.parse(snapshots.get(state.implicitToken))
       assert.equal(field.bodies.length, 54)
@@ -585,7 +675,9 @@ try {
     await expect
       .poll(
         async () => {
-          final = await page.screenshot({ animations: 'allow', timeout: wait })
+          final = desktop
+            ? await desktop.capture()
+            : await page.screenshot({ animations: 'allow', timeout: wait })
           verifiedScreenshotAt = clock()
           finalPixels = PNG.sync.read(final)
           visual = inspectSettled(finalPixels)
@@ -594,6 +686,11 @@ try {
         { timeout: wait, intervals: [80, 150, 300] }
       )
       .toBe(true)
+      .catch(async (error) => {
+        if (final) await writeFile(`${out}/${label}-unverified.png`, final)
+        report.unverifiedPixels = visual ?? null
+        throw error
+      })
     const inspect = camera
       ? inspectSettled
       : coldWitnesses(finalPixels, witness.rect)
@@ -662,12 +759,23 @@ try {
   }
   if (Number(repeat)) {
     await page.evaluate(() => window.latticeTiming.focus())
-    await page.waitForTimeout(1100)
-    const camera = await page.evaluate(() => window.latticeTiming.witnesses())
-    assert(
-      inspectRadius(PNG.sync.read(await page.screenshot()), camera, false).ok,
-      'Camera witness failed on original radius'
-    )
+    let camera
+    let baselineShot
+    await expect
+      .poll(
+        async () => {
+          camera = await page.evaluate(() => window.latticeTiming.witnesses())
+          baselineShot = await (desktop ? desktop.capture() : page.screenshot())
+          return inspectRadius(PNG.sync.read(baselineShot), camera, false).ok
+        },
+        { timeout: wait, intervals: [100, 200, 300] }
+      )
+      .toBe(true)
+      .catch(async (error) => {
+        if (baselineShot)
+          await writeFile(`${out}/camera-baseline-unverified.png`, baselineShot)
+        throw error
+      })
     for (let i = 0; i < Number(repeat); i++) {
       frames.length = 0
       droppedFrames = 0
@@ -691,26 +799,84 @@ try {
       await page.waitForTimeout(800)
     }
   }
+  if (measureClick) {
+    await page.evaluate(() => window.latticeTiming.focus(true))
+    await page.getByTestId('selection-filter-status').click()
+    await page.getByRole('button', { name: 'Bodies', exact: true }).click()
+    const [u, v] = await page.evaluate(
+      () => window.latticeTiming.witnesses().firstCopy
+    )
+    const x = u * viewport.width
+    const y = v * viewport.height
+    const stage = report.stages.at(-1)
+    let owner
+    if (mode === 'implicit') {
+      const field = JSON.parse(snapshots.get(stage.state.implicitToken))
+      const radius = stage.enlarged ? 7 : 5
+      owner = field.bodies.find(({ bounds }) =>
+        bounds.every((point, i) =>
+          point.every(
+            (value, axis) =>
+              Math.abs(value - ([20, 0, 0][axis] + (i ? radius : -radius))) <
+              1e-5
+          )
+        )
+      )?.body
+      assert(owner, 'No current body at the viewport click witness')
+    }
+    await page.evaluate(() => window.editorBenchmark.armClickDiagnostics())
+    let clickError = null
+    try {
+      await page.mouse.click(x, y)
+      await page.waitForFunction(
+        (expected) =>
+          window.editorBenchmark
+            .selections()
+            .some(
+              ({ reference }) =>
+                reference.type === 'solid3d' &&
+                (!expected || reference.solid3d_id === expected)
+            ),
+        owner,
+        { polling: 25, timeout: 12_000 }
+      )
+      if (desktop) await writeFile(`${out}/picked.png`, await desktop.capture())
+      else await page.screenshot({ path: `${out}/picked.png` })
+    } catch (error) {
+      clickError = { name: error.name, message: error.message }
+    } finally {
+      report.click = await page.evaluate(() => ({
+        diagnostics: window.editorBenchmark.endClickDiagnostics(),
+        selections: window.editorBenchmark.selections(),
+      }))
+      report.click.expectedOwner = owner ?? null
+      report.click.error = clickError
+    }
+  }
   assert.deepEqual(
     report.sockets.map(({ field }) => field),
     [mode === 'implicit']
   )
-  report.chrome = browser.version()
-  const browserCdp = await browser.newBrowserCDPSession()
-  const { gpu } = await browserCdp.send('SystemInfo.getInfo')
-  report.graphics = {
-    devices: gpu.devices.map(
-      ({ vendorString, deviceString, driverVendor, driverVersion }) => ({
-        vendorString,
-        deviceString,
-        driverVendor,
-        driverVersion,
-      })
-    ),
-    renderer: gpu.auxAttributes?.glRenderer,
-    webgpu: gpu.featureStatus?.webgpu,
+  if (omitCubeContext) assert(report.cubeModuleReplacements > 0)
+  if (!desktop) {
+    report.chrome = browser.version()
+    const browserCdp = await browser.newBrowserCDPSession()
+    const { gpu } = await browserCdp.send('SystemInfo.getInfo')
+    report.graphics = {
+      devices: gpu.devices.map(
+        ({ vendorString, deviceString, driverVendor, driverVersion }) => ({
+          vendorString,
+          deviceString,
+          driverVendor,
+          driverVersion,
+        })
+      ),
+      renderer: gpu.auxAttributes?.glRenderer,
+      webgpu: gpu.featureStatus?.webgpu,
+    }
   }
   report.page = await page.evaluate(() => ({
+    adapters: window.latticeAdapters,
     longTasks: window.latticeLongTasks,
     deviceCalls: window.latticeDeviceCalls,
     pipeline: window.latticePipeline,
@@ -753,12 +919,50 @@ try {
   await cdp.send('Page.stopScreencast')
 } catch (error) {
   report.failure = { name: error.name, message: error.message }
+  if (desktop && page) {
+    report.desktopState = await page
+      .evaluate(async () => {
+        const { modelingViewContextsService } = await import(
+          '/src/lib/kcl/registry/contract.ts'
+        )
+        const views = window.app?.registry.optional(modelingViewContextsService)
+        return {
+          electron: Boolean(window.electron),
+          url: location.pathname + location.hash,
+          readyState: document.readyState,
+          gpuLoss: window.latticeGpuLoss ?? null,
+          adapters: window.latticeAdapters,
+          text: document.body.innerText.slice(0, 1600),
+          views: [...(views?.peek().values() ?? [])].map((view) => {
+            const scene = view.session.resource.peek()
+            return {
+              file: view.executor.editor.src.peek(),
+              active: Boolean(scene),
+              presentation: scene?.presentation,
+              renderer: Boolean(scene?.sceneInfra.localRenderer),
+              connected: scene?.isConnected(),
+              failed: scene?.runtime.failed.peek(),
+            }
+          }),
+        }
+      })
+      .catch(() => null)
+    await page
+      .screenshot({ path: `${out}/failure.png`, timeout: 3000 })
+      .catch(() => {})
+  }
   throw error
 } finally {
   clearInterval(timer)
   report.nodeGaps = nodeGaps
-  await save()
-  await browser?.close()
+  try {
+    if (desktop)
+      report.processExits = await desktop.processExits().catch(() => null)
+    await save()
+  } finally {
+    await desktop?.close()
+    await browser?.close()
+  }
 }
 
 function coldWitnesses(reference, rect) {
