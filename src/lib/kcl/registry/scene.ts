@@ -11,6 +11,7 @@ import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { uuidv4 } from '@src/lib/utils'
 import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
+import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import { factory } from 'plankton'
 import {
   signal,
@@ -58,7 +59,8 @@ export const sceneFactory = factory({
       Promise.reject(new Error('Missing WASM promise registry value.'))
     function open(
       { editor, onDispose }: EditorAreaHost,
-      capability: KclExecutionCapability
+      capability: KclExecutionCapability,
+      programVersion?: KclVersion
     ) {
       const executors = executorsInput.executorsService.required()
       const lease = executors.acquireExecutor(editor)
@@ -84,11 +86,13 @@ export const sceneFactory = factory({
         async (size, signal, onDisconnect, connectionPolicy) => {
           const wasm = getWasm()
           const renderer = presentation.peek()
-          const version = await readKclVersion(
-            executor.result(capability).peek().requested?.contents ??
-              executor.editor.contents.peek(),
-            wasm
-          )
+          const version =
+            programVersion ??
+            (await readKclVersion(
+              executor.result(capability).peek().requested?.contents ??
+                executor.editor.contents.peek(),
+              wasm
+            ))
           if (signal.aborted)
             return new Error('The KCL scene closed while opening')
           return openKclScene({
