@@ -40,6 +40,7 @@ export function SearchablePicker({
   value,
   options,
   groupOptions,
+  footer,
   onChange,
   onLabelPointerDown,
   placement = 'header',
@@ -50,9 +51,10 @@ export function SearchablePicker({
   value: string
   options: readonly PickerOption[]
   groupOptions?: GroupOptions
+  footer?: PickerGroup & { icon: CustomIconName; current?: string }
   placement?: PickerPlacement
   fallbackLabel?: string
-  onChange: (id: string) => void
+  onChange: ((id: string) => void) | ((id: string) => 'continue' | undefined)
   onLabelPointerDown?: PointerEventHandler<HTMLInputElement>
 }) {
   const input = useRef<HTMLInputElement>(null)
@@ -77,7 +79,13 @@ export function SearchablePicker({
         // Headless UI selects the highlighted row on blur, even when opening the Area menu.
         if (openingMenu.current) return
         setQuery('')
-        onChange(id)
+        if (onChange(id) === 'continue') {
+          // Headless UI closes after invoking onChange.
+          queueMicrotask(() => {
+            if (document.activeElement === input.current)
+              trigger.current?.click()
+          })
+        }
       }}
     >
       {({ open }) => (
@@ -150,6 +158,14 @@ export function SearchablePicker({
               options={options}
               filtered={filtered}
               groups={groupOptions?.(filtered)}
+              footer={
+                footer && {
+                  ...footer,
+                  options: footer.options.filter((option) =>
+                    option.label.toLowerCase().includes(search)
+                  ),
+                }
+              }
             />
           )}
         </>
@@ -166,6 +182,7 @@ function Options({
   options,
   filtered,
   groups,
+  footer,
 }: {
   trigger: RefObject<HTMLButtonElement | null>
   placement: PickerPlacement
@@ -173,6 +190,7 @@ function Options({
   options: readonly PickerOption[]
   filtered: readonly PickerOption[]
   groups?: PickerGroup[]
+  footer?: PickerGroup & { icon: CustomIconName; current?: string }
 }) {
   const panel = useRef<HTMLDivElement>(null)
   const wheeling = useRef(false)
@@ -254,6 +272,7 @@ function Options({
   }, [grouped, input])
 
   function renderOption(option: PickerOption) {
+    const current = option.id === footer?.current
     return (
       <Combobox.Option
         key={option.id}
@@ -273,7 +292,7 @@ function Options({
               />
             )}
             <span
-              className={`flex-1 truncate ${selected ? 'font-semibold' : ''}`}
+              className={`flex-1 truncate ${selected || current ? 'font-semibold' : ''}`}
             >
               {option.label}
             </span>
@@ -286,7 +305,7 @@ function Options({
                   {option.scope}
                 </span>
               )}
-            {selected && (
+            {(selected || current) && (
               <CustomIcon
                 name="checkmark"
                 className="h-4 w-4 shrink-0 text-primary"
@@ -330,31 +349,57 @@ function Options({
             active.click()
           }
         }}
-        className={
-          columns
-            ? 'grid grid-flow-col auto-cols-[min(14rem,100%)] min-h-0 overflow-auto overscroll-contain'
-            : 'min-h-0 overflow-y-auto'
-        }
+        className="flex min-h-0 flex-col"
       >
-        {groups
-          ? groups.map((group) => (
-              <div
-                key={group.label}
-                role="group"
-                aria-label={group.label}
-                className="min-w-0 px-1"
-              >
+        <div
+          className={
+            columns
+              ? 'grid grid-flow-col auto-cols-[min(14rem,100%)] min-h-0 overflow-auto overscroll-contain'
+              : 'min-h-0 overflow-y-auto'
+          }
+        >
+          {groups
+            ? groups.map((group) => (
                 <div
-                  aria-hidden
-                  className="sticky top-0 z-10 mb-1 border-b b-4 bg-default px-2 py-1.5 text-xs font-medium text-2"
+                  key={group.label}
+                  role="group"
+                  aria-label={group.label}
+                  className="min-w-0 px-1"
                 >
-                  {group.label}
+                  <div
+                    aria-hidden
+                    className="sticky top-0 z-10 mb-1 border-b b-4 bg-default px-2 py-1.5 text-xs font-medium text-2"
+                  >
+                    {group.label}
+                  </div>
+                  {group.options.map(renderOption)}
                 </div>
-                {group.options.map(renderOption)}
-              </div>
-            ))
-          : filtered.map(renderOption)}
-        {!filtered.length && (
+              ))
+            : filtered.map(renderOption)}
+        </div>
+        {footer && footer.options.length > 0 && (
+          <div
+            role="group"
+            aria-label={footer.label}
+            className="mt-2 min-h-0 overflow-auto rounded-lg bg-primary/10 p-1"
+          >
+            <div
+              aria-hidden
+              className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium"
+            >
+              <CustomIcon
+                name={footer.icon}
+                className="h-4 w-4 text-primary dark:text-inherit"
+                aria-hidden
+              />
+              {footer.label}
+            </div>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(14rem,100%),1fr))]">
+              {footer.options.map(renderOption)}
+            </div>
+          </div>
+        )}
+        {!filtered.length && !footer?.options.length && (
           <div role="status" className="px-2 py-2 text-2">
             No matches
           </div>

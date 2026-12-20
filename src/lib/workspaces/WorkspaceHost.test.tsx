@@ -579,3 +579,80 @@ it('follows the chosen open project until Unpin or source closure', async () => 
   expect(screen.getByText('Choose a project')).toBeVisible()
   tabs.dispose()
 })
+
+it.each([['Bracket'], ['Bracket', 'Plate']].map((titles) => ({ titles })))(
+  'selects Files from Home with $titles open',
+  async ({ titles }) => {
+    const user = userEvent.setup()
+    const tabs = createWorkspaceTabs()
+    const projects = createProjectSessionService({
+      readFile: vi.fn(),
+      writeFile: vi.fn(),
+    })
+    for (const title of titles) {
+      const path = '/' + title
+      const opening = projects.openProject({
+        contents: { name: path, path, children: [] },
+        metadata: { title, readWriteAccess: true },
+      })
+      tabs.visitProject(
+        { scope: 'project', project: { kind: 'local', path } },
+        opening,
+        projects.retain
+      )
+    }
+    tabs.visitHome('/home', 'home')
+    const layout = area('pane', 'global', 'welcome')
+    const arrangement = createArrangement(
+      {
+        id: 'test',
+        label: 'Test',
+        defaultVersion: 1,
+        defaultScope: 'global',
+        layout,
+      },
+      undefined,
+      { getItem: () => null, setItem: vi.fn() }
+    )
+    function Host() {
+      useSignals()
+      return (
+        <WorkspaceHost
+          tabs={tabs}
+          arrangement={arrangement}
+          layout={arrangement.get()}
+          update={arrangement.set}
+          areas={[
+            ...areas,
+            {
+              scope: 'project',
+              id: 'files',
+              label: 'Files',
+              icon: 'folder',
+              pinnable: true,
+              Unbound: () => <p>Choose a project</p>,
+              Component: ({ opening }) => (
+                <p>Files for {opening.project.value.metadata.title}</p>
+              ),
+            },
+          ]}
+          context={{ scope: 'global' }}
+        />
+      )
+    }
+    render(<Host />)
+    await user.click(screen.getByRole('button', { name: 'Show area types' }))
+    await user.keyboard('Files{Enter}')
+    if (titles.length > 1) {
+      const group = screen.getByRole('group', {
+        name: 'Pin Files to an open tab',
+      })
+      expect(screen.getByText('Choose a project')).toBeVisible()
+      expect(within(group).getByRole('option', { name: 'Plate' })).toBeVisible()
+      await user.keyboard('Bracket{Enter}')
+    }
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByText('Files for Bracket')).toBeVisible()
+    tabs.dispose()
+  }
+)
