@@ -60,7 +60,10 @@ import {
   type SceneExecutionDoneDetail,
 } from '@src/lib/kcl/scene/execution'
 import { artifactToEntityRef } from '@src/lang/queryAst'
-import type { EngineCommand } from '@src/lang/std/artifactGraph'
+import {
+  getPatternArtifactForCopyId,
+  type EngineCommand,
+} from '@src/lang/std/artifactGraph'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { DprDetector } from '@src/lib/DprDetector'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
@@ -656,15 +659,13 @@ export class LocalRenderer {
     // Before they're merged, it has none: picking waits for the merge.
     const faceTargets: Mesh[] = []
     this.currentModel?.traverse((object) => {
-      if (
-        (object as Mesh).isMesh &&
-        typeof object.userData.faceUuid === 'string'
-      ) {
+      const entityId = this.meshSelectionId(object)
+      if ((object as Mesh).isMesh && entityId) {
         const mesh = object as Mesh
         const batched =
           LOCAL_WEBGPU_BATCH_FACES && !object.userData.isSketchRegion
         ;(batched ? faceTargets : targets).push(mesh)
-        addToGroup(this.targetsByEntityId, object.userData.faceUuid, mesh)
+        addToGroup(this.targetsByEntityId, entityId, mesh)
         if (object.userData.bodyMeshIndex !== undefined) {
           addToGroup(this.facesByBodyMesh, object.userData.bodyMeshIndex, mesh)
         }
@@ -700,7 +701,7 @@ export class LocalRenderer {
         ? {
             drawn: drawnFaces,
             isTarget: (face) =>
-              typeof face.userData.faceUuid === 'string' && isSelectable(face),
+              this.meshSelectionId(face) !== undefined && isSelectable(face),
           }
         : undefined
     )
@@ -714,6 +715,31 @@ export class LocalRenderer {
     ])
     this.clearHover()
     this.updateSelection()
+  }
+
+  private meshSelectionId(object: Object3D): string | undefined {
+    const { faceUuid, selectionBodyUuid } = object.userData
+    if (typeof faceUuid === 'string') return faceUuid
+    // Some implicit meshes carry a live owner but no scoped topology.
+    if (this.isImplicit && typeof selectionBodyUuid === 'string')
+      return selectionBodyUuid
+  }
+
+  private canSelectImplicitBody(id: string): boolean {
+    const artifacts = this.host.artifacts()
+    const copy = getPatternArtifactForCopyId(id, artifacts)
+    if (!copy) return this.getLocalEntityReference(id)?.type === 'solid3d'
+    // The current KCL selection mapper knows the copy index within one
+    // engine command. Repeated commands at the same call site can flatten
+    // multiple sources into a single array with different indices.
+    return !Array.from(artifacts.values()).some(
+      (artifact) =>
+        artifact.type === 'pattern' &&
+        artifact.id !== copy.id &&
+        artifact.codeRef.range.every(
+          (part, i) => part === copy.codeRef.range[i]
+        )
+    )
   }
 
   // Decides if the target can be selected by the currently set filter.
@@ -731,6 +757,10 @@ export class LocalRenderer {
     if (target.userData.isSketchRegion) {
       // A region filter, or object on its own
       return filter.includes('region') || bodyType === 'object'
+    }
+    if (this.isImplicit && typeof target.userData.faceUuid !== 'string') {
+      const id = this.meshSelectionId(target)
+      return bodyType !== undefined && !!id && this.canSelectImplicitBody(id)
     }
     return filter.includes('face') || bodyType !== undefined
   }
@@ -918,10 +948,18 @@ export class LocalRenderer {
         return {}
       const target = result?.target ?? null
       const annotationId = annotationIdOf(target)
+      const bodyId =
+        this.isImplicit &&
+        getBodySelectionType(filter) &&
+        typeof target?.userData.faceUuid !== 'string' &&
+        typeof target?.userData.selectionBodyUuid === 'string'
+          ? target.userData.selectionBodyUuid
+          : undefined
       const entityId =
         annotationId ||
         (typeof target?.userData.edgeUuid === 'string' &&
           target.userData.edgeUuid) ||
+        bodyId ||
         (typeof target?.userData.faceUuid === 'string' &&
           target.userData.faceUuid) ||
         (target && this.gpu?.planeRenderer.planes.has(target.name)
@@ -951,19 +989,24 @@ export class LocalRenderer {
         | undefined
       let reference: EntityReference | undefined =
         edgeReference ??
-        (annotationId
-          ? { type: 'annotation', annotation_id: annotationId }
-          : entityId
-            ? this.isImplicit
-              ? this.getLocalEntityReference(entityId)
-              : ((await this.getEngineEntityReference(entityId)) ??
-                this.getLocalEntityReference(entityId))
-            : undefined)
+        (bodyId
+          ? { type: 'solid3d', solid3d_id: bodyId }
+          : annotationId
+            ? { type: 'annotation', annotation_id: annotationId }
+            : entityId
+              ? this.isImplicit
+                ? this.getLocalEntityReference(entityId)
+                : ((await this.getEngineEntityReference(entityId)) ??
+                  this.getLocalEntityReference(entityId))
+              : undefined)
       if (
         executionVersion !== this.executionVersion ||
         filter !== this.host.selectionFilter.peek()
       ) {
         return {}
+      }
+      if (bodyId && target && reference?.type === 'solid3d') {
+        this.bodyFacesById.set(bodyId, this.getBodyFaces(target))
       }
       // With a body filter, a picked face stands for its whole body.
       if (reference?.type === 'face' && getBodySelectionType(filter)) {

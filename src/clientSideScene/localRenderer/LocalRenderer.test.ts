@@ -385,6 +385,39 @@ describe('exported face planes', () => {
     expect(mesh.userData.faceUuid).toBe('planar-face')
     expect(planes.get(mesh)?.constant).toBe(-2)
   })
+
+  it('assigns distinct owners to body-only meshes sharing geometry', () => {
+    const geometry = new BoxGeometry()
+    const first = new Mesh(geometry)
+    const second = new Mesh(geometry)
+    const scene = new Group().add(first, second)
+    const gltf = {
+      scene,
+      parser: {
+        json: { meshes: [{ primitives: [{}] }, { primitives: [{}] }] },
+        associations: new Map([
+          [first, { meshes: 0, primitives: 0 }],
+          [second, { meshes: 1, primitives: 0 }],
+        ]),
+      },
+      userData: {
+        gltfExtensions: {
+          KITTYCAD_boundary_representation: {
+            solids: [
+              { mesh: 0, extras: { KITTYCAD: { uuid: 'first' } } },
+              { mesh: 1, extras: { KITTYCAD: { uuid: 'second' } } },
+            ],
+            faces: [],
+          },
+        },
+      },
+    } as unknown as KITTYCAD_GLTF
+    expect(assignFaceUuids(gltf).size).toBe(0)
+    expect(first.userData.selectionBodyUuid).toBe('first')
+    expect(second.userData.selectionBodyUuid).toBe('second')
+    expect(first.userData.faceUuid).toBeUndefined()
+    expect(second.userData.faceUuid).toBeUndefined()
+  })
 })
 
 it('resolves a unique implicit edge by adjacent faces and leaves ambiguous matches unpickable', () => {
