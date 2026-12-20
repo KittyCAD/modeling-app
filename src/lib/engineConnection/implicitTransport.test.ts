@@ -1,0 +1,156 @@
+import { ImplicitFieldTransport } from '@src/lib/engineConnection/implicitTransport'
+import { afterEach, expect, it, vi } from 'vitest'
+
+function transport() {
+  const sent: Record<string, unknown>[] = []
+  const protocolError = vi.fn()
+  const field = new ImplicitFieldTransport(
+    (wire) => sent.push(JSON.parse(wire)),
+    protocolError
+  )
+  return { field, protocolError, sent }
+}
+
+const ready = JSON.stringify({ type: 'implicit_field_ready', version: 1 })
+
+function result(request: Record<string, unknown>, field = '{"body":"ø"}') {
+  return {
+    ...request,
+    type: 'implicit_snapshot_result',
+    version: 1,
+    native_solids: 0,
+    bytes: new TextEncoder().encode(field).byteLength,
+    field,
+  }
+}
+
+afterEach(() => vi.useRealTimers())
+
+it('waits for an affirmative version and consumes a matching token once', async () => {
+  const { field, protocolError, sent } = transport()
+  expect(field.enabled).toBe(false)
+  expect(await field.pull('succeeded_and_drained')).toBeUndefined()
+  const readiness = field.waitForReady()
+  expect(field.receive(ready)).toBe(true)
+  expect(await readiness).toBe(true)
+
+  field.begin('begin')
+  const snapshot = field.pull('succeeded_and_drained')
+  expect(sent).toEqual([
+    {
+      type: 'implicit_snapshot',
+      request_id: expect.any(String),
+      execution_token: 'begin',
+      evaluation: 'succeeded_and_drained',
+    },
+  ])
+  field.receive(JSON.stringify(result(sent[0])))
+  expect(await snapshot).toMatchObject({
+    type: 'implicit_snapshot_result',
+    execution_token: 'begin',
+    field: '{"body":"ø"}',
+    native_solids: 0,
+  })
+  expect(await field.pull('succeeded_and_drained')).toBeUndefined()
+  expect(protocolError).not.toHaveBeenCalled()
+})
+
+it('retains an unsupported command ID from failed evaluation without a field', async () => {
+  const { field, sent } = transport()
+  field.receive(ready)
+  field.begin('begin')
+  const snapshot = field.pull('failed')
+  const request = sent[0]
+  field.receive(
+    JSON.stringify({
+      ...request,
+      type: 'implicit_snapshot_error',
+      reason: 'unsupported',
+      failed_command_id: 'unsupported-member',
+      version: 1,
+    })
+  )
+  expect(await snapshot).toMatchObject({
+    reason: 'unsupported',
+    failed_command_id: 'unsupported-member',
+    execution_token: 'begin',
+  })
+})
+
+it('rejects a field response to a failed evaluation', async () => {
+  const { field, protocolError, sent } = transport()
+  field.receive(ready)
+  field.begin('begin')
+  const snapshot = field.pull('failed')
+  field.receive(JSON.stringify(result(sent[0])))
+  expect(await snapshot).toMatchObject({ reason: 'protocol' })
+  expect(protocolError).toHaveBeenCalledOnce()
+})
+
+it('drops obsolete replies after invalidating the active execution', async () => {
+  const { field, protocolError, sent } = transport()
+  field.receive(ready)
+  field.begin('old')
+  const old = field.pull('succeeded_and_drained')
+  field.invalidate()
+  expect(await old).toMatchObject({ reason: 'stale' })
+  field.begin('new')
+  const current = field.pull('succeeded_and_drained')
+  field.receive(JSON.stringify(result(sent[0])))
+  field.receive(JSON.stringify(result(sent[1])))
+  expect(await current).toMatchObject({
+    type: 'implicit_snapshot_result',
+    execution_token: 'new',
+  })
+  expect(protocolError).not.toHaveBeenCalled()
+})
+
+it.each([
+  { execution_token: 'different-attempt' },
+  { bytes: 1 },
+  { native_solids: 1 },
+])(
+  'rejects a corrupt reply before exposing its field (%o)',
+  async (corruption) => {
+    const { field, protocolError, sent } = transport()
+    field.receive(ready)
+    field.begin('begin')
+    const snapshot = field.pull('succeeded_and_drained')
+    field.receive(JSON.stringify({ ...result(sent[0]), ...corruption }))
+    expect(await snapshot).toMatchObject({ reason: 'protocol' })
+    expect(protocolError).toHaveBeenCalledOnce()
+  }
+)
+
+it('retires outstanding replies when the socket closes', async () => {
+  const { field } = transport()
+  field.receive(ready)
+  field.begin('begin')
+  const snapshot = field.pull('succeeded_and_drained')
+  field.close()
+  expect(await snapshot).toMatchObject({ reason: 'retired' })
+  expect(field.enabled).toBe(false)
+})
+
+it.each([new ArrayBuffer(1), ' '.repeat(1024 * 1024 + 1)])(
+  'rejects binary or oversized data on the guarded socket',
+  async (invalidEnvelope) => {
+    const { field, protocolError } = transport()
+    field.receive(ready)
+    field.begin('begin')
+    const snapshot = field.pull('succeeded_and_drained')
+    expect(field.receive(invalidEnvelope)).toBe(true)
+    expect(await snapshot).toMatchObject({ reason: 'protocol' })
+    expect(protocolError).toHaveBeenCalledOnce()
+  }
+)
+
+it('never enables a late hello after the negotiation deadline', async () => {
+  vi.useFakeTimers()
+  const { field } = transport()
+  const readyOutcome = field.waitForReady()
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(await readyOutcome).toBe(false)
+  field.receive(ready)
+  expect(field.enabled).toBe(false)
+})

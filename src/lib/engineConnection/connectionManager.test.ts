@@ -38,7 +38,7 @@ class ReconnectTestWebSocket extends EventTarget {
     this.readyState = 2
   })
 
-  constructor() {
+  constructor(readonly url = '') {
     super()
     ReconnectTestWebSocket.instances.push(this)
   }
@@ -47,13 +47,23 @@ class ReconnectTestWebSocket extends EventTarget {
     this.readyState = ReconnectTestWebSocket.CLOSED
     this.dispatchEvent(new CloseEvent('close', { code }))
   }
+
+  receive(message: object) {
+    this.dispatchEvent(
+      new MessageEvent('message', { data: JSON.stringify(message) })
+    )
+  }
 }
 
-function createConnectionManager(settings = createSettings()) {
+function createConnectionManager(
+  settings = createSettings(),
+  allowImplicitField = false
+) {
   return new ConnectionManager({
     settingsActor: {
       getSnapshot: () => ({ context: settings }),
     } as unknown as SettingsActorType,
+    allowImplicitField,
   })
 }
 
@@ -2154,4 +2164,164 @@ describe('ConnectionManager', () => {
       })
     )
   })
+})
+
+describe('implicit field connection negotiation', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  function setup() {
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', ReconnectTestWebSocket)
+    vi.stubEnv(
+      'VITE_KITTYCAD_WEBSOCKET_URL',
+      'ws://127.0.0.1:18092/ws/modeling/commands'
+    )
+    vi.stubEnv('VITE_ZOO_IMPLICIT_FIELD', '1')
+    ReconnectTestWebSocket.instances = []
+    return createConnectionManager(createSettings(), true)
+  }
+
+  const startup = {
+    token: 'local-fixture',
+    width: 256,
+    height: 256,
+    geometryOnly: true,
+    setStreamIsReady: vi.fn(),
+  }
+  const pong = { success: true, resp: { type: 'pong' } }
+
+  it('requests the field route only for opted-in development geometry sockets on loopback', () => {
+    const enabled = setup()
+    const ordinary = createConnectionManager()
+    expect(
+      new URL(enabled.generateWebsocketURL(true)).searchParams.get(
+        'implicit_field'
+      )
+    ).toBe('1')
+    expect(
+      new URL(enabled.generateWebsocketURL(true)).searchParams.get(
+        'implicit_scene'
+      )
+    ).toBe('2')
+    expect(
+      new URL(ordinary.generateWebsocketURL(true)).searchParams.has(
+        'implicit_field'
+      )
+    ).toBe(false)
+    expect(
+      new URL(enabled.generateWebsocketURL(false)).searchParams.has(
+        'implicit_field'
+      )
+    ).toBe(false)
+
+    vi.stubEnv(
+      'VITE_KITTYCAD_WEBSOCKET_URL',
+      'ws://localhost.example/ws/modeling/commands'
+    )
+    expect(
+      new URL(enabled.generateWebsocketURL(true)).searchParams.has(
+        'implicit_field'
+      )
+    ).toBe(false)
+  })
+
+  it('retires a socket without a hello before trying the native route', async () => {
+    const manager = setup()
+    const onConnectionCreated = vi.fn()
+    const opening = manager.start({ ...startup, onConnectionCreated })
+    const opted = ReconnectTestWebSocket.instances[0]
+    opted.receive(pong)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(manager.isReady).toBe(false)
+    expect(manager.implicitFieldEnabled()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(opted.close).toHaveBeenCalledOnce()
+    expect(ReconnectTestWebSocket.instances).toHaveLength(1)
+
+    opted.finishClose(1000)
+    await vi.advanceTimersByTimeAsync(0)
+    const native = ReconnectTestWebSocket.instances[1]
+    expect(new URL(native.url).searchParams.has('implicit_field')).toBe(false)
+    expect(new URL(native.url).searchParams.has('implicit_scene')).toBe(false)
+    expect(onConnectionCreated.mock.calls[0][0].id).not.toBe(
+      onConnectionCreated.mock.calls[1][0].id
+    )
+    native.receive(pong)
+    await opening
+    expect(manager.isReady).toBe(true)
+    expect(manager.implicitFieldEnabled()).toBe(false)
+    manager.tearDown({ route: 'service-disposed', initiatedBy: 'client' })
+  })
+
+  it.each(['send', 'fire'] as const)(
+    'tracks Begin from the Wasm %s path while suppressing host-only commands',
+    async (path) => {
+      const manager = setup()
+      const opening = manager.start(startup)
+      const socket = ReconnectTestWebSocket.instances[0]
+      socket.receive({ type: 'implicit_field_ready', version: 1 })
+      socket.receive(pong)
+      await opening
+      expect(manager.implicitFieldEnabled()).toBe(true)
+
+      socket.send.mockClear()
+      await manager.sendSceneCommand({
+        type: 'modeling_cmd_req',
+        cmd_id: 'host-selection',
+        cmd: { type: 'set_selection_filter', filter: [] },
+      })
+      expect(socket.send).not.toHaveBeenCalled()
+
+      const begin = {
+        type: 'modeling_cmd_req',
+        cmd_id: 'modeling-begin',
+        cmd: { type: 'begin_execution', enable_render: false },
+      }
+      const beginArgs = [
+        'modeling-begin',
+        '[0,0,0]',
+        JSON.stringify(begin),
+        '{}',
+      ] as const
+      const sent =
+        path === 'send'
+          ? manager.sendModelingCommandFromWasm(...beginArgs)
+          : manager.fireModelingCommandFromWasm(...beginArgs)
+      expect(socket.send).toHaveBeenCalledExactlyOnceWith(JSON.stringify(begin))
+      socket.receive({
+        success: true,
+        request_id: begin.cmd_id,
+        resp: {
+          type: 'modeling',
+          data: { modeling_response: { type: 'begin_execution' } },
+        },
+      })
+      await sent
+      const field = manager.pullImplicitSnapshot('succeeded_and_drained')
+      const pullRequest = JSON.parse(socket.send.mock.calls[1][0])
+      expect(pullRequest).toMatchObject({
+        type: 'implicit_snapshot',
+        execution_token: 'modeling-begin',
+      })
+      socket.receive({
+        type: 'implicit_snapshot_result',
+        request_id: pullRequest.request_id,
+        execution_token: pullRequest.execution_token,
+        version: 1,
+        bytes: 2,
+        field: '{}',
+        native_solids: 0,
+      })
+      expect(await field).toMatchObject({
+        type: 'implicit_snapshot_result',
+        execution_token: 'modeling-begin',
+        native_solids: 0,
+      })
+      manager.tearDown({ route: 'service-disposed', initiatedBy: 'client' })
+    }
+  )
 })

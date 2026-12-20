@@ -13,6 +13,7 @@ import {
 } from '@msgpack/msgpack'
 import { isPreviewFile } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
+import { viteEnv } from '@src/env'
 import type { useModelingContext } from '@src/hooks/useModelingContext'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { UnitLength as RustUnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
@@ -37,6 +38,7 @@ import {
   createOnEngineConnectionStarted,
   createOnEngineOffline,
 } from '@src/lib/engineConnection/connectionManagerEvents'
+import type { ImplicitEvaluation } from '@src/lib/engineConnection/implicitTransport'
 import type {
   EngineConnectionError,
   IEventListenerTracked,
@@ -94,8 +96,34 @@ import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 let exportDecompressionFailed = false
 
 const RECONNECT_CAMERA_CAPTURE_TIMEOUT_MS = 300
+const IMPLICIT_STARTUP_CLOSE_TIMEOUT_MS = 2_000
 export const GRID_OBJECT_ID = 'cfa78409-653d-4c26-96f1-7c45fb784840'
 export const GRID_TEXT_OBJECT_ID = '10782f33-f588-4668-8bcd-040502d26590'
+
+async function retireImplicitStartup(connection: Connection) {
+  const socket = connection.websocket
+  if (!socket || socket.readyState === WebSocket.CLOSED) {
+    connection.disconnectAll()
+    return
+  }
+  const closed = Promise.withResolvers<undefined>()
+  const onClose = () => closed.resolve(undefined)
+  socket.addEventListener('close', onClose, { once: true })
+  const timeout = setTimeout(
+    () =>
+      closed.reject(
+        new Error('Timed out closing unconfirmed implicit connection')
+      ),
+    IMPLICIT_STARTUP_CLOSE_TIMEOUT_MS
+  )
+  try {
+    connection.disconnectAll()
+    await closed.promise
+  } finally {
+    clearTimeout(timeout)
+    socket.removeEventListener('close', onClose)
+  }
+}
 
 /**
  * Commands the engine can only run in its graphics scene. A geometry-only
@@ -140,6 +168,7 @@ const GRAPHICS_ONLY_COMMANDS: ReadonlySet<ModelingCmdReq['cmd']['type']> =
 
 export type ConnectionSystemDeps = {
   settingsActor: SettingsActorType
+  allowImplicitField?: boolean
 }
 
 export class ConnectionManager extends EventTarget {
@@ -212,11 +241,22 @@ export class ConnectionManager extends EventTarget {
     return this.connection?.geometryOnly ?? false
   }
 
+  implicitFieldEnabled(): boolean {
+    return this.connection?.implicitField?.enabled ?? false
+  }
+
+  async pullImplicitSnapshot(evaluation: ImplicitEvaluation) {
+    if (this.executionIsStale) return undefined
+    return this.connection?.implicitField?.pull(evaluation)
+  }
+
   /** True when a scene command sent now reaches the engine. */
   get isReady(): boolean {
     return (
       this.connection !== undefined &&
       this.started &&
+      (!this.connection.implicitField ||
+        (this.connection.connected && this.connection.implicitField.enabled)) &&
       this.connection.websocket?.readyState === WebSocket.OPEN
     )
   }
@@ -495,74 +535,125 @@ export class ConnectionManager extends EventTarget {
       height,
     }
 
-    const handleMessage = this.createMessageHandler(rustContext)
-
-    const url = this.generateWebsocketURL(
+    const initialURL = this.generateWebsocketURL(
       geometryOnly,
       kclVersion,
-      receiveVideo
-    )
-    const connection = new Connection({
-      url,
-      token,
-      geometryOnly,
       receiveVideo,
-      handleOnDataChannelMessage: this.handleOnDataChannelMessage.bind(this),
-      recordShutdownTrigger: this.recordShutdownTrigger.bind(this),
-      tearDownManager: (options) => {
-        if (this.connection === connection) this.tearDown(options)
-      },
-      onReconnectRequested: this.handleReconnectRequested.bind(this),
-      rejectPendingCommand: this.rejectPendingCommand.bind(this),
-      callbackOnUnitTestingConnection,
-      unitTestWebrtc,
-      unitTestGeometryOnly,
-      handleMessage,
-      getCloudProjectId: () =>
-        this.systemDeps.settingsActor.getSnapshot().context.currentProject
-          ?.cloudProjectId,
-    })
+      callbackOnUnitTestingConnection === undefined
+    )
+    const createConnection = (url: string) => {
+      const implicitFieldRequested =
+        URL.parse(url)?.searchParams.get('implicit_field') === '1'
+      const connection = new Connection({
+        url,
+        token,
+        geometryOnly,
+        receiveVideo,
+        implicitFieldRequested,
+        handleOnDataChannelMessage: this.handleOnDataChannelMessage.bind(this),
+        recordShutdownTrigger: (options) =>
+          (!implicitFieldRequested ||
+            connection.implicitField?.enabled === true) &&
+          this.recordShutdownTrigger(options),
+        tearDownManager: (options) => {
+          if (this.connection !== connection) return
+          if (implicitFieldRequested && !connection.implicitField?.enabled) {
+            connection.deferredConnection?.reject(
+              new Error('Implicit modeling capability was not established')
+            )
+            connection.implicitField?.close()
+            return
+          }
+          this.tearDown(options)
+        },
+        onReconnectRequested: this.handleReconnectRequested.bind(this),
+        rejectPendingCommand: this.rejectPendingCommand.bind(this),
+        callbackOnUnitTestingConnection,
+        unitTestWebrtc,
+        unitTestGeometryOnly,
+        handleMessage: this.createMessageHandler(rustContext),
+        getCloudProjectId: () =>
+          this.systemDeps.settingsActor.getSnapshot().context.currentProject
+            ?.cloudProjectId,
+      })
+      this.connection = connection
+      onConnectionCreated?.(connection)
+      return connection
+    }
+    const assertCurrent = (connection: Connection) => {
+      if (this.connection !== connection || !this.started) {
+        // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- the caller observes the async startup failure
+        throw new Error('The engine connection closed while starting')
+      }
+    }
 
-    this.connection = connection
-    onConnectionCreated?.(connection)
-    if (this.connection !== connection || !this.started)
-      return Promise.reject(
-        new Error('The engine connection closed while starting')
-      )
+    let connection = createConnection(initialURL)
+    assertCurrent(connection)
 
-    // Nothing more to do when using a lite engine initialization
     if (callbackOnUnitTestingConnection) {
       this.callbackOnUnitTestingConnection = callbackOnUnitTestingConnection
       return
     }
-
-    // Only used for useNetworkStatus.tsx listeners, why?!
-    this.dispatchEvent(
-      new CustomEvent(EngineConnectionManagerEvents.EngineAvailable, {
-        detail: connection,
-      })
-    )
-
-    connection.dispatchEvent(
-      new CustomEvent(EngineConnectionEvents.ConnectionStateChanged, {
-        detail: {
-          type: EngineConnectionStateType.Connecting,
-          value: {
-            type: ConnectingType.WebSocketConnecting,
+    const open = async (connection: Connection) => {
+      this.dispatchEvent(
+        new CustomEvent(EngineConnectionManagerEvents.EngineAvailable, {
+          detail: connection,
+        })
+      )
+      connection.dispatchEvent(
+        new CustomEvent(EngineConnectionEvents.ConnectionStateChanged, {
+          detail: {
+            type: EngineConnectionStateType.Connecting,
+            value: {
+              type: ConnectingType.WebSocketConnecting,
+            },
           },
-        },
-      })
-    )
+        })
+      )
+      assertCurrent(connection)
+      await connection.connect()
+      assertCurrent(connection)
+    }
 
-    if (this.connection !== connection || !this.started)
-      return Promise.reject(
-        new Error('The engine connection closed while starting')
-      )
-    await connection.connect()
-    if (this.connection !== connection || !this.started)
-      return Promise.reject(
-        new Error('The engine connection closed while starting')
-      )
+    const requested = connection.implicitField
+    if (requested) {
+      let ready = false
+      try {
+        await open(connection)
+        ready = await requested.waitForReady()
+      } catch (error) {
+        assertCurrent(connection)
+        if (requested.enabled) return Promise.reject(error)
+      }
+      assertCurrent(connection)
+      if (!ready) {
+        // A socket that didn't affirm the capability must never receive
+        // modeling commands. Close it before opening the native route.
+        try {
+          await retireImplicitStartup(connection)
+        } catch (error) {
+          if (this.connection === connection) {
+            this.tearDown({
+              route: 'service-disposed',
+              initiatedBy: 'client',
+            })
+          }
+          return Promise.reject(error)
+        }
+        assertCurrent(connection)
+        connection = createConnection(
+          this.generateWebsocketURL(
+            geometryOnly,
+            kclVersion,
+            receiveVideo,
+            false
+          )
+        )
+        await open(connection)
+      }
+    } else {
+      await open(connection)
+    }
 
     // Moved from ondatachannelopen in RTCPeerConnection.
     this.inSequence = 1
@@ -704,12 +795,13 @@ export class ConnectionManager extends EventTarget {
   generateWebsocketURL(
     geometryOnly = false,
     kclVersion?: KclVersion,
-    receiveVideo = !geometryOnly
+    receiveVideo = !geometryOnly,
+    requestImplicitField = true
   ) {
     // Geometry-only sessions still use the viewport dimensions to frame camera moves.
     const includeSize =
       !geometryOnly || !validateStreamDimensions(this.streamDimensions)
-    return engineWebSocketURL({
+    const endpoint = engineWebSocketURL({
       geometry_only: geometryOnly ? true : undefined,
       webrtc: geometryOnly || !receiveVideo ? false : undefined,
       video_res_width: includeSize ? this.streamDimensions.width : undefined,
@@ -718,6 +810,31 @@ export class ConnectionManager extends EventTarget {
       show_grid: geometryOnly ? undefined : this.settings.showScaleGrid,
       kcl_version: kclVersion,
     })
+    const url = URL.parse(endpoint)
+    if (!url) return endpoint
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    const enable =
+      requestImplicitField &&
+      this.systemDeps.allowImplicitField === true &&
+      viteEnv()?.DEV &&
+      viteEnv()?.VITE_ZOO_IMPLICIT_FIELD === '1' &&
+      geometryOnly &&
+      !receiveVideo &&
+      local &&
+      (url.protocol === 'ws:' || url.protocol === 'wss:')
+    if (enable) {
+      url.searchParams.set('implicit_field', '1')
+      url.searchParams.set('implicit_scene', '2')
+      return url.href
+    }
+    if (
+      !url.searchParams.has('implicit_field') &&
+      !url.searchParams.has('implicit_scene')
+    )
+      return endpoint
+    url.searchParams.delete('implicit_field')
+    url.searchParams.delete('implicit_scene')
+    return url.href
   }
 
   setViewportRendering(mode: PostEffectType) {
@@ -1043,6 +1160,9 @@ export class ConnectionManager extends EventTarget {
     command: EngineCommand,
     forceWebsocket = false
   ): Promise<WebSocketResponse | [WebSocketResponse] | null> {
+    // The implicit field is not a native graphics or picking model. Only its
+    // ordered interpreter commands go to the guarded socket.
+    if (this.connection?.implicitField) return null
     // The handler declines without a promise, so a command it does not want
     // (or any command when there is no handler) is still sent in this step.
     const localSelection = this.localSelectionCommandHandler?.(command, {
@@ -1206,6 +1326,18 @@ export class ConnectionManager extends EventTarget {
       )
     }
 
+    if (
+      this.connection.implicitField &&
+      (!this.connection.connected ||
+        !this.connection.implicitField.enabled ||
+        isSceneCommand ||
+        message.command.type === 'preview_export')
+    ) {
+      return Promise.reject(
+        new Error('Command is unavailable on the implicit connection')
+      )
+    }
+
     const { promise, resolve, reject } = promiseFactory<any>()
     let isSettled = false
     let commandTimeout: ReturnType<typeof setTimeout> | undefined
@@ -1285,7 +1417,14 @@ export class ConnectionManager extends EventTarget {
     ) {
       delete message.command.cmd.compression
     }
-    this.connection.send(message.command)
+    if (
+      commandConnection.implicitField &&
+      message.command.type === 'modeling_cmd_req' &&
+      message.command.cmd.type === 'begin_execution'
+    ) {
+      commandConnection.implicitField.begin(message.command.cmd_id)
+    }
+    commandConnection.send(message.command)
 
     return promise
   }
@@ -2005,7 +2144,12 @@ export class ConnectionManager extends EventTarget {
   }
 
   private offerExecutionPreview(command: EngineCommand) {
-    if (this.executionIsStale || this.activeExecutions.size === 0) return
+    if (
+      this.connection?.implicitField ||
+      this.executionIsStale ||
+      this.activeExecutions.size === 0
+    )
+      return
     try {
       void this.executionBatchPreview?.(command).catch((error) => {
         console.warn('Execution preview unavailable', error)
@@ -2051,6 +2195,7 @@ export class ConnectionManager extends EventTarget {
     }
     try {
       if (
+        !this.connection.implicitField &&
         command.type === 'modeling_cmd_req' &&
         command.cmd.type === 'end_execution'
       ) {
@@ -2103,6 +2248,7 @@ export class ConnectionManager extends EventTarget {
   }
 
   rejectAllModelingCommands() {
+    this.connection?.implicitField?.invalidate()
     // WASM also waits on preview exports, even though they're scene commands.
     const interrupted = Object.entries(this.pendingCommands).filter(
       ([, pending]) =>

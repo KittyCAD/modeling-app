@@ -4,6 +4,7 @@ import type {
   WebSocketResponse,
 } from '@kittycad/lib/dist/types/src'
 import { EngineDebugger } from '@src/lib/debugger'
+import { ImplicitFieldTransport } from '@src/lib/engineConnection/implicitTransport'
 import {
   createOnConnectionStateChange,
   createOnDataChannel,
@@ -54,6 +55,7 @@ export class Connection extends EventTarget {
   readonly url: string
   readonly geometryOnly: boolean
   readonly webrtc: boolean
+  readonly implicitField: ImplicitFieldTransport | undefined
   // Authorization bearer token for headers on websocket
   private readonly _token: string | undefined
   private _pingPongSpan: {
@@ -124,6 +126,7 @@ export class Connection extends EventTarget {
     getCloudProjectId,
     geometryOnly = false,
     receiveVideo = !geometryOnly,
+    implicitFieldRequested = false,
     onReconnectRequested = (connection: Connection) =>
       connection.closeForReconnect(),
   }: {
@@ -140,6 +143,7 @@ export class Connection extends EventTarget {
     getCloudProjectId: () => string | undefined
     geometryOnly?: boolean
     receiveVideo?: boolean
+    implicitFieldRequested?: boolean
     onReconnectRequested?: (connection: Connection) => void
   }) {
     markOnce('code/startInitialEngineConnect')
@@ -161,6 +165,23 @@ export class Connection extends EventTarget {
     this.handleMessage = handleMessage
     this.getCloudProjectId = getCloudProjectId
     this.onReconnectRequested = onReconnectRequested
+    this.implicitField = implicitFieldRequested
+      ? new ImplicitFieldTransport(
+          (wire) => {
+            if (this.websocket?.readyState !== WebSocket.OPEN) {
+              // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- the snapshot exchange converts closed sockets to a typed failure
+              throw new Error('Implicit modeling socket is closed')
+            }
+            this.websocket.send(wire)
+          },
+          () =>
+            this.tearDownManager({
+              route: 'backend-shutdown',
+              initiatedBy: 'api',
+              reason: 'Invalid implicit field response',
+            })
+        )
+      : undefined
     this._pingPongSpan = { ping: undefined, pong: undefined }
     this.deferredConnection = null
     this.deferredPeerConnection = null
@@ -744,7 +765,7 @@ export class Connection extends EventTarget {
       onOpen: this.beginWebSocketOnlyHandshake.bind(this),
     })
     const onWebSocketError = createOnWebSocketError()
-    const onWebSocketMessage = createOnWebSocketMessage({
+    const onStandardWebSocketMessage = createOnWebSocketMessage({
       disconnectAll: this.disconnectAll.bind(this),
       setPong: this.setPong.bind(this),
       dispatchEvent: this.dispatchEvent.bind(this),
@@ -773,6 +794,14 @@ export class Connection extends EventTarget {
       tearDownManager: this.tearDownManager.bind(this),
       requestReconnect: () => this.requestReconnect('api'),
     })
+    const handledImplicitMessages = new WeakSet<MessageEvent>()
+    const onWebSocketMessage = (event: MessageEvent) => {
+      if (this.implicitField?.receive(event.data)) {
+        handledImplicitMessages.add(event)
+        return
+      }
+      onStandardWebSocketMessage(event)
+    }
     const onWebSocketClose = createOnWebSocketClose({
       websocket: this.websocket,
       onWebSocketOpen: onWebSocketOpen,
@@ -818,7 +847,7 @@ export class Connection extends EventTarget {
     this.websocket.addEventListener('message', onWebSocketMessage)
     // Reliable commands can receive replies before WebRTC startup finishes.
     const onCommandResponse = (event: MessageEvent) => {
-      this.handleMessage?.(event)
+      if (!handledImplicitMessages.has(event)) this.handleMessage?.(event)
     }
     this.trackListener('websocket-command-response', {
       event: 'message',
@@ -915,6 +944,7 @@ export class Connection extends EventTarget {
 
   // Attempt a ton of clean up. Log if you cannot.
   disconnectAll() {
+    this.implicitField?.close()
     // Clean up all the event listeners
     this.removeAllEventListeners()
     this.disconnectWebsocket()
@@ -1124,6 +1154,22 @@ export class Connection extends EventTarget {
   send(message: WebSocketRequest) {
     if (!this.websocket) {
       console.warn('send, websocket is undefined')
+      return
+    }
+
+    if (
+      this.implicitField &&
+      !this.implicitField.enabled &&
+      message.type !== 'headers' &&
+      message.type !== 'ping'
+    ) {
+      if (message.type === 'modeling_cmd_req') {
+        this.rejectPendingCommand({ cmdId: message.cmd_id })
+      } else if (message.type === 'modeling_cmd_batch_req') {
+        this.rejectPendingCommand({ cmdId: message.batch_id })
+      } else if (message.type === 'preview_export') {
+        this.rejectPendingCommand({ cmdId: message.request_id })
+      }
       return
     }
 

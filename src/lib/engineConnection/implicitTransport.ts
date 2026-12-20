@@ -1,0 +1,279 @@
+import { uuidv4 } from '@src/lib/utils'
+
+const VERSION = 1
+const MAX_FIELD_BYTES = 512 * 1024
+const MAX_ENVELOPE_CHARS = 1024 * 1024
+const NEGOTIATION_TIMEOUT_MS = 1_500
+const SNAPSHOT_TIMEOUT_MS = 10_000
+
+const FAILURE_REASONS = [
+  'unsupported',
+  'unrenderable',
+  'failed',
+  'stale',
+  'protocol',
+  'retired',
+] as const
+
+type FailureReason = (typeof FAILURE_REASONS)[number]
+export type ImplicitEvaluation = 'succeeded_and_drained' | 'failed'
+
+interface SnapshotIdentity {
+  request_id: string
+  execution_token: string
+  version: typeof VERSION
+}
+
+export type ImplicitSnapshotOutcome = SnapshotIdentity &
+  (
+    | {
+        type: 'implicit_snapshot_result'
+        bytes: number
+        field: string
+        native_solids: number
+      }
+    | {
+        type: 'implicit_snapshot_error'
+        reason: FailureReason
+        failed_command_id?: string
+      }
+  )
+
+interface PendingSnapshot extends SnapshotIdentity {
+  evaluation: ImplicitEvaluation
+  timeout: ReturnType<typeof setTimeout>
+  resolve: (result: ImplicitSnapshotOutcome) => void
+}
+
+/** Private, versioned extension. One instance owns one opted-in socket. */
+export class ImplicitFieldTransport {
+  private readonly ready = Promise.withResolvers<boolean>()
+  private acknowledged = false
+  private closed = false
+  private executionToken: string | undefined
+  private pending: PendingSnapshot | undefined
+
+  constructor(
+    private readonly send: (wire: string) => void,
+    private readonly protocolError: () => void
+  ) {}
+
+  get enabled() {
+    return this.acknowledged && !this.closed
+  }
+
+  async waitForReady() {
+    if (this.closed) {
+      return false
+    }
+    if (this.acknowledged) {
+      return true
+    }
+    const result = Promise.withResolvers<boolean>()
+    const timeout = setTimeout(() => {
+      this.close()
+      result.resolve(false)
+    }, NEGOTIATION_TIMEOUT_MS)
+    try {
+      return await Promise.race([this.ready.promise, result.promise])
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+
+  begin(executionToken: string) {
+    this.invalidate()
+    this.executionToken = executionToken
+  }
+
+  invalidate() {
+    this.executionToken = undefined
+    this.finishError('stale')
+  }
+
+  close() {
+    this.closed = true
+    this.executionToken = undefined
+    this.ready.resolve(false)
+    this.finishError('retired')
+  }
+
+  async pull(
+    evaluation: ImplicitEvaluation
+  ): Promise<ImplicitSnapshotOutcome | undefined> {
+    const execution_token = this.executionToken
+    if (!this.enabled || !execution_token) {
+      return undefined
+    }
+    if (this.pending) {
+      return this.failure(this.pending, 'protocol')
+    }
+
+    const request: SnapshotIdentity = {
+      request_id: uuidv4(),
+      execution_token,
+      version: VERSION,
+    }
+    const { promise, resolve } =
+      Promise.withResolvers<ImplicitSnapshotOutcome>()
+    this.pending = {
+      ...request,
+      resolve,
+      evaluation,
+      timeout: setTimeout(() => this.failProtocol(), SNAPSHOT_TIMEOUT_MS),
+    }
+    try {
+      this.send(
+        JSON.stringify({
+          type: 'implicit_snapshot',
+          request_id: request.request_id,
+          execution_token,
+          evaluation,
+        })
+      )
+    } catch {
+      this.finishError('retired')
+    }
+    return promise
+  }
+
+  /** Returns whether this is consumed by the private extension. */
+  receive(data: unknown): boolean {
+    if (typeof data !== 'string') {
+      // Guarded modeling and field replies are JSON. The native binary
+      // preview/export decoder must never process bytes from this socket.
+      this.failProtocol()
+      return true
+    }
+    if (data.length > MAX_ENVELOPE_CHARS) {
+      this.failProtocol()
+      return true
+    }
+    if (!/"type"\s*:\s*"implicit_/.test(data)) {
+      return false
+    }
+
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(data)
+    } catch {
+      this.failProtocol()
+      return true
+    }
+    if (typeof parsed !== 'object' || parsed === null) {
+      this.failProtocol()
+      return true
+    }
+    const message = parsed as Record<string, unknown>
+    if (
+      typeof message.type !== 'string' ||
+      !message.type.startsWith('implicit_')
+    ) {
+      return false
+    }
+
+    if (message.type === 'implicit_field_ready') {
+      if (message.version === VERSION && !this.closed) {
+        this.acknowledged = true
+        this.ready.resolve(true)
+      } else {
+        this.failProtocol()
+      }
+      return true
+    }
+
+    const pending = this.pending
+    // Timed-out and superseded requests can still receive an ordered reply.
+    if (!pending || message.request_id !== pending.request_id) {
+      return true
+    }
+    if (
+      message.version !== VERSION ||
+      message.execution_token !== pending.execution_token ||
+      pending.execution_token !== this.executionToken
+    ) {
+      this.failProtocol()
+      return true
+    }
+
+    if (message.type === 'implicit_snapshot_error') {
+      const reason = FAILURE_REASONS.find((reason) => message.reason === reason)
+      if (reason) {
+        this.finish({
+          ...this.failure(pending, reason),
+          failed_command_id:
+            typeof message.failed_command_id === 'string'
+              ? message.failed_command_id
+              : undefined,
+        })
+        return true
+      }
+    }
+
+    if (
+      message.type === 'implicit_snapshot_result' &&
+      pending.evaluation === 'succeeded_and_drained' &&
+      message.native_solids === 0 &&
+      typeof message.bytes === 'number' &&
+      Number.isSafeInteger(message.bytes) &&
+      message.bytes > 0 &&
+      message.bytes <= MAX_FIELD_BYTES &&
+      typeof message.field === 'string' &&
+      message.field.length <= MAX_FIELD_BYTES &&
+      new TextEncoder().encode(message.field).byteLength === message.bytes
+    ) {
+      this.finish({
+        type: 'implicit_snapshot_result',
+        request_id: pending.request_id,
+        execution_token: pending.execution_token,
+        version: VERSION,
+        bytes: message.bytes,
+        field: message.field,
+        native_solids: message.native_solids,
+      })
+      return true
+    }
+
+    this.failProtocol()
+    return true
+  }
+
+  private failure(
+    request: SnapshotIdentity,
+    reason: FailureReason
+  ): ImplicitSnapshotOutcome & { type: 'implicit_snapshot_error' } {
+    return {
+      type: 'implicit_snapshot_error',
+      request_id: request.request_id,
+      execution_token: request.execution_token,
+      version: VERSION,
+      reason,
+    }
+  }
+
+  private finishError(reason: FailureReason) {
+    if (this.pending) {
+      this.finish(this.failure(this.pending, reason))
+    }
+  }
+
+  private failProtocol() {
+    this.finishError('protocol')
+    if (this.enabled) {
+      this.protocolError()
+    } else {
+      this.close()
+    }
+  }
+
+  private finish(result: ImplicitSnapshotOutcome) {
+    const pending = this.pending
+    if (!pending) {
+      return
+    }
+    clearTimeout(pending.timeout)
+    this.pending = undefined
+    this.executionToken = undefined
+    pending.resolve(result)
+  }
+}
