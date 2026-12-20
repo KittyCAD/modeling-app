@@ -13,6 +13,7 @@ import type {
   EntityReference,
   EntityType,
   OkModelingCmdResponse,
+  RegionGetResolvableIntersectionInfo,
 } from '@kittycad/lib'
 import {
   isPreviewFile,
@@ -305,6 +306,27 @@ export class LocalRenderer {
   private implicitModel: { token: string; root: Object3D } | null = null
   private implicitNotice: HTMLDivElement | null = null
   private selectionGlbToken: string | null = null
+  private readonly implicitRegions = new Map<
+    string,
+    {
+      path?: string
+      point: { x: number; y: number }
+      intersection?: RegionGetResolvableIntersectionInfo
+    }
+  >()
+  private implicitSelectionAttempt: {
+    token: string
+    version: number
+    generation: number | null
+    stage:
+      | 'requested'
+      | 'received'
+      | 'parsed'
+      | 'installed'
+      | 'unavailable'
+      | 'failed'
+      | 'superseded'
+  } | null = null
   private implicitSketchBrep: KITTYCAD_GLTF_BREP | undefined
   private selectionGlbTiming: {
     token: string
@@ -504,9 +526,12 @@ export class LocalRenderer {
           host.sceneInfra.camControls.cancelZoomToFit()
           this.previousSceneGeneration = host.currentSceneGeneration()
           if (!revision) this.invalidateExecution()
+        } else if (this.isImplicit) {
+          this.requestImplicitSelection()
         }
       }),
       host.selectionFilter.subscribe(() => this.rebuildSelectionTargets()),
+      host.sceneGeneration.subscribe(() => this.requestImplicitSelection()),
       host.implicitField?.subscribe(this.applyImplicitField) ?? (() => {}),
       host.sceneInfra.baseUnitChange.add(this.syncPlaneScale),
       () => dprDetector.dispose()
@@ -714,6 +739,8 @@ export class LocalRenderer {
     if (this.gpu?.planeRenderer.planes.has(entityId)) {
       return { type: 'plane' as const, plane_id: entityId }
     }
+    if (this.implicitSelectionToken && this.implicitRegions.has(entityId))
+      return { type: 'region' as const, region_id: entityId }
     const artifact = this.host.artifacts().get(entityId)
     if (!artifact) {
       return undefined
@@ -802,6 +829,46 @@ export class LocalRenderer {
     async (command, { streamDimensions }) => {
       if (command.type !== 'modeling_cmd_req') return null
       const { cmd } = command
+      if (
+        this.isImplicit &&
+        (cmd.type === 'region_get_query_point' ||
+          cmd.type === 'entity_get_parent_id' ||
+          cmd.type === 'region_get_resolvable_intersection_info')
+      ) {
+        if (
+          !this.implicitSelectionToken ||
+          this.host.executing.peek() ||
+          !this.isLoadedSceneCurrent()
+        )
+          return {}
+        const region = this.implicitRegions.get(
+          cmd.type === 'entity_get_parent_id' ? cmd.entity_id : cmd.region_id
+        )
+        if (!region) return {}
+        const response =
+          cmd.type === 'region_get_query_point'
+            ? {
+                type: 'region_get_query_point' as const,
+                data: { query_point: region.point },
+              }
+            : cmd.type === 'entity_get_parent_id'
+              ? region.path && {
+                  type: 'entity_get_parent_id' as const,
+                  data: { entity_id: region.path },
+                }
+              : region.intersection && {
+                  type: 'region_get_resolvable_intersection_info' as const,
+                  data: region.intersection,
+                }
+        if (!response) return {}
+        return {
+          websocketResponse: {
+            success: true,
+            request_id: command.cmd_id,
+            resp: { type: 'modeling', data: { modeling_response: response } },
+          },
+        }
+      }
       if (
         cmd.type !== 'highlight_set_entity' &&
         cmd.type !== 'query_entity_type_with_point'
@@ -996,6 +1063,11 @@ export class LocalRenderer {
     const meshes = this.targetsByEntityId.get(faceId)
     if (meshes?.length !== 1 || !meshes[0].userData.selectionBodyUuid) return
     return implicitSketchSupport(this.implicitSketchBrep, faceId, meshes[0])
+  }
+
+  /** Diagnostics for distinguishing a decoded GLB from an installed picker model. */
+  get implicitSelectionLoad() {
+    return this.implicitSelectionAttempt
   }
 
   get implicitSelectionTiming() {
@@ -1712,7 +1784,7 @@ export class LocalRenderer {
           startTime: submittedAt,
         })
         this.settle()
-        void this.loadImplicitSelection(model.token)
+        this.requestImplicitSelection()
       }
       this.frameListeners.forEach((listener) => listener())
     })
@@ -1833,8 +1905,10 @@ export class LocalRenderer {
       disposeObject3D(this.executionPreviewModel)
       this.executionPreviewModel = null
     }
-    if (this.currentModel) this.currentModel.visible = true
-    if (this.drawnModel) this.drawnModel.visible = true
+    if (!this.implicitPickingBlocked) {
+      if (this.currentModel) this.currentModel.visible = true
+      if (this.drawnModel) this.drawnModel.visible = true
+    }
     this.gpu?.mbdRenderer.setVisible(true)
     this.invalidateBaseRender()
   }
@@ -2142,6 +2216,7 @@ export class LocalRenderer {
       this.selectedEntityIds = []
       this.host.onImplicitSelectionChanged?.(null)
     }
+    this.implicitRegions.clear()
     this.clearImplicitField(preserveFieldFrame)
     this.clearExecutionPreview()
     const { gpu } = this
@@ -2200,6 +2275,31 @@ export class LocalRenderer {
     if (this.disposed || (!field && !this.appliedImplicitField)) return
     const entering = field !== null && this.appliedImplicitField === null
     this.appliedImplicitField = field
+    if (this.selectionGlbToken && field?.kind === 'pending') {
+      // Keep GPU resources until we know whether the interpreter reused this token.
+      // Pending fields cannot be drawn or picked.
+      if (this.currentModel) this.currentModel.visible = false
+      if (this.drawnModel) this.drawnModel.visible = false
+      this.selectedEntityIds = []
+      this.clearHover()
+      this.rebuildSelectionTargets()
+      this.host.onImplicitSelectionChanged?.(null)
+      this.invalidateBaseRender()
+      return
+    }
+    if (
+      field?.kind === 'ready' &&
+      field.token === this.selectionGlbToken &&
+      this.isLoadedSceneCurrent()
+    ) {
+      if (this.currentModel) this.currentModel.visible = true
+      if (this.drawnModel) this.drawnModel.visible = true
+      this.rebuildSelectionTargets()
+      this.host.onImplicitSelectionChanged?.(field.token)
+      this.invalidateBaseRender()
+      this.settle()
+      return
+    }
     if (entering || this.selectionGlbToken) {
       // Invalidate an in-flight GLB installation before leaving native mode.
       this.invalidateExecution()
@@ -2414,6 +2514,8 @@ export class LocalRenderer {
                   if (entity.type === 'face') return [entity.face_id]
                   if (entity.type === 'solid3d') return [entity.solid3d_id]
                   if (entity.type === 'plane') return [entity.plane_id]
+                  if (entity.type === 'region') return [entity.region_id]
+                  if (entity.type === 'segment') return [entity.segment_id]
                   if (entity.type === 'edge') {
                     const key = entityReferenceKey(entity)
                     if (key) return [key]
@@ -2638,8 +2740,51 @@ export class LocalRenderer {
       this.implicitSketchBrep =
         gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
     this.currentModel = gltf.scene
-    for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
-      gltf.scene.add(mesh)
+    const artifacts = this.host.artifacts()
+    const regionMeshes = createRegionMeshes(gltf, artifacts)
+    for (const mesh of regionMeshes) gltf.scene.add(mesh)
+    if (this.implicitSelectionToken) {
+      const visibleRegions = new Set(
+        regionMeshes.map((mesh) => mesh.userData.faceUuid)
+      )
+      for (const {
+        regionId,
+        parentId,
+        sketchId,
+        queryPoint,
+        resolvableIntersectionInfo: info,
+      } of gltf.userData.KITTYCAD?.regions ?? []) {
+        if (
+          !regionId ||
+          !visibleRegions.has(regionId) ||
+          !queryPoint ||
+          !Number.isFinite(queryPoint.x) ||
+          !Number.isFinite(queryPoint.y)
+        )
+          continue
+        const path = [parentId, sketchId].find((id) => {
+          const artifact = id && artifacts.get(id)
+          return artifact && artifact.type === 'path' && artifact.sketchBlockId
+        })
+        const intersection =
+          info &&
+          artifacts.get(info.segment)?.type === 'segment' &&
+          artifacts.get(info.intersectionSegment)?.type === 'segment'
+            ? {
+                segment: info.segment,
+                intersection_segment: info.intersectionSegment,
+                intersection_index: info.intersectionIndex,
+                intersection_count: info.intersectionCount,
+                curve_clockwise: info.curveClockwise,
+              }
+            : undefined
+        if (path || intersection)
+          this.implicitRegions.set(regionId, {
+            path,
+            point: queryPoint,
+            intersection,
+          })
+      }
     }
     // Before anything is drawn or picked, all at once: coplanar faces get
     // their own materials, which the batches are made by.
@@ -2688,11 +2833,34 @@ export class LocalRenderer {
     this.updateAmbientOcclusionScale(bounds)
   }
 
-  private async loadImplicitSelection(token: string) {
-    if (!this.host.loadImplicitSelection || this.host.executing.peek()) return
+  private requestImplicitSelection() {
+    const token = this.implicitModel?.token
+    const generation = this.host.sceneGeneration.peek()
+    if (
+      !token ||
+      this.fieldSubmission?.token !== token ||
+      this.host.executing.peek() ||
+      !this.host.loadImplicitSelection ||
+      (this.implicitSelectionAttempt?.token === token &&
+        this.implicitSelectionAttempt.version === this.executionVersion &&
+        this.implicitSelectionAttempt.generation === generation &&
+        this.implicitSelectionAttempt.stage !== 'superseded')
+    )
+      return
+    void this.loadImplicitSelection(
+      token,
+      generation,
+      this.host.loadImplicitSelection
+    )
+  }
+
+  private async loadImplicitSelection(
+    token: string,
+    generation: number | null,
+    load: NonNullable<LocalRendererHost['loadImplicitSelection']>
+  ) {
     const field = this.host.implicitField?.peek()
     const version = this.executionVersion
-    const generation = this.host.sceneGeneration.peek()
     const isCurrent = () =>
       !this.disposed &&
       !this.host.executing.peek() &&
@@ -2702,15 +2870,28 @@ export class LocalRenderer {
     if (field?.kind !== 'ready' || field.token !== token) return
 
     const loadStartedAt = performance.now()
+    const attempt: NonNullable<LocalRenderer['implicitSelectionLoad']> = {
+      token,
+      version,
+      generation,
+      stage: 'requested',
+    }
+    this.implicitSelectionAttempt = attempt
     try {
-      const result = await this.host.loadImplicitSelection(token)
-      if (!result || !isCurrent()) return
+      const result = await load(token)
+      if (!isCurrent()) return
+      if (!result) {
+        attempt.stage = 'unavailable'
+        return
+      }
+      attempt.stage = 'received'
       const receivedAt = performance.now()
       const gltf = await this.parseModel(result.bytes)
       if (!isCurrent()) {
         disposeObject3D(gltf.scene)
         return
       }
+      attempt.stage = 'parsed'
       const parsedAt = performance.now()
       // Keep framing the same solved scene while its selectable mesh replaces the field.
       this.clearModel(true)
@@ -2718,6 +2899,7 @@ export class LocalRenderer {
       this.loadedSceneGeneration = generation
       this.installModel(gltf)
       if (!this.facesPickable) {
+        attempt.stage = 'failed'
         const submission = this.fieldSubmission
         this.clearModel(true)
         this.applyImplicitField(field)
@@ -2734,16 +2916,28 @@ export class LocalRenderer {
         buildMs: result.buildMs,
         bytes: result.bytes.byteLength,
       }
+      attempt.stage = 'installed'
       this.host.onImplicitSelectionChanged?.(token)
       this.settle()
     } catch (error) {
-      if (isCurrent() && this.selectionGlbToken === token) {
+      if (!isCurrent()) return
+      attempt.stage = 'failed'
+      if (this.selectionGlbToken === token) {
         const submission = this.fieldSubmission
         this.clearModel()
         this.applyImplicitField(field)
         this.fieldSubmission = submission
       }
-      if (isCurrent()) reportRejection(error)
+      reportRejection(error)
+    } finally {
+      if (
+        this.implicitSelectionAttempt === attempt &&
+        !isCurrent() &&
+        (attempt.stage === 'requested' || attempt.stage === 'received')
+      ) {
+        attempt.stage = 'superseded'
+        this.requestImplicitSelection()
+      }
     }
   }
 

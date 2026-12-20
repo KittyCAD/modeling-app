@@ -32,6 +32,15 @@ export type KITTYCAD_GLTF_SKETCH_REGION = {
   holeLoops?: number[]
   regionId?: string
   sketchId?: string
+  parentId?: string
+  queryPoint?: { x: number; y: number }
+  resolvableIntersectionInfo?: {
+    segment: string
+    intersectionSegment: string
+    intersectionIndex: number
+    intersectionCount: number
+    curveClockwise: boolean
+  }
 }
 
 export type KITTYCAD_GLTF_BREP = {

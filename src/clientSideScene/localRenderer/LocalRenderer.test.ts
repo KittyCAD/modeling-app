@@ -100,6 +100,8 @@ type RendererInternals = {
   render(size?: FrameSize): boolean
   gpu: FakeGpu | null
   currentModel: Group | null
+  selectionGlbToken: string | null
+  drawnModel: Group | null
   implicitModel: { token: string; root: Object3D } | null
   implicitNotice: HTMLDivElement | null
   executionPreviewModel: Object3D | null
@@ -445,6 +447,46 @@ describe('local GLB loading', () => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.useRealTimers()
+  })
+
+  it('keeps the accepted implicit mesh across a same-token replay without exposing pending picks', () => {
+    const field = signal<ImplicitFieldView | null>(null)
+    const f = fixture(undefined, () => false, undefined, signal(false), field)
+    const ready: ImplicitFieldView = {
+      kind: 'ready',
+      token: 'current',
+      field: null,
+    }
+    try {
+      field.value = ready
+      const model = new Group()
+      const drawn = new Group()
+      f.state.currentModel = model
+      f.state.drawnModel = drawn
+      f.state.selectionGlbToken = ready.token
+      f.state.loadedSceneGeneration =
+        f.manager.engineSceneGenerationSignal.peek()
+      expect(f.renderer.implicitSelectionToken).toBe(ready.token)
+
+      field.value = { kind: 'pending' }
+      expect(f.renderer.implicitSelectionToken).toBeNull()
+      expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
+      expect(model.visible).toBe(false)
+      expect(drawn.visible).toBe(false)
+
+      field.value = ready
+      expect(f.renderer.implicitSelectionToken).toBe(ready.token)
+      expect(f.state.currentModel).toBe(model)
+      expect(f.state.drawnModel).toBe(drawn)
+      expect(model.visible).toBe(true)
+      expect(drawn.visible).toBe(true)
+
+      field.value = { ...ready, token: 'new' }
+      expect(f.renderer.implicitSelectionToken).toBeNull()
+      expect(f.state.currentModel).toBeNull()
+    } finally {
+      f.renderer.dispose()
+    }
   })
 
   it.each([1, 2])(

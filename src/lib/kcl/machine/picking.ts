@@ -130,10 +130,30 @@ export function bindMachinePicking({
   }
   scene.sceneInfra.setSend(send)
   scene.machineInput.manager.modelingSend = send
+  let pointQueryRevision = 0
+  const initialField = scene.runtime.implicitField?.peek()
+  let lastImplicitToken =
+    initialField?.kind === 'ready' ? initialField.token : undefined
   const stopSelection = effect(() => {
     const snapshot = modelingSnapshot.value
     const filter = model.selectionFilter.value
-    void scene.selection.model.value
+    const selectionModel = scene.selection.model.value
+    const field = scene.runtime.implicitField?.value
+    if (
+      selectionModel &&
+      field?.kind === 'ready' &&
+      field.token !== lastImplicitToken
+    ) {
+      lastImplicitToken = field.token
+      pointQueryRevision++
+      const ranges = snapshot.context.selectionRanges
+      if (ranges.graphSelections.length || ranges.otherSelections.length) {
+        // A surviving face ID can belong to a differently trimmed shape in this token.
+        // A replaced body must not inherit the previous edit's chosen faces or edges.
+        clear()
+        return
+      }
+    }
     picking.observe(
       [
         ...snapshot.context.selectionRanges.graphSelections.flatMap((item) =>
@@ -151,7 +171,6 @@ export function bindMachinePicking({
       filter
     )
   })
-  let pointQueryRevision = 0
   let pointQueryCallback:
     | Subscription<'query_entity_type_with_point'>['callback']
     | undefined
