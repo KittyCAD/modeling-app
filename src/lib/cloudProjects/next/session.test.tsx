@@ -583,6 +583,27 @@ it('drops its snapshot veto and subscriptions when the project closes', async ()
   expect(editor.contents.peek()).toBe('dirty original')
   expect(projects.currentSession.peek()).toBeUndefined()
 })
+it('keeps a retained cloud editor read-only offline while a local project is selected', async () => {
+  const { projects, session, editor } = await setup(true)
+  const release = projects.retain(session)
+  if (release instanceof Error) throw release
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    projects.openProject({
+      contents: { name: 'Local', path: '/local', children: [] },
+      metadata: { title: 'Local', readWriteAccess: true },
+    })
+    window.dispatchEvent(new Event('offline'))
+    expect(editor.readOnly.peek()).toBe(true)
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    expect(editor.readOnly.peek()).toBe(false)
+  } finally {
+    online.mockRestore()
+    release()
+  }
+})
+
 it('withdraws cloud policies and the snapshot veto outside the new cloud route', async () => {
   const { cloud, editor } = await setup(true)
   const router = registry.required(routerService)

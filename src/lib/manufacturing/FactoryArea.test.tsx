@@ -145,25 +145,20 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
     await registry.replace(extensions, manufacture)
     expect(areas.value.map((area) => area.id)).toEqual([
       'cad',
-      'home.files',
-      'home.viewer',
       'manufacturing',
-      'factory.jobs',
       'factory.part',
     ])
     for (const id of ['home', 'modeling', 'code']) {
       const available = areaChoices(
         areas.value,
         id === 'home' ? 'global' : 'file',
-        [],
-        id
+        []
       ).choices.map(({ id }) => id)
       expect(available).toContain('manufacturing')
       expect(available).toContain('cad')
-      expect(available).toContain('home.files')
-      expect(available).toContain('home.viewer')
+      expect(available).toContain('factory.part')
     }
-    const compatible = areaChoices(areas.value, 'file', [], 'manufacture-kcl')
+    const compatible = areaChoices(areas.value, 'file', [])
     expect(compatible.choices.map((item) => item.id)).toContain('factory.part')
     expect(compatible.choices.map((item) => item.id)).not.toContain(
       'factory.jobs'
@@ -190,8 +185,8 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
               children: [
                 { areaId: 'cad' },
                 {
-                  areaId: scope === 'global' ? 'home.files' : 'files',
-                  scope,
+                  areaId: 'files',
+                  scope: 'project',
                 },
               ],
             },
@@ -202,8 +197,8 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
               children: [
                 { areaId: 'manufacturing' },
                 {
-                  areaId: scope === 'global' ? 'factory.jobs' : 'factory.part',
-                  scope,
+                  areaId: 'factory.part',
+                  scope: 'project',
                 },
               ],
             },
@@ -216,23 +211,24 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
         },
       ],
     })
-    expect(home?.layout).toMatchObject(expectedLayout('home.viewer', 'global'))
+    expect(home?.layout).toMatchObject(expectedLayout('viewer', 'global'))
     expect(projectWorkspace?.layout).toMatchObject(
-      expectedLayout('home.viewer', 'project')
+      expectedLayout('viewer', 'project')
     )
     for (const { workspace } of definitions.value) {
-      const areaIds = areaChoices(
-        areas.value,
-        'global',
-        [],
-        workspace.id
-      ).choices.map(({ id }) => id)
+      const areaIds = areaChoices(areas.value, 'global', []).choices.map(
+        ({ id }) => id
+      )
       expect(areaIds).toContain('cad')
-      expect(areaIds).toContain('home.files')
-      expect(areaIds).toContain('home.viewer')
+      expect(areaIds).toContain('factory.part')
       expect(workspace.projectWorkspaceId).toBe('manufacture-project')
       expect(workspace.globalId).toBe('manufacture')
-      expect(validLayout(workspace.layout, workspace.defaultScope)).toBe(true)
+      expect(
+        leaves(workspace.layout)
+          .filter((item) => item.binding === 'selection')
+          .map((item) => item.id)
+      ).toEqual(['files', 'viewer', 'job'])
+      expect(validLayout(workspace.layout)).toBe(true)
     }
     const match = (path: string) =>
       resolveWorkspace(definitions.value, {
@@ -240,7 +236,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
       })
     expect(match('main.kcl')?.id).toBe('manufacture-kcl')
     expect(match('main.kcl')?.layout).toMatchObject(
-      expectedLayout('kcl.modeling', 'project')
+      expectedLayout('viewer', 'project')
     )
     expect(match('README.md')).toBeUndefined()
     const [navigation] = registry.get(navigationFacet)
@@ -257,14 +253,10 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
     )
     expect(target('workspace=other&file=main.kcl')).toBeUndefined()
     expect(match('bracket.STEP')?.layout).toMatchObject(
-      expectedLayout('home.viewer', 'project')
+      expectedLayout('viewer', 'project')
     )
     await registry.replace(extensions, [])
-    expect(areas.value.map((area) => area.id)).toEqual([
-      'cad',
-      'home.files',
-      'home.viewer',
-    ])
+    expect(areas.value.map((area) => area.id)).toEqual(['cad'])
     expect(definitions.value).toEqual([])
     expect(registry.optional(factoryService)).toBeUndefined()
   }
@@ -288,9 +280,8 @@ it('keeps placed Manufacture panes in saved and shared workspace copies', async 
       const included = areaChoices(
         workspaceAreas(areas, copy),
         workspace.defaultScope,
-        [],
-        copy
-      ).compatible.map((item) => item.id)
+        []
+      ).choices.map((item) => item.id)
       for (const { areaId } of leaves(layout)) {
         if (areas.some((item) => item.id === areaId))
           expect(included).toContain(areaId)
@@ -407,21 +398,43 @@ it('upgrades the previous Manufacture layout once without resetting custom arran
         direction: 'vertical',
         children: [{ areaId: 'home.libraries' }, { areaId: 'files' }],
       },
-      viewer,
+      area('viewer', 'file'),
       { id: 'factory' },
     ],
   })
   expect(leaves(restored).map((item) => item.areaId)).toEqual([
     'home.libraries',
     'files',
-    'kcl.modeling',
+    'viewer',
     'factory.part',
     'manufacturing',
   ])
   expect(
     leaves(restored).find((item) => item.areaId === 'files')?.collapsed
   ).toBe(true)
-  expect(restore(restored, 5)).toEqual(restored)
+  expect(restore(restored, 6)).toEqual(restored)
+  const customized: Layout = {
+    kind: 'split',
+    id: 'manufacture',
+    direction: 'vertical',
+    sizes: [24, 76],
+    children: [area('files', 'project'), viewer],
+  }
+  expect(restore(customized, 5)).toEqual({
+    ...customized,
+    children: [
+      { ...area('files', 'project'), binding: 'selection' },
+      { ...area('viewer', 'file'), binding: 'selection' },
+    ],
+  })
+  const customizedBindings: Layout = {
+    ...customized,
+    children: [
+      { ...area('files', 'project'), binding: 'workspace' },
+      area('viewer', 'file', 'editors.code'),
+    ],
+  }
+  expect(restore(customizedBindings, 6)).toEqual(customizedBindings)
   expect(restore(viewer)).toEqual(viewer)
 })
 
@@ -1708,11 +1721,13 @@ async function prepareProjectSubmission({
   local = false,
   pendingDrawing = false,
   savedAfterReview = {},
+  browseElsewhere = false,
 }: {
   multiple?: boolean
   local?: boolean
   pendingDrawing?: boolean
   savedAfterReview?: Record<string, string>
+  browseElsewhere?: boolean
 } = {}) {
   registry = new Registry()
   const org = { id: 'workshop', name: 'Prototype Workshop' }
@@ -1916,7 +1931,15 @@ async function prepareProjectSubmission({
       return part
     })
   )
+  if (browseElsewhere) {
+    projects.openProject({
+      contents: { name: 'Other', path: '/Other', children: [] },
+      metadata: { title: 'Other', readWriteAccess: true },
+    })
+    tabs.visitHome('/home?workspace=manufacture', 'home')
+  }
   account.draft.value = {
+    opening: browseElsewhere ? opening : undefined,
     parts,
     projectRoot: root,
     fields: partSpecFields(...entries),
@@ -3127,4 +3150,16 @@ it('keeps a quote after editing a profile and releases it for a different user',
   expect(state.peek()).not.toBe(initial)
   expect(initial.account.lifetime.aborted).toBe(true)
   expect(initial.account.draft.peek()).toEqual({})
+})
+
+it('copies the retained quote source without replacing an unrelated tab', async () => {
+  const { approve, navigate, jobs } = await prepareProjectSubmission({
+    local: true,
+    browseElsewhere: true,
+  })
+  await approve()
+  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(jobs()).toHaveLength(1)
+  expect(uploadProject).toHaveBeenCalledOnce()
+  expect(navigate).not.toHaveBeenCalled()
 })

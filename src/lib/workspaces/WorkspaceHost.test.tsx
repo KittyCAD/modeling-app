@@ -1,3 +1,4 @@
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
@@ -113,7 +114,7 @@ it('slides the whole Workspace in opposite directions when switching back and fo
         layout={arrangement.get()}
         update={arrangement.set}
         areas={areas}
-        context={{ scope: 'global', welcome: null, libraries: null }}
+        context={{ scope: 'global' }}
       />
     )
   }
@@ -161,23 +162,30 @@ it('respects reduced motion when expanding an Area', async () => {
   expect(animate).not.toHaveBeenCalled()
 })
 
-it('renders a placed starter when the picker offers its live counterpart', async () => {
+it('renders the contributed empty view under the same picker identity', async () => {
   const user = userEvent.setup()
-  const placed = areas.map((a) =>
-    a.id === 'welcome' ? { ...a, fallbackFor: 'usage' } : a
-  )
+  const browser: AreaContribution = {
+    scope: 'project',
+    id: 'files',
+    label: 'Project Files',
+    icon: 'folder',
+    pinnable: true,
+    Unbound: () => <p>Choose a project</p>,
+    Component: () => <p>Bound</p>,
+  }
   render(
     <WorkspaceHost
-      areas={placed}
-      layout={area('starter', 'global', 'welcome')}
+      areas={[browser]}
+      layout={area('pane', 'project', 'files')}
       update={vi.fn()}
       context={{ scope: 'global' }}
     />
   )
-  expect(screen.getByText('Getting started')).toBeVisible()
+  expect(screen.getByText('Choose a project')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Show area types' }))
-  expect(screen.getByRole('option', { name: 'Usage' })).toBeVisible()
-  expect(screen.queryByRole('option', { name: 'Welcome' })).toBeNull()
+  expect(screen.getAllByRole('option', { name: 'Project Files' })).toHaveLength(
+    1
+  )
 })
 
 it('groups available Area types and moves the highlight across groups before confirming', async () => {
@@ -192,7 +200,7 @@ it('groups available Area types and moves the highlight across groups before con
     ['assembly-instructions', 'Assembly Instructions'],
     ['assembly-instructions.guide', 'Assembly Instructions'],
     ['manufacturing', 'Manufacturing'],
-    ['home.code', 'Code'],
+    ['editors.code', 'Code'],
     ['cad', 'Projects'],
   ] as const
   render(
@@ -243,7 +251,7 @@ it('groups available Area types and moves the highlight across groups before con
   )
   await user.keyboard('{Enter}')
   expect(update).toHaveBeenCalledWith(
-    expect.objectContaining({ areaId: 'home.code' })
+    expect.objectContaining({ areaId: 'editors.code' })
   )
 })
 
@@ -337,7 +345,7 @@ it('keeps keyboard focus when another Area opens beside the focused Area', async
         layout={layout}
         update={vi.fn()}
         areas={areas}
-        context={{ scope: 'global', welcome: null, libraries: null }}
+        context={{ scope: 'global' }}
       />
     )
   }
@@ -377,13 +385,17 @@ it('moves an existing presentation across Splits without remounting it', async (
 
 it('searches compatible Areas and adds a keyboard selection to the draft', async () => {
   const user = userEvent.setup()
-  const current = createArrangement({
-    id: 'test',
-    label: 'Test',
-    defaultVersion: 1,
-    defaultScope: 'global',
-    layout: area('welcome', 'global'),
-  })
+  const current = createArrangement(
+    {
+      id: 'test',
+      label: 'Test',
+      defaultVersion: 1,
+      defaultScope: 'global',
+      layout: area('welcome', 'global'),
+    },
+    undefined,
+    { getItem: () => null, setItem: vi.fn() }
+  )
   current.begin()
   function Draft() {
     useSignals()
@@ -393,7 +405,7 @@ it('searches compatible Areas and adds a keyboard selection to the draft', async
         layout={current.get()}
         update={current.set}
         areas={areas}
-        context={{ scope: 'global', welcome: null, libraries: null }}
+        context={{ scope: 'global' }}
       />
     )
   }
@@ -498,7 +510,7 @@ it.each(['vertical', 'horizontal'] as const)(
           layout={layout}
           update={update}
           areas={[chats, ...areas]}
-          context={{ scope: 'global', welcome: null, libraries: null }}
+          context={{ scope: 'global' }}
         />
       )
     }
@@ -523,5 +535,165 @@ it.each(['vertical', 'horizontal'] as const)(
       screen.getByRole('button', { name: 'Expand Recent Chats' })
     )
     expect(screen.getByText('History')).toBeVisible()
+  }
+)
+
+it('follows the chosen open project until Unpin or source closure', async () => {
+  const user = userEvent.setup()
+  const tabs = createWorkspaceTabs()
+  const projects = createProjectSessionService({
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+  })
+  const path = '/bracket'
+  const opening = projects.openProject({
+    contents: { name: path, path, children: [] },
+    metadata: { title: 'Bracket', readWriteAccess: true },
+  })
+  tabs.visitProject(
+    { scope: 'project', project: { kind: 'local', path } },
+    opening,
+    projects.retain
+  )
+  const id = tabs.activeId.peek()
+  if (!id) throw Error('Expected a source')
+  tabs.visitHome('/home', 'home')
+  const layout = area('pane', 'project', 'files')
+  const arrangement = createArrangement(
+    {
+      id: 'test',
+      label: 'Test',
+      defaultVersion: 1,
+      defaultScope: 'global',
+      layout,
+    },
+    undefined,
+    { getItem: () => null, setItem: vi.fn() }
+  )
+  function Host() {
+    useSignals()
+    return (
+      <WorkspaceHost
+        tabs={tabs}
+        arrangement={arrangement}
+        layout={arrangement.get()}
+        update={arrangement.set}
+        areas={[
+          {
+            scope: 'project',
+            id: 'files',
+            label: 'Files',
+            icon: 'folder',
+            pinnable: true,
+            Unbound: () => <p>Choose a project</p>,
+            Component: ({ opening }) => (
+              <p>Files for {opening.project.value.metadata.title}</p>
+            ),
+          },
+        ]}
+        context={{ scope: 'global' }}
+      />
+    )
+  }
+  render(<Host />)
+  await user.click(screen.getByRole('button', { name: 'Show area types' }))
+  await user.click(
+    screen.getByRole('option', { name: 'Follow project selection' })
+  )
+  expect(arrangement.get()).toEqual({ ...layout, binding: 'selection' })
+  async function pin() {
+    await user.click(screen.getByRole('button', { name: 'Show area types' }))
+    await user.click(screen.getByRole('option', { name: 'Bracket' }))
+    expect(screen.getByText('Files for Bracket')).toBeVisible()
+    expect(arrangement.get()).toEqual({ ...layout, binding: 'tab' })
+  }
+  await pin()
+  await user.click(screen.getByRole('button', { name: 'Unpin Files' }))
+  expect(screen.getByText('Choose a project')).toBeVisible()
+  await pin()
+  act(() => tabs.close(id))
+  expect(screen.getByText('Choose a project')).toBeVisible()
+  tabs.dispose()
+})
+
+it.each([
+  { titles: ['Bracket'], mouse: false },
+  { titles: ['Bracket', 'Plate'], mouse: false },
+  { titles: ['Bracket', 'Plate'], mouse: true },
+])(
+  'selects Files from Home with $titles open (mouse $mouse)',
+  async ({ titles, mouse }) => {
+    const user = userEvent.setup()
+    const tabs = createWorkspaceTabs()
+    const projects = createProjectSessionService({
+      readFile: vi.fn(),
+      writeFile: vi.fn(),
+    })
+    for (const title of titles) {
+      const path = '/' + title
+      const opening = projects.openProject({
+        contents: { name: path, path, children: [] },
+        metadata: { title, readWriteAccess: true },
+      })
+      tabs.visitProject(
+        { scope: 'project', project: { kind: 'local', path } },
+        opening,
+        projects.retain
+      )
+    }
+    tabs.visitHome('/home', 'home')
+    const layout = area('pane', 'global', 'welcome')
+    const arrangement = createArrangement(
+      {
+        id: 'test',
+        label: 'Test',
+        defaultVersion: 1,
+        defaultScope: 'global',
+        layout,
+      },
+      undefined,
+      { getItem: () => null, setItem: vi.fn() }
+    )
+    function Host() {
+      useSignals()
+      return (
+        <WorkspaceHost
+          tabs={tabs}
+          arrangement={arrangement}
+          layout={arrangement.get()}
+          update={arrangement.set}
+          areas={[
+            ...areas,
+            {
+              scope: 'project',
+              id: 'files',
+              label: 'Files',
+              icon: 'folder',
+              pinnable: true,
+              Unbound: () => <p>Choose a project</p>,
+              Component: ({ opening }) => (
+                <p>Files for {opening.project.value.metadata.title}</p>
+              ),
+            },
+          ]}
+          context={{ scope: 'global' }}
+        />
+      )
+    }
+    render(<Host />)
+    await user.click(screen.getByRole('button', { name: 'Show area types' }))
+    if (mouse) await user.click(screen.getByRole('option', { name: 'Files' }))
+    else await user.keyboard('Files{Enter}')
+    if (titles.length > 1) {
+      const group = await screen.findByRole('group', {
+        name: 'Files source',
+      })
+      expect(screen.getByText('Choose a project')).toBeVisible()
+      expect(within(group).getByRole('option', { name: 'Plate' })).toBeVisible()
+      await user.keyboard('Bracket{Enter}')
+    }
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByText('Files for Bracket')).toBeVisible()
+    tabs.dispose()
   }
 )

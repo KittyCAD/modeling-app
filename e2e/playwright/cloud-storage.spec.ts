@@ -112,6 +112,9 @@ test(
         .getByRole('listitem')
         .filter({ has: page.getByTestId('project-link') })
       await expect(cards.getByRole('link', { name: /Gear rack/ })).toBeVisible()
+      const current = cards.locator('a[aria-current="page"]')
+      await expect(current).toHaveAccessibleName(/Cloud memory model/)
+      await expect(current.getByText('Current', { exact: true })).toBeVisible()
       await expect(cards.getByRole('textbox')).toHaveCount(0)
       await expect(
         cards.getByRole('button', { name: / for Gear rack$/ })

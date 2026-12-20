@@ -5,7 +5,7 @@ import { effect, untracked } from '@preact/signals-core'
 import { contribute, factory } from 'plankton'
 import type { Command } from '@src/lib/commandTypes'
 import { createSessionImportCommand } from '@src/lib/projectSession/next/menuActions'
-import { createSessionArchive } from '@src/lib/projectSession/next/exportArchive'
+import { exportProjectArchive } from '@src/lib/projectSession/next/exportArchive'
 import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
 import { observations as editorsInput } from '@src/lib/editors/registry/contract'
 import { observations as filesInput } from '@src/registry/contracts/fileOperations'
@@ -16,12 +16,7 @@ import {
   provideCommandScope,
 } from '@src/registry/contracts/commands'
 import { provideKeymapItem } from '@src/registry/contracts/keymap'
-import {
-  EXPORT_PROJECT_ARCHIVE_LABEL,
-  EXPORT_TOAST_MESSAGES,
-} from '@src/lib/constants'
-import { reportRejection } from '@src/lib/trap'
-import toast from 'react-hot-toast'
+import { EXPORT_PROJECT_ARCHIVE_LABEL } from '@src/lib/constants'
 
 export const PROJECT_IMPORT_COMMAND = {
   id: 'project-session.import',
@@ -116,58 +111,11 @@ export const projectMenuCommands = factory({
             icon: 'exportFolder',
             scopes: [PROJECT_MENU_SCOPE],
             needsReview: false,
-            onSubmit: async () => {
-              if (session.signal.aborted)
-                return new Error('The project is closed.')
+            onSubmit: () => {
               const wasm = wasmInput.wasmPromiseFacet.value
               if (!wasm)
                 return new Error('Missing WASM promise registry value.')
-              const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
-              try {
-                const archive = await createSessionArchive(
-                  session,
-                  editors.editors
-                    .peek()
-                    .filter(
-                      (editor) =>
-                        (editors.openingFor(editor) ?? session) === session
-                    ),
-                  files,
-                  wasm
-                )
-                if (session.signal.aborted) {
-                  toast.dismiss(toastId)
-                  return
-                }
-                if (archive instanceof Error) {
-                  toast.error(archive.message, { id: toastId })
-                  return archive
-                }
-                const { exportSave } = await import('@src/lib/exportSave')
-                if (session.signal.aborted) {
-                  toast.dismiss(toastId)
-                  return
-                }
-                await exportSave({
-                  fileOperations: files,
-                  files: [
-                    {
-                      name: archive.fileName,
-                      contents: new Uint8Array(archive.contents),
-                    },
-                  ],
-                  fileName: archive.fileName,
-                  toastId,
-                })
-              } catch (error) {
-                toast.error(
-                  error instanceof Error
-                    ? error.message
-                    : 'Unable to export project',
-                  { id: toastId }
-                )
-                reportRejection(error)
-              }
+              return exportProjectArchive(session, editors, files, wasm)
             },
           }
         })

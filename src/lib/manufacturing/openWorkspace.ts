@@ -86,7 +86,7 @@ export function useOpenManufacture() {
         ...(destination && {
           revealArea: tabs.requestArea(
             href,
-            start ? 'factory.jobs' : 'manufacturing'
+            start ? 'factory.part' : 'manufacturing'
           ),
         }),
       },

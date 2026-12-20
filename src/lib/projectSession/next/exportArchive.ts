@@ -1,6 +1,11 @@
+import { reportRejection } from '@src/lib/trap'
+import toast from 'react-hot-toast'
 import { isPathNotFoundError } from '@src/lib/desktop'
-import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
-import type { Editor } from '@src/lib/editors/registry/contract'
+import {
+  EXPORT_TOAST_MESSAGES,
+  PROJECT_SETTINGS_FILE_NAME,
+} from '@src/lib/constants'
+import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import { createProjectZipFromEntries } from '@src/lib/projectSession/archive'
@@ -91,4 +96,59 @@ export async function createSessionArchive(
       data,
     }))
   )
+}
+
+/** Both the command palette and Project Files supply the opening they represent. */
+export async function exportProjectArchive(
+  session: OpenProjectSession,
+  editors: EditorsService,
+  files: FileOperationsRegistryService,
+  wasm: Promise<ModuleType>
+) {
+  if (session.signal.aborted) return new Error('The project is closed.')
+  const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
+  try {
+    const archive = await createSessionArchive(
+      session,
+      editors.editors
+        .peek()
+        .filter((editor) => editors.openingFor(editor) === session),
+      files,
+      wasm
+    )
+    if (session.signal.aborted) {
+      toast.dismiss(toastId)
+      return
+    }
+    if (archive instanceof Error) {
+      toast.error(archive.message, { id: toastId })
+      return archive
+    }
+    const { exportSave } = await import('@src/lib/exportSave')
+    if (session.signal.aborted) {
+      toast.dismiss(toastId)
+      return
+    }
+    await exportSave({
+      fileOperations: files,
+      files: [
+        {
+          name: archive.fileName,
+          contents: new Uint8Array(archive.contents),
+        },
+      ],
+      fileName: archive.fileName,
+      toastId,
+    })
+  } catch (error) {
+    if (session.signal.aborted) {
+      toast.dismiss(toastId)
+      return
+    }
+    toast.error(
+      error instanceof Error ? error.message : 'Unable to export project',
+      { id: toastId }
+    )
+    reportRejection(error)
+  }
 }

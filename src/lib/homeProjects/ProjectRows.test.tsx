@@ -31,7 +31,16 @@ import { settingsService } from '@src/registry/contracts/settings'
 import { projectSearchFocusRequest } from '@src/lib/searchFocusRequests'
 import { signal } from '@preact/signals-core'
 import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
-import { LibraryLinks } from '@src/lib/home/GlobalContent'
+import Libraries from '@src/lib/home/Libraries'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+vi.mock('@src/hooks/useProjectStatus', () => ({
+  useProjectStatuses: () => new Map(),
+}))
+vi.mock('@src/components/AppProjectCard/AppProjectCard', () => ({
+  default: ({ project }: { project: HomeProjectEntry }) => (
+    <span>{project.name}</span>
+  ),
+}))
 
 const tabStore = {
   selection: signal(undefined),
@@ -72,6 +81,7 @@ const types = new Map([
   [
     'cloud',
     {
+      type: 'cloud',
       homeSection: { title: 'Cloud' },
       operations: { refresh: { run: refresh } },
       libraries: [
@@ -114,6 +124,14 @@ const entries: HomeProjectEntry[] = [
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     commands: { send },
+    auth: { useToken: () => undefined },
+    projectLibraries: {},
+    projectOperations: { pending },
+    settings: {
+      useSettings: () => ({
+        app: { libraries: { current: libraries.currentSignal.value } },
+      }),
+    },
     registry: {
       get: (facet: unknown) => {
         return facet === workspaceDefinitionsFacet ? destinations : []
@@ -142,7 +160,12 @@ vi.mock('@src/lib/boot', () => ({
         if (service === projectOperationsService) return { pending }
         if (service === homeProjectActionsService) return actions
         if (service === settingsService) return settings
-        if (service === routerService) return { navigate }
+        if (service === cloudStorageService) return {}
+        if (service === routerService)
+          return {
+            navigate,
+            location: signal({ pathname: '/project', search: '' }),
+          }
         throw new Error('Unexpected service')
       },
     },
@@ -223,7 +246,7 @@ it('filters hidden libraries in Projects and Libraries while keeping shared entr
     render(
       <MemoryRouter>
         <Projects />
-        <LibraryLinks />
+        <Libraries />
       </MemoryRouter>
     )
     expect(screen.getAllByText('Shared part')).toHaveLength(2)

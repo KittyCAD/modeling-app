@@ -6,7 +6,11 @@ import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { testFileOperations as files } from '@src/lib/fileSystem/testScheduler'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { createSessionArchive } from '@src/lib/projectSession/next/exportArchive'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import {
+  createSessionArchive,
+  exportProjectArchive,
+} from '@src/lib/projectSession/next/exportArchive'
 import { createSessionImportCommand } from '@src/lib/projectSession/next/menuActions'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
@@ -28,12 +32,13 @@ async function setup(readWriteAccess = true) {
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const registry = new Registry()
   cleanups.push(() => registry.dispose())
+  const projects = createProjectSessionService(files)
   await registry.configure([
+    provide(projectSessionService, projects),
     editorsExtension,
     provide(fileOperationsService, files),
   ])
   const editors = registry.required(editorsService)
-  const projects = createProjectSessionService(files)
   const session = projects.openProject({
     contents: { name: 'part', path: root, children: [] },
     metadata: { title: 'My part', readWriteAccess },
@@ -295,4 +300,28 @@ it('reports edits to a binary text projection instead of exporting corrupted byt
       new Promise(() => {})
     )
   ).rejects.toThrow('Cannot export text edits to non-UTF-8 file: model.stl')
+})
+
+const save = vi.hoisted(() => vi.fn())
+vi.mock('@src/lib/exportSave', () => ({ exportSave: save }))
+it('archives the pinned opening with its edits after selection moves', async () => {
+  const { root, session, editors, projects } = await setup()
+  await files.writeFile(join(root, 'project.toml'), 'title = "My part"')
+  await files.writeFile(join(root, 'main.kcl'), '// disk')
+  requireValue(editors.openEditor(join(root, 'main.kcl'), '// pinned'))
+  const release = requireValue(projects.retain(session))
+  try {
+    projects.openProject({
+      ...session.project.peek(),
+      contents: { name: 'other', path: join(root, 'other'), children: [] },
+    })
+    await exportProjectArchive(session, editors, files, new Promise(() => {}))
+    expect(save).toHaveBeenCalledOnce()
+    const zip = await JSZip.loadAsync(save.mock.calls[0][0].files[0].contents)
+    expect(await zip.file('My part/main.kcl')?.async('string')).toBe(
+      '// pinned'
+    )
+  } finally {
+    release()
+  }
 })

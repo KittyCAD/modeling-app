@@ -13,7 +13,10 @@ import type {
   RemoteProject,
 } from '@src/lib/cloudProjects/runtime/types'
 import { prepareProjectTomlForDuplication } from '@src/lib/projectTomlMetadata'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import {
+  projectSessionService,
+  type OpenProjectSession,
+} from '@src/lib/projectSession/next/contract'
 import {
   isProjectPdf,
   partExtension,
@@ -187,13 +190,15 @@ export async function moveReviewedProject(
   const orgId = account.orgId
   const storage = app.registry.optional(cloudStorageService)
   const sessions = app.registry.optional(projectSessionService)
-  const opening = sessions?.currentSession.peek()
+  const opening =
+    account.draft.peek().opening ?? sessions?.currentSession.peek()
   const current = () =>
     !account.lifetime.aborted &&
     currentDraft() &&
     opening &&
     !opening.signal.aborted &&
-    sessions?.currentSession.peek() === opening &&
+    (account.draft.peek().opening ?? sessions?.currentSession.peek()) ===
+      opening &&
     opening.project.peek().storage?.projectId === id &&
     app.registry.optional(cloudStorageService) === storage
   if (
@@ -356,10 +361,7 @@ export async function reviewDestination(
   return { libraries }
 }
 
-export function localProjectOpen(app: App, root: string) {
-  const session = app.registry
-    .required(projectSessionService)
-    .currentSession.peek()
+function localProjectOpen(session: OpenProjectSession, root: string) {
   if (!session || session.signal.aborted) return false
   const project = session.project.peek()
   // Version history mounts its archives without a writable Cloud storage address.
@@ -371,13 +373,14 @@ export async function reviewCopy(
   client: Client,
   orgId: string | undefined,
   parts: Part[],
-  root: string
+  root: string,
+  opening: OpenProjectSession
 ): Promise<LocalCopy | Error> {
   const issue = selectionError(parts, 'draft')
   if (issue) return new Error(issue)
   if (
     parts.some(({ project }) => project.id || project.root !== root) ||
-    !localProjectOpen(app, root)
+    !localProjectOpen(opening, root)
   )
     return new Error('Return to the original local project to review this job.')
   const [files, destination] = await Promise.all([
@@ -431,6 +434,7 @@ export async function saveCopy(
   orgId: string | undefined,
   order: Order,
   copy: LocalCopy,
+  opening: OpenProjectSession,
   current: () => boolean
 ): Promise<Order | Error | 'uncertain'> {
   if (
@@ -445,7 +449,7 @@ export async function saveCopy(
   const storage = app.registry.required(cloudStorageService)
   const first = order.lines[0].part
   const root = first.project?.root
-  if (!root || root !== copy.root || !localProjectOpen(app, root))
+  if (!root || root !== copy.root || !localProjectOpen(opening, root))
     return new Error('Return to the original local project to submit this job.')
   const dest = orgId
     ? await verifiedDestination(client, orgId, copy)
@@ -467,7 +471,7 @@ export async function saveCopy(
   const { createRemoteProject, CloudApiError } = await import(
     '@src/lib/cloudProjects/runtime/api'
   )
-  if (!current() || !localProjectOpen(app, root))
+  if (!current() || !localProjectOpen(opening, root))
     return new Error('The project changed. Review the job again.')
   try {
     const result = await createRemoteProject(

@@ -31,6 +31,8 @@ import {
   appHeaderStartItemsFacet,
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { Workspace } from '@src/lib/workspaces/layout'
 import {
   designLayout,
@@ -50,7 +52,6 @@ import {
   workspaceAreasFacet,
   workspaceTabsService,
   navigationFacet,
-  projectSwitchGuardsFacet,
 } from '@src/lib/workspaces/registry/contract'
 
 const Tabs = lazy(async () => ({
@@ -209,34 +210,46 @@ export default [
   factory({
     dependencies: {
       areas: observe(workspaceAreasFacet),
+      files: observeService(fileOperationsService),
+      cloud: observeService(cloudStorageService),
       definitions: observe(workspaceDefinitionsFacet),
       projects: observeService(projectSessionService),
       router: observeService(routerService),
-      switchGuard: observe(projectSwitchGuardsFacet),
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
       settings: observeService(settingsService),
     },
     create: ({
       router,
-      switchGuard,
       editors,
       save,
       settings,
       areas,
       definitions,
+      files,
+      cloud,
       projects,
     }) => {
       const shared = projectDefinitions(
         () => projects.current.value?.currentSession.value
       )
-      const store = createWorkspaceTabs()
+      const store = createWorkspaceTabs(
+        () => router.current.value?.location.value
+      )
       const actions = createTabActions(
         store,
         () => router.current.value,
         () => editors.current.value,
         () => save.current.value,
-        () => switchGuard.peek()
+        () => ({
+          projects: projects.current.peek(),
+          files: files.current.peek(),
+          cloud: cloud.current.peek(),
+          editors: editors.current.peek(),
+          libraries:
+            settings.current.peek()?.current.peek().app.libraries?.current ??
+            [],
+        })
       )
       const tabs = Object.assign(store, actions, {
         projectProblem: shared.problem,

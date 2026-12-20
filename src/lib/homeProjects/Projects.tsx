@@ -1,4 +1,8 @@
 import {
+  activeProjectEntry,
+  projectRowState,
+} from '@src/lib/homeProjects/projectRowState'
+import {
   projectDetails,
   editedLabel,
 } from '@src/lib/homeProjects/projectDetails'
@@ -26,8 +30,6 @@ import { selectCommand } from '@src/lib/commandUtils'
 import { WorkspaceIntro } from '@src/lib/home/WorkspaceIntro'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
-import { findHomeProjectByPath } from '@src/lib/homeProjects'
-import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
 import {
@@ -43,8 +45,9 @@ import {
 import { ListSearch } from '@src/lib/homeProjects/ListSearch'
 import { useListSort } from '@src/lib/homeProjects/ListSort'
 import {
-  workspaceTabHistory,
   recentProjectHref,
+  selectedProject,
+  workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import {
   type HomeProjectEntry,
@@ -107,7 +110,7 @@ function CreateProjectButton({ empty }: { empty: boolean }) {
       </Menu.Button>
       <Portal>
         <Menu.Items
-          className="workspaceDropdown fixed z-50 flex w-max max-w-[calc(100vw-1rem)] flex-col rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
+          className="studio-menu fixed z-50 flex w-max max-w-[calc(100vw-1rem)] flex-col p-1 text-sm"
           style={{
             positionAnchor: anchorName,
             right: 'anchor(right)',
@@ -268,7 +271,7 @@ function ProjectRow({
   const href = recentProjectHref(project)
   const [opening, setOpening] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const state = getHomeProjectOpenState(project, actions, !!href, opening)
+  const state = projectRowState(project, actions, !!href, opening)
   const openDisabledReason =
     state.openDisabledReason ??
     (!href ? 'No project location available.' : undefined)
@@ -608,18 +611,8 @@ export default function Projects() {
   const search = query.trim().toLocaleLowerCase()
   const visible = visibleHomeProjects(registry)
   const tabs = registry.optional(workspaceTabsService)
-  const activeTab = tabs?.items.value.find(
-    (tab) => tab.id === tabs.activeId.value
-  )
-  const current =
-    activeTab && activeTab.scope !== 'global'
-      ? activeTab.opening.project.value
-      : undefined
-  const activeProject = current?.storage
-    ? visible.projects.find(
-        (entry) => entry.remoteProjectId === current.storage?.projectId
-      )
-    : current && findHomeProjectByPath(visible.projects, current.contents.path)
+  const current = tabs && selectedProject(tabs)
+  const activeProject = activeProjectEntry(visible.projects, current)
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
   const selected = new Set([...visible.ids].filter((id) => !excluded.has(id)))
   const entries =

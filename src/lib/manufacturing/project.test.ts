@@ -1,6 +1,7 @@
 import type * as CloudApi from '@src/lib/cloudProjects/runtime/api'
 import { Client } from '@kittycad/lib'
 import { expect, it, vi } from 'vitest'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import type { App } from '@src/lib/app'
 import type { Order } from '@src/lib/manufacturing/api'
 import {
@@ -72,12 +73,17 @@ it('compares all saved files before a single organization copy and uses its ackn
     })
   )
   collect.mockResolvedValue(files)
+  const opening = app.registry
+    .required(projectSessionService)
+    .currentSession.peek()
+  if (!opening) throw new Error('Expected an open project')
   const copy = await reviewCopy(
     app,
     client,
     'company',
     lines.map((l) => l.part),
-    root
+    root,
+    opening
   )
   if (copy instanceof Error) throw copy
   expect(copy.libraryId).toBeUndefined()
@@ -109,7 +115,7 @@ it('compares all saved files before a single organization copy and uses its ackn
   ).toEqual([['plate.kcl'], ['pin.kcl']])
   collect.mockResolvedValueOnce(files.slice(0, 3))
   await expect(
-    saveCopy(app, client, 'company', order, copy, () => true)
+    saveCopy(app, client, 'company', order, copy, opening, () => true)
   ).resolves.toBeInstanceOf(Error)
   expect(create).not.toHaveBeenCalled()
   create.mockResolvedValue({
@@ -128,11 +134,19 @@ it('compares all saved files before a single organization copy and uses its ackn
     versionId: 'previous-save',
   }
   await expect(
-    saveCopy(app, client, 'company', order, copy, () => true)
+    saveCopy(app, client, 'company', order, copy, opening, () => true)
   ).resolves.toBeInstanceOf(Error)
   expect(create).not.toHaveBeenCalled()
   version = undefined
-  const saved = await saveCopy(app, client, 'company', order, copy, () => true)
+  const saved = await saveCopy(
+    app,
+    client,
+    'company',
+    order,
+    copy,
+    opening,
+    () => true
+  )
   expect(create).toHaveBeenCalledTimes(1)
   expect(create.mock.calls[0][2]).toContainEqual(
     expect.objectContaining({ relativePath: 'project.toml' })

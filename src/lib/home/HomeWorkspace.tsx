@@ -1,6 +1,5 @@
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
-import { homeAreaContent } from '@src/lib/home/registry'
 import type { createHomeWorkspace } from '@src/lib/home/workspace'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useLayoutEffect, type ReactNode } from 'react'
@@ -11,13 +10,9 @@ import { Link } from 'react-router-dom'
 export function HomeWorkspace({
   controller,
   header,
-  welcome,
-  children,
 }: {
   controller: ReturnType<typeof createHomeWorkspace>
   header: ReactNode
-  welcome: ReactNode
-  children: ReactNode
 }) {
   useSignals()
   useLayoutEffect(() => controller.connect(), [controller])
@@ -53,9 +48,9 @@ export function HomeWorkspace({
           key={JSON.stringify([tabId, workspace.id])}
           context={{
             scope: 'global',
-            content: homeAreaContent(welcome, children),
           }}
           areas={controller.areas.value}
+          tabs={controller.tabs.value}
           selection={controller.tabs.value.selection}
           companions={controller.companions.value}
           arrangement={arrangement}

@@ -1,3 +1,11 @@
+import { signal } from '@preact/signals-core'
+import {
+  authService,
+  type AuthRegistryService,
+} from '@src/lib/auth/registry/contract'
+import { provideWasmPromise } from '@src/registry/contracts/wasm'
+import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
+import { kclGeometryService } from '@src/lib/kcl/registry/contract'
 import { readFileSync } from 'node:fs'
 import {
   Client,
@@ -7,7 +15,8 @@ import {
   type WebSocketResponse,
 } from '@kittycad/lib'
 import { encode } from '@msgpack/msgpack'
-import { Registry, provide } from 'plankton'
+import type { BindGeometry } from '@src/lib/kcl/execution/geometry'
+import { Registry, provide, factory } from 'plankton'
 import { afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 import JSZip from 'jszip'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -65,8 +74,20 @@ async function setup() {
   const registry = new Registry()
   onTestFinished(() => registry.dispose())
   const settings = createTestSettings()
+  let bind!: BindGeometry
   await registry.configure([
+    factory({
+      key: 'viewer-test',
+      dependencies: { geometry: kclGeometryExtension },
+      create: ({ geometry }) => {
+        bind = geometry
+        return { items: [] }
+      },
+    }),
     provide(settingsService, settings),
+    provide(authService, { token: signal('test') } as AuthRegistryService),
+    provideWasmPromise(() => wasmPromise),
+    kclGeometryExtension,
     provide(
       kclExecutionSettingsService,
       createTestKclExecutionSettings(() => settings.current.peek())
@@ -117,7 +138,7 @@ async function setup() {
         : { type: 'modeling', data: { modeling_response: { type: 'empty' } } }
     return encode({ success: true, request_id: id, resp })
   })
-  return { app, client, lifetime, send, close }
+  return { app, client, lifetime, send, close, bind }
 }
 
 const cylinder = readFileSync('rust/kcl-lib/tests/cylinder/input.kcl', 'utf8')
@@ -434,7 +455,8 @@ profile = sketch(on = XY) {
     message: expect.stringContaining('model.kcl has no 3D body'),
   })
   send.mockResolvedValueOnce(withBody).mockResolvedValueOnce([solid])
-  const extrusion = kcl(cylinder)
+  // Use a distinct snapshot so this exercises the single-body engine reply.
+  const extrusion = kcl(cylinder + '\n// revised extrusion')
   expect(await checkBodies(app, client, [extrusion], lifetime.signal)).toEqual(
     new Map([['model.kcl', []]])
   )
@@ -575,4 +597,82 @@ it('rejects a nested STEP import in the pinned archive before opening a scene', 
   const issue = await checkBodies(app, client, [part], lifetime.signal)
   expect(issue).toMatchObject({ message: foreignImportMessage })
   expect(open).not.toHaveBeenCalled()
+})
+
+it('rechecks saved inputs on submission while reusing a matching inspection from part selection', async () => {
+  const { app, client, lifetime, send, close } = await setup()
+  send.mockResolvedValueOnce(withBody).mockResolvedValueOnce(solid)
+  const parts = [localPart()]
+  expect(await checkBodies(app, client, parts, lifetime.signal)).toBeInstanceOf(
+    Map
+  )
+  const saved = (source: string) => [
+    { relativePath: 'model.kcl', data: new TextEncoder().encode(source) },
+  ]
+  expect(
+    await checkBodies(app, client, parts, lifetime.signal, saved(cylinder))
+  ).toBeInstanceOf(Map)
+  expect(close).toHaveBeenCalledOnce()
+  send.mockResolvedValueOnce(ids([]))
+  expect(
+    await checkBodies(app, client, parts, lifetime.signal, saved('value = 1'))
+  ).toMatchObject({ message: expect.stringContaining('no 3D body') })
+  expect(close).toHaveBeenCalledTimes(2)
+})
+
+it('uses the supplied geometry service to decide whether to reject a multi-solid part', async () => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  const inspect = vi.fn(async () => 'multiple' as const)
+  await registry.configure([provide(kclGeometryService, { inspect })])
+  const result = await checkBodies(
+    { registry, wasmPromise },
+    new Client({ token: 'test', baseUrl: 'https://test.invalid' }),
+    [localPart()],
+    new AbortController().signal
+  )
+  expect(result).toBeInstanceOf(MultipleSolidsError)
+  expect(inspect).toHaveBeenCalledOnce()
+})
+
+it('inspects an already evaluated model and reruns only when the saved file differs', async () => {
+  const { app, client, lifetime, send, close, bind } = await setup()
+  const scene = await geometry.openKclGeometryExecution({
+    wasm: wasmPromise,
+    settings: app.registry.required(settingsService),
+    nativeSettings: app.registry.required(kclExecutionSettingsService),
+    token: 'test',
+    size: { width: 256, height: 256 },
+    signal: lifetime.signal,
+    onDisconnect: () => lifetime.abort(),
+  })
+  if (scene instanceof Error) throw scene
+  onTestFinished(() => scene.dispose())
+  const view = bind(
+    {
+      resource: signal(scene),
+      execute: async (sources) => ({
+        result: await scene.runtime.execute(sources),
+      }),
+      dispose: () => {},
+    },
+    'interactive'
+  )
+  onTestFinished(view.dispose)
+  const src = '/project/model.kcl'
+  const files = new Map([[src, new TextEncoder().encode(cylinder)]])
+  await view.execute({ src, files }, lifetime.signal)
+  send.mockResolvedValueOnce(withBody).mockResolvedValueOnce(solid)
+  expect(
+    await checkBodies(app, client, [localPart()], lifetime.signal)
+  ).toBeInstanceOf(Map)
+  expect(connection.connectScene).toHaveBeenCalledOnce()
+  expect(close).not.toHaveBeenCalled()
+  send.mockResolvedValueOnce(ids([]))
+  const saved = localPart('model.kcl', 'value = 1')
+  expect(
+    await checkBodies(app, client, [saved], lifetime.signal)
+  ).toMatchObject({ message: expect.stringContaining('no 3D body') })
+  expect(connection.connectScene).toHaveBeenCalledTimes(2)
+  expect(close).toHaveBeenCalledOnce()
 })

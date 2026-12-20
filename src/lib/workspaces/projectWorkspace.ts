@@ -25,6 +25,7 @@ import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInput
 import { workspaceChoices } from '@src/lib/workspaces/matching'
 import {
   workspaceHistory,
+  newWorkspaceTabHistory,
   workspaceTabHistory,
   workspaceTabId,
 } from '@src/lib/workspaces/tabs'
@@ -249,7 +250,16 @@ export function createProjectWorkspace(
         current,
         publish,
         requested,
-        location.state?.replaceProject === true
+        location.state?.replaceProject === true,
+        (path) => {
+          const destination = publish({
+            scope: 'file',
+            file: { project: ref, path: toProjectRelativePath(root, path) },
+          })
+          void Promise.resolve(
+            navigate(destination, { state: newWorkspaceTabHistory })
+          ).catch(reportRejection)
+        }
       )
       const id = tabs.activeId.peek()
       if (!id) return
@@ -304,13 +314,6 @@ export function createProjectWorkspace(
         view,
         workspace,
         arrangement,
-        revealArea:
-          location.state?.revealArea?.href ===
-            location.pathname + location.search &&
-          location.state.workspaceTabId === tabId &&
-          target.workspace === workspace?.id
-            ? location.state.revealArea
-            : undefined,
         shared,
         options: [...options, ...globalWorkspaceOptions(globals)],
         settingsHref: workspaceSettingsHref(location),

@@ -3,37 +3,33 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { createTabActions } from '@src/lib/workspaces/tabActions'
 import { contract, Facet, service } from 'plankton'
-import type { Arrangement } from '@src/lib/workspaces/layout'
+import type { Arrangement, AreaConfig } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import type {
   createWorkspaceTabs,
   projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
-import type { ComponentType, ReactNode } from 'react'
+import type { ComponentType } from 'react'
 import type {
   EditorAreaContribution,
   EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { ProjectSwitchGuard } from '@src/lib/workspaces/projectSwitch'
 export type ProjectAreaProps = {
+  config?: AreaConfig
+  pinned?: boolean
   sceneLifetime?: AbortSignal
   opening: OpenProjectSession
   openFile?: (path: string, newTab?: boolean) => void
   active?: EditorAreaGroup
 }
 export interface GlobalAreaProps {
-  children?: ReactNode
+  config?: AreaConfig
   placement?: { id: string; arrangement: Pick<Arrangement, 'get'> }
-  welcome?: ReactNode
-  libraries?: ReactNode
 }
 export type AreaContext =
-  | ({
-      scope: 'global'
-      content?: ReadonlyMap<string, ReactNode>
-    } & Partial<GlobalAreaProps>)
+  | { scope: 'global' }
   | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
@@ -45,14 +41,14 @@ export type AreaContribution =
       label: string
       icon: CustomIconName
       Component: ComponentType<ProjectAreaProps>
+      /** Allow this Area to take its project from a tab or a workspace-owned opening. */
+      pinnable?: boolean
+      /** Rendered when no compatible project or file is bound. */
+      Unbound?: ComponentType
     }
   | {
       scope: 'global'
-      /** Keep workspace-specific starters out of unrelated area pickers. */
-      availableIn?: (workspaceId: string) => boolean
       zookeeper?: AreaAutomation
-      /** Offer this Area only when its project or file counterpart is unavailable. */
-      fallbackFor?: string
       id: string
       label: string
       icon: CustomIconName
@@ -69,16 +65,11 @@ type Navigation = {
   publish: typeof projectWorkspaceHref
 }
 export const {
-  projectSwitchGuardsFacet,
   workspaceDefinitionsFacet,
   workspaceAreasFacet,
   workspaceTabsService,
   navigationFacet,
 } = contract({
-  projectSwitchGuardsFacet: new Facet<
-    ProjectSwitchGuard,
-    readonly ProjectSwitchGuard[]
-  >('workspaces.projectSwitchGuards', (guards) => guards),
   workspaceTabsService: service<
     ReturnType<typeof createWorkspaceTabs> &
       ReturnType<typeof createTabActions> & {

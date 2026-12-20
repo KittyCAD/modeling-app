@@ -1,8 +1,4 @@
 import { routerService } from '@src/registry/contracts/router'
-import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
-import { projectRoute } from '@src/lib/routePaths'
-import toast from 'react-hot-toast'
-import { confirmDiscard } from '@src/lib/manufacturing/DiscardActions'
 import { stepExtension } from '@src/lib/manufacturing/part'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
@@ -17,17 +13,13 @@ import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import {
   navigationFacet,
-  projectSwitchGuardsFacet,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 import { observeService } from '@src/registry/inputs'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
-import {
-  createFactoryAccount,
-  hasSubmissionChanges,
-} from '@src/lib/manufacturing/account'
+import { createFactoryAccount } from '@src/lib/manufacturing/account'
 import {
   factoryService,
   type FactoryState,
@@ -38,8 +30,9 @@ const account = factory({
   key: 'factory.account',
   dependencies: {
     auth: observeService(authService),
+    projects: observeService(projectSessionService),
   },
-  create: ({ auth }) => {
+  create: ({ auth, projects }) => {
     const state = signal<FactoryState>({
       message: 'Checking Zoo Manufacturing access…',
     })
@@ -47,52 +40,21 @@ const account = factory({
     const userId = computed(() => auth.current.value?.user.value?.id)
     let generation = 0
     return {
-      items: [
-        provide(factoryService, state),
-        contribute(projectSwitchGuardsFacet, () => ({
-          beforeSwitch(from, to) {
-            const value = state.peek()
-            if (!('account' in value)) return
-            const { account } = value
-            const draft = account.draft.peek()
-            if (draft.receipt) return
-            const part = draft.parts?.[0] ?? draft.candidate
-            if (!part && !hasSubmissionChanges(draft)) return
-            const destination = getProjectShellBasePath(to)
-            if (!destination || destination === getProjectShellBasePath(from))
-              return
-            if (part?.project) {
-              const { id, root } = part.project
-              const owner = projectRoute(
-                id
-                  ? { type: 'cloud', projectId: id }
-                  : { type: 'local', path: root }
-              )
-              if (destination === owner) return
-            }
-            if (!account.canReplace(draft)) {
-              toast.error(
-                'Finish the current manufacturing request before switching projects.'
-              )
-              return Promise.resolve(undefined)
-            }
-            const approval = {
-              current: () =>
-                state.peek() === value && account.canReplace(draft),
-              commit: () => {
-                account.draft.value = {}
-              },
-            }
-            if (!hasSubmissionChanges(draft)) return Promise.resolve(approval)
-            return confirmDiscard({
-              source: part?.source,
-              switching: true,
-            }).then((discard) => (discard ? approval : undefined))
-          },
-        })),
-      ],
-      start: () =>
-        effect(() => {
+      items: [provide(factoryService, state)],
+      start: () => {
+        // A draft owns its source even after the last tab leaves that project.
+        const source = computed(() => {
+          const value = state.value
+          if ('account' in value) return value.account.draft.value.opening
+        })
+        const stop = effect(() => {
+          const opening = source.value
+          if (!opening) return
+          const release = projects.current.value?.retain(opening)
+          if (release instanceof Error) return
+          return release
+        })
+        const release = effect(() => {
           const identity = auth.current.value
           const organization = identity?.organization
           if (!identity || !userId.value || !identity.isLoggedIn.value)
@@ -118,7 +80,12 @@ const account = factory({
             void account.refresh()
             return account.dispose
           }
-        }),
+        })
+        return () => {
+          stop()
+          release()
+        }
+      },
     }
   },
 })
@@ -132,18 +99,12 @@ const areas: AreaContribution[] = [
     Component: lazy(() => import('@src/lib/manufacturing/ManufacturingJobs')),
   },
   {
-    id: 'factory.jobs',
-    fallbackFor: 'factory.part',
-    scope: 'global',
-    label: 'New Manufacturing Job',
-    icon: 'clipboardCheckmark',
-    Component: lazy(async () => ({
+    id: 'factory.part',
+    pinnable: true,
+    Unbound: lazy(async () => ({
       default: (await import('@src/lib/manufacturing/FactoryArea'))
         .GlobalFactoryArea,
     })),
-  },
-  {
-    id: 'factory.part',
     scope: 'project',
     label: 'New Manufacturing Job',
     icon: 'clipboardCheckmark',
@@ -158,14 +119,12 @@ function manufactureWorkspace(
   id: string,
   scope: 'global' | 'project' | 'file'
 ): WorkspaceCandidate {
-  const hasProject = scope !== 'global'
   const modeling = id === 'manufacture-kcl'
+  const hasProject = scope !== 'global'
   const chat = hasProject
     ? area('ttc', 'project', 'ttc', true)
     : area('ttc', 'global', 'home.composer', true)
-  const viewer = modeling
-    ? area('viewer', 'file', 'kcl.modeling')
-    : area('viewer', 'global', 'home.viewer')
+  const viewer = { ...area('viewer', 'file'), binding: 'selection' as const }
   const browser: Layout = {
     kind: 'split',
     id: 'manufacture-browser',
@@ -173,9 +132,7 @@ function manufactureWorkspace(
     sizes: [77.356, 22.644],
     children: [
       area('cad', 'global'),
-      hasProject
-        ? area('files', 'project')
-        : area('files', 'global', 'home.files'),
+      { ...area('files', 'project'), binding: 'selection' },
     ],
   }
   const factoryStack: Layout = {
@@ -185,9 +142,7 @@ function manufactureWorkspace(
     sizes: [50, 50],
     children: [
       area('manufacturing', 'global'),
-      hasProject
-        ? area('job', 'project', 'factory.part')
-        : area('job', 'global', 'factory.jobs'),
+      { ...area('job', 'project', 'factory.part'), binding: 'selection' },
     ],
   }
   return {
@@ -198,7 +153,7 @@ function manufactureWorkspace(
       projectWorkspaceId: 'manufacture-project',
       label: 'Manufacture',
       defaultScope: scope,
-      defaultVersion: 5,
+      defaultVersion: 7,
       fileRules: modeling
         ? [{ kind: 'extension', extension: '.kcl' }]
         : undefined,
@@ -245,7 +200,7 @@ const navigation = factory({
         matches({ tab }) {
           if (tab.scope !== 'file' || /\.kcl$/i.test(tab.file.path))
             return false
-          // STEP opens portal guidance. Keep support files browsable in Manufacture.
+          // Keep support files browsable alongside KCL and STEP previews.
           const search = router.current.value?.location.value.search
           return (
             stepExtension.test(tab.file.path) ||

@@ -1,4 +1,4 @@
-import { useLibraryLink } from '@src/lib/home/LibraryNavigation'
+import { libraryLink } from '@src/lib/home/libraryLink'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
@@ -41,6 +41,7 @@ export interface ProjectLibraryDragController {
 }
 
 interface ProjectLibraryPreviewRowProps {
+  selectLibrary?: (id?: string) => void
   library: ProjectLibrary
   projects: HomeProjectEntry[]
   query: string
@@ -68,6 +69,7 @@ export function ProjectLibraryMenuSlot({
 }
 
 export function ProjectLibraryPreviewRow({
+  selectLibrary,
   library,
   projects,
   query,
@@ -81,7 +83,7 @@ export function ProjectLibraryPreviewRow({
   const libraryRoute = {
     pathname: `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`,
   }
-  const openLibrary = useLibraryLink(library.id)
+  const openLibrary = libraryLink(selectLibrary, library.id)
   const previewProjects =
     query.length > 0
       ? projects
@@ -235,6 +237,7 @@ export function ProjectCardList({
 
         return (
           <AppProjectCard
+            list
             key={project.id}
             data-focus-project={project.id === focusProjectId || undefined}
             project={project}

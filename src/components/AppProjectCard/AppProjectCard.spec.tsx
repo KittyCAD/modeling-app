@@ -3,10 +3,6 @@ import { App } from '@src/lib/app'
 import { AppContext } from '@src/lib/boot'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
-import {
-  LibraryListContext,
-  LibraryNavigation,
-} from '@src/lib/home/LibraryNavigation'
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { PATHS } from '@src/lib/paths'
@@ -1293,17 +1289,16 @@ describe('ProjectCard', () => {
   test('library rows keep project metadata, badges and inline rename', () => {
     render(
       <BrowserRouter>
-        <LibraryListContext.Provider value={true}>
-          <AppProjectCard
-            project={{
-              ...cloudProject,
-              directoryCount: 2,
-              duplicateProjectIdPaths: ['/copy'],
-            }}
-            projectActions={createProjectActions()}
-            fileOperations={fileOperations}
-          />
-        </LibraryListContext.Provider>
+        <AppProjectCard
+          list
+          project={{
+            ...cloudProject,
+            directoryCount: 2,
+            duplicateProjectIdPaths: ['/copy'],
+          }}
+          projectActions={createProjectActions()}
+          fileOperations={fileOperations}
+        />
       </BrowserRouter>
     )
     const row = screen.getByTestId('project-link')
@@ -1316,24 +1311,18 @@ describe('ProjectCard', () => {
     expect(screen.getByTestId('project-rename-input')).toBeVisible()
   })
 
-  test('opening a card from a docked library keeps the requested workspace', async () => {
+  test('opening a card from Libraries keeps the requested workspace', async () => {
     const router = createMemoryRouter(
       [
         {
           path: '*',
           element: (
-            <LibraryNavigation.Provider
-              value={{
-                selectLibrary: vi.fn(),
-                projectWorkspace: 'manufacture-project',
-              }}
-            >
-              <AppProjectCard
-                project={cardProject('cloud')}
-                projectActions={createProjectActions()}
-                fileOperations={fileOperations}
-              />
-            </LibraryNavigation.Provider>
+            <AppProjectCard
+              projectWorkspace="manufacture-project"
+              project={cardProject('cloud')}
+              projectActions={createProjectActions()}
+              fileOperations={fileOperations}
+            />
           ),
         },
       ],

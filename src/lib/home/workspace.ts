@@ -1,16 +1,8 @@
-import { openLayout } from '@src/lib/workspaces/automation'
-import { leaves } from '@src/lib/workspaces/layout'
 import { libraryView } from '@src/lib/workspaces/presets'
 import { globalWorkspaceOptions } from '@src/lib/workspaces/matching'
 import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
-import toast from 'react-hot-toast'
 import type { Companion } from '@src/lib/workspaces/registry/companions'
-import {
-  computed,
-  effect,
-  signal,
-  type ReadonlySignal,
-} from '@preact/signals-core'
+import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
 import { PATHS } from '@src/lib/routePaths'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import {
@@ -38,14 +30,6 @@ export function createHomeWorkspace({
   companions: ReadonlySignal<readonly Companion[]>
   areas: ReadonlySignal<readonly AreaContribution[]>
 }) {
-  const localSearch = signal('')
-  const search = computed(() => {
-    const store = tabs.value
-    const tab = store.items.value.find(
-      (item) => item.id === store.activeId.value
-    )
-    return tab?.scope === 'global' ? tab.query : localSearch
-  })
   const hasComposer = computed(() =>
     areas.value.some(
       (area) => area.scope === 'global' && area.id === 'home.composer'
@@ -101,36 +85,6 @@ export function createHomeWorkspace({
       const id = workspaceTabId(state, key)
       const href = pathname + search
       store.visitHome(href, id, key, workspace?.label)
-      const request = state?.revealArea
-      if (
-        !workspace ||
-        !id ||
-        store.activeId.peek() !== id ||
-        request?.href !== href ||
-        !store.consumeAreaRequest(request.requestId)
-      )
-        return
-      const area = areas
-        .peek()
-        .find((item) => item.scope === 'global' && item.id === request.areaId)
-      if (!area) {
-        toast.error('This area isn’t available in the current workspace.')
-        return
-      }
-      const current = store.arrangement(id, workspace.id, () =>
-        createArrangement(workspace, undefined, undefined, () => areas.value)
-      )
-      const root = current.get()
-      const next = openLayout(root, area)
-      if (next instanceof Error) {
-        toast.error(next.message)
-        return
-      }
-      if (next !== root) current.set(next)
-      const target = leaves(next).find(
-        (item) => item.areaId === area.id && !item.collapsed
-      )
-      if (target) current.revealPlacement(target.id)
     })
     return () => {
       stop()
@@ -148,7 +102,7 @@ export function createHomeWorkspace({
           createArrangement(workspace, undefined, undefined, () => areas.value)
         )
       : undefined
-    const select = (next: string) => {
+    const select = (next: string, areaId?: string) => {
       const params = new URLSearchParams(location.search)
       const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
       if (inSettings) params.delete('tab')
@@ -162,11 +116,17 @@ export function createHomeWorkspace({
       )
         params.delete('workspace')
       else params.set('workspace', next)
+      const search = params.toString()
+      const href = search ? pathname + '?' + search : pathname
       return router.value.navigate(
-        { pathname, search: params.toString() },
+        { ...location, pathname, search },
         {
           replace: inSettings,
-          state: { ...location.state, workspaceTabId: tabId },
+          state: {
+            ...location.state,
+            workspaceTabId: tabId,
+            revealArea: areaId ? store.requestArea(href, areaId) : undefined,
+          },
         }
       )
     }
@@ -191,11 +151,5 @@ export function createHomeWorkspace({
     areas,
     companions,
     tabs,
-    get query() {
-      return search.value.value
-    },
-    setQuery: (next: string) => {
-      search.peek().value = next
-    },
   }
 }

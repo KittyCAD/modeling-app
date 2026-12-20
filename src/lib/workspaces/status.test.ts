@@ -153,3 +153,17 @@ it('places Activity after Environment on new and previously saved default bars',
   )
   verify()
 })
+
+it('keeps an explicitly revealed placement open when it would automatically collapse', () => {
+  const current = createArrangement(
+    {
+      ...definition,
+      layout: { ...first, collapsed: false, autoCollapse: true },
+    },
+    undefined,
+    memory()
+  )
+  current.revealPlacement(first.id)
+  expect(leaves(current.get())[0].autoCollapse).toBeUndefined()
+  expect(current.reveal.peek()?.placementId).toBe(first.id)
+})

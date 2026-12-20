@@ -6,10 +6,8 @@ import { useApp } from '@src/lib/boot'
 import { WorkspaceIntro } from '@src/lib/home/WorkspaceIntro'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
-import { shortcutTarget } from '@src/lib/apiAccount/placement'
-import { createArrangement } from '@src/lib/workspaces/layout'
 import { matchesWorkspace } from '@src/lib/workspaces/matching'
-import { area, homeTools } from '@src/lib/workspaces/presets'
+import { homeTools } from '@src/lib/workspaces/presets'
 import {
   type GlobalAreaProps,
   workspaceAreasFacet,
@@ -99,30 +97,18 @@ export function Interface({ placement }: GlobalAreaProps) {
       return
     }
     const { areaId, guide, action } = shortcut
-    const arrangement = tabs.arrangement(tabId, workspace.id, () =>
-      createArrangement(workspace, undefined, undefined, () =>
-        registry.get(workspaceAreasFacet)
-      )
-    )
-    const root = arrangement.get()
-    let target = shortcutTarget(root, areaId)
-    if (!target) {
-      target = area(crypto.randomUUID(), 'global', areaId)
-      arrangement.set({
-        kind: 'split',
-        id: crypto.randomUUID(),
-        direction: 'horizontal',
-        sizes: [65, 35],
-        children: [root, target],
-      })
-    }
-    arrangement.revealPlacement(target.id)
     if (guide) params.set('guide', guide)
     if (action) params.set('action', action)
     await router.navigate(
       { pathname: PATHS.HOME, search: params.toString() },
       {
-        state: { ...workspaceTabHistory(tabId), revealArea: { areaId } },
+        state: {
+          ...workspaceTabHistory(tabId),
+          revealArea: tabs.requestArea(
+            PATHS.HOME + '?' + params.toString(),
+            areaId
+          ),
+        },
       }
     )
   }

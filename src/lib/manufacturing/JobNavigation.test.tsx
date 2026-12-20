@@ -104,7 +104,7 @@ it('opens real jobs and new quotes from the dashboard, keeping previews separate
         workspaceTabId: expect.stringMatching(/^home:/),
         revealArea: {
           href: '/home?workspace=manufacture&action=new-job',
-          areaId: 'factory.jobs',
+          areaId: 'factory.part',
           requestId: 'request',
         },
       },

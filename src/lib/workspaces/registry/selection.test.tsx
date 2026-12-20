@@ -1,4 +1,5 @@
-import { render, screen, cleanup } from '@testing-library/react'
+import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
+import { act, render, screen, cleanup, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Registry, contribute, provide, slot } from 'plankton'
@@ -142,4 +143,61 @@ it('offers Arrange immediately after returning Home, before any Area reads the s
   expect(arrange()?.disabled).toBe(false)
   disconnect()
   expect(arrange()).toBeUndefined()
+})
+
+it('waits for a compatible contribution on the destination tab and consumes its request once', async () => {
+  await using registry = new Registry()
+  const router = createRouterRegistryService()
+  const extra = slot([])
+  const welcome = contribute(workspaceAreasFacet, () => ({
+    id: 'home.libraries',
+    label: 'Libraries',
+    icon: 'folder' as const,
+    scope: 'global' as const,
+    Component: () => null,
+  }))
+  await registry.configure([
+    workspaces,
+    welcome,
+    extra,
+    provide(routerService, router),
+  ])
+  const tabs = registry.required(workspaceTabsService)
+  onTestFinished(() => localStorage.removeItem('zds.workspace.home'))
+  const href = '/home?workspace=home'
+  const request = tabs.requestArea(href, 'late')
+  const state = { workspaceTabId: 'home:requested', revealArea: request }
+  router.setLocation({
+    ...router.getLocation(),
+    pathname: '/home',
+    search: '?workspace=home',
+    state,
+  })
+  const controller = homeWorkspaceFor(registry)
+  const view = render(<HomeWorkspace controller={controller} header={null} />)
+  const late = contribute(workspaceAreasFacet, () => ({
+    scope: 'project' as const,
+    id: 'late',
+    icon: 'folder' as const,
+    label: 'Late',
+    pinnable: true,
+    Unbound: () => <p>Choose a source</p>,
+    Component: () => null,
+  }))
+  expect(screen.queryByText('Choose a source')).toBeNull()
+  await act(async () => {
+    await registry.replace(extra, [late])
+  })
+  expect(await screen.findByText('Choose a source')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse Late' }))
+  await act(async () => {
+    await registry.replace(extra, [])
+  })
+  await act(async () => {
+    await registry.replace(extra, [late])
+  })
+  expect(
+    await screen.findByRole('button', { name: 'Expand Late' })
+  ).toBeVisible()
+  view.unmount()
 })

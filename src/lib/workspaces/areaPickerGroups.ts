@@ -3,7 +3,6 @@ import type {
   PickerOption,
 } from '@src/lib/searchablePicker/SearchablePicker'
 
-// Include both live Areas and their Home starters. The host supplies only compatible options.
 const sections = {
   Universal: [
     'activity',
@@ -17,25 +16,21 @@ const sections = {
     'ttc',
   ],
   Design: [
-    'home.viewer',
     'kcl.bodies',
     'editors.code',
-    'home.code',
     'kcl.debug',
     'drawings.sheet',
     'kcl.feature-tree',
-    'home.feature-tree',
     'javascript-page',
     'kcl.logs',
     'markdown.preview',
     'kcl.modeling',
+    'viewer',
     'kcl.named-views',
-    'home.named-views',
     'files',
-    'home.files',
     'kcl.variables',
   ],
-  Manufacture: ['manufacturing', 'factory.part', 'factory.jobs'],
+  Manufacture: ['manufacturing', 'factory.part'],
   Interface: [
     'api.analytics',
     'api.playground',

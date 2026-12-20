@@ -97,13 +97,7 @@ async function setup() {
         element: (
           <>
             <RouterServiceSync router={routes} />
-            <HomeWorkspace
-              controller={controller}
-              header={<WorkspaceTabs />}
-              welcome="Welcome"
-            >
-              Projects
-            </HomeWorkspace>
+            <HomeWorkspace controller={controller} header={<WorkspaceTabs />} />
           </>
         ),
       },
@@ -411,3 +405,6 @@ it('removes unavailable destinations and restores them when their area returns',
     ).toBeNull()
   }
 })
+
+vi.mock('@src/lib/home/Libraries', () => ({ default: () => <p>Projects</p> }))
+vi.mock('@src/lib/home/Welcome', () => ({ default: () => <p>Welcome</p> }))

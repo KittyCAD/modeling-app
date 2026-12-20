@@ -1,3 +1,4 @@
+import type { Location } from 'react-router-dom'
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
@@ -32,6 +33,7 @@ export type WorkspaceTab =
       readonly href: string
       readonly scope: 'project' | 'file'
       readonly opening: OpenProjectSession
+      readonly openFile?: (path: string, newTab?: boolean) => void
       readonly file?: string
       readonly preferred?: string
     }
@@ -129,13 +131,21 @@ export function workspaceTabId(state: unknown, locationKey: string) {
 /** One connected route supplies the picker and Settings with the same live Tab. */
 export type ActiveWorkspace = WorkspaceManagement & {
   tabId: string
-  openFile?: (path: string) => void
+  openFile?: (path: string, newTab?: boolean) => void
   workspace: Workspace
   arrangement: Arrangement
 }
 export type WorkspaceSelection = ReadonlySignal<ActiveWorkspace | undefined>
 
-export function createWorkspaceTabs() {
+// Projects follows the workspace's chosen opening even when the tab stays global.
+export function selectedProject(tabs: ReturnType<typeof createWorkspaceTabs>) {
+  const bound = tabs.selection?.value?.arrangement.projectSelection.value
+  if (bound) return bound.opening.project.value
+  const tab = tabs.items.value.find((item) => item.id === tabs.activeId.value)
+  return tab && tab.scope !== 'global' ? tab.opening.project.value : undefined
+}
+
+export function createWorkspaceTabs(location?: () => Location | undefined) {
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
@@ -152,10 +162,21 @@ export function createWorkspaceTabs() {
   // each history entry so Back can distinguish identical /home destinations.
   const homeEntries = new Map<string, string>()
   // Back and Forward can replay history state; only a pending request reveals a pane.
-  let pendingReveal: string | undefined
+  let pendingReveal:
+    | { href: string; areaId: string; requestId: string }
+    | undefined
   const layouts = new Map<string, Map<string, Arrangement>>()
   const presentations = new Map<string, Map<symbol, EditorAreaGroup>>()
   const owners = new Map<EditorAreaGroup, EditorsService>()
+  const selectedViews = signal(new Map<string, EditorAreaGroup>())
+  const identities = new Map<string, symbol>()
+  function selectView(id: string, view?: EditorAreaGroup) {
+    if (selectedViews.peek().get(id) === view) return
+    const next = new Map(selectedViews.peek())
+    if (view) next.set(id, view)
+    else next.delete(id)
+    selectedViews.value = next
+  }
   let scenes: AbortController | undefined
 
   const releases = new Map<string, () => void>()
@@ -178,7 +199,27 @@ export function createWorkspaceTabs() {
       })
       for (const [key, owner] of homeEntries)
         if (owner === id) homeEntries.delete(key)
+      for (const layout of layouts.get(id)?.values() ?? []) {
+        layout.pins.value = new Map()
+        layout.projectSelection.value = undefined
+      }
       layouts.delete(id)
+    }
+    selectView(id)
+    if (!replacing) {
+      const identity = identities.get(id)
+      identities.delete(id)
+      if (identity) {
+        for (const family of layouts.values()) {
+          for (const { pins } of family.values()) {
+            const current = pins.peek()
+            const remaining = new Map(
+              [...current].filter(([, pin]) => pin.source !== identity)
+            )
+            if (remaining.size !== current.size) pins.value = remaining
+          }
+        }
+      }
     }
     const release = releases.get(id)
     const views = presentations.get(id)
@@ -218,13 +259,37 @@ export function createWorkspaceTabs() {
       return selection
     },
     requestArea(href: string, areaId: string) {
-      pendingReveal = crypto.randomUUID()
-      return { href, areaId, requestId: pendingReveal }
+      pendingReveal = { href, areaId, requestId: crypto.randomUUID() }
+      return pendingReveal
     },
-    consumeAreaRequest(requestId: string) {
-      if (!pendingReveal || requestId !== pendingReveal) return false
-      pendingReveal = undefined
-      return true
+    // Only the destination host can claim a request. A history entry on its
+    // own cannot reopen an Area after the user has collapsed it.
+    areaRequest(arrangement: Arrangement) {
+      const route = location?.()
+      const active = selection.value
+      if (
+        !route ||
+        !pendingReveal ||
+        active?.arrangement !== arrangement ||
+        route.state?.workspaceTabId !== active.tabId ||
+        route.state?.revealArea?.requestId !== pendingReveal.requestId ||
+        route.pathname + route.search !== pendingReveal.href
+      )
+        return
+      const request = pendingReveal
+      return {
+        areaId: request.areaId,
+        consume() {
+          if (
+            pendingReveal !== request ||
+            selection.peek()?.arrangement !== arrangement ||
+            location?.() !== route
+          )
+            return false
+          pendingReveal = undefined
+          return true
+        },
+      }
     },
     connectSelection(read: () => ActiveWorkspace | undefined) {
       stopSelection?.()
@@ -242,6 +307,27 @@ export function createWorkspaceTabs() {
       scenes ??= new AbortController()
       return scenes.signal
     },
+    // A tab's identity lasts until close, even when history later reuses its URL.
+    areaSources() {
+      return items.value.flatMap((tab) => {
+        if (tab.scope === 'global' || tab.opening.signal.aborted) return []
+        const active =
+          tab.scope === 'file' ? selectedViews.value.get(tab.id) : undefined
+        const title = tab.opening.project.value.metadata.title
+        return [
+          {
+            id: tab.id,
+            identity: identities.get(tab.id),
+            label: tab.file ? title + ' / ' + tab.file : title,
+            opening: tab.opening,
+            openFile:
+              tab.openFile && ((path: string) => tab.openFile?.(path, true)),
+            active,
+            editors: active && owners.get(active),
+          },
+        ]
+      })
+    },
     presentation(tab: string, editorId: symbol) {
       return presentations.get(tab)?.get(editorId)
     },
@@ -255,7 +341,8 @@ export function createWorkspaceTabs() {
         owned = new Map()
         presentations.set(tab, owned)
       }
-      if (owned.has(view.editor.id)) return
+      const existing = owned.get(view.editor.id)
+      if (existing) return selectView(tab, existing)
       const shared = [...presentations.values()].some(
         (other) => other.get(view.editor.id) === view
       )
@@ -263,6 +350,7 @@ export function createWorkspaceTabs() {
       if (instance instanceof Error) return instance
       owners.set(instance, editors)
       owned.set(view.editor.id, instance)
+      selectView(tab, instance)
     },
     retainedDefinition(
       tab: string | undefined,
@@ -283,6 +371,16 @@ export function createWorkspaceTabs() {
       let current = saved.get(workspace)
       if (!current) {
         current = create()
+        // The same placements follow this tab through its global, project and file layouts.
+        const family = current.definition.globalId
+        if (family) {
+          for (const related of saved.values()) {
+            if (related.definition.globalId === family) {
+              current.pins = related.pins
+              break
+            }
+          }
+        }
         saved.set(workspace, current)
       }
       return current
@@ -339,7 +437,8 @@ export function createWorkspaceTabs() {
       previousTabId?: string,
       publish = projectWorkspaceHref,
       preferred?: string,
-      replaceProject = false
+      replaceProject = false,
+      openFile?: (path: string, newTab?: boolean) => void
     ) {
       const href = publish(binding, requestedWorkspace)
       const preview = requestedWorkspace === 'home.preview'
@@ -399,10 +498,22 @@ export function createWorkspaceTabs() {
         activeId.peek() === id
       )
         return
-      activate({ id, href, opening, scope: binding.scope, file, preferred })
+      if (!identities.has(id)) identities.set(id, Symbol(id))
+      if (existing?.scope !== 'global' && existing?.file !== file)
+        selectView(id)
+      activate({
+        id,
+        href,
+        opening,
+        scope: binding.scope,
+        file,
+        preferred,
+        openFile,
+      })
     },
     close,
     dispose: () => {
+      pendingReveal = undefined
       disconnectSelection()
       for (const { id } of items.peek()) close(id)
     },

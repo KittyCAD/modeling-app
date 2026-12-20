@@ -1,8 +1,6 @@
 import type { Scope } from '@src/lib/workspaces/scope'
-import {
-  type StatusPlacement,
-  type Destination,
-} from '@src/lib/workspaces/status'
+import type { HeadlessSource } from '@src/lib/workspaces/pinProject'
+import type { StatusPlacement, Destination } from '@src/lib/workspaces/status'
 import {
   emptyStatus,
   pruneStatus,
@@ -40,7 +38,6 @@ export interface Workspace {
   defaultScope: Scope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
   layout: Layout
-  /** Keep these placements and their sizes while their plugin is disabled. */
   optionalAreas?: readonly Pick<LayoutLeaf, 'areaId' | 'scope'>[]
   statusBar?: StatusLayout
   defaultVersion: number
@@ -66,10 +63,24 @@ const area = Schema.Struct({
 })
 const leaf = Schema.Struct({
   ...area.fields,
+  /** Only the source preference persists. A live tab or project belongs to the arrangement. */
+  binding: Schema.optional(Schema.Literal('workspace', 'selection', 'tab')),
   collapsed: Schema.Boolean,
   autoCollapse: Schema.optional(Schema.Boolean),
+  /** Saved with the placement. The Area interprets its own settings. */
+  config: Schema.optional(
+    Schema.Record({
+      key: Schema.String,
+      value: Schema.Union(
+        Schema.Boolean,
+        Schema.String,
+        Schema.Number.pipe(Schema.finite())
+      ),
+    })
+  ),
 })
 export type LayoutLeaf = typeof leaf.Type
+export type AreaConfig = LayoutLeaf['config']
 /** Weights stay paired with every child, including collapsed Areas. */
 export type Layout =
   | LayoutLeaf
@@ -253,19 +264,23 @@ function migrateV1(
 /** A saved tree owns its shape. Provider availability can change after parsing. */
 // Saved documents and live edits share these rules. For example, a list of
 // numeric weights only makes sense if each child has exactly one weight.
-export function validLayout(root: Layout, scope: Scope): boolean {
+export function validLayout(root: Layout): boolean {
   const ids = new Set<string>()
   function visit(node: Layout): boolean {
     if (ids.has(node.id)) return false
     ids.add(node.id)
+    if (
+      node.kind === 'area' &&
+      node.scope === 'global' &&
+      node.binding &&
+      node.binding !== 'workspace'
+    )
+      return false
     if (node.kind === 'area' && node.areaId === emptyId)
       return node.scope === 'global' && !node.collapsed
-    if (node.kind === 'area')
-      return (
-        node.scope === 'global' ||
-        node.scope === scope ||
-        (node.scope === 'project' && scope === 'file')
-      )
+    // Area scope describes its input. The placement can use a pinned tab
+    // or the contribution's empty view when the parent lacks that input.
+    if (node.kind === 'area') return true
     return (
       node.children.length > 0 &&
       node.sizes.length === node.children.length &&
@@ -342,7 +357,7 @@ function upgradeManufacture(root: Layout): Layout {
     libraries.areaId !== 'home.libraries' ||
     files.kind !== 'area' ||
     files.id !== 'files' ||
-    (files.areaId !== 'files' && files.areaId !== 'home.files') ||
+    files.areaId !== 'files' ||
     viewer.id !== 'viewer' ||
     factory.id !== 'factory'
   )
@@ -510,9 +525,9 @@ export function createArrangement(
         parsed.defaultVersion >= 1 &&
         parsed.defaultVersion < workspace.defaultVersion
       const upgradeFactory =
-        workspace.defaultVersion === 5 &&
-        parsed.defaultVersion === 4 &&
-        workspace.layout.id === 'manufacture'
+        workspace.layout.id === 'manufacture' &&
+        workspace.defaultVersion === 7 &&
+        [4, 5, 6].includes(parsed.defaultVersion)
       const upgradeInterface =
         ['api', 'interface-project', 'interface-file'].includes(workspace.id) &&
         workspace.defaultVersion === 3 &&
@@ -542,10 +557,33 @@ export function createArrangement(
           upgradeFactory ||
           parsed.defaultVersion === workspace.defaultVersion) &&
         restored &&
-        validLayout(restored, workspace.defaultScope)
+        validLayout(restored)
       ) {
-        let updated = upgradeFactory ? upgradeManufacture(restored) : restored
-        if (
+        let updated = restored
+        if (upgradeFactory) {
+          updated =
+            parsed.defaultVersion === 4
+              ? upgradeManufacture(restored)
+              : restored
+          if (updated.kind === 'split' && updated.id === 'manufacture') {
+            updated = updateLayout(updated, 'viewer', (node) =>
+              node.kind === 'area' && node.areaId === 'kcl.modeling'
+                ? { ...node, areaId: 'viewer' }
+                : node
+            )
+          }
+          // Adopt the new source only for unchanged preset placements.
+          for (const preset of leaves(workspace.layout)) {
+            if (!preset.binding) continue
+            updated = updateLayout(updated, preset.id, (node) =>
+              node.kind === 'area' &&
+              node.areaId === preset.areaId &&
+              !node.binding
+                ? { ...node, binding: preset.binding }
+                : node
+            )
+          }
+        } else if (
           previousHome &&
           restored.kind === 'area' &&
           restored.id === 'home.composer' &&
@@ -565,9 +603,7 @@ export function createArrangement(
           updated = updateLayout(updated, 'left-toolbar', (node) =>
             designToolbar(node, parsed.defaultVersion)
           )
-        layout = validLayout(updated, workspace.defaultScope)
-          ? updated
-          : restored
+        layout = validLayout(updated) ? updated : restored
         if (parsed.version === 4) {
           // Upgrade only the previous default. Keep customized bars intact.
           const saved = parsed.statusBar
@@ -597,6 +633,21 @@ export function createArrangement(
     }
   } catch {
     writable = false
+  }
+  // A saved arrangement may predate settings added to a default placement.
+  // Keep the user's layout and any explicit override on the same Area type.
+  if (layout !== workspace.layout) {
+    for (const preset of leaves(workspace.layout)) {
+      if (!preset.config) continue
+      layout = updateLayout(layout, preset.id, (node) =>
+        node.kind === 'area' &&
+        node.areaId === preset.areaId &&
+        node.scope === preset.scope &&
+        !node.config
+          ? { ...node, config: preset.config }
+          : node
+      )
+    }
   }
   layout = migrateAreas(layout)
   let saved = layout
@@ -691,7 +742,7 @@ export function createArrangement(
     const previous = current.peek()
     const root = replaceLeaves(next.root, temporary.peek()?.originals)
     if (root !== next.root) next = { ...next, root }
-    if (!validLayout(next.root, workspace.defaultScope)) return
+    if (!validLayout(next.root)) return
     if (next === previous) {
       apply(next)
       return
@@ -737,7 +788,7 @@ export function createArrangement(
     const rebased: Snapshot[] = []
     for (const snapshot of [...later.map((item) => item.snapshot), latest]) {
       const next = revertSnapshot(step.snapshot, after, snapshot)
-      if (!next || !validLayout(next.root, workspace.defaultScope)) return false
+      if (!next || !validLayout(next.root)) return false
       rebased.push(next)
     }
     later.forEach((item, i) => {
@@ -772,6 +823,11 @@ export function createArrangement(
     )
   }
   return {
+    pins: signal(new Map<string, { areaId: string; source: symbol }>()),
+    projectSelection: signal<HeadlessSource>(),
+    followsSelection: computed(() =>
+      leaves(current.value.root).some((item) => item.binding === 'selection')
+    ),
     definition: workspace,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),
     automate(
@@ -835,8 +891,14 @@ export function createArrangement(
       const root = visible.peek()
       const item = leaves(root).find((a) => a.id === placementId)
       if (!item || item.areaId === emptyId) return
-      if (item.collapsed)
-        set(updateLayout(root, item.id, () => ({ ...item, collapsed: false })))
+      if (item.collapsed || item.autoCollapse)
+        set(
+          updateLayout(root, item.id, () => ({
+            ...item,
+            autoCollapse: undefined,
+            collapsed: false,
+          }))
+        )
       reveal.value = { placementId }
     },
     set,

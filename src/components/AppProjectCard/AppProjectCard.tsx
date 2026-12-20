@@ -1,4 +1,4 @@
-import { recentProjectHref } from '@src/lib/workspaces/tabs'
+import { recentProjectHref, selectedProject } from '@src/lib/workspaces/tabs'
 import { projectRoute } from '@src/lib/routePaths'
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
@@ -9,10 +9,6 @@ import {
   editedLabel,
   projectDetails,
 } from '@src/lib/homeProjects/projectDetails'
-import {
-  LibraryListContext,
-  LibraryNavigation,
-} from '@src/lib/home/LibraryNavigation'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
@@ -34,7 +30,10 @@ import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
-import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
+import {
+  activeProjectEntry,
+  projectRowState,
+} from '@src/lib/homeProjects/projectRowState'
 import { useApp } from '@src/lib/boot'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
@@ -46,12 +45,14 @@ import type {
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
 import type { FormEvent, HTMLAttributes } from 'react'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project-card opening and creation (useNavigate).
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 
 type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
+  list?: boolean
+  projectWorkspace?: string
   project: HomeProjectEntry
   projectActions: HomeProjectActionsService
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
@@ -84,6 +85,8 @@ function getDisplayedTime(dateTimeMs: number) {
 }
 
 function AppProjectCard({
+  list = false,
+  projectWorkspace,
   project,
   projectActions,
   fileOperations,
@@ -116,13 +119,18 @@ function AppProjectCard({
   useHotkeys('esc', () => setIsEditing(false))
   const [isEditing, setIsEditing] = useState(false)
   const [isOpening, setIsOpening] = useState(false)
-  const list = useContext(LibraryListContext)
-  const navigation = useContext(LibraryNavigation)
-  const ProjectLink = navigation ? NavLink : Link
-  const activeTab = app.registry.optional(workspaceTabsService)?.activeId.value
+  const tabs = app.registry.optional(workspaceTabsService)
+  const activeTab = tabs?.items.value.find(
+    (item) => item.id === tabs.activeId.value
+  )
+  const requestedWorkspace =
+    projectWorkspace ?? tabs?.selection.value?.workspace.projectWorkspaceId
+  const isCurrent =
+    list && tabs && activeProjectEntry([project], selectedProject(tabs))
+  const ProjectLink = requestedWorkspace ? NavLink : Link
   const workspaceHref =
-    activeTab || navigation
-      ? recentProjectHref(project, navigation?.projectWorkspace)
+    activeTab || requestedWorkspace
+      ? recentProjectHref(project, requestedWorkspace)
       : undefined
   const {
     canOpen,
@@ -135,12 +143,7 @@ function AppProjectCard({
     hasCloudSyncFailure,
     hasDuplicateProjectId,
     hasDuplicateRealizations,
-  } = getHomeProjectOpenState(
-    project,
-    projectActions,
-    !!workspaceHref,
-    isOpening
-  )
+  } = projectRowState(project, projectActions, !!workspaceHref, isOpening)
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false)
   const [isReviewingDuplicates, setIsReviewingDuplicates] = useState(false)
   const [isSeparatingProjectCopies, setIsSeparatingProjectCopies] =
@@ -494,8 +497,18 @@ function AppProjectCard({
     setIsOpening(true)
     void (async () => {
       if (workspaceHref) {
-        const tabs = app.registry.optional(workspaceTabsService)
-        if (newTab || (navigation && !navigation.projectWorkspace)) {
+        if (
+          !newTab &&
+          tabs?.selection.value?.arrangement.followsSelection.value
+        ) {
+          await tabs.openProject(project)
+          setIsOpening(false)
+          return
+        }
+        if (
+          newTab ||
+          (activeTab && activeTab.scope !== 'global' && !requestedWorkspace)
+        ) {
           await openNewTab(tabs, navigate, workspaceHref)
           setIsOpening(false)
           return
@@ -504,8 +517,8 @@ function AppProjectCard({
         await navigate(workspaceHref, {
           state: id ? workspaceTabHistory(id) : undefined,
         })
-        // A docked Libraries Area can stay mounted after navigation.
-        if (navigation) setIsOpening(false)
+        // Libraries can stay mounted after navigation.
+        if (requestedWorkspace) setIsOpening(false)
         return
       }
       const result = await projectActions.open(project)
@@ -587,6 +600,7 @@ function AppProjectCard({
       }
       renderContextMenu={({ menuTargetElement }) => (
         <ContextMenu
+          className="studio-menu"
           menuTargetElement={menuTargetElement}
           items={[
             <ContextMenuItem
@@ -717,11 +731,12 @@ function AppProjectCard({
         <ProjectLink
           {...linkProps}
           to={openHref}
+          aria-current={isCurrent ? 'page' : undefined}
           aria-description={openDisabledReason ?? readOnlyProjectDescription}
           aria-disabled={!canOpen || isBusy}
         >
           {children}
-          {list && navigation && (
+          {list && (
             <span className={libraryListStyles.current} aria-hidden="true">
               <span className="size-1.5 shrink-0 rounded-full bg-primary" />
               Current

@@ -2,10 +2,8 @@ import { isPlaywright } from '@src/lib/isPlaywright'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
-import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
+import { Viewer } from '@src/lib/viewer/Viewer'
 import { useSignals } from '@preact/signals-react/runtime'
-import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
-import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
 import { useContext, useEffect, useLayoutEffect, useRef, Suspense } from 'react'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import { getThemeBackgroundColor } from '@src/lib/theme'
@@ -14,8 +12,6 @@ import {
   getViewportTheme,
 } from '@src/lib/settings/viewportRendering'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
-
-const hiddenPlanes = { xy: false, xz: false, yz: false }
 
 function useModelingHeader(resource: KclSceneResource | undefined) {
   const menu = useContext(AreaMenuTarget)
@@ -57,8 +53,7 @@ export function KclScene({
 }) {
   useSignals()
   const viewport = useRef<HTMLDivElement>(null)
-  const container = useRef<HTMLDivElement>(null)
-  const { session, attachScene, attachCameraViewport } = context
+  const { session } = context
   const resource = session.resource.value
   useModelingHeader(resource)
   useEffect(() => {
@@ -86,19 +81,6 @@ export function KclScene({
     context.preview?.value &&
     context.interactions.active.value?.id !== 'kcl.sketch'
   const BehaviorView = behavior?.Component
-  const preferences = resource?.preferences.localRenderer.value
-  const selection = resource?.selection
-  useEffect(() => {
-    if (container.current)
-      return attachScene(container.current, presentationLifetime)
-  }, [attachScene, presentationLifetime])
-  useEffect(() => {
-    if (viewport.current)
-      return attachCameraViewport(
-        viewport.current,
-        () => session.resource.value
-      )
-  }, [attachCameraViewport, session])
   useEffect(() => {
     if (viewport.current && behavior && !preview)
       return behavior.attachCommands(viewport.current)
@@ -115,35 +97,16 @@ export function KclScene({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      <div
-        ref={viewport}
-        data-testid="stream"
-        data-modeling-viewport=""
-        tabIndex={-1}
-        data-connection-state={session.state.value.type}
-        className="relative min-h-0 flex-1 overflow-hidden"
+      <Viewer
+        inspectionOnly={false}
+        context={context}
+        viewport={viewport}
+        presentationLifetime={presentationLifetime}
+        planes={interaction?.defaultPlanes.value}
+        pickingEnabled={behavior?.pickingEnabled.value}
+        sketching={interaction?.id === 'kcl.sketch'}
+        selectionActions={behavior?.selectionActions?.value}
       >
-        <div ref={container} className="absolute inset-0" />
-        {resource?.localHost && preferences && (
-          <LocalWebGPUSceneView
-            host={resource.localHost}
-            theme={preferences.theme}
-            enableSSAO={preferences.enableSSAO}
-            viewportRendering={preferences.viewportRendering}
-            shouldHighlightEdges={preferences.highlightEdges}
-            fixedSizeGrid={preferences.fixedSizeGrid}
-            backfaceColor={preferences.backfaceColor}
-            pickingEnabled={
-              behavior
-                ? behavior.pickingEnabled.value
-                : (selection?.pickingEnabled.value ?? false)
-            }
-            defaultPlaneVisibility={
-              context.interactions.active.value?.defaultPlanes.value ??
-              hiddenPlanes
-            }
-          />
-        )}
         {context.interactions.views.value.map(({ id, Component }) => (
           <Component key={id} />
         ))}
@@ -152,18 +115,7 @@ export function KclScene({
             <BehaviorView />
           </Suspense>
         )}
-        {resource && (
-          <KclViewControls
-            settings={context.settings}
-            sketching={interaction?.id === 'kcl.sketch'}
-            resource={resource}
-            target={viewport}
-            shortcuts={context.cameraShortcuts.value}
-            selectionActions={behavior?.selectionActions?.value}
-          />
-        )}
-        <KclConnectionStatus session={session} />
-      </div>
+      </Viewer>
       {!workspaceRole && <ModelingStatusBar context={context} />}
     </div>
   )

@@ -53,12 +53,7 @@ export function workspaceCommandAreas({
       : []
   if (!available) return
   const contributions = workspaceAreas(areas, selection.workspace.id)
-  const { choices } = areaChoices(
-    contributions,
-    tab.scope,
-    available,
-    selection.workspace.id
-  )
+  const { choices } = areaChoices(contributions, tab.scope, available)
   return { tab, areas: contributions, choices }
 }
 

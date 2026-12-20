@@ -85,19 +85,14 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
     )
     expect(selected?.label).toBe('Design')
     if (!selected) throw new Error('Missing Design workspace')
-    expect(validLayout(selected.layout, tab.scope)).toBe(true)
+    expect(validLayout(selected.layout)).toBe(true)
     if (selected.layout.kind !== 'split')
       throw new Error('Missing Design columns')
     const [browser, ...columns] = selected.layout.children
     expect(browser).toMatchObject({
       kind: 'split',
       direction: 'vertical',
-      children: [
-        area('home.libraries', 'global'),
-        tab.scope === 'global'
-          ? area('files', 'global', 'home.files')
-          : area('files', 'project'),
-      ],
+      children: [area('home.libraries', 'global'), area('files', 'project')],
     })
     const rest = columns.flatMap(leaves)
     expect(rest.some((item) => item.id === 'files')).toBe(false)
@@ -116,15 +111,15 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
               area('debug', 'file', 'kcl.debug', true),
             ]
           : [
-              area('feature-tree', 'global', 'home.feature-tree'),
-              area('named-views', 'global', 'home.named-views', true),
-              area('code', 'global', 'home.code', true),
+              area('feature-tree', 'file', 'kcl.feature-tree'),
+              area('named-views', 'file', 'kcl.named-views', true),
+              area('code', 'file', 'editors.code', true),
             ],
     })
     expect(scene).toEqual(
       tab.scope === 'file'
         ? area('modeling-scene', 'file', 'kcl.modeling')
-        : area('viewer', 'global', 'home.viewer')
+        : area('viewer', 'file', 'viewer')
     )
     expect(leaves(chat)).toEqual(
       tab.scope === 'global'
@@ -156,14 +151,10 @@ it('resets each Design arrangement without replacing custom panes on load', () =
     tab.reset(workspace)
     expect(open().get()).toEqual(workspace.layout)
     const ids = leaves(tab.get()).map((item) => item.areaId)
-    expect(ids).toContain(
-      workspace.id === 'modeling' ? 'kcl.feature-tree' : 'home.feature-tree'
-    )
+    expect(ids).toContain('kcl.feature-tree')
     expect(ids).not.toContain('factory.make')
     expect(ids).not.toContain('home.manufacture')
-    expect(
-      ids.filter((id) => id === 'editors.code' || id === 'home.code')
-    ).toHaveLength(1)
+    expect(ids.filter((id) => id === 'editors.code')).toHaveLength(1)
     tab.undo()
     expect(tab.get()).toEqual(custom)
   }
@@ -229,7 +220,7 @@ it('upgrades a saved Design sidebar once and preserves custom sizes and later re
     children: [
       area('home.libraries', 'global'),
       area('files', 'project'),
-      area('viewer', 'global', 'home.viewer'),
+      area('viewer', 'file', 'viewer'),
       area('ttc', 'project'),
     ],
   }
@@ -444,7 +435,7 @@ it('offers one Interface workspace alongside Design on Home, projects and files'
     expect(resolveWorkspace(choices, { tab })?.label).toBe(
       tab.scope === 'global' ? 'Home' : 'Design'
     )
-    expect(validLayout(tools.workspace.layout, tab.scope)).toBe(true)
+    expect(validLayout(tools.workspace.layout)).toBe(true)
     expect(leaves(tools.workspace.layout)).toEqual([
       area('api.playground', 'global'),
       area('api.tokens', 'global'),
@@ -758,7 +749,7 @@ it('opens the dashboard by default', () => {
   expect(current?.label).toBe('Home')
   expect(current?.id).toBe('home.dashboard')
   if (!current) throw new Error('Missing Home preset')
-  expect(validLayout(current.layout, 'global')).toBe(true)
+  expect(validLayout(current.layout)).toBe(true)
   expect(current.layout).toMatchObject({
     direction: 'vertical',
     sizes: [65.044, 34.956],
@@ -811,7 +802,7 @@ it('keeps saved dashboard sizes and placement IDs when upgrading preview Areas t
 it('keeps the dashboard tools below both stages of a Home project', () => {
   for (const preview of [newProjectHome, homePreview]) {
     const layout = preview.layout
-    expect(validLayout(layout, 'file')).toBe(true)
+    expect(validLayout(layout)).toBe(true)
     if (layout.kind !== 'split') throw new Error('Missing dashboard split')
     expect(layout.direction).toBe('vertical')
     expect(leaves(layout.children[0]).map((a) => a.areaId)).toEqual(
@@ -901,6 +892,6 @@ it('keeps the dedicated library view out of the Home picker', () => {
   expect(presets.map(({ workspace }) => workspace.id)).not.toContain(
     libraryView.id
   )
-  expect(validLayout(libraryView.layout, 'global')).toBe(true)
+  expect(validLayout(libraryView.layout)).toBe(true)
   expect(libraryView.layout).toMatchObject({ areaId: 'home.libraries' })
 })

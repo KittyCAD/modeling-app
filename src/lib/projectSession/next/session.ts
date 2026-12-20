@@ -115,6 +115,42 @@ export function createProjectSessionService(
       retireIfUnused(previous)
     })
   }
+  function resolveOpening(project: Project, reuse: boolean) {
+    const current = currentSession.peek()
+    const retained = reuse
+      ? current && sameProject(current.project.peek(), project)
+        ? openings.get(current)
+        : [...openings.values()].find(({ session }) =>
+            sameProject(session.project.peek(), project)
+          )
+      : undefined
+    if (retained) return retained.session
+    const lifetime = new AbortController()
+    const session = createSession(project, storage, lifetime.signal)
+    openings.set(session, { session, lifetime, claims: 0 })
+    project.version?.signal.addEventListener(
+      'abort',
+      () => {
+        openings.delete(session)
+        if (currentSession.peek() === session) currentSession.value = undefined
+        lifetime.abort()
+      },
+      { once: true, signal: lifetime.signal }
+    )
+    return session
+  }
+  function retain(session: OpenProjectSession) {
+    const record = openings.get(session)
+    if (!record) return new Error('The project opening is closed')
+    record.claims += 1
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      record.claims -= 1
+      retireIfUnused(session)
+    }
+  }
   const currentProject = computed(() => currentSession.value?.project.value)
   return {
     currentSession,
@@ -123,49 +159,22 @@ export function createProjectSessionService(
       listProjectFiles(currentProject.value?.contents.children ?? []),
     openProject: (project, { reuse = false } = {}) =>
       batch(() => {
-        const current = currentSession.peek()
-        const retained = reuse
-          ? current && sameProject(current.project.peek(), project)
-            ? openings.get(current)
-            : [...openings.values()].find(({ session }) =>
-                sameProject(session.project.peek(), project)
-              )
-          : undefined
-        if (retained) {
-          // The loader may have discovered new files since the opening was
-          // created. Resolve the requested file against that same listing.
-          retained.session.project.value = project
-          select(retained.session)
-          return retained.session
-        }
-        const lifetime = new AbortController()
-        const session = createSession(project, storage, lifetime.signal)
-        openings.set(session, { session, lifetime, claims: 0 })
-        project.version?.signal.addEventListener(
-          'abort',
-          () => {
-            openings.delete(session)
-            if (currentSession.peek() === session)
-              currentSession.value = undefined
-            lifetime.abort()
-          },
-          { once: true, signal: lifetime.signal }
-        )
+        const session = resolveOpening(project, reuse)
+        // Only route loads refresh a retained listing. Borrowing it must preserve live edits.
+        session.project.value = project
         select(session)
         return session
       }),
-    retain: (session) => {
-      const record = openings.get(session)
-      if (!record) return new Error('The project opening is closed')
-      record.claims += 1
-      let released = false
-      return () => {
-        if (released) return
-        released = true
-        record.claims -= 1
-        retireIfUnused(session)
-      }
+    acquireProject(project) {
+      if (project.version?.signal.aborted)
+        return new Error('The project version is closed')
+      return batch(() => {
+        const opening = resolveOpening(project, true)
+        const release = retain(opening)
+        return release instanceof Error ? release : { opening, release }
+      })
     },
+    retain,
     suspend: () => select(),
     updateProject: (session, project) => {
       const current = openings.get(session)?.session
@@ -189,8 +198,8 @@ export function createProjectSessionService(
       current.project.value = { ...project, contents }
     },
     updateMetadata: (session, metadata) => {
-      const current = currentSession.peek()
-      if (current !== session || current.signal.aborted) return
+      const current = openings.get(session)?.session
+      if (!current || current.signal.aborted) return
       const project = current.project.peek()
       current.project.value = {
         ...project,

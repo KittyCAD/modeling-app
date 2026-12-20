@@ -86,14 +86,18 @@ export const homeComposer: Workspace = {
 }
 function projectHome(preview: boolean): Workspace {
   const children = [recentChats, area('ttc', 'project')]
-  if (preview) children.push(area('modeling-scene', 'file', 'kcl.modeling'))
+  if (preview)
+    children.push({
+      ...area('modeling-scene', 'file', 'kcl.modeling'),
+      config: { preview: true },
+    })
   return {
     id: 'home.preview',
     globalId: 'home.dashboard',
     statusBar,
     label: 'Home',
     defaultScope: 'file',
-    defaultVersion: 1,
+    defaultVersion: 2,
     optionalAreas: [area('manufacturing', 'global')],
     layout: dashboard({
       kind: 'split',
@@ -265,19 +269,11 @@ export function designLayout(
   const hasProject = scope !== 'global'
   const kcl = scope === 'file'
   const toolbar = [
-    kcl
-      ? area('feature-tree', 'file', 'kcl.feature-tree')
-      : area('feature-tree', 'global', 'home.feature-tree'),
-    kcl
-      ? area('named-views', 'file', 'kcl.named-views', true)
-      : area('named-views', 'global', 'home.named-views', true),
+    area('feature-tree', 'file', 'kcl.feature-tree'),
+    area('named-views', 'file', 'kcl.named-views', true),
   ]
-  if (kcl) {
-    toolbar.push(area('code', 'file', 'editors.code', true))
-    toolbar.push(area('debug', 'file', 'kcl.debug', true))
-  } else if (scope !== 'code') {
-    toolbar.push(area('code', 'global', 'home.code', true))
-  }
+  if (scope !== 'code') toolbar.push(area('code', 'file', 'editors.code', true))
+  if (kcl) toolbar.push(area('debug', 'file', 'kcl.debug', true))
 
   return {
     kind: 'split',
@@ -290,10 +286,7 @@ export function designLayout(
         id: 'design-browser',
         direction: 'vertical',
         sizes: [50, 50],
-        children: [
-          area('home.libraries', 'global'),
-          hasProject ? files : area('files', 'global', 'home.files'),
-        ],
+        children: [area('home.libraries', 'global'), files],
       },
       {
         kind: 'split',
@@ -306,7 +299,7 @@ export function designLayout(
         ? area('modeling-scene', 'file', 'kcl.modeling')
         : scope === 'code'
           ? area('codeEditor', 'file', 'editors.code')
-          : area('viewer', 'global', 'home.viewer'),
+          : area('viewer', 'file', 'viewer'),
       hasProject
         ? projectChat
         : {

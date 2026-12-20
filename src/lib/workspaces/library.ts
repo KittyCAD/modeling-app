@@ -27,7 +27,7 @@ const personalDefinitions = Schema.Array(definition).pipe(
         ids.has(item.id) ||
         names.has(name) ||
         !item.id.startsWith('user.' + item.defaultScope + '.') ||
-        !validLayout(item.layout, item.defaultScope)
+        !validLayout(item.layout)
       )
         return false
       ids.add(item.id)

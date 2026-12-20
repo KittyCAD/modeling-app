@@ -1,3 +1,4 @@
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { Part } from '@src/lib/manufacturing/part'
 import { factory, type FactoryCustomerJobSummary } from '@kittycad/lib'
 import { validate } from 'uuid'
@@ -19,6 +20,7 @@ export interface PartSpecs {
 // New requests follow saved file paths until submit. Revisions keep their pins.
 // Keep one quote in memory for this signed-in account across project changes.
 export interface FactoryDraft {
+  opening?: OpenProjectSession
   parts?: Part[]
   // Only Add part promotes a selection into the order.
   candidate?: Part

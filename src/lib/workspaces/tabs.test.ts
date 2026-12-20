@@ -1,3 +1,5 @@
+import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
+import { homeComposer } from '@src/lib/workspaces/presets'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   editorCapabilityFacet,
@@ -174,4 +176,27 @@ it('waits for a pending save and persists the undone text before closing the las
   expect(persisted).toEqual(['edited', 'original'])
   expect(navigate).toHaveBeenCalledOnce()
   expect(opening.signal.aborted).toBe(true)
+})
+
+it('keeps explicit pins across scope changes within one tab and workspace', () => {
+  const tabs = createWorkspaceTabs()
+  const layout = (
+    tab: string,
+    scope: Workspace['defaultScope'],
+    globalId = 'browse'
+  ) => {
+    const id = globalId + '-' + scope
+    return tabs.arrangement(tab, id, () =>
+      createArrangement({ ...homeComposer, id, globalId, defaultScope: scope })
+    )
+  }
+  const global = layout('a', 'global')
+  const pin = { areaId: 'files', source: Symbol() }
+  global.pins.value = new Map([['browser', pin]])
+  expect(layout('a', 'project').pins.value.get('browser')).toBe(pin)
+  expect(layout('b', 'file').pins.value.size).toBe(0)
+  expect(layout('a', 'project', 'other').pins.value.size).toBe(0)
+  layout('a', 'file').pins.value = new Map()
+  expect(global.pins.value.size).toBe(0)
+  tabs.dispose()
 })

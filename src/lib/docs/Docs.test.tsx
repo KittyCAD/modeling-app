@@ -174,8 +174,8 @@ it('sends an article to the focused reader and leaves other copies alone', async
   const { Component } = area
   const { unmount } = render(
     <>
-      <Component welcome={null} libraries={null} />
-      <Component welcome={null} libraries={null} />
+      <Component />
+      <Component />
     </>
   )
   const [first, second] = await screen.findAllByRole('searchbox')

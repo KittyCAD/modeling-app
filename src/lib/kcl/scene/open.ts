@@ -457,6 +457,7 @@ function watchConnection(
 }
 
 export interface KclGeometryResource {
+  readonly send?: SceneConnection['send']
   readonly presentation: 'geometry-only'
   readonly runtime: KclRuntime
   readonly isConnected: () => boolean

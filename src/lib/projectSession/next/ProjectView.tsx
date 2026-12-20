@@ -65,15 +65,6 @@ export function ProjectView({
   }, [active, activeChatView])
   const model = active && inputs.modelingContexts.value?.value.get(active)
   const homePreview = selected.workspace?.id === 'home.preview'
-  useLayoutEffect(() => {
-    if (!homePreview || !model?.preview) return
-    const preview = model.preview
-    preview.value = true
-    return () => {
-      model.selection.clear()
-      preview.value = false
-    }
-  }, [homePreview, model])
   const hasValidModel = useMemo(
     () =>
       computed(() => {

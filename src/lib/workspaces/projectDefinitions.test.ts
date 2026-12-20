@@ -72,7 +72,7 @@ it('publishes a new project file only after writing it and rejects read-only Pro
     id: 'user.project.test',
     label: 'Team',
     defaultScope: 'project' as const,
-    layout: area('files', 'project'),
+    layout: { ...area('files', 'project'), binding: 'tab' as const },
     defaultVersion: 1,
   }
   const id = await saveToProject(opening, projects, undefined, item)
@@ -80,6 +80,7 @@ it('publishes a new project file only after writing it and rejects read-only Pro
   expect(path).toMatch(/^\/one\/.*\.workspace\.json$/)
   expect(parseDefinition(text)).toMatchObject({
     id,
+    layout: item.layout,
     label: 'Team',
     defaultScope: 'project',
   })
@@ -100,11 +101,7 @@ it('rejects future versions, broken data and invalid Area scopes', () => {
     parseDefinition(example.replace('"version": 1', '"version": 42'))
   ).toBeUndefined()
   expect(
-    parseDefinition(
-      example
-        .replace('"defaultScope": "file"', '"defaultScope": "project"')
-        .replace(/"fileRules".*\n/, '')
-    )
+    parseDefinition(example.replace('"scope": "file"', '"scope": "unknown"'))
   ).toBeUndefined()
   expect(parseDefinition('invalid')).toBeUndefined()
 })

@@ -260,27 +260,23 @@ describe('Workspace arrangements', () => {
 })
 const project = { kind: 'cloud' as const, id: 'cloud-id' }
 const tab = { scope: 'file' as const, file: { project, path: 'part.kcl' } }
-it('offers a global fallback only when its bound Area is unavailable', () => {
-  const fallback: AreaContribution = {
-    scope: 'global',
-    id: 'empty',
-    fallbackFor: 'browser',
-    label: 'Browse',
-    icon: 'folder',
-    Component: () => null,
-  }
+it('keeps one Area identity across empty and bound placements', () => {
   const browser: AreaContribution = {
     scope: 'project',
     id: 'browser',
     label: 'Browse',
     icon: 'folder',
     Component: () => null,
+    pinnable: true,
+    Unbound: () => null,
   }
-  const areas = [fallback, browser]
-  expect(areaChoices(areas, 'global', []).choices).toEqual([fallback])
-  expect(areaChoices(areas, 'project', []).choices).toEqual([browser])
-  expect(areaChoices(areas, 'file', []).choices).toEqual([browser])
-  expect(areaChoices([fallback], 'file', []).choices).toEqual([fallback])
+  for (const scope of ['global', 'project', 'file'] as const)
+    expect(areaChoices([browser], scope, []).choices).toEqual([browser])
+  const plain = { ...browser, Unbound: undefined }
+  expect(areaChoices([plain], 'global', []).choices).toEqual([plain])
+  expect(
+    areaChoices([{ ...browser, pinnable: false }], 'global', []).choices
+  ).toEqual([])
 })
 
 it('prefers compatible choices and breaks equal priorities in registration order', () => {

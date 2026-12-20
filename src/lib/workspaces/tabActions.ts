@@ -1,3 +1,7 @@
+import {
+  createProjectPicker,
+  type ProjectInputs,
+} from '@src/lib/workspaces/projectPicker'
 import type { Workspace } from '@src/lib/workspaces/layout'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
@@ -12,10 +16,6 @@ import {
   type WorkspaceTab,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
-import {
-  prepareProjectSwitch,
-  type ProjectSwitchGuard,
-} from '@src/lib/workspaces/projectSwitch'
 
 export function showsWorkspaceTabs(path: string | undefined) {
   return (
@@ -48,8 +48,9 @@ export function createTabActions(
   getRouter: () => RouterRegistryService | undefined,
   getEditors: () => EditorsService | undefined,
   getSave: () => EditorSave | undefined,
-  getSwitchGuards: () => readonly ProjectSwitchGuard[] = () => []
+  inputs?: () => ProjectInputs
 ) {
+  const pick = createProjectPicker(store, inputs)
   let closing = false
   async function leaveTabs(
     targets: readonly WorkspaceTab[],
@@ -110,7 +111,10 @@ export function createTabActions(
         const target = targets[0]
         if (store.activeId.peek() !== target.id) return
         await router.navigate(replacement, {
-          state: { ...workspaceTabHistory(target.id), replaceProject: true },
+          state: {
+            ...workspaceTabHistory(target.id),
+            replaceProject: true,
+          },
         })
         return
       }
@@ -120,40 +124,18 @@ export function createTabActions(
         const neighbor =
           current.slice(index + 1).find((tab) => !ids.has(tab.id)) ??
           current.slice(0, index).findLast((tab) => !ids.has(tab.id))
-        // React Router returns from a blocked navigation before the answer.
-        // Keep the closing tab and confirm before navigating to its neighbor.
-        const location = router.getLocation()
-        const decision =
-          neighbor && neighbor.scope !== 'global'
-            ? prepareProjectSwitch(
-                getSwitchGuards,
-                location.pathname,
-                new URL(neighbor.href, 'https://app.zoo.dev').pathname
-              )
-            : undefined
-        if (decision) {
-          const commit = await decision
-          if (
-            !commit ||
-            !stillCurrent() ||
-            unsaved().length ||
-            router.getLocation().key !== location.key ||
-            store.activeId.peek() !== current[index].id ||
-            (neighbor && !store.items.peek().includes(neighbor)) ||
-            !commit()
-          )
-            return
-        }
-        await transitionTab(store, neighbor ?? 'empty', () => {
+        let switched = false
+        await transitionTab(store, neighbor ?? 'empty', async () => {
           if (!stillCurrent() || unsaved().length) return
-          return router.navigate(neighbor?.href ?? PATHS.HOME, {
-            replace: true,
+          await router.navigate(neighbor?.href ?? PATHS.HOME, {
             state: neighbor
               ? historyForTab(neighbor)
               : { emptyWorkspace: true },
+            replace: true,
           })
+          switched = true
         })
-        if (!stillCurrent() || unsaved().length) return
+        if (!switched || !stillCurrent() || unsaved().length) return
       }
       for (const id of ids) store.close(id)
     } finally {
@@ -170,7 +152,15 @@ export function createTabActions(
       const tab = store.items
         .peek()
         .find((item) => item.id === store.activeId.peek())
-      const active = store.selection.peek()?.workspace
+      const selection = store.selection.peek()
+      const active = selection?.workspace
+      if (
+        selection?.arrangement.followsSelection.peek() &&
+        typeof entry !== 'string'
+      )
+        return pick(selection.arrangement, entry, (href) => {
+          void openNewTab(store, router.navigate, href)
+        })
       const workspace = projectWorkspace(active)
       const href =
         typeof entry === 'string'
