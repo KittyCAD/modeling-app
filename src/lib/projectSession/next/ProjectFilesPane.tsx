@@ -117,11 +117,10 @@ export function createProjectPaneFiles(
     } = {}
   ) => {
     if (!canPresent()) return
-    // Only the route loader can safely create a new editor when this opening
-    // isn't selected. The source tab supplies its own project destination.
+    // The pin owner chooses whether to follow the file in place or navigate.
     if (presentation?.pinned) {
       if (entries.peek().some((entry) => entry.path === path))
-        navigateFile?.(path, true)
+        navigateFile?.(path, intent === 'newTab')
       return
     }
     openRequest.peek()?.abort()

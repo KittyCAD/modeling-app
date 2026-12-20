@@ -18,7 +18,7 @@ it('stores personal Workspace definitions alongside existing layout preferences 
     label: 'Reading',
     defaultScope: 'global' as const,
     defaultVersion: 1,
-    layout: area('welcome', 'global'),
+    layout: { ...area('files', 'project'), binding: 'selection' as const },
   }
   const text = serializeConfiguration(
     settingsPayloadToConfiguration(
