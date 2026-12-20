@@ -128,10 +128,12 @@ const wheelPicker =
   process.env.EDITOR_WHEEL_PICKER ??
   (wheelInteraction && process.env.EDITOR_EXPECT_PICKER === '1' ? 'glb' : null)
 const wheelAppearance = process.env.EDITOR_WHEEL_APPEARANCE === '1'
+const wheelCapPick = process.env.EDITOR_WHEEL_CAP_PICK === '1'
 assert.ok(
   !wheelPicker || (wheelInteraction && ['field', 'glb'].includes(wheelPicker))
 )
 assert.ok(!wheelAppearance || wheelPicker)
+assert.ok(!wheelCapPick || wheelPicker === 'field')
 const wheelParameter = {
   file: 'parameters.kcl',
   original: 'export nVentBosses = 36',
@@ -543,6 +545,11 @@ async function driveEditor(page, coldStarted, desktopCapture) {
         ]
       })
     }
+    window.assemblyAnnularCaps = () =>
+      Array.from(
+        scene.sceneInfra.localRenderer?.implicitSelectionLoad?.annularCaps?.values() ??
+          []
+      )
     window.assemblyPicker = (owner) => {
       const renderer = scene.sceneInfra.localRenderer
       const artifacts = scene.runtime.state.peek().artifactGraph
@@ -1189,6 +1196,65 @@ async function driveEditor(page, coldStarted, desktopCapture) {
       }
       await captureWindow(`${out}/${name}-pick-${label}.png`)
     }
+    if (wheelCapPick && name !== 'appearance') {
+      result.annularPicks = await pickWheelCap(name, token)
+      await page.evaluate((view) => window.assemblyCamera(view), view)
+    }
+    return result
+  }
+
+  async function pickWheelCap(name, token) {
+    const annuli = await page.evaluate(() => window.assemblyAnnularCaps())
+    const rearDisc = annuli.find((entry) =>
+      entry.caps.some(
+        ({ center_mm: [, y], outward: [, ny] }) =>
+          ny > 0.999 &&
+          Math.abs(y - 61.285374) < 0.02 &&
+          Math.abs(entry.outer_radius_mm - 152.4) < 0.01
+      )
+    )
+    assert.ok(rearDisc, 'Missing live rear-disc annulus')
+    const rear = rearDisc.caps.find(({ outward: [, ny] }) => ny > 0.999)
+    const expected = [{ type: 'face', face_id: rear.face_id }]
+    const result = { token, rearDisc, picks: [] }
+    await page.getByTestId('selection-filter-status').click()
+    await page.getByRole('button', { name: 'Faces', exact: true }).click()
+    async function pick(label, x, references) {
+      const point = [x, rear.center_mm[1], 0]
+      const [[px, py]] = await page.evaluate(
+        (point) => window.assemblyProject([point]),
+        point
+      )
+      const pixel = [px * viewport.width, py * viewport.height]
+      console.log(`[${name}] Clicking annular cap ${label}`)
+      await page.mouse.click(...pixel)
+      await expect
+        .poll(() => page.evaluate(() => window.assemblyPicker().selected), {
+          timeout: 30000,
+        })
+        .toEqual(references)
+      const mapped = await page.evaluate(
+        (id) => window.assemblyPicker(id),
+        rear.face_id
+      )
+      assert.equal(mapped.fieldToken, token)
+      assert.equal(mapped.artifact?.type, 'cap')
+      assert.equal(mapped.glbToken, null)
+      result.picks.push({ label, point, pixel, selected: mapped.selected })
+      await captureWindow(`${out}/${name}-annular-${label}.png`)
+    }
+    const view = { axis: 'y', center: [0, 0, 0], distance: 1350 }
+    await page.evaluate((view) => window.assemblyCamera(view), view)
+    await pick('rear', 120, expected)
+    await pick('bore', 80, [])
+    await pick('rear-repeat', 120, expected)
+    await page.evaluate((view) => window.assemblyCamera(view), {
+      ...view,
+      axis: '-y',
+    })
+    await pick('occluded-front', 120, [])
+    await page.getByTestId('selection-filter-status').click()
+    await page.getByRole('button', { name: 'Bodies', exact: true }).click()
     return result
   }
 
@@ -1228,54 +1294,32 @@ async function driveEditor(page, coldStarted, desktopCapture) {
     const option = page
       .getByTestId('cmd-bar-option')
       .getByText('Appearance', { exact: true })
-    const leaseStatus = page.getByRole('status', {
-      name: 'Sketch editing requires the current selectable implicit scene',
-    })
-    const current = await page.evaluate(() => window.assemblyPicker())
-    if (
-      wheelPicker === 'field' &&
-      current.fieldToken === warm.implicitToken &&
-      !current.glbToken
-    ) {
-      await expect(page.getByTestId('cmd-bar-search')).toHaveValue('Appearance')
-      await expect(option.or(leaseStatus).first()).toBeVisible({
-        timeout: 8000,
-      })
-      if (!(await option.isVisible()) && (await leaseStatus.isVisible())) {
-        report.wheelAppearanceStatus =
-          'Current field body picker has no topology editing lease'
-        report.wheelAppearanceBlocked = {
-          fieldToken: current.fieldToken,
-          glbToken: current.glbToken ?? null,
-          ui: 'Sketch editing requires the current selectable implicit scene',
-        }
-        assert.equal(
-          await page.evaluate(() => window.assemblySource()),
-          original
-        )
-        await captureWindow(`${out}/appearance-unavailable.png`)
-        console.log(`[appearance] ${report.wheelAppearanceStatus}`)
-        return
-      }
-    }
     await option.click()
     const dialog = page.getByTestId('modeling-dialog')
-    const objectButton = dialog.getByRole('button', {
-      name: 'Select Objects',
-      exact: true,
-    })
-    await dialog.waitFor()
-    if (await objectButton.isVisible()) {
-      await objectButton.click()
-      if ((await objectButton.innerText()).includes('Select in the scene'))
-        await page.mouse.click(...tirePick.pixel)
+    const bar = page.getByTestId('command-bar')
+    let submit = dialog.getByRole('button', { name: 'Submit', exact: true })
+    if (wheelPicker === 'field') {
+      await bar.getByTestId('cmd-bar-arg-value').fill('#00ff00')
+      await bar.getByTestId('command-bar-continue').click()
+      submit = bar.getByTestId('command-bar-submit')
+    } else {
+      const objectButton = dialog.getByRole('button', {
+        name: 'Select Objects',
+        exact: true,
+      })
+      await dialog.waitFor()
+      if (await objectButton.isVisible()) {
+        await objectButton.click()
+        if ((await objectButton.innerText()).includes('Select in the scene'))
+          await page.mouse.click(...tirePick.pixel)
+      }
+      await dialog.locator('input[type="color"]').fill('#00ff00')
     }
-    await dialog.locator('input[type="color"]').fill('#00ff00')
     await captureWindow(`${out}/appearance-dialog.png`)
     const before = report.frames.length
     const started = startTime()
     console.log('[appearance] Submitting Appearance')
-    await dialog.getByRole('button', { name: 'Submit', exact: true }).click()
+    await submit.click()
     await page.waitForFunction(
       (original) => window.assemblySource() !== original,
       original,
