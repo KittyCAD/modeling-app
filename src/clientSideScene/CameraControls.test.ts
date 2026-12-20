@@ -43,6 +43,7 @@ function makeConnectionManager(
 ) {
   return {
     streamDimensions,
+    implicitFieldEnabled: vi.fn(() => false),
     sendSceneCommand: vi
       .fn()
       .mockImplementation(async (command: EngineCommand) => {
@@ -1108,6 +1109,43 @@ describe('local sketch camera transition', () => {
       'enable_sketch_mode',
       'sketch_mode_disable',
     ])
+  })
+
+  it('uses the captured implicit face centre without issuing sketch scene commands', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    const { manager, controls, sendSceneCommand } = setup()
+    vi.spyOn(manager, 'implicitFieldEnabled').mockReturnValue(true)
+    const sketch = new Group()
+    sketch.position.set(0, 0, 12)
+    const center = new Vector3(15, 5, 12)
+    await enterSketchModeAndSyncCamera(manager, 'face-id', controls, true, {
+      connection: manager.connection,
+      faceCenter: center,
+    })
+    await controls.transitionToSketch(sketch)
+    expect(controls.camera).toBeInstanceOf(OrthographicCamera)
+    expect(controls.target.equals(center)).toBe(true)
+    await controls.disableSketchMode()
+    expect(sendSceneCommand).not.toHaveBeenCalled()
+  })
+
+  it('discards an implicit camera handoff after its connection changes', async () => {
+    const { manager, controls, sendSceneCommand } = setup()
+    vi.spyOn(manager, 'implicitFieldEnabled').mockReturnValue(true)
+    const connection = {} as NonNullable<ConnectionManager['connection']>
+    Object.defineProperty(manager, 'connection', {
+      value: connection,
+      configurable: true,
+    })
+    await enterSketchModeAndSyncCamera(manager, 'face-id', controls, true, {
+      connection,
+      faceCenter: new Vector3(15, 5, 12),
+    })
+    Object.defineProperty(manager, 'connection', { value: {} })
+    await expect(controls.transitionToSketch(new Group())).rejects.toThrow(
+      'Sketch camera scene changed'
+    )
+    expect(sendSceneCommand).not.toHaveBeenCalled()
   })
 
   it.each([100, 1000])(

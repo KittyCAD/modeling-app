@@ -337,6 +337,13 @@ export class SceneEntities {
    * @returns A promise that resolves with the orientation details of the face.
    */
   async getFaceDetails(entityId: string): Promise<GetSketchModePlane> {
+    if (this.engineCommandManager.implicitFieldEnabled()) {
+      const support =
+        this.sceneInfra.localRenderer?.getImplicitSketchSupport(entityId)
+      if (!support)
+        return Promise.reject(new Error('No current planar sketch support'))
+      return support.plane
+    }
     // TODO mode engine connection to allow batching returns and batch the following
     await this.engineCommandManager.sendSceneCommand({
       type: 'modeling_cmd_req',

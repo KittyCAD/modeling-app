@@ -53,6 +53,7 @@ import type {
   LocalRendererHost,
 } from '@src/clientSideScene/localRenderer/host'
 import { meshFromPackedFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'
+import { implicitSketchSupport } from '@src/clientSideScene/localRenderer/implicitSketchSupport'
 import {
   SceneExecutionEvents,
   type SceneExecutionDoneDetail,
@@ -304,6 +305,7 @@ export class LocalRenderer {
   private implicitModel: { token: string; root: Object3D } | null = null
   private implicitNotice: HTMLDivElement | null = null
   private selectionGlbToken: string | null = null
+  private implicitSketchBrep: KITTYCAD_GLTF_BREP | undefined
   private selectionGlbTiming: {
     token: string
     loadStartedAt: number
@@ -978,6 +980,22 @@ export class LocalRenderer {
     return field?.kind === 'ready' && this.selectionGlbToken === field.token
       ? this.selectionGlbToken
       : null
+  }
+
+  /** Only the matching loaded selection result can supply a sketch frame. */
+  getImplicitSketchSupport(faceId: string) {
+    if (
+      this.disposed ||
+      !this.implicitSelectionToken ||
+      !this.isLoadedSceneCurrent() ||
+      this.host.executing.peek() ||
+      !this.host.artifacts().has(faceId) ||
+      !this.implicitSketchBrep
+    )
+      return
+    const meshes = this.targetsByEntityId.get(faceId)
+    if (meshes?.length !== 1 || !meshes[0].userData.selectionBodyUuid) return
+    return implicitSketchSupport(this.implicitSketchBrep, faceId, meshes[0])
   }
 
   get implicitSelectionTiming() {
@@ -2117,6 +2135,7 @@ export class LocalRenderer {
   }
 
   private clearModel(preserveFieldFrame = false) {
+    this.implicitSketchBrep = undefined
     if (this.selectionGlbToken) {
       this.selectionGlbToken = null
       this.selectionGlbTiming = null
@@ -2615,6 +2634,9 @@ export class LocalRenderer {
   /** Install the geometry used by both the ordinary local view and its picker. */
   private installModel(gltf: KITTYCAD_GLTF) {
     const facePlanes = assignFaceUuids(gltf)
+    if (this.implicitSelectionToken)
+      this.implicitSketchBrep =
+        gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
     this.currentModel = gltf.scene
     for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
       gltf.scene.add(mesh)

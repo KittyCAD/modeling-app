@@ -152,7 +152,9 @@ export class CameraControls {
     this._syncDirection = value
   }
   localCameraMode = false
-  private pendingSketchCamera: { faceId?: string } | undefined
+  private pendingSketchCamera:
+    | { faceId?: string; implicit?: ImplicitSketchCamera }
+    | undefined
   zoomInteractionRevision = 0
   private lastLocalFitDistance: number | undefined
   private cancelFitTween: (() => void) | undefined
@@ -1739,9 +1741,12 @@ export class CameraControls {
     })
   }
 
-  requestSketchCameraTransition(faceId?: string) {
+  requestSketchCameraTransition(
+    faceId?: string,
+    implicit?: ImplicitSketchCamera
+  ) {
     this.cancelSketchCameraTransition()
-    this.pendingSketchCamera = { faceId }
+    this.pendingSketchCamera = { faceId, implicit }
   }
 
   cancelSketchCameraTransition() {
@@ -1753,8 +1758,18 @@ export class CameraControls {
     const request = this.pendingSketchCamera
     if (!request) return
     if (signal?.aborted) return Promise.reject(signal.reason)
+    if (
+      request.implicit &&
+      !isImplicitSketchCameraCurrent(
+        this.engineCommandManager,
+        request.implicit
+      )
+    ) {
+      this.cancelSketchCameraTransition()
+      return Promise.reject(new Error('Sketch camera scene changed'))
+    }
 
-    let faceCenter: Vector3 | undefined
+    let faceCenter = request.implicit?.faceCenter
     if (request.faceId) {
       const response = await this.engineCommandManager.sendSceneCommand({
         type: 'modeling_cmd_req',
@@ -1843,6 +1858,11 @@ export class CameraControls {
   }
 
   disableSketchMode() {
+    if (
+      this.localCameraMode &&
+      this.engineCommandManager.implicitFieldEnabled()
+    )
+      return Promise.resolve()
     return sendCameraCommand(this.engineCommandManager, {
       type: 'modeling_cmd_req',
       cmd_id: uuidv4(),
@@ -2270,6 +2290,20 @@ function _getInteractionType(
   return 'none'
 }
 
+export type ImplicitSketchCamera = {
+  connection: ConnectionManager['connection']
+  faceCenter?: Vector3
+}
+
+function isImplicitSketchCameraCurrent(
+  engine: ConnectionManager,
+  camera: ImplicitSketchCamera
+) {
+  return (
+    camera.connection === engine.connection && engine.implicitFieldEnabled()
+  )
+}
+
 /**
  * Enter sketch mode without camera animation, then synchronize the client camera
  * from the acknowledged engine settings.
@@ -2277,16 +2311,29 @@ function _getInteractionType(
  * @param engineCommandManager Our websocket singleton
  * @param entityId - The ID of face or sketchPlane.
  */
-
 export async function enterSketchModeAndSyncCamera(
   engineCommandManager: ConnectionManager,
   entityId: string,
   cameraControls?: CameraControls,
-  onFace = false
+  onFace = false,
+  implicitCamera?: ImplicitSketchCamera
 ) {
+  if (
+    implicitCamera &&
+    !isImplicitSketchCameraCurrent(engineCommandManager, implicitCamera)
+  )
+    return Promise.reject(new Error('Sketch camera scene changed'))
   if (engineCommandManager.geometryOnly) {
     if (!cameraControls)
       return Promise.reject(new Error('Missing local sketch camera'))
+    if (engineCommandManager.implicitFieldEnabled()) {
+      if (!implicitCamera || (onFace && !implicitCamera.faceCenter))
+        return Promise.reject(
+          new Error('Missing current sketch camera support')
+        )
+      cameraControls.requestSketchCameraTransition(undefined, implicitCamera)
+      return
+    }
     cameraControls.requestSketchCameraTransition(onFace ? entityId : undefined)
     await sendCameraCommand(engineCommandManager, {
       type: 'modeling_cmd_req',
