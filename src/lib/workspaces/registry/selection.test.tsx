@@ -174,11 +174,7 @@ it('waits for a compatible contribution on the destination tab and consumes its 
     state,
   })
   const controller = homeWorkspaceFor(registry)
-  const view = render(
-    <HomeWorkspace controller={controller} header={null} welcome={null}>
-      {null}
-    </HomeWorkspace>
-  )
+  const view = render(<HomeWorkspace controller={controller} header={null} />)
   const late = contribute(workspaceAreasFacet, () => ({
     scope: 'project' as const,
     id: 'late',
