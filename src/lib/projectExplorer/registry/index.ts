@@ -1,4 +1,3 @@
-import { PinnedFiles } from '@src/lib/projectExplorer/PinnedFiles'
 import {
   companionsFacet,
   type Companion,
@@ -57,11 +56,11 @@ export default factory({
       pinned,
     }: ProjectAreaProps) {
       useSignals()
-      if (pinned) return createElement(PinnedFiles, { opening, openFile })
       const wasm = observed.wasm.value
       if (!wasm) return null
       return createElement(Pane, {
         session: opening,
+        pinned,
         openFile,
         active,
         wasm,

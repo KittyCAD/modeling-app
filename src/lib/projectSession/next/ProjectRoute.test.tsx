@@ -988,6 +988,134 @@ describe('project screen', () => {
     })
   }
 
+  it('creates and opens files in the project pinned to the shared browser', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'pinned-files-'))
+    try {
+      await services.replace(fileInputs, [
+        provideWasmPromise(() =>
+          Promise.resolve({
+            import_file_extensions: () => [],
+          } as unknown as ModuleType)
+        ),
+      ])
+      const projects = services.required(projectSessionService)
+      const source = projects.openProject({
+        contents: { name: basename(root), path: root, children: [] },
+        metadata: { title: 'Pinned bracket', readWriteAccess: true },
+      })
+      const tabs = services.required(workspaceTabsService)
+      const navigate = vi.fn()
+      tabs.visitProject(
+        { scope: 'project', project: { kind: 'local', path: root } },
+        source,
+        projects.retain,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        false,
+        navigate
+      )
+      const selected = openProject('Plate')
+      const previous = selected.project.peek()
+      const layout = area('browser', 'project', 'files')
+      const arrangement = createArrangement({
+        id: 'pin-test',
+        label: 'Home',
+        defaultScope: 'global',
+        defaultVersion: 1,
+        layout,
+      })
+      render(
+        <MemoryRouter>
+          <WorkspaceHost
+            tabs={tabs}
+            arrangement={arrangement}
+            areas={services.get(workspaceAreasFacet)}
+            layout={layout}
+            update={arrangement.set}
+            context={{ scope: 'global' }}
+          />
+        </MemoryRouter>
+      )
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Show area types' }))
+      await user.click(screen.getByRole('option', { name: 'Pinned bracket' }))
+      await user.click(
+        await screen.findByRole('button', { name: 'Project Files menu' })
+      )
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'New file' })
+      )
+      const field = await screen.findByRole('textbox')
+      fireEvent.change(field, { target: { value: 'notes.txt' } })
+      fireEvent.keyUp(field, { key: 'Enter' })
+      await user.click(
+        await screen.findByRole('treeitem', { name: 'notes.txt' })
+      )
+      const path = join(root, 'notes.txt')
+      expect(await readDisk(path, 'utf8')).toBe('')
+      expect(navigate).toHaveBeenCalledWith(path, true)
+      expect(
+        source.project.peek().contents.children.map((file) => file.path)
+      ).toContain(path)
+      expect(projects.currentSession.peek()).toBe(selected)
+      expect(selected.project.peek()).toBe(previous)
+      expect(
+        services.required(editorsService).areaGroupsForProject(selected)
+      ).toHaveLength(0)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it.each(['retained', 'closed'])(
+    'targets only the %s opening during a delayed file move',
+    async (state) => {
+      const projects = services.required(projectSessionService)
+      const editors = services.required(editorsService)
+      const from = '/projects/Bracket/part.kcl'
+      const to = '/projects/Bracket/new.kcl'
+      const project = {
+        ...createSession('Bracket', [
+          { name: 'part.kcl', path: from, children: null },
+        ]).project.peek(),
+        metadata: { title: 'Bracket', readWriteAccess: true },
+      }
+      const first = projects.openProject(project)
+      const release = projects.retain(first)
+      if (release instanceof Error) throw release
+      const original = requireSuccess(editors.openEditor(from, 'original'))
+      const pending = Promise.withResolvers<void>()
+      const started = Promise.withResolvers<void>()
+      const pane = createProjectPaneFiles(first, projects, editors, {
+        ...testFileOperations,
+        rename: async () => {
+          started.resolve()
+          await pending.promise
+        },
+      })
+      const moving = pane.rename(from, to)
+      await started.promise
+      const second = projects.openProject(project)
+      const other = requireSuccess(editors.openEditor(from, 'other'))
+      if (state === 'closed') release()
+      pending.resolve()
+      await moving
+      expect(second.project.peek()).toBe(project)
+      expect(other.src.peek()).toBe(from)
+      expect(other.signal.aborted).toBe(false)
+      if (state === 'retained') {
+        expect(original.src.peek()).toBe(to)
+        expect(pane.entries.peek().map((file) => file.path)).toEqual([to])
+        release()
+      } else {
+        expect(first.signal.aborted).toBe(true)
+        expect(first.project.peek()).toBe(project)
+      }
+    }
+  )
+
   it.each([
     ['New file', 'notes.txt'],
     ['New folder', 'parts'],
@@ -1440,7 +1568,13 @@ describe('project screen', () => {
         testFileOperations,
         createEditorSave(() => []).service
       )
+      const release = projects.retain(session)
+      if (release instanceof Error) throw release
+      const selected = openProject('Plate')
       await pane.rename(join(root, 'parts'), join(root, 'components'))
+      expect(projects.currentSession.peek()).toBe(selected)
+      expect(selected.project.peek().metadata.defaultFile).toBeUndefined()
+      release()
       expect(session.project.peek().metadata.defaultFile).toBe(
         'components/part.kcl'
       )
