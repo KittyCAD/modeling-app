@@ -125,7 +125,10 @@ export function Interface({ placement }: GlobalAreaProps) {
   if (onHome && create) {
     return (
       <div className={styles.area}>
-        <WorkspaceIntro heading="Automate CAD with Zoo’s APIs, MCP, and CLI.">
+        <WorkspaceIntro
+          heading="Automate CAD with Zoo’s APIs, MCP, and CLI."
+          newSince="2026-12-20T17:10:00Z"
+        >
           <ActionButton
             Element="button"
             type="button"

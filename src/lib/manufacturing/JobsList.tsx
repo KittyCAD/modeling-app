@@ -275,7 +275,10 @@ export function Manufacturing({
           </div>
         ) : empty ? (
           <div className="grid min-h-full grid-rows-[1fr_auto]">
-            <WorkspaceIntro heading="Get a quote for CNC machining.">
+            <WorkspaceIntro
+              heading="Get a quote for CNC machining."
+              newSince="2026-12-20T17:10:00Z"
+            >
               {emptyActions}
             </WorkspaceIntro>
             {footer && <div className="px-2.5 pb-1.5">{footer}</div>}
