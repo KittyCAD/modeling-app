@@ -62,6 +62,10 @@ export interface ProjectSessionService {
     project: Project,
     options?: { reuse?: boolean }
   ) => OpenProjectSession
+  /** Borrow an opening without selecting it. Release it when its last consumer detaches. */
+  acquireProject: (
+    project: Project
+  ) => { opening: OpenProjectSession; release: () => void } | Error
   /** Keep this opening alive while an independent owner, such as a tab, uses it. */
   retain: (session: OpenProjectSession) => (() => void) | Error
   /** Drop selection and retire the previous opening if it has no other owners. */

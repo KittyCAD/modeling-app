@@ -119,7 +119,7 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
-  /** Allow this Area to take its file from an open tab. */
+  /** Allow this Area to take its file from a tab or a workspace-owned opening. */
   pinnable?: boolean
   /** Rendered when no compatible project or file is bound. */
   Unbound?: ComponentType
@@ -247,7 +247,11 @@ export interface EditorsService {
   /** Create an unsaved buffer, without reading or creating a file. */
   createEditor: (contents?: string) => Editor | Error
   /** Synchronously create an independent document from contents already loaded by the caller. */
-  openEditor: (src: string | undefined, contents: string) => Editor | Error
+  openEditor: (
+    src: string | undefined,
+    contents: string,
+    opening?: OpenProjectSession
+  ) => Editor | Error
   /** Update an editor's source after a rename or reassociation; performs no file IO. */
   setSource: (id: symbol, src: string) => Error | undefined
   /** Explicitly choose a registered language, or clear the choice to resume source classification. */

@@ -1,3 +1,7 @@
+import {
+  createProjectPicker,
+  type ProjectInputs,
+} from '@src/lib/workspaces/projectPicker'
 import type { Workspace } from '@src/lib/workspaces/layout'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
@@ -43,8 +47,10 @@ export function createTabActions(
   store: ReturnType<typeof createWorkspaceTabs>,
   getRouter: () => RouterRegistryService | undefined,
   getEditors: () => EditorsService | undefined,
-  getSave: () => EditorSave | undefined
+  getSave: () => EditorSave | undefined,
+  inputs?: () => ProjectInputs
 ) {
+  const pick = createProjectPicker(store, inputs)
   let closing = false
   async function leaveTabs(
     targets: readonly WorkspaceTab[],
@@ -139,7 +145,15 @@ export function createTabActions(
       const tab = store.items
         .peek()
         .find((item) => item.id === store.activeId.peek())
-      const active = store.selection.peek()?.workspace
+      const selection = store.selection.peek()
+      const active = selection?.workspace
+      if (
+        selection?.arrangement.followsSelection.peek() &&
+        typeof entry !== 'string'
+      )
+        return pick(selection.arrangement, entry, (href) => {
+          void router.navigate(href, { state: newWorkspaceTabHistory })
+        })
       const workspace = projectWorkspace(active)
       const href =
         typeof entry === 'string'
