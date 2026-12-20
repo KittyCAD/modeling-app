@@ -20,10 +20,20 @@ const isEngine = (url) =>
 
 const workload = process.env.EDITOR_WORKLOAD || 'smoke'
 assert.ok(['smoke', 'ten', 'pair', 'full'].includes(workload))
-const useImplicit = process.env.EDITOR_MODE === 'implicit'
+const mode = process.env.EDITOR_MODE || 'native'
+assert.ok(['native', 'implicit', 'implicit-selectable'].includes(mode))
+const useImplicit = mode !== 'native'
+const requireFieldSelection = mode === 'implicit-selectable'
+const measureClick = process.env.EDITOR_MEASURE_CLICK === '1'
+const pickDiagnostics = process.env.EDITOR_PICK_DIAGNOSTICS === '1'
+const tracePresentation = process.env.EDITOR_PRESENTATION_TRACE !== '0'
+const traceTailMs = Number(process.env.EDITOR_TRACE_TAIL_MS || '1600')
+assert.ok(Number.isFinite(traceTailMs) && traceTailMs >= 0)
 const repeats = Number(process.env.EDITOR_REPEATS || '1')
 assert.ok(Number.isSafeInteger(repeats) && repeats >= 1)
 const requireLoaded = process.env.EDITOR_ALLOW_EXPORT_FAILURE !== '1'
+// The selection GLB cap is lighter than the native and ray-marched materials.
+const minimumContrast = 10
 const fixtureDir =
   process.env.EDITOR_INPUTS || '../implicit-results/phase-6b1b-cache'
 const source = await readFile(
@@ -37,10 +47,15 @@ const seedUrl = new URL('/__implicit_editor_seed__', origin)
 const editorUrl = new URL(`/local/${encodeURIComponent(project)}`, origin)
 await mkdir(out, { recursive: true })
 const report = {
-  mode: useImplicit ? 'implicit' : 'native',
+  mode,
   workload,
   repeats,
   requireLoaded,
+  measureClick,
+  pickDiagnostics,
+  tracePresentation,
+  traceTailMs,
+  minimumContrast,
   blocked: [],
   logs: [],
   webSockets: [],
@@ -48,6 +63,7 @@ const report = {
   samples: [],
 }
 const fields = new Map()
+const selectionGlbs = new Map()
 const hostTime = () => performance.timeOrigin + performance.now()
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN,
@@ -97,10 +113,15 @@ try {
     }
   })
   page.on('websocket', (ws) => {
-    if (!isEngine(new URL(ws.url()))) {
+    const url = new URL(ws.url())
+    if (!isEngine(url)) {
       return
     }
-    report.webSockets.push(engine.origin + engine.pathname)
+    const socket = report.webSockets.length
+    report.webSockets.push({
+      endpoint: engine.origin + engine.pathname,
+      field: url.searchParams.get('implicit_field') === '1',
+    })
     ws.on('framesent', ({ payload }) => {
       if (typeof payload !== 'string') {
         return
@@ -116,6 +137,7 @@ try {
         (request.cmd?.type ? [request.cmd.type] : [])
       report.events.push({
         atMs: hostTime(),
+        socket,
         direction: 'sent',
         request: request.type,
         id: request.cmd_id || request.batch_id || request.request_id,
@@ -144,11 +166,15 @@ try {
       if (response.type === 'implicit_snapshot_result') {
         fields.set(response.execution_token, response.field)
       }
+      if (response.type === 'implicit_selection_glb_result') {
+        selectionGlbs.set(response.execution_token, response.glb)
+      }
       const id = ArrayBuffer.isView(response.request_id)
         ? Buffer.from(response.request_id).toString('hex')
         : response.request_id
       report.events.push({
         atMs,
+        socket,
         direction: 'received',
         id,
         response: response.resp?.type,
@@ -156,7 +182,19 @@ try {
           ? response.type
           : undefined,
         token: response.execution_token,
-        fieldBytes: response.bytes,
+        fieldBytes:
+          response.type === 'implicit_snapshot_result'
+            ? response.bytes
+            : undefined,
+        selectionBytes:
+          response.type === 'implicit_selection_glb_result'
+            ? response.bytes
+            : undefined,
+        buildMs: response.build_ms,
+        payloadBytes:
+          typeof payload === 'string'
+            ? Buffer.byteLength(payload)
+            : payload.length,
         nativeSolids: response.native_solids,
         reason: response.reason,
         success: response.success,
@@ -221,16 +259,17 @@ try {
   }
   assert.ok(attached, 'No real local editor and native connection became ready')
   await page.waitForFunction(
-    () => {
+    (requireSelection) => {
       const s = window.editorBenchmark.state()
       return (
         s.revision > 0 &&
         !s.running &&
         !s.executing &&
-        (s.settled || s.loadFailed)
+        (s.settled || s.loadFailed) &&
+        (!requireSelection || s.selectable)
       )
     },
-    null,
+    requireFieldSelection,
     { polling: 50, timeout: 120000 }
   )
   report.cold = {
@@ -241,10 +280,15 @@ try {
   }
   assert.equal(report.cold.status.failed, false, 'Cold KCL run failed')
   const assertLoaded = (status, label) => {
+    assert.ok(
+      report.webSockets.length === 1 &&
+        report.webSockets[0].field === useImplicit,
+      `Unexpected connection mode or replacement socket at ${label}`
+    )
     if (useImplicit) {
       assert.ok(
-        status.implicitToken && !status.selectable,
-        `Missing unselectable field at ${label}`
+        status.implicitToken && status.selectable === requireFieldSelection,
+        `Field token or selection readiness mismatch at ${label}`
       )
       const reply = report.events.find(
         (event) =>
@@ -256,6 +300,23 @@ try {
         0,
         `Unexpected native solids at ${label}`
       )
+      if (requireFieldSelection) {
+        const selectionReply = report.events.find(
+          (event) =>
+            event.implicitType === 'implicit_selection_glb_result' &&
+            event.token === status.implicitToken
+        )
+        assert.ok(
+          selectionReply?.selectionBytes > 0,
+          `No matching selection GLB at ${label}`
+        )
+        assert.equal(
+          selectionReply.nativeSolids,
+          0,
+          `Selection built native solids at ${label}`
+        )
+        assert.equal(status.implicitSelection?.token, status.implicitToken)
+      }
       return
     }
     if (requireLoaded) {
@@ -296,12 +357,21 @@ try {
     enlarged: [],
   }
   const atlas = await page.evaluate(() => window.editorBenchmark.atlas())
+  report.atlas = atlas
+  report.environment = await page.evaluate(() => ({
+    visible: document.visibilityState === 'visible',
+    focused: document.hasFocus(),
+    width: innerWidth,
+    height: innerHeight,
+    dpr: devicePixelRatio,
+  }))
   const coldImage = await page.screenshot({ path: `${out}/cold.png` })
   report.cold.screenshot = await page.evaluate(classifyImage, {
     data: coldImage.toString('base64'),
     encoding: 'image/png',
     atlas,
     expected: expectedBase,
+    minimumContrast,
   })
   async function boundary(name) {
     try {
@@ -311,10 +381,22 @@ try {
         if (!field) throw new Error('Missing recorded field payload')
         const filename = `${name}.field.json`
         await writeFile(`${out}/${filename}`, field)
+        let selection
+        if (requireFieldSelection) {
+          const encoded = selectionGlbs.get(state.implicitToken)
+          assert.ok(encoded, 'Missing recorded selection GLB')
+          const glb = Buffer.from(encoded, 'base64')
+          const selectionName = `${name}.selection.glb`
+          assert.equal(glb.toString('ascii', 0, 4), 'glTF')
+          assert.equal(glb.readUInt32LE(8), glb.length)
+          await writeFile(`${out}/${selectionName}`, glb)
+          selection = { filename: selectionName, bytes: glb.length }
+        }
         return {
           filename,
           generation: state.generation,
           token: state.implicitToken,
+          selection,
         }
       }
       const files = await page.evaluate(() =>
@@ -344,7 +426,10 @@ try {
         )
         return {
           success: response?.success === true && response.response === 'export',
+          requestAtMs: request.atMs,
+          replyAtMs: response?.atMs ?? null,
           replyMs: response ? response.atMs - request.atMs : null,
+          payloadBytes: response?.payloadBytes,
         }
       })
     return {
@@ -392,6 +477,86 @@ try {
   if (requireLoaded && !useImplicit) {
     assert.ok(report.cold.commands.glb.some((item) => item.success))
   }
+  async function checkClick(editStarted) {
+    const screen = page.viewportSize()
+    const click = ([x, y]) =>
+      page.mouse.click(x * screen.width, y * screen.height)
+    const target = await page.evaluate(([x, y]) => {
+      const element = document.elementFromPoint(x * innerWidth, y * innerHeight)
+      return {
+        viewport: Boolean(element?.closest('[data-testid="stream"]')),
+        tag: element?.tagName ?? null,
+      }
+    }, atlas.capClick)
+    if (!target.viewport) return { observedMs: null, target }
+    let outcome
+    try {
+      if (
+        await page.evaluate(
+          () => window.editorBenchmark.selections().length > 0
+        )
+      ) {
+        await click(atlas.outside)
+        await page.waitForFunction(
+          () => window.editorBenchmark.selections().length === 0,
+          null,
+          { polling: 25, timeout: 5000 }
+        )
+      }
+      if (pickDiagnostics) {
+        await page.evaluate(() => window.editorBenchmark.armClickDiagnostics())
+      }
+      const started = hostTime()
+      await click(atlas.capClick)
+      await page.waitForFunction(
+        () =>
+          window.editorBenchmark.selections().length === 1 &&
+          window.editorBenchmark.selections()[0].reference.type === 'face',
+        null,
+        { polling: 25, timeout: 5000 }
+      )
+      const observedAt = hostTime()
+      const [{ reference, artifact }] = await page.evaluate(() =>
+        window.editorBenchmark.selections()
+      )
+      const endCap =
+        artifact?.type === 'cap' &&
+        String(artifact.subType).toLowerCase() === 'end'
+      outcome = {
+        observedMs: endCap ? observedAt - started : null,
+        editToClickObservedMs: endCap ? observedAt - editStarted : null,
+        reference,
+        artifact,
+        target,
+      }
+    } catch (error) {
+      const selections = await page.evaluate(() =>
+        window.editorBenchmark.selections()
+      )
+      const selectionError = await page.evaluate(() =>
+        window.editorBenchmark.selectionError()
+      )
+      outcome = {
+        observedMs: null,
+        selections,
+        error: error.name,
+        selectionError,
+        target,
+      }
+    } finally {
+      if (pickDiagnostics) {
+        const diagnostics = await page.evaluate(() =>
+          window.editorBenchmark.endClickDiagnostics()
+        )
+        if (outcome) outcome.diagnostics = diagnostics
+      }
+      await click(atlas.outside)
+      // Leave the modeling canvas so a hover highlight cannot change the next
+      // edit's grayscale bore witness.
+      await page.mouse.move(screen.width - 20, screen.height - 65)
+    }
+    return outcome
+  }
   async function transition(
     key,
     text,
@@ -401,7 +566,8 @@ try {
     console.log('start', key)
     const before = await page.evaluate(() => window.editorBenchmark.state())
     assertLoaded(before, `start of ${key}`)
-    const endTrace = record ? await editorTrace(page, key) : null
+    const endTrace =
+      record && tracePresentation ? await editorTrace(page, key) : null
     const from = report.events.length
     const started = await page.evaluate(
       ([key, text, unchanged]) =>
@@ -420,17 +586,22 @@ try {
           (state.revision > revision.before || revision.unchanged) &&
           !state.running &&
           !state.executing &&
-          (state.settled || state.loadFailed)
+          (state.settled || state.loadFailed) &&
+          (!revision.requireSelection || state.selectable)
         )
       },
-      { before: before.revision, unchanged },
+      {
+        before: before.revision,
+        unchanged,
+        requireSelection: requireFieldSelection,
+      },
       { polling: 50, timeout: 120000 }
     )
     await page.evaluate(() => window.editorBenchmark.observeSettlement())
     // A selectable model may be installed before the next natural RAF.
     // Retain frame observation through that RAF without changing settlement.
-    if (record && !unchanged) {
-      await page.waitForTimeout(1600)
+    if (endTrace && !unchanged) {
+      await page.waitForTimeout(traceTailMs)
     }
     const measurement = await page.evaluate(() => window.editorBenchmark.end())
     assert.equal(measurement.after.failed, false)
@@ -440,6 +611,10 @@ try {
     const trace = await endTrace?.()
     const traceFrames = trace?.frames || []
     const to = report.events.length
+    const png = record
+      ? await page.screenshot({ path: `${out}/${key}.png` })
+      : null
+    const pngObservedMs = png ? hostTime() - started : null
     // The renderer can update near/far clipping during an edit. Compare the
     // viewport coordinates of fixed world points instead of depth matrices.
     const actualAtlas = await page.evaluate(() =>
@@ -459,7 +634,22 @@ try {
     const cameraStable = cameraDelta < 0.0005
     const traceResults = []
     let shown
+    let correctCompositorDraw
+    let correctTraceScreenshot
     if (record) {
+      const tracePixels = new Map()
+      async function classifyTraceImage(jpeg) {
+        if (tracePixels.has(jpeg)) return tracePixels.get(jpeg)
+        const pixels = await page.evaluate(classifyImage, {
+          data: jpeg,
+          encoding: 'image/jpeg',
+          atlas,
+          expected,
+          minimumContrast,
+        })
+        tracePixels.set(jpeg, pixels)
+        return pixels
+      }
       for (const frame of traceFrames) {
         const { jpeg, ...timing } = frame
         const observed = measurement.frames.find(
@@ -468,25 +658,52 @@ try {
         if (!observed || observed.kind === 'other') {
           continue
         }
-        const pixels = await page.evaluate(classifyImage, {
-          data: jpeg,
-          encoding: 'image/jpeg',
-          atlas,
-          expected,
-        })
+        const pixels = await classifyTraceImage(jpeg)
         traceResults.push({ ...timing, kind: observed.kind, pixels })
         if (
           pixels.correct &&
           cameraStable &&
           observed.revision === measurement.after.revision &&
-          measurement.before.generation !== measurement.after.generation
+          (measurement.before.generation !== measurement.after.generation ||
+            measurement.before.implicitToken !==
+              measurement.after.implicitToken) &&
+          (!useImplicit ||
+            observed.implicitToken === measurement.after.implicitToken)
         ) {
-          shown = { ...timing, kind: observed.kind }
-          await writeFile(
-            `${out}/${key}-shown.jpg`,
-            Buffer.from(jpeg, 'base64')
-          )
-          break
+          if (!correctCompositorDraw) {
+            correctCompositorDraw = { ...timing, kind: observed.kind }
+            await writeFile(
+              `${out}/${key}-draw.jpg`,
+              Buffer.from(jpeg, 'base64')
+            )
+          }
+          if (
+            timing.presentationMs !== null &&
+            (!shown || timing.presentationMs < shown.presentationMs)
+          ) {
+            shown = { ...timing, kind: observed.kind }
+            await writeFile(
+              `${out}/${key}-shown.jpg`,
+              Buffer.from(jpeg, 'base64')
+            )
+          }
+        }
+      }
+      if (
+        cameraStable &&
+        (measurement.before.generation !== measurement.after.generation ||
+          measurement.before.implicitToken !== measurement.after.implicitToken)
+      ) {
+        for (const { jpeg, ...timing } of trace?.screenshots ?? []) {
+          const pixels = await classifyTraceImage(jpeg)
+          if (pixels.correct) {
+            correctTraceScreenshot = timing
+            await writeFile(
+              `${out}/${key}-trace.jpg`,
+              Buffer.from(jpeg, 'base64')
+            )
+            break
+          }
         }
       }
     }
@@ -501,13 +718,13 @@ try {
         `No GLB reply for ${key}`
       )
     }
-    if (record) {
-      const png = await page.screenshot({ path: `${out}/${key}.png` })
+    if (png) {
       const screenshot = await page.evaluate(classifyImage, {
         data: png.toString('base64'),
         encoding: 'image/png',
         atlas,
         expected,
+        minimumContrast,
       })
       const timeline = report.events.slice(from, to)
       const firstCommand = timeline.find(
@@ -522,6 +739,27 @@ try {
           event.implicitType === 'implicit_snapshot_result' &&
           event.token === measurement.after.implicitToken
       )
+      const selectionRequest = timeline.find(
+        (event) =>
+          event.request === 'implicit_selection_glb' &&
+          event.token === measurement.after.implicitToken
+      )
+      const selectionReply = timeline.find(
+        (event) =>
+          event.implicitType === 'implicit_selection_glb_result' &&
+          event.id === selectionRequest?.id &&
+          event.socket === selectionRequest?.socket &&
+          event.token === measurement.after.implicitToken
+      )
+      const selectionTiming = measurement.after.implicitSelection
+      const editTo = (at) =>
+        Number.isFinite(at) ? at - measurement.start : null
+      const newSelectionTiming =
+        selectionTiming?.token !== measurement.before.implicitToken
+          ? selectionTiming
+          : null
+      const nativeLoad = measurement.after.nativeGlb
+      const nativeGlbReply = commands.glb.find((item) => item.success)
       const sample = {
         key,
         unchanged,
@@ -533,6 +771,37 @@ try {
         beginCommandMs: begin ? begin.atMs - started : null,
         snapshotReplyMs: snapshot ? snapshot.atMs - started : null,
         presentationMs: shown?.presentationMs ?? null,
+        correctCompositorDraw: correctCompositorDraw ?? null,
+        correctTraceScreenshot: correctTraceScreenshot ?? null,
+        screenshotWitnessMs:
+          screenshot.correct && cameraStable ? pngObservedMs : null,
+        selectionGlb: selectionReply
+          ? {
+              requestMs: selectionRequest.atMs - started,
+              replyMs: selectionReply.atMs - started,
+              requestToReplyMs: selectionReply.atMs - selectionRequest.atMs,
+              buildMs: selectionReply.buildMs,
+              bytes: selectionReply.selectionBytes,
+              payloadBytes: selectionReply.payloadBytes,
+              clientReceivedMs: editTo(newSelectionTiming?.receivedAt),
+              loadStartedMs: editTo(newSelectionTiming?.loadStartedAt),
+              parsedMs: editTo(newSelectionTiming?.parsedAt),
+              installedMs: editTo(newSelectionTiming?.installedAt),
+            }
+          : null,
+        nativeGlb:
+          nativeGlbReply &&
+          nativeLoad?.version === measurement.after.rendererVersion
+            ? {
+                requestMs: nativeGlbReply.requestAtMs - started,
+                replyMs: nativeGlbReply.replyAtMs - started,
+                requestToReplyMs: nativeGlbReply.replyMs,
+                payloadBytes: nativeGlbReply.payloadBytes,
+                bytes: nativeLoad.bytes,
+                loadStartedMs: editTo(nativeLoad.loadStartedAt),
+                parsedMs: editTo(nativeLoad.parsedAt),
+              }
+            : null,
         fieldSubmissionMs:
           measurement.after.implicitToken &&
           measurement.before.implicitToken !==
@@ -545,7 +814,9 @@ try {
             : null,
         shown,
         selectableObservedMs:
-          measurement.before.generation !== measurement.after.generation &&
+          (measurement.before.generation !== measurement.after.generation ||
+            measurement.before.implicitToken !==
+              measurement.after.implicitToken) &&
           measurement.after.selectable
             ? Math.min(
                 measurement.selectableObservedMs ?? Infinity,
@@ -558,6 +829,10 @@ try {
         commands,
         wireRange: [from, to],
         boundary: await boundary(key),
+        click:
+          measureClick && measurement.after.selectable
+            ? await checkClick(started)
+            : null,
       }
       report.samples.push(sample)
       await writeFile(`${out}/${key}.kcl`, text)
@@ -582,10 +857,17 @@ try {
         ? await readFile(`${fixtureDir}/first.kcl`, 'utf8')
         : source.replace('start = [-35, -22.5]', 'start = [-34.55, -22.5]')
     assert.notEqual(edited, source)
-    await transition('smoke-radius', edited, {
-      count: expectedBase.count,
-      enlarged: [0],
-    })
+    for (let i = 1; i <= repeats; i++) {
+      if (i > 1) {
+        await transition(`prepare-${i}-radius`, source, expectedBase, {
+          record: false,
+        })
+      }
+      await transition(i === 1 ? 'smoke-radius' : `smoke-radius-${i}`, edited, {
+        count: expectedBase.count,
+        enlarged: [0],
+      })
+    }
   } else {
     const names = ['base', 'first', 'last', 'comment', 'prefix']
     const inputs = Object.fromEntries(

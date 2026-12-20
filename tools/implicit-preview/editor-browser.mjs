@@ -24,6 +24,22 @@ export async function attachEditorBenchmark() {
   const { runtime } = scene
   const editor = view.executor.editor
   let measurement
+  let nativeLoad
+  let stopClickDiagnostics
+  const loader = renderer.gltfLoader
+  const parse = loader.parseAsync
+  loader.parseAsync = async function (data, path) {
+    const timing = {
+      version: renderer.executionVersion,
+      bytes: data.byteLength,
+      loadStartedAt: performance.now(),
+      parsedAt: null,
+    }
+    nativeLoad = timing
+    const model = await parse.call(this, data, path)
+    timing.parsedAt = performance.now()
+    return model
+  }
   const state = () => ({
     scene: scene.presentation,
     generation: runtime.state.peek().engineSceneGeneration,
@@ -40,6 +56,8 @@ export async function attachEditorBenchmark() {
         ? runtime.implicitField.peek().token
         : null,
     implicitSubmission: renderer.implicitFieldSubmission ?? null,
+    implicitSelection: renderer.implicitSelectionTiming ?? null,
+    nativeGlb: nativeLoad ? { ...nativeLoad } : null,
     finalModelInstalled: Boolean(
       renderer.currentModel &&
         renderer.nativeFinalModelVersion === renderer.executionVersion
@@ -80,14 +98,19 @@ export async function attachEditorBenchmark() {
       return
     }
     const s = state()
-    const kind =
-      s.implicitToken && s.implicitSubmission?.token === s.implicitToken
-        ? 'implicit-field'
-        : s.preview
-          ? 'preview'
-          : s.finalModelInstalled
-            ? 'final-glb'
+    let kind = 'other'
+    if (s.implicitToken) {
+      kind =
+        s.implicitSelection?.token === s.implicitToken
+          ? 'implicit-glb'
+          : s.implicitSubmission?.token === s.implicitToken
+            ? 'implicit-field'
             : 'other'
+    } else if (s.preview) {
+      kind = 'preview'
+    } else if (s.finalModelInstalled) {
+      kind = 'final-glb'
+    }
     const mark = `editor-frame-${measurement.key}-${measurement.frames.length}`
     performance.mark(mark)
     measurement.frames.push({ kind, mark, ms: now() - measurement.start, ...s })
@@ -108,7 +131,8 @@ export async function attachEditorBenchmark() {
       measurement.selectableTimer = setInterval(() => {
         const current = state()
         if (
-          current.generation !== measurement.before.generation &&
+          (current.generation !== measurement.before.generation ||
+            current.implicitToken !== measurement.before.implicitToken) &&
           current.selectable
         ) {
           measurement.selectableObservedMs = now() - measurement.start
@@ -165,6 +189,58 @@ export async function attachEditorBenchmark() {
       return result
     },
     editorMatches: (text) => editor.contents.peek() === text,
+    selections: () =>
+      scene.selection.displayed.peek().map(({ reference }) => {
+        const face =
+          reference.type === 'face'
+            ? runtime.state.peek().artifactGraph.get(reference.face_id)
+            : undefined
+        return {
+          reference,
+          artifact: face
+            ? { id: face.id, type: face.type, subType: face.subType }
+            : null,
+        }
+      }),
+    selectionError: () => Boolean(scene.selection.error.peek()),
+    armClickDiagnostics() {
+      const picker = renderer.gpu.integerIdPicker
+      const pick = picker.pick
+      const armedAt = now()
+      const diagnostics = { pointerUpMs: null, selectionMs: null, picks: [] }
+      const onUp = () => {
+        diagnostics.pointerUpMs = now() - armedAt
+      }
+      document.addEventListener('pointerup', onUp, {
+        capture: true,
+        once: true,
+      })
+      const stopSelection = scene.selection.displayed.subscribe((values) => {
+        if (values.length && diagnostics.selectionMs === null) {
+          diagnostics.selectionMs = now() - armedAt
+        }
+      })
+      picker.pick = async function (...args) {
+        const sample = { startMs: now() - armedAt, endMs: null, hit: null }
+        diagnostics.picks.push(sample)
+        try {
+          const result = await pick.apply(this, args)
+          sample.hit = Boolean(result?.target)
+          sample.stale = result?.stale ?? null
+          return result
+        } finally {
+          sample.endMs = now() - armedAt
+        }
+      }
+      stopClickDiagnostics = () => {
+        document.removeEventListener('pointerup', onUp, { capture: true })
+        stopSelection()
+        picker.pick = pick
+        stopClickDiagnostics = undefined
+        return diagnostics
+      }
+    },
+    endClickDiagnostics: () => stopClickDiagnostics?.() ?? null,
     async frameCamera() {
       const controls = scene.sceneInfra.camControls
       await controls.setCameraToAxis({
@@ -190,6 +266,7 @@ export async function attachEditorBenchmark() {
       return {
         outside: project(42, 0),
         material: project(0, 0),
+        capClick: project(5, 5),
         matrix: [
           ...camera.matrixWorldInverse.elements,
           ...camera.projectionMatrix.elements,

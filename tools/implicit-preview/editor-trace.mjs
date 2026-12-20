@@ -41,20 +41,32 @@ export async function editorTrace(page, key) {
       completeMatches: 0,
     }
     if (!start) {
-      return { counts, frames: [] }
+      return { counts, frames: [], screenshots: [] }
     }
     const markers = events
       .filter((event) => event.name.startsWith(`editor-frame-${key}-`))
       .sort((a, b) => a.ts - b.ts)
     counts.rendererMarkers = markers.length
     const frames = []
+    const screenshots = []
     for (const image of events.filter((event) => event.name === 'Screenshot')) {
-      const seq = image.args.frame_sequence
+      const seq = image.args?.frame_sequence
+      if (!image.args?.snapshot || image.ts < start.ts) {
+        continue
+      }
+      screenshots.push({
+        captureEventMs: (image.ts - start.ts) / 1000,
+        seq,
+        jpeg: image.args.snapshot,
+      })
+      if (seq === undefined) {
+        continue
+      }
       const draw = events.find(
         (event) =>
           event.name === 'DrawFrame' &&
           event.pid === start.pid &&
-          event.args.frameSeqId === seq &&
+          event.args?.frameSeqId === seq &&
           event.ts >= start.ts
       )
       if (!draw) {
@@ -71,28 +83,38 @@ export async function editorTrace(page, key) {
           event.name === 'AnimationFrame::Presentation' &&
           event.pid === start.pid &&
           event.ts >= draw.ts &&
-          event.args.begin_frame_id?.sequence_number === seq
+          event.args?.begin_frame_id?.sequence_number === seq
       )
-      if (!presentation) {
-        continue
-      }
       frames.push({
         mark: marker.name,
         seq,
-        presentationMs: (presentation.ts - start.ts) / 1000,
+        presentationMs: presentation
+          ? (presentation.ts - start.ts) / 1000
+          : null,
         drawMs: (draw.ts - start.ts) / 1000,
         jpeg: image.args.snapshot,
       })
     }
-    counts.completeMatches = frames.length
+    counts.completeMatches = frames.filter(
+      (frame) => frame.presentationMs !== null
+    ).length
     return {
       counts,
-      frames: frames.sort((a, b) => a.presentationMs - b.presentationMs),
+      frames: frames.sort((a, b) => a.drawMs - b.drawMs),
+      screenshots: screenshots.sort(
+        (a, b) => a.captureEventMs - b.captureEventMs
+      ),
     }
   }
 }
 
-export async function classifyImage({ data, encoding, atlas, expected }) {
+export async function classifyImage({
+  data,
+  encoding,
+  atlas,
+  expected,
+  minimumContrast = 25,
+}) {
   const bitmap = await createImageBitmap(
     new Blob([Uint8Array.fromBase64(data)], { type: encoding })
   )
@@ -122,7 +144,7 @@ export async function classifyImage({ data, encoding, atlas, expected }) {
     }
   }
   const correct =
-    outside - material > 25 &&
+    outside - material > minimumContrast &&
     !mismatched.length &&
     enlarged.join() === expected.enlarged.join()
   return { correct, mismatched, enlarged, outside, material, width, height }

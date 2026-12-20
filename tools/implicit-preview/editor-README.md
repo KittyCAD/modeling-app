@@ -72,3 +72,66 @@ For a stalled successor viewport, run the recovery probe with
 `RECOVERY_DIAGNOSTICS=1 RECOVERY_NATIVE_WAIT_MS=95000`. It records browser
 heartbeat, adapter startup and sanitized CDP stack frames. Use this run to
 diagnose fallback latency outside the normal-paced editor benchmark.
+
+## Live selection timing
+
+Run a third localhost Vite process with both `VITE_ZOO_IMPLICIT_FIELD=1` and
+`VITE_ZOO_IMPLICIT_SELECTION=1` for `EDITOR_MODE=implicit-selectable`. The
+geometry-only Engine session must advertise selection GLB support. Run field-only,
+selectable field and native cases serially, with the same licensed Engine build,
+Chrome flags, viewport, camera and fixture sources. Set `EDITOR_REPEATS` to the
+same number in every mode. For the 100-hole model use `EDITOR_WORKLOAD=full` to
+include append, delete and reuse controls, or `pair` to measure the first and last
+radius edits alone. Use a fresh output directory for every run.
+
+```sh
+mode=implicit-selectable
+out=../implicit-results/phase-6b2c
+export EDITOR_REPEATS=2 EDITOR_MEASURE_CLICK=1
+EDITOR_MODE=$mode node tools/implicit-preview/editor.mjs "$out/$mode-one"
+EDITOR_MODE=$mode EDITOR_WORKLOAD=ten \
+  EDITOR_INPUTS=../implicit-results/phase-6b1b-implicit-execution/inputs-10 \
+  node tools/implicit-preview/editor.mjs "$out/$mode-ten"
+EDITOR_MODE=$mode EDITOR_WORKLOAD=full \
+  node tools/implicit-preview/editor.mjs "$out/$mode-hundred"
+```
+
+The selectable run requires a live field and matching selection GLB with zero
+native solid constructions. A replacement socket fails the run and remains in
+the saved evidence. The wire trace records raw GLB bytes and WebSocket payload
+bytes. Request-to-reply includes worker queue, meshing, serialization, encoding
+and localhost delivery. It is a round trip, and the worker build time is a
+separate server clock. The selectable renderer exposes receipt, GLB parse and
+installation marks. The native control observes the same GLTFLoader's parse
+interval inside Playwright. Both modes observe the ordinary picker's readiness.
+The optional real viewport click runs after the timed render, image checks and
+boundary export. Its dispatch-to-face interval verifies picking. Its longer
+edit-to-click time includes the deliberate harness delay.
+
+A verified presentation sample still requires matched Chrome presentation
+feedback and correct pixels. A trace screenshot event with correct pixels and a
+correlated compositor draw are additional observations before that feedback.
+The timed post-settlement PNG includes the trace tail, browser capture and IPC.
+Set `EDITOR_TRACE_TAIL_MS` to observe later natural frames on a slow host. Use
+the same tail in all three modes.
+Use `EDITOR_PRESENTATION_TRACE=0` only as a separately labeled lightweight
+control. It skips CDP tracing and the trace tail.
+
+For a separate click diagnostic, set `EDITOR_PICK_DIAGNOSTICS=1` alongside
+`EDITOR_MEASURE_CLICK=1`. It records pointer-up, picker promise completion and
+selection arrival inside Playwright. The diagnostic wrapper is removed after
+the click.
+
+Alongside screenshots the selectable run saves both the field tape and the
+selection GLB from that exact revision. Use the existing native Rhino checker
+for native runs. The field and selection verifier checks plate and bore
+dimensions, independent GLB cap membership, mesh topology, volume and any
+clicked face ID. The summary groups accepted samples, reports missing clocks
+as null and retains failed geometry and connection cases separately.
+
+```sh
+python3 "$out/verify-field-selection.py" "$out/implicit-selectable-one"
+python3 tools/implicit-preview/verify-editor-boundaries.py "$out/native-one"
+node tools/implicit-preview/selection-timing-summary.mjs \
+  "$out/implicit-one" "$out/implicit-selectable-one" "$out/native-one" > "$out/summary.json"
+```
