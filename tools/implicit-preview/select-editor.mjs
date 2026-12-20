@@ -1390,9 +1390,7 @@ cloud-sync = false
     const id = names.at(-1)?.[1]
     assert.ok(id, 'Extrude UI output did not declare a result body')
     await writeFile(`${output}/${name}.kcl`, generated)
-    const committed = options.fieldOnly
-      ? await waitForField(before.implicitToken)
-      : await verifyReady(before.revision, before.implicitToken)
+    const committed = await verifyReady(before.revision, before.implicitToken)
     assert.equal(status.sockets.length, 1)
     await checkpoint(name + '-committed', {
       submittedAt,
@@ -1447,8 +1445,10 @@ cloud-sync = false
     await drawRectangle('chamfer-sketch', world(-12, 15), world(-9, 19), focus)
     await extrudeRectangle('chamfer-extrusion', center, 3, {
       focus: () => focus(world(-4, 17)),
-      fieldOnly: true,
     })
+    const tip = center.map((coordinate, i) => coordinate + 3 * normal[i])
+    await focus(tip)
+    await pickCap('chamfer-boss', tip)
   }
 
   async function runModelingLoop() {
