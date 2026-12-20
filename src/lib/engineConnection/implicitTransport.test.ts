@@ -183,9 +183,8 @@ it('loads selection only after field success and discards an obsolete GLB', asyn
   const current = field.pullSelection('second')
   field.receive(glb(sent[1]))
   field.receive(glb(sent[3]))
-  expect(await current).toEqual({
-    bytes: Uint8Array.of(103, 108, 84, 70),
-    buildMs: 1,
-  })
+  const response = await current
+  expect(response?.buildMs).toBe(1)
+  expect(response?.decode()).toEqual(Uint8Array.of(103, 108, 84, 70))
   expect(protocolError).not.toHaveBeenCalled()
 })

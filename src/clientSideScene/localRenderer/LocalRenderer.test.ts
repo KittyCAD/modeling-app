@@ -15,7 +15,10 @@ import { type ReadonlySignal, signal } from '@preact/signals-core'
 import type { TessellationResponse } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 import type { KclManager } from '@src/lang/KclManager'
 import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/legacyHost'
-import type { ImplicitFieldView } from '@src/clientSideScene/localRenderer/host'
+import type {
+  ImplicitFieldView,
+  LocalRendererHost,
+} from '@src/clientSideScene/localRenderer/host'
 import { packFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
@@ -199,7 +202,8 @@ function fixture(
   claimInitialCameraFrame?: () => boolean,
   executionRevision?: ReadonlySignal<number>,
   framingCamera = signal(false),
-  implicitField?: ReadonlySignal<ImplicitFieldView | null>
+  implicitField?: ReadonlySignal<ImplicitFieldView | null>,
+  loadImplicitSelection?: LocalRendererHost['loadImplicitSelection']
 ) {
   const manager = Object.assign(new EventTarget(), {
     path: '/model.kcl',
@@ -265,6 +269,7 @@ function fixture(
       executionRevision,
       framingCamera,
       implicitField,
+      loadImplicitSelection,
     },
     {
       theme: Themes.Light,
@@ -544,6 +549,77 @@ describe('local GLB loading', () => {
       field.value = { ...ready, token: 'new' }
       expect(f.renderer.implicitSelectionToken).toBeNull()
       expect(f.state.currentModel).toBeNull()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
+  it('requests the picker early but parses only after the matching field draw', async () => {
+    const field = signal<ImplicitFieldView | null>(null)
+    const decode = vi.fn(() => new Uint8Array([1]))
+    const load = vi.fn(async () => ({ decode, buildMs: 1 }))
+    const f = fixture(
+      undefined,
+      () => false,
+      undefined,
+      signal(false),
+      field,
+      load
+    )
+    f.gpu.device = { destroy: vi.fn() }
+    const parse = vi
+      .spyOn(GLTFLoader.prototype, 'parseAsync')
+      .mockRejectedValue(new Error('Controlled picker parse failure'))
+    const snapshot = packFieldScene({
+      version: 1,
+      revision: 0,
+      body: 'field',
+      bounds: [
+        [-2, -2, 0],
+        [2, 2, 4],
+      ],
+      nodes: [
+        {
+          op: 'base',
+          origin: [0, 0, 0],
+          x: [1, 0, 0],
+          y: [0, 1, 0],
+          normal: [0, 0, 1],
+          length: 4,
+          curves: [['circle', [0, 0], 2]],
+        },
+      ],
+    })
+    try {
+      let frame: FrameRequestCallback | undefined
+      vi.stubGlobal(
+        'requestAnimationFrame',
+        vi.fn((callback: FrameRequestCallback) => {
+          frame = callback
+          return 1
+        })
+      )
+      vi.spyOn(f.state, 'render').mockReturnValue(true)
+      vi.spyOn(f.state, 'scheduleRender').mockRestore()
+      f.state.camera = new PerspectiveCamera()
+      field.value = { kind: 'ready', token: 'superseded', field: snapshot }
+      await Promise.resolve()
+      expect(load).toHaveBeenCalledWith('superseded')
+      expect(parse).not.toHaveBeenCalled()
+
+      field.value = { kind: 'pending' }
+      field.value = { kind: 'ready', token: 'current', field: snapshot }
+      await Promise.resolve()
+      expect(load).toHaveBeenCalledWith('current')
+      expect(decode).not.toHaveBeenCalled()
+      expect(parse).not.toHaveBeenCalled()
+      expect(f.renderer.getPickView()).toBeNull()
+
+      frame?.(performance.now())
+      await vi.waitFor(() => expect(parse).toHaveBeenCalledOnce())
+      expect(decode).toHaveBeenCalledOnce()
+      expect(f.renderer.implicitFieldSubmission?.token).toBe('current')
+      expect(f.renderer.implicitSelectionToken).toBeNull()
     } finally {
       f.renderer.dispose()
     }

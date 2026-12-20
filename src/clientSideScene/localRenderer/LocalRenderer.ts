@@ -306,7 +306,11 @@ export class LocalRenderer {
   private animationFrameId = -1
   private currentModel: Object3D | null = null
   private appliedImplicitField: ImplicitFieldView | null = null
-  private implicitModel: { token: string; root: Object3D } | null = null
+  private implicitModel: {
+    token: string
+    root: Object3D
+    firstDraw: PromiseWithResolvers<boolean>
+  } | null = null
   private implicitNotice: HTMLDivElement | null = null
   private selectionGlbToken: string | null = null
   private readonly implicitRegions = new Map<
@@ -335,6 +339,7 @@ export class LocalRenderer {
     token: string
     loadStartedAt: number
     receivedAt: number
+    parseStartedAt: number
     parsedAt: number
     installedAt: number
     buildMs: number
@@ -1827,6 +1832,7 @@ export class LocalRenderer {
 
       const rendered = this.render()
       const model = this.implicitModel
+      if (rendered) model?.firstDraw.resolve(true)
       if (rendered && model && this.fieldSubmission?.token !== model.token) {
         const submittedAt = performance.now()
         this.fieldSubmission = {
@@ -2305,7 +2311,8 @@ export class LocalRenderer {
     if (!preserveFrame) this.fieldSubmission = null
     if (!this.implicitModel) return
     if (!preserveFrame) this.host.sceneInfra.camControls.cancelZoomToFit()
-    const { root } = this.implicitModel
+    const { root, firstDraw } = this.implicitModel
+    firstDraw.resolve(false)
     this.gpu?.scene.remove(root)
     disposeObject3D(root)
     this.implicitModel = null
@@ -2382,12 +2389,17 @@ export class LocalRenderer {
     gpu.scene.add(root)
     root.updateMatrixWorld(true)
     this.modelBounds.setFromObject(root)
-    this.implicitModel = { token: field.token, root }
+    this.implicitModel = {
+      token: field.token,
+      root,
+      firstDraw: Promise.withResolvers<boolean>(),
+    }
     this.updateAmbientOcclusionScale(this.modelBounds)
     if (this.cameraFraming.phase === 'initial-load') {
       this.frameCamera(false).catch(reportRejection)
     }
     this.invalidateBaseRender()
+    this.requestImplicitSelection()
   }
 
   /**
@@ -2887,11 +2899,11 @@ export class LocalRenderer {
   }
 
   private requestImplicitSelection() {
-    const token = this.implicitModel?.token
+    const model = this.implicitModel
+    if (!model) return
+    const { token, firstDraw } = model
     const generation = this.host.sceneGeneration.peek()
     if (
-      !token ||
-      this.fieldSubmission?.token !== token ||
       this.host.executing.peek() ||
       !this.host.loadImplicitSelection ||
       (this.implicitSelectionAttempt?.token === token &&
@@ -2903,6 +2915,7 @@ export class LocalRenderer {
     void this.loadImplicitSelection(
       token,
       generation,
+      firstDraw.promise,
       this.host.loadImplicitSelection
     )
   }
@@ -2910,6 +2923,7 @@ export class LocalRenderer {
   private async loadImplicitSelection(
     token: string,
     generation: number | null,
+    firstDraw: Promise<boolean>,
     load: NonNullable<LocalRendererHost['loadImplicitSelection']>
   ) {
     const field = this.host.implicitField?.peek()
@@ -2939,7 +2953,16 @@ export class LocalRenderer {
       }
       attempt.stage = 'received'
       const receivedAt = performance.now()
-      const gltf = await this.parseModel(result.bytes)
+      // The server can prepare the picker while the viewport is waiting for a
+      // frame. Decoding, parsing and installation wait for the initial field draw.
+      if (!(await firstDraw) || !isCurrent()) return
+      const parseStartedAt = performance.now()
+      const bytes = result.decode()
+      if (!bytes) {
+        attempt.stage = 'failed'
+        return
+      }
+      const gltf = await this.parseModel(bytes)
       if (!isCurrent()) {
         disposeObject3D(gltf.scene)
         return
@@ -2964,10 +2987,11 @@ export class LocalRenderer {
         token,
         loadStartedAt,
         receivedAt,
+        parseStartedAt,
         parsedAt,
         installedAt: performance.now(),
         buildMs: result.buildMs,
-        bytes: result.bytes.byteLength,
+        bytes: bytes.byteLength,
       }
       attempt.stage = 'installed'
       this.host.onImplicitSelectionChanged?.(token)

@@ -49,7 +49,7 @@ interface PendingSnapshot extends SnapshotIdentity {
 }
 
 export interface ImplicitSelectionGlb {
-  bytes: Uint8Array<ArrayBuffer>
+  decode: () => Uint8Array<ArrayBuffer> | null
   buildMs: number
 }
 
@@ -224,18 +224,22 @@ export class ImplicitFieldTransport {
       this.finishSelection(null)
       return
     }
-    try {
-      const binary = atob(message.glb)
-      const bytes = new Uint8Array(binary.length)
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-      this.finishSelection(
-        bytes.byteLength === message.bytes
-          ? { bytes, buildMs: message.build_ms }
-          : null
-      )
-    } catch {
-      this.finishSelection(null)
-    }
+    const { glb, bytes: byteLength, build_ms: buildMs } = message
+    this.finishSelection({
+      buildMs,
+      decode: () => {
+        try {
+          const binary = atob(glb)
+          if (binary.length !== byteLength) return null
+          const bytes = new Uint8Array(binary.length)
+          for (let i = 0; i < binary.length; i++)
+            bytes[i] = binary.charCodeAt(i)
+          return bytes
+        } catch {
+          return null
+        }
+      },
+    })
   }
 
   /** Returns whether this is consumed by the private extension. */
