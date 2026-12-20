@@ -1,3 +1,4 @@
+import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
 import { lazy } from 'react'
 const EmptyViewer = lazy(async () => ({
   default: (await import('@src/lib/kcl/EmptyViewer')).EmptyViewer,
@@ -685,6 +686,7 @@ export const kclEditorsExtension = factory({
 
 export default [
   kclExecutionSettingsExtension,
+  kclGeometryExtension,
   [
     kclEditorsExtension,
     kclLanguageServer,
