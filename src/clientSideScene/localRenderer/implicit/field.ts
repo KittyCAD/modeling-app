@@ -6,6 +6,7 @@ import {
   FloatType,
   Group,
   Matrix4,
+  type Material,
   Mesh,
   RGBAFormat,
   Vector3,
@@ -594,6 +595,12 @@ export function fieldMesh(input: unknown) {
   return meshFromPackedField(packField(input))
 }
 
+const marchHits = new WeakMap<Material, Node<'vec4'>>()
+
+export function fieldMarchHit(mesh: Mesh) {
+  return isArray(mesh.material) ? undefined : marchHits.get(mesh.material)
+}
+
 export function meshFromPackedField(
   { body, data, low, high, width, material: style }: PackedField,
   instance = false,
@@ -634,6 +641,7 @@ export function meshFromPackedField(
       section,
     }) as Node<'vec4'>
   ).toVar()
+  marchHits.set(material, hit)
   material.normalNode = hit.xyz
   // An exhausted ray is a far-plane diagnostic in the reversed depth buffer.
   material.depthNode = hit.w.lessThan(0).select(0, hit.w)
@@ -674,6 +682,8 @@ export function meshFromPackedFieldScene(
       // The clone shares the shader nodes and texture. Only the first
       // attached material owns texture disposal.
       material = shared.mesh.material.clone()
+      const hit = marchHits.get(shared.mesh.material)
+      if (hit) marchHits.set(material, hit)
       applyFieldMaterial(material, body.material)
       shared.materials.set(key, material)
     }

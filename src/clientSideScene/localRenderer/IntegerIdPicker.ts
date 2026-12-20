@@ -1,6 +1,7 @@
 import { isArray } from '@src/lib/utils'
 import {
   type Camera,
+  BackSide,
   Color,
   DoubleSide,
   type Material,
@@ -32,6 +33,7 @@ import {
   selectionTargetId,
   selectionTypeTag,
 } from '@src/clientSideScene/localRenderer/selectionId'
+import { fieldMarchHit } from '@src/clientSideScene/localRenderer/implicit/field'
 import { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
 import {
   attribute,
@@ -91,6 +93,7 @@ export class IntegerIdPicker {
   private edgesVisible = true
   private dirty = true
   private version = 0
+  private fieldBodies = false
 
   readonly buffer: PickBufferIO = {
     render: (target, camera) => this.renderIdBuffer(target, camera),
@@ -116,6 +119,47 @@ export class IntegerIdPicker {
     const byte = (shift: number) =>
       float(id.shiftRight(uint(shift)).bitAnd(uint(255))).div(255)
     return vec4(byte(0), byte(8), byte(16), 1)
+  }
+
+  /** A body-only picker for a displayed field scene with no selection GLB. */
+  setFieldBodies(bodies: Mesh[], isTarget: (body: Mesh) => boolean) {
+    this.clearModel()
+    const pickId = uniform(0, 'uint').onObjectUpdate(
+      ({ object }) => object?.userData.pickId
+    )
+    const byField = new Map<Node<'vec4'>, NodeMaterial>()
+    for (const [index, body] of bodies.entries()) {
+      const hit = fieldMarchHit(body)
+      if (!hit) {
+        // An incomplete set would allow picks through omitted geometry.
+        this.clearModel()
+        return
+      }
+      let material = byField.get(hit)
+      if (!material) {
+        material = new NodeMaterial()
+        material.side = BackSide
+        material.blending = NoBlending
+        material.toneMapped = false
+        const exhausted = hit.w.lessThan(0)
+        // March misses discard. An exhausted ray blocks at the near end of the
+        // reversed depth buffer because its nearest hit is unknown.
+        material.depthNode = exhausted.select(1, hit.w)
+        material.fragmentNode = this.idOutput(exhausted.select(uint(0), pickId))
+        this.materials.add(material)
+        byField.set(hit, material)
+      }
+      const proxy = body.clone(false)
+      proxy.material = material
+      proxy.matrixAutoUpdate = false
+      proxy.renderOrder = index + 1
+      // Keep every field body as a depth occluder, including unresolved owners.
+      proxy.userData.pickId =
+        this.targetById.push(isTarget(body) ? body : null) - 1
+      this.sourceByProxy.set(proxy, body)
+      this.scene.add(proxy)
+    }
+    this.fieldBodies = true
   }
 
   // Each allowed target gets a copy of its mesh, which draws that target's unique ID.
@@ -352,6 +396,40 @@ export class IntegerIdPicker {
     const version = this.version
     const targetById = this.targetById
 
+    if (this.fieldBodies) {
+      // Use the normal projection and raster sample, but march only this pixel.
+      // Equal-depth owners can win in either order. A disagreement is a miss.
+      const readField = (reverse: boolean) => {
+        target.scissor.set(readbackPixelX, readbackPixelY, 1, 1)
+        target.scissorTest = true
+        if (reverse) {
+          this.scene.children.forEach((proxy) => {
+            proxy.renderOrder *= -1
+          })
+        }
+        try {
+          this.renderIdBuffer(target, camera)
+        } finally {
+          target.scissorTest = false
+          if (reverse) {
+            this.scene.children.forEach((proxy) => {
+              proxy.renderOrder *= -1
+            })
+          }
+        }
+        return buffer.read(target, readbackPixelX, readbackPixelY, 1, 1)
+      }
+      const first = decodeSelectionId(await readField(false), 0, false)
+      if (version !== this.version) return { target: null, stale: true }
+      if (!targetById[first]) return { target: null, stale: false }
+      const second = decodeSelectionId(await readField(true), 0, false)
+      const stale = version !== this.version
+      return {
+        target: !stale && first === second ? targetById[first] : null,
+        stale,
+      }
+    }
+
     if (this.dirty) {
       buffer.render(target, camera)
     }
@@ -379,7 +457,7 @@ export class IntegerIdPicker {
   async captureDebugBuffer(camera: Camera): Promise<PickBufferSnapshot | null> {
     if (this.scene.children.length === 0) return null
     const target = this.ensureRenderTarget()
-    if (this.dirty) this.renderIdBuffer(target, camera)
+    if (this.dirty || this.fieldBodies) this.renderIdBuffer(target, camera)
     const version = this.version
     const read = async (source: RenderTarget) => {
       const pixels = await this.renderer.readRenderTargetPixelsAsync(
@@ -418,6 +496,7 @@ export class IntegerIdPicker {
     this.growthSeeds.clear()
     this.grownTarget = null
     this.targetById = [null]
+    this.fieldBodies = false
     this.materials.forEach((material) => {
       material.dispose()
     })

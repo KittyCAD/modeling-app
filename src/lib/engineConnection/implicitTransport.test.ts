@@ -184,7 +184,36 @@ it('loads selection only after field success and discards an obsolete GLB', asyn
   field.receive(glb(sent[1]))
   field.receive(glb(sent[3]))
   const response = await current
-  expect(response?.buildMs).toBe(1)
-  expect(response?.decode()).toEqual(Uint8Array.of(103, 108, 84, 70))
+  expect(response).toMatchObject({ buildMs: 1 })
+  expect(response && 'decode' in response && response.decode()).toEqual(
+    Uint8Array.of(103, 108, 84, 70)
+  )
   expect(protocolError).not.toHaveBeenCalled()
 })
+
+it.each([
+  ['current', 'unsupported', { unsupported: true }],
+  ['stale', 'unsupported', null],
+  ['current', 'failed', null],
+])(
+  'only admits a matching unsupported selector reply (%s, %s)',
+  async (token, reason, expected) => {
+    const { field, sent } = transport()
+    field.receive(JSON.stringify({ ...JSON.parse(ready), selection_glb: true }))
+    field.begin('current')
+    const snapshot = field.pull('succeeded_and_drained')
+    field.receive(JSON.stringify(result(sent[0])))
+    await snapshot
+    const selection = field.pullSelection('current')
+    field.receive(
+      JSON.stringify({
+        ...sent[1],
+        version: 1,
+        type: 'implicit_selection_glb_error',
+        execution_token: token,
+        reason,
+      })
+    )
+    expect(await selection).toEqual(expected)
+  }
+)

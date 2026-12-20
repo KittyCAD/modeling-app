@@ -4,6 +4,7 @@ import {
 } from '@src/lib/constants'
 import {
   type BufferGeometry,
+  BackSide,
   type Camera,
   Color,
   DoubleSide,
@@ -40,6 +41,7 @@ import {
   RenderTarget,
   type WebGPURenderer,
 } from 'three/webgpu'
+import { fieldMarchHit } from '@src/clientSideScene/localRenderer/implicit/field'
 
 const HIGHLIGHT_INTERIOR_OPACITY = 0.2
 const HIGHLIGHT_LINE_WIDTH_PX = 2
@@ -79,6 +81,7 @@ export class SelectionHighlightRenderer {
   private readonly sourceByOverlay = new Map<Object3D, Mesh>()
   private readonly lineKeys = new Set<string>()
   private readonly geometries: BufferGeometry[] = []
+  private readonly fieldMaskMaterials = new Set<MeshBasicNodeMaterial>()
   private readonly maskMaterial = new MeshBasicNodeMaterial({
     color: 0xffffff,
     side: DoubleSide,
@@ -210,10 +213,19 @@ export class SelectionHighlightRenderer {
   setTargets(targets: Mesh[]) {
     this.clearModel()
     for (const mesh of targets) {
+      const hit = fieldMarchHit(mesh)
+      let maskMaterial = this.maskMaterial
+      if (hit) {
+        maskMaterial = this.maskMaterial.clone()
+        maskMaterial.side = BackSide
+        maskMaterial.depthNode = hit.w
+        maskMaterial.maskNode = hit.w.greaterThanEqual(0)
+        this.fieldMaskMaterials.add(maskMaterial)
+      }
       const overlay =
         mesh instanceof LineSegments2
           ? new LineSegments2(mesh.geometry, this.hoverLineMaterial)
-          : new Mesh(mesh.geometry, this.maskMaterial)
+          : new Mesh(mesh.geometry, maskMaterial)
       overlay.matrixAutoUpdate = false
       if (mesh instanceof LineSegments2) {
         overlay.frustumCulled = false
@@ -281,6 +293,8 @@ export class SelectionHighlightRenderer {
       geometry.dispose()
     })
     this.geometries.length = 0
+    this.fieldMaskMaterials.forEach((material) => material.dispose())
+    this.fieldMaskMaterials.clear()
   }
 
   dispose() {

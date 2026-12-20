@@ -332,6 +332,7 @@ export class LocalRenderer {
       | 'received'
       | 'parsed'
       | 'installed'
+      | 'field-bodies'
       | 'unavailable'
       | 'failed'
       | 'superseded'
@@ -681,6 +682,31 @@ export class LocalRenderer {
     // Rebuild lookups
     this.targetsByEntityId.clear()
     this.facesByBodyMesh.clear()
+    if (this.implicitBodySelectionToken && this.implicitModel) {
+      const bodyFilter = getBodySelectionType(this.host.selectionFilter.peek())
+      if (bodyFilter === undefined) {
+        gpu.integerIdPicker.clearModel()
+        gpu.selectionHighlightRenderer.clearModel()
+        this.clearHover()
+        return
+      }
+      const bodies: Mesh[] = []
+      this.implicitModel.root.traverse((object) => {
+        if (object instanceof Mesh) bodies.push(object)
+      })
+      gpu.integerIdPicker.setFieldBodies(bodies, (body) => {
+        const id = this.meshSelectionId(body)
+        if (!id || !this.canSelectImplicitBody(id)) return false
+        addToGroup(this.targetsByEntityId, id, body)
+        return true
+      })
+      gpu.selectionHighlightRenderer.setTargets(
+        Array.from(this.targetsByEntityId.values()).flat()
+      )
+      this.clearHover()
+      this.updateSelection()
+      return
+    }
     const { drawnFaces } = this
     // The picker draws batched faces from their batches, not one by one.
     // Before they're merged, it has none: picking waits for the merge.
@@ -745,11 +771,13 @@ export class LocalRenderer {
   }
 
   private meshSelectionId(object: Object3D): string | undefined {
-    const { faceUuid, selectionBodyUuid } = object.userData
+    const { faceUuid, selectionBodyUuid, implicitBodyId } = object.userData
     if (typeof faceUuid === 'string') return faceUuid
     // Some implicit meshes carry a live owner but no scoped topology.
     if (this.isImplicit && typeof selectionBodyUuid === 'string')
       return this.implicitBodyReferenceId(selectionBodyUuid)
+    if (this.implicitBodySelectionToken && typeof implicitBodyId === 'string')
+      return this.implicitBodyReferenceId(implicitBodyId)
   }
 
   // Revolve can retain the region ID as the Engine body. The KCL
@@ -990,7 +1018,8 @@ export class LocalRenderer {
         this.isImplicit &&
         getBodySelectionType(filter) &&
         typeof target?.userData.faceUuid !== 'string' &&
-        typeof target?.userData.selectionBodyUuid === 'string'
+        (typeof target?.userData.selectionBodyUuid === 'string' ||
+          typeof target?.userData.implicitBodyId === 'string')
           ? this.meshSelectionId(target)
           : undefined
       const entityId =
@@ -1130,6 +1159,20 @@ export class LocalRenderer {
       : null
   }
 
+  /** Current field body picks supply solid owners, without a topology lease. */
+  get implicitBodySelectionToken() {
+    const field = this.host.implicitField?.peek()
+    const attempt = this.implicitSelectionAttempt
+    return field?.kind === 'ready' &&
+      attempt?.stage === 'field-bodies' &&
+      attempt.token === field.token &&
+      attempt.token === this.implicitModel?.token &&
+      attempt.version === this.executionVersion &&
+      attempt.generation === this.host.sceneGeneration.peek()
+      ? attempt.token
+      : null
+  }
+
   /** Only the matching loaded selection result can supply a sketch frame. */
   getImplicitSketchSupport(faceId: string) {
     if (
@@ -1162,7 +1205,10 @@ export class LocalRenderer {
 
   private get implicitPickingBlocked() {
     return (
-      this.sectionActive || (this.isImplicit && !this.implicitSelectionToken)
+      this.sectionActive ||
+      (this.isImplicit &&
+        !this.implicitSelectionToken &&
+        !this.implicitBodySelectionToken)
     )
   }
 
@@ -2355,6 +2401,15 @@ export class LocalRenderer {
     this.implicitNotice = null
     if (!preserveFrame) this.fieldSubmission = null
     if (!this.implicitModel) return
+    if (this.implicitSelectionAttempt?.stage === 'field-bodies') {
+      this.implicitSelectionAttempt = null
+      this.selectedEntityIds = []
+      this.targetsByEntityId.clear()
+      this.bodyFacesById.clear()
+      this.gpu?.integerIdPicker.clearModel()
+      this.gpu?.selectionHighlightRenderer.clearModel()
+      this.host.onImplicitSelectionChanged?.(null)
+    }
     if (!preserveFrame) this.host.sceneInfra.camControls.cancelZoomToFit()
     const { root, firstDraw } = this.implicitModel
     firstDraw.resolve(false)
@@ -2629,7 +2684,11 @@ export class LocalRenderer {
             command.cmd.type === 'select_clear')
         ) {
           if (this.isImplicit) {
-            if (this.implicitSelectionToken && !host.executing.peek()) {
+            if (
+              (this.implicitSelectionToken ||
+                this.implicitBodySelectionToken) &&
+              !host.executing.peek()
+            ) {
               const { cmd } = command
               if (cmd.type === 'select_clear') this.selectedEntityIds = []
               if (cmd.type === 'select_entity') {
@@ -3007,6 +3066,13 @@ export class LocalRenderer {
       if (!isCurrent()) return
       if (!result) {
         attempt.stage = 'unavailable'
+        return
+      }
+      if ('unsupported' in result) {
+        if (!(await firstDraw) || !isCurrent()) return
+        attempt.stage = 'field-bodies'
+        this.rebuildSelectionTargets()
+        this.host.onImplicitSelectionChanged?.(token)
         return
       }
       attempt.stage = 'received'

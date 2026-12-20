@@ -53,10 +53,14 @@ export interface ImplicitSelectionGlb {
   buildMs: number
 }
 
+export type ImplicitSelectionResult =
+  | ImplicitSelectionGlb
+  | { unsupported: true }
+
 interface PendingSelection extends SnapshotIdentity {
-  promise: Promise<ImplicitSelectionGlb | null>
+  promise: Promise<ImplicitSelectionResult | null>
   timeout: ReturnType<typeof setTimeout>
-  resolve: (result: ImplicitSelectionGlb | null) => void
+  resolve: (result: ImplicitSelectionResult | null) => void
 }
 
 /** Private, versioned extension. One instance owns one opted-in socket. */
@@ -167,7 +171,7 @@ export class ImplicitFieldTransport {
       return null
     if (this.selection) return this.selection.promise
     const { promise, resolve } =
-      Promise.withResolvers<ImplicitSelectionGlb | null>()
+      Promise.withResolvers<ImplicitSelectionResult | null>()
     const request_id = uuidv4()
     this.selection = {
       promise,
@@ -194,7 +198,7 @@ export class ImplicitFieldTransport {
     return promise
   }
 
-  private finishSelection(result: ImplicitSelectionGlb | null) {
+  private finishSelection(result: ImplicitSelectionResult | null) {
     const pending = this.selection
     if (!pending) return
     this.selection = undefined
@@ -205,6 +209,16 @@ export class ImplicitFieldTransport {
   private receiveSelection(message: Record<string, unknown>) {
     const pending = this.selection
     if (!pending || message.request_id !== pending.request_id) return
+    if (
+      message.type === 'implicit_selection_glb_error' &&
+      message.version === VERSION &&
+      message.execution_token === pending.execution_token &&
+      pending.execution_token === this.selectionToken &&
+      message.reason === 'unsupported'
+    ) {
+      this.finishSelection({ unsupported: true })
+      return
+    }
     if (
       message.type !== 'implicit_selection_glb_result' ||
       message.version !== VERSION ||
