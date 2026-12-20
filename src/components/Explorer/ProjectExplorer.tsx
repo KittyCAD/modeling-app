@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { attachFileTree } from '@src/lib/projectExplorer/areaAutomation'
 import type { KCLError } from '@src/lang/errors'
 import type { KclManager } from '@src/lang/KclManager'
@@ -749,7 +750,9 @@ export function ProjectExplorerTree({
         displayName: 'Close selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowLeft(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowLeft()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.arrowRight,
@@ -759,7 +762,9 @@ export function ProjectExplorerTree({
         displayName: 'Open selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowRight(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowRight()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.arrowUp,
@@ -769,7 +774,9 @@ export function ProjectExplorerTree({
         displayName: 'Select previous project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowUp(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowUp()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.arrowDown,
@@ -779,7 +786,9 @@ export function ProjectExplorerTree({
         displayName: 'Select next project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowDown(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowDown()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.enter,
@@ -789,7 +798,9 @@ export function ProjectExplorerTree({
         displayName: 'Open selected project explorer file',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.enter(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.enter()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.rename,
@@ -799,7 +810,9 @@ export function ProjectExplorerTree({
         displayName: 'Rename selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.rename(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.rename()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.delete,
@@ -809,7 +822,9 @@ export function ProjectExplorerTree({
         displayName: 'Delete selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.delete(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.delete()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.copy,
@@ -819,7 +834,9 @@ export function ProjectExplorerTree({
         displayName: 'Copy selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.copy(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.copy()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.paste,
@@ -829,7 +846,9 @@ export function ProjectExplorerTree({
         displayName: 'Paste into selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.paste(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.paste()
+        ),
       },
     ],
     []

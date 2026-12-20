@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { act, renderHook } from '@testing-library/react'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import { useComposerCompletions } from '@src/lib/zookeeper/components/ComposerCompletions'
@@ -26,9 +27,11 @@ import { settingsMachine } from '@src/machines/settingsMachine'
 let registry: Registry
 afterEach(() => registry.dispose())
 
-async function palette(command: Partial<Command> = {}) {
+async function palette(
+  command: Partial<Command> & { complete?: () => unknown } = {}
+) {
   registry = new Registry()
-  const submit = vi.fn(command.onSubmit ?? (() => undefined))
+  const submit = vi.fn(command.complete ?? (() => undefined))
   const actor = createActor(commandBarMachine, {
     input: {
       commands: [
@@ -39,7 +42,7 @@ async function palette(command: Partial<Command> = {}) {
           needsReview: false,
           args: { name: { inputType: 'string', required: true } },
           ...command,
-          onSubmit: submit,
+          operation: deferOperation(submit),
         },
       ],
       wasmInstancePromise: Promise.resolve({} as ModuleType),
@@ -361,7 +364,7 @@ it('waits for the native destructive confirmation before submitting and then wai
         options: [{ name: 'Bracket', value: 'project-1' }],
       },
     },
-    onSubmit: () => deletion.promise,
+    complete: () => deletion.promise,
   })
   const request = run({
     id: 'projects:Delete project',
@@ -417,7 +420,7 @@ it('offers the same view commands in the composer and automation when focus leav
         groupId: 'modeling',
         scopes: ['model'],
         needsReview: false,
-        onSubmit: vi.fn(),
+        operation: deferOperation(vi.fn()),
       },
     ]),
   })

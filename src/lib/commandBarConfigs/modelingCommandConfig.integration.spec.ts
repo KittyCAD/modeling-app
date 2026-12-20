@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { getNextAvailableDatumName } from '@src/lang/modifyAst/gdt'
 import { type Artifact, assertParse } from '@src/lang/wasm'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
@@ -239,7 +240,7 @@ describe('GDT dialog text validation', () => {
         scopes: GLOBAL_COMMAND_SCOPES,
         useModelingDialog: true,
         needsReview: false,
-        onSubmit,
+        operation: deferOperation(onSubmit),
         args: {
           [argName]: {
             inputType: arg.inputType,

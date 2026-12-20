@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { Command } from '@src/lib/commandTypes'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -584,7 +585,7 @@ describe('keymap extension', () => {
                 required: true,
               },
             },
-            onSubmit,
+            operation: deferOperation(onSubmit),
           }),
         ],
         send,
@@ -1252,7 +1253,7 @@ function createTestCommand(
     groupId: 'test',
     name: id,
     needsReview: false,
-    onSubmit: vi.fn(),
+    operation: deferOperation(vi.fn()),
     ...overrides,
   }
 }

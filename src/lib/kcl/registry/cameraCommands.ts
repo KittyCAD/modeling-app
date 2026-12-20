@@ -1,3 +1,5 @@
+import { Effect, Schema } from 'effect'
+import { defineOperation } from '@src/lib/commands/operation'
 import {
   cameraViewDefinitions,
   createCameraKeymapItems,
@@ -70,7 +72,22 @@ export const cameraCommands = factory({
             get disabled() {
               return !camera.available(action === 'center')
             },
-            onSubmit: () => camera.run(action),
+            operation: {
+              ...defineOperation(Schema.Struct({}), () =>
+                Effect.tryPromise({
+                  try: async () => camera.run(action),
+                  catch: (cause) =>
+                    new Error('Camera movement failed.', { cause }),
+                }).pipe(
+                  Effect.flatMap((result) =>
+                    result === false
+                      ? Effect.fail(new Error('No active camera.'))
+                      : Effect.void
+                  )
+                )
+              ),
+              sequenceTarget: camera.readReadyScene,
+            },
           })
         }),
         ...createCameraKeymapItems({

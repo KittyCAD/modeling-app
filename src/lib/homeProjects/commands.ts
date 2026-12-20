@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { projectRoute } from '@src/lib/routePaths'
 import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
@@ -297,7 +298,7 @@ export function createProjectCommands({
     description: 'Open a project',
     groupId: 'projects',
     needsReview: false,
-    onSubmit: (record) => {
+    operation: deferOperation((record) => {
       if (record) {
         const targets = homeProjectCommandTargets('open')
         if (targets) {
@@ -326,7 +327,7 @@ export function createProjectCommands({
           )
           .catch(reportRejection)
       }
-    },
+    }),
     args: {
       name: {
         required: true,
@@ -388,7 +389,7 @@ export function createProjectCommands({
     description: 'Create an independent project in a selected library',
     groupId: 'projects',
     needsReview: true,
-    onSubmit: (record) => {
+    operation: deferOperation((record) => {
       if (!record) {
         return
       }
@@ -409,7 +410,7 @@ export function createProjectCommands({
             navigateToProject(result.address)
           }
         })
-    },
+    }),
     reviewMessage: ({ argumentsToSubmit }) => {
       const target = selectedDuplicateToLibraryTarget({
         projectId: argumentsToSubmit.project,
@@ -467,7 +468,7 @@ export function createProjectCommands({
     description: 'Delete a project',
     groupId: 'projects',
     needsReview: true,
-    onSubmit: (record) => {
+    operation: deferOperation((record) => {
       if (record) {
         const target = selectedHomeProjectTarget(record.name, 'delete')
         if (target) {
@@ -481,7 +482,7 @@ export function createProjectCommands({
           .then(() => projectLibraries.refreshProjects())
           .catch(reportRejection)
       }
-    },
+    }),
     reviewMessage: ({ argumentsToSubmit }) => {
       const target = selectedHomeProjectTarget(argumentsToSubmit.name, 'delete')
       const projectDisplayName = projectDisplayNameFromCommandValue(
@@ -516,7 +517,7 @@ export function createProjectCommands({
     description: 'Rename a project',
     groupId: 'projects',
     needsReview: true,
-    onSubmit: (record) => {
+    operation: deferOperation((record) => {
       if (record) {
         const target = selectedHomeProjectTarget(record.oldName, 'rename')
         if (target) {
@@ -545,7 +546,7 @@ export function createProjectCommands({
           })
           .catch(reportRejection)
       }
-    },
+    }),
     args: {
       oldName: {
         displayName: 'Project',
@@ -611,7 +612,7 @@ export function createProjectCommands({
     icon: 'file',
     description: 'Create a file',
     needsReview: true,
-    onSubmit: (record) => {
+    operation: deferOperation((record) => {
       if (record) {
         const root = fsZds.join(
           projectLibraries.projectDirectoryPath,
@@ -627,7 +628,7 @@ export function createProjectCommands({
           })
           .catch(reportRejection)
       }
-    },
+    }),
     args: {
       method: {
         inputType: 'options',

@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
 import type { Command } from '@src/lib/commandTypes'
 import { DEFAULT_EXPERIMENTAL_FEATURES } from '@src/lib/constants'
@@ -38,7 +39,7 @@ export function createExperimentalFeaturesCommand({
         },
       },
     },
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       const level =
         typeof data === 'object' && data !== null && 'level' in data
           ? warningLevels.find(({ type }) => type === data.level)
@@ -59,6 +60,6 @@ export function createExperimentalFeaturesCommand({
             )
         })
         .catch(reportRejection)
-    },
+    }),
   }
 }

@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   initializeArguments,
@@ -66,7 +67,7 @@ describe('modeling dialog arguments', () => {
             scopes: GLOBAL_COMMAND_SCOPES,
             useModelingDialog: true,
             needsReview: true,
-            onSubmit: () => undefined,
+            operation: deferOperation(() => undefined),
             args: config.args,
           },
           argumentsToSubmit,
@@ -90,7 +91,7 @@ describe('modeling dialog arguments', () => {
       scopes: GLOBAL_COMMAND_SCOPES,
       useModelingDialog: true,
       needsReview: false,
-      onSubmit: () => undefined,
+      operation: deferOperation(() => undefined),
       args,
     }
     return resolveArguments(

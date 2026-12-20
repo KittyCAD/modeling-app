@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import type { MarkdownEditorActions } from '@kittycad/ui-components'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandsFacet } from '@src/registry/contracts/commands'
@@ -113,12 +114,12 @@ describe('markdown editor extension', () => {
       createMarkdownEditorActions({ setLink })
     )
 
-    expect(command.onSubmit()).toBe(true)
+    expect(await runCommand(command)).toBe(true)
     expect(setLink).toHaveBeenCalledTimes(1)
 
     unregister()
 
-    expect(command.onSubmit()).toBe(false)
+    expect(await runCommand(command)).toBe(false)
     await registry.dispose()
   })
   it('executes active editor actions through the keymap service', async () => {

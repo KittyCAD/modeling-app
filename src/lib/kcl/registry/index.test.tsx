@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import type { Layout } from '@src/lib/workspaces/layout'
 import { editorSelectionLinksService } from '@src/lib/editors/selectionBridges/contract'
 import { createActor } from 'xstate'
@@ -916,7 +917,7 @@ it('shows stale tabs with Automatically Render Off and refreshes through the Ren
       .find(({ id }) => id === KCL_RENDER_COMMAND)
     if (!renderCommand) return expect.fail('Render command was not registered')
     await act(async () => {
-      await renderCommand.onSubmit()
+      await runCommand(renderCommand)
     })
     await vi.waitFor(() => {
       expect(resource.runtime.execute).toHaveBeenCalledTimes(2)

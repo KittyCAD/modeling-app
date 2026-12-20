@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { computed } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import {
@@ -47,7 +48,7 @@ export const ENGINE_SCENE_COMMAND_IDS = Object.freeze({
   openPhysicalAnalysisTool: 'zds.engineScene.openPhysicalAnalysisTool',
 } as const)
 
-const captureScreenshotCommand = (onSubmit: Command['onSubmit']): Command => ({
+const captureScreenshotCommand = (capture: () => unknown): Command => ({
   scopes: FILE_COMMAND_SCOPES,
   id: ENGINE_SCENE_COMMAND_IDS.captureScreenshot,
   name: ENGINE_SCENE_COMMAND_IDS.captureScreenshot,
@@ -56,7 +57,7 @@ const captureScreenshotCommand = (onSubmit: Command['onSubmit']): Command => ({
   description: 'Save the current modeling viewport as a PNG image.',
   icon: 'camera',
   needsReview: false,
-  onSubmit,
+  operation: deferOperation(capture),
 })
 
 const openMeasureToolCommand: Command = {
@@ -68,10 +69,10 @@ const openMeasureToolCommand: Command = {
   description: 'Open the measurement panel for the current modeling selection.',
   icon: 'ruler',
   needsReview: false,
-  onSubmit: () => {
+  operation: deferOperation(() => {
     measurementToolService.open()
     return true
-  },
+  }),
 }
 
 const openPhysicalAnalysisToolCommand: Command = {
@@ -83,10 +84,10 @@ const openPhysicalAnalysisToolCommand: Command = {
   description: 'Open the physical analysis panel for the whole modeling scene.',
   icon: 'scales',
   needsReview: false,
-  onSubmit: () => {
+  operation: deferOperation(() => {
     physicalAnalysisService.open()
     return true
-  },
+  }),
 }
 
 const openMeasureToolKeymapItem: KeymapItem = {

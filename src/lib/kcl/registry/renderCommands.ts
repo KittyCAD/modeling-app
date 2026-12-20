@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import type {
   Editor,
@@ -97,7 +98,7 @@ export const renderCommands = factory({
           get disabled() {
             return !targets.available.value
           },
-          onSubmit: targets.run,
+          operation: deferOperation(targets.run),
         }),
         provideKeymapItem({
           id: KCL_RENDER_COMMAND,

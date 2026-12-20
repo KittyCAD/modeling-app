@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type {
   Command,
   CommandArgumentConfig,
@@ -77,7 +78,7 @@ export function createProjectForm({
     groupId: 'projects',
     needsReview: false,
     commandBarAnchor,
-    onSubmit(record) {
+    operation: deferOperation((record) => {
       if (!record) return
       return onSubmit({
         name: String(record.name ?? '').trim() || defaultTitle?.() || '',
@@ -85,7 +86,7 @@ export function createProjectForm({
           typeof record.libraryId === 'string' ? record.libraryId : undefined,
         units: baseUnitsUnion.find((unit) => unit === record.units),
       })
-    },
+    }),
     args: {
       name: {
         displayName: 'Title',

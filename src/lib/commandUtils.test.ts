@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { CommandWithDisabledState } from '@src/lib/commandUtils'
 import { commandKey, sortCommands } from '@src/lib/commandUtils'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -14,7 +15,7 @@ function commandWithDisabled(
       name,
       groupId,
       needsReview: false,
-      onSubmit: () => {},
+      operation: deferOperation(() => {}),
     },
     disabled,
   }

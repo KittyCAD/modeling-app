@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { createCameraViewMenuItems } from '@src/components/CameraViewMenu'
@@ -81,7 +82,7 @@ it.each(['legacy', 'modeling'] as const)(
   }
 )
 
-it('keeps the legacy command IDs and axis directions paired with their sequences', () => {
+it('keeps the legacy command IDs and axis directions paired with their sequences', async () => {
   const camera = {
     updateCameraToAxis: vi.fn(async () => {}),
     zoomToFit: vi.fn(async () => {}),
@@ -98,7 +99,7 @@ it('keeps the legacy command IDs and axis directions paired with their sequences
   for (const [name, axis] of expected) {
     const command = commands.find((command) => command.name === name)
     expect(command?.groupId).toBe('standardViews')
-    command?.onSubmit()
+    await runCommand(command!)
     expect(camera.updateCameraToAxis).toHaveBeenLastCalledWith(axis)
   }
 })

@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { ActorRefFrom, AnyStateMachine } from 'xstate'
 
 import type {
@@ -133,7 +134,7 @@ export function createSettingsCommand({ type, actor }: CreateSettingsArgs) {
     groupId: 'settings',
     icon: 'settings',
     needsReview: false,
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       if (
         data !== undefined &&
         data !== null &&
@@ -147,7 +148,7 @@ export function createSettingsCommand({ type, actor }: CreateSettingsArgs) {
         console.error('Invalid data submitted to settings command', data)
         return new Error('Invalid data submitted to settings command', data)
       }
-    },
+    }),
     args: {
       level: levelArgConfig(actor, isProjectAvailable, setting.hideOnLevel),
       value: valueArg,

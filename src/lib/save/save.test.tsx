@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
 import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -159,7 +160,7 @@ describe('contributed editor saving', () => {
       .get(commandsFacet)
       .find(({ id }) => id === SAVE_EDITOR_COMMAND.id)
     expect(command?.hideFromSearch).toBe(true)
-    await command?.onSubmit()
+    await runCommand(command!)
     await vi.waitFor(() =>
       expect(writeFile).toHaveBeenCalledExactlyOnceWith(
         second.src.peek(),
@@ -1594,7 +1595,7 @@ describe('contributed editor saving', () => {
       const command = registry
         .get(commandsFacet)
         .find(({ id }) => id === SAVE_EDITOR_COMMAND.id)!
-      await command.onSubmit?.()
+      await runCommand(command)
     })
     expect(writeFile).toHaveBeenLastCalledWith(
       first.src.peek(),

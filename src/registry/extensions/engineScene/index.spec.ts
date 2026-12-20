@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 import type { ZDSProject } from '@src/lib/projectSession'
 import type { modelingMachine } from '@src/machines/modelingMachine'
@@ -204,7 +205,7 @@ describe('engineScene extension', () => {
     })
 
     expect(measurementToolService.isOpen.value).toBe(false)
-    command?.onSubmit()
+    await runCommand(command!)
     expect(measurementToolService.isOpen.value).toBe(true)
 
     measurementToolService.close()
@@ -237,7 +238,7 @@ describe('engineScene extension', () => {
     })
 
     expect(physicalAnalysisService.isOpen.value).toBe(false)
-    command?.onSubmit()
+    await runCommand(command!)
     expect(physicalAnalysisService.isOpen.value).toBe(true)
 
     physicalAnalysisService.close()
@@ -258,7 +259,7 @@ describe('engineScene extension', () => {
       icon: 'camera',
       needsReview: false,
       scopes: FILE_COMMAND_SCOPES,
-      onSubmit: expect.any(Function),
+      operation: expect.objectContaining({ prepare: expect.any(Function) }),
     })
     expect(command?.hideFromSearch).not.toBe(true)
   })

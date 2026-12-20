@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, test, vi } from 'vitest'
 
@@ -23,7 +24,7 @@ function command(id: string, displayName: string): Command {
     displayName,
     scopes: GLOBAL_COMMAND_SCOPES,
     needsReview: false,
-    onSubmit: () => {},
+    operation: deferOperation(() => {}),
   }
 }
 

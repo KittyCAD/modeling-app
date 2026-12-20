@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import {
   createCloudLibraryDeleteCommand,
   type RemoteProjectLibrary,
@@ -40,7 +41,7 @@ it('offers only empty manageable libraries and reviews deletion using the librar
     { name: 'Designs (Organization)', value: 'org-library', isCurrent: false },
   ])
   expect(argument.valueSummary?.('org-library')).toBe('Designs (Organization)')
-  await command.onSubmit({ library: 'library' })
+  await runCommand(command, { library: 'library' })
   expect(deleteLibrary).toHaveBeenCalledExactlyOnceWith(
     'library',
     'library-revision'
@@ -64,9 +65,11 @@ it.each([
     deleteLibrary,
   })
   expect(command.disabled).toBe(true)
-  await expect(command.onSubmit({ library: library.id })).rejects.toThrow(
-    'Only empty cloud libraries'
-  )
+  await expect(
+    runCommand(command, { library: library.id })
+  ).resolves.toMatchObject({
+    message: expect.stringContaining('Only empty cloud libraries'),
+  })
   expect(deleteLibrary).not.toHaveBeenCalled()
 })
 
@@ -81,13 +84,17 @@ it('rechecks project membership and readiness when the reviewed command is submi
     deleteLibrary,
   })
   projects = [{ id: 'new-project', library_id: library.id }]
-  await expect(command.onSubmit({ library: library.id })).rejects.toThrow(
-    'Only empty cloud libraries'
-  )
+  await expect(
+    runCommand(command, { library: library.id })
+  ).resolves.toMatchObject({
+    message: expect.stringContaining('Only empty cloud libraries'),
+  })
   projects = []
   enabled = false
-  await expect(command.onSubmit({ library: library.id })).rejects.toThrow(
-    'Only empty cloud libraries'
-  )
+  await expect(
+    runCommand(command, { library: library.id })
+  ).resolves.toMatchObject({
+    message: expect.stringContaining('Only empty cloud libraries'),
+  })
   expect(deleteLibrary).not.toHaveBeenCalled()
 })
