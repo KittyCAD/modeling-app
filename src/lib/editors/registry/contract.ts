@@ -188,7 +188,10 @@ export interface CodeEditorExtension {
 export interface EditorReadOnlyPolicy {
   id: string
   matches: EditorMatcher
-  readOnly: ReadonlySignal<boolean>
+  /** Opening-specific restrictions follow the document across tab selections. */
+  readOnly:
+    | ReadonlySignal<boolean>
+    | ((opening: OpenProjectSession | undefined, src: string) => boolean)
 }
 
 /** Decorations for one tab; document-wide indicators can use just `editor`. */

@@ -1069,6 +1069,49 @@ describe('project screen', () => {
     }
   })
 
+  it('protects only the owning editor while deleting from a retained opening', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'retained-removal-'))
+    try {
+      const path = join(root, 'part.kcl')
+      await writeFile(path, 'original')
+      const projects = services.required(projectSessionService)
+      const editors = services.required(editorsService)
+      const data = {
+        contents: await getProjectContents(testFileOperations, root),
+        metadata: { title: 'Part', readWriteAccess: true },
+      }
+      const first = projects.openProject(data)
+      const release = projects.retain(first)
+      if (release instanceof Error) throw release
+      const original = requireSuccess(editors.openEditor(path, 'first'))
+      const second = projects.openProject(data)
+      const other = requireSuccess(editors.openEditor(path, 'second'))
+      const history = services.required(projectHistoryService).forSession(first)
+      const pane = createProjectPaneFiles(
+        first,
+        projects,
+        editors,
+        testFileOperations,
+        undefined,
+        history
+      )
+      const removal = pane.remove(path, false, '')
+      expect(original.readOnly.peek()).toBe(true)
+      expect(other.readOnly.peek()).toBe(false)
+      await removal
+      expect(original.signal.aborted).toBe(true)
+      expect(other.signal.aborted).toBe(false)
+      expect(second.project.peek()).toBe(data)
+      expect(pane.entries.peek()).toEqual([])
+      expect(await history.run('undo')).toBe(true)
+      expect(await readDisk(path, 'utf8')).toBe('original')
+      expect(projects.currentSession.peek()).toBe(second)
+      release()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it.each(['retained', 'closed'])(
     'targets only the %s opening during a delayed file move',
     async (state) => {
@@ -1086,12 +1129,12 @@ describe('project screen', () => {
       const release = projects.retain(first)
       if (release instanceof Error) throw release
       const original = requireSuccess(editors.openEditor(from, 'original'))
-      const pending = Promise.withResolvers<void>()
-      const started = Promise.withResolvers<void>()
+      const pending = Promise.withResolvers<undefined>()
+      const started = Promise.withResolvers<undefined>()
       const pane = createProjectPaneFiles(first, projects, editors, {
         ...testFileOperations,
         rename: async () => {
-          started.resolve()
+          started.resolve(undefined)
           await pending.promise
         },
       })
@@ -1100,7 +1143,7 @@ describe('project screen', () => {
       const second = projects.openProject(project)
       const other = requireSuccess(editors.openEditor(from, 'other'))
       if (state === 'closed') release()
-      pending.resolve()
+      pending.resolve(undefined)
       await moving
       expect(second.project.peek()).toBe(project)
       expect(other.src.peek()).toBe(from)

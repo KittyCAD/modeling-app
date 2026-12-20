@@ -241,7 +241,9 @@ const extension: Factory = defineFactory({
         const readOnly: ReadonlySignal<boolean> = computed(() =>
           editorsInputs.editorReadOnlyPoliciesFacet.value.some(
             (policy) =>
-              policy.readOnly.value &&
+              (typeof policy.readOnly === 'function'
+                ? policy.readOnly(opening, source.value ?? '')
+                : policy.readOnly.value) &&
               matchesEditor(policy.matches, {
                 src: source.value ?? '',
                 contents: text.value,
