@@ -1867,7 +1867,17 @@ impl ExecutorContext {
 
     /// Plan, execute, and save in separate phases so cache-management stack
     /// frames are not held underneath deep KCL execution in debug builds.
-    pub async fn run_with_caching(&self, program: crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
+    pub fn run_with_caching(&self, program: crate::Program) -> impl Future<Output = Result<ExecOutcome, KclErrorWithOutputs>> + '_ {
+        self.run_with_caching_policy(program, false)
+    }
+
+    /// Opt-in field sessions keep exact cache hits, but require a leading clear
+    /// and the entire program on every changed attempt.
+    pub async fn run_with_caching_policy(
+        &self,
+        program: crate::Program,
+        full_replay: bool,
+    ) -> Result<ExecOutcome, KclErrorWithOutputs> {
         assert!(!self.is_mock());
         let session = self
             .engine_batch
@@ -1882,7 +1892,7 @@ impl ExecutorContext {
             .map_err(KclErrorWithOutputs::no_outputs)?;
         let mut ctx = self.clone().with_cache(cache);
         ctx.engine_batch = batch;
-        let result = ctx.run_with_caching_inner(program).await;
+        let result = ctx.run_with_caching_inner(program, full_replay).await;
         match result {
             Ok(outcome) => Ok(outcome),
             Err(mut err) => {
@@ -1893,8 +1903,10 @@ impl ExecutorContext {
         }
     }
 
-    async fn run_with_caching_inner(&self, program: crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
-        let plan = self.plan_cached_execution(&program).await?;
+    async fn run_with_caching_inner(
+        &self, program: crate::Program, full_replay: bool,
+    ) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        let plan = self.plan_cached_execution(&program, full_replay).await?;
         // Import reads can yield to a reconnect. A cache hit must not publish
         // retired scene IDs just because it no longer sends engine commands.
         self.engine
@@ -1957,6 +1969,7 @@ impl ExecutorContext {
     fn plan_cached_execution<'a>(
         &'a self,
         program: &'a crate::Program,
+        full_replay: bool,
     ) -> BoxFuture<'a, Result<CachedExecutionPlan, KclErrorWithOutputs>> {
         Box::pin(async move {
             let Some(cached_state) = self.cache.read_old_ast().await else {
@@ -1978,9 +1991,19 @@ impl ExecutorContext {
                 settings: &self.settings,
                 kcl_version: program.kcl_version,
             };
+            let replay = |state| CachedExecutionPlan::Execute(Box::new(PlannedCachedExecution {
+                program: program.clone(),
+                cached_state: Some(state),
+                clear_scene: true,
+                reapply_settings: false,
+                import_check_info: None,
+            }));
             let (clear_scene, reapply_settings, changed_program, import_check_info) =
                 match cache::get_changed_program(old, new).await {
                     CacheResult::NoAction(reapply_settings) => {
+                        if full_replay && reapply_settings {
+                            return Ok(replay(cached_state));
+                        }
                         return Ok(CachedExecutionPlan::Reuse {
                             state: Box::new(cached_state),
                             reapply_settings,
@@ -1990,7 +2013,12 @@ impl ExecutorContext {
                         clear_scene,
                         reapply_settings,
                         program,
-                    } => (clear_scene, reapply_settings, program, None),
+                    } => {
+                        if full_replay {
+                            return Ok(replay(cached_state));
+                        }
+                        (clear_scene, reapply_settings, program, None)
+                    }
                     CacheResult::CheckImportsOnly { reapply_settings, ast } => {
                         // Opening the universe reads and parses imports; only
                         // executing it sends modeling commands.
@@ -2007,6 +2035,9 @@ impl ExecutorContext {
                             }
                         });
                         if !imports_changed {
+                            if full_replay && reapply_settings {
+                                return Ok(replay(cached_state));
+                            }
                             return Ok(CachedExecutionPlan::Reuse {
                                 state: Box::new(cached_state),
                                 reapply_settings,

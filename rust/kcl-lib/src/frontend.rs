@@ -2015,10 +2015,20 @@ impl FrontendState {
 
     /// Decorate engine execution such that our state is updated and the scene
     /// graph is added to the return.
-    pub async fn engine_execute(
+    pub fn engine_execute<'a>(
+        &'a mut self,
+        ctx: &'a ExecutorContext,
+        program: Program,
+    ) -> impl std::future::Future<Output = Result<SceneGraphDelta, KclErrorWithOutputs>> + 'a {
+        self.engine_execute_with_cache_policy(ctx, program, false)
+    }
+
+    /// Execute against the owning scene, optionally requiring a full replay on changes.
+    pub async fn engine_execute_with_cache_policy(
         &mut self,
         ctx: &ExecutorContext,
         program: Program,
+        full_replay: bool,
     ) -> Result<SceneGraphDelta, KclErrorWithOutputs> {
         self.program = program.clone();
 
@@ -2026,7 +2036,7 @@ impl FrontendState {
         // freedom cache since IDs might have changed after direct editing, and
         // we're about to run freedom analysis which will repopulate it.
         self.point_freedom_cache.clear();
-        match ctx.run_with_caching(program).await {
+        match ctx.run_with_caching_policy(program, full_replay).await {
             Ok(outcome) => {
                 let outcome = self.update_state_after_exec(outcome, true);
                 Ok(SceneGraphDelta {

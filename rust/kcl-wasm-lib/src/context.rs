@@ -204,10 +204,11 @@ impl Context {
         program_ast_json: &str,
         path: Option<String>,
         settings: &str,
+        full_replay: Option<bool>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
-        self.execute_typed(program_ast_json, path, settings)
+        self.execute_typed(program_ast_json, path, settings, full_replay.unwrap_or(false))
             .await
             .and_then(|outcome| {
                 JsValue::from_serde(&outcome).map_err(|e| {
@@ -226,6 +227,7 @@ impl Context {
         program_ast_json: &str,
         path: Option<String>,
         settings: &str,
+        full_replay: bool,
     ) -> Result<SceneGraphDelta, KclErrorWithOutputs> {
         let program: Program = serde_json::from_str(program_ast_json).map_err(|e| {
             let err = KclError::internal(format!("Could not deserialize KCL AST. {TRUE_BUG} Details: {e}"));
@@ -236,7 +238,7 @@ impl Context {
             .executor_for_operation(settings, path.as_deref(), ExecutionMode::Engine)
             .await?;
 
-        guard.engine_execute(&ctx, program).await
+        guard.engine_execute_with_cache_policy(&ctx, program, full_replay).await
     }
 
     /// Send a response to kcl lib's engine.
