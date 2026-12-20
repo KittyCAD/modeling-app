@@ -2019,6 +2019,110 @@ describe('project screen', () => {
     await act(() => router.navigate(1))
     expect(await collapsedForm()).toBeVisible()
   })
+  it('slides when opening, switching and closing the active tab in strip order', async ({
+    onTestFinished,
+  }) => {
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    const directions: string[] = []
+    let reduce = false
+    const skipTransition = vi.fn()
+    const original = Object.getOwnPropertyDescriptor(
+      document,
+      'startViewTransition'
+    )
+    onTestFinished(() => {
+      router.dispose()
+      vi.unstubAllGlobals()
+      if (original)
+        Object.defineProperty(document, 'startViewTransition', original)
+      else Reflect.deleteProperty(document, 'startViewTransition')
+    })
+    vi.stubGlobal('CSS', { ...globalThis.CSS, supports: () => true })
+    vi.stubGlobal('matchMedia', () => ({
+      matches: reduce,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: ({
+        types,
+        update,
+      }: {
+        types: string[]
+        update: () => Promise<void>
+      }) => {
+        directions.push(...types)
+        const updateCallbackDone = Promise.resolve().then(update)
+        return {
+          updateCallbackDone,
+          finished: updateCallbackDone,
+          skipTransition,
+        }
+      },
+    })
+    render(<RouterProvider router={router} />)
+    const user = userEvent.setup()
+    await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    const strip = () =>
+      within(screen.getByRole('navigation', { name: 'Workspace tabs' }))
+    const homes = () => strip().queryAllByRole('link', { name: 'Home' })
+    const add = async () => {
+      const count = homes().length
+      await user.click(strip().getByRole('button', { name: 'New Home tab' }))
+      await waitFor(() =>
+        expect(homes()[count]).toHaveAttribute('aria-current', 'page')
+      )
+    }
+    const select = async (index: number) => {
+      await user.click(homes()[index])
+      await waitFor(() =>
+        expect(homes()[index]).toHaveAttribute('aria-current', 'page')
+      )
+    }
+    const close = async (index: number) => {
+      const count = homes().length
+      await user.click(
+        strip().getAllByRole('button', { name: 'Close Home tab' })[index]
+      )
+      await waitFor(() => expect(homes()).toHaveLength(count - 1))
+    }
+
+    await add()
+    await select(0)
+    await select(1)
+    await select(1)
+    expect(directions).toEqual(['tab-next', 'tab-previous', 'tab-next'])
+
+    reduce = true
+    await select(0)
+    await add()
+    await close(2)
+    expect(directions).toHaveLength(3)
+    reduce = false
+
+    await close(1)
+    expect(directions.at(-1)).toBe('tab-previous')
+    await add()
+    await select(0)
+    await close(0)
+    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    expect(directions.at(-1)).toBe('tab-next')
+
+    await add()
+    const beforeInactiveClose = directions.length
+    await close(0)
+    expect(directions).toHaveLength(beforeInactiveClose)
+    await close(0)
+    expect(await screen.findByRole('link', { name: 'Open Home' })).toBeVisible()
+    expect(directions.at(-1)).toBe('tab-previous')
+    await add()
+    expect(directions.at(-1)).toBe('tab-next')
+    expect(skipTransition).not.toHaveBeenCalled()
+  })
+
   it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
     await services.replace(tabRegistration, [])

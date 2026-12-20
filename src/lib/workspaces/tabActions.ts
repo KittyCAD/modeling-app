@@ -2,11 +2,11 @@ import type { Workspace } from '@src/lib/workspaces/layout'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
+import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import {
   historyForTab,
-  newWorkspaceTabHistory,
   recentProjectHref,
   workspaceTabHistory,
   type WorkspaceTab,
@@ -118,11 +118,18 @@ export function createTabActions(
         const neighbor =
           current.slice(index + 1).find((tab) => !ids.has(tab.id)) ??
           current.slice(0, index).findLast((tab) => !ids.has(tab.id))
-        await router.navigate(neighbor?.href ?? PATHS.HOME, {
-          state: neighbor ? historyForTab(neighbor) : { emptyWorkspace: true },
-          replace: true,
+        let switched = false
+        await transitionTab(store, neighbor ?? 'empty', async () => {
+          if (!stillCurrent() || unsaved().length) return
+          await router.navigate(neighbor?.href ?? PATHS.HOME, {
+            state: neighbor
+              ? historyForTab(neighbor)
+              : { emptyWorkspace: true },
+            replace: true,
+          })
+          switched = true
         })
-        if (!stillCurrent() || unsaved().length) return
+        if (!switched || !stillCurrent() || unsaved().length) return
       }
       for (const id of ids) store.close(id)
     } finally {
@@ -148,15 +155,17 @@ export function createTabActions(
       if (!href) return
       if (tab && (typeof entry === 'string' || workspace))
         return leaveTabs([tab], href)
-      return router.navigate(href, { state: newWorkspaceTabHistory })
+      return openNewTab(store, router.navigate, href)
     },
     newTab: async () => {
       const router = getRouter()
       if (!router) return
-      await router.navigate(PATHS.HOME, {
-        replace: !store.items.peek().length,
-        state: workspaceTabHistory('home:' + crypto.randomUUID()),
-      })
+      await transitionTab(store, 'new', () =>
+        router.navigate(PATHS.HOME, {
+          replace: !store.items.peek().length,
+          state: workspaceTabHistory('home:' + crypto.randomUUID()),
+        })
+      )
     },
     closeTab: (id = store.activeId.peek()) =>
       leaveTabs(store.items.peek().filter((tab) => tab.id === id)),
