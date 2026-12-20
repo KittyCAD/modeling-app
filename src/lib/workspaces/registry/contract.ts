@@ -9,7 +9,7 @@ import type {
   createWorkspaceTabs,
   projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
-import type { ComponentType, ReactNode } from 'react'
+import type { ComponentType } from 'react'
 import type {
   EditorAreaContribution,
   EditorAreaGroup,
@@ -24,16 +24,10 @@ export type ProjectAreaProps = {
   active?: EditorAreaGroup
 }
 export interface GlobalAreaProps {
-  children?: ReactNode
   placement?: { id: string; arrangement: Pick<Arrangement, 'get'> }
-  welcome?: ReactNode
-  libraries?: ReactNode
 }
 export type AreaContext =
-  | ({
-      scope: 'global'
-      content?: ReadonlyMap<string, ReactNode>
-    } & Partial<GlobalAreaProps>)
+  | { scope: 'global' }
   | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
