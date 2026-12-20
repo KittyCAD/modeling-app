@@ -1,3 +1,5 @@
+import { area } from '@src/lib/workspaces/presets'
+import { createArrangement } from '@src/lib/workspaces/layout'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
@@ -13,6 +15,7 @@ import {
   matchKeymapKeystrokes,
 } from '@src/registry/contracts/keymap'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
@@ -2091,6 +2094,35 @@ describe('project screen', () => {
       await router.navigate('/home')
     })
     expect(original.signal.aborted).toBe(false)
+    const layout = area('notes', 'file', 'editors.code')
+    const arrangement = createArrangement({
+      id: 'notes',
+      label: 'Notes',
+      layout,
+      defaultScope: 'global',
+      defaultVersion: 1,
+    })
+    const host = render(
+      <WorkspaceHost
+        tabs={store}
+        arrangement={arrangement}
+        areas={services.get(workspaceAreasFacet)}
+        layout={layout}
+        update={arrangement.set}
+        context={{ scope: 'global' }}
+      />
+    )
+    const user = userEvent.setup()
+    const before = editors.areaGroups.peek()
+    await user.click(screen.getByRole('button', { name: 'Show area types' }))
+    await user.click(screen.getByRole('option', { name: /Bracket.*notes.md/ }))
+    const group = editors.areaGroups
+      .peek()
+      .find((item) => !before.includes(item))
+    expect(group?.editor).toBe(original)
+    await user.click(screen.getByRole('button', { name: /Unpin Code/ }))
+    expect(editors.areaGroups.peek()).toEqual(before)
+    host.unmount()
     await act(async () => {
       await router.navigate(-1)
     })
