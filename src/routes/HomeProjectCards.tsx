@@ -1,3 +1,4 @@
+import { libraryLink } from '@src/lib/home/libraryLink'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
@@ -40,6 +41,7 @@ export interface ProjectLibraryDragController {
 }
 
 interface ProjectLibraryPreviewRowProps {
+  selectLibrary?: (id?: string) => void
   library: ProjectLibrary
   projects: HomeProjectEntry[]
   query: string
@@ -71,6 +73,7 @@ export function ProjectLibraryMenuSlot({
 }
 
 export function ProjectLibraryPreviewRow({
+  selectLibrary,
   library,
   projects,
   query,
@@ -106,6 +109,7 @@ export function ProjectLibraryPreviewRow({
       <div className="group flex items-center gap-3 rounded-sm border border-transparent py-1 hover:border-primary/30 hover:bg-primary/5">
         <Link
           to={getProjectLibraryRoute(library)}
+          onClick={libraryLink(selectLibrary, library.id)}
           className="flex min-w-0 flex-1 items-center gap-3 !no-underline"
           data-testid="project-library-link"
         >
@@ -132,6 +136,7 @@ export function ProjectLibraryPreviewRow({
         </Link>
         <Link
           to={getProjectLibraryRoute(library)}
+          onClick={libraryLink(selectLibrary, library.id)}
           className="hidden flex-none select-none text-xs text-chalkboard-70 !no-underline dark:text-chalkboard-30 sm:block"
         >
           {projectCountLabel(projects.length)}
@@ -142,6 +147,7 @@ export function ProjectLibraryPreviewRow({
         />
         <Link
           to={getProjectLibraryRoute(library)}
+          onClick={libraryLink(selectLibrary, library.id)}
           aria-label={`Open ${library.title} library`}
           className="flex flex-none !no-underline"
         >

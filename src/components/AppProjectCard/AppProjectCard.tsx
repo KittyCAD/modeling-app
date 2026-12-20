@@ -224,12 +224,17 @@ function AppProjectCard({
   const projectName = getHomeProjectDisplayName(displayedProject)
   const canRename = projectActions.canRename(project)
   const canDelete = projectActions.canDelete(project)
-  const tabId = app.registry.optional(workspaceTabsService)?.activeId.value
+  const tabs = app.registry.optional(workspaceTabsService)
+  const tabId = tabs?.activeId.value
+  const activeTab = tabs?.items?.value.find((tab) => tab.id === tabId)
   const libraryTarget = homeProjectOpenTarget(project, projectActions)
   const destination = tabId
     ? homeProjectOpenTarget(project, projectActions, (href, newTab) =>
         navigate(href, {
-          state: newTab ? newWorkspaceTabHistory : workspaceTabHistory(tabId),
+          state:
+            newTab || (activeTab && activeTab.scope !== 'global')
+              ? newWorkspaceTabHistory
+              : workspaceTabHistory(tabId),
         })
       )
     : libraryTarget
