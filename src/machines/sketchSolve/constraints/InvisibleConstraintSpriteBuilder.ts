@@ -15,7 +15,6 @@ import {
   type ConstraintHoverPopup,
   type InvisibleConstraintObject,
   findInvisibleConstraintClusterIds,
-  findInvisibleConstraintsForSegment,
   getInvisibleConstraintAnchor,
   isInvisibleConstraintObject,
 } from '@src/machines/sketchSolve/constraints/invisibleConstraintSpriteUtils'
@@ -24,6 +23,7 @@ import { RENDER_ORDER } from '@src/machines/sketchSolve/renderOrder'
 export type InvisibleConstraintDisplayState = {
   showNonVisualConstraints: boolean
   constraintHoverPopups: ConstraintHoverPopup[]
+  constraintsForSegment: (segmentId: number) => number[]
 }
 
 const CONSTRAINT_HOVER_POPUP_KEY = 'constraintHoverPopup'
@@ -164,18 +164,14 @@ function getInvisibleConstraintWorldPositions(
   isSelected: boolean,
   isHovered: boolean
 ): InvisibleConstraintWorldPosition[] {
-  // Start from the anchor geometry-derived anchor, then offset it by 15px
-  const naturalAnchor = getInvisibleConstraintAnchor(obj, objects)
-  const naturalPosition = naturalAnchor
-    ? offsetWorldPosition(group, naturalAnchor, sceneInfra, {
-        x: -15,
-        y: -15,
-      })
-    : null
-
   // Global toggle: show hidden constraints at their anchored position.
   if (displayState.showNonVisualConstraints) {
-    const clusterConstraintIds = findInvisibleConstraintClusterIds(obj, objects)
+    const naturalAnchor = getInvisibleConstraintAnchor(obj, objects)
+    const clusterConstraintIds = findInvisibleConstraintClusterIds(
+      obj,
+      objects,
+      displayState.constraintsForSegment
+    )
     const clusterIndex = clusterConstraintIds.indexOf(obj.id)
 
     return naturalAnchor !== null && clusterIndex !== -1
@@ -211,7 +207,7 @@ function getInvisibleConstraintWorldPositions(
         popup,
         popupIndex,
         obj.id,
-        objects,
+        displayState.constraintsForSegment(popup.segmentId),
         sceneInfra
       )
     }
@@ -222,7 +218,7 @@ function getInvisibleConstraintWorldPositions(
         selectedPopup,
         displayState.constraintHoverPopups.length,
         obj.id,
-        objects,
+        displayState.constraintsForSegment(selectedPopup.segmentId),
         sceneInfra
       ).map((position) => ({
         ...position,
@@ -239,10 +235,14 @@ function getInvisibleConstraintWorldPositions(
 
   // Outside preview mode, keep directly selected or hovered constraints visible.
   if (isSelected || isHovered) {
-    return naturalPosition
+    const naturalAnchor = getInvisibleConstraintAnchor(obj, objects)
+    return naturalAnchor
       ? [
           {
-            position: naturalPosition,
+            position: offsetWorldPosition(group, naturalAnchor, sceneInfra, {
+              x: -15,
+              y: -15,
+            }),
             renderOrder: RENDER_ORDER.INVISIBLE_CONSTRAINT,
           },
         ]
@@ -257,14 +257,10 @@ function getConstraintHoverPopupPositions(
   popup: ConstraintHoverPopup,
   popupIndex: number,
   objId: number,
-  objects: ApiObject[],
+  hoverPreviewConstraintIds: number[],
   sceneInfra: SceneInfra
 ): InvisibleConstraintWorldPosition[] {
   // Hover previews ignore the anchor and lay related badges out near the cursor.
-  const hoverPreviewConstraintIds = findInvisibleConstraintsForSegment(
-    objects[popup.segmentId],
-    objects
-  )
   const hoverPreviewIndex = hoverPreviewConstraintIds.indexOf(objId)
   return hoverPreviewIndex === -1
     ? []

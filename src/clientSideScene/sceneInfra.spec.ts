@@ -1,3 +1,4 @@
+import { Object3D, Vector2, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { SceneInfra } from '@src/clientSideScene/sceneInfra'
@@ -28,6 +29,45 @@ describe('SceneInfra callback resets', () => {
     sceneInfra.resetMouseListeners()
 
     expect(sceneInfra.onMouseDownSelection).toBeUndefined()
+  })
+})
+
+describe('SceneInfra sketch drags', () => {
+  it('picks the ring only if a drag callback reads intersections', async () => {
+    const sceneInfra = makeSceneInfraForCallbacksTest()
+    const object = new Object3D()
+    const point = new Vector3(1, 2, 0)
+    const hits = [{ object, point, distance: 1 }]
+    const raycast = vi.spyOn(sceneInfra, 'raycastRing').mockReturnValue(hits)
+    vi.spyOn(sceneInfra, 'getPlaneIntersectPoint').mockReturnValue({
+      intersection: hits[0],
+      twoD: new Vector2(1, 2),
+      threeD: point,
+    })
+    const positions: Vector3[] = []
+    const event = new MouseEvent('mousemove', { buttons: 1 })
+    sceneInfra.setCallbacks({
+      onMouseDownSelection: () => true,
+      onDrag: ({ intersectionPoint }) => {
+        positions.push(intersectionPoint.threeD)
+      },
+    })
+    sceneInfra.selected = {
+      object,
+      mouseDownVector: new Vector2(),
+      hasBeenDragged: true,
+    }
+    await sceneInfra.onMouseMove(event)
+    expect(positions).toEqual([point])
+    expect(raycast).not.toHaveBeenCalled()
+
+    sceneInfra.onDragCallback = (args) => {
+      const firstRead = args.intersects
+      expect(firstRead).toBe(hits)
+      expect(args.intersects).toBe(firstRead)
+    }
+    await sceneInfra.onMouseMove(event)
+    expect(raycast).toHaveBeenCalledTimes(1)
   })
 })
 
