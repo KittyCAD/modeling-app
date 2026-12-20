@@ -25,6 +25,7 @@ const sections = {
     'kcl.logs',
     'markdown.preview',
     'kcl.modeling',
+    'viewer',
     'kcl.named-views',
     'files',
     'kcl.variables',
