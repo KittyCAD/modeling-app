@@ -69,26 +69,30 @@ function fixture() {
   }
 }
 
-it('shares geometry and preserves the original materials and authored finish', () => {
-  const f = fixture()
-  const freeGeometry = vi.spyOn(f.geometry, 'dispose')
-  f.studio.toggle(f.renderer)
-  const [metal, paint] = f.current()!.children as Mesh[]
-  expect(metal.geometry).toBe(f.geometry)
-  expect(metal.material).toMatchObject({ roughness: 0.235, metalness: 0.92 })
-  expect(f.metal).toMatchObject({ roughness: 1, metalness: 1 })
-  expect(paint.material).toMatchObject({
-    color: f.paint.color,
-    roughness: 0.45,
-    metalness: 0.2,
-    opacity: 0.8,
-  })
-  f.studio.toggle(f.renderer)
-  expect(f.current()).toBeNull()
-  expect(f.container.className).toBe('')
-  expect(f.dispose).toHaveBeenCalledOnce()
-  expect(freeGeometry).not.toHaveBeenCalled()
-})
+it.each([0.7, 1])(
+  'styles default gray at roughness %s and preserves authored finishes',
+  (roughness) => {
+    const f = fixture()
+    f.metal.roughness = roughness
+    const freeGeometry = vi.spyOn(f.geometry, 'dispose')
+    f.studio.toggle(f.renderer)
+    const [metal, paint] = f.current()!.children as Mesh[]
+    expect(metal.geometry).toBe(f.geometry)
+    expect(metal.material).toMatchObject({ roughness: 0.235, metalness: 0.92 })
+    expect(f.metal).toMatchObject({ roughness, metalness: 1 })
+    expect(paint.material).toMatchObject({
+      color: f.paint.color,
+      roughness: 0.45,
+      metalness: 0.2,
+      opacity: 0.8,
+    })
+    f.studio.toggle(f.renderer)
+    expect(f.current()).toBeNull()
+    expect(f.container.className).toBe('')
+    expect(f.dispose).toHaveBeenCalledOnce()
+    expect(freeGeometry).not.toHaveBeenCalled()
+  }
+)
 
 it('captures at the viewport aspect and releases only temporary resources', async () => {
   const f = fixture()

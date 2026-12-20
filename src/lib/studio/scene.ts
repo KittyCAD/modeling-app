@@ -24,7 +24,7 @@ import {
 // Tall strips give turned parts distinct highlights at any viewing angle.
 function studioLight(renderer: WebGPURenderer) {
   const room = new Scene()
-  room.background = new Color(0.08, 0.085, 0.095)
+  room.background = new Color(0.058, 0.065, 0.08)
   const plane = new PlaneGeometry()
   const lights: MeshBasicMaterial[] = []
   function panel(
@@ -36,7 +36,7 @@ function studioLight(renderer: WebGPURenderer) {
     brightness: number
   ) {
     const material = new MeshBasicMaterial({
-      color: new Color().setScalar(brightness),
+      color: new Color(0.96, 1, 1.1).multiplyScalar(brightness),
     })
     lights.push(material)
     const box = new Mesh(plane, material)
@@ -45,20 +45,20 @@ function studioLight(renderer: WebGPURenderer) {
     box.scale.set(w, h, 1)
     room.add(box)
   }
-  panel(-1, 0.1, 0.4, 0.64, 3, 1.95)
-  panel(-1, 0.12, -0.32, 0.1, 3, 3)
-  panel(-0.38, 0.2, -1, 0.45, 3, 0.65)
-  panel(0.3, 0.1, -1, 0.25, 3, 2.4)
-  panel(1, 0.2, -0.45, 0.9, 3, 0.52)
-  panel(1, 0.25, 0.32, 0.19, 3, 3.2)
-  panel(0.65, 0.18, 1, 0.42, 3, 0.65)
-  panel(-0.1, 0.1, 1, 0.16, 3, 2.3)
-  panel(-0.5, 0.25, 1, 0.38, 3, 0.55)
+  panel(-1, 0.1, 0.4, 0.52, 3, 2.7)
+  panel(-1, 0.12, -0.32, 0.09, 3, 5)
+  panel(-0.12, 0.1, -1, 0.09, 3, 2.4)
+  panel(0.48, 0.1, -1, 0.25, 3, 3.6)
+  panel(1, 0.2, -0.45, 0.86, 3, 0.46)
+  panel(1, 0.25, 0.32, 0.16, 3, 4)
+  panel(0.65, 0.18, 1, 0.32, 3, 0.7)
+  panel(-0.1, 0.1, 1, 0.12, 3, 4)
+  panel(-0.5, 0.25, 1, 0.32, 3, 0.53)
   panel(0.15, 1, -0.1, 2.4, 2.3, 0.76)
-  panel(-0.1, -1, 0, 2.3, 2.2, 0.3)
+  panel(-0.1, -1, 0, 2.3, 2.2, 0.22)
   const pmrem = new PMREMGenerator(renderer)
   try {
-    return pmrem.fromScene(room, 0.045, 0.1, 10, { size: 128 })
+    return pmrem.fromScene(room, 0.02, 0.1, 10, { size: 128 })
   } finally {
     pmrem.dispose()
     plane.dispose()
@@ -69,14 +69,15 @@ function studioLight(renderer: WebGPURenderer) {
 function studioMaterial(source: Material) {
   if (!(source instanceof MeshStandardNodeMaterial)) return source.clone()
   const material = new MeshStandardNodeMaterial().copy(source)
-  // The engine's unstyled GLB material. Keep authored finishes and colors intact.
+  // The engine's unstyled gray has roughness 0.7 in visual exports and 1
+  // in older GLBs. Leave authored colors and finishes intact.
   const { r, g, b } = source.color
   if (
     r === 0.9 &&
     g === 0.9 &&
     b === 0.9 &&
     source.metalness === 1 &&
-    source.roughness === 1 &&
+    (source.roughness === 0.7 || source.roughness === 1) &&
     source.opacity === 1 &&
     !source.map &&
     !source.metalnessMap &&
