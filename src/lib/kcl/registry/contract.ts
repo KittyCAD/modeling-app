@@ -1,4 +1,5 @@
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
+import type { StudioRenderer } from '@src/lib/studio/studio'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
@@ -83,6 +84,7 @@ export interface ModelingViewContext {
   }
   viewExecution: Pick<KclViewExecution, 'state'>
   render: () => Promise<void>
+  readonly localRenderer?: StudioRenderer | null
   cameraShortcuts: ReadonlySignal<CameraShortcutHints>
   attachCameraViewport: AttachCameraViewport
   wasm: Promise<ModuleType>

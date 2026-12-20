@@ -435,6 +435,9 @@ export const kclEditorsExtension = factory({
         },
         viewExecution,
         render: requestRender,
+        get localRenderer() {
+          return session.resource.value?.sceneInfra?.localRenderer
+        },
         attachCameraViewport: camera.attach,
         cameraShortcuts: camera.shortcuts,
         get wasm() {

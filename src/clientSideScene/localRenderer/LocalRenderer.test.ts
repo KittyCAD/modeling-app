@@ -20,6 +20,7 @@ import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import type ModelingAppFile from '@src/lib/modelingAppFile'
 import { Signal } from '@src/lib/signal'
 import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
+import type { StudioScene } from '@src/lib/studio/scene'
 import { Themes } from '@src/lib/theme'
 import { reportRejection } from '@src/lib/trap'
 import {
@@ -610,6 +611,19 @@ describe('local GLB loading', () => {
       f.renderer.dispose()
     }
   )
+
+  it('releases the Studio preview for plane picking and sketch editing', () => {
+    const { renderer } = planeFixture()
+    renderer.setDefaultPlaneVisibility({ xy: false, xz: false, yz: false })
+    const dispose = vi.fn()
+    renderer.setStudioScene({ dispose } as unknown as StudioScene)
+    renderer.setDefaultPlaneVisibility({ xy: true, xz: true, yz: true })
+    expect(dispose).toHaveBeenCalledOnce()
+    renderer.setStudioScene({ dispose } as unknown as StudioScene)
+    renderer.setPickingEnabled(false)
+    expect(dispose).toHaveBeenCalledTimes(2)
+    renderer.dispose()
+  })
 
   it('does not pick while dragging, in sketch editing, or outside the canvas', async () => {
     const f = planeFixture()
