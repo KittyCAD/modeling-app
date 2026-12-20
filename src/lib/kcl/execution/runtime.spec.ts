@@ -43,6 +43,9 @@ async function runtime(
   hooks: Partial<
     Pick<
       Parameters<typeof createKclRuntime>[1],
+      | 'engineSessionId'
+      | 'implicitFieldEnabled'
+      | 'pullImplicitSnapshot'
       | 'trackExecution'
       | 'rejectAllModelingCommands'
       | 'waitForAllModelingCommands'
@@ -837,4 +840,91 @@ it('interrupts an active run once and clears its executing state after native cl
   expect(reject).toHaveBeenCalledOnce()
   expect(model.executing.peek()).toBe(false)
   expect(model.logs.peek()).toEqual([])
+})
+
+it('binds an implicit editing lease to the accepted token and revokes it before publishing superseded work', async () => {
+  const field = JSON.stringify({
+    version: 1,
+    revision: 0,
+    body: 'test',
+    bounds: [
+      [-1, -1, 0],
+      [1, 1, 2],
+    ],
+    nodes: [
+      {
+        op: 'base',
+        origin: [0, 0, 0],
+        x: [1, 0, 0],
+        y: [0, 1, 0],
+        normal: [0, 0, 1],
+        length: 2,
+        curves: [['circle', [0, 0], 1]],
+      },
+    ],
+  })
+  const pull =
+    vi.fn<
+      NonNullable<
+        Parameters<typeof createKclRuntime>[1]['pullImplicitSnapshot']
+      >
+    >()
+  const accepted = (token: string) => ({
+    type: 'implicit_snapshot_result' as const,
+    request_id: token,
+    execution_token: token,
+    version: 1 as const,
+    bytes: field.length,
+    native_solids: 0,
+    field,
+  })
+  pull.mockResolvedValue(undefined)
+  pull.mockResolvedValueOnce(accepted('original'))
+  const model = await runtime(wasm, createSettings(), [], {
+    engineSessionId: 'field-connection',
+    implicitFieldEnabled: () => true,
+    pullImplicitSnapshot: pull,
+  })
+  const start = '@settings(kclVersion = 3.0)\nanswer = 1'
+  const result = await model.execute(snapshot(start))
+  let release = () => {}
+  const invalidate = vi.fn(async () => release())
+  expect(model.borrowModel(invalidate, 'stale')).toBeInstanceOf(Error)
+  const lease = model.borrowModel(invalidate, 'original')
+  if (lease instanceof Error) throw lease
+  release = lease.release
+  expect(lease.nativeHost.implicitReplay).toBe(true)
+
+  const owned = start.replace('= 1', '= 2')
+  lease.source(owned)
+  model.interrupt(() => owned)
+  expect(lease.isCurrent()).toBe(true)
+  expect(await lease.nativeHost.run(async () => 'draft')).toBe('draft')
+  expect(pull).toHaveBeenCalledTimes(1)
+
+  const started = Promise.withResolvers<undefined>()
+  const solver = Promise.withResolvers<typeof result>()
+  const work = lease.nativeHost.run(
+    async () => {
+      started.resolve(undefined)
+      return solver.promise
+    },
+    (output) => output
+  )
+  await started.promise
+  const external = start.replace('= 1', '= 3')
+  model.interrupt(() => external)
+  expect(lease.source(start)).toBe(false)
+  solver.resolve(result)
+  await expect(work).rejects.toMatchObject({ name: 'AbortError' })
+  expect(pull.mock.calls).toEqual([['succeeded_and_drained'], ['failed']])
+  expect(model.implicitField.peek()).toEqual({ kind: 'pending' })
+
+  pull.mockResolvedValueOnce(accepted('replacement'))
+  await model.execute(snapshot(external))
+  expect(invalidate).toHaveBeenCalledOnce()
+  expect(model.implicitField.peek()).toMatchObject({
+    kind: 'ready',
+    token: 'replacement',
+  })
 })

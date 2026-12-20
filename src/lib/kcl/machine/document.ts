@@ -39,7 +39,8 @@ const configured = new WeakSet<Editor>()
 export function createModelingDocumentAdapter(
   editor: Editor,
   recordRuntimeSource: (text: string) => void,
-  onDocumentChangedElsewhere: (text: string) => 'defer' | undefined
+  onDocumentChangedElsewhere: (text: string) => 'defer' | undefined,
+  canPublish = () => true
 ) {
   const owner = Symbol('modeling history')
   let view: EditorView | undefined
@@ -140,6 +141,7 @@ export function createModelingDocumentAdapter(
         dispatchTransactions: (transactions, target) => {
           if (
             closed ||
+            !canPublish() ||
             deferred ||
             editor.signal.aborted ||
             (editor.readOnly.peek() && transactions.some((tr) => tr.docChanged))
@@ -158,6 +160,12 @@ export function createModelingDocumentAdapter(
               continue
             sending = true
             try {
+              // Record changed source before publication can trigger execution.
+              // Effect-only commits publish their checkpoints without re-recording
+              // the text already recorded during the interactive edit.
+              if (!canPublish()) return
+              if (transaction.docChanged)
+                recordRuntimeSource(transaction.state.doc.toString())
               // Match Code surfaces: history records the editing view's cursor,
               // while ordinary selection moves remain local to that view.
               if (!editor.state.selection.eq(transaction.startState.selection))
@@ -165,11 +173,6 @@ export function createModelingDocumentAdapter(
                   selection: transaction.startState.selection,
                   annotations: Transaction.addToHistory.of(false),
                 })
-              // Record changed source before publication can trigger execution.
-              // Effect-only commits publish their checkpoints without re-recording
-              // the text already recorded during the interactive edit.
-              if (transaction.docChanged)
-                recordRuntimeSource(transaction.state.doc.toString())
               const isolation = transaction.annotation(isolateHistory)
               editor.dispatch({
                 changes: transaction.changes,

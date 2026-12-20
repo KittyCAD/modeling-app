@@ -117,6 +117,7 @@ export async function createKclRuntime(
   const executionRevision = signal(0)
   const implicitField = signal<ImplicitFieldView | null>(null)
   let currentField: Extract<ImplicitFieldView, { kind: 'ready' }> | undefined
+  let fieldGeneration: number | null | undefined
   let inputRevision = 0
   const isImplicit = () => engine.implicitFieldEnabled?.() === true
   const executionElapsedMs = signal<number | null>(null)
@@ -149,14 +150,26 @@ export async function createKclRuntime(
         return engine.geometryOnly
       },
       startNewSession: engine.startNewSession.bind(engine),
-      sendModelingCommandFromWasm:
-        engine.sendModelingCommandFromWasm.bind(engine),
+      sendModelingCommandFromWasm(
+        ...args: Parameters<NativeEngine['sendModelingCommandFromWasm']>
+      ) {
+        if (isImplicit() && !executing.peek())
+          return Promise.reject(
+            new Error('No guarded implicit execution owns this command')
+          )
+        return engine.sendModelingCommandFromWasm(...args)
+      },
       fireModelingCommandFromWasm(
         id: string,
         range: string,
         command: string,
         ranges: string
       ) {
+        if (isImplicit() && !executing.peek()) {
+          // The Wasm import catches synchronous failures from this void callback.
+          // eslint-disable-next-line suggest-no-throw/suggest-no-throw
+          throw new Error('No guarded implicit execution owns this command')
+        }
         return engine.fireModelingCommandFromWasm(
           id,
           range,
@@ -185,6 +198,9 @@ export async function createKclRuntime(
     configuration: string
     invalidate: () => Promise<void>
     incomplete?: { text: string; error: Error }
+    implicitSession?: string
+    revoked?: boolean
+    ownedSource?: string
   }
   let sketch: ModelOwner | undefined
   const matchesSketch = (
@@ -207,6 +223,17 @@ export async function createKclRuntime(
         return false
     }
     return true
+  }
+  const acceptField = (
+    snapshot: { field: string; execution_token: string },
+    result: ExecState
+  ) => {
+    currentField = {
+      kind: 'ready',
+      token: snapshot.execution_token,
+      field: packFieldScene(JSON.parse(snapshot.field) as unknown),
+    }
+    fieldGeneration = result.engineSceneGeneration
   }
   const executionProgram = (
     snapshot: KclSourceSnapshot,
@@ -339,21 +366,15 @@ export async function createKclRuntime(
             )
           }
           if (snapshot) {
-            const decoded: unknown = JSON.parse(snapshot.field)
-            const field = packFieldScene(decoded)
-            currentField = {
-              kind: 'ready',
-              token: snapshot.execution_token,
-              field,
-            }
+            acceptField(snapshot, result)
           } else if (
             !currentField ||
-            result.engineSceneGeneration !== state.peek().engineSceneGeneration
+            result.engineSceneGeneration !== fieldGeneration
           ) {
             return yield* Effect.fail(new ImplicitFieldReplayRequired())
           }
           if (!fieldIsCurrent()) return yield* Effect.fail(interrupted())
-          implicitField.value = currentField
+          implicitField.value = currentField ?? null
         }
         if (disposed)
           return yield* Effect.fail(new Error('The KCL scene closed'))
@@ -511,12 +532,110 @@ export async function createKclRuntime(
       return response
     },
   }
+  function implicitLeaseHost(owner: ModelOwner): NativeContextHost {
+    const current = () =>
+      sketch === owner &&
+      !owner.revoked &&
+      !disposed &&
+      engine.engineSessionId === owner.implicitSession &&
+      isImplicit()
+
+    return {
+      ...nativeContextHost,
+      implicitReplay: true,
+      run: <T>(
+        work: () => Promise<T>,
+        evaluated?: (value: T) => ExecState | null
+      ) =>
+        enqueue(async () => {
+          if (!current()) return Promise.reject(interrupted())
+          if (!evaluated) {
+            const value = await work()
+            return current() ? value : Promise.reject(interrupted())
+          }
+
+          const stopTracking = engine.trackExecution()
+          const sourceRevision = inputRevision
+          batch(() => {
+            executionRevision.value++
+            executing.value = true
+            implicitField.value = { kind: 'pending' }
+          })
+          let acknowledged = false
+          try {
+            const value = await work()
+            await engine.waitForAllModelingCommands()
+            if (!current()) return await Promise.reject(interrupted())
+            const output = evaluated(value)
+            if (!output) {
+              await engine.pullImplicitSnapshot?.('failed')
+              acknowledged = true
+              return value
+            }
+            const outcome = await engine.pullImplicitSnapshot?.(
+              'succeeded_and_drained'
+            )
+            acknowledged = true
+            if (!current()) return await Promise.reject(interrupted())
+            if (outcome?.type === 'implicit_snapshot_error')
+              return await Promise.reject(
+                new Error(
+                  `Implicit sketch execution rejected: ${outcome.reason}`
+                )
+              )
+            if (outcome) acceptField(outcome, output)
+            const field = currentField
+            if (!field || output.engineSceneGeneration !== fieldGeneration)
+              return await Promise.reject(new ImplicitFieldReplayRequired())
+            batch(() => {
+              state.value = output
+              implicitField.value = field
+              failed.value = false
+            })
+            return value
+          } finally {
+            if (
+              !acknowledged &&
+              engine.engineSessionId === owner.implicitSession
+            ) {
+              // Let Rust send End even on a rejected or superseded operation.
+              await engine.waitForAllModelingCommands().catch(() => undefined)
+              await engine
+                .pullImplicitSnapshot?.('failed')
+                .catch(() => undefined)
+            }
+            if (
+              !disposed &&
+              engine.engineSessionId === owner.implicitSession &&
+              sourceRevision === inputRevision &&
+              implicitField.peek()?.kind === 'pending'
+            ) {
+              failed.value = true
+              implicitField.value = { kind: 'failed' }
+            }
+            executing.value = false
+            stopTracking()
+          }
+        }),
+    }
+  }
+
   return {
     nativeContextHost,
     // The native call must unwind before the queue advances. Reject only
     // modeling RPCs so camera and scene commands remain usable.
-    interrupt: () => {
+    interrupt: (documentText?: () => string) => {
       if (isImplicit()) {
+        if (
+          sketch?.implicitSession &&
+          documentText !== undefined &&
+          sketch.ownedSource === documentText() &&
+          !sketch.revoked
+        ) {
+          sketch.ownedSource = undefined
+          return
+        }
+        if (sketch?.implicitSession) sketch.revoked = true
         // Let the guarded queue see the actual ordered End from Wasm; rejecting
         // its inflight promises could strand the previous execution scope.
         inputRevision++
@@ -527,20 +646,41 @@ export async function createKclRuntime(
       engine.executionIsStale = true
       engine.rejectAllModelingCommands()
     },
-    /** The machine owns native edits until external source/settings changes require a full executor run. */
-    borrowModel: (invalidate: () => Promise<void>) => {
-      if (isImplicit())
-        return new Error('Sketch editing requires a native scene')
+    /** The machine owns interactive edits until external input requires a full execution. */
+    borrowModel: (
+      invalidate: () => Promise<void>,
+      selectionToken?: string | null
+    ) => {
+      const implicitSession = isImplicit() ? engine.engineSessionId : undefined
+      if (
+        isImplicit() &&
+        (!implicitSession ||
+          executing.peek() ||
+          failed.peek() ||
+          !sources.peek() ||
+          !selectionToken ||
+          implicitField.peek()?.kind !== 'ready' ||
+          selectionToken !== currentField?.token)
+      )
+        return new Error(
+          'Sketch editing requires the current selectable implicit scene'
+        )
       if (disposed || disposing || sketch)
         return new Error('The native model already has an editing owner')
       const owner: ModelOwner = {
         configuration: executedConfiguration ?? settings(),
         invalidate,
+        implicitSession,
       }
       sketch = owner
-      const current = () => sketch === owner && !disposed
+      const current = () =>
+        sketch === owner &&
+        !owner.revoked &&
+        !disposed &&
+        (!implicitSession ||
+          (isImplicit() && engine.engineSessionId === implicitSession))
       const source = (text: string, result?: ReturnType<typeof parse>) => {
-        if (!current() || !entrypoint) return
+        if (!current() || !entrypoint) return false
         const parsed = result ?? parse(text, wasm)
         owner.incomplete = undefined
         files = new Map(files).set(entrypoint, new TextEncoder().encode(text))
@@ -550,13 +690,21 @@ export async function createKclRuntime(
           if (!isErr(annotation)) fileSettings.value = annotation
         }
         sources.value = { src: entrypoint, files: new Map(files) }
+        if (implicitSession) owner.ownedSource = text
       }
       return {
         source,
+        nativeHost: implicitSession
+          ? implicitLeaseHost(owner)
+          : nativeContextHost,
+        isCurrent: current,
+        revoke: () => {
+          if (implicitSession) owner.revoked = true
+        },
         // A partial edit in Code cannot identify which sketch was removed.
         // Keep the last native model until a complete program replaces it.
         editSketchSource: (text: string): 'defer' | undefined => {
-          if (!current()) return 'defer'
+          if (!current() || implicitSession) return 'defer'
           const ast = parse(text, wasm)
           if (!isErr(ast) && resultIsOk(ast)) {
             source(text, ast)
@@ -574,10 +722,10 @@ export async function createKclRuntime(
           return 'defer'
         },
         publish: (output: ExecState) => {
-          if (current()) state.value = output
+          if (current() && !implicitSession) state.value = output
         },
         completed: (detail: SceneExecutionDoneDetail) => {
-          if (!current()) return
+          if (!current() || implicitSession) return
           executionRevision.value++
           failed.value = !detail.successful
           events.dispatchEvent(
@@ -611,6 +759,8 @@ export async function createKclRuntime(
         return Promise.reject(new Error('The KCL scene closed'))
       if (sketch) {
         if (
+          !sketch.revoked &&
+          !(sketch.implicitSession && failed.peek()) &&
           matchesSketch(snapshot, configuration) &&
           fsZds.join(snapshot.src) === entrypoint
         )
@@ -623,6 +773,7 @@ export async function createKclRuntime(
             incomplete.text
         )
           return Promise.reject(incomplete.error)
+        if (sketch.implicitSession) sketch.revoked = true
         await sketch.invalidate()
       }
       return execute(snapshot, configuration)

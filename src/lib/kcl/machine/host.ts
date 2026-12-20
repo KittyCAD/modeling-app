@@ -132,7 +132,10 @@ export async function openMachineModelingOwner(
     context.scene.peek() !== scene
   )
     return new Error('The executed model changed before its machine opened')
-  const lease = scene.runtime.borrowModel(invalidate)
+  const lease = scene.runtime.borrowModel(
+    invalidate,
+    scene.sceneInfra.localRenderer?.implicitSelectionToken
+  )
   if (isErr(lease)) return lease
   const rollback: Array<() => void> = [lease.release]
   let published = false
@@ -156,7 +159,7 @@ export async function openMachineModelingOwner(
         if (before !== context.editor.state.doc)
           await model.flushPendingEditorExecution()
       },
-      scene.runtime.nativeContextHost
+      lease.nativeHost ?? scene.runtime.nativeContextHost
     )
     rollback.push(() => rust.destroy())
     const document = createModelingDocumentAdapter(
@@ -170,10 +173,15 @@ export async function openMachineModelingOwner(
         ) {
           // The manager's direct-edit handler updates sketch geometry and
           // detects removal. A full scene execution would first exit the tool.
+          if (lease.nativeHost?.implicitReplay) {
+            void invalidate().catch(reportRejection)
+            return 'defer'
+          }
           return lease.editSketchSource(text)
         }
         void invalidate().catch(reportRejection)
-      }
+      },
+      lease.isCurrent
     )
     rollback.push(document.dispose)
     const model = new KclManager(
@@ -242,7 +250,8 @@ export async function openMachineModelingOwner(
       return new Error('The document changed while its machine was opening')
     const actor = createActor(modelingMachine, {
       input: {
-        isSceneCurrent: () => context.scene.peek() === scene,
+        isSceneCurrent: () =>
+          context.scene.peek() === scene && lease.isCurrent?.() !== false,
         kclManager: model,
         canExportSolidWorks: deps.canExportSolidWorks,
         engineCommandManager: manager,
@@ -792,6 +801,7 @@ export async function openMachineModelingOwner(
       // Stop document publication first. The legacy exit flow may finish native
       // draft cleanup, but cannot overwrite a newer canonical source snapshot.
       document.suspend()
+      lease.revoke?.()
       scene.sceneInfra.resetMouseListeners()
       try {
         await waitFor(

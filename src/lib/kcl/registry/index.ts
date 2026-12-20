@@ -337,7 +337,9 @@ export const kclEditorsExtension = factory({
         editor.subscribe((update) => {
           if (update.docChanged) {
             session.noteSourceEdit()
-            session.resource.peek()?.runtime.interrupt()
+            session.resource
+              .peek()
+              ?.runtime.interrupt(() => update.state.doc.toString())
           }
         })
       )

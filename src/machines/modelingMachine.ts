@@ -28,7 +28,10 @@ import type {
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
 import type { OutputFormat3d } from '@rust/kcl-lib/bindings/ModelingCmd'
-import { enterSketchModeAndSyncCamera } from '@src/clientSideScene/CameraControls'
+import {
+  enterSketchModeAndSyncCamera,
+  type ImplicitSketchCamera,
+} from '@src/clientSideScene/CameraControls'
 import type { KclManager } from '@src/lang/KclManager'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
@@ -185,6 +188,21 @@ export async function positionLocalSketchSolveCamera(
   )
 }
 
+function captureImplicitSketchCamera(
+  kclManager: KclManager,
+  engine: ConnectionManager,
+  plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane
+): ImplicitSketchCamera | Error | undefined {
+  if (!engine.implicitFieldEnabled()) return
+  const { connection } = engine
+  if (plane.type !== 'extrudeFace') return { connection }
+  const support = kclManager.sceneInfra.localRenderer?.getImplicitSketchSupport(
+    plane.faceId
+  )
+  if (!support) return new Error('No current planar sketch support')
+  return { connection, faceCenter: support.center }
+}
+
 async function enterSketchSolveFromSketchBlockArtifact({
   sketchBlockArtifact,
   kclManager,
@@ -237,11 +255,18 @@ async function enterSketchSolveFromSketchBlockArtifact({
 
   const id =
     planeData.type === 'extrudeFace' ? planeData.faceId : planeData.planeId
+  const implicitCamera = captureImplicitSketchCamera(
+    kclManager,
+    engineCommandManager,
+    planeData
+  )
+  if (isErr(implicitCamera)) return reject(implicitCamera)
   await enterSketchModeAndSyncCamera(
     engineCommandManager,
     id,
     kclManager.sceneInfra.camControls,
-    planeData.type === 'extrudeFace'
+    planeData.type === 'extrudeFace',
+    implicitCamera
   )
   if (engineCommandManager.geometryOnly) {
     await positionLocalSketchSolveCamera(kclManager, planeData, signal)
@@ -1288,6 +1313,15 @@ export const modelingMachine = setup({
           return reject(new Error('No active project to start a sketch in.'))
         }
 
+        // newSketch can publish a successor token. Capture the selected face's
+        // camera support before starting that guarded execution.
+        const implicitCamera = captureImplicitSketchCamera(
+          kclManager,
+          engineCommandManager,
+          result
+        )
+        if (isErr(implicitCamera)) return reject(implicitCamera)
+
         // Construct SketchCtor based on the result
         let sketchArgs: SketchCtor
         const setProgramOutcome = await rustContext.hackSetProgram(
@@ -1374,11 +1408,13 @@ export const modelingMachine = setup({
 
         const id =
           result.type === 'extrudeFace' ? result.faceId : result.planeId
+        if (implicitCamera && signal.aborted) return reject(signal.reason)
         await enterSketchModeAndSyncCamera(
           engineCommandManager,
           id,
           kclManager.sceneInfra.camControls,
-          result.type === 'extrudeFace'
+          result.type === 'extrudeFace',
+          implicitCamera
         )
         if (engineCommandManager.geometryOnly) {
           await positionLocalSketchSolveCamera(kclManager, result, signal)

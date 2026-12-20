@@ -1,3 +1,4 @@
+import type { ExecState } from '@src/lang/wasm'
 import type { Context } from '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib'
 
 /**
@@ -22,8 +23,16 @@ export interface NativeContextHost {
   projectSourceFiles: () => readonly { path: string; text: string }[]
   /** Return the runtime's existing context; this does not allocate another one. */
   create: () => Promise<Context>
-  /** Queue an operation alongside the runtime's execution and exports. */
-  run: <T>(work: () => Promise<T>) => Promise<T>
+  /** Real frontend operations of an opted-in implicit lease use full replay on change. */
+  readonly implicitReplay?: true
+  /**
+   * Queue a frontend operation. A real execution supplies its accepted state,
+   * or null when the frontend returns an execution failure as a value.
+   */
+  run: <T>(
+    work: () => Promise<T>,
+    evaluated?: (value: T) => ExecState | null
+  ) => Promise<T>
   /**
    * Deliver a reply outside the operation queue: the running operation may be
    * waiting for it. Replies remain allowed during closing until memory is freed.
