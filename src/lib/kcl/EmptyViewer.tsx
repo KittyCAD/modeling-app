@@ -27,9 +27,7 @@ export function EmptyViewer() {
       ) : (
         <>
           {file && <strong className="break-all text-default">{file}</strong>}
-          {file && /\.ste?p$/i.test(file)
-            ? 'STEP files can be quoted without a preview.'
-            : 'Select a KCL file to preview the model.'}
+          Select a KCL file to model it or open a STEP file in 3D Viewer.
         </>
       )}
     </div>
