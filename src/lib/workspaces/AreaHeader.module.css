@@ -54,6 +54,11 @@
   opacity: 0;
 }
 
+.area:is([data-area-type="home.composer"], [data-area-type="ttc"])
+  > header::before {
+  @apply text-chat;
+}
+
 .area:focus-within > header::before {
   opacity: 0.12;
 }
