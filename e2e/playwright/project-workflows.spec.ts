@@ -16,7 +16,6 @@ import { expect, test as appTest } from '@e2e/playwright/zoo-test'
 import { test as browserTest } from '@e2e/playwright/base-test'
 import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
-import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
 import { waitForAppLoad } from '@e2e/playwright/lib/appSetup'
 import { uploadedProject } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -120,90 +119,80 @@ async function expectEditor(page: Page, code: string) {
   })
 }
 
-for (const localRenderer of [false, true]) {
-  test(
-    `reuses the saved thumbnail on reopen and frames it after editing with ${localRenderer ? 'local rendering' : 'streaming'}`,
-    {
-      tag: localRenderer ? '@web' : ['@web', '@streamRenderer'],
-    },
-    async ({ page, context }, testInfo) => {
-      const storage = await prepareStorage('cloud', page, context, testInfo, {
-        modeling: true,
-      })
-      const scene = new SceneFixture(page, localRenderer)
-      const title = 'Thumbnail framing'
-      const root = await storage.seed(title, solidCode)
-      await storage.refresh()
-      const cardThumbnail = storage.home.projectCard
-        .filter({ hasText: title })
-        .locator('img')
-      await expect(cardThumbnail).toHaveJSProperty('naturalWidth', 1)
-      await applyTestSceneMode(page, localRenderer)
-      await storage.home.openProject(title)
-      const project = storage.remote.projects.find(({ id }) =>
-        root.endsWith(id)
-      )
-      if (!project) throw new Error('Missing project')
-      await scene.waitForModelReady()
-      const initialCode = `${solidCode}appearance(body, color = "#00aaff")\n`
-      await editThroughUI(page, initialCode)
-      await expect.poll(() => storage.read(root)).toBe(initialCode)
-      await flushEditorAndThumbnailSaves(page)
-      await expectStoredThumbnail(storage, root)
-      await storage.goHome()
-      const uploadsBeforeReopening = storage.remote.uploads.length
-      const revisionBeforeReopening = project.revision
-      const thumbnailBeforeReopening = project.files['thumbnail.png']
+test(
+  'reuses the saved thumbnail on reopen and frames it after editing',
+  { tag: '@web' },
+  async ({ page, context }, testInfo) => {
+    const storage = await prepareStorage('cloud', page, context, testInfo, {
+      modeling: true,
+    })
+    const scene = new SceneFixture(page)
+    const title = 'Thumbnail framing'
+    const root = await storage.seed(title, solidCode)
+    await storage.refresh()
+    const cardThumbnail = storage.home.projectCard
+      .filter({ hasText: title })
+      .locator('img')
+    await expect(cardThumbnail).toHaveJSProperty('naturalWidth', 1)
+    await storage.home.openProject(title)
+    const project = storage.remote.projects.find(({ id }) => root.endsWith(id))
+    if (!project) throw new Error('Missing project')
+    await scene.waitForModelReady()
+    const initialCode = `${solidCode}appearance(body, color = "#00aaff")\n`
+    await editThroughUI(page, initialCode)
+    await expect.poll(() => storage.read(root)).toBe(initialCode)
+    await flushEditorAndThumbnailSaves(page)
+    await expectStoredThumbnail(storage, root)
+    await storage.goHome()
+    const uploadsBeforeReopening = storage.remote.uploads.length
+    const revisionBeforeReopening = project.revision
+    const thumbnailBeforeReopening = project.files['thumbnail.png']
 
-      // Exercise the same projection and isometric fit as a normal reopen.
-      // The fixture's usual zoom-only path fits the local camera synchronously.
-      await page.evaluate(
-        (key) => localStorage.removeItem(key),
-        IS_PLAYWRIGHT_KEY
-      )
-      await storage.home.openProject(title)
-      // With Playwright mode off, the viewport no longer exposes its scene handle.
-      await scene.connectionEstablished()
-      await expect(scene.streamWrapper.locator('video')).toHaveCount(
-        localRenderer ? 0 : 1
-      )
-      await expect(scene.startEditSketchBtn).toBeEnabled()
-      await expect(page.getByTestId('local-renderer-loading')).toBeHidden()
-      await flushEditorAndThumbnailSaves(page)
-      expect(storage.remote.uploads).toHaveLength(uploadsBeforeReopening)
-      expect(project.revision).toBe(revisionBeforeReopening)
-      expect(project.files['thumbnail.png']).toEqual(thumbnailBeforeReopening)
+    // Exercise the same projection and isometric fit as a normal reopen.
+    // The fixture's usual zoom-only path fits the local camera synchronously.
+    await page.evaluate(
+      (key) => localStorage.removeItem(key),
+      IS_PLAYWRIGHT_KEY
+    )
+    await storage.home.openProject(title)
+    // With Playwright mode off, the viewport no longer exposes its scene handle.
+    await scene.connectionEstablished()
+    await expect(scene.startEditSketchBtn).toBeEnabled()
+    await expect(page.getByTestId('local-renderer-loading')).toBeHidden()
+    await flushEditorAndThumbnailSaves(page)
+    expect(storage.remote.uploads).toHaveLength(uploadsBeforeReopening)
+    expect(project.revision).toBe(revisionBeforeReopening)
+    expect(project.files['thumbnail.png']).toEqual(thumbnailBeforeReopening)
 
-      const editedCode = `${solidCode}appearance(body, color = "#ff00dd")\n`
-      await editThroughUI(page, editedCode)
-      await expect.poll(() => storage.read(root)).toBe(editedCode)
-      await expect
-        .poll(() => project.files['thumbnail.png'], { timeout: 15_000 })
-        .not.toEqual(thumbnailBeforeReopening)
-      await storage.goHome()
+    const editedCode = `${solidCode}appearance(body, color = "#ff00dd")\n`
+    await editThroughUI(page, editedCode)
+    await expect.poll(() => storage.read(root)).toBe(editedCode)
+    await expect
+      .poll(() => project.files['thumbnail.png'], { timeout: 15_000 })
+      .not.toEqual(thumbnailBeforeReopening)
+    await storage.goHome()
 
-      const thumbnail = project.files['thumbnail.png']
-      if (!Buffer.isBuffer(thumbnail)) throw new Error('Missing updated PNG')
-      await expect(cardThumbnail).toHaveAttribute(
-        'src',
-        `data:image/png;base64,${thumbnail.toString('base64')}`
-      )
-      await expect(cardThumbnail).toHaveJSProperty('naturalWidth', 1280)
-      const image = PNG.sync.read(thumbnail)
-      expect([image.width, image.height]).toEqual([1280, 720])
-      let bodyPixels = 0
-      for (let index = 0; index < image.data.length; index += 4) {
-        const red = image.data[index]
-        const green = image.data[index + 1]
-        const blue = image.data[index + 2]
-        const alpha = image.data[index + 3]
-        // Magenta identifies the solid through shading in either renderer.
-        if (alpha > 0 && red - green > 30 && blue - green > 30) bodyPixels++
-      }
-      expect(bodyPixels / (image.width * image.height)).toBeGreaterThan(0.08)
+    const thumbnail = project.files['thumbnail.png']
+    if (!Buffer.isBuffer(thumbnail)) throw new Error('Missing updated PNG')
+    await expect(cardThumbnail).toHaveAttribute(
+      'src',
+      `data:image/png;base64,${thumbnail.toString('base64')}`
+    )
+    await expect(cardThumbnail).toHaveJSProperty('naturalWidth', 1280)
+    const image = PNG.sync.read(thumbnail)
+    expect([image.width, image.height]).toEqual([1280, 720])
+    let bodyPixels = 0
+    for (let index = 0; index < image.data.length; index += 4) {
+      const red = image.data[index]
+      const green = image.data[index + 1]
+      const blue = image.data[index + 2]
+      const alpha = image.data[index + 3]
+      // Magenta identifies the solid through its shading.
+      if (alpha > 0 && red - green > 30 && blue - green > 30) bodyPixels++
     }
-  )
-}
+    expect(bodyPixels / (image.width * image.height)).toBeGreaterThan(0.08)
+  }
+)
 
 for (const cached of [false, true]) {
   test(`waits for a seven-second project listing with ${cached ? 'cached cards' : 'an empty view'} @web`, async ({
@@ -281,12 +270,12 @@ test('keeps the modeling viewport stable when the save status changes @web', asy
   })
   const root = await storage.seedAndOpen('Stable save status', solidCode)
   await new SceneFixture(page).settled()
-  const stream = page.getByTestId('stream')
+  const viewport = page.getByTestId('stream')
   const header = page.getByTestId('app-header')
   const originalHeader = await header.boundingBox()
-  const originalStream = await stream.boundingBox()
-  // Both streamed and local scenes own a canvas. Only streamed scenes have video.
-  const canvas = await stream.evaluateHandle(
+  const originalViewport = await viewport.boundingBox()
+  // Keep the local renderer canvas mounted throughout save status changes.
+  const canvas = await viewport.evaluateHandle(
     (element) => element.playwrightScene!.sceneInfra!.renderer.domElement
   )
   const editedCode = `${solidCode}// save status layout\n`
@@ -330,9 +319,9 @@ test('keeps the modeling viewport stable when the save status changes @web', asy
         await expect(header.getByRole('status')).not.toBeAttached()
       }
       expect(await header.boundingBox(), state).toEqual(originalHeader)
-      expect(await stream.boundingBox(), state).toEqual(originalStream)
+      expect(await viewport.boundingBox(), state).toEqual(originalViewport)
       expect(
-        await stream.evaluate(
+        await viewport.evaluate(
           (element, node) =>
             node.isConnected &&
             element.playwrightScene?.sceneInfra?.renderer.domElement === node,
@@ -1008,6 +997,7 @@ for (const kind of storageKinds) {
         test.setTimeout(180_000)
         const storage = await prepareStorage(kind, page, context, testInfo, {
           modeling: true,
+          notifyOnReplace: true,
         })
         const scene = new SceneFixture(page)
         const toolbar = new ToolbarFixture(page)
@@ -1079,6 +1069,7 @@ for (const kind of storageKinds) {
         }, testInfo) => {
           const storage = await prepareStorage(kind, page, context, testInfo, {
             modeling: true,
+            notifyOnReplace: removal === 'storage',
           })
           const scene = new SceneFixture(page)
           const toolbar = new ToolbarFixture(page)

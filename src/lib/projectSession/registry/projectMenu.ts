@@ -1,3 +1,4 @@
+import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { observations as homeProjects } from '@src/registry/contracts/homeProjects'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -156,13 +157,14 @@ export const projectMenuActions = factory({
             Component: OpenDesktopMenuItem,
             isVisible: (session) => {
               const project = session.project.value
-              const id = project.storage?.projectId
+              const id = cloudProjectId(project)
               return (
                 !isDesktop() &&
                 !!id &&
                 REGEXP_UUIDV4.test(id) &&
-                cloud.cloudStorageService.current.value?.pathFor(id) ===
-                  project.contents.path
+                (!!project.version ||
+                  cloud.cloudStorageService.current.value?.pathFor(id) ===
+                    project.contents.path)
               )
             },
           },

@@ -43,10 +43,18 @@ export function createHomeWorkspace({
     )
     return tab?.scope === 'global' ? tab.query : localSearch
   })
+  const hasComposer = computed(() =>
+    areas.value.some(
+      (area) => area.scope === 'global' && area.id === 'home.composer'
+    )
+  )
   const route = computed(() => {
     const location = router.value.location.value
     const requested =
-      new URLSearchParams(location.search).get('workspace') ?? undefined
+      new URLSearchParams(location.search).get('workspace') ??
+      (location.pathname.startsWith(PATHS.LIBRARY + '/') || !hasComposer.value
+        ? 'home'
+        : 'home.composer')
     const store = tabs.value
     const choices = workspaceChoices(
       definitions.value,
@@ -107,10 +115,14 @@ export function createHomeWorkspace({
       : undefined
     const select = (next: string) => {
       const params = new URLSearchParams(location.search)
-      if (next === 'home') params.delete('workspace')
+      if (next === 'home.composer') params.delete('workspace')
       else params.set('workspace', next)
       return router.value.navigate(
-        { ...location, search: params.toString() },
+        {
+          ...location,
+          pathname: next === 'home.composer' ? PATHS.HOME : location.pathname,
+          search: params.toString(),
+        },
         { state: { ...location.state, workspaceTabId: tabId } }
       )
     }

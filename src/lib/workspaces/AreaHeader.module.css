@@ -27,6 +27,7 @@
 }
 
 .canvas {
+  overflow: clip;
   --canvas: #e4e5e6;
   --cell: #edeef0;
   --edge: #d6d7d9;

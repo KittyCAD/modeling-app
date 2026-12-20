@@ -259,11 +259,9 @@ test.describe(
       const selectedObjects = selectionType === 'scene' ? '1 path' : '1 other'
       async function selectBracket() {
         if (selectionType === 'scene') {
-          if (!test.info().tags.includes('@streamRenderer')) {
-            // Give the dialog room to move away from the projected face.
-            await toolbar.closePane(DefaultLayoutPaneID.Code)
-            await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
-          }
+          // Give the dialog room to move away from the projected face.
+          await toolbar.closePane(DefaultLayoutPaneID.Code)
+          await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
           // The bracket is only visible in the lower-right of the default view
           if (await modelingDialog.locator.isVisible()) {
             await modelingDialog.moveTo({ x: 0, y: 80 })
@@ -272,7 +270,6 @@ test.describe(
           const [clickBracketInScene] = await scene.makeSelectionHelpers({
             kind: 'bodyFace',
             id: 'de06675a-22ea-58f0-8413-18c53d9c17f9',
-            stream: { x: 0.75, y: 0.92, format: 'ratio' },
           })
           await clickBracketInScene()
           return
@@ -329,16 +326,14 @@ test.describe(
       })
 
       // The local camera still frames the empty assembly after inserting a part.
-      if (!test.info().tags.includes('@streamRenderer')) {
-        await expect(page.getByTestId('local-renderer-loading')).toBeHidden({
-          timeout: 30_000,
+      await expect(page.getByTestId('local-renderer-loading')).toBeHidden({
+        timeout: 30_000,
+      })
+      await page.getByTestId('stream').evaluate((element) =>
+        element.playwrightScene!.sceneInfra!.camControls.zoomToFit({
+          padding: 0.1,
         })
-        await page.getByTestId('stream').evaluate((element) =>
-          element.playwrightScene!.sceneInfra!.camControls.zoomToFit({
-            padding: 0.1,
-          })
-        )
-      }
+      )
 
       await test.step('Set translate on module', async () => {
         await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)

@@ -132,6 +132,7 @@ const publishHeader = factory({
       if (
         !opening ||
         opening.signal.aborted ||
+        opening.project.value.version ||
         projects?.currentSession.value !== opening ||
         !account ||
         !cloudStorage ||

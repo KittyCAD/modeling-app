@@ -191,21 +191,44 @@ export async function getRemoteProject(
   return cloudCall(
     config,
     (client) => projects.get_project({ client, id: projectId }),
-    { signal }
+    { signal, cache: 'no-store' }
+  )
+}
+
+export function listRemoteProjectVersions(
+  config: CloudApiConfig,
+  projectId: string,
+  cursor: string | undefined,
+  signal: AbortSignal
+) {
+  return cloudCall(
+    config,
+    (client) =>
+      projects.list_project_versions({
+        client,
+        id: projectId,
+        limit: 30,
+        page_token: cursor,
+      }),
+    { signal, cache: 'no-store' }
   )
 }
 
 export async function getRemoteProjectVersion(
   config: CloudApiConfig,
   project: RemoteProject,
-  revision: Revision
+  revision: Revision,
+  signal?: AbortSignal
 ): Promise<RemoteProject> {
-  const version = await cloudCall(config, (client) =>
-    projects.get_project_version({
-      client,
-      id: project.id,
-      version_id: revision,
-    })
+  const version = await cloudCall(
+    config,
+    (client) =>
+      projects.get_project_version({
+        client,
+        id: project.id,
+        version_id: revision,
+      }),
+    { signal }
   )
   return {
     ...project,

@@ -9,6 +9,12 @@ test('keeps text while stripping Markdown links and formatting', () => {
   ).toBe('Use bounded edges with blend & fillets.')
 })
 
+test('keeps words separate across Markdown line breaks', () => {
+  expect(markdownToPlainText('Use a\ncustom function with\n`clone`.')).toBe(
+    'Use a custom function with clone.'
+  )
+})
+
 test('renders diagnostic code and bare URLs as safe, clickable Markdown', () => {
   const element = markdownMessageElement(
     '`circle` is deprecated. See https://zoo.dev/docs/kcl-book/sketch2d_constraints.html'

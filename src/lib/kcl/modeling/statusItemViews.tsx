@@ -98,7 +98,11 @@ export function UnitsItem({ context }: { context: ModelingViewContext }) {
   return (
     <UnitsMenuView
       currentUnit={host.unit}
-      disabled={context.executor.editor.readOnly.value || !host.idle}
+      disabled={
+        context.preview?.value ||
+        context.executor.editor.readOnly.value ||
+        !host.idle
+      }
       onUnitChange={(unit) => {
         setViewFileUnits(context, unit)
           .then((error) => {

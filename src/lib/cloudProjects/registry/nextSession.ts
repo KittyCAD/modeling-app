@@ -29,6 +29,7 @@ import {
   type AppHeaderItemProps,
 } from '@src/lib/appHeader/registry/contract'
 import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { PATHS } from '@src/lib/paths'
 import { isOffline } from '@src/lib/networkStatus'
@@ -46,6 +47,7 @@ const extension = factory({
       editors: observeService(editorsService),
       saving: observeService(editorSaveService),
       router: observeService(routerService),
+      tabs: observeService(workspaceTabsService),
     }),
   },
   create: ({ observed }) => {
@@ -113,6 +115,14 @@ const extension = factory({
               projects,
               editors,
               saving,
+              activeTab: computed(() => {
+                const tabs = observed.tabs.current.value
+                if (!tabs) return
+                const id = tabs.activeId.value
+                const tab = tabs.items.value.find((item) => item.id === id)
+                if (tab && tab.scope !== 'global' && tab.opening === session)
+                  return tab.id
+              }),
             })
           )
         })
