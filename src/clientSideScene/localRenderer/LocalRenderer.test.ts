@@ -93,6 +93,7 @@ import type { Artifact } from '@src/lang/wasm'
 
 // Exercise the real export/GLTFLoader lifecycle without requesting a GPU device.
 type RendererInternals = {
+  implicitBodyReferenceId(id: string): string
   capturePreviewFrame(): HTMLCanvasElement | undefined
   initialize(): Promise<void>
   scheduleRender(): void
@@ -480,6 +481,32 @@ describe('local GLB loading', () => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.useRealTimers()
+  })
+
+  it('only resolves an implicit region owner through its own consuming sweep', () => {
+    const f = fixture()
+    try {
+      const graph = f.manager.artifactGraph
+      graph.set('region', {
+        type: 'path',
+        id: 'region',
+        sweepId: 'turn',
+      } as Artifact)
+      expect(f.state.implicitBodyReferenceId('region')).toBe('region')
+      for (const pathId of ['other', 'region']) {
+        graph.set('turn', {
+          type: 'sweep',
+          id: 'turn',
+          pathId,
+        } as Artifact)
+        expect(f.state.implicitBodyReferenceId('region')).toBe(
+          pathId === 'region' ? 'turn' : 'region'
+        )
+      }
+      expect(f.state.implicitBodyReferenceId('turn')).toBe('turn')
+    } finally {
+      f.renderer.dispose()
+    }
   })
 
   it('keeps the accepted implicit mesh across a same-token replay without exposing pending picks', () => {

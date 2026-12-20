@@ -722,7 +722,17 @@ export class LocalRenderer {
     if (typeof faceUuid === 'string') return faceUuid
     // Some implicit meshes carry a live owner but no scoped topology.
     if (this.isImplicit && typeof selectionBodyUuid === 'string')
-      return selectionBodyUuid
+      return this.implicitBodyReferenceId(selectionBodyUuid)
+  }
+
+  // Revolve can retain the region ID as the Engine body. The KCL
+  // selection must point at the sweep that consumed that exact region.
+  private implicitBodyReferenceId(id: string): string {
+    const artifacts = this.host.artifacts()
+    const path = artifacts.get(id)
+    if (path?.type !== 'path' || !path.sweepId) return id
+    const sweep = artifacts.get(path.sweepId)
+    return sweep?.type === 'sweep' && sweep.pathId === id ? sweep.id : id
   }
 
   private canSelectImplicitBody(id: string): boolean {
@@ -953,7 +963,7 @@ export class LocalRenderer {
         getBodySelectionType(filter) &&
         typeof target?.userData.faceUuid !== 'string' &&
         typeof target?.userData.selectionBodyUuid === 'string'
-          ? target.userData.selectionBodyUuid
+          ? this.meshSelectionId(target)
           : undefined
       const entityId =
         annotationId ||
