@@ -23,7 +23,6 @@ import { Grid, useLayoutDrag } from '@src/lib/workspaces/dragLayout'
 import {
   AreaSlot,
   AreaPortal,
-  AreaPresentation,
   createAreaPlacement,
 } from '@src/lib/workspaces/AreaPlacement'
 import {
@@ -149,6 +148,7 @@ function AreaContent({
   if (area.scope === 'global')
     return (
       <area.Component
+        config={layout.config}
         placement={
           host.arrangement && { id: layout.id, arrangement: host.arrangement }
         }
@@ -159,6 +159,7 @@ function AreaContent({
     if (area.scope === 'project')
       return (
         <area.Component
+          config={layout.config}
           pinned
           opening={source.opening}
           openFile={source.openFile}
@@ -171,6 +172,7 @@ function AreaContent({
       if ('primaryPlacement' in source && source.primaryPlacement === layout.id)
         return (
           <EditorArea
+            config={layout.config}
             editors={source.editors}
             instance={source.active}
             workspaceRole="additional"
@@ -179,6 +181,7 @@ function AreaContent({
         )
       return (
         <AdditionalSurface
+          config={layout.config}
           editors={source.editors}
           instance={source.active}
           workspaceRole="additional"
@@ -206,6 +209,7 @@ function AreaContent({
   if (area.scope === 'project')
     return (
       <area.Component
+        config={layout.config}
         sceneLifetime={context.sceneLifetime}
         opening={context.opening}
         openFile={context.openFile}
@@ -218,6 +222,7 @@ function AreaContent({
     : 'additional'
   return host.duplicates.has(layout.id) ? (
     <AdditionalSurface
+      config={layout.config}
       editors={context.editors}
       instance={context.active}
       workspaceRole={workspaceRole}
@@ -225,6 +230,7 @@ function AreaContent({
     />
   ) : (
     <EditorArea
+      config={layout.config}
       editors={context.editors}
       instance={context.active}
       workspaceRole={workspaceRole}
@@ -237,11 +243,13 @@ function AreaContent({
 
 /** A second Code or Modeling surface cannot mount the first surface's DOM or scene. */
 function AdditionalSurface({
+  config,
   editors,
   instance,
   workspaceRole,
   areaId,
 }: {
+  config?: LayoutLeaf['config']
   editors: EditorsService
   instance: EditorAreaGroup
   workspaceRole: 'primary' | 'additional'
@@ -270,6 +278,7 @@ function AdditionalSurface({
   if (surface instanceof Error) return <p role="alert">{surface.message}</p>
   return surface && surface.editor === instance.editor ? (
     <EditorArea
+      config={config}
       workspaceRole={workspaceRole}
       instance={surface}
       editors={editors}
@@ -1046,9 +1055,7 @@ export function WorkspaceHost({
             placement={placement}
             visible={!item.collapsed}
           >
-            <AreaPresentation.Provider value={item.presentation}>
-              <Area host={host} layout={item} />
-            </AreaPresentation.Provider>
+            <Area host={host} layout={item} />
           </AreaPortal>
         ))}
     </>
