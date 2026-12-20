@@ -1,3 +1,4 @@
+import type { HeadlessSource } from '@src/lib/workspaces/pinProject'
 import type { StatusPlacement, Destination } from '@src/lib/workspaces/status'
 import {
   emptyStatus,
@@ -601,8 +602,10 @@ export function createArrangement(
     )
   }
   return {
-    // Pins reference live tabs and never enter a saved workspace definition.
-    pins: signal(new Map<string, { areaId: string; source: symbol }>()),
+    // Pins reference live openings and never enter a saved workspace definition.
+    pins: signal(
+      new Map<string, { areaId: string; source: symbol | HeadlessSource }>()
+    ),
     definition: workspace,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),
     automate(

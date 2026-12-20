@@ -79,8 +79,10 @@ import { areaChoices } from '@src/lib/workspaces/matching'
 import { tabAreaView } from '@src/lib/workspaces/tabArea'
 
 import type { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import type { HeadlessSource } from '@src/lib/workspaces/pinProject'
 type Tabs = ReturnType<typeof createWorkspaceTabs>
-type Source = ReturnType<Tabs['areaSources']>[number]
+type TabSource = ReturnType<Tabs['areaSources']>[number]
+type Source = TabSource | HeadlessSource
 
 function hasWorkspaceBinding(context: AreaContext, area: AreaContribution) {
   if (area.scope === 'global') return true
@@ -119,9 +121,9 @@ type Host = {
 type TreeHost = Omit<Host, 'update'> & {
   change: (id: string, change: (node: Layout) => Layout) => void
   primary?: string
-  sources: Source[]
+  sources: TabSource[]
   pinned: (layout: LayoutLeaf) => Source | undefined
-  pin: (layout: LayoutLeaf, source?: Source) => void
+  pin: (layout: LayoutLeaf, source?: TabSource) => void
   commandOwners: Set<string>
   duplicates: Set<string>
   edit: Editing
@@ -382,7 +384,9 @@ function AreaHeader({
         footer={
           actions.length
             ? {
-                label: `Pin ${label} to an open tab`,
+                label: pins.length
+                  ? `Pin ${label} to an open tab`
+                  : `${label} source`,
                 icon: 'pin',
                 options: actions,
                 current: pins.find((pin) => pin.source === host.pinned(layout))
@@ -841,6 +845,9 @@ export function WorkspaceHost({
       )
     )
       return
+    if (typeof pin.source !== 'symbol') {
+      return compatible(pin.source, layout) ? pin.source : undefined
+    }
     return sources.find(
       (s) => s.identity === pin.source && compatible(s, layout)
     )

@@ -191,10 +191,26 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
       })
       for (const [key, owner] of homeEntries)
         if (owner === id) homeEntries.delete(key)
+      for (const layout of layouts.get(id)?.values() ?? [])
+        layout.pins.value = new Map()
       layouts.delete(id)
     }
     selectView(id)
-    if (!replacing) identities.delete(id)
+    if (!replacing) {
+      const identity = identities.get(id)
+      identities.delete(id)
+      if (identity) {
+        for (const family of layouts.values()) {
+          for (const { pins } of family.values()) {
+            const current = pins.peek()
+            const remaining = new Map(
+              [...current].filter(([, pin]) => pin.source !== identity)
+            )
+            if (remaining.size !== current.size) pins.value = remaining
+          }
+        }
+      }
+    }
     const release = releases.get(id)
     const views = presentations.get(id)
     presentations.delete(id)
