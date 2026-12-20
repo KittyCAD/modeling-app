@@ -158,3 +158,16 @@ prefix. Inspect the adapter in the report before comparing timings.
 This local adapter compares field rendering with tessellated native 3dm
 in Chromium. It does not run a production ZooKeeper conversation, evaluate
 physical properties or reproduce the deployed snapshot service.
+
+### R2 and R4 live radius edits
+
+Start the fixture Vite server above. Use a matching release Engine example. If its library environment conflicts with Chrome, set `IMPLICIT_ENGINE` to a wrapper that enters the Engine environment before launching the example with the supplied arguments.
+
+```sh
+node tools/implicit-preview/rolling-joins.mjs
+node tools/implicit-preview/rolling-joins.mjs target/rolling-live
+```
+
+The first command writes field fixtures from the original Engine KCL. Open `/implicit-preview.html?case=r2&detail`, `?case=r2-intersect` or `?case=r4`. The second command also uses the live KCL binding to change the radius and revert it in each viewport. It requires a changed image, an exact pixel match after reverting and zero native solids. Set `ZDS_URL` and `CHROME_BIN` if required. This harness exercises LocalRenderer without the full editor or picking.
+
+For numerical checks append two directories after the screenshot directory. Pass the outputs of Engine's `examples/implicit/rolling_solid.py` and `examples/implicit/rolling_corner.py`, in that order. The runner evaluates the actual WGSL against Engine replay values for the union, intersection and three-edge corner. The absolute error threshold is 0.0001 mm.

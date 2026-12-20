@@ -58,7 +58,7 @@ if (!view.gpu.device) {
   throw Error('WebGPU required for the field preview')
 }
 const bytes = async (path) => {
-  if (!/^[a-z-]+[.](3dm|json)$/.test(path)) {
+  if (!/^[a-z0-9-]+[.](3dm|json)$/.test(path)) {
     throw Error('Invalid fixture path')
   }
   const response = await fetch(`/target/implicit-fixtures/${path}`)
@@ -83,6 +83,8 @@ const show = async (name, mode) => {
   return present(name, native, data)
 }
 async function setCamera(name) {
+  const corner = name?.startsWith('r4')
+  const trace = name?.startsWith('r2')
   const skew = name?.startsWith('skew')
   const bore = name?.startsWith('rolling-')
   const stopped = name === 'stopped'
@@ -94,53 +96,40 @@ async function setCamera(name) {
     ['golf-tee', [35, 40]],
     ['bike-hub-washer', [2.75, 18]],
   ]).get(name)
-  controls.target.set(
-    ...(stopped
-      ? [30, 20, 17.5]
-      : [0, 0, turn?.[0] ?? (name === 'angled' ? 0 : 6)])
-  )
-  if (skew) controls.target.set(...(q.has('detail') ? [13, 2, 22] : [0, 1, 0]))
-  if (stopped && q.has('detail')) {
-    controls.target.set(13, 13, 8)
+  const detail = q.has('detail')
+  let h = turn?.[1] ?? 43
+  let direction =
+    turn && name !== 'bike-hub-washer' ? [0.45, -1, 0.42] : [0.45, -1, 1.65]
+  controls.target.set(0, 0, turn?.[0] ?? (name === 'angled' ? 0 : 6))
+  if (corner) {
+    controls.target.set(...(detail ? [6, 6, 16] : [0, 0, 10]))
+    h = detail ? 8 : 19
+    direction = [1, 1.25, 0.95]
+  } else if (trace) {
+    controls.target.set(...(detail ? [0, 2, 14] : [0, 0, 0]))
+    h = detail ? 9 : name === 'r2-intersect' ? 18 : 33
+    direction = [0.5, -1, 0.54]
+  } else if (stopped) {
+    controls.target.set(...(detail ? [13, 13, 8] : [30, 20, 17.5]))
+    h = detail ? 11 : 45
+    direction = [1, 1.6, 1.15]
+  } else if (skew) {
+    controls.target.set(...(detail ? [13, 2, 22] : [0, 1, 0]))
+    h = detail ? 18 : 62
+    direction = detail ? [1, -0.45, 0.24] : [0.48, -1, 0.35]
+  } else if (bore) {
+    controls.target.set(2, name === 'rolling-stop' ? -4 : 0, 2)
+    h = detail ? 13 : 40
+    direction = [0.45, 1, 0.95]
   }
-  if (bore) controls.target.set(2, name === 'rolling-stop' ? -4 : 0, 2)
-  const h = bore
-      ? q.has('detail')
-        ? 13
-        : 40
-      : skew
-        ? q.has('detail')
-          ? 18
-          : 62
-        : turn
-          ? turn[1]
-          : stopped
-            ? q.has('detail')
-              ? 11
-              : 45
-            : 43,
-    w = (h * innerWidth) / innerHeight
+  const w = (h * innerWidth) / innerHeight
   const camera = q.has('perspective')
     ? new PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 10000)
     : new OrthographicCamera(-w, w, h, -h, 0.1, 10000)
   controls.camera = camera
   camera.up.set(0, 0, 1)
   camera.position
-    .set(
-      ...(q.has('top')
-        ? [0, -0.001, 1]
-        : bore
-          ? [0.45, 1, 0.95]
-          : skew
-            ? q.has('detail')
-              ? [1, -0.45, 0.24]
-              : [0.48, -1, 0.35]
-            : stopped
-              ? [1, 1.6, 1.15]
-              : turn && name !== 'bike-hub-washer'
-                ? [0.45, -1, 0.42]
-                : [0.45, -1, 1.65])
-    )
+    .set(...(q.has('top') ? [0, -0.001, 1] : direction))
     .normalize()
     .multiplyScalar(turn && q.has('perspective') ? h * 3.5 : 145)
     .add(controls.target)

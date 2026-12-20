@@ -74,7 +74,27 @@ type RollingUnion = {
   walls: { offset: XYZ; axis: XYZ; radius: number; clearance: number }[]
   samples: XYZ[]
 }
+type RollingCorner = {
+  op: 'rollingCorner'
+  origin: XYZ
+  planes: [XYZ, number][]
+  radius: number
+}
+type RollingTrace = {
+  op: 'rollingTrace'
+  origin: XYZ
+  direction: XYZ
+  axis: XYZ
+  radius: number
+  slope: number
+  tool: XYZ
+  toolRadius: number
+  offset: number
+  samples: XYZ[]
+}
 type FieldNode =
+  | RollingCorner
+  | RollingTrace
   | RollingBore
   | RollingUnion
   | ((Sweep | Turn) & { origin: XYZ; curves: Curve[] })
@@ -156,6 +176,66 @@ function validateBody(s: FieldBody) {
     if (typeof n !== 'object' || !n) {
       throw Error('Invalid field node')
     }
+    if (n.op === 'rollingCorner') {
+      if (
+        index !== 1 ||
+        s.nodes.length !== 2 ||
+        s.nodes[0].op !== 'base' ||
+        !vector(n.origin) ||
+        !finite(n.radius) ||
+        n.radius <= 0 ||
+        !isArray(n.planes) ||
+        n.planes.length !== 3 ||
+        !n.planes.every(
+          (a) =>
+            isArray(a) &&
+            a.length === 2 &&
+            vector(a[0]) &&
+            Math.abs(Math.hypot(...a[0]) - 1) < 1e-5 &&
+            finite(a[1])
+        )
+      ) {
+        throw Error('Invalid rolling corner')
+      }
+      const [a, b, h] = n.planes.map(([v]) => new Vector3(...v))
+      if (
+        Math.abs(a.dot(b)) >= 0.95 ||
+        Math.abs(a.dot(h)) > 1e-5 ||
+        Math.abs(b.dot(h)) > 1e-5
+      ) {
+        throw Error('Invalid corner planes')
+      }
+      continue
+    }
+    if (n.op === 'rollingTrace') {
+      if (
+        index !== 2 ||
+        s.nodes.length !== 3 ||
+        s.nodes[0].op !== 'revolve' ||
+        s.nodes[1].op !== (n.offset > 0 ? 'union' : 'intersect') ||
+        !vector(n.origin) ||
+        !vector(n.tool) ||
+        !vector(n.axis) ||
+        !vector(n.direction) ||
+        !orthonormal([new Vector3(...n.axis), new Vector3(...n.direction)]) ||
+        !finite(n.radius) ||
+        !finite(n.toolRadius) ||
+        n.toolRadius <= 0 ||
+        !finite(n.slope) ||
+        Math.abs(n.slope) > 0.25 ||
+        !finite(n.offset) ||
+        !n.offset ||
+        Math.abs(n.offset) > n.toolRadius / 4 ||
+        !isArray(n.samples) ||
+        n.samples.length < 6 ||
+        n.samples.length > 1024 ||
+        n.samples.length % 2 ||
+        !n.samples.every((p) => vector(p))
+      ) {
+        throw Error('Invalid rolling trace')
+      }
+      continue
+    }
     if (n.op === 'rollingBore') {
       if (
         index !== 2 ||
@@ -229,7 +309,8 @@ function validateBody(s: FieldBody) {
       (index !== 0 ||
         (n.op === 'sector'
           ? s.nodes.length !== 1
-          : !(s.nodes.length === 2 && s.nodes[1]?.op === 'intersect') &&
+          : s.nodes[2]?.op !== 'rollingTrace' &&
+            !(s.nodes.length === 2 && s.nodes[1]?.op === 'intersect') &&
             s.nodes.slice(1).some((node) => node?.op !== 'subtract')) ||
         !vector(n.axis) ||
         Math.abs(Math.hypot(...n.axis) - 1) > 1e-5)
@@ -309,9 +390,11 @@ function packBody(input: FieldBody) {
   const width = Math.max(
     28,
     ...nodes.map((node) =>
-      node.op === 'rollingUnion'
+      node.op === 'rollingUnion' || node.op === 'rollingTrace'
         ? 8 + node.samples.length
-        : node.op === 'rim' || node.op === 'rollingBore'
+        : node.op === 'rollingCorner' ||
+            node.op === 'rim' ||
+            node.op === 'rollingBore'
           ? 6
           : 6 + 2 * node.curves.length
     )
@@ -336,23 +419,49 @@ function packBody(input: FieldBody) {
       )
       return
     }
-    if (node.op === 'rollingUnion') {
+    if (node.op === 'rollingCorner') {
+      data.set([...node.origin, node.radius], row)
+      node.planes.forEach(([n, w], k) => {
+        data.set([...n, w], row + 4 + 4 * k)
+      })
+      data[row + 16] = data[row + 15]
+      data[row + 15] = 7
+      return
+    }
+    if (node.op === 'rollingUnion' || node.op === 'rollingTrace') {
       data.set(
         [
           ...node.origin,
-          node.radius,
+          node.op === 'rollingTrace' ? node.offset : node.radius,
           ...node.direction,
           node.samples.length / 2,
         ],
         row
       )
-      data[row + 15] = 5
-      node.walls.forEach((w, k) =>
+      if (node.op === 'rollingTrace') {
         data.set(
-          [...w.offset, w.radius, ...w.axis, w.clearance],
-          row + 16 + k * 8
+          [
+            ...node.axis,
+            node.radius,
+            0,
+            0,
+            0,
+            8,
+            ...node.tool,
+            node.toolRadius,
+            node.slope,
+          ],
+          row + 8
         )
-      )
+      } else {
+        data[row + 15] = 5
+        node.walls.forEach((w, k) => {
+          data.set(
+            [...w.offset, w.radius, ...w.axis, w.clearance],
+            row + 16 + k * 8
+          )
+        })
+      }
       // Each pair stores a chord start and the bend coefficient of the
       // interpolating quadratic. The final chord wraps to the first point.
       const samples = node.samples

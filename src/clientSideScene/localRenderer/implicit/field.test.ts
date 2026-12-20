@@ -447,3 +447,66 @@ it('packs both angular caps of a circular sector without changing the meridian',
   ).toThrow()
   expect(() => pack({ ...sector, caps: [] })).toThrow()
 })
+
+describe('rolling joins', () => {
+  it('packs the three offset planes without overwriting the cap height', () => {
+    const source = fixture()
+    const corner = {
+      op: 'rollingCorner',
+      origin: [0, 0, 0],
+      radius: 1,
+      planes: [
+        [[1, 0, 0], 1],
+        [[0, 1, 0], 2],
+        [[0, 0, 1], -1],
+      ],
+    }
+    const input = { ...source, nodes: [...source.nodes, corner] }
+    const { data, width } = packField(input)
+    expect([...data.slice(width * 4, width * 4 + 17)]).toEqual([
+      0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 2, 0, 0, 1, 7, -1,
+    ])
+    corner.planes[2] = corner.planes[0]
+    expect(() => packField(input)).toThrow('Invalid corner planes')
+  })
+  it('keeps trace direction, operation sign and sample pairs together', () => {
+    const source = fixture()
+    const turn = {
+      op: 'revolve',
+      origin: [0, 0, 0],
+      axis: [1, 0, 0],
+      curves: [['line', [1, -2], [2, 2]]],
+    }
+    const tool = { ...source.nodes[0], op: 'union' }
+    const trace = {
+      op: 'rollingTrace',
+      origin: [0, 0, 0],
+      direction: [0, 0, 1],
+      axis: [1, 0, 0],
+      radius: 1.5,
+      toolRadius: 2,
+      tool: [0, 0, -4],
+      offset: 0.5,
+      slope: 0.25,
+      samples: [
+        [1, 0, 1],
+        [1, 1, 1],
+        [0, 1, 1],
+        [-1, 1, 1],
+        [-1, 0, 1],
+        [0, -1, 1],
+      ],
+    }
+    const input = { ...source, nodes: [turn, tool, trace] }
+    const { data, width } = packField(input)
+    expect(data[8 * width + 15]).toBe(8)
+    expect(data[8 * width + 7]).toBe(3)
+    expect(data[8 * width + 20]).toBe(0.25)
+    trace.offset = -0.5
+    expect(() => packField(input)).toThrow('Invalid rolling trace')
+    tool.op = 'intersect'
+    expect(packField(input).data[8 * width + 3]).toBe(-0.5)
+    trace.samples.pop()
+    expect(() => packField(input)).toThrow('Invalid rolling trace')
+  })
+})

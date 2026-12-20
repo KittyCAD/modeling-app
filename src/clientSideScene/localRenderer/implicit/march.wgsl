@@ -82,6 +82,13 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
         let y=textureLoad(rows,vec2i(2,i),0);
         let z=textureLoad(rows,vec2i(3,i),0);
         let v=p-base.xyz;
+        if z.w==8.0 {
+            return rollingTrace(rows,i,v,base.w,x,y,result,any(ray!=vec3f(0.0)));
+        }
+        if z.w==7.0 {
+            let cap=dot(v,z.xyz)-textureLoad(rows,vec2i(4,i),0).x;
+            return rollingCorner(dot(v,x.xyz)-x.w,dot(v,y.xyz)-y.w,cap,dot(x.xyz,y.xyz),base.w,result);
+        }
         if z.w==6.0 {
             return rollingBore(v,base.w,x,y,z.xyz,result);
         }
@@ -103,7 +110,7 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
         // On a turn, radial and axial travel are separately bounded. A
         // parallel ray can skip a long shaft without tiny near-wall steps.
         let speed=max(vec2f(length(cross(ray,y.xyz)),abs(dot(ray,y.xyz))),vec2f(1e-6));
-        let advancing=turn && any(ray!=vec3f(0.0));
+        let advancing=turn && !rolling && any(ray!=vec3f(0.0));
         if z.w==1.0 || z.w==3.0 {
             for(var j=0;j<i32(x.w);j++){
                 let c=textureLoad(rows,vec2i(4+j,i),0);
@@ -193,6 +200,15 @@ fn rollingUnion(rows:texture_2d<f32>, i:i32, p:vec3f, radius:f32, path:vec4f, sh
     if along<=0.0 || abs(dot(p,u.xyz))>=u.w || abs(dot(p,v.xyz))>=v.w ||
        clearsOther(p,a,u.xyz,b,v.xyz) || clearsOther(p,b,v.xyz,a,u.xyz) {return sharp;}
 
+    let best=spineDistance(rows,i,p,path);
+    // A sampled centre upper-bounds nearest distance. Discount the Engine's
+    // interpolation allowance for exterior advances, keeping normal probes raw.
+    var d=radius-best;
+    if advancing && d>0.0 {d=max(0.0,d-0.00015);}
+    return min(sharp,max(d,-along));
+}
+
+fn spineDistance(rows:texture_2d<f32>, i:i32, p:vec3f, path:vec4f)->f32 {
     let count=i32(path.w);
     var best=1e10;
     var start=textureLoad(rows,vec2i(8,i),0).xyz;
@@ -215,11 +231,52 @@ fn rollingUnion(rows:texture_2d<f32>, i:i32, p:vec3f, radius:f32, path:vec4f, sh
         }
         best=min(best,min(length(delta),length(t*chord+t*(1.0-t)*bend.xyz-delta)));
     }
-    // A sampled centre upper-bounds nearest distance. Discount the Engine's
-    // interpolation allowance for exterior advances, keeping normal probes raw.
-    var d=radius-best;
-    if advancing && d>0.0 {d=max(0.0,d-0.00015);}
-    return min(sharp,max(d,-along));
+    return best;
+}
+
+// Projection onto the three inward offset planes, matching Corner::apply.
+fn rollingCorner(a:f32,b:f32,h:f32,c:f32,r:f32,sharp:f32)->f32 {
+    if max(max(a,b),h)<=0.0 {return sharp;}
+    var d=0.0;
+    if a>0.0 && b<=c*a {d=a*a;}
+    else if b>0.0 && a<=c*b {d=b*b;}
+    else if max(a,b)>0.0 {d=(a*a+b*b-2.0*c*a*b)/(1.0-c*c);}
+    let cap=max(h,0.0);
+    return max(sharp,sqrt(d+cap*cap)-r);
+}
+
+// The admitted transverse loop clears the caps. Project onto each offset
+// wall before searching the spine, as in TracedBlend::apply.
+fn rollingTrace(rows:texture_2d<f32>,i:i32,p:vec3f,offset:f32,path:vec4f,cone:vec4f,sharp:f32,advancing:bool)->f32 {
+    let r=abs(offset);
+    let sense=-sign(offset);
+    let along=dot(p,path.xyz);
+    if along<=0.0 || abs(sharp)>=r {
+        if advancing && offset>0.0 && sharp>=r {return max(r,sharp-r);}
+        return sharp;
+    }
+    let tool=textureLoad(rows,vec2i(4,i),0);
+    let slope=textureLoad(rows,vec2i(5,i),0).x;
+    let scale=inverseSqrt(1.0+slope*slope);
+    let axial=dot(p,cone.xyz);
+    let radial=p-axial*cone.xyz;
+    let delta=p-tool.xyz;
+    let wall=delta-dot(delta,path.xyz)*path.xyz;
+    let a=sense*(length(radial)-cone.w-slope*axial)*scale;
+    let b=sense*(length(wall)-tool.w);
+    if min(a,b)<=-3.0*r {return sharp;}
+    if a > -r {
+        let q=delta-sense*(a+r)*scale*(normalize(radial)-slope*cone.xyz);
+        if sense*(length(cross(q,path.xyz))-tool.w)<=-r {return sharp;}
+    }
+    if b > -r {
+        let q=p-sense*(b+r)*normalize(wall);
+        if sense*(length(cross(q,cone.xyz))-cone.w-slope*dot(q,cone.xyz))*scale<=-r {return sharp;}
+    }
+    let best=spineDistance(rows,i,p,path);
+    let d=sense*max(sense*sharp,min(min(best,2.0*r)-r,along));
+    if advancing && d>0.0 {return max(0.0,d-0.00015);}
+    return d;
 }
 
 // Match RollingBlend::apply. Keep the original plate (including the stop
