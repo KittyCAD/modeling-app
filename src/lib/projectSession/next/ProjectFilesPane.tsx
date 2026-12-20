@@ -24,7 +24,6 @@ import {
 } from '@src/components/Explorer/ProjectExplorer'
 import { withCreationPlaceholders } from '@src/components/Explorer/placeholders'
 import { isPathWithinFileExplorerEntry } from '@src/components/Explorer/utils'
-import { selectCommand } from '@src/lib/commandUtils'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   FILE_EXT,
@@ -44,7 +43,7 @@ import type {
 } from '@src/lib/projectSession/next/contract'
 import { pendingFileRemovals } from '@src/lib/projectSession/next/pendingFileRemovals'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
-import { PROJECT_ARCHIVE_COMMAND } from '@src/lib/projectSession/registry/menuCommands'
+import { exportProjectArchive } from '@src/lib/projectSession/next/exportArchive'
 import { renameDefaultFile } from '@src/lib/save/renameDefaultFile'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import { isErr, report, reportRejection } from '@src/lib/trap'
@@ -614,11 +613,11 @@ export function ProjectFilesPane({
     <FilesPane
       readOnly={readOnly}
       version={snapshot.version}
-      downloadProject={
-        pinned
-          ? undefined
-          : () => selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)
-      }
+      downloadProject={() => {
+        void exportProjectArchive(session, editors, files, wasm).catch(
+          reportRejection
+        )
+      }}
       renderTree={(requests) => (
         <div className="flex h-full w-full flex-col">
           <ProjectExplorerTree
