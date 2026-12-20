@@ -96,10 +96,7 @@ async function setup() {
         element: (
           <>
             <RouterServiceSync router={routes} />
-            <HomeWorkspace
-              controller={controller}
-              header={<WorkspaceTabs />}
-            />
+            <HomeWorkspace controller={controller} header={<WorkspaceTabs />} />
           </>
         ),
       },
