@@ -13,6 +13,7 @@ export function createLogsView(
     zookeeper: { placement: 'bottom' },
     enabled,
     label: 'Logs',
+    mnemonic: 'l',
     icon: 'logs',
     matches: ({ languageId }) => languageId === 'kcl',
     priority: -120,

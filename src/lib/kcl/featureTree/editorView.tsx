@@ -57,6 +57,7 @@ export function createFeatureTreeArea(
       id: 'kcl.feature-tree',
       zookeeper: { placement: 'left' },
       label: 'Feature Tree',
+      mnemonic: 't',
       icon: 'model',
       matches: ({ languageId }) => languageId === 'kcl',
       priority: -130,

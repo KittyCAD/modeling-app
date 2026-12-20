@@ -28,6 +28,7 @@ export function createDebugArea(
       zookeeper: { placement: 'bottom' },
       enabled,
       label: 'Debug',
+      mnemonic: 'd',
       icon: 'bug',
       priority: -160,
       matches: ({ languageId }) => languageId === 'kcl',

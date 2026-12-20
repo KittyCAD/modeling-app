@@ -39,6 +39,7 @@ function createDocsArea(): AreaContribution {
     id: 'docs',
     scope: 'global',
     label: 'Docs',
+    mnemonic: 'xd',
     icon: 'file',
     Component: () => createElement(Docs, { register }),
     zookeeper: {

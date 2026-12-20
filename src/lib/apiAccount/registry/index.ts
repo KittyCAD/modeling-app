@@ -11,6 +11,7 @@ const apiAreas: AreaContribution[] = [
     id: 'interface',
     scope: 'global',
     label: 'Interface',
+    mnemonic: 'i',
     icon: 'layout',
     Component: lazy(async () => ({
       default: (await import('@src/lib/apiAccount/Interface')).Interface,
@@ -20,6 +21,7 @@ const apiAreas: AreaContribution[] = [
     id: 'api.tokens',
     scope: 'global',
     label: 'API tokens',
+    mnemonic: 'k',
     icon: 'code',
     Component: lazy(async () => ({
       default: (await import('@src/lib/apiAccount/ApiAreas')).ApiTokens,
@@ -29,6 +31,7 @@ const apiAreas: AreaContribution[] = [
     id: 'api.usage',
     scope: 'global',
     label: 'API usage',
+    mnemonic: 'u',
     icon: 'logs',
     Component: lazy(async () => ({
       default: (await import('@src/lib/apiAccount/ApiAreas')).ApiUsage,
@@ -38,6 +41,7 @@ const apiAreas: AreaContribution[] = [
     id: 'api.integrations',
     scope: 'global',
     label: 'Integrations',
+    mnemonic: 'g',
     icon: 'link',
     Component: lazy(async () => ({
       default: (await import('@src/lib/apiAccount/Integrations'))
@@ -48,6 +52,7 @@ const apiAreas: AreaContribution[] = [
     id: 'api.analytics',
     scope: 'global',
     label: 'Analytics',
+    mnemonic: 'y',
     icon: 'scales',
     Component: lazy(async () => ({
       default: (await import('@src/lib/apiAccount/Analytics')).AnalyticsArea,
@@ -58,6 +63,7 @@ const apiAreas: AreaContribution[] = [
     id: 'api.playground',
     scope: 'global',
     label: 'API reference',
+    mnemonic: 'r',
     icon: 'layout',
     Component: lazy(async () => ({
       default: (await import('@src/lib/apiAccount/ApiReference')).ApiReference,

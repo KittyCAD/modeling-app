@@ -44,6 +44,7 @@ export function HomeWorkspace({
       {header}
       <main className="isolate flex min-h-0 flex-1 flex-col">
         <WorkspaceHost
+          areaKeys={controller.areaKeys?.value}
           key={JSON.stringify([tabId, workspace.id])}
           context={{
             scope: 'global',

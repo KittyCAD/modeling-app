@@ -1,4 +1,10 @@
 import {
+  AreaKey,
+  useAreaKeys,
+  type AreaKeys,
+} from '@src/lib/workspaces/areaKeys'
+import Tooltip from '@src/components/Tooltip'
+import {
   planPresentations,
   type PresentationOwners,
 } from '@src/lib/workspaces/presentations'
@@ -70,6 +76,7 @@ import {
 } from '@src/lib/workspaces/layout'
 import { areaChoices } from '@src/lib/workspaces/matching'
 type Host = {
+  areaKeys?: AreaKeys
   context: AreaContext
   areas: readonly AreaContribution[]
   update: (layout: Layout) => void
@@ -79,6 +86,7 @@ type Host = {
 }
 
 type TreeHost = Omit<Host, 'update'> & {
+  hints: ReturnType<typeof useAreaKeys>
   change: (id: string, change: (node: Layout) => Layout) => void
   primary?: string
   commandOwners: Set<string>
@@ -271,8 +279,9 @@ function AreaHeader({
     <header
       ref={header}
       data-rail-id={layout.collapsed ? layout.id : undefined}
-      className={`flex h-9 shrink-0 items-center gap-1 border-b b-4 bg-2 p-1 ${layout.collapsed ? styles.tile : ''}`}
+      className={`relative flex h-9 shrink-0 items-center gap-1 border-b b-4 bg-2 p-1 ${layout.collapsed ? styles.tile : ''}`}
     >
+      {layout.collapsed && <AreaKey hints={host.hints} id={layout.id} />}
       {host.edit.arranging && (
         <MoveHandle edit={host.edit} item={layout} label={label} />
       )}
@@ -408,6 +417,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
       tabIndex={-1}
       className={`${styles.area} ${styles.tile} bg-default`}
     >
+      {!layout.collapsed && <AreaKey hints={host.hints} id={layout.id} />}
       <AreaHeader host={host} layout={layout} menu={setTarget} />
       {host.edit.arranging && !host.edit.source && (
         <button
@@ -470,6 +480,7 @@ function Rail({
   items: LayoutLeaf[]
   vertical: boolean
 }) {
+  useSignals()
   const ref = useRef<HTMLDivElement>(null)
   const [writingMode, setWritingMode] =
     useState<React.CSSProperties['writingMode']>('horizontal-tb')
@@ -501,6 +512,7 @@ function Rail({
           (a) => a.id === item.areaId && a.scope === item.scope
         )
         const label = area?.label ?? item.areaId
+        const shortcut = host.hints.shortcut(item)
         return (
           <div
             key={item.id}
@@ -529,7 +541,6 @@ function Rail({
               type="button"
               aria-label={`Expand ${label}`}
               aria-expanded="false"
-              title={label}
               onClick={() =>
                 host.edit.source
                   ? host.edit.drop(item.id, 'swap')
@@ -556,6 +567,13 @@ function Rail({
                     className="h-4 w-4"
                   />
                 </>
+              )}
+              <AreaKey hints={host.hints} id={item.id} />
+              {host.hints.prefix === undefined && (
+                <Tooltip position={vertical ? 'right' : 'top'} keepInViewport>
+                  {label}
+                  {shortcut && <kbd className="hotkey">{shortcut}</kbd>}
+                </Tooltip>
               )}
             </button>
             <AreaIndicator host={host} layout={item} />
@@ -692,6 +710,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
 }
 
 export function WorkspaceHost({
+  areaKeys,
   layout: savedLayout,
   context,
   areas,
@@ -794,7 +813,15 @@ export function WorkspaceHost({
       pick(undefined)
     },
   }
+  const hints = useAreaKeys(
+    edit.arranging ? undefined : areaKeys,
+    layout,
+    items.filter((item) => item.areaId !== emptyId),
+    areas,
+    update
+  )
   const host: TreeHost = {
+    hints,
     context,
     arrangement,
     areas: choices,

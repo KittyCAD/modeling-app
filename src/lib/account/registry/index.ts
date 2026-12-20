@@ -9,6 +9,7 @@ const areas: AreaContribution[] = [
   {
     id: 'account.profile',
     label: 'Account',
+    mnemonic: 'xa',
     scope: 'global',
     icon: 'person',
     Component: lazy(async () => ({
@@ -18,6 +19,7 @@ const areas: AreaContribution[] = [
   {
     id: 'account.billing',
     label: 'Billing',
+    mnemonic: 'xb',
     scope: 'global',
     icon: 'logs',
     Component: lazy(async () => ({

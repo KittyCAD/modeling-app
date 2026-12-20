@@ -1,3 +1,4 @@
+import { areaShortcuts } from '@src/lib/workspaces/registry/areaShortcuts'
 import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
@@ -172,6 +173,7 @@ export const presets: WorkspaceCandidate[] = [
 export default [
   contribute(settingsFacet, () => workspaceSettings),
   workspaceVisibility,
+  areaShortcuts,
   ...presets.map((candidate) =>
     contribute(workspaceDefinitionsFacet, () => candidate)
   ),

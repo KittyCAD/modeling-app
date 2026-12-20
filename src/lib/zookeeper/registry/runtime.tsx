@@ -1614,6 +1614,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           id: ZOOKEEPER_PROJECT_DRAWER,
           scope: 'global' as const,
           label: 'Project Drawer',
+          mnemonic: 'j',
           icon: 'sidebarRight' as const,
           Component: ProjectDrawerArea,
         })),

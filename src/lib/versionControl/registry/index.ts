@@ -17,6 +17,7 @@ export default factory({
     const area: AreaContribution = {
       id: 'versionControl.history',
       label: 'Version history',
+      mnemonic: 'xv',
       scope: 'project',
       icon: 'floppyDiskArrow',
       Component: function VersionHistoryArea({ opening }) {

@@ -27,6 +27,7 @@ const homeAreas: AreaContribution[] = [
     id: welcomeId,
     scope: 'global',
     label: 'Welcome',
+    mnemonic: 'w',
     icon: 'person',
     Component: ({ children: welcome }) =>
       welcome == null
@@ -43,6 +44,7 @@ const homeAreas: AreaContribution[] = [
     id: librariesId,
     scope: 'global',
     label: 'Libraries',
+    mnemonic: 'h',
     icon: 'folder',
     Component: ({ children: libraries }) =>
       libraries == null

@@ -65,12 +65,58 @@
 }
 .destination {
   border-color: #658aff;
-  background: #dfe7ff;
+  --destination-fill: #dfe7ff;
+  background: var(--destination-fill);
   color: #244cc2;
 }
 :global(.dark) .destination {
-  background: #263251;
+  --destination-fill: #263251;
   color: #baceff;
+}
+/* Cover the whole placement, including the header, without resizing it. */
+.keyHint {
+  background-color: color-mix(
+    in srgb,
+    var(--destination-fill) 90%,
+    transparent
+  );
+  backdrop-filter: blur(8px);
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  border-width: 2px;
+  border-style: solid;
+  border-radius: inherit;
+  line-height: 1;
+}
+@keyframes showAreaKeys {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global(:root:not([data-reduce-motion])) .keyHint {
+    animation: showAreaKeys 80ms ease-out;
+  }
+}
+.keyHint > kbd {
+  font-size: 1rem;
+}
+@container workspaceArea (min-width: 6rem) and (min-height: 6rem) {
+  .area > .keyHint > kbd {
+    display: grid;
+    place-items: center;
+    min-width: 1.6em;
+    min-height: 1.6em;
+    padding-inline: 0.25em;
+    border: 1px solid;
+    border-radius: 0.3em;
+    box-shadow: 0 2px currentColor;
+    font-size: 1.5rem;
+  }
 }
 .divider {
   position: relative;

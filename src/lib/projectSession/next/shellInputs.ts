@@ -1,3 +1,4 @@
+import { areaKeysService } from '@src/lib/workspaces/registry/areaShortcuts'
 import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
@@ -41,6 +42,7 @@ export function projectShellInputs(registry: Registry) {
     areas: registry.observe(workspaceAreasFacet),
     companions: registry.observe(companionsFacet),
     definitions: registry.observe(workspaceDefinitionsFacet),
+    areaKeys: computed(() => registry.optional(areaKeysService)),
     visibility: computed(() => registry.optional(workspaceVisibilityService)),
     auth: computed(() => registry.optional(authService)),
     homeProjects: registry.observe(homeProjectEntriesFacet),

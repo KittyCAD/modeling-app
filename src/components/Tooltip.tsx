@@ -135,9 +135,24 @@ export default function Tooltip({
 
       const box = element.getBoundingClientRect()
       const trigger = parent.getBoundingClientRect()
+      // Flip side tooltips before clamping so the trigger stays visible.
+      let left = box.left
+      if (
+        position === 'right' &&
+        box.right > window.innerWidth &&
+        trigger.left >= box.width
+      ) {
+        left = trigger.left - box.width
+      } else if (
+        position === 'left' &&
+        box.left < 0 &&
+        trigger.right + box.width <= window.innerWidth
+      ) {
+        left = trigger.right
+      }
       const top = box.top < 0 && position === 'top' ? trigger.bottom : box.top
       element.style.top = `${Math.max(0, Math.min(top, window.innerHeight - box.height))}px`
-      element.style.left = `${Math.max(0, Math.min(box.left, window.innerWidth - box.width))}px`
+      element.style.left = `${Math.max(0, Math.min(left, window.innerWidth - box.width))}px`
     }
 
     const show = () => {

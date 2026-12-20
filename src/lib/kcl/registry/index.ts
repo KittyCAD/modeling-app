@@ -595,6 +595,7 @@ export const kclEditorsExtension = factory({
         ],
       },
       label: 'Modeling',
+      mnemonic: 'm',
       icon: 'model',
       independentSurface: true,
       focusPriority: 100,

@@ -37,6 +37,7 @@ export type AreaContribution =
       zookeeper?: AreaAutomation
       id: string
       label: string
+      mnemonic?: string
       icon: CustomIconName
       Component: ComponentType<ProjectAreaProps>
     }
@@ -45,6 +46,7 @@ export type AreaContribution =
       zookeeper?: AreaAutomation
       id: string
       label: string
+      mnemonic?: string
       icon: CustomIconName
       Component: ComponentType<GlobalAreaProps>
       empty?: ReadonlySignal<boolean>

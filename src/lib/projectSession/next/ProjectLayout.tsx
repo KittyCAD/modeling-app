@@ -23,6 +23,7 @@ import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 export function ProjectLayout({
   selected,
   opening,
+  areaKeys,
   visibility,
   areas,
   companions,
@@ -33,6 +34,7 @@ export function ProjectLayout({
 }: {
   selected?: ProjectWorkspaceSelection
   opening: OpenProjectSession
+  areaKeys?: ProjectShellInputs['areaKeys']['value']
   visibility?: ProjectShellInputs['visibility']['value']
   companions?: ProjectShellInputs['companions']['value']
   areas: readonly AreaContribution[]
@@ -124,6 +126,7 @@ export function ProjectLayout({
     return <p role="status">No compatible Workspace is available.</p>
   return (
     <WorkspaceHost
+      areaKeys={areaKeys}
       key={workspace?.id}
       layout={layout}
       companions={companions}
