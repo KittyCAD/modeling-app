@@ -135,3 +135,36 @@ python3 tools/implicit-preview/verify-editor-boundaries.py "$out/native-one"
 node tools/implicit-preview/selection-timing-summary.mjs \
   "$out/implicit-one" "$out/implicit-selectable-one" "$out/native-one" > "$out/summary.json"
 ```
+
+## Live implicit sketch authoring
+
+Use the same local selectable-field Vite and Engine as the timing run, with
+the current modeling-app Wasm package. The authoring harness uses the ordinary
+top-cap picker, **Start sketch on selection**, Circle tool and **Exit sketch**.
+It checks the generated surviving cut-body `faceOf` reference and Circle
+dimensions on both sides of a keyboard bore-radius edit. It also cancels a
+Circle draft with Escape, checks a rim hit, and delays a real End acknowledgment
+to test an external source edit during sketch entry. The final selection after
+each committed edit must match its successful field result. All authoring steps
+are expected to stay on one implicit connection and report zero native solid
+constructions.
+
+```sh
+export CHROME_BIN=/run/current-system/sw/bin/google-chrome-stable
+export ZDS_URL=http://127.0.0.1:15196
+export EDITOR_ENGINE_WS=ws://127.0.0.1:18106/ws/modeling/commands
+out=../implicit-results/phase-6b2b-authoring
+EDITOR_AUTHOR_IMPLICIT=1 node tools/implicit-preview/select-editor.mjs "$out/implicit"
+EDITOR_RIM_OPERATION=1 node tools/implicit-preview/select-editor.mjs "$out/rim-operation"
+EDITOR_MODE=native ZDS_URL=http://127.0.0.1:15197 \
+  node tools/implicit-preview/select-editor.mjs "$out/native"
+EDITOR_REPLAY_GENERATED=1 EDITOR_FIXTURE="$out/implicit/edited-cap.kcl" \
+  node tools/implicit-preview/select-editor.mjs "$out/implicit-reopen"
+```
+
+Each run writes screenshots, exact generated KCL and sanitized wire evidence in
+its own directory. The optional reopen is a separate execution of the exact
+source committed in the authoring run. Run it after the in-place authoring
+checks to keep their single-connection assertion meaningful.
+The separate rim-operation run records the actual two-face edge hit and tries
+the normal Fillet dialog at 0.25 mm if the command and submission are available.

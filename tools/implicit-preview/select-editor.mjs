@@ -31,6 +31,12 @@ const fixture = await readFile(
 )
 const radius = /\bbore\s*=\s*circle\(start\s*=\s*\[(-[\d.]+),/
 const replayGenerated = process.env.EDITOR_REPLAY_GENERATED === '1'
+const authorImplicit = process.env.EDITOR_AUTHOR_IMPLICIT === '1'
+const rimOperation = process.env.EDITOR_RIM_OPERATION === '1'
+assert.ok(
+  !authorImplicit || (mode === 'implicit' && !replayGenerated),
+  'Live authoring requires the implicit editor and the original one-hole fixture'
+)
 if (replayGenerated) {
   assert.ok(mode === 'implicit' && process.env.EDITOR_FIXTURE)
   assert.match(fixture, /faceOf\([^\n]+face\s*=\s*END/)
@@ -49,16 +55,32 @@ assert.ok(
   !controlledStale || mode === 'implicit',
   'Stale GLB control requires implicit mode'
 )
+assert.ok(
+  [controlledStale, authorImplicit, replayGenerated, rimOperation].filter(
+    Boolean
+  ).length <= 1,
+  'Run the individual browser probes separately'
+)
+assert.ok(
+  !rimOperation || mode === 'implicit',
+  'Rim operation requires implicit mode'
+)
 const status = {
   mode,
+  authorImplicit,
   controlledStale,
   replayGenerated,
+  rimOperation,
   sockets: [],
   wire: [],
+  diagnostics: [],
   checkpoints: {},
   failures: [],
 }
 let holdSelection = false
+let holdAuthoringEnd = false
+let authoringEndRequest
+let heldAuthoringEnd
 const heldSelection = []
 const time = () => performance.timeOrigin + performance.now()
 const writeEvidence = () =>
@@ -86,13 +108,36 @@ try {
     (url) => !engineSocket(url) && url.host !== app.host,
     (socket) => socket.close()
   )
-  if (controlledStale) {
-    // A separate test control delays only completed selection GLB replies.
-    // Execution, field publication, and ordinary interactions still use the live
-    // editor and local Engine and their normal ordering.
+  if (controlledStale || authorImplicit) {
     await context.routeWebSocket(engineSocket, (socket) => {
       const server = socket.connectToServer()
+      if (authorImplicit) {
+        socket.onMessage((payload) => {
+          if (holdAuthoringEnd && typeof payload === 'string') {
+            const message = JSON.parse(payload)
+            if (message.cmd?.type === 'end_execution')
+              authoringEndRequest = message.cmd_id
+          }
+          server.send(payload)
+        })
+      }
       server.onMessage((payload) => {
+        if (
+          holdAuthoringEnd &&
+          authoringEndRequest &&
+          typeof payload === 'string'
+        ) {
+          const message = JSON.parse(payload)
+          if (message.request_id === authoringEndRequest) {
+            heldAuthoringEnd = {
+              requestId: authoringEndRequest,
+              success: message.success,
+              heldAt: time(),
+              forward: () => socket.send(payload),
+            }
+            return
+          }
+        }
         if (
           holdSelection &&
           typeof payload === 'string' &&
@@ -120,6 +165,19 @@ try {
   )
   const page = await context.newPage()
   page.setDefaultTimeout(12000)
+  page.on('pageerror', ({ name }) => {
+    status.diagnostics.push({ at: time(), source: 'pageerror', name })
+  })
+  page.on('console', (message) => {
+    if (message.type() !== 'error' && message.type() !== 'warning') return
+    const line = message.text().split('\n', 1)[0]
+    if (line.startsWith('[LocalRenderer]') || line.startsWith('THREE.WebGPU'))
+      status.diagnostics.push({
+        at: time(),
+        source: message.type(),
+        note: line.replace(/https?:\/\/\S+/g, '<url>').slice(0, 240),
+      })
+  })
   page.on('websocket', (socket) => {
     const url = new URL(socket.url())
     if (!engineSocket(url)) return
@@ -145,12 +203,17 @@ try {
           direction,
           type: msg.type,
           response: msg.resp?.type,
+          requestId: msg.cmd_id ?? msg.batch_id ?? msg.request_id,
           commands:
             msg.requests?.map(({ cmd }) => cmd?.type) ??
             (msg.cmd?.type ? [msg.cmd.type] : undefined),
           token: msg.execution_token,
           success: msg.success,
           nativeSolids: msg.native_solids,
+          snapshotEvaluation:
+            msg.type === 'implicit_snapshot' ? msg.evaluation : undefined,
+          snapshotError:
+            msg.type === 'implicit_snapshot_error' ? msg.reason : undefined,
           errorCodes: msg.errors?.map(({ error_code }) => error_code),
         })
       })
@@ -203,9 +266,9 @@ cloud-sync = false
     await page.screenshot({ path: `${output}/${name}.png` })
     await writeEvidence()
   }
-  async function verifyReady(previousRevision = -1) {
+  async function verifyReady(previousRevision = -1, previousToken = null) {
     await page.waitForFunction(
-      ({ mode, previousRevision }) => {
+      ({ mode, previousRevision, previousToken }) => {
         const s = window.selectionEvidence?.state()
         if (!s || s.running || s.executing || s.revision <= previousRevision)
           return false
@@ -213,28 +276,39 @@ cloud-sync = false
         if (!s.pickingEnabled || !s.currentLocalPicker) return false
         return (
           mode === 'native' ||
-          Boolean(s.implicitToken && s.selectionToken === s.implicitToken)
+          Boolean(
+            s.implicitToken &&
+              s.implicitToken !== previousToken &&
+              s.selectionToken === s.implicitToken
+          )
         )
       },
-      { mode, previousRevision },
+      { mode, previousRevision, previousToken },
       { timeout: waitMs }
     )
     const current = await state()
     if (mode === 'implicit') {
-      const reply = status.wire.find(
-        (frame) =>
-          frame.direction === 'framereceived' &&
-          frame.type === 'implicit_snapshot_result' &&
-          frame.token === current.implicitToken
-      )
-      assert.equal(
-        reply?.nativeSolids,
-        0,
-        'Unproven zero-native field execution'
-      )
+      for (const type of [
+        'implicit_snapshot_result',
+        'implicit_selection_glb_result',
+      ]) {
+        const reply = status.wire.find(
+          (frame) =>
+            frame.direction === 'framereceived' &&
+            frame.type === type &&
+            frame.token === current.implicitToken
+        )
+        assert.equal(reply?.nativeSolids, 0, `Unproven zero-native ${type}`)
+      }
       assert.ok(
         status.sockets.every(({ field }) => field),
         'Native fallback used'
+      )
+    } else {
+      assert.ok(
+        status.sockets.length > 0 &&
+          status.sockets.every(({ field }) => !field),
+        'The native control connected to a field session'
       )
     }
     return current
@@ -291,7 +365,7 @@ cloud-sync = false
       return false
     }
   }
-  async function enterAndDraw(name, center, rim) {
+  async function pickCap(name) {
     const cap = await clickWorld([5, 5, 12])
     const clickTime = time()
     await page.waitForFunction(
@@ -310,12 +384,19 @@ cloud-sync = false
       String(selected.artifact.subType).toLowerCase() === 'end'
     await checkpoint(name + '-face', { ...cap, clickTime, selected })
     assert.ok(capEnd, 'Picked face did not resolve to the extruded end cap')
+  }
+  async function requestSketch(name) {
+    await pickCap(name)
     const before = await source()
     await clickWorld([5, 5, 12], 'right')
     const action = page.getByText('Start sketch on selection', { exact: true })
     await action.waitFor({ timeout: 8000 })
     assert.ok(await action.isEnabled(), 'Start sketch on selection is disabled')
     await action.click({ timeout: 8000 })
+    return before
+  }
+  async function startSketch(name) {
+    const before = await requestSketch(name)
     await page.getByTestId('sketch-exit').waitFor({ timeout: 15000 })
     await page.waitForFunction(
       (previous) =>
@@ -326,19 +407,33 @@ cloud-sync = false
     )
     const initial = await source()
     await writeFile(`${output}/${name}-empty.kcl`, initial)
-    const faceMatches = (text) => [
-      ...text.matchAll(
+    const sketches = (text) =>
+      text.matchAll(/^\s*(\w+)\s*=\s*sketch\(on\s*=\s*(\w+)\)/gm)
+    const previousSketches = new Set(
+      [...sketches(before)].map((match) => match[1])
+    )
+    const newSketches = [...sketches(initial)].filter(
+      (match) => !previousSketches.has(match[1])
+    )
+    const binding = newSketches[0]?.[2]
+    const face = [
+      ...initial.matchAll(
         /\b(\w+)\s*=\s*faceOf\(\s*(body[01])\s*,\s*face\s*=\s*END\s*\)/g
       ),
-    ]
-    const afterFaces = faceMatches(initial)
-    const latest = afterFaces.at(-1)
+    ].find((match) => match[1] === binding)
     assert.ok(
-      afterFaces.length === faceMatches(before).length + 1 &&
-        latest &&
-        new RegExp(`\\bsketch\\(on\\s*=\\s*${latest[1]}\\)`).test(initial),
+      newSketches.length === 1 && face,
       'Expected the normal code mod to append a sketch on the selected cap'
     )
+    if (authorImplicit)
+      assert.equal(
+        face[2],
+        'body1',
+        'Sketch must reference the cut result body'
+      )
+    return { before, initial, faceExpression: face[0] }
+  }
+  async function placeCircleCenter(center, initial) {
     const circle = page.getByTestId('circle-center')
     await circle.click({ timeout: 10000 })
     const centerClick = await clickWorld(center)
@@ -347,6 +442,13 @@ cloud-sync = false
       initial,
       { timeout: 15000 }
     )
+    return centerClick
+  }
+  const circles = (text) => text.match(/\bcircle\(start\s*=/g)?.length ?? 0
+  async function enterAndDraw(name, center, rim) {
+    const baseline = await state()
+    const { before, initial, faceExpression } = await startSketch(name)
+    const centerClick = await placeCircleCenter(center, initial)
     const afterCenter = await source()
     const rimClick = await clickWorld(rim)
     await page.waitForFunction(
@@ -355,7 +457,6 @@ cloud-sync = false
       { timeout: 15000 }
     )
     const generated = await source()
-    const circles = (text) => text.match(/\bcircle\(start\s*=/g)?.length ?? 0
     assert.equal(circles(generated), circles(before) + 1)
     // Preserve the exact source even if the dimension check fails.
     await writeFile(`${output}/${name}.kcl`, generated)
@@ -374,6 +475,10 @@ cloud-sync = false
       millimeters(start[1]) - millimeters(middle[1]),
       millimeters(start[2]) - millimeters(middle[2])
     )
+    const centerError = Math.hypot(
+      millimeters(middle[1]) - center[0],
+      millimeters(middle[2]) - center[1]
+    )
     const targetRadius = Math.hypot(
       ...rim.map((coordinate, index) => coordinate - center[index])
     )
@@ -381,14 +486,81 @@ cloud-sync = false
       Math.abs(drawnRadius - targetRadius) < 0.75,
       'Generated circle radius differs from the click witnesses'
     )
+    assert.ok(
+      centerError < 0.75,
+      'Generated circle center differs from its click witness'
+    )
     await checkpoint(name + '-sketch', {
-      faceExpression: latest[0],
+      faceExpression,
       centerClick,
       rimClick,
       drawnRadius,
       targetRadius,
+      centerError,
     })
+    const beforeExit = await state()
+    const exitWireStart = status.wire.length
     await page.getByTestId('sketch-exit').click({ timeout: 10000 })
+    if (authorImplicit) {
+      const committed = await verifyReady(
+        beforeExit.revision,
+        beforeExit.implicitToken ?? baseline.implicitToken
+      )
+      await page
+        .getByTestId('sketch-exit')
+        .waitFor({ state: 'hidden', timeout: waitMs })
+      assert.equal(
+        await source(),
+        generated,
+        'Exit changed the committed sketch source'
+      )
+      assert.equal(
+        status.sockets.length,
+        1,
+        'Sketch authoring replaced the implicit socket'
+      )
+      const exitTraffic = status.wire.slice(exitWireStart)
+      const begin = exitTraffic.find(
+        (frame) =>
+          frame.commands?.includes('begin_execution') &&
+          frame.requestId === committed.implicitToken
+      )
+      const end = exitTraffic.find(
+        (frame) =>
+          frame.commands?.includes('end_execution') && frame.at >= begin?.at
+      )
+      const acknowledgedEnd =
+        end &&
+        exitTraffic.find(
+          (frame) =>
+            frame.direction === 'framereceived' &&
+            frame.requestId === end.requestId &&
+            frame.success === true
+        )
+      assert.ok(
+        begin && acknowledgedEnd,
+        'Committed sketch has no matching guarded Begin and acknowledged End'
+      )
+      await checkpoint(name + '-committed', {
+        baseline,
+        beforeExit,
+        committed,
+        begin,
+        acknowledgedEnd,
+      })
+      return
+    }
+    await page.getByTestId('sketch-exit').waitFor({
+      state: 'hidden',
+      timeout: waitMs,
+    })
+    await verifyReady()
+    assert.equal(
+      await source(),
+      generated,
+      'Native Exit changed the authored sketch source'
+    )
+    await checkpoint(name + '-finished')
     // Await the real editor's autosave, then reopen the same file to prove the
     // exact source generated by clicks executes in a fresh scene.
     await page.waitForFunction(
@@ -409,6 +581,131 @@ cloud-sync = false
       'Reopened source differs from the UI output'
     )
     await checkpoint(name + '-replayed')
+  }
+  async function cancelDraft() {
+    const { before, initial } = await startSketch('cancel-draft')
+    await placeCircleCenter([-4, -8, 12], initial)
+    const draft = await source()
+    assert.equal(
+      circles(draft),
+      circles(before) + 1,
+      'Expected a draft Circle before Escape'
+    )
+    await checkpoint('cancel-draft-before-escape')
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(
+      (count) =>
+        (window.selectionEvidence?.source()?.match(/\bcircle\(start\s*=/g)
+          ?.length ?? 0) === count,
+      circles(before),
+      { timeout: waitMs }
+    )
+    assert.equal((await state()).activeInteraction, 'kcl.sketch')
+    const cancelled = await source()
+    await writeFile(`${output}/cancel-draft-cleaned.kcl`, cancelled)
+    await checkpoint('cancel-draft-cleaned')
+    await page.getByTestId('sketch-exit').click({ timeout: 10000 })
+    await page
+      .getByTestId('sketch-exit')
+      .waitFor({ state: 'hidden', timeout: waitMs })
+    await verifyReady()
+    assert.equal(
+      circles(await source()),
+      circles(before),
+      'Cancelled circle survived sketch exit'
+    )
+    assert.equal(
+      status.sockets.length,
+      1,
+      'Sketch cancel replaced the implicit socket'
+    )
+    await checkpoint('cancel-draft-exited')
+  }
+  async function supersedeSketchEntry() {
+    const before = await state()
+    const sourceBefore = await source()
+    const wireStart = status.wire.length
+    await page.evaluate(() => window.selectionEvidence.watchImplicitFields())
+    holdAuthoringEnd = true
+    try {
+      assert.equal(await requestSketch('superseded-sketch'), sourceBefore)
+      const deadline = Date.now() + waitMs
+      while (!heldAuthoringEnd) {
+        assert.ok(
+          Date.now() < deadline,
+          'No live End reply to hold during sketch entry'
+        )
+        await page.waitForTimeout(30)
+      }
+      assert.equal(heldAuthoringEnd.success, true)
+      const { requestId, heldAt } = heldAuthoringEnd
+      const supersededBegin = status.wire
+        .slice(wireStart)
+        .find((frame) => frame.commands?.includes('begin_execution'))
+      assert.ok(
+        supersededBegin?.requestId,
+        'Sketch entry did not issue a guarded Begin'
+      )
+      const sourceWhilePending = await source()
+      assert.equal(
+        sourceWhilePending,
+        sourceBefore,
+        'Sketch source published before its End acknowledgment'
+      )
+      await editRadius('-34.55', '-34.35')
+      const expected = await source()
+      assert.equal(
+        expected,
+        sourceBefore.replace(radius, (match) =>
+          match.replace('-34.55', '-34.35')
+        )
+      )
+      const afterEditing = await state()
+      assert.equal(afterEditing.pickingEnabled, false)
+      holdAuthoringEnd = false
+      heldAuthoringEnd.forward()
+      heldAuthoringEnd = undefined
+      const recovered = await verifyReady(before.revision, before.implicitToken)
+      assert.notEqual(recovered.implicitToken, supersededBegin.requestId)
+      assert.equal(
+        await source(),
+        expected,
+        'Stale sketch entry replaced the external edit'
+      )
+      await page
+        .getByTestId('sketch-exit')
+        .waitFor({ state: 'hidden', timeout: waitMs })
+      const published = await page.evaluate(() =>
+        window.selectionEvidence.stopWatchingImplicitFields()
+      )
+      assert.ok(
+        !published.some(({ token }) => token === supersededBegin.requestId),
+        'Superseded sketch execution briefly published a field'
+      )
+      assert.equal(
+        status.sockets.length,
+        1,
+        'Stale authoring replaced the implicit socket'
+      )
+      await page.evaluate(() => window.selectionEvidence.topCamera())
+      await pickCap('stale-recovery')
+      await writeFile(`${output}/stale-recovered.kcl`, expected)
+      await checkpoint('stale-recovered', {
+        before,
+        afterEditing,
+        recovered,
+        heldEnd: { requestId, heldAt },
+        supersededBegin,
+        published,
+      })
+    } finally {
+      holdAuthoringEnd = false
+      // A failed witness should not leave its WebSocket permanently blocked.
+      if (heldAuthoringEnd) heldAuthoringEnd.forward()
+      await page.evaluate(() =>
+        window.selectionEvidence.stopWatchingImplicitFields()
+      )
+    }
   }
   async function editRadius(from, to) {
     const codeButton = page.getByTestId('code-pane-button')
@@ -451,6 +748,79 @@ cloud-sync = false
       { timeout: 6000 }
     )
     await checkpoint(name, ring)
+  }
+  async function tryRimFillet() {
+    const before = await state()
+    const original = await source()
+    await edgeControl(1, 'rim-selected')
+    const selected = (await state()).references.find(
+      ({ reference }) => reference.type === 'edge'
+    )
+    assert.equal(selected?.reference.side_faces.length, 2)
+    const command = page.getByTestId('fillet3d')
+    if (!(await command.isVisible()) || !(await command.isEnabled())) {
+      await checkpoint('rim-operation-unavailable', { selected })
+      return
+    }
+    await command.click()
+    const dialog = page.getByTestId('modeling-dialog')
+    await dialog.waitFor({ timeout: 10000 })
+    const selection = dialog.getByRole('button', {
+      name: 'Select Selection',
+      exact: true,
+    })
+    if (await selection.isVisible()) await selection.click()
+    const radiusInput = dialog.getByRole('textbox', {
+      name: /^radius(?: \*)?$/i,
+    })
+    await radiusInput.click()
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.insertText('0.25')
+    const submit = dialog.getByRole('button', { name: 'Submit', exact: true })
+    await checkpoint('rim-operation-dialog', {
+      selected,
+      submittable: await submit.isEnabled(),
+    })
+    if (!(await submit.isEnabled())) return
+    await submit.click()
+    await page.waitForFunction(
+      (text) => window.selectionEvidence?.source() !== text,
+      original,
+      { timeout: waitMs }
+    )
+    const generated = await source()
+    await writeFile(`${output}/rim-fillet.kcl`, generated)
+    assert.match(generated, /\bfillet\([\s\S]+\bsideFaces\s*=/)
+    await page.waitForFunction(
+      (token) => {
+        const s = window.selectionEvidence?.state()
+        return (
+          s &&
+          !s.running &&
+          !s.executing &&
+          (s.failure || s.implicitToken !== token)
+        )
+      },
+      before.implicitToken,
+      { timeout: waitMs }
+    )
+    const after = await state()
+    const reply = status.wire.find(
+      (frame) =>
+        frame.direction === 'framereceived' &&
+        frame.type === 'implicit_snapshot_result' &&
+        frame.token === after.implicitToken
+    )
+    await checkpoint('rim-operation-settled', {
+      before,
+      after,
+      selected,
+      reply,
+    })
+    if (after.implicitToken) {
+      assert.equal(reply?.nativeSolids, 0)
+      assert.equal(status.sockets.length, 1)
+    }
   }
 
   async function awaitHeldSelection(index) {
@@ -545,6 +915,42 @@ cloud-sync = false
   ) {
     if (controlledStale) {
       await attempt('controlled-stale', controlledSupersession)
+    } else if (rimOperation) {
+      await attempt('rim-operation', tryRimFillet)
+    } else if (authorImplicit) {
+      await attempt('cold-cap', () =>
+        enterAndDraw('cold-cap', [10, 8, 12], [16, 8, 12])
+      )
+      await attempt('radius-edit', async () => {
+        const before = await state()
+        await editRadius('-35', '-34.55')
+        await verifyReady(before.revision, before.implicitToken)
+        await page.evaluate(() => window.selectionEvidence.topCamera())
+        await checkpoint('radius-edit')
+        await enterAndDraw('edited-cap', [-10, 5, 12], [-16, 5, 12])
+      })
+      await attempt('cancel-draft', async () => {
+        await page.evaluate(() => window.selectionEvidence.topCamera())
+        await cancelDraft()
+      })
+      await attempt('edge-control', async () => {
+        await page.evaluate(() => window.selectionEvidence.topCamera())
+        await edgeControl(1.45)
+      })
+      await attempt('superseded-sketch', supersedeSketchEntry)
+      const geometryReplies = status.wire.filter(
+        (frame) =>
+          frame.direction === 'framereceived' &&
+          [
+            'implicit_snapshot_result',
+            'implicit_selection_glb_result',
+          ].includes(frame.type)
+      )
+      assert.ok(geometryReplies.length > 0)
+      assert.ok(
+        geometryReplies.every((reply) => reply.nativeSolids === 0),
+        'An authoring response reported native solid construction'
+      )
     } else if (mode === 'native') {
       await attempt('cold-cap', () =>
         enterAndDraw('cold-cap', [10, 8, 12], [16, 8, 12])

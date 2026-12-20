@@ -16,6 +16,8 @@ export async function attachSelectionObservations() {
   if (scene?.presentation !== 'local' || !renderer || !scene.isConnected())
     return false
 
+  let stopWatchingFields
+  const fieldPublications = []
   window.selectionEvidence = {
     source: () => current().view?.executor.editor.state.doc.toString(),
     state: () => {
@@ -55,6 +57,13 @@ export async function attachSelectionObservations() {
         fieldSubmission: renderer.implicitFieldSubmission ?? null,
         selectionToken: renderer.implicitSelectionToken ?? null,
         selectionTiming: renderer.implicitSelectionTiming ?? null,
+        rendererReadiness: {
+          loadedGeneration: renderer.loadedSceneGeneration ?? null,
+          executionVersion: renderer.executionVersion ?? null,
+          gpu: Boolean(renderer.gpu),
+          facesPickable: renderer.facesPickable,
+          fieldSupported: renderer.implicitFieldSupported,
+        },
         pickingEnabled: scene.selection.pickingEnabled.peek(),
         currentLocalPicker: Boolean(
           renderer.currentModel &&
@@ -64,6 +73,24 @@ export async function attachSelectionObservations() {
         references,
         activeInteraction: view.interactions.active.peek()?.id ?? null,
       }
+    },
+    watchImplicitFields() {
+      stopWatchingFields?.()
+      fieldPublications.length = 0
+      const fields = current().scene?.runtime.implicitField
+      if (!fields) throw new Error('No live implicit field signal to observe')
+      stopWatchingFields = fields.subscribe((field) => {
+        fieldPublications.push({
+          at: performance.timeOrigin + performance.now(),
+          state: field?.kind ?? null,
+          token: field?.kind === 'ready' ? field.token : null,
+        })
+      })
+    },
+    stopWatchingImplicitFields() {
+      stopWatchingFields?.()
+      stopWatchingFields = undefined
+      return fieldPublications.slice()
     },
     async topCamera() {
       const { scene, renderer } = current()
