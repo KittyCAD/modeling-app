@@ -16,7 +16,9 @@ import type {
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import type { ProjectSwitchCheck } from '@src/lib/workspaces/projectSwitch'
 export type ProjectAreaProps = {
+  pinned?: boolean
   sceneLifetime?: AbortSignal
   opening: OpenProjectSession
   openFile?: (path: string, newTab?: boolean) => void
@@ -25,9 +27,14 @@ export type ProjectAreaProps = {
 export interface GlobalAreaProps {
   children?: ReactNode
   placement?: { id: string; arrangement: Pick<Arrangement, 'get'> }
+  welcome?: ReactNode
+  libraries?: ReactNode
 }
 export type AreaContext =
-  | { scope: 'global'; content?: ReadonlyMap<string, ReactNode> }
+  | ({
+      scope: 'global'
+      content?: ReadonlyMap<string, ReactNode>
+    } & Partial<GlobalAreaProps>)
   | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
@@ -39,6 +46,7 @@ export type AreaContribution =
       label: string
       icon: CustomIconName
       Component: ComponentType<ProjectAreaProps>
+      Empty?: ComponentType
     }
   | {
       scope: 'global'
@@ -59,13 +67,21 @@ type Navigation = {
   publish: typeof projectWorkspaceHref
 }
 export const {
+  beforeProjectSwitchFacet,
   workspaceDefinitionsFacet,
   workspaceAreasFacet,
   workspaceTabsService,
   navigationFacet,
 } = contract({
+  beforeProjectSwitchFacet: new Facet<
+    ProjectSwitchCheck,
+    readonly ProjectSwitchCheck[]
+  >('workspaces.beforeProjectSwitch', (checks) => checks),
   workspaceTabsService: service<
-    ReturnType<typeof createWorkspaceTabs> & ReturnType<typeof createTabActions>
+    ReturnType<typeof createWorkspaceTabs> &
+      ReturnType<typeof createTabActions> & {
+        projectProblem?: ReadonlySignal<string | undefined>
+      }
   >('workspaces.tabs'),
   workspaceDefinitionsFacet: new Facet<
     WorkspaceCandidate | readonly WorkspaceCandidate[],

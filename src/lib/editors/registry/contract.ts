@@ -119,6 +119,8 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
+  /** The same placement can exist before a matching editor opens. */
+  Empty?: ComponentType
   /** A compact action that stays available when the primary Area collapses. */
   Indicator?: ComponentType<{ instance: EditorAreaGroup; reveal: () => void }>
   zookeeper?: AreaAutomation

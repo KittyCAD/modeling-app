@@ -1,3 +1,7 @@
+import { lazy } from 'react'
+const EmptyViewer = lazy(async () => ({
+  default: (await import('@src/lib/kcl/EmptyViewer')).EmptyViewer,
+}))
 import {
   trackProjectThumbnail,
   type ProjectThumbnailState,
@@ -534,6 +538,7 @@ export const kclEditorsExtension = factory({
       return context
     })({
       id: 'kcl.modeling',
+      Empty: EmptyViewer,
       zookeeper: {
         placement: 'right',
         state(group) {

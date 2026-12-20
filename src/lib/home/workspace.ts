@@ -6,7 +6,9 @@ import {
   type ReadonlySignal,
 } from '@preact/signals-core'
 import { PATHS } from '@src/lib/routePaths'
-import { createArrangement } from '@src/lib/workspaces/layout'
+import { createArrangement, leaves } from '@src/lib/workspaces/layout'
+import { openLayout } from '@src/lib/workspaces/automation'
+import toast from 'react-hot-toast'
 import {
   workspaceChoices,
   type WorkspaceCandidate,
@@ -86,13 +88,42 @@ export function createHomeWorkspace({
       const { location, workspace, empty } = route.value
       if (empty) return store.visitEmpty()
       const { pathname, search, state, key } = location
-      if (pathname === PATHS.HOME || pathname.startsWith(PATHS.LIBRARY + '/'))
-        store.visitHome(
-          pathname + search,
-          workspaceTabId(state, key),
-          key,
-          workspace?.label
+      if (pathname !== PATHS.HOME && !pathname.startsWith(PATHS.LIBRARY + '/'))
+        return
+      const id = workspaceTabId(state, key)
+      const href = pathname + search
+      store.visitHome(href, id, key, workspace?.label)
+      const request = state?.revealArea
+      if (
+        !workspace ||
+        !id ||
+        store.activeId.peek() !== id ||
+        request?.href !== href ||
+        !store.consumeAreaRequest(request.requestId)
+      )
+        return
+      const area = areas
+        .peek()
+        .find(
+          (item) =>
+            item.id === request.areaId &&
+            (item.scope === 'global' || !!item.Empty)
         )
+      if (!area) return
+      const arrangement = store.arrangement(id, workspace.id, () =>
+        createArrangement(workspace, undefined, undefined, () => areas.value)
+      )
+      const root = arrangement.get()
+      const opened = openLayout(root, area)
+      if (opened instanceof Error) {
+        toast.error(opened.message)
+        return
+      }
+      if (opened !== root) arrangement.set(opened)
+      const placement = leaves(opened).find(
+        (item) => item.areaId === area.id && !item.collapsed
+      )
+      if (placement) arrangement.revealPlacement(placement.id)
     })
     return () => {
       stop()

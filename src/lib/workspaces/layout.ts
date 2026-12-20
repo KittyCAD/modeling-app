@@ -22,11 +22,15 @@ import { Scope } from '@src/lib/workspaces/scope'
 export const emptyId = 'workspace.empty'
 
 export interface Workspace {
+  /** The corresponding global workspace and the destination for project opens. */
+  globalId?: string
+  projectWorkspaceId?: string
   id: string
   label: string
   defaultScope: Scope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
   layout: Layout
+  optionalAreas?: readonly Pick<LayoutLeaf, 'areaId' | 'scope'>[]
   statusBar?: StatusLayout
   defaultVersion: number
 }
@@ -230,19 +234,16 @@ function migrateV1(
 /** A saved tree owns its shape. Provider availability can change after parsing. */
 // Saved documents and live edits share these rules. For example, a list of
 // numeric weights only makes sense if each child has exactly one weight.
-export function validLayout(root: Layout, scope: Scope): boolean {
+export function validLayout(root: Layout): boolean {
   const ids = new Set<string>()
   function visit(node: Layout): boolean {
     if (ids.has(node.id)) return false
     ids.add(node.id)
     if (node.kind === 'area' && node.areaId === emptyId)
       return node.scope === 'global' && !node.collapsed
-    if (node.kind === 'area')
-      return (
-        node.scope === 'global' ||
-        node.scope === scope ||
-        (node.scope === 'project' && scope === 'file')
-      )
+    // Area scope describes its input. The placement can use a pinned tab
+    // or the contribution's empty view when the parent lacks that input.
+    if (node.kind === 'area') return true
     return (
       node.children.length > 0 &&
       node.sizes.length === node.children.length &&
@@ -411,7 +412,7 @@ export function createArrangement(
           previousHome ||
           parsed.defaultVersion === workspace.defaultVersion) &&
         candidate &&
-        validLayout(candidate, workspace.defaultScope)
+        validLayout(candidate)
       ) {
         if (
           previousHome &&
@@ -517,7 +518,7 @@ export function createArrangement(
   }
   function record(next: Snapshot, changed?: HistoryStep['changed']) {
     const previous = current.peek()
-    if (!validLayout(next.root, workspace.defaultScope)) return
+    if (!validLayout(next.root)) return
     if (next === previous) {
       apply(next)
       return
@@ -563,7 +564,7 @@ export function createArrangement(
     const rebased: Snapshot[] = []
     for (const snapshot of [...later.map((item) => item.snapshot), latest]) {
       const next = revertSnapshot(step.snapshot, after, snapshot)
-      if (!next || !validLayout(next.root, workspace.defaultScope)) return false
+      if (!next || !validLayout(next.root)) return false
       rebased.push(next)
     }
     later.forEach((item, i) => {
@@ -598,6 +599,8 @@ export function createArrangement(
     )
   }
   return {
+    // Pins reference live tabs and never enter a saved workspace definition.
+    pins: signal(new Map<string, { areaId: string; source: symbol }>()),
     definition: workspace,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),
     automate(

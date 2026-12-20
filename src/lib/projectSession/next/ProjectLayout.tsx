@@ -87,6 +87,20 @@ export function ProjectLayout({
     () => arrangement && visibility?.attach(arrangement),
     [arrangement, visibility]
   )
+  const request = selected?.revealArea
+  const tabs = selected?.tabs
+  useLayoutEffect(() => {
+    if (!arrangement || !visibility || !request) return
+    const area = areas.find(
+      (item) => item.scope === 'project' && item.id === request.areaId
+    )
+    if (!area || !tabs?.consumeAreaRequest(request.requestId)) return
+    visibility.setOpen(area, true)
+    const placement = leaves(arrangement.get()).find(
+      (item) => item.areaId === area.id && !item.collapsed
+    )
+    if (placement) arrangement.revealPlacement(placement.id)
+  }, [arrangement, areas, request, tabs, visibility])
   const shared = selected?.shared
   const layout = arrangement?.get()
   const startingLayout =
@@ -129,6 +143,7 @@ export function ProjectLayout({
       companions={companions}
       arrangement={arrangement}
       areas={workspaceAreas(areas, workspace?.id)}
+      tabs={selected?.tabs}
       selection={selected?.tabs?.selection}
       context={{
         scope: active ? 'file' : 'project',

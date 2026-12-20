@@ -1,3 +1,5 @@
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import { areaChoices } from '@src/lib/workspaces/matching'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { LayoutType, type Layout } from '@src/lib/layout/types'
@@ -184,6 +186,19 @@ describe('Workspace arrangements', () => {
 })
 const project = { kind: 'cloud' as const, id: 'cloud-id' }
 const tab = { scope: 'file' as const, file: { project, path: 'part.kcl' } }
+it('keeps one Area identity across empty and bound placements', () => {
+  const browser: AreaContribution = {
+    scope: 'project',
+    id: 'browser',
+    label: 'Browse',
+    icon: 'folder',
+    Component: () => null,
+    Empty: () => null,
+  }
+  for (const scope of ['global', 'project', 'file'] as const)
+    expect(areaChoices([browser], scope, []).choices).toEqual([browser])
+})
+
 it('prefers compatible choices and breaks equal priorities in registration order', () => {
   const candidates = [
     { workspace },

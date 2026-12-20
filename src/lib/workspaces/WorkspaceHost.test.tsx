@@ -1,8 +1,10 @@
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -112,7 +114,7 @@ it('slides the whole Workspace in opposite directions when switching back and fo
         layout={arrangement.get()}
         update={arrangement.set}
         areas={areas}
-        context={{ scope: 'global' }}
+        context={{ scope: 'global', welcome: null, libraries: null }}
       />
     )
   }
@@ -160,6 +162,31 @@ it('respects reduced motion when expanding an Area', async () => {
   expect(animate).not.toHaveBeenCalled()
 })
 
+it('renders the contributed empty view under the same picker identity', async () => {
+  const user = userEvent.setup()
+  const browser: AreaContribution = {
+    scope: 'project',
+    id: 'files',
+    label: 'Project Files',
+    icon: 'folder',
+    Empty: () => <p>Choose a project</p>,
+    Component: () => <p>Bound</p>,
+  }
+  render(
+    <WorkspaceHost
+      areas={[browser]}
+      layout={area('pane', 'project', 'files')}
+      update={vi.fn()}
+      context={{ scope: 'global' }}
+    />
+  )
+  expect(screen.getByText('Choose a project')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Show area types' }))
+  expect(screen.getAllByRole('option', { name: 'Project Files' })).toHaveLength(
+    1
+  )
+})
+
 it('groups available Area types and moves the highlight across groups before confirming', async () => {
   const user = userEvent.setup()
   const update = vi.fn()
@@ -172,7 +199,7 @@ it('groups available Area types and moves the highlight across groups before con
     ['assembly-instructions', 'Assembly Instructions'],
     ['assembly-instructions.guide', 'Assembly Instructions'],
     ['manufacturing', 'Manufacturing'],
-    ['home.code', 'Code'],
+    ['editors.code', 'Code'],
     ['cad', 'Projects'],
   ] as const
   render(
@@ -223,7 +250,7 @@ it('groups available Area types and moves the highlight across groups before con
   )
   await user.keyboard('{Enter}')
   expect(update).toHaveBeenCalledWith(
-    expect.objectContaining({ areaId: 'home.code' })
+    expect.objectContaining({ areaId: 'editors.code' })
   )
 })
 
@@ -236,8 +263,8 @@ it('offers only types in the current scope and replaces the content and menu tog
   })
   await user.click(first.getByRole('button', { name: 'Show area types' }))
   expect(picker).toHaveFocus()
-  expect(picker.selectionStart).toBe(0)
-  expect(picker.selectionEnd).toBe('Welcome'.length)
+  expect(picker).toHaveValue('')
+  expect(picker).toHaveAttribute('placeholder', 'Search area type')
   expect(screen.queryByRole('option', { name: 'Files' })).toBeNull()
   await user.click(screen.getByRole('option', { name: 'Usage' }))
   expect(first.queryByText('Getting started')).toBeNull()
@@ -317,7 +344,7 @@ it('keeps keyboard focus when another Area opens beside the focused Area', async
         layout={layout}
         update={vi.fn()}
         areas={areas}
-        context={{ scope: 'global' }}
+        context={{ scope: 'global', welcome: null, libraries: null }}
       />
     )
   }
@@ -373,7 +400,7 @@ it('searches compatible Areas and adds a keyboard selection to the draft', async
         layout={current.get()}
         update={current.set}
         areas={areas}
-        context={{ scope: 'global' }}
+        context={{ scope: 'global', welcome: null, libraries: null }}
       />
     )
   }
@@ -429,6 +456,25 @@ it('opens options from the Area picker by keyboard without changing the type', a
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
+it('restarts the scrollbar fade only on the element being scrolled', () => {
+  render(<Example />)
+  const first = screen.getByText('Getting started')
+  const second = screen.getByText('API calls')
+  const fade = { playState: 'running', currentTime: 150 }
+  const animate = vi.fn(() => fade)
+  const other = vi.fn()
+  Object.assign(first, { animate })
+  Object.assign(second, { animate: other })
+  fireEvent.scroll(first)
+  fireEvent.scroll(first)
+  expect(animate).toHaveBeenCalledTimes(1)
+  expect(fade.currentTime).toBe(0)
+  expect(other).not.toHaveBeenCalled()
+  fade.playState = 'finished'
+  fireEvent.scroll(first)
+  expect(animate).toHaveBeenCalledTimes(2)
+})
+
 it.each(['vertical', 'horizontal'] as const)(
   'keeps manual collapse and shows unread activity in a %s split',
   async (direction) => {
@@ -459,7 +505,7 @@ it.each(['vertical', 'horizontal'] as const)(
           layout={layout}
           update={update}
           areas={[chats, ...areas]}
-          context={{ scope: 'global' }}
+          context={{ scope: 'global', welcome: null, libraries: null }}
         />
       )
     }
@@ -486,3 +532,67 @@ it.each(['vertical', 'horizontal'] as const)(
     expect(screen.getByText('History')).toBeVisible()
   }
 )
+
+it('follows the chosen open project until Unpin or source closure', async () => {
+  const user = userEvent.setup()
+  const tabs = createWorkspaceTabs()
+  const projects = createProjectSessionService({
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+  })
+  const path = '/bracket'
+  const opening = projects.openProject({
+    contents: { name: path, path, children: [] },
+    metadata: { title: 'Bracket', readWriteAccess: true },
+  })
+  tabs.visitProject(
+    { scope: 'project', project: { kind: 'local', path } },
+    opening,
+    projects.retain
+  )
+  const id = tabs.activeId.peek()
+  if (!id) throw Error('Expected a source')
+  tabs.visitHome('/home', 'home')
+  const layout = area('pane', 'project', 'files')
+  const arrangement = createArrangement({
+    id: 'test',
+    label: 'Test',
+    defaultVersion: 1,
+    defaultScope: 'global',
+    layout,
+  })
+  render(
+    <WorkspaceHost
+      tabs={tabs}
+      arrangement={arrangement}
+      layout={layout}
+      update={arrangement.set}
+      areas={[
+        {
+          scope: 'project',
+          id: 'files',
+          label: 'Files',
+          icon: 'folder',
+          Empty: () => <p>Choose a project</p>,
+          Component: ({ opening }) => (
+            <p>Files for {opening.project.value.metadata.title}</p>
+          ),
+        },
+      ]}
+      context={{ scope: 'global' }}
+    />
+  )
+  async function pin() {
+    await user.click(screen.getByRole('button', { name: 'Show area types' }))
+    await user.click(screen.getByRole('option', { name: 'Bracket' }))
+    expect(screen.getByText('Files for Bracket')).toBeVisible()
+    expect(arrangement.get()).toEqual(layout)
+  }
+  await pin()
+  await user.click(screen.getByRole('button', { name: 'Unpin Files' }))
+  expect(screen.getByText('Choose a project')).toBeVisible()
+  await pin()
+  act(() => tabs.close(id))
+  expect(screen.getByText('Choose a project')).toBeVisible()
+  tabs.dispose()
+})

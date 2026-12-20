@@ -35,7 +35,7 @@ export function parseDefinition(text: string): Workspace | undefined {
       ...item
     } = Schema.decodeUnknownSync(document)(JSON.parse(text))
     if (
-      !validLayout(item.layout, item.defaultScope) ||
+      !validLayout(item.layout) ||
       (item.defaultScope === 'project' && item.fileRules)
     )
       return

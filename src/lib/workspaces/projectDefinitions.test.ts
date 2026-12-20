@@ -100,11 +100,7 @@ it('rejects future versions, broken data and invalid Area scopes', () => {
     parseDefinition(example.replace('"version": 1', '"version": 42'))
   ).toBeUndefined()
   expect(
-    parseDefinition(
-      example
-        .replace('"defaultScope": "file"', '"defaultScope": "project"')
-        .replace(/"fileRules".*\n/, '')
-    )
+    parseDefinition(example.replace('"scope": "file"', '"scope": "unknown"'))
   ).toBeUndefined()
   expect(parseDefinition('invalid')).toBeUndefined()
 })

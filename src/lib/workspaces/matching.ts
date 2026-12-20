@@ -132,14 +132,15 @@ export function areaChoices(
       .map((a) => a.id)
   )
   const choices = areas
-    .filter(
-      (a) =>
-        a.scope === 'global' ||
-        (scope !== 'global' &&
-          (a.scope === 'project' ||
-            (!disabled.has(a.id) &&
-              available.some((item) => item.id === a.id))))
-    )
+    .filter((a) => {
+      if (a.scope === 'global') return true
+      if (a.scope === 'project') return scope !== 'global' || !!a.Empty
+      return (
+        !disabled.has(a.id) &&
+        (!!a.Empty ||
+          (scope !== 'global' && available.some((item) => item.id === a.id)))
+      )
+    })
     .sort((a, b) => scopeOrder[a.scope] - scopeOrder[b.scope])
   return { choices, disabled }
 }

@@ -1,3 +1,4 @@
+import { PinnedFiles } from '@src/lib/projectExplorer/PinnedFiles'
 import {
   companionsFacet,
   type Companion,
@@ -49,8 +50,14 @@ export default factory({
     }),
   },
   create: ({ observed }) => {
-    function ProjectFiles({ opening, active, openFile }: ProjectAreaProps) {
+    function ProjectFiles({
+      opening,
+      active,
+      openFile,
+      pinned,
+    }: ProjectAreaProps) {
       useSignals()
+      if (pinned) return createElement(PinnedFiles, { opening, openFile })
       const wasm = observed.wasm.value
       if (!wasm) return null
       return createElement(Pane, {
@@ -92,6 +99,12 @@ export default factory({
         ),
         contribute(workspaceAreasFacet, () => ({
           id: 'files',
+          Empty: () =>
+            createElement(
+              'p',
+              { className: 'm-auto p-4 text-center text-sm text-2' },
+              'Select a project to browse its files.'
+            ),
           zookeeper: fileTreeAutomation,
           scope: 'project' as const,
           label: 'Project Files',

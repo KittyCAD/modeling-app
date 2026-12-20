@@ -361,6 +361,12 @@ const extension: Factory = defineFactory({
       }
     )({
       id: 'editors.code',
+      Empty: () =>
+        createElement(
+          'p',
+          { className: 'm-auto p-4 text-center text-sm text-2' },
+          'Select a file to edit its code.'
+        ),
       Indicator: CodeErrorIndicator,
       icon: 'code',
       zookeeper: {

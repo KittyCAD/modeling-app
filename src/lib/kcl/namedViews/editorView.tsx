@@ -57,6 +57,11 @@ export function createNamedViewsArea(
       return { destination, owner, modeling, local: slot(instance) }
     })({
       id: 'kcl.named-views',
+      Empty: () => (
+        <p className="m-auto p-4 text-center text-sm text-2">
+          Open a model to save camera views.
+        </p>
+      ),
       label: 'Named Views',
       icon: 'namedView',
       priority: -145,

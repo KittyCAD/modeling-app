@@ -65,7 +65,7 @@ it('keeps the same placements through nested moves and swaps and saves their new
               .map((a) => a.id)
               .sort()
           ).toEqual(ids)
-          expect(validLayout(tree, 'global')).toBe(true)
+          expect(validLayout(tree)).toBe(true)
         }
         first.set(tree)
         expect(createArrangement(initial, undefined, storage).get()).toEqual(
@@ -85,20 +85,17 @@ it('removes only the selected placement and refuses to remove the last one', () 
   expect(remaining).toEqual(area('a', 'global'))
   expect(removeArea(remaining, 'a')).toEqual(remaining)
 })
-it('rejects duplicate placement IDs, malformed weights and incompatible scopes', () => {
+it('checks structure independently of the source for each placement', () => {
   if (initial.layout.kind !== 'split') throw new Error('Missing split')
   expect(
-    validLayout(
-      {
-        ...initial.layout,
-        children: [area('a', 'global'), area('a', 'global')],
-      },
-      'global'
-    )
+    validLayout({
+      ...initial.layout,
+      children: [area('a', 'global'), area('a', 'global')],
+    })
   ).toBe(false)
-  expect(validLayout({ ...initial.layout, sizes: [1] }, 'global')).toBe(false)
-  expect(validLayout(area('a', 'file'), 'project')).toBe(false)
-  expect(validLayout(area('a', 'global'), 'file')).toBe(true)
+  expect(validLayout({ ...initial.layout, sizes: [1] })).toBe(false)
+  expect(validLayout(area('a', 'file'))).toBe(true)
+  expect(validLayout(area('a', 'global'))).toBe(true)
 })
 it('rejects duplicate IDs, unusable layouts and invalid serialized definitions', () => {
   expect(
@@ -106,7 +103,12 @@ it('rejects duplicate IDs, unusable layouts and invalid serialized definitions',
   ).toBeUndefined()
   expect(
     readWorkspaces(
-      JSON.stringify([{ ...initial, layout: area('invalid', 'file') }])
+      JSON.stringify([
+        {
+          ...initial,
+          layout: { ...area('invalid', 'file'), scope: 'unknown' },
+        },
+      ])
     )
   ).toBeUndefined()
   expect(readWorkspaces('invalid')).toBeUndefined()

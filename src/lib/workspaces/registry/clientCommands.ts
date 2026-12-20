@@ -226,11 +226,7 @@ function parseJson<A>(text: string, schema: Schema.Schema<A>, field: string) {
   }
 }
 
-function readLayout(
-  text: string,
-  context: Context,
-  scope: Workspace['defaultScope']
-) {
+function readLayout(text: string, context: Context) {
   const root = parseJson(text, layoutSchema, 'layout_json')
   if (root instanceof ClientCommandError) return root
   let count = 0
@@ -242,7 +238,7 @@ function readLayout(
         node.children.every((child) => bounded(child, depth + 1)))
     )
   }
-  if (!bounded(root, 0) || !validLayout(root, scope))
+  if (!bounded(root, 0) || !validLayout(root))
     return new ClientCommandError(
       'Use unique ids, matching positive split weights and compatible scopes (up to 80 nodes and 12 levels).'
     )
@@ -609,7 +605,7 @@ export function createWorkspaceCommands(deps: {
       return new ClientCommandError('Choose file, project or global scope.')
     const proposed =
       typeof args.layout_json === 'string'
-        ? readLayout(args.layout_json, context, scope)
+        ? readLayout(args.layout_json, context)
         : undefined
     if (proposed instanceof ClientCommandError) return proposed
     if (command_id === 'workspaces.preview' && proposed) {
@@ -654,7 +650,7 @@ export function createWorkspaceCommands(deps: {
       fileRules = rules.length ? rules : undefined
     }
     const root = proposed ?? own?.layout ?? layout
-    if (!validLayout(root, scope))
+    if (!validLayout(root))
       return new ClientCommandError(
         'Provide a layout_json that matches the requested scope.'
       )

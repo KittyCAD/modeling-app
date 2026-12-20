@@ -1,14 +1,17 @@
+import type { Workspace } from '@src/lib/workspaces/layout'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
-import { PATHS } from '@src/lib/routePaths'
 import type { EditorSave } from '@src/lib/save/registry/contract'
+import type { RouterRegistryService } from '@src/registry/contracts/router'
+import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
+import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import {
-  type createWorkspaceTabs,
   historyForTab,
-  type WorkspaceTab,
+  recentProjectHref,
   workspaceTabHistory,
+  type WorkspaceTab,
+  type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
 
 export function showsWorkspaceTabs(path: string | undefined) {
   return (
@@ -20,6 +23,21 @@ export function showsWorkspaceTabs(path: string | undefined) {
   )
 }
 
+function projectWorkspace(active?: Workspace) {
+  if (!active) return
+  if (active.projectWorkspaceId) return active.projectWorkspaceId
+  if (active.defaultScope === 'project') return active.id
+  switch (active.id) {
+    case 'design':
+    case 'modeling':
+    case 'code':
+      return 'design'
+    case 'api':
+    case 'interface-file':
+      return 'interface-project'
+  }
+}
+
 /** The strip and keymap share one close operation, including saves for the last claim. */
 export function createTabActions(
   store: ReturnType<typeof createWorkspaceTabs>,
@@ -28,7 +46,15 @@ export function createTabActions(
   getSave: () => EditorSave | undefined
 ) {
   let closing = false
-  async function close(targets: readonly WorkspaceTab[]) {
+  // A blocked navigate() returns immediately. The router releases this tab only
+  // after the requested location commits, or cancels it when the dialog closes.
+  let pending:
+    | { state: object; ready: () => boolean; hold(): (ok: boolean) => void }
+    | undefined
+  async function leaveTabs(
+    targets: readonly WorkspaceTab[],
+    replacement?: string
+  ) {
     const router = getRouter()
     if (!router || !targets.length || closing) return
     closing = true
@@ -78,19 +104,62 @@ export function createTabActions(
           return
         }
       }
-      // An edit or another save can start while a different document is saving.
+      // An edit can arrive while a different document is saving.
       if (unsaved().length) return
+      async function navigate(href: string, state: object, replace = false) {
+        const source = store.activeId.peek()
+        let held: Promise<boolean> | undefined
+        function ready() {
+          return (
+            stillCurrent() &&
+            store.activeId.peek() === source &&
+            !unsaved().length
+          )
+        }
+        pending = {
+          state,
+          ready,
+          hold() {
+            const answer = Promise.withResolvers<boolean>()
+            held = answer.promise
+            return answer.resolve
+          },
+        }
+        try {
+          await router?.navigate(href, {
+            ...(replace && { replace }),
+            state,
+          })
+          return (await held) ?? true
+        } finally {
+          pending = undefined
+        }
+      }
+      if (replacement) {
+        const target = targets[0]
+        if (store.activeId.peek() !== target.id) return
+        await navigate(replacement, {
+          ...workspaceTabHistory(target.id),
+          replaceProject: true,
+        })
+        return
+      }
       const current = store.items.peek()
       const index = current.findIndex((tab) => tab.id === store.activeId.peek())
       if (index >= 0 && ids.has(current[index].id)) {
         const neighbor =
           current.slice(index + 1).find((tab) => !ids.has(tab.id)) ??
           current.slice(0, index).findLast((tab) => !ids.has(tab.id))
-        await router.navigate(neighbor?.href ?? PATHS.HOME, {
-          replace: true,
-          state: neighbor ? historyForTab(neighbor) : { emptyWorkspace: true },
+        let switched = false
+        await transitionTab(store, neighbor ?? 'empty', async () => {
+          if (!stillCurrent() || unsaved().length) return
+          switched = await navigate(
+            neighbor?.href ?? PATHS.HOME,
+            neighbor ? historyForTab(neighbor) : { emptyWorkspace: true },
+            true
+          )
         })
-        if (!stillCurrent() || unsaved().length) return
+        if (!switched || !stillCurrent() || unsaved().length) return
       }
       for (const id of ids) store.close(id)
     } finally {
@@ -99,16 +168,41 @@ export function createTabActions(
   }
 
   return {
+    holdNavigation(state: unknown) {
+      if (!pending || pending.state !== state) return
+      return { ready: pending.ready, finish: pending.hold() }
+    },
+    openProject: async (
+      entry: string | Parameters<typeof recentProjectHref>[0]
+    ) => {
+      const router = getRouter()
+      if (!router) return
+      const tab = store.items
+        .peek()
+        .find((item) => item.id === store.activeId.peek())
+      const active = store.selection.peek()?.workspace
+      const workspace = projectWorkspace(active)
+      const href =
+        typeof entry === 'string'
+          ? entry
+          : recentProjectHref(entry, workspace ?? 'design')
+      if (!href) return
+      if (tab && (typeof entry === 'string' || workspace))
+        return leaveTabs([tab], href)
+      return openNewTab(store, router.navigate, href)
+    },
     newTab: async () => {
       const router = getRouter()
       if (!router) return
-      await router.navigate(PATHS.HOME, {
-        replace: !store.items.peek().length,
-        state: workspaceTabHistory('home:' + crypto.randomUUID()),
-      })
+      await transitionTab(store, 'new', () =>
+        router.navigate(PATHS.HOME, {
+          replace: !store.items.peek().length,
+          state: workspaceTabHistory('home:' + crypto.randomUUID()),
+        })
+      )
     },
     closeTab: (id = store.activeId.peek()) =>
-      close(store.items.peek().filter((tab) => tab.id === id)),
-    closeAll: () => close(store.items.peek()),
+      leaveTabs(store.items.peek().filter((tab) => tab.id === id)),
+    closeAll: () => leaveTabs(store.items.peek()),
   }
 }

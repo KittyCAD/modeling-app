@@ -4,6 +4,7 @@ import fc from 'fast-check'
 import { closest, snap } from '@src/lib/dragging/gesture'
 import { cornerResize, layoutCandidates } from '@src/lib/workspaces/areaDrag'
 import {
+  gutter,
   resizePanels,
   detents,
   snapEnd,
@@ -16,7 +17,7 @@ import { leaves, validLayout, type Layout } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 
-const bounds = { x: 0, y: 0, width: 806, height: 600 }
+const bounds = { x: 0, y: 0, width: 800 + gutter, height: 600 }
 const source = area('left', 'global')
 const right = area('right', 'global')
 const root: Layout = {
@@ -36,7 +37,12 @@ it('measures occupied space after subtracting dividers and collapsed headers', (
   }
   const boxes = measureLayout({ ...root, children: [source, nested] }, bounds)
   expect(boxes.get('left')).toEqual({ ...bounds, width: 400 })
-  expect(boxes.get('right')).toEqual({ x: 406, y: 42, width: 400, height: 558 })
+  expect(boxes.get('right')).toEqual({
+    x: 400 + gutter,
+    y: 36 + gutter,
+    width: 400,
+    height: 564 - gutter,
+  })
   expect(boxes.has('closed')).toBe(false)
 })
 it('previews a swap at the center and a vertical split at the top edge', () => {
@@ -61,7 +67,7 @@ it('moves into empty space without duplicating the placement or deleting the sou
   }
   const options = layoutCandidates(tree, source, bounds, new Set())
   const result = options({ x: 600, y: 300, alt: false })[0].value.layout
-  expect(validLayout(result, 'global')).toBe(true)
+  expect(validLayout(result)).toBe(true)
   expect(leaves(result)[0].areaId).toBe(emptyId)
   expect(leaves(result).filter((a) => a.areaId !== emptyId)).toEqual([
     right,
@@ -82,7 +88,7 @@ it('keeps an inset Area inside its frame throughout free movement', () => {
       fc.integer({ min: 0, max: 599 }),
       (x, y) => {
         const { layout, boxes } = options({ x, y, alt: false })[0].value
-        expect(validLayout(layout, 'global')).toBe(true)
+        expect(validLayout(layout)).toBe(true)
         expect(leaves(layout).filter((a) => a.areaId !== emptyId)).toEqual([
           source,
         ])
@@ -118,12 +124,12 @@ it('grows straight down through empty space without snapping the untouched width
     height: 540,
   })
   expect(result.boxes.get(right.id)).toEqual({
-    x: 406,
+    x: 400 + gutter,
     y: 0,
     width: 400,
     height: 600,
   })
-  expect(validLayout(result.layout, 'global')).toBe(true)
+  expect(validLayout(result.layout)).toBe(true)
 })
 
 it('uses the corner grab offset and can undo a partial resize in the same drag', () => {
@@ -132,7 +138,7 @@ it('uses the corner grab offset and can undo a partial resize in the same drag',
   const resize = cornerResize(tree, source, bounds, new Set(), grab)
   expect(
     resize({ ...grab, y: 400 })[0].value.boxes.get(source.id)?.height
-  ).toBe(410)
+  ).toBeCloseTo(410)
   expect(resize(grab)[0].value.layout).toEqual(tree)
   expect(resize({ ...grab, y: 610 })[0].value.layout).toEqual(source)
 })
@@ -184,7 +190,7 @@ it('lifts a collapsed Area from a rail into the visible split', () => {
 
 it('aligns corner and divider snaps with the same cell edge and gutter', () => {
   const end = snapEnd(177)
-  expect(end).toBe(174)
+  expect(end).toBe(176)
   expect(detents(500, 60, [], true)).toContain(end - 60)
   const layout = placeInSpace(source, bounds, {
     x: 60,
@@ -196,8 +202,8 @@ it('aligns corner and divider snaps with the same cell edge and gutter', () => {
   const occupied = boxes.get(source.id)
   expect(occupied?.x).toBeCloseTo(60)
   expect(occupied?.y).toBeCloseTo(60)
-  expect(occupied?.width).toBeCloseTo(114)
-  expect(occupied?.height).toBeCloseTo(114)
+  expect(occupied?.width).toBeCloseTo(116)
+  expect(occupied?.height).toBeCloseTo(116)
   const bottom = leaves(layout).at(-1)
   expect(bottom && boxes.get(bottom.id)?.y).toBeCloseTo(180)
 })

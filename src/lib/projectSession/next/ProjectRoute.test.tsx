@@ -1644,7 +1644,8 @@ describe('project screen', () => {
     expect(screen.queryByText('Project browser')).toBeNull()
     expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
     await act(() => router.navigate(-1))
-    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
+    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveAttribute(
+      'placeholder',
       'Home'
     )
     expect(

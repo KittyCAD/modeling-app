@@ -152,6 +152,9 @@ export function createProjectWorkspace(
         ? inputs.definitions.value.filter(
             (candidate) =>
               matchesWorkspace(candidate, { tab: { scope: 'global' } }) &&
+              !options.some(
+                (item) => item.globalId === candidate.workspace.id
+              ) &&
               candidate.workspace.id !== 'home.composer' &&
               candidate.workspace.id !== 'api'
           )
@@ -234,7 +237,16 @@ export function createProjectWorkspace(
         current,
         publish,
         requested,
-        location.state?.replaceProject === true
+        location.state?.replaceProject === true,
+        (path) => {
+          const destination = publish({
+            scope: 'file',
+            file: { project: ref, path: toProjectRelativePath(root, path) },
+          })
+          void Promise.resolve(
+            navigate(destination, { state: newWorkspaceTabHistory })
+          ).catch(reportRejection)
+        }
       )
       const id = tabs.activeId.peek()
       if (!id) return
@@ -289,6 +301,13 @@ export function createProjectWorkspace(
         view,
         workspace,
         arrangement,
+        revealArea:
+          location.state?.revealArea?.href ===
+            location.pathname + location.search &&
+          location.state.workspaceTabId === tabId &&
+          target.workspace === workspace?.id
+            ? location.state.revealArea
+            : undefined,
         shared,
         options: [...options, ...globalWorkspaceOptions(globals)],
         share: project.metadata.readWriteAccess
@@ -303,19 +322,20 @@ export function createProjectWorkspace(
               )
           : undefined,
 
-        select: (id: string) =>
-          navigate(
-            globals.some((item) => item.workspace.id === id)
-              ? PATHS.HOME + '?workspace=' + encodeURIComponent(id)
-              : publish(binding, id),
-            {
-              replace: !onProjectRoute,
-              state: {
-                ...workspaceTabHistory(tabId ?? ''),
-                newHomeProject: location.state?.newHomeProject,
-              },
-            }
-          ),
+        select: (id: string, areaId?: string) => {
+          const destination = globals.some((item) => item.workspace.id === id)
+            ? PATHS.HOME + '?workspace=' + encodeURIComponent(id)
+            : publish(binding, id)
+          return navigate(destination, {
+            replace: !onProjectRoute,
+            state: {
+              ...workspaceTabHistory(tabId ?? ''),
+              newHomeProject: location.state?.newHomeProject,
+              ...(areaId &&
+                tabs && { revealArea: tabs.requestArea(destination, areaId) }),
+            },
+          })
+        },
       },
     }
   })
