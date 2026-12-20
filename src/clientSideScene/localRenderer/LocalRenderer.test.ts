@@ -82,7 +82,10 @@ import {
   LocalRenderer,
   assignFaceUuids,
 } from '@src/clientSideScene/localRenderer/LocalRenderer'
-import { getSketchLineColor } from '@src/clientSideScene/localRenderer/EdgeRenderer'
+import {
+  getImplicitBodyEdges,
+  getSketchLineColor,
+} from '@src/clientSideScene/localRenderer/EdgeRenderer'
 import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
 import { reportClientError } from '@src/lib/clientErrors'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
@@ -380,6 +383,47 @@ describe('exported face planes', () => {
     expect(mesh.userData.faceUuid).toBe('planar-face')
     expect(planes.get(mesh)?.constant).toBe(-2)
   })
+})
+
+it('resolves a unique implicit edge by adjacent faces and leaves ambiguous matches unpickable', () => {
+  const face = (uuid: string, loop: number) => ({
+    loops: [[loop, 1]],
+    extras: { KITTYCAD: { uuid } },
+  })
+  const gltf = {
+    userData: {
+      gltfExtensions: {
+        KITTYCAD_boundary_representation: {
+          edges: [{}, {}, {}],
+          loops: [
+            {
+              edges: [
+                [0, 1],
+                [1, 1],
+                [2, 1],
+              ],
+            },
+            {
+              edges: [
+                [0, -1],
+                [1, -1],
+              ],
+            },
+            { edges: [[2, -1]] },
+          ],
+          faces: [face('cap', 0), face('wall', 1), face('rim-wall', 2)],
+        },
+      },
+    },
+  } as unknown as KITTYCAD_GLTF
+
+  const edges = getImplicitBodyEdges(gltf)
+  expect(edges.map(({ reference }) => reference)).toEqual([
+    undefined,
+    undefined,
+    { type: 'edge', side_faces: ['cap', 'rim-wall'] },
+  ])
+  expect(edges.every(({ uuid }) => uuid === undefined)).toBe(true)
 })
 
 describe('local GLB loading', () => {

@@ -4,6 +4,7 @@ import type { PackedFieldScene } from '@src/clientSideScene/localRenderer/implic
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import type { ImplicitSelectionGlb } from '@src/lib/engineConnection/implicitTransport'
 import type RustContext from '@src/lib/rustContext'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 
@@ -28,6 +29,10 @@ export interface LocalRendererHost {
   readonly sceneGeneration: ReadonlySignal<number | null>
   /** Null uses the ordinary native presentation. A ready null field is empty. */
   readonly implicitField?: ReadonlySignal<ImplicitFieldView | null>
+  readonly loadImplicitSelection?: (
+    token: string
+  ) => Promise<ImplicitSelectionGlb | null>
+  readonly onImplicitSelectionChanged?: (token: string | null) => void
   /** Current execution result; null when no model is available for this source. */
   currentSceneGeneration: () => number | null
   readonly selectionFilter: ReadonlySignal<EntityType[]>

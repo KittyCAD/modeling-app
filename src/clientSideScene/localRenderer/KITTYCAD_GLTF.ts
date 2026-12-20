@@ -53,6 +53,7 @@ type KITTYCAD_GLTF_SOLID = {
   extras: {
     KITTYCAD: {
       material: number
+      uuid?: string
     }
   }
 }

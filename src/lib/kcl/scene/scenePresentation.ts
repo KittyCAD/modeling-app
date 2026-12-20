@@ -26,6 +26,7 @@ import type {
   SceneConnection,
   ScenePresentation,
 } from '@src/lib/kcl/scene/connection'
+import { viteEnv } from '@src/env'
 import { isErr, reportRejection } from '@src/lib/trap'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 
@@ -46,6 +47,7 @@ interface PresentationContext {
   manager: ConnectionManager
   sceneInfra: SceneInfra
   selection: SceneSelectionController
+  onImplicitSelectionChanged?: (token: string | null) => void
   model: KclRuntime
   settings: SettingsRegistryService
 }
@@ -70,6 +72,7 @@ function createLocalPresentation({
   model,
   settings,
   selection,
+  onImplicitSelectionChanged,
 }: PresentationContext): PresentationAdapter {
   sceneInfra.camControls.localCameraMode = true
   sceneInfra.camControls.resetLocalCameraToDefaultView()
@@ -84,6 +87,11 @@ function createLocalPresentation({
       },
       executionEvents: model.events,
       implicitField: model.implicitField,
+      loadImplicitSelection:
+        viteEnv()?.DEV && viteEnv()?.VITE_ZOO_IMPLICIT_SELECTION === '1'
+          ? (token) => manager.pullImplicitSelection(token)
+          : undefined,
+      onImplicitSelectionChanged,
       executionRevision: model.executionRevision,
       executing: model.executing,
       sceneGeneration: computed(() => model.state.value.engineSceneGeneration),

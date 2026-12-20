@@ -250,6 +250,11 @@ export class ConnectionManager extends EventTarget {
     return this.connection?.implicitField?.pull(evaluation)
   }
 
+  async pullImplicitSelection(token: string) {
+    if (this.executionIsStale) return null
+    return (await this.connection?.implicitField?.pullSelection(token)) ?? null
+  }
+
   /** True when a scene command sent now reaches the engine. */
   get isReady(): boolean {
     return (
@@ -1160,9 +1165,6 @@ export class ConnectionManager extends EventTarget {
     command: EngineCommand,
     forceWebsocket = false
   ): Promise<WebSocketResponse | [WebSocketResponse] | null> {
-    // The implicit field is not a native graphics or picking model. Only its
-    // ordered interpreter commands go to the guarded socket.
-    if (this.connection?.implicitField) return null
     // The handler declines without a promise, so a command it does not want
     // (or any command when there is no handler) is still sent in this step.
     const localSelection = this.localSelectionCommandHandler?.(command, {
@@ -1184,6 +1186,9 @@ export class ConnectionManager extends EventTarget {
         return Promise.resolve(localSelectionResult.websocketResponse ?? null)
       }
     }
+
+    // Implicit scene interactions can only be answered by the local renderer.
+    if (this.connection?.implicitField) return null
 
     if (
       this.geometryOnly &&

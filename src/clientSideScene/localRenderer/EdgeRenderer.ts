@@ -1,3 +1,5 @@
+import type { EntityReference } from '@kittycad/lib'
+import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import {
   LOCAL_WEBGPU_BATCH_FACES,
   LOCAL_WEBGPU_EDGE_LINE_WIDTH_PX,
@@ -32,7 +34,49 @@ export type EdgeSelectionTarget = {
 export const SELECTION_INDEX_ATTRIBUTE = 'selectionIndex'
 
 // A B-rep edge to draw, and the ID it is picked and highlighted by.
-export type DrawnEdge = { index: number; uuid?: string }
+type EdgeReference = Extract<EntityReference, { type: 'edge' }>
+
+export type DrawnEdge = {
+  index: number
+  uuid?: string
+  reference?: EdgeReference
+}
+
+// Derive a reference only when exactly one trimmed edge joins the two faces.
+// The renderer uses that pair as its pick target, with no exported edge UUID.
+export function getImplicitBodyEdges(gltf: KITTYCAD_GLTF): DrawnEdge[] {
+  const edges = getBodyEdges(gltf)
+  const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
+  if (!brep) return edges
+
+  const facesByEdge = new Map<number, Set<string>>()
+  for (const face of brep.faces) {
+    const id = face.extras?.KITTYCAD?.uuid
+    if (!id) continue
+    for (const [loop] of face.loops) {
+      for (const [index] of brep.loops[loop]?.edges ?? []) {
+        const incident = facesByEdge.get(index) ?? new Set<string>()
+        incident.add(id)
+        facesByEdge.set(index, incident)
+      }
+    }
+  }
+
+  const keyed = edges.map(({ index }) => {
+    const side_faces = [...(facesByEdge.get(index) ?? [])]
+    const reference: EdgeReference | undefined =
+      side_faces.length === 2 ? { type: 'edge', side_faces } : undefined
+    return { index, reference, key: reference && entityReferenceKey(reference) }
+  })
+  const counts = new Map<string, number>()
+  for (const { key } of keyed) {
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return keyed.map(({ index, reference, key }) => ({
+    index,
+    reference: key && counts.get(key) === 1 ? reference : undefined,
+  }))
+}
 
 // Sketch segments and region boundaries are B-rep edges too, but they are not
 // edges of a body.
@@ -114,10 +158,17 @@ export class EdgeRenderer {
       return
     }
     const positions: number[] = []
-    const positionsByUuid = new Map<string, number[]>()
-    const rangesByUuid = new Map<string, EdgeSelectionTarget['ranges']>()
+    const targets = new Map<
+      string,
+      {
+        positions: number[]
+        ranges: EdgeSelectionTarget['ranges']
+        uuid?: string
+        reference?: EdgeReference
+      }
+    >()
     this.clearSelectionTargets()
-    for (const { index, uuid } of edges) {
+    for (const { index, uuid, reference } of edges) {
       const edge = brep.edges[index]
       const curve = edge && brep.curves3D[edge.curve[0]]
       if (curve) {
@@ -135,26 +186,31 @@ export class EdgeRenderer {
           edgePositions.push(a.x, a.y, a.z, b.x, b.y, b.z)
         }
         positions.push(...edgePositions)
-        if (uuid && edgePositions.length > 0) {
-          const uuidPositions = positionsByUuid.get(uuid) ?? []
-          uuidPositions.push(...edgePositions)
-          positionsByUuid.set(uuid, uuidPositions)
-          const ranges = rangesByUuid.get(uuid) ?? []
-          ranges.push({
+        const key = reference ? entityReferenceKey(reference) : uuid
+        if (key && edgePositions.length > 0) {
+          const target = targets.get(key) ?? {
+            positions: [],
+            ranges: [],
+            uuid,
+            reference,
+          }
+          target.positions.push(...edgePositions)
+          target.ranges.push({
             firstSegment,
             segmentCount: edgePositions.length / 6,
           })
-          rangesByUuid.set(uuid, ranges)
+          targets.set(key, target)
         }
       } else {
         console.error(`Missing curve for edge ${index}`)
       }
     }
-    for (const [uuid, edgePositions] of positionsByUuid) {
+    for (const { positions, ranges, uuid, reference } of targets.values()) {
       const geometry = new LineSegmentsGeometry()
-      geometry.setPositions(edgePositions)
+      geometry.setPositions(positions)
       const object = new LineSegments2(geometry, this.selectionMaterial)
       object.userData.edgeUuid = uuid
+      object.userData.edgeReference = reference
       object.frustumCulled = false
       // These are never drawn, only picked and highlighted. With batched faces
       // they stay out of the scene, so three.js doesn't visit them in each frame.
@@ -163,7 +219,7 @@ export class EdgeRenderer {
       }
       this.selectionTargets.push({
         object,
-        ranges: rangesByUuid.get(uuid) ?? [],
+        ranges,
       })
     }
     this.setSegments(positions)

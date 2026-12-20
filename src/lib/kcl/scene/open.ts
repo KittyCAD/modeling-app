@@ -266,6 +266,7 @@ export async function openKclScene({
         model,
         settings,
         selection: selectionBinding.selection,
+        onImplicitSelectionChanged: selectionBinding.onImplicitSelectionChanged,
       },
       presentation,
       preferences,

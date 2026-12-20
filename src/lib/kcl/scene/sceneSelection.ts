@@ -1,4 +1,4 @@
-import { effect } from '@preact/signals-core'
+import { effect, signal } from '@preact/signals-core'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type { KclRuntime } from '@src/lib/kcl/execution/runtime'
@@ -36,9 +36,18 @@ export function createKclSceneSelection(
   )
   // Stop using references as soon as execution starts. `invalidate` clears the
   // view selection and dialog fields and prevents pending picks from updating them.
+  const implicitSelectionToken = signal<string | null>(null)
   const stopExecuting = effect(() => {
-    if (runtime.executing.value || runtime.implicitField?.value)
-      selection.invalidate()
+    const field = runtime.implicitField?.value
+    if (runtime.executing.value) selection.invalidate()
+    else if (field) {
+      if (
+        field.kind === 'ready' &&
+        field.token === implicitSelectionToken.value
+      )
+        selection.setModel({ sceneId, executionId: Symbol('execution') })
+      else selection.invalidate()
+    }
   })
   const executionDone = (event: Event) => {
     if (!(event instanceof CustomEvent)) return
@@ -54,7 +63,8 @@ export function createKclSceneSelection(
       !runtime.failed.peek()
     )
       selection.setModel({ sceneId, executionId: Symbol('execution') })
-    else selection.invalidate()
+    else if (runtime.implicitField?.peek()?.kind !== 'ready')
+      selection.invalidate()
   }
   runtime.events.addEventListener(
     SceneExecutionEvents.ExecutionDone,
@@ -62,6 +72,9 @@ export function createKclSceneSelection(
   )
   return {
     selection,
+    onImplicitSelectionChanged: (token: string | null) => {
+      implicitSelectionToken.value = token
+    },
     handoff: (controls?: Parameters<typeof selection.handoff>[0]) => {
       const ticket = ++handoffGeneration
       stopInput()

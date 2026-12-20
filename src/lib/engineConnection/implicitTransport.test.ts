@@ -154,3 +154,38 @@ it('never enables a late hello after the negotiation deadline', async () => {
   field.receive(ready)
   expect(field.enabled).toBe(false)
 })
+
+it('loads selection only after field success and discards an obsolete GLB', async () => {
+  const { field, protocolError, sent } = transport()
+  field.receive(JSON.stringify({ ...JSON.parse(ready), selection_glb: true }))
+  field.begin('first')
+  expect(await field.pullSelection('first')).toBeNull()
+  const snapshot = field.pull('succeeded_and_drained')
+  field.receive(JSON.stringify(result(sent[0])))
+  await snapshot
+  const stale = field.pullSelection('first')
+  const glb = (request: Record<string, unknown>) =>
+    JSON.stringify({
+      ...request,
+      type: 'implicit_selection_glb_result',
+      version: 1,
+      bytes: 4,
+      glb: 'Z2xURg==',
+      build_ms: 1,
+      native_solids: 0,
+    })
+  field.begin('second')
+  expect(await stale).toBeNull()
+
+  const next = field.pull('succeeded_and_drained')
+  field.receive(JSON.stringify(result(sent[2])))
+  await next
+  const current = field.pullSelection('second')
+  field.receive(glb(sent[1]))
+  field.receive(glb(sent[3]))
+  expect(await current).toEqual({
+    bytes: Uint8Array.of(103, 108, 84, 70),
+    buildMs: 1,
+  })
+  expect(protocolError).not.toHaveBeenCalled()
+})

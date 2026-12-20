@@ -2,7 +2,10 @@ import { uuidv4 } from '@src/lib/utils'
 
 const VERSION = 1
 const MAX_FIELD_BYTES = 512 * 1024
-const MAX_ENVELOPE_CHARS = 1024 * 1024
+const MAX_FIELD_ENVELOPE_CHARS = 1024 * 1024
+const MAX_SELECTION_BYTES = 4 * 1024 * 1024
+const MAX_SELECTION_ENVELOPE_CHARS =
+  Math.ceil(MAX_SELECTION_BYTES / 3) * 4 + 1024
 const NEGOTIATION_TIMEOUT_MS = 1_500
 const SNAPSHOT_TIMEOUT_MS = 10_000
 
@@ -45,6 +48,17 @@ interface PendingSnapshot extends SnapshotIdentity {
   resolve: (result: ImplicitSnapshotOutcome) => void
 }
 
+export interface ImplicitSelectionGlb {
+  bytes: Uint8Array<ArrayBuffer>
+  buildMs: number
+}
+
+interface PendingSelection extends SnapshotIdentity {
+  promise: Promise<ImplicitSelectionGlb | null>
+  timeout: ReturnType<typeof setTimeout>
+  resolve: (result: ImplicitSelectionGlb | null) => void
+}
+
 /** Private, versioned extension. One instance owns one opted-in socket. */
 export class ImplicitFieldTransport {
   private readonly ready = Promise.withResolvers<boolean>()
@@ -52,6 +66,9 @@ export class ImplicitFieldTransport {
   private closed = false
   private executionToken: string | undefined
   private pending: PendingSnapshot | undefined
+  private selectionSupported = false
+  private selectionToken: string | undefined
+  private selection: PendingSelection | undefined
 
   constructor(
     private readonly send: (wire: string) => void,
@@ -88,12 +105,16 @@ export class ImplicitFieldTransport {
 
   invalidate() {
     this.executionToken = undefined
+    this.selectionToken = undefined
+    this.finishSelection(null)
     this.finishError('stale')
   }
 
   close() {
     this.closed = true
     this.executionToken = undefined
+    this.selectionToken = undefined
+    this.finishSelection(null)
     this.ready.resolve(false)
     this.finishError('retired')
   }
@@ -137,6 +158,86 @@ export class ImplicitFieldTransport {
     return promise
   }
 
+  async pullSelection(execution_token: string) {
+    if (
+      !this.enabled ||
+      !this.selectionSupported ||
+      execution_token !== this.selectionToken
+    )
+      return null
+    if (this.selection) return this.selection.promise
+    const { promise, resolve } =
+      Promise.withResolvers<ImplicitSelectionGlb | null>()
+    const request_id = uuidv4()
+    this.selection = {
+      promise,
+      request_id,
+      execution_token,
+      version: VERSION,
+      resolve,
+      timeout: setTimeout(
+        () => this.finishSelection(null),
+        SNAPSHOT_TIMEOUT_MS
+      ),
+    }
+    try {
+      this.send(
+        JSON.stringify({
+          type: 'implicit_selection_glb',
+          request_id,
+          execution_token,
+        })
+      )
+    } catch {
+      this.finishSelection(null)
+    }
+    return promise
+  }
+
+  private finishSelection(result: ImplicitSelectionGlb | null) {
+    const pending = this.selection
+    if (!pending) return
+    this.selection = undefined
+    clearTimeout(pending.timeout)
+    pending.resolve(result)
+  }
+
+  private receiveSelection(message: Record<string, unknown>) {
+    const pending = this.selection
+    if (!pending || message.request_id !== pending.request_id) return
+    if (
+      message.type !== 'implicit_selection_glb_result' ||
+      message.version !== VERSION ||
+      message.execution_token !== pending.execution_token ||
+      pending.execution_token !== this.selectionToken ||
+      message.native_solids !== 0 ||
+      typeof message.bytes !== 'number' ||
+      !Number.isSafeInteger(message.bytes) ||
+      message.bytes <= 0 ||
+      message.bytes > MAX_SELECTION_BYTES ||
+      typeof message.glb !== 'string' ||
+      message.glb.length !== Math.ceil(message.bytes / 3) * 4 ||
+      typeof message.build_ms !== 'number' ||
+      !Number.isFinite(message.build_ms) ||
+      message.build_ms < 0
+    ) {
+      this.finishSelection(null)
+      return
+    }
+    try {
+      const binary = atob(message.glb)
+      const bytes = new Uint8Array(binary.length)
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+      this.finishSelection(
+        bytes.byteLength === message.bytes
+          ? { bytes, buildMs: message.build_ms }
+          : null
+      )
+    } catch {
+      this.finishSelection(null)
+    }
+  }
+
   /** Returns whether this is consumed by the private extension. */
   receive(data: unknown): boolean {
     if (typeof data !== 'string') {
@@ -145,7 +246,11 @@ export class ImplicitFieldTransport {
       this.failProtocol()
       return true
     }
-    if (data.length > MAX_ENVELOPE_CHARS) {
+    if (
+      data.length > MAX_SELECTION_ENVELOPE_CHARS ||
+      (data.length > MAX_FIELD_ENVELOPE_CHARS &&
+        !/"type"\s*:\s*"implicit_selection_glb_result"/.test(data))
+    ) {
       this.failProtocol()
       return true
     }
@@ -175,10 +280,19 @@ export class ImplicitFieldTransport {
     if (message.type === 'implicit_field_ready') {
       if (message.version === VERSION && !this.closed) {
         this.acknowledged = true
+        this.selectionSupported = message.selection_glb === true
         this.ready.resolve(true)
       } else {
         this.failProtocol()
       }
+      return true
+    }
+
+    if (
+      message.type === 'implicit_selection_glb_result' ||
+      message.type === 'implicit_selection_glb_error'
+    ) {
+      this.receiveSelection(message)
       return true
     }
 
@@ -222,6 +336,7 @@ export class ImplicitFieldTransport {
       message.field.length <= MAX_FIELD_BYTES &&
       new TextEncoder().encode(message.field).byteLength === message.bytes
     ) {
+      this.selectionToken = pending.execution_token
       this.finish({
         type: 'implicit_snapshot_result',
         request_id: pending.request_id,
@@ -258,6 +373,8 @@ export class ImplicitFieldTransport {
   }
 
   private failProtocol() {
+    this.selectionToken = undefined
+    this.finishSelection(null)
     this.finishError('protocol')
     if (this.enabled) {
       this.protocolError()

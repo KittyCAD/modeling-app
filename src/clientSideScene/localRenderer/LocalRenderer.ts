@@ -1,3 +1,4 @@
+import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
 import {
   applyFaceDepthBias,
@@ -36,6 +37,7 @@ import {
   EDGE_COLOR,
   EdgeRenderer,
   getBodyEdges,
+  getImplicitBodyEdges,
   getSketchLineColor,
   getSketchSegmentEdges,
 } from '@src/clientSideScene/localRenderer/EdgeRenderer'
@@ -301,6 +303,16 @@ export class LocalRenderer {
   private appliedImplicitField: ImplicitFieldView | null = null
   private implicitModel: { token: string; root: Object3D } | null = null
   private implicitNotice: HTMLDivElement | null = null
+  private selectionGlbToken: string | null = null
+  private selectionGlbTiming: {
+    token: string
+    loadStartedAt: number
+    receivedAt: number
+    parsedAt: number
+    installedAt: number
+    buildMs: number
+    bytes: number
+  } | null = null
   private fieldSubmission: { token: string; submittedAt: number } | null = null
   private previewCrossfade: {
     canvas: HTMLCanvasElement
@@ -532,7 +544,7 @@ export class LocalRenderer {
   }
 
   private getSelectedTargets() {
-    if (this.isImplicit) return []
+    if (this.implicitPickingBlocked) return []
     return this.selectedEntityIds
       .flatMap((id) => {
         const artifact = this.host.artifacts().get(id)
@@ -600,7 +612,7 @@ export class LocalRenderer {
     const { planeRenderer, edgeRenderer, sketchLineRenderer } = gpu
     planeRenderer.updateDefaultPlanes(this.host.defaultPlanes())
     planeRenderer.setDefaultVisibility(this.settings.defaultPlaneVisibility)
-    if (this.isImplicit) {
+    if (this.implicitPickingBlocked) {
       gpu.integerIdPicker.clearModel()
       gpu.selectionHighlightRenderer.clearModel()
       return
@@ -634,7 +646,13 @@ export class LocalRenderer {
     const edgeTargets = edgeRenderer.getSelectionTargets()
     const sketchLineTargets = sketchLineRenderer.getSelectionTargets()
     for (const { object } of [...edgeTargets, ...sketchLineTargets]) {
-      addToGroup(this.targetsByEntityId, object.userData.edgeUuid, object)
+      const reference = object.userData.edgeReference as
+        | EntityReference
+        | undefined
+      const key = reference
+        ? entityReferenceKey(reference)
+        : object.userData.edgeUuid
+      if (key) addToGroup(this.targetsByEntityId, key, object)
     }
 
     // Pass filtered targets to picker
@@ -791,7 +809,7 @@ export class LocalRenderer {
       const controls = this.host.sceneInfra.camControls
       if (
         !this.settings.pickingEnabled ||
-        this.isImplicit ||
+        this.implicitPickingBlocked ||
         this.pickingSuspendedForPreview ||
         this.host.executing.peek() ||
         // The old model stays on screen until the new one has loaded,
@@ -820,7 +838,7 @@ export class LocalRenderer {
 
       if (
         this.disposed ||
-        this.isImplicit ||
+        this.implicitPickingBlocked ||
         !this.settings.pickingEnabled ||
         this.pickingSuspendedForPreview ||
         this.host.executing.peek() ||
@@ -859,12 +877,19 @@ export class LocalRenderer {
         }
       }
       // The artifact graph already has an annotation's reference.
-      let reference: EntityReference | undefined = annotationId
-        ? { type: 'annotation', annotation_id: annotationId }
-        : entityId
-          ? ((await this.getEngineEntityReference(entityId)) ??
-            this.getLocalEntityReference(entityId))
-          : undefined
+      const edgeReference = target?.userData.edgeReference as
+        | EntityReference
+        | undefined
+      let reference: EntityReference | undefined =
+        edgeReference ??
+        (annotationId
+          ? { type: 'annotation', annotation_id: annotationId }
+          : entityId
+            ? this.isImplicit
+              ? this.getLocalEntityReference(entityId)
+              : ((await this.getEngineEntityReference(entityId)) ??
+                this.getLocalEntityReference(entityId))
+            : undefined)
       if (
         executionVersion !== this.executionVersion ||
         filter !== this.host.selectionFilter.peek()
@@ -873,7 +898,9 @@ export class LocalRenderer {
       }
       // With a body filter, a picked face stands for its whole body.
       if (reference?.type === 'face' && getBodySelectionType(filter)) {
-        const bodyId = reference.topology_fallback?.parent_id
+        const bodyId = this.isImplicit
+          ? (target?.userData.selectionBodyUuid as string | undefined)
+          : reference.topology_fallback?.parent_id
         if (bodyId) {
           reference = { type: 'solid3d', solid3d_id: bodyId }
           if (target) {
@@ -944,6 +971,21 @@ export class LocalRenderer {
   get implicitFieldSupported(): boolean | null {
     if (this.disposed || this.initializationFailed) return false
     return this.gpu ? this.gpu.device !== null : null
+  }
+
+  get implicitSelectionToken() {
+    const field = this.host.implicitField?.peek()
+    return field?.kind === 'ready' && this.selectionGlbToken === field.token
+      ? this.selectionGlbToken
+      : null
+  }
+
+  get implicitSelectionTiming() {
+    return this.implicitSelectionToken ? this.selectionGlbTiming : null
+  }
+
+  private get implicitPickingBlocked() {
+    return this.isImplicit && !this.implicitSelectionToken
   }
 
   /** A viewport draw submission, before compositor presentation. */
@@ -1028,7 +1070,7 @@ export class LocalRenderer {
    */
   isLoadedSceneCurrent() {
     return (
-      !this.isImplicit &&
+      !this.implicitPickingBlocked &&
       this.activeFilePath === this.host.filePath?.() &&
       this.loadedSceneGeneration ===
         (this.host.currentSceneGeneration() ?? this.host.sceneGeneration.peek())
@@ -1447,7 +1489,7 @@ export class LocalRenderer {
 
     selectionHighlightRenderer.render(
       camera,
-      !this.isImplicit && !this.executionPreviewModel
+      !this.implicitPickingBlocked && !this.executionPreviewModel
     )
     return true
   }
@@ -1652,6 +1694,7 @@ export class LocalRenderer {
           startTime: submittedAt,
         })
         this.settle()
+        void this.loadImplicitSelection(model.token)
       }
       this.frameListeners.forEach((listener) => listener())
     })
@@ -2073,8 +2116,14 @@ export class LocalRenderer {
     if (this.failedPreviewVersion === version) this.settleFailedPreview()
   }
 
-  private clearModel() {
-    this.clearImplicitField()
+  private clearModel(preserveFieldFrame = false) {
+    if (this.selectionGlbToken) {
+      this.selectionGlbToken = null
+      this.selectionGlbTiming = null
+      this.selectedEntityIds = []
+      this.host.onImplicitSelectionChanged?.(null)
+    }
+    this.clearImplicitField(preserveFieldFrame)
     this.clearExecutionPreview()
     const { gpu } = this
     this.modelBounds.makeEmpty()
@@ -2103,12 +2152,12 @@ export class LocalRenderer {
     this.invalidateBaseRender()
   }
 
-  private clearImplicitField() {
+  private clearImplicitField(preserveFrame = false) {
     this.implicitNotice?.remove()
     this.implicitNotice = null
-    this.fieldSubmission = null
+    if (!preserveFrame) this.fieldSubmission = null
     if (!this.implicitModel) return
-    this.host.sceneInfra.camControls.cancelZoomToFit()
+    if (!preserveFrame) this.host.sceneInfra.camControls.cancelZoomToFit()
     const { root } = this.implicitModel
     this.gpu?.scene.remove(root)
     disposeObject3D(root)
@@ -2132,7 +2181,7 @@ export class LocalRenderer {
     if (this.disposed || (!field && !this.appliedImplicitField)) return
     const entering = field !== null && this.appliedImplicitField === null
     this.appliedImplicitField = field
-    if (entering) {
+    if (entering || this.selectionGlbToken) {
       // Invalidate an in-flight GLB installation before leaving native mode.
       this.invalidateExecution()
       this.selectedEntityIds = []
@@ -2337,7 +2386,26 @@ export class LocalRenderer {
             command.cmd.type === 'select_remove' ||
             command.cmd.type === 'select_clear')
         ) {
-          if (this.isImplicit) return Promise.resolve({})
+          if (this.isImplicit) {
+            if (!this.implicitPickingBlocked && !host.executing.peek()) {
+              const { cmd } = command
+              if (cmd.type === 'select_clear') this.selectedEntityIds = []
+              if (cmd.type === 'select_entity') {
+                this.selectedEntityIds = cmd.entities.flatMap((entity) => {
+                  if (entity.type === 'face') return [entity.face_id]
+                  if (entity.type === 'solid3d') return [entity.solid3d_id]
+                  if (entity.type === 'plane') return [entity.plane_id]
+                  if (entity.type === 'edge') {
+                    const key = entityReferenceKey(entity)
+                    if (key) return [key]
+                  }
+                  return []
+                })
+              }
+              this.updateSelection()
+            }
+            return Promise.resolve({})
+          }
           this.syncSelectionFromEngine().catch(reportRejection)
           return null
         }
@@ -2531,6 +2599,132 @@ export class LocalRenderer {
     return this.modelLoad
   }
 
+  private async parseModel(bytes: Uint8Array<ArrayBufferLike>) {
+    const gltf = (await this.gltfLoader.parseAsync(
+      bytes.buffer instanceof ArrayBuffer &&
+        bytes.byteLength === bytes.buffer.byteLength
+        ? bytes.buffer
+        : bytes.slice().buffer,
+      ''
+    )) as KITTYCAD_GLTF
+    gltf.scene ??= new Group()
+    fillEmptyBrepArrays(gltf)
+    return gltf
+  }
+
+  /** Install the geometry used by both the ordinary local view and its picker. */
+  private installModel(gltf: KITTYCAD_GLTF) {
+    const facePlanes = assignFaceUuids(gltf)
+    this.currentModel = gltf.scene
+    for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
+      gltf.scene.add(mesh)
+    }
+    // Before anything is drawn or picked, all at once: coplanar faces get
+    // their own materials, which the batches are made by.
+    try {
+      applyFaceDepthBias(gltf.scene, facePlanes)
+    } catch (error) {
+      // Coplanar faces may flicker, but everything is still drawn.
+      reportRejection(error)
+    }
+    const { gpu } = this
+    const drawnModel = LOCAL_WEBGPU_BATCH_FACES ? new Group() : gltf.scene
+    if (LOCAL_WEBGPU_BATCH_FACES) {
+      drawnModel.name = 'drawn_model'
+      this.drawnModel = drawnModel
+    }
+    gpu?.scene.add(drawnModel)
+
+    gpu?.edgeRenderer.buildEdges(
+      gltf,
+      this.implicitSelectionToken
+        ? getImplicitBodyEdges(gltf)
+        : getBodyEdges(gltf)
+    )
+    gpu?.edgeRenderer.addTo(drawnModel)
+    gpu?.sketchLineRenderer.buildEdges(gltf, getSketchSegmentEdges(gltf))
+    gpu?.sketchLineRenderer.addTo(drawnModel)
+    if (LOCAL_WEBGPU_BATCH_FACES) {
+      // The batches are in world space, so the model needs its matrices.
+      gltf.scene.updateMatrixWorld(true)
+      this.mergeFaces()
+    }
+    if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
+      // The scene doesn't update matrices in each frame. The model never moves.
+      drawnModel.updateMatrixWorld(true)
+    }
+    // When a new GLB is accepted: build the face lookup from the B-rep.
+    gpu?.mbdRenderer.setGeometry(gltf)
+
+    this.rebuildSelectionTargets()
+    const bounds = new Box3().setFromObject(gltf.scene)
+    // Edges and sketch lines are only in the drawn model.
+    if (drawnModel !== gltf.scene) {
+      bounds.union(new Box3().setFromObject(drawnModel))
+    }
+    this.modelBounds.copy(bounds)
+    this.updateAmbientOcclusionScale(bounds)
+  }
+
+  private async loadImplicitSelection(token: string) {
+    if (!this.host.loadImplicitSelection || this.host.executing.peek()) return
+    const field = this.host.implicitField?.peek()
+    const version = this.executionVersion
+    const generation = this.host.sceneGeneration.peek()
+    const isCurrent = () =>
+      !this.disposed &&
+      !this.host.executing.peek() &&
+      version === this.executionVersion &&
+      generation === this.host.sceneGeneration.peek() &&
+      field === this.host.implicitField?.peek()
+    if (field?.kind !== 'ready' || field.token !== token) return
+
+    const loadStartedAt = performance.now()
+    try {
+      const result = await this.host.loadImplicitSelection(token)
+      if (!result || !isCurrent()) return
+      const receivedAt = performance.now()
+      const gltf = await this.parseModel(result.bytes)
+      if (!isCurrent()) {
+        disposeObject3D(gltf.scene)
+        return
+      }
+      const parsedAt = performance.now()
+      // Keep framing the same solved scene while its selectable mesh replaces the field.
+      this.clearModel(true)
+      this.selectionGlbToken = token
+      this.loadedSceneGeneration = generation
+      this.installModel(gltf)
+      if (!this.facesPickable) {
+        const submission = this.fieldSubmission
+        this.clearModel(true)
+        this.applyImplicitField(field)
+        this.fieldSubmission = submission
+        return
+      }
+      this.pickingSuspendedForPreview = false
+      this.selectionGlbTiming = {
+        token,
+        loadStartedAt,
+        receivedAt,
+        parsedAt,
+        installedAt: performance.now(),
+        buildMs: result.buildMs,
+        bytes: result.bytes.byteLength,
+      }
+      this.host.onImplicitSelectionChanged?.(token)
+      this.settle()
+    } catch (error) {
+      if (isCurrent() && this.selectionGlbToken === token) {
+        const submission = this.fieldSubmission
+        this.clearModel()
+        this.applyImplicitField(field)
+        this.fieldSubmission = submission
+      }
+      if (isCurrent()) reportRejection(error)
+    }
+  }
+
   private async refreshModel() {
     if (this.isImplicit) return
     const version = this.executionVersion
@@ -2581,71 +2775,16 @@ export class LocalRenderer {
         return
       }
 
-      const bytes = file.contents
-      const gltf = (await this.gltfLoader.parseAsync(
-        bytes.byteLength === bytes.buffer.byteLength
-          ? bytes.buffer
-          : bytes.slice().buffer,
-        ''
-      )) as KITTYCAD_GLTF
-      gltf.scene ??= new Group() // A sketch-only model has no scene
-      fillEmptyBrepArrays(gltf)
-
+      const gltf = await this.parseModel(file.contents)
       if (!isCurrent()) {
-        // This is an outdated load, a new one is in progress already.
         disposeObject3D(gltf.scene)
         return
       }
-
       if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       const previewFrame = this.capturePreviewFrame()
       this.clearModel()
-
-      const facePlanes = assignFaceUuids(gltf)
-      this.currentModel = gltf.scene
-      for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
-        gltf.scene.add(mesh)
-      }
-      // Before anything is drawn or picked, all at once: coplanar faces get
-      // their own materials, which the batches are made by.
-      try {
-        applyFaceDepthBias(gltf.scene, facePlanes)
-      } catch (error) {
-        // Coplanar faces may flicker, but everything is still drawn.
-        reportRejection(error)
-      }
+      this.installModel(gltf)
       const { gpu } = this
-      const drawnModel = LOCAL_WEBGPU_BATCH_FACES ? new Group() : gltf.scene
-      if (LOCAL_WEBGPU_BATCH_FACES) {
-        drawnModel.name = 'drawn_model'
-        this.drawnModel = drawnModel
-      }
-      gpu?.scene.add(drawnModel)
-
-      gpu?.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf))
-      gpu?.edgeRenderer.addTo(drawnModel)
-      gpu?.sketchLineRenderer.buildEdges(gltf, getSketchSegmentEdges(gltf))
-      gpu?.sketchLineRenderer.addTo(drawnModel)
-      if (LOCAL_WEBGPU_BATCH_FACES) {
-        // The batches are in world space, so the model needs its matrices.
-        gltf.scene.updateMatrixWorld(true)
-        this.mergeFaces()
-      }
-      if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
-        // The scene doesn't update matrices in each frame. The model never moves.
-        drawnModel.updateMatrixWorld(true)
-      }
-      // When a new GLB is accepted: build the face lookup from the B-rep.
-      gpu?.mbdRenderer.setGeometry(gltf)
-
-      this.rebuildSelectionTargets()
-      const bounds = new Box3().setFromObject(gltf.scene)
-      // Edges and sketch lines are only in the drawn model.
-      if (drawnModel !== gltf.scene) {
-        bounds.union(new Box3().setFromObject(drawnModel))
-      }
-      this.modelBounds.copy(bounds)
-      this.updateAmbientOcclusionScale(bounds)
       this.startPreviewCrossfade(previewFrame)
       this.invalidateBaseRender()
       this.pickingSuspendedForPreview = false
@@ -3008,6 +3147,12 @@ export function assignFaceUuids(gltf: KITTYCAD_GLTF) {
     return planes
   }
 
+  const bodyIdsByMesh = new Map(
+    (brep.solids ?? []).map((solid) => [
+      solid.mesh,
+      solid.extras?.KITTYCAD?.uuid,
+    ])
+  )
   gltf.scene.traverse((object) => {
     if (!(object instanceof Mesh)) return
     const association: (GLTFReference & { primitives?: number }) | undefined =
@@ -3018,6 +3163,7 @@ export function assignFaceUuids(gltf: KITTYCAD_GLTF) {
 
     // Each solid has its own glTF mesh, so this groups the faces by body.
     object.userData.bodyMeshIndex = meshIndex
+    object.userData.selectionBodyUuid = bodyIdsByMesh.get(meshIndex)
     // Faces without triangles have no primitive, so primitives can't be matched to faces by order.
     const faceIndex: number | null | undefined =
       gltf.parser.json.meshes?.[meshIndex]?.primitives?.[primitiveIndex]?.extras
