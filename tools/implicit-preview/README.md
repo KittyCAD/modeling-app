@@ -136,3 +136,25 @@ views, copy `cold.field.json` and `edit.field.json` from the run to
 `target/implicit-fixtures/impeller-cold.json` and `impeller-edit.json`.
 Open `/implicit-preview.html?case=impeller-cold&perspective` or use
 `case=impeller-edit` with the same camera.
+
+## Local ZooKeeper screenshot replay
+
+Use a running local Vite server and the release Engine example in its build
+environment. The runner requires Chrome and `djpeg` on PATH or their paths
+in `CHROME_BIN` and `EDITOR_DJPEG_BIN`. From the modeling-app directory run
+
+```sh
+export IMPLICIT_ENGINE="$PWD/../engine/target/release/examples/implicit"
+export ZDS_URL=http://127.0.0.1:15202
+export KEEPER_VIEW_SIZE=512
+out="$(mktemp -d)"
+"$IMPLICIT_ENGINE" --selection --out "$out/fixtures"
+export KEEPER_FIXTURE="$out/fixtures/100-1/main.kcl"
+node tools/implicit-preview/keeper-replay.mjs "$out/replay" 3
+```
+
+The controlled edit uses the generated 100-hole source and its single-hole
+prefix. Inspect the adapter in the report before comparing timings.
+This local adapter compares field rendering with tessellated native 3dm
+in Chromium. It does not run a production ZooKeeper conversation, evaluate
+physical properties or reproduce the deployed snapshot service.
