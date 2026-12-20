@@ -317,6 +317,16 @@ export function createWorkspaceTabs() {
       let current = saved.get(workspace)
       if (!current) {
         current = create()
+        // The same placements follow this tab through its global, project and file layouts.
+        const family = current.definition.globalId
+        if (family) {
+          for (const related of saved.values()) {
+            if (related.definition.globalId === family) {
+              current.pins = related.pins
+              break
+            }
+          }
+        }
         saved.set(workspace, current)
       }
       return current
