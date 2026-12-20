@@ -25,6 +25,7 @@ import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInput
 import { workspaceChoices } from '@src/lib/workspaces/matching'
 import {
   workspaceHistory,
+  newWorkspaceTabHistory,
   workspaceTabHistory,
   workspaceTabId,
 } from '@src/lib/workspaces/tabs'

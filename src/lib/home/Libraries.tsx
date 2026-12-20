@@ -450,7 +450,7 @@ export default function Libraries() {
     <div className={styles.frame}>
       <div className={styles.libraries}>
         <HomeHeader
-          list
+          compact
           onCreateProject={openCreateProjectCommand}
           allLibrariesHref={PATHS.HOME + '?workspace=' + libraryView.id}
           selectLibrary={selectLibrary}

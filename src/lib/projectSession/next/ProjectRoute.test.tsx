@@ -13,6 +13,7 @@ import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import { librarySearch } from '@src/lib/home/librarySearch'
 import homeAreas from '@src/lib/home/registry'
+import viewer from '@src/lib/viewer/registry'
 import manufacture from '@src/lib/manufacturing/registry'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
@@ -163,9 +164,6 @@ vi.mock('@src/lib/boot', () => ({
 }))
 vi.mock('@src/hooks/useQueryParamEffects', () => ({
   useQueryParamEffects: () => {},
-}))
-vi.mock('@src/routes/Home', () => ({
-  DockedLibraries: () => <div>Docked project browser</div>,
 }))
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
@@ -1885,7 +1883,26 @@ describe('project screen', () => {
         defaultValue: [],
         validate: () => true,
       })
-    await services.replace(menuEntries, [workspaces, projectAreas, designAreas])
+    await services.replace(menuEntries, [
+      workspaces,
+      projectAreas,
+      designAreas,
+      viewer,
+      ...[
+        ['kcl.feature-tree', 'Feature Tree'],
+        ['kcl.named-views', 'Named Views'],
+      ].map(([id, label]) =>
+        contribute(workspaceAreasFacet, () => ({
+          id,
+          label,
+          scope: 'file' as const,
+          pinnable: true,
+          matches: () => false,
+          bind: () => () => null,
+          Unbound: () => <p>Choose a model</p>,
+        }))
+      ),
+    ])
   }
   function PersonalWorkspaces() {
     const settings = services.required(settingsService).current.value
@@ -2244,7 +2261,7 @@ describe('project screen', () => {
     )
     render(<RouterProvider router={router} />)
     const header = within(screen.getByTestId('app-header-end'))
-    expect(await header.findByDisplayValue('Modeling')).toBeVisible()
+    expect(await screen.findByDisplayValue('Design')).toBeVisible()
     for (const name of [
       'Add file to project',
       'Export 3D model',
@@ -2314,7 +2331,7 @@ describe('project screen', () => {
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
     const header = within(screen.getByTestId('app-header-end'))
-    expect(await header.findByDisplayValue('Home')).toBeVisible()
+    expect(await screen.findByDisplayValue('Home')).toBeVisible()
     const tabs = services.required(workspaceTabsService)
     const options = tabs.selection.peek()?.options
     expect(
@@ -2642,7 +2659,26 @@ describe('project screen', () => {
   })
   it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
     await installHomeWorkspaces()
-    await services.replace(menuEntries, [workspaces, projectAreas, designAreas])
+    await services.replace(menuEntries, [
+      workspaces,
+      projectAreas,
+      designAreas,
+      viewer,
+      ...[
+        ['kcl.feature-tree', 'Feature Tree'],
+        ['kcl.named-views', 'Named Views'],
+      ].map(([id, label]) =>
+        contribute(workspaceAreasFacet, () => ({
+          id,
+          label,
+          scope: 'file' as const,
+          pinnable: true,
+          matches: () => false,
+          bind: () => () => null,
+          Unbound: () => <p>Choose a model</p>,
+        }))
+      ),
+    ])
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?sort_by=name'],
     })
@@ -2933,7 +2969,7 @@ describe('project screen', () => {
     expect(
       await within(
         screen.getByRole('region', { name: 'Libraries' })
-      ).findByText('Docked project browser')
+      ).findByText('Project browser')
     ).toBeVisible()
     expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
     for (const name of [
@@ -3625,9 +3661,7 @@ describe('project screen', () => {
     expect(files.getByRole('treeitem', { name: 'part.step' })).toContainElement(
       files.getByLabelText('box')
     )
-    expect(
-      await screen.findByRole('region', { name: 'Code' })
-    ).toContainElement(codeSurface(editors, editors.editors.value[0]).dom)
+    expect(services.required(editorsService).editors.peek()).toHaveLength(0)
   })
 
   it('reveals an opened document and preserves its buffer when the workspace remounts', async () => {

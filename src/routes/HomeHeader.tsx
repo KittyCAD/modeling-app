@@ -25,7 +25,7 @@ type ReadWriteProjectState = {
 
 interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
   selectLibrary?: (id?: string) => void
-  list?: boolean
+  compact?: boolean
   title: string
   onCreateProject?: () => void
   onRefresh?: () => void | Promise<void>
@@ -45,7 +45,7 @@ interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
 }
 
 export function HomeHeader({
-  list = false,
+  compact: list = false,
   selectLibrary,
   title,
   onCreateProject,

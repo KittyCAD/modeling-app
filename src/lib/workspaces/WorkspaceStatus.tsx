@@ -266,7 +266,7 @@ export function WorkspaceStatus({
     return (
       area?.scope === 'global' && (
         <Launcher value={value} side={side}>
-          <area.Component welcome={null} libraries={null} />
+          <area.Component />
         </Launcher>
       )
     )

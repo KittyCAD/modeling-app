@@ -1,3 +1,4 @@
+import viewer from '@src/lib/viewer/registry'
 import projectAreas from '@src/lib/homeProjects/registry'
 import { useMemo } from 'react'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
@@ -26,6 +27,10 @@ const send = vi.fn()
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({ registry, commands: { send }, fileOperations: {} }),
 }))
+vi.mock('@src/lib/home/Libraries', () => ({
+  default: () => <p>Project browser</p>,
+}))
+vi.mock('@src/lib/home/Welcome', () => ({ default: () => <p>Welcome</p> }))
 vi.mock('@src/lib/homeProjects/Projects', () => ({
   default: () => <div>Projects</div>,
 }))
@@ -57,6 +62,7 @@ async function setup() {
     workspaces,
     home,
     homeProjects,
+    viewer,
     projectAreas,
     contribute(workspaceAreasFacet, () => homeComposerArea),
     providers,
@@ -96,7 +102,9 @@ it('falls back to Home for an old Homebase link and keeps the composer available
   expect(
     await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
   ).toBeEnabled()
-  expect(await screen.findByText('Start a design')).toBeVisible()
+  expect(
+    await screen.findByText('Select a supported 3D file to preview it.')
+  ).toBeVisible()
 })
 
 it('preserves existing live Areas when restoring a layout with retired panes', () => {
