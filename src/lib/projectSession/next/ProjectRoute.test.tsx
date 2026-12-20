@@ -1,3 +1,6 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import type { ComponentProps } from 'react'
+import { pinProject } from '@src/lib/workspaces/pinProject'
 import { area } from '@src/lib/workspaces/presets'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
@@ -179,6 +182,20 @@ function SettingsDialog() {
         Close settings
       </button>
     </section>
+  )
+}
+function TestWorkspace(
+  props: Omit<ComponentProps<typeof WorkspaceHost>, 'layout' | 'update'> & {
+    arrangement: ReturnType<typeof createArrangement>
+  }
+) {
+  useSignals()
+  return (
+    <WorkspaceHost
+      {...props}
+      layout={props.arrangement.get()}
+      update={props.arrangement.set}
+    />
   )
 }
 function createSession(
@@ -1089,12 +1106,10 @@ describe('project screen', () => {
       })
       render(
         <MemoryRouter>
-          <WorkspaceHost
+          <TestWorkspace
             tabs={tabs}
             arrangement={arrangement}
             areas={services.get(workspaceAreasFacet)}
-            layout={layout}
-            update={arrangement.set}
             context={{ scope: 'global' }}
           />
         </MemoryRouter>
@@ -2087,6 +2102,88 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
+  it('shows a headless file in Home without selecting its project or opening a tab', async () => {
+    await services.replace(menuEntries, [
+      contribute(workspaceAreasFacet, () => ({
+        id: 'test.preview',
+        label: 'Preview',
+        scope: 'file' as const,
+        pinnable: true,
+        matches: () => true,
+        bind: () => () => <div>Headless viewer</div>,
+      })),
+    ])
+    const selected = openProject('Plate')
+    const projects = services.required(projectSessionService)
+    const tabs = services.required(workspaceTabsService)
+    const editors = services.required(editorsService)
+    const previous = tabs.items.peek()
+    const layout = {
+      kind: 'split' as const,
+      id: 'split',
+      direction: 'horizontal' as const,
+      sizes: [50, 50],
+      children: [
+        {
+          ...area('browser', 'project', 'files'),
+          binding: 'selection' as const,
+        },
+        {
+          ...area('viewer', 'file', 'test.preview'),
+          binding: 'selection' as const,
+        },
+      ],
+    }
+    const arrangement = createArrangement({
+      id: 'preview-test',
+      label: 'Home',
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout,
+    })
+    const src = '/projects/Bracket/main.kcl'
+    const result = pinProject(
+      arrangement,
+      projects,
+      {
+        contents: {
+          name: 'Bracket',
+          path: '/projects/Bracket',
+          children: [{ name: 'main.kcl', path: src, children: null }],
+        },
+        metadata: { title: 'Bracket', readWriteAccess: true },
+      },
+      { file: { editors, src, contents: 'part' } }
+    )
+    expect(result).toBeUndefined()
+    const editor = editors.editors
+      .peek()
+      .find((item) => item.src.peek() === src)
+    if (!editor) throw Error('Expected a headless editor')
+    const opening = editors.openingFor(editor)
+    expect(opening?.project.peek().metadata.title).toBe('Bracket')
+    render(
+      <MemoryRouter>
+        <TestWorkspace
+          tabs={tabs}
+          arrangement={arrangement}
+          areas={services.get(workspaceAreasFacet)}
+          context={{ scope: 'global' }}
+        />
+      </MemoryRouter>
+    )
+    expect(await screen.findByText('Headless viewer')).toBeVisible()
+    expect(tabs.items.peek()).toBe(previous)
+    expect(projects.currentSession.peek()).toBe(selected)
+    await userEvent.click(screen.getByRole('button', { name: 'Unpin Preview' }))
+    expect(opening?.signal.aborted).toBe(false)
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Unpin Project Files' })
+    )
+    expect(opening?.signal.aborted).toBe(true)
+    expect(editor.signal.aborted).toBe(true)
+    expect(selected.signal.aborted).toBe(false)
+  })
   it('keeps import and export shortcuts out of the Modeling header', async () => {
     await services.replace(menuEntries, [
       contribute(workspaceAreasFacet, () => ({
@@ -2619,12 +2716,10 @@ describe('project screen', () => {
       defaultVersion: 1,
     })
     const host = render(
-      <WorkspaceHost
+      <TestWorkspace
         tabs={store}
         arrangement={arrangement}
         areas={services.get(workspaceAreasFacet)}
-        layout={layout}
-        update={arrangement.set}
         context={{ scope: 'global' }}
       />
     )
