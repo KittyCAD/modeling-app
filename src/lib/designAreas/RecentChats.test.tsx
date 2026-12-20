@@ -225,7 +225,7 @@ it.each(['visible', 'collapsed', 'missing'])(
             ),
           },
         ]}
-        context={{ scope: 'global', welcome: null, libraries: null }}
+        context={{ scope: 'global' }}
       />
     )
     const button = screen.getByRole('button', {
