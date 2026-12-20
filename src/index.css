@@ -454,14 +454,6 @@ code,
     }
   }
 
-  .dark .workspaceDropdown .menuButton {
-    @apply bg-transparent ui-active:bg-3;
-  }
-
-  .dark .workspaceDropdown .action-button:not(:disabled) {
-    @apply bg-transparent hover:bg-3 focus-visible:bg-3;
-  }
-
   .studio-dialog {
     @apply rounded-xl border b-4/90 shadow-lg;
     background-color: color-mix(
@@ -475,21 +467,30 @@ code,
     @apply rounded-xl border border-solid b-4/50 bg-2 text-default shadow-lg;
   }
 
-  .studio-menu :is(.menuButton, [role="option"]) {
+  .studio-menu :is(.menuButton, [role="menuitem"], [role="option"]) {
     @apply rounded-md text-default;
   }
 
   .studio-menu
-    :is(.menuButton, [role="option"])[data-headlessui-state~="active"] {
+    :is(
+      .menuButton,
+      [role="menuitem"],
+      [role="option"]
+    )[data-headlessui-state~="active"] {
     @apply bg-primary/15 outline outline-1 -outline-offset-1 outline-primary;
   }
 
   .studio-menu
-    :is(.menuButton, [role="option"])[data-headlessui-state~="active"]:hover {
+    :is(
+      .menuButton,
+      [role="menuitem"],
+      [role="option"]
+    )[data-headlessui-state~="active"]:hover {
     @apply bg-3/60 outline-none;
   }
 
-  .studio-menu :is(.menuButton, .context-menu-item):disabled {
+  .studio-menu
+    :is(.menuButton, [role="menuitem"], .context-menu-item):disabled {
     @apply bg-transparent opacity-50;
   }
 

@@ -26,7 +26,8 @@ export function CloudLibraryCreateButton({ registry }: { registry: Registry }) {
       type="button"
       tabIndex={0}
       aria-label={CREATE_CLOUD_LIBRARY_COMMAND}
-      className="text-xs border-primary/10"
+      variant="secondary"
+      size="sm"
       iconStart={{ icon: 'folderPlus', bgClassName: '!bg-transparent' }}
       onClick={() =>
         selectCommand(commands, {

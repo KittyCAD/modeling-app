@@ -308,6 +308,10 @@
   }
 }
 
+.listSearch input:focus {
+  @apply outline outline-1 -outline-offset-1 outline-primary;
+}
+
 .toolbar select:focus-visible,
 .body input:focus-visible,
 .row:focus-visible,
