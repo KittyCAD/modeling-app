@@ -123,8 +123,25 @@ const projectRoot = process.env.EDITOR_PROJECT_DIR
 const openOnly = Boolean(projectRoot)
 const gearWitnesses = process.env.EDITOR_GEAR_WITNESSES === '1'
 const bearingWitnesses = process.env.EDITOR_BEARING_WITNESSES === '1'
+const wheelInteraction = process.env.EDITOR_WHEEL_INTERACTION === '1'
+const wheelPicker =
+  process.env.EDITOR_WHEEL_PICKER ??
+  (wheelInteraction && process.env.EDITOR_EXPECT_PICKER === '1' ? 'glb' : null)
+const wheelAppearance = process.env.EDITOR_WHEEL_APPEARANCE === '1'
+assert.ok(
+  !wheelPicker || (wheelInteraction && ['field', 'glb'].includes(wheelPicker))
+)
+assert.ok(!wheelAppearance || wheelPicker)
+const wheelParameter = {
+  file: 'parameters.kcl',
+  original: 'export nVentBosses = 36',
+  replacement: 'export nVentBosses = 30',
+  coldVents: 36,
+  editedVents: 30,
+}
 assert.ok(!gearWitnesses || (openOnly && sample === 'gear-rack'))
 assert.ok(!bearingWitnesses || (openOnly && sample === 'pillow-block-bearing'))
+assert.ok(!wheelInteraction || (openOnly && sample === 'car-wheel-assembly'))
 assert.ok(
   (openOnly || Object.hasOwn(samples, sample)) &&
     typeof sample === 'string' &&
@@ -138,6 +155,7 @@ const fixture = openOnly
 if (openOnly) assert.ok(Number.isInteger(fixture.bodies) && fixture.bodies > 0)
 const mode = process.env.EDITOR_MODE || 'implicit'
 assert.ok(['implicit', 'native'].includes(mode))
+assert.ok(!wheelInteraction || (mode === 'implicit' && fixture.bodies === 51))
 const expectRefusal = process.env.EDITOR_EXPECT_FIELD_REFUSAL === '1'
 assert.ok(!expectRefusal || (openOnly && mode === 'implicit'))
 const origin = new URL(process.env.ZDS_URL || 'http://127.0.0.1:15194')
@@ -173,6 +191,14 @@ const projectFiles = openOnly
         ])
     )
   : [['main.kcl', source]]
+const wheelSource = wheelInteraction
+  ? Object.fromEntries(projectFiles)[wheelParameter.file]
+  : null
+if (wheelInteraction) {
+  assert.equal(wheelSource?.split(wheelParameter.original).length, 2)
+  fixture.editedBodies =
+    fixture.bodies - (wheelParameter.coldVents - wheelParameter.editedVents)
+}
 if (fixture.edit) {
   assert.equal(
     source.split(fixture.edit[0]).length,
@@ -200,8 +226,13 @@ const report = {
   sourceFiles: Object.fromEntries(
     projectFiles.map(([name, text]) => [name, sha256(text)])
   ),
-  editedSha256: sha256(edited),
-  edit: fixture.edit,
+  editedSha256: sha256(
+    wheelSource
+      ? wheelSource.replace(wheelParameter.original, wheelParameter.replacement)
+      : edited
+  ),
+  editedSourceFile: wheelInteraction ? wheelParameter.file : 'main.kcl',
+  edit: wheelInteraction ? wheelParameter : fixture.edit,
   sockets: [],
   frames: [],
   cases: {},
@@ -212,7 +243,7 @@ const timeout = Number(process.env.EDITOR_WAIT_MS || 120000)
 assert.ok(Number.isSafeInteger(timeout) && timeout > 0)
 const electronBin = process.env.ZDS_TIMING_ELECTRON
 assert(
-  !electronBin || openOnly,
+  !electronBin || (openOnly && !wheelInteraction),
   'Desktop assembly timing requires an unchanged project directory'
 )
 const viewport = { width: 1300, height: 900 }
@@ -271,6 +302,21 @@ try {
     })
   )
   const page = desktop?.page ?? (await context.newPage())
+  if (wheelPicker) {
+    const diagnostics = (report.browserDiagnostics = [])
+    function record(level, message) {
+      if (diagnostics.length < 24)
+        diagnostics.push({ level, message: message.slice(0, 750) })
+    }
+    page.on('console', (message) => {
+      if (
+        ['error', 'warning'].includes(message.type()) &&
+        /\b(WebGPU|GPU|WGSL|shader|pipeline|scissor)\b/i.test(message.text())
+      )
+        record(message.type(), message.text())
+    })
+    page.on('pageerror', ({ name, message }) => record(name, message))
+  }
   page.on('websocket', (ws) => {
     const url = new URL(ws.url())
     if (!isEngine(url)) return
@@ -327,6 +373,10 @@ try {
         token: message.execution_token,
         success: message.success,
         reason: message.reason,
+        selectionBytes:
+          message.type === 'implicit_selection_glb_result'
+            ? message.bytes
+            : undefined,
         failedCommandId: message.failed_command_id,
         errors: message.errors?.map(({ error_code }) => error_code),
         nativeSolids: message.native_solids,
@@ -427,14 +477,13 @@ async function driveEditor(page, coldStarted, desktopCapture) {
     const { modelingViewContextsService } = await import(
       '/src/lib/kcl/registry/contract.ts'
     )
-    const scene = [
+    const main = [
       ...window.app.registry
         .optional(modelingViewContextsService)
         .peek()
         .values(),
-    ]
-      .find((view) => view.executor.editor.src.peek()?.endsWith('/main.kcl'))
-      .session.resource.peek()
+    ].find((view) => view.executor.editor.src.peek()?.endsWith('/main.kcl'))
+    const scene = main.session.resource.peek()
     const controls = scene.sceneInfra.camControls
     window.assemblyInteractive = () => {
       const renderer = scene.sceneInfra.localRenderer
@@ -494,6 +543,116 @@ async function driveEditor(page, coldStarted, desktopCapture) {
         ]
       })
     }
+    window.assemblyPicker = (owner) => {
+      const renderer = scene.sceneInfra.localRenderer
+      const artifacts = scene.runtime.state.peek().artifactGraph
+      const path = artifacts.get(owner)
+      const sweep = path?.type === 'path' && artifacts.get(path.sweepId)
+      const id =
+        sweep?.type === 'sweep' && sweep.pathId === owner ? sweep.id : owner
+      const patterns = [...artifacts.values()].filter(
+        (artifact) =>
+          artifact.type === 'pattern' && artifact.copyIds.includes(id)
+      )
+      return {
+        id,
+        artifact: artifacts.get(id),
+        patterns,
+        rendererAvailable: !!renderer,
+        glbToken: renderer?.implicitSelectionToken,
+        fieldToken: renderer?.implicitBodySelectionToken,
+        enabled: scene.selection.pickingEnabled.peek(),
+        selected: scene.selection.displayed
+          .peek()
+          .map(({ reference }) => reference),
+      }
+    }
+    window.assemblySource = () => main.executor.editor.contents.peek()
+    window.assemblyDebugPick = async ({ x, y, id }) => {
+      const renderer = scene.sceneInfra.localRenderer
+      const rect = renderer.gpu.renderer.domElement.getBoundingClientRect()
+      const owner = renderer.host.artifacts().get(id)
+      const args = {
+        x: x - rect.left,
+        y: y - rect.top,
+        streamWidth: rect.width,
+        streamHeight: rect.height,
+      }
+      const raw = await Promise.race([
+        renderer.gpu.integerIdPicker
+          .pick({ ...args, camera: renderer.camera })
+          .then((result) => ({
+            stale: result?.stale,
+            fieldBody: result?.target?.userData.implicitBodyId,
+            glbBody: result?.target?.userData.selectionBodyUuid,
+            face: result?.target?.userData.faceUuid,
+            empty: !result?.target,
+          })),
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ timedOut: true }), 3500)
+        ),
+      ])
+      const covering = document.elementFromPoint(x, y)
+      return {
+        args,
+        rect: rect.toJSON(),
+        canSelect: id ? renderer.canSelectImplicitBody(id) : null,
+        artifactType: owner?.type,
+        artifactRange: owner?.codeRef?.range,
+        filter: renderer.host.selectionFilter.peek(),
+        coveringElement: covering && {
+          tag: covering.tagName,
+          role: covering.getAttribute('role'),
+          testId: covering.getAttribute('data-testid'),
+        },
+        raw,
+        current: window.assemblyPicker(id),
+      }
+    }
+    window.assemblyAppearanceTarget = async () => {
+      const { getVariableExprsFromSelection, resolveToCodeRef } = await import(
+        '/src/lang/queryAst.ts'
+      )
+      const { assertParse } = await import('/src/lang/wasm.ts')
+      const references = scene.selection.displayed
+        .peek()
+        .map(({ reference }) => reference)
+      const { artifactGraph, operations } = scene.runtime.state.peek()
+      const selections = references.map((entityRef) => ({ entityRef }))
+      const wasm = await main.wasm
+      const source = window.assemblySource()
+      const ast = assertParse(source, wasm)
+      const resolved = selections.map((selection) => {
+        const candidate = resolveToCodeRef(selection, artifactGraph)
+        const range = candidate?.codeRef.range
+        const imports = (operations.map[0] ?? []).filter(
+          (op) =>
+            op.type === 'ModuleInstance' &&
+            !op.glob &&
+            range?.every(
+              (coordinate, index) => coordinate === op.sourceRange[index]
+            )
+        )
+        return {
+          range,
+          imports,
+          text: range?.[2] === 0 ? source.slice(range[0], range[1]) : null,
+        }
+      })
+      const vars = getVariableExprsFromSelection(
+        { graphSelections: selections, otherSelections: [] },
+        artifactGraph,
+        ast,
+        wasm,
+        undefined,
+        { lastChildLookup: true }
+      )
+      return {
+        references,
+        resolved,
+        expressions: vars instanceof Error ? [] : vars.exprs,
+      }
+    }
   })
 
   async function settled(text, previousRevision) {
@@ -538,7 +697,7 @@ async function driveEditor(page, coldStarted, desktopCapture) {
       result.bodyCount = field.bodies?.length ?? (field.body ? 1 : 0)
       assert.equal(
         result.bodyCount,
-        name === 'edit'
+        name === 'edit' || name === 'appearance'
           ? (fixture.editedBodies ?? fixture.bodies)
           : fixture.bodies
       )
@@ -555,6 +714,10 @@ async function driveEditor(page, coldStarted, desktopCapture) {
           state.implicitSubmission.submittedAt
         )) - started
       await writeFile(`${out}/${name}.field.json`, snapshot.field)
+      if (wheelInteraction) {
+        result.wheel = await captureWheel(name, field, state.implicitToken)
+        return
+      }
     } else {
       assert.ok(
         state.selectable && state.loadedGeneration === state.generation,
@@ -884,9 +1047,300 @@ async function driveEditor(page, coldStarted, desktopCapture) {
     console.log(name, result.settlementObservedMs, result.bodyCount ?? 'native')
   }
 
+  async function captureWheel(name, field, token) {
+    const expectedVents =
+      name === 'cold' ? wheelParameter.coldVents : wheelParameter.editedVents
+    const geometry = verifyWheel(field, expectedVents, name === 'appearance')
+    const view = { axis: '-y', center: [0, 0, 0], distance: 1350 }
+    await page.evaluate((view) => window.assemblyCamera(view), view)
+    const points = [geometry.lugs[0].center, [0, 0, 295], [0, 0, 326]]
+    const projected = await page.evaluate(
+      (points) => window.assemblyProject(points),
+      points
+    )
+    let shot
+    let pixels
+    try {
+      await expect
+        .poll(
+          async () => {
+            shot = await captureWindow()
+            const png = PNG.sync.read(shot)
+            const [lug, tire, outside] = projected.map((point) =>
+              wheelPixel(png, point)
+            )
+            pixels = { lug, tire, outside }
+            return name === 'appearance'
+              ? tire[1] > tire[0] + 30 && tire[1] > tire[2] + 30
+              : luminance(lug) > luminance(tire) + 35 &&
+                  luminance(outside) > luminance(tire) + 35
+          },
+          { timeout: 12000, intervals: [100, 250, 500] }
+        )
+        .toBe(true)
+    } finally {
+      if (shot) await writeFile(`${out}/${name}.png`, shot)
+      if (pixels) report.cases[name].wheelPixels = pixels
+    }
+    const result = { geometry, projected, pixels, picker: wheelPicker }
+    report.cases[name].wheel = result
+    if (!wheelPicker) return result
+
+    if (wheelPicker === 'glb') {
+      const deadline = Date.now() + timeout
+      while (!selectionReplies.has(token) && Date.now() < deadline)
+        await page.waitForTimeout(50)
+      const reply = selectionReplies.get(token)
+      report.cases[name].selectionReply = reply?.frame ?? null
+      assert.ok(
+        reply?.glb,
+        `Selector refused: ${reply?.frame.reason ?? 'no reply'}`
+      )
+      assert.equal(reply.frame.nativeSolids, 0)
+      const bytes = Buffer.from(reply.glb, 'base64')
+      assert.equal(bytes.length, reply.frame.selectionBytes)
+      assert.equal(bytes.toString('ascii', 0, 4), 'glTF')
+      const json = JSON.parse(
+        bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12))
+      )
+      result.owners =
+        json.extensions.KITTYCAD_boundary_representation.solids.map(
+          ({ extras }) => extras.KITTYCAD.uuid
+        )
+      assert.equal(result.owners.length, field.bodies.length)
+      assert.deepEqual(
+        new Set(result.owners),
+        new Set(field.bodies.map(({ body }) => body))
+      )
+      await writeFile(`${out}/${name}.selection.glb`, bytes)
+    }
+    console.log(`[${name}] Waiting for ${wheelPicker} picker`)
+    try {
+      await page.waitForFunction(
+        ({ token, wheelPicker }) => {
+          const current = window.assemblyPicker()
+          const active =
+            wheelPicker === 'glb' ? current.glbToken : current.fieldToken
+          return active === token && current.enabled
+        },
+        { token, wheelPicker },
+        { timeout }
+      )
+    } catch (error) {
+      result.pickerUnavailable = await page
+        .evaluate(() => window.assemblyPicker())
+        .catch(({ message }) => ({ error: message }))
+      throw error
+    }
+    console.log(`[${name}] Current ${wheelPicker} picker ready`)
+    if (name === 'cold') {
+      await page.getByTestId('selection-filter-status').click()
+      await page.getByRole('button', { name: 'Bodies', exact: true }).click()
+    }
+    result.picks = []
+    const [lug, lugCopy] = geometry.lugs
+    for (const [label, owner, point] of [
+      ['lug', lug.id, lug.center],
+      ['lug-copy', lugCopy.id, lugCopy.center],
+      ['tire', geometry.tire, points[1]],
+      ['empty', null, points[2]],
+    ]) {
+      const mapped = await page.evaluate(
+        (id) => window.assemblyPicker(id),
+        owner
+      )
+      const [x, y] = (
+        await page.evaluate((point) => window.assemblyProject([point]), point)
+      )[0]
+      const expected = owner ? [{ type: 'solid3d', solid3d_id: mapped.id }] : []
+      const pixel = [x * viewport.width, y * viewport.height]
+      const observation = {
+        label,
+        point,
+        owner,
+        mapped,
+        expected,
+        pixel,
+      }
+      result.picks.push(observation)
+      console.log(`[${name}] Clicking ${label}`)
+      await page.mouse.click(...pixel)
+      try {
+        await expect
+          .poll(() => page.evaluate(() => window.assemblyPicker().selected), {
+            timeout: 30000,
+          })
+          .toEqual(expected)
+      } catch (error) {
+        observation.diagnostics = await page
+          .evaluate((input) => window.assemblyDebugPick(input), {
+            x: pixel[0],
+            y: pixel[1],
+            id: mapped.id,
+          })
+          .catch(({ message }) => ({ error: message }))
+        await page
+          .screenshot({
+            path: `${out}/${name}-miss-${label}.png`,
+            timeout: 5000,
+          })
+          .catch(() => {})
+        throw error
+      }
+      await captureWindow(`${out}/${name}-pick-${label}.png`)
+    }
+    return result
+  }
+
+  async function editWheelAppearance(warm) {
+    const original = await page.evaluate(() => window.assemblySource())
+    assert.equal(original, source)
+    const { picks, geometry } = report.cases.edit.wheel
+    const tirePick = picks.find(({ label }) => label === 'tire')
+    console.log('[appearance] Clicking tire')
+    await page.mouse.click(...tirePick.pixel)
+    await expect
+      .poll(() => page.evaluate(() => window.assemblyPicker().selected), {
+        timeout: 30000,
+      })
+      .toEqual(tirePick.expected)
+    const target = await page.evaluate(() => window.assemblyAppearanceTarget())
+    report.wheelAppearanceTarget = target
+    const exactImport = target.resolved[0]
+    if (
+      target.references.length !== 1 ||
+      exactImport?.imports.length !== 1 ||
+      !/^import\s+"car-tire\.kcl"\s+as\s+carTire\s*$/.test(
+        exactImport.text ?? ''
+      ) ||
+      target.expressions.length !== 1 ||
+      target.expressions[0].type !== 'Name' ||
+      target.expressions[0].name.name !== 'carTire'
+    ) {
+      report.wheelAppearanceStatus =
+        'The selected tire does not resolve to its exact KCL import alias'
+      console.log(`[appearance] ${report.wheelAppearanceStatus}`)
+      return
+    }
+    console.log('[appearance] Exact tire import resolved')
+    await page.getByTestId('command-bar-open-button').click()
+    await page.getByTestId('cmd-bar-search').fill('Appearance')
+    const option = page
+      .getByTestId('cmd-bar-option')
+      .getByText('Appearance', { exact: true })
+    const leaseStatus = page.getByRole('status', {
+      name: 'Sketch editing requires the current selectable implicit scene',
+    })
+    const current = await page.evaluate(() => window.assemblyPicker())
+    if (
+      wheelPicker === 'field' &&
+      current.fieldToken === warm.implicitToken &&
+      !current.glbToken
+    ) {
+      await expect(page.getByTestId('cmd-bar-search')).toHaveValue('Appearance')
+      await expect(option.or(leaseStatus).first()).toBeVisible({
+        timeout: 8000,
+      })
+      if (!(await option.isVisible()) && (await leaseStatus.isVisible())) {
+        report.wheelAppearanceStatus =
+          'Current field body picker has no topology editing lease'
+        report.wheelAppearanceBlocked = {
+          fieldToken: current.fieldToken,
+          glbToken: current.glbToken ?? null,
+          ui: 'Sketch editing requires the current selectable implicit scene',
+        }
+        assert.equal(
+          await page.evaluate(() => window.assemblySource()),
+          original
+        )
+        await captureWindow(`${out}/appearance-unavailable.png`)
+        console.log(`[appearance] ${report.wheelAppearanceStatus}`)
+        return
+      }
+    }
+    await option.click()
+    const dialog = page.getByTestId('modeling-dialog')
+    const objectButton = dialog.getByRole('button', {
+      name: 'Select Objects',
+      exact: true,
+    })
+    await dialog.waitFor()
+    if (await objectButton.isVisible()) {
+      await objectButton.click()
+      if ((await objectButton.innerText()).includes('Select in the scene'))
+        await page.mouse.click(...tirePick.pixel)
+    }
+    await dialog.locator('input[type="color"]').fill('#00ff00')
+    await captureWindow(`${out}/appearance-dialog.png`)
+    const before = report.frames.length
+    const started = startTime()
+    console.log('[appearance] Submitting Appearance')
+    await dialog.getByRole('button', { name: 'Submit', exact: true }).click()
+    await page.waitForFunction(
+      (original) => window.assemblySource() !== original,
+      original,
+      { timeout }
+    )
+    const generated = await page.evaluate(() => window.assemblySource())
+    await writeFile(`${out}/edited-main.kcl`, generated)
+    assert.match(
+      generated,
+      /appearance\(\s*(?:\[\s*)?carTire(?:\s*\])?\s*,\s*color\s*=\s*"#00ff00"/i
+    )
+    const changed = await settled(generated, warm.revision)
+    assert.notEqual(changed.implicitToken, warm.implicitToken)
+    await capture('appearance', changed, started, before)
+    const recolored = report.cases.appearance.wheel.geometry
+    assert.deepEqual(recolored.otherBodies, geometry.otherBodies)
+    assert.deepEqual(recolored.tireBounds, geometry.tireBounds)
+    report.wheelAppearanceStatus =
+      'Selected import recolored and reselected on a fresh execution'
+  }
+
   const cold = await settled(source, 0)
   await capture('cold', cold, coldStarted, 0)
-  if (!openOnly) {
+  if (wheelInteraction) {
+    const before = report.frames.length
+    const started = startTime()
+    const edited = wheelSource.replace(
+      wheelParameter.original,
+      wheelParameter.replacement
+    )
+    const actual = await page.evaluate(editWheelDependency, {
+      source: wheelSource,
+      ...wheelParameter,
+    })
+    assert.equal(actual, edited)
+    const files = await page.evaluate(
+      async ({ document, names }) => {
+        const root = await navigator.storage.getDirectory()
+        const documents = await root.getDirectoryHandle('documents')
+        const folder = await documents.getDirectoryHandle(document)
+        return Object.fromEntries(
+          await Promise.all(
+            names.map(async (name) => [
+              name,
+              await (await (await folder.getFileHandle(name)).getFile()).text(),
+            ])
+          )
+        )
+      },
+      { document, names: projectFiles.map(([name]) => name) }
+    )
+    for (const [name, text] of projectFiles) {
+      assert.equal(files[name], name === wheelParameter.file ? edited : text)
+    }
+    await writeFile(`${out}/edited-parameters.kcl`, files[wheelParameter.file])
+    const warm = await settled(source, cold.revision)
+    assert.notEqual(warm.implicitToken, cold.implicitToken)
+    await capture('edit', warm, started, before)
+    assert.deepEqual(
+      report.cases.edit.wheel.geometry.otherBodies,
+      report.cases.cold.wheel.geometry.otherBodies,
+      'Changing the vents must preserve all the other body bounds and materials'
+    )
+    if (wheelAppearance) await editWheelAppearance(warm)
+  } else if (!openOnly) {
     const before = report.frames.length
     const editStarted = await page.evaluate(
       (text) => window.editorBenchmark.begin('assembly-edit', text, false),
@@ -913,6 +1367,136 @@ async function driveEditor(page, coldStarted, desktopCapture) {
     ],
     'Unexpected fallback or handshake'
   )
+}
+
+async function editWheelDependency({ file, source, original, replacement }) {
+  const { editorsService } = await import(
+    '/src/lib/editors/registry/contract.ts'
+  )
+  const { projectSessionService } = await import(
+    '/src/lib/projectSession/next/contract.ts'
+  )
+  const { loadProjectEditor } = await import(
+    '/src/lib/editors/loadProjectEditor.ts'
+  )
+  const { fileOperationsService } = await import(
+    '/src/registry/contracts/fileOperations.ts'
+  )
+  const { editorSaveService } = await import(
+    '/src/lib/save/registry/contract.ts'
+  )
+  const registry = window.app.registry
+  const projects = registry.required(projectSessionService)
+  const list = projects
+    .listFiles()
+    .filter(({ path }) => path.endsWith('/' + file))
+  if (list.length !== 1)
+    throw new Error('Expected one matching wheel dependency')
+  const editor = await loadProjectEditor(
+    list[0].path,
+    registry.required(editorsService),
+    () => projects,
+    () => registry.required(fileOperationsService),
+    { reuseExisting: true }
+  )
+  if (editor instanceof Error) throw editor
+  const from = source.indexOf(original)
+  if (from < 0 || editor.readOnly.peek() || editor.contents.peek() !== source)
+    throw new Error(
+      'The dependency editor is read-only or has unexpected contents'
+    )
+  editor.dispatch({
+    changes: { from, to: from + original.length, insert: replacement },
+    userEvent: 'input',
+  })
+  const result = await registry.required(editorSaveService).save(editor)
+  if (result instanceof Error) throw result
+  return editor.contents.peek()
+}
+
+function verifyWheel(field, ventCount, greenTire = false) {
+  assert.equal(
+    new Set(field.bodies.map(({ body }) => body)).size,
+    field.bodies.length
+  )
+  const groups = new Map()
+  for (const body of field.bodies) {
+    if (!body.prototype) continue
+    const instances = groups.get(body.prototype) ?? []
+    instances.push(body)
+    groups.set(body.prototype, instances)
+  }
+  const vents = [...groups.values()].find(
+    (instances) => instances.length === ventCount
+  )
+  assert.ok(vents, 'Expected one prototype shared by all vents')
+  const angleIndices = vents
+    .map(({ bounds, transform, material }) => {
+      const y = bounds.map((point) => point[1])
+      assert.ok(
+        Math.abs(y[0] - 42.235374) < 1e-4 && Math.abs(y[1] - 51.760374) < 1e-4
+      )
+      assert.ok(material.baseColor[0] > material.baseColor[2])
+      const [x, , z] = transform.axes[0]
+      const angleIndex = (ventCount * Math.atan2(-z, x)) / (2 * Math.PI)
+      const nearest = Math.round(angleIndex)
+      assert.ok(Math.abs(nearest - angleIndex) < 1e-5)
+      return (nearest + ventCount) % ventCount
+    })
+    .sort((a, b) => a - b)
+  assert.deepEqual(
+    angleIndices,
+    Array.from({ length: ventCount }, (_, i) => i)
+  )
+  const other = field.bodies.filter((body) => !vents.includes(body))
+  const tire = other.filter(({ material }) =>
+    greenTire
+      ? material?.baseColor.every((v, i) => Math.abs(v - [0, 1, 0][i]) < 1e-5)
+      : material?.baseColor.every((v) => v < 0.1)
+  )
+  assert.equal(tire.length, 1)
+  const lugs = other
+    .flatMap(({ body, bounds: [lo, hi] }) => {
+      const center = lo.map((v, i) => (v + hi[i]) / 2)
+      const radius = Math.hypot(center[0], center[2])
+      return Math.abs(radius - 57.15) < 3 && Math.abs(hi[1] + 26.67) < 0.1
+        ? [{ id: body, center }]
+        : []
+    })
+    .sort((a, b) => b.center[0] - a.center[0])
+  assert.equal(lugs.length, 5)
+  return {
+    ventCount,
+    angleIndices,
+    tire: tire[0].body,
+    lugs,
+    tireBounds: tire[0].bounds,
+    otherBodies: other
+      .map(({ body, bounds, material }) =>
+        JSON.stringify([
+          bounds.map((p) => p.map((v) => Math.round(v * 1e5))),
+          body === tire[0].body ? null : material,
+        ])
+      )
+      .sort(),
+  }
+}
+
+function wheelPixel({ data, width, height }, [x, y]) {
+  assert.ok(x > 0 && x < 1 && y > 0 && y < 1, 'Wheel witness outside the frame')
+  const rgb = [0, 0, 0]
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const i =
+        4 * ((Math.round(y * height) + dy) * width + Math.round(x * width) + dx)
+      for (let j = 0; j < 3; j++) rgb[j] += data[i + j]
+    }
+  }
+  return rgb.map((v) => Math.round(v / 25))
+}
+
+function luminance([r, g, b]) {
+  return (r + g + b) / 3
 }
 
 function bearingPixels(bytes, rect) {
