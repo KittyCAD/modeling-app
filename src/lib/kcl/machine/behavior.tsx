@@ -48,7 +48,7 @@ const DebugContents = lazy(() =>
 )
 
 import { modelingSelectionActions } from '@src/lib/kcl/machine/selectionActions'
-import { createFieldAppearance } from '@src/lib/kcl/machine/fieldAppearance'
+import { createFieldBodyCommands } from '@src/lib/kcl/machine/fieldBodyCommands'
 
 export function machinePresentation(
   owner: MachineModelingOwner,
@@ -156,7 +156,7 @@ export function machinePresentation(
 export function machineBehavior(
   host: MachineModelingHost,
   context: ModelingBehaviorContext,
-  fieldAppearance?: ReturnType<typeof createFieldAppearance>
+  fieldBodyCommands?: ReturnType<typeof createFieldBodyCommands>
 ): ModelingBehavior {
   return {
     error: host.error,
@@ -179,11 +179,11 @@ export function machineBehavior(
       const owner = host.owner.value
       return owner
         ? machinePresentation(owner, context)
-        : fieldAppearance?.presentation.value
+        : fieldBodyCommands?.presentation.value
     }),
     closeDialog: host.closeDialog,
     dispose: () => {
-      fieldAppearance?.dispose()
+      fieldBodyCommands?.dispose()
       return host.dispose()
     },
   }
@@ -194,11 +194,11 @@ export function createMachineBehavior(
   deps: Parameters<typeof createMachineModelingHost>[1]
 ) {
   const host = createMachineModelingHost(() => context, deps)
-  const fieldAppearance = createFieldAppearance(
+  const fieldBodyCommands = createFieldBodyCommands(
     context,
     () => !!host.owner.value,
     deps.contextualCommands,
     () => !deps.commands.actor.getSnapshot().matches('Closed')
   )
-  return machineBehavior(host, context, fieldAppearance)
+  return machineBehavior(host, context, fieldBodyCommands)
 }

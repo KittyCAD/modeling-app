@@ -129,11 +129,17 @@ const wheelPicker =
   (wheelInteraction && process.env.EDITOR_EXPECT_PICKER === '1' ? 'glb' : null)
 const wheelAppearance = process.env.EDITOR_WHEEL_APPEARANCE === '1'
 const wheelCapPick = process.env.EDITOR_WHEEL_CAP_PICK === '1'
+const wheelTranslate = process.env.EDITOR_WHEEL_TRANSLATE === '1'
+const wheelShift = 100
 assert.ok(
   !wheelPicker || (wheelInteraction && ['field', 'glb'].includes(wheelPicker))
 )
 assert.ok(!wheelAppearance || wheelPicker)
 assert.ok(!wheelCapPick || wheelPicker === 'field')
+assert.ok(
+  !wheelTranslate ||
+    (wheelPicker === 'field' && !wheelAppearance && !wheelCapPick)
+)
 const wheelParameter = {
   file: 'parameters.kcl',
   original: 'export nVentBosses = 36',
@@ -233,8 +239,13 @@ const report = {
       ? wheelSource.replace(wheelParameter.original, wheelParameter.replacement)
       : edited
   ),
-  editedSourceFile: wheelInteraction ? wheelParameter.file : 'main.kcl',
-  edit: wheelInteraction ? wheelParameter : fixture.edit,
+  editedSourceFile:
+    wheelInteraction && !wheelTranslate ? wheelParameter.file : 'main.kcl',
+  edit: wheelTranslate
+    ? { command: 'Translate', xMm: wheelShift }
+    : wheelInteraction
+      ? wheelParameter
+      : fixture.edit,
   sockets: [],
   frames: [],
   cases: {},
@@ -1055,12 +1066,19 @@ async function driveEditor(page, coldStarted, desktopCapture) {
   }
 
   async function captureWheel(name, field, token) {
+    const translated = name === 'translate'
     const expectedVents =
-      name === 'cold' ? wheelParameter.coldVents : wheelParameter.editedVents
+      name === 'cold' || translated
+        ? wheelParameter.coldVents
+        : wheelParameter.editedVents
     const geometry = verifyWheel(field, expectedVents, name === 'appearance')
     const view = { axis: '-y', center: [0, 0, 0], distance: 1350 }
     await page.evaluate((view) => window.assemblyCamera(view), view)
-    const points = [geometry.lugs[0].center, [0, 0, 295], [0, 0, 326]]
+    const points = [
+      geometry.lugs[0].center,
+      [translated ? wheelShift : 0, 0, 295],
+      [0, 0, translated ? 295 : 326],
+    ]
     const projected = await page.evaluate(
       (points) => window.assemblyProject(points),
       points
@@ -1146,12 +1164,18 @@ async function driveEditor(page, coldStarted, desktopCapture) {
     }
     result.picks = []
     const [lug, lugCopy] = geometry.lugs
-    for (const [label, owner, point] of [
-      ['lug', lug.id, lug.center],
-      ['lug-copy', lugCopy.id, lugCopy.center],
-      ['tire', geometry.tire, points[1]],
-      ['empty', null, points[2]],
-    ]) {
+    const witnesses = translated
+      ? [
+          ['displaced-tire', geometry.tire, points[1]],
+          ['vacated-tire', null, points[2]],
+        ]
+      : [
+          ['lug', lug.id, lug.center],
+          ['lug-copy', lugCopy.id, lugCopy.center],
+          ['tire', geometry.tire, points[1]],
+          ['empty', null, points[2]],
+        ]
+    for (const [label, owner, point] of witnesses) {
       const mapped = await page.evaluate(
         (id) => window.assemblyPicker(id),
         owner
@@ -1201,6 +1225,115 @@ async function driveEditor(page, coldStarted, desktopCapture) {
       await page.evaluate((view) => window.assemblyCamera(view), view)
     }
     return result
+  }
+
+  async function translateWheel(cold) {
+    const { picks, geometry } = report.cases.cold.wheel
+    const search = page.getByTestId('cmd-bar-search')
+    const option = page.getByTestId('cmd-bar-option').getByText('Translate', {
+      exact: true,
+    })
+    async function select(label) {
+      const pick = picks.find((entry) => entry.label === label)
+      await page.mouse.click(...pick.pixel)
+      await expect
+        .poll(() => page.evaluate(() => window.assemblyPicker().selected), {
+          timeout: 30000,
+        })
+        .toEqual(pick.expected)
+      return pick
+    }
+    async function openTranslate() {
+      await page.getByTestId('command-bar-open-button').click()
+      await search.fill('Translate')
+    }
+
+    const copy = await select('lug-copy')
+    assert.equal(copy.mapped.patterns.length, 1)
+    await openTranslate()
+    await expect(
+      page.getByText('No results found', { exact: true })
+    ).toBeVisible()
+    await expect(option).toHaveCount(0)
+    assert.equal(await page.evaluate(() => window.assemblySource()), source)
+    await captureWindow(`${out}/translate-pattern-refused.png`)
+    report.wheelTranslateRefusal = {
+      selected: copy.expected,
+      sourceUnchanged: true,
+    }
+    await page.keyboard.press('Escape')
+    await expect(search).toBeHidden()
+
+    await select('tire')
+    const target = await page.evaluate(() => window.assemblyAppearanceTarget())
+    assert.equal(target.references.length, 1)
+    assert.equal(target.resolved[0].imports.length, 1)
+    assert.equal(target.expressions.length, 1)
+    assert.equal(target.expressions[0].name.name, 'carTire')
+    report.wheelTranslateTarget = target
+    await openTranslate()
+    await option.click()
+    const bar = page.getByTestId('command-bar')
+    for (const [axis, value] of [
+      ['X', String(wheelShift)],
+      ['Y', '0'],
+      ['Z', '0'],
+    ]) {
+      await expect(bar.getByTestId('cmd-bar-arg-name')).toContainText(
+        axis + ' (mm)'
+      )
+      await bar.getByTestId('cmd-bar-arg-value').fill(value)
+      await bar.getByTestId('command-bar-continue').click()
+    }
+    await captureWindow(`${out}/translate-review.png`)
+    const frameIndex = report.frames.length
+    const started = startTime()
+    await bar.getByTestId('command-bar-submit').click()
+    await page.waitForFunction(
+      (original) => window.assemblySource() !== original,
+      source,
+      { timeout }
+    )
+    const generated = await page.evaluate(() => window.assemblySource())
+    assert.match(
+      generated,
+      /translate\(\s*carTire,\s*x = 100mm,\s*global = true,?\s*\)/
+    )
+    await writeFile(`${out}/translated-main.kcl`, generated)
+    const changed = await settled(generated, cold.revision)
+    assert.notEqual(changed.implicitToken, cold.implicitToken)
+
+    const original = JSON.parse(snapshots.get(cold.implicitToken).field)
+    const moved = JSON.parse(snapshots.get(changed.implicitToken).field)
+    expect(moved.prototypes).toEqual(
+      wheelFieldWithinTolerance(original.prototypes)
+    )
+    const movedBodies = new Map(moved.bodies.map((body) => [body.body, body]))
+    assert.equal(original.bodies.length, movedBodies.size)
+    const shift = ([x, y, z]) => [x + wheelShift, y, z]
+    for (const body of original.bodies) {
+      const regenerated = movedBodies.get(body.body)
+      if (body.body !== geometry.tire) {
+        expect(regenerated).toEqual(wheelFieldWithinTolerance(body))
+        continue
+      }
+      expect(regenerated).toEqual(
+        wheelFieldWithinTolerance({
+          ...body,
+          bounds: body.bounds.map(shift),
+          transform: {
+            ...body.transform,
+            origin: shift(body.transform.origin),
+          },
+        })
+      )
+    }
+    await capture('translate', changed, started, frameIndex)
+    report.wheelTranslation = {
+      owner: geometry.tire,
+      offsetMm: [wheelShift, 0, 0],
+      unchangedOtherBodies: original.bodies.length - 1,
+    }
   }
 
   async function pickWheelCap(name, token) {
@@ -1343,7 +1476,9 @@ async function driveEditor(page, coldStarted, desktopCapture) {
 
   const cold = await settled(source, 0)
   await capture('cold', cold, coldStarted, 0)
-  if (wheelInteraction) {
+  if (wheelTranslate) {
+    await translateWheel(cold)
+  } else if (wheelInteraction) {
     const before = report.frames.length
     const started = startTime()
     const edited = wheelSource.replace(
@@ -1541,6 +1676,20 @@ function wheelPixel({ data, width, height }, [x, y]) {
 
 function luminance([r, g, b]) {
   return (r + g + b) / 3
+}
+
+// Replaying the solved curves may change last-bit floating point values.
+function wheelFieldWithinTolerance(value) {
+  if (typeof value === 'number') return expect.closeTo(value, 7)
+  if (Array.isArray(value)) return value.map(wheelFieldWithinTolerance)
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        wheelFieldWithinTolerance(item),
+      ])
+    )
+  return value
 }
 
 function bearingPixels(bytes, rect) {

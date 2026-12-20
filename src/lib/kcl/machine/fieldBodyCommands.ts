@@ -1,6 +1,7 @@
 import { computed, signal } from '@preact/signals-core'
 import { isolateHistory } from '@codemirror/commands'
-import { addAppearance } from '@src/lang/modifyAst/transforms'
+import { createLiteral } from '@src/lang/create'
+import { addAppearance, addTranslate } from '@src/lang/modifyAst/transforms'
 import {
   findImportNodeAndAlias,
   getVariableExprsFromSelection,
@@ -11,7 +12,7 @@ import {
   getCodeRefsByArtifactId,
   getPatternArtifactForCopyId,
 } from '@src/lang/std/artifactGraph'
-import type { Command } from '@src/lib/commandTypes'
+import type { Command, KclCommandValue } from '@src/lib/commandTypes'
 import type { ContextualCommandsService } from '@src/lib/commands/contextual'
 import fsZds from '@src/lib/fs-zds'
 import { createModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
@@ -96,7 +97,7 @@ function readFieldSelection(
 
 type FieldSelection = NonNullable<ReturnType<typeof readFieldSelection>>
 
-function appearanceTarget(input: FieldSelection, wasm: ModuleType) {
+function bodyCommandTarget(input: FieldSelection, wasm: ModuleType) {
   const { field, reference, ast, state } = input
   const { artifactGraph: graph, operations } = state
   const { solid3d_id: id } = reference
@@ -138,7 +139,7 @@ function appearanceTarget(input: FieldSelection, wasm: ModuleType) {
   if (!name || !declaration || !field.field) return
 
   // Count live outputs of this exact top-level statement rather than
-  // painting an imported assembly through a selected member's alias.
+  // editing an imported assembly through a selected member's alias.
   let owners = 0
   for (const body of field.field.bodies) {
     const path = graph.get(body.body)
@@ -193,7 +194,39 @@ function appearanceTarget(input: FieldSelection, wasm: ModuleType) {
   return { objects, name }
 }
 
-export function createFieldAppearance(
+const translationAxes = ['x', 'y', 'z'] as const
+
+function millimetreTranslation(
+  data: Record<string, unknown>,
+  wasm: ModuleType
+) {
+  const vector: Partial<
+    Record<(typeof translationAxes)[number], KclCommandValue>
+  > = {}
+  for (const axis of translationAxes) {
+    const text = data[axis]
+    if (text === undefined) continue
+    if (
+      typeof text !== 'string' ||
+      !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text.trim()) ||
+      !Number.isFinite(Number(text))
+    )
+      return new Error('Enter a numeric distance in millimetres.')
+    const value = Number(text)
+    if (value !== 0) {
+      vector[axis] = {
+        valueAst: createLiteral(value, wasm, 'Mm'),
+        valueText: text,
+        valueCalculated: text,
+      }
+    }
+  }
+  return Object.keys(vector).length > 0
+    ? vector
+    : new Error('Enter at least one nonzero offset.')
+}
+
+export function createFieldBodyCommands(
   context: ModelingBehaviorContext,
   hasModelingOwner: () => boolean,
   contextual: ContextualCommandsService,
@@ -211,82 +244,134 @@ export function createFieldAppearance(
     const input = readFieldSelection(context, hasModelingOwner)
     const module = wasm.value
     if (disposed || !input || !module) return
-    const target = appearanceTarget(input, module)
+    const target = bodyCommandTarget(input, module)
     return target && { input, target, module }
   }
-  const command: Command = {
-    name: 'Appearance',
-    groupId: 'kcl.fieldAppearance',
-    description: 'Set the color of the selected body.',
-    scopes: [MODE_MODELING_COMMAND_SCOPE],
-    needsReview: true,
-    forceCommandBar: true,
-    args: {
-      color: { inputType: 'color', required: true, displayName: 'Color' },
-    },
-    onSubmit: () =>
-      new Error('Open Appearance from the current body selection.'),
-    prepare() {
-      const prepared = current()
-      if (!prepared) return
-      const { input, target, module } = prepared
-      let closed = false
-      return {
-        ...command,
-        prepare: undefined,
-        reviewMessage: 'Set the color of ' + target.name + '.',
-        onCancel: () => {
-          closed = true
-        },
-        async onSubmit(data) {
-          const next = readFieldSelection(context, hasModelingOwner)
-          if (
-            disposed ||
-            closed ||
-            !next ||
-            input.scene !== next.scene ||
-            input.renderer !== next.renderer ||
-            input.field !== next.field ||
-            input.model !== next.model ||
-            input.pick !== next.pick ||
-            input.snapshot !== next.snapshot ||
-            input.state !== next.state ||
-            input.ast !== next.ast ||
-            input.source !== next.source ||
-            input.doc !== next.doc
-          )
-            return new Error(
-              'The selected body or its source changed. Select it again.'
+  const createCommand = (
+    config: Pick<Command, 'name' | 'description' | 'args'>,
+    reviewMessage: (name: string) => string,
+    edit: (
+      data: Record<string, unknown>,
+      input: FieldSelection,
+      objects: Selections,
+      module: ModuleType
+    ) => ReturnType<typeof addAppearance>
+  ): Command => {
+    const command: Command = {
+      ...config,
+      groupId: 'kcl.fieldBody',
+      scopes: [MODE_MODELING_COMMAND_SCOPE],
+      needsReview: true,
+      forceCommandBar: true,
+      onSubmit: () =>
+        new Error('Open the command from the current body selection.'),
+      prepare() {
+        const prepared = current()
+        if (!prepared) return
+        const { input, target, module } = prepared
+        let closed = false
+        return {
+          ...command,
+          prepare: undefined,
+          reviewMessage: reviewMessage(target.name),
+          onCancel: () => {
+            closed = true
+          },
+          async onSubmit(data) {
+            const next = readFieldSelection(context, hasModelingOwner)
+            if (
+              disposed ||
+              closed ||
+              !next ||
+              input.scene !== next.scene ||
+              input.renderer !== next.renderer ||
+              input.field !== next.field ||
+              input.model !== next.model ||
+              input.pick !== next.pick ||
+              input.snapshot !== next.snapshot ||
+              input.state !== next.state ||
+              input.ast !== next.ast ||
+              input.source !== next.source ||
+              input.doc !== next.doc
             )
-          closed = true
-          const color = data?.color
-          if (typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color))
-            return new Error('Choose a six-digit hex color.')
-          const edit = addAppearance({
-            ast: input.ast,
-            artifactGraph: input.state.artifactGraph,
-            objects: target.objects,
-            color,
-            wasmInstance: module,
-          })
-          if (isErr(edit)) return edit
-          const text = recast(edit.modifiedAst, module)
-          if (isErr(text)) return text
-          const changes = buildMinimalDocumentChange(input.text, text)
-          if (!changes) return
-          context.editor.dispatch({
-            changes,
-            annotations: isolateHistory.of('full'),
-          })
-          await context.render()
-        },
-      }
-    },
+              return new Error(
+                'The selected body or its source changed. Select it again.'
+              )
+            closed = true
+            const edited = edit(data ?? {}, input, target.objects, module)
+            if (isErr(edited)) return edited
+            const text = recast(edited.modifiedAst, module)
+            if (isErr(text)) return text
+            const changes = buildMinimalDocumentChange(input.text, text)
+            if (!changes) return
+            context.editor.dispatch({
+              changes,
+              annotations: isolateHistory.of('full'),
+            })
+            await context.render()
+          },
+        }
+      },
+    }
+    return command
   }
+
+  const appearance = createCommand(
+    {
+      name: 'Appearance',
+      description: 'Set the color of the selected body.',
+      args: {
+        color: { inputType: 'color', required: true, displayName: 'Color' },
+      },
+    },
+    (name) => 'Set the color of ' + name + '.',
+    ({ color }, input, objects, module) => {
+      if (typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color))
+        return new Error('Choose a six-digit hex color.')
+      return addAppearance({
+        ast: input.ast,
+        artifactGraph: input.state.artifactGraph,
+        objects,
+        color,
+        wasmInstance: module,
+      })
+    }
+  )
+  const translate = createCommand(
+    {
+      name: 'Translate',
+      description:
+        'Move the selected body along the world axes in millimetres.',
+      args: Object.fromEntries(
+        translationAxes.map((axis) => [
+          axis,
+          {
+            inputType: 'string',
+            required: true,
+            displayName: axis.toUpperCase() + ' (mm)',
+            defaultValue: '0',
+          },
+        ])
+      ),
+    },
+    (name) => 'Move ' + name + ' along the world axes.',
+    (data, input, objects, module) => {
+      const vector = millimetreTranslation(data, module)
+      if (isErr(vector)) return vector
+      return addTranslate({
+        ast: input.ast,
+        artifactGraph: input.state.artifactGraph,
+        objects,
+        global: true,
+        ...vector,
+        wasmInstance: module,
+      })
+    }
+  )
 
   const handle = contextual.register({
     view: context.view,
-    commands: computed(() => (current() ? [command] : [])),
+    commands: computed(() => (current() ? [appearance, translate] : [])),
     scopes: computed(() => [MODE_MODELING_COMMAND_SCOPE]),
   })
   const presentation: ModelingBehaviorPresentation = {

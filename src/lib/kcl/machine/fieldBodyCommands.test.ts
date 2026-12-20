@@ -6,7 +6,7 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import fsZds from '@src/lib/fs-zds'
 import { packFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'
 import { createContextualCommands } from '@src/lib/commands/contextual'
-import { createFieldAppearance } from '@src/lib/kcl/machine/fieldAppearance'
+import { createFieldBodyCommands } from '@src/lib/kcl/machine/fieldBodyCommands'
 import {
   modelingBehaviorTestContext,
   modelingTestContext,
@@ -157,7 +157,7 @@ async function fixture(
   await selection.pick({ clientX: 0, clientY: 0 })
   const owner = signal(false)
   const contextual = createContextualCommands()
-  const appearance = createFieldAppearance(
+  const appearance = createFieldBodyCommands(
     context,
     () => owner.value,
     contextual,
@@ -197,6 +197,37 @@ it.each(['import', 'binding'] as const)(
 it('withholds the command when more than one live owner maps to the same import', async () => {
   const f = await fixture('import', true)
   expect(f.commands()).toEqual([])
+  expect(f.view.context.render).not.toHaveBeenCalled()
+})
+
+it('moves only the selected import in world millimetres', async () => {
+  const f = await fixture()
+  const command = f
+    .commands()
+    .find(({ name }) => name === 'Translate')
+    ?.prepare?.()
+  expect(command?.name).toBe('Translate')
+  expect(
+    await command?.onSubmit({ x: '100', y: '0', z: '-2.5' })
+  ).toBeUndefined()
+  expect(f.view.editor.contents.peek()).toMatch(
+    /translate\(\s*tire,\s*x = 100mm,\s*z = -2\.5mm,\s*global = true,?\s*\)/
+  )
+  expect(f.view.context.render).toHaveBeenCalledOnce()
+  expect(f.view.editor.undo()).toBe(true)
+  expect(f.view.editor.contents.peek()).toBe(f.source)
+})
+
+it('refuses an invalid distance or a changed selection before translating', async () => {
+  const f = await fixture()
+  const translate = f.commands().find(({ name }) => name === 'Translate')
+  expect(await translate?.prepare?.()?.onSubmit({ x: '1 + 2' })).toBeInstanceOf(
+    Error
+  )
+  const prepared = translate?.prepare?.()
+  f.scene.selection.setModel({ sceneId: Symbol(), executionId: Symbol() })
+  expect(await prepared?.onSubmit({ x: '100' })).toBeInstanceOf(Error)
+  expect(f.view.editor.contents.peek()).toBe(f.source)
   expect(f.view.context.render).not.toHaveBeenCalled()
 })
 
