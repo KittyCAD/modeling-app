@@ -28,6 +28,7 @@ export async function attachSelectionObservations(observeStartup) {
         fieldToken: field?.kind === 'ready' ? field.token : null,
         fieldSubmission: renderer?.implicitFieldSubmission ?? null,
         selectionStage: renderer?.implicitSelectionLoad?.stage ?? null,
+        installedGeneration: renderer?.loadedSceneGeneration ?? null,
         picking: scene?.selection.pickingEnabled.peek() ?? false,
         visible: document.visibilityState,
         focused: document.hasFocus(),
@@ -170,6 +171,23 @@ export async function attachSelectionObservations(observeStartup) {
       stopWatchingFields?.()
       stopWatchingFields = undefined
       return fieldPublications.slice()
+    },
+    async focusSide([x, y, z], distance) {
+      const { scene, renderer } = current()
+      await scene.sceneInfra.camControls.setCameraToAxis({
+        axis: 'y',
+        target: { x, y, z },
+        distance,
+      })
+      await nextFrame(renderer)
+    },
+    async sideCamera() {
+      const { scene, renderer } = current()
+      const controls = scene.sceneInfra.camControls
+      await controls.setCameraToAxis({ axis: 'y' })
+      await controls.zoomToFit({ padding: 0.18 })
+      await nextFrame(renderer)
+      await renderer.gpu.device.queue.onSubmittedWorkDone()
     },
     async topCamera() {
       const { scene, renderer } = current()

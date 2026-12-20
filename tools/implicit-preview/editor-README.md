@@ -168,3 +168,46 @@ source committed in the authoring run. Run it after the in-place authoring
 checks to keep their single-connection assertion meaningful.
 The separate rim-operation run records the actual two-face edge hit and tries
 the normal Fillet dialog at 0.25 mm if the command and submission are available.
+
+## Cold open diagnostics
+
+`EDITOR_COLD_ONLY=1` opens the existing KCL seeded in a fresh local file
+system, leaves the normal camera in place, and stops after the first picker
+is ready. Add `EDITOR_COLD_TRACE=trace` for page and Node heartbeat gaps,
+Chrome tasks and a compositor screencast. Set `EDITOR_DJPEG_BIN` if
+`djpeg` is outside PATH. Compare traced and untraced runs; the screencast
+can miss intermediate pixels. It does not report presentation feedback.
+
+```sh
+export CHROME_BIN=/run/current-system/sw/bin/google-chrome-stable
+export ZDS_URL=http://127.0.0.1:15202
+export EDITOR_ENGINE_WS=ws://127.0.0.1:18112/ws/modeling/commands
+export EDITOR_COLD_ONLY=1
+out=../implicit-results/phase-6b2-cold
+node tools/implicit-preview/select-editor.mjs "$out/one-control-repeat"
+EDITOR_COLD_TRACE=trace EDITOR_FIXTURE=../implicit-results/phase-6b2a/100-1/main.kcl \
+  node tools/implicit-preview/select-editor.mjs "$out/hundred-trace-repeat"
+python tools/implicit-preview/cold-open-summary.py "$out"
+```
+
+Run one browser at a time and use a new output directory for each run.
+Use matching native-only app and Engine ports plus `EDITOR_MODE=native`
+for the native control. `EDITOR_COLD_TRACE=gpu` additionally observes
+JavaScript calls to WebGPU APIs. `EDITOR_COLD_CPU=1` captures a CPU
+profile that can be summarized by passing the run directory to
+`cold-open-profile.py`. These options add instrumentation overhead.
+
+Keep default pacing as the baseline. The optional
+`EDITOR_COLD_DISABLE_GPU_VSYNC=1` changes only the launched browser's GPU
+vsync flag. `EDITOR_SHADER_CACHE` can point to a fresh directory for the
+NVIDIA and Mesa driver-cache environment settings, followed by a run with
+the same directory. The harness launches a fresh Chromium profile either
+way. `EDITOR_COLD_GLB_DELAY_MS` delays only the initial selection reply
+on the wire to test whether captured model pixels can precede picker
+installation.
+
+For targeted attribution, `EDITOR_COLD_SKIP_GIZMO_DRAW=1` suppresses the
+orientation cube's WebGL draw, and `EDITOR_COLD_SKIP_PLANE_LABELS=1`
+suppresses only default-plane label construction. These are separate
+diagnostics that rewrite one local Vite module response for the launched
+browser. The source files and native defaults stay in place.

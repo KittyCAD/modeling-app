@@ -34,6 +34,27 @@ const radius = /\bbore\s*=\s*circle\(start\s*=\s*\[(-[\d.]+),/
 const replayGenerated = process.env.EDITOR_REPLAY_GENERATED === '1'
 const authorImplicit = process.env.EDITOR_AUTHOR_IMPLICIT === '1'
 const modelingLoop = process.env.EDITOR_MODELING_LOOP === '1'
+const rollingReplay = process.env.EDITOR_ROLLING_REPLAY === '1'
+const coldOnly = process.env.EDITOR_COLD_ONLY === '1'
+const coldTrace = process.env.EDITOR_COLD_TRACE
+const shaderCache = process.env.EDITOR_SHADER_CACHE
+const coldCpu = process.env.EDITOR_COLD_CPU === '1'
+const coldVsyncOff = process.env.EDITOR_COLD_DISABLE_GPU_VSYNC === '1'
+const coldSkipGizmoDraw = process.env.EDITOR_COLD_SKIP_GIZMO_DRAW === '1'
+const coldSkipPlaneLabels = process.env.EDITOR_COLD_SKIP_PLANE_LABELS === '1'
+const coldSelectionDelay = Number(process.env.EDITOR_COLD_GLB_DELAY_MS ?? 0)
+assert.ok(!coldTrace || (coldOnly && ['trace', 'gpu'].includes(coldTrace)))
+assert.ok(!shaderCache || coldOnly)
+assert.ok(!coldCpu || coldTrace)
+assert.ok(!coldVsyncOff || coldOnly)
+assert.ok(!coldSkipGizmoDraw || coldOnly)
+assert.ok(!coldSkipPlaneLabels || coldOnly)
+assert.ok(
+  Number.isInteger(coldSelectionDelay) &&
+    coldSelectionDelay >= 0 &&
+    coldSelectionDelay <= 5000 &&
+    (coldSelectionDelay === 0 || (coldOnly && mode === 'implicit'))
+)
 const loopFromProfile = process.env.EDITOR_LOOP_FROM_PROFILE === '1'
 assert.ok(
   !loopFromProfile || (modelingLoop && process.env.EDITOR_FIXTURE),
@@ -77,7 +98,14 @@ assert.ok(
   !authorImplicit || (mode === 'implicit' && !replayGenerated),
   'Live authoring requires the implicit editor and the original one-hole fixture'
 )
-if (replayGenerated) {
+if (rollingReplay) {
+  assert.equal(mode, 'implicit')
+  assert.match(fixture, /selected = edgeId\(result,/)
+  assert.match(
+    fixture,
+    /rounded = fillet\(result, tags = \[selected\], radius = 2\)/
+  )
+} else if (replayGenerated) {
   assert.ok(mode === 'implicit' && process.env.EDITOR_FIXTURE)
   assert.match(fixture, /faceOf\([^\n]+face\s*=\s*END/)
   assert.ok((fixture.match(/\bcircle\(start\s*=/g)?.length ?? 0) >= 2)
@@ -104,6 +132,8 @@ assert.ok(
     rimReplay,
     modelingLoop,
     selectionReuse,
+    coldOnly,
+    rollingReplay,
   ].filter(Boolean).length <= 1,
   'Run the individual browser probes separately'
 )
@@ -112,6 +142,7 @@ assert.ok(
   'Rim operation requires implicit mode'
 )
 const status = {
+  rollingReplay,
   mode,
   authorImplicit,
   controlledStale,
@@ -134,7 +165,7 @@ let authoringEndRequest
 let heldAuthoringEnd
 const heldSelection = []
 const pendingFiles = []
-const captureMeshes = rimOperation || rimReplay || modelingLoop
+const captureMeshes = rimOperation || rimReplay || modelingLoop || rollingReplay
 const recordedMeshes = new Set()
 function recordPublicGeometry(message) {
   const token = message.execution_token
@@ -177,7 +208,18 @@ await writeFile(`${output}/input.kcl`, fixture)
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN,
   headless: false,
-  args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'],
+  args: [
+    '--enable-unsafe-webgpu',
+    '--ignore-gpu-blocklist',
+    ...(coldVsyncOff ? ['--disable-gpu-vsync'] : []),
+  ],
+  env: shaderCache
+    ? {
+        ...process.env,
+        MESA_SHADER_CACHE_DIR: shaderCache,
+        __GL_SHADER_DISK_CACHE_PATH: shaderCache,
+      }
+    : undefined,
 })
 const context = await browser.newContext({
   viewport: { width: 1300, height: 900 },
@@ -193,7 +235,7 @@ try {
     (url) => !engineSocket(url) && url.host !== app.host,
     (socket) => socket.close()
   )
-  if (controlledStale || authorImplicit) {
+  if (controlledStale || authorImplicit || coldSelectionDelay) {
     await context.routeWebSocket(engineSocket, (socket) => {
       const server = socket.connectToServer()
       if (authorImplicit) {
@@ -207,6 +249,18 @@ try {
         })
       }
       server.onMessage((payload) => {
+        if (
+          coldSelectionDelay &&
+          typeof payload === 'string' &&
+          /"type"\s*:\s*"implicit_selection_glb_result"/.test(payload)
+        ) {
+          const receivedAt = time()
+          setTimeout(() => {
+            status.coldSelectionHold = { receivedAt, forwardedAt: time() }
+            socket.send(payload)
+          }, coldSelectionDelay)
+          return
+        }
         if (
           holdAuthoringEnd &&
           authoringEndRequest &&
@@ -248,6 +302,42 @@ try {
       body: '<title>Local plate</title>',
     })
   )
+  async function patchColdModule(key, path, before, after) {
+    const module = new URL(path, app)
+    const control = { replaced: 0 }
+    status[key] = control
+    await context.route(
+      (url) => url.origin === module.origin && url.pathname === module.pathname,
+      async (route) => {
+        const response = await route.fetch()
+        const code = await response.text()
+        assert.equal(
+          code.split(before).length,
+          2,
+          `Unexpected module structure for ${key}`
+        )
+        control.replaced++
+        await route.fulfill({ response, body: code.replace(before, after) })
+      }
+    )
+  }
+  if (coldSkipGizmoDraw) {
+    await patchColdModule(
+      'gizmoDrawControl',
+      '/src/components/gizmo/GizmoRenderer.ts',
+      'this.renderer.render(this.scene, this.camera)',
+      'void 0'
+    )
+  }
+  if (coldSkipPlaneLabels) {
+    const label = 'createLabel(text, background, topLeft) {'
+    await patchColdModule(
+      'planeLabelControl',
+      '/src/clientSideScene/localRenderer/PlaneRenderer.ts',
+      label,
+      label + ' return new Group();'
+    )
+  }
   const page = await context.newPage()
   page.setDefaultTimeout(12000)
   page.on('pageerror', ({ name }) => {
@@ -434,7 +524,10 @@ cloud-sync = false
     while (true) {
       try {
         if (
-          await page.evaluate(attachSelectionObservations, mode === 'implicit')
+          await page.evaluate(
+            attachSelectionObservations,
+            mode === 'implicit' || coldOnly
+          )
         )
           break
       } catch (error) {
@@ -1442,7 +1535,128 @@ cloud-sync = false
     }
   }
 
-  if (rimReplay) {
+  // The positive-Y extremum of the smaller offset cylinder has a
+  // closed-form centre. Test actual viewport clicks at the midpoint of the
+  // rolling arc and at both contacts, independently of GLB vertex order.
+  async function verifyRollingPick(name, radiusMm) {
+    const large = 14 + radiusMm
+    const y = 8 + radiusMm
+    const x = Math.sqrt(large * large - y * y)
+    const z = x * Math.sqrt(3)
+    const mid = Math.atan2(x, y) / 2
+    const point = [
+      x - radiusMm * Math.sin(mid),
+      y - radiusMm * Math.cos(mid),
+      z,
+    ]
+    await page.evaluate((p) => window.selectionEvidence.focusSide(p, 10), point)
+    const pick = await clickWorld(point)
+    await page.waitForFunction(
+      () =>
+        window.selectionEvidence
+          .state()
+          ?.references.some(
+            ({ reference, artifact }) =>
+              reference.type === 'face' && artifact?.type === 'edgeCut'
+          ),
+      null,
+      { timeout: 9000 }
+    )
+    const blend = (await state()).references.find(
+      ({ artifact }) => artifact?.type === 'edgeCut'
+    )
+    await checkpoint(name + '-blend', { pick, blend })
+    const id = blend.reference.face_id
+    const walls = new Set()
+    for (const [rail, contact] of [
+      ['large', [(14 * x) / large, (14 * y) / large, z]],
+      ['small', [x, 8, z]],
+    ]) {
+      const witness = await clickWorld(contact)
+      await page.waitForFunction(
+        ({ id, seen }) =>
+          window.selectionEvidence
+            .state()
+            ?.references.some(
+              ({ reference: r }) =>
+                r.type === 'edge' &&
+                r.side_faces.length === 2 &&
+                r.side_faces.includes(id) &&
+                !r.side_faces.some((face) => seen.includes(face))
+            ),
+        { id, seen: [...walls] },
+        { timeout: 9000 }
+      )
+      const edge = (await state()).references.find(
+        ({ reference: r }) => r.type === 'edge' && r.side_faces.includes(id)
+      )
+      const wall = edge.reference.side_faces.find((face) => face !== id)
+      assert(wall && !walls.has(wall))
+      walls.add(wall)
+      await checkpoint(name + '-' + rail, { witness, edge })
+    }
+  }
+
+  if (rollingReplay) {
+    await attempt('skew-union', async () => {
+      await navigateScene()
+      await attachScene()
+      let previous = null
+      for (const [name, from, to] of [
+        ['rounded', null, '2'],
+        ['edited', '2', '1'],
+        ['restored', '1', '2'],
+      ]) {
+        if (from) await editLiteral(/radius = (\d+)\)/, from, to)
+        const current = await waitForField(previous)
+        await verifyReady(-1, previous)
+        previous = current.implicitToken
+        assert.equal(
+          await source(),
+          fixture.replace('radius = 2)', 'radius = ' + to + ')')
+        )
+        await page.evaluate(() => window.selectionEvidence.sideCamera())
+        await checkpoint(name)
+        await verifyRollingPick(name, Number(to))
+      }
+    })
+  } else if (coldOnly) {
+    const stop = coldTrace
+      ? await (await import('./cold-open-trace.mjs')).traceColdOpen(
+          page,
+          coldTrace === 'gpu',
+          coldCpu
+        )
+      : undefined
+    let opened = false
+    let navigationAt
+    await attempt('cold', async () => {
+      navigationAt = time()
+      await navigateScene()
+      await attachScene()
+      await verifyReady()
+      assert.equal(await source(), fixture)
+      if (coldSkipGizmoDraw) assert.ok(status.gizmoDrawControl.replaced)
+      if (coldSkipPlaneLabels) assert.ok(status.planeLabelControl.replaced)
+      await checkpoint('cold', {
+        navigationAt,
+        coldTrace,
+        coldCpu,
+        coldVsyncOff,
+        shaderCache,
+      })
+      opened = true
+    })
+    if (stop) {
+      const finalImage = await readFile(
+        `${output}/cold${opened ? '' : '-blocked'}.png`
+      )
+      await writeFile(
+        `${output}/startup-trace.json`,
+        JSON.stringify(await stop(output, finalImage, opened), null, 2) + '\n'
+      )
+    }
+  } else if (rimReplay) {
     await attempt('rim-kcl-replay', replayRim)
   } else if (replayGenerated) {
     await attempt('generated-source-replay', async () => {
