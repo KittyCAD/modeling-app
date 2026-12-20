@@ -25,6 +25,11 @@ import {
 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
+import {
+  applyFieldMaterial,
+  parseFieldMaterial,
+  type FieldMaterial,
+} from '@src/clientSideScene/localRenderer/implicit/appearance'
 import source from '@src/clientSideScene/localRenderer/implicit/march.wgsl?raw'
 
 type XY = [number, number]
@@ -75,12 +80,14 @@ type FieldBody = {
   body: string
   bounds: Bounds
   nodes: FieldNode[]
+  material?: FieldMaterial
 }
 type FieldPrototype = Omit<FieldBody, 'body'> & { id: string }
 type FieldInstance = {
   body: string
   bounds: Bounds
   prototype: string
+  material?: FieldMaterial
   transform: { origin: XYZ; axes: [XYZ, XYZ, XYZ] }
 }
 const MAX_BODIES = 128
@@ -437,7 +444,14 @@ function packBody(input: FieldBody) {
   }
   data.set(low, stride - 8)
   data.set(high, stride - 4)
-  return { body, data: data.subarray(0, used * stride), low, high, width }
+  return {
+    body,
+    data: data.subarray(0, used * stride),
+    low,
+    high,
+    width,
+    material: parseFieldMaterial(input.material),
+  }
 }
 
 function fieldHeader(input: unknown) {
@@ -468,6 +482,7 @@ type PackedInstance = {
   body: string
   bounds: Bounds
   prototype: PackedField
+  material?: FieldMaterial
   matrix: Matrix4
 }
 export type PackedFieldScene = { bodies: (PackedField | PackedInstance)[] }
@@ -534,6 +549,7 @@ export function packFieldScene(input: unknown): PackedFieldScene {
         body: body.body,
         bounds: body.bounds,
         prototype,
+        material: parseFieldMaterial(body.material),
         matrix: rigidTransform(body.transform),
       }
     }),
@@ -545,7 +561,7 @@ export function fieldMesh(input: unknown) {
 }
 
 export function meshFromPackedField(
-  { body, data, low, high, width }: PackedField,
+  { body, data, low, high, width, material: style }: PackedField,
   instance = false
 ) {
   const map = new DataTexture(
@@ -566,10 +582,10 @@ export function meshFromPackedField(
     -(low[1] + high[1]) / 2000
   )
   const material = new MeshStandardNodeMaterial({
-    color: '#9da7b0',
     side: BackSide,
     depthWrite: true,
   })
+  applyFieldMaterial(material, style)
   const hit = (
     march({
       rows: texture(map),
@@ -595,17 +611,33 @@ export function meshFromPackedField(
 export function meshFromPackedFieldScene({ bodies }: PackedFieldScene) {
   const resources = new Map<
     PackedField,
-    ReturnType<typeof meshFromPackedField>
+    {
+      mesh: ReturnType<typeof meshFromPackedField>
+      materials: Map<string, MeshStandardNodeMaterial>
+    }
   >()
   const models = bodies.map((body) => {
     if (!('prototype' in body)) return meshFromPackedField(body)
 
-    let template = resources.get(body.prototype)
-    if (!template) {
-      template = meshFromPackedField(body.prototype, true)
-      resources.set(body.prototype, template)
+    const key = JSON.stringify(body.material ?? null)
+    let shared = resources.get(body.prototype)
+    if (!shared) {
+      const mesh = meshFromPackedField(
+        { ...body.prototype, material: body.material },
+        true
+      )
+      shared = { mesh, materials: new Map([[key, mesh.material]]) }
+      resources.set(body.prototype, shared)
     }
-    const model = new Mesh(template.geometry, template.material)
+    let material = shared.materials.get(key)
+    if (!material) {
+      // The clone shares the shader nodes and texture. Only the first
+      // attached material owns texture disposal.
+      material = shared.mesh.material.clone()
+      applyFieldMaterial(material, body.material)
+      shared.materials.set(key, material)
+    }
+    const model = new Mesh(shared.mesh.geometry, material)
     model.userData.implicitBodyId = body.body
     model.matrixAutoUpdate = false
     model.matrix.copy(body.matrix)
