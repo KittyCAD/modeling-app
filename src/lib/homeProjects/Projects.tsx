@@ -1,4 +1,4 @@
-import { projectRowState } from './projectRowState'
+import { projectRowState } from '@src/lib/homeProjects/projectRowState'
 import {
   projectDetails,
   editedLabel,
