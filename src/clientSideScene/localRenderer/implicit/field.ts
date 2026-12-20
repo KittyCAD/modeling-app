@@ -224,7 +224,10 @@ function validateBody(s: FieldBody) {
     const turn = n.op === 'revolve' || n.op === 'sector'
     if (
       turn &&
-      (s.nodes.length !== 1 ||
+      (index !== 0 ||
+        (n.op === 'sector'
+          ? s.nodes.length !== 1
+          : s.nodes.slice(1).some((node) => node?.op !== 'subtract')) ||
         !vector(n.axis) ||
         Math.abs(Math.hypot(...n.axis) - 1) > 1e-5)
     ) {

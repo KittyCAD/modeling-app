@@ -115,7 +115,8 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
             if base.w == 1.0 {
                 return max(profile, max(dot(v,x.xyz), dot(v,z.xyz)));
             }
-            return profile;
+            result=profile;
+            continue;
         }
         let h=abs(dot(v,z.xyz)-0.5*base.w)-0.5*abs(base.w);
         // The profile and slab constraints change at different rates along

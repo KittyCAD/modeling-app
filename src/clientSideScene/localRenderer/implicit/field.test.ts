@@ -84,6 +84,26 @@ it('groups only consecutive circle cuts with identical frames and signed lengths
   expect(data[336 + 3]).toBe(-5)
 })
 
+it('packs a full-turn base followed only by differences', () => {
+  const base = fixture()
+  const revolution = {
+    op: 'revolve',
+    origin: [0, 0, 0],
+    axis: [0, 0, 1],
+    curves: [['circle', [2, 0], 1]],
+  }
+  const cutter = { ...base.nodes[0], op: 'subtract' }
+  const { data, width } = packField({ ...base, nodes: [revolution, cutter] })
+  expect(data[15]).toBe(3)
+  expect(data[width * 4 + 11]).toBeLessThan(0)
+  expect(() =>
+    packField({ ...base, nodes: [revolution, { ...cutter, op: 'union' }] })
+  ).toThrow('Invalid revolution')
+  expect(() =>
+    packField({ ...base, nodes: [revolution, cutter, revolution] })
+  ).toThrow('Invalid revolution')
+})
+
 it('packs a posed rim trim after its target and keeps circle cuts on either side separate', () => {
   const base = fixture()
   const cut = { ...base.nodes[0], op: 'subtract' }
