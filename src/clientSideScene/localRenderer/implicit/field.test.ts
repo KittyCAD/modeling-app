@@ -392,3 +392,31 @@ it('packs the offset ellipse only after a subtraction and rejects invalid frames
     'Invalid rolling bore'
   )
 })
+
+it('packs both angular caps of a circular sector without changing the meridian', () => {
+  const sector = {
+    op: 'sector',
+    axis: [0, 0, 1],
+    origin: [0, 0, 0],
+    caps: [
+      [0, -1, 0],
+      [-1, 0, 0],
+    ],
+    curves: [['circle', [20, 5], 2]],
+  }
+  const pack = (node: unknown) => packField({ ...fixture(), nodes: [node] })
+  const { data } = pack(sector)
+  expect(Array.from(data.slice(0, 20))).toEqual([
+    0, 0, 0, 1, 0, -1, 0, 1, 0, 0, 1, 0, -1, 0, 0, 3, 20, 5, 2, 1,
+  ])
+  expect(() =>
+    pack({
+      ...sector,
+      caps: [
+        [0, 0, 1],
+        [-1, 0, 0],
+      ],
+    })
+  ).toThrow()
+  expect(() => pack({ ...sector, caps: [] })).toThrow()
+})

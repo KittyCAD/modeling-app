@@ -45,7 +45,9 @@ type Sweep = {
   normal: XYZ
   length: number
 }
-type Turn = { op: 'revolve'; axis: XYZ }
+type Turn =
+  | { op: 'revolve'; axis: XYZ }
+  | { op: 'sector'; axis: XYZ; caps: [XYZ, XYZ] }
 type Rim = {
   op: 'rim'
   origin: XYZ
@@ -219,7 +221,7 @@ function validateBody(s: FieldBody) {
       }
       continue
     }
-    const turn = n.op === 'revolve'
+    const turn = n.op === 'revolve' || n.op === 'sector'
     if (
       turn &&
       (s.nodes.length !== 1 ||
@@ -239,6 +241,22 @@ function validateBody(s: FieldBody) {
       n.curves.length > MAX_CURVES
     ) {
       throw Error('Invalid field node')
+    }
+    if (
+      n.op === 'sector' &&
+      (!isArray(n.caps) ||
+        n.caps.length !== 2 ||
+        !n.caps.every(
+          (normal) =>
+            vector(normal) &&
+            Math.abs(Math.hypot(...normal) - 1) <= 1e-5 &&
+            Math.abs(new Vector3(...normal).dot(new Vector3(...n.axis))) < 1e-5
+        ) ||
+        n.curves.length !== 1 ||
+        n.curves[0]?.[0] !== 'circle')
+    ) {
+      // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- Snapshot validation rejects invalid packets.
+      throw Error('Invalid sector caps or profile')
     }
     for (const c of n.curves) {
       if (!isArray(c) || !vector(c[1], 2)) {
@@ -341,11 +359,16 @@ function packBody(input: FieldBody) {
       return
     }
     const { op, origin, curves } = node
-    if (op === 'revolve') {
+    if (op === 'revolve' || op === 'sector') {
       data.set(origin, row)
       data[row + 7] = curves.length
       data.set(node.axis, row + 8)
       data[row + 15] = 2
+      if (op === 'sector') {
+        data[row + 3] = 1
+        data.set(node.caps[0], row + 4)
+        data.set(node.caps[1], row + 12)
+      }
     } else {
       const { x, y, normal, length } = node
       const axes = [x, y, normal].map((a) => new Vector3(...a))
