@@ -40,7 +40,7 @@ type Curve =
   | ['circle', XY, number]
   | ['arc', XY, number, number, number]
 type Sweep = {
-  op: 'base' | 'union' | 'subtract'
+  op: 'base' | 'union' | 'subtract' | 'intersect'
   x: XYZ
   y: XYZ
   normal: XYZ
@@ -228,7 +228,8 @@ function validateBody(s: FieldBody) {
       (index !== 0 ||
         (n.op === 'sector'
           ? s.nodes.length !== 1
-          : s.nodes.slice(1).some((node) => node?.op !== 'subtract')) ||
+          : !(s.nodes.length === 2 && s.nodes[1]?.op === 'intersect') &&
+            s.nodes.slice(1).some((node) => node?.op !== 'subtract')) ||
         !vector(n.axis) ||
         Math.abs(Math.hypot(...n.axis) - 1) > 1e-5)
     ) {
@@ -237,7 +238,12 @@ function validateBody(s: FieldBody) {
     if (
       !vector(n.origin) ||
       (!turn &&
-        (!['base', 'subtract', 'union'].includes(n.op) ||
+        ((!['base', 'subtract', 'union'].includes(n.op) &&
+          !(
+            n.op === 'intersect' &&
+            index === 1 &&
+            s.nodes[0]?.op === 'revolve'
+          )) ||
           ![n.x, n.y, n.normal].every((a) => vector(a)) ||
           !finite(n.length))) ||
       !isArray(n.curves) ||
@@ -387,7 +393,7 @@ function packBody(input: FieldBody) {
           ...x,
           curves.length,
           ...y,
-          op === 'subtract' ? -1 : 1,
+          op === 'subtract' ? -1 : op === 'intersect' ? 2 : 1,
           ...normal,
           0,
         ],

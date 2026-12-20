@@ -84,7 +84,7 @@ it('groups only consecutive circle cuts with identical frames and signed lengths
   expect(data[336 + 3]).toBe(-5)
 })
 
-it('packs a full-turn base followed only by differences', () => {
+it('packs a full turn with differences or one intersecting sweep', () => {
   const base = fixture()
   const revolution = {
     op: 'revolve',
@@ -96,6 +96,13 @@ it('packs a full-turn base followed only by differences', () => {
   const { data, width } = packField({ ...base, nodes: [revolution, cutter] })
   expect(data[15]).toBe(3)
   expect(data[width * 4 + 11]).toBeLessThan(0)
+  const mask = { ...cutter, op: 'intersect' }
+  const clipped = packField({ ...base, nodes: [revolution, mask] })
+  expect(clipped.data[clipped.width * 4 + 11]).toBe(2)
+  expect(() => packField({ ...base, nodes: [base.nodes[0], mask] })).toThrow()
+  expect(() =>
+    packField({ ...base, nodes: [revolution, mask, cutter] })
+  ).toThrow()
   expect(() =>
     packField({ ...base, nodes: [revolution, { ...cutter, op: 'union' }] })
   ).toThrow('Invalid revolution')

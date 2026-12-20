@@ -48,7 +48,10 @@ fn march(rows: texture_2d<f32>, back: vec3f, proxy: vec3f, model: mat4x4f, inver
     }
     // Grazing a curved silhouette can take longer than a planar sweep.
     let last=textureLoad(rows,vec2i(3,i32(textureDimensions(rows).y)-1),0);
-    let budget=select(1024,2048,last.w>=5.0);
+    // Long grazing paths near shallow tapers may outlast the ordinary sweep budget.
+    let turnBase = textureLoad(rows, vec2i(3, 0), 0).w;
+    let ordinary = select(1024, 16384, turnBase == 2.0 || turnBase == 3.0);
+    let budget=select(ordinary,2048,last.w>=5.0);
     for(var step=0; step<budget; step++){
         if t < lower { discard; }
         let p = exitPoint-dir*t;
@@ -159,7 +162,9 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
             let transverse=length(vec2f(dot(ray,x.xyz),dot(ray,y.xyz)));
             d=max(profile/max(transverse,0.00001),h/max(abs(dot(ray,z.xyz)),0.00001));
         }
-        result=select(min(result,d),max(result,-d),y.w<0.0);
+        // The sweep following a full turn can restrict it to a silhouette.
+        if y.w == 2.0 { result=max(result,d); }
+        else { result=select(min(result,d),max(result,-d),y.w<0.0); }
     }
     return result;
 }
