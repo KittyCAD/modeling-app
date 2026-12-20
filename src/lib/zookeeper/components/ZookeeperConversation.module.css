@@ -62,11 +62,6 @@
   );
 }
 
-.projectName {
-  min-width: 0;
-  max-width: min(100%, max(5rem, 100% - 9.5rem));
-}
-
 .modeMenu {
   position: absolute;
   right: 0;
@@ -77,11 +72,28 @@
   overflow-y: auto;
 }
 
-@container projectChat (width < 21rem) {
-  .projectName {
-    max-width: min(100%, max(5rem, 100% - 6.5rem));
+@container projectChat (width < 24rem) {
+  .projectActions,
+  .projectActions .submitGroup {
+    column-gap: 5px;
   }
 
+  .projectActions .extraInputs,
+  .projectActions .modeButton {
+    column-gap: 3px;
+  }
+
+  .projectActions .tools {
+    column-gap: 1px;
+  }
+
+  .projectActions .modeButton,
+  .projectActions .zoodleButton {
+    padding-inline: 4px;
+  }
+}
+
+@container projectChat (width < 21rem) {
   .modeIcon,
   .zoodleLabel {
     display: none;

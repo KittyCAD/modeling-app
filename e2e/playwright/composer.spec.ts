@@ -474,8 +474,17 @@ test(
     }
     await page.getByRole('option', { name: 'Design', exact: true }).click()
     await expect(page).toHaveURL(/workspace=modeling/)
-    await expect(page.getByLabel('Project locked')).toBeVisible()
+    const lock = page.getByLabel('Project locked')
+    await expect(lock).toBeVisible()
     await expect(project).toBeHidden()
+    const field = page
+      .locator('[data-zookeeper-prompt]')
+      .filter({ has: prompt })
+    await expect(field.getByRole('button', { name: 'Zoodle' })).toBeVisible()
+    const icon = await lock.boundingBox()
+    const box = await field.boundingBox()
+    if (!icon || !box) throw new Error('Expected the project lock and prompt')
+    expect(icon.y + icon.height).toBeLessThan(box.y)
     await prompt.fill('Unsent reply')
     const url = page.url()
     await page
@@ -484,7 +493,7 @@ test(
     await expect(prompt).toHaveValue('')
     await expect(prompt).toBeFocused()
     await expect(page).toHaveURL(url)
-    await expect(page.getByLabel('Project locked')).toBeVisible()
+    await expect(lock).toBeVisible()
   }
 )
 

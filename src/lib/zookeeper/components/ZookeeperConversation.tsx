@@ -240,7 +240,7 @@ const MlCopilotModes = (props: MlCopilotModesProps) => {
       <Popover.Button
         data-testid="ml-copilot-efforts-button"
         aria-label={props.anchor ? 'Reasoning effort' : undefined}
-        className="group m-0 flex h-7 max-w-full min-w-0 items-center gap-1 rounded-md border-0 bg-transparent px-1.5 text-[13px] font-medium tracking-[-0.01em] text-default hover:bg-3 focus-visible:ring-1 focus-visible:ring-primary ui-open:bg-3"
+        className={`${styles.modeButton} group m-0 flex h-7 max-w-full min-w-0 items-center gap-1 rounded-md border-0 bg-transparent px-1.5 text-[13px] font-medium tracking-[-0.01em] text-default hover:bg-3 focus-visible:ring-1 focus-visible:ring-primary ui-open:bg-3`}
       >
         {props.children}
         <CustomIcon
@@ -275,16 +275,14 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
 
   return (
     <div
-      className="flex min-w-0 flex-wrap items-center justify-end gap-1"
+      className={`${styles.extraInputs} flex min-w-0 flex-wrap items-center justify-end gap-1`}
       data-testid="ml-ephant-extra-inputs"
     >
-      <div className="mr-auto flex min-w-0 flex-wrap items-center gap-1">
-        {props.composer?.projectPicker && (
-          <div
-            className={
-              props.composer.home ? 'min-w-0 max-w-full' : styles.projectName
-            }
-          >
+      <div
+        className={`${styles.tools} mr-auto flex min-w-0 flex-wrap items-center gap-1`}
+      >
+        {props.composer?.home && props.composer.projectPicker && (
+          <div className="min-w-0 max-w-full">
             {props.composer.projectPicker}
           </div>
         )}
@@ -330,6 +328,7 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
               size="sm"
               type="button"
               data-testid="ml-ephant-annotate-screenshot-button"
+              className={styles.zoodleButton}
               onClick={props.onAnnotateScreenshot}
               disabled={props.attachmentsDisabled && !props.isZoodleActive}
               aria-pressed={props.isZoodleActive ?? false}
@@ -850,6 +849,7 @@ export const ZookeeperConversationInput = (
           />
         </AreaMenu>
       )}
+      {!home && props.composer?.projectPicker}
       <ZookeeperPromptField
         onIntroSweepEnd={props.composer?.onIntroSweepEnd}
         ref={composerBox}
@@ -959,7 +959,7 @@ export const ZookeeperConversationInput = (
           </div>
         )}
         <div
-          className="relative grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-1"
+          className={`relative grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-1 ${home ? '' : styles.projectActions}`}
           data-testid="ml-ephant-composer-actions"
         >
           {props.onRestoreMigration && (
@@ -1006,7 +1006,7 @@ export const ZookeeperConversationInput = (
             isZoodleActive={isZoodleActive}
             modeOptions={props.modeOptions}
           />
-          <div className="flex items-center gap-2">
+          <div className={`${styles.submitGroup} flex items-center gap-2`}>
             {props.composer && (
               <ComposerDictation
                 disabled={!!props.disabled}
@@ -1066,8 +1066,9 @@ export const ZookeeperConversationInput = (
       )}
       {!home && (
         <div className="px-1 text-center text-[11px] leading-4 text-2">
-          Zookeeper can make mistakes. We send selection context to help. Always
-          verify information.
+          Zookeeper can make mistakes. Always verify information.
+          <br />
+          We send selection context to help.
         </div>
       )}
     </fieldset>
