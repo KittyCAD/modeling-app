@@ -292,6 +292,7 @@ describe('project screen', () => {
   })
   afterEach(async () => {
     cleanup()
+    localStorage.removeItem('zds.workspace.code')
     autoUpdateDownloadProgressSignal.value = null
     autoUpdateReadySignal.value = null
     vi.restoreAllMocks()
@@ -793,6 +794,51 @@ describe('project screen', () => {
   })
 
   const starterKcl = '@settings(kclVersion = 3.0)\n'
+
+  it.each([
+    ['files', 'Project Files'],
+    ['editors.code', 'Code'],
+  ])('reveals %s once when navigating to the workspace', async (id, label) => {
+    const path = '/projects/Bracket/notes.txt'
+    const session = openProject('Bracket', [
+      { name: 'notes.txt', path, children: null },
+    ])
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(editors.openEditor(path, 'draft'))
+    const group = requireSuccess(
+      editors.createAreaGroup(editor, 'editors.code')
+    )
+    editors.revealArea(group.id)
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FBracket?file=notes.txt&workspace=code'
+    )
+    const tabs = services.required(workspaceTabsService)
+    const collapse = () =>
+      screen.findByRole('button', { name: 'Collapse ' + label })
+    fireEvent.click(await collapse())
+    const current = tabs.selection.peek()
+    if (!current) throw new Error('Expected a selected tab')
+    await act(async () => {
+      await current.select(current.workspace.id, id)
+    })
+    const region = await screen.findByRole('region', { name: label })
+    await vi.waitFor(() =>
+      expect(region.contains(document.activeElement)).toBe(true)
+    )
+    fireEvent.click(await collapse())
+    const router = services.required(routerService)
+    await act(async () => {
+      await router.navigate(-1)
+    })
+    await act(async () => {
+      await router.navigate(1)
+    })
+    expect(
+      await screen.findByRole('button', { name: 'Expand ' + label })
+    ).toBeVisible()
+  })
 
   it('reveals collapsed Code when the selected text file is activated again', async () => {
     const path = '/projects/Bracket/notes.txt'
@@ -2528,7 +2574,6 @@ describe('project screen', () => {
     expect(
       await screen.findByRole('region', { name: 'Code' })
     ).toContainElement(codeSurface(editors, editors.editors.value[0]).dom)
-    localStorage.removeItem('zds.workspace.code')
   })
 
   it('reveals an opened document and preserves its buffer when the workspace remounts', async () => {

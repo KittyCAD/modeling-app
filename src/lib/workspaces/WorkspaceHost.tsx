@@ -2,6 +2,7 @@ import {
   planPresentations,
   type PresentationOwners,
 } from '@src/lib/workspaces/presentations'
+import { useAreaReveal } from '@src/lib/workspaces/useAreaReveal'
 import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { linked, placeStatus, statusKey } from '@src/lib/workspaces/status'
@@ -806,6 +807,7 @@ export function WorkspaceHost({
   }
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
+  useAreaReveal(arrangement, choices, context, tabs)
   const sources = arrangement ? (tabs?.areaSources() ?? []) : []
   const pins = arrangement?.pins.value
   function pinned(layout: LayoutLeaf) {

@@ -649,8 +649,14 @@ export function createArrangement(
       const root = current.peek().root
       const item = leaves(root).find((a) => a.id === placementId)
       if (!item || item.areaId === emptyId) return
-      if (item.collapsed)
-        set(updateLayout(root, item.id, () => ({ ...item, collapsed: false })))
+      if (item.collapsed || item.autoCollapse)
+        set(
+          updateLayout(root, item.id, () => ({
+            ...item,
+            autoCollapse: undefined,
+            collapsed: false,
+          }))
+        )
       reveal.value = { placementId }
     },
     set,

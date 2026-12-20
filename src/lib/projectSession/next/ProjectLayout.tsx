@@ -11,7 +11,7 @@ import {
 import fsZds from '@src/lib/fs-zds'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useLayoutEffect, useEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import type {
   EditorsService,
   EditorAreaGroup,
@@ -87,20 +87,6 @@ export function ProjectLayout({
     () => arrangement && visibility?.attach(arrangement),
     [arrangement, visibility]
   )
-  const request = selected?.revealArea
-  const tabs = selected?.tabs
-  useLayoutEffect(() => {
-    if (!arrangement || !visibility || !request) return
-    const area = areas.find(
-      (item) => item.scope === 'project' && item.id === request.areaId
-    )
-    if (!area || !tabs?.consumeAreaRequest(request.requestId)) return
-    visibility.setOpen(area, true)
-    const placement = leaves(arrangement.get()).find(
-      (item) => item.areaId === area.id && !item.collapsed
-    )
-    if (placement) arrangement.revealPlacement(placement.id)
-  }, [arrangement, areas, request, tabs, visibility])
   const shared = selected?.shared
   const layout = arrangement?.get()
   const startingLayout =
@@ -119,21 +105,6 @@ export function ProjectLayout({
       shared.set(startingLayout)
   }, [shared, startingLayout])
 
-  const reveal = editors.areaToReveal.value
-  useEffect(() => {
-    if (
-      !reveal?.areaId ||
-      reveal.id !== active?.id ||
-      !arrangement ||
-      !visibility
-    )
-      return
-    const target = areas.find(
-      (area) => area.id === reveal.areaId && area.scope === 'file'
-    )
-    if (target && editors.consumeAreaReveal?.(reveal))
-      visibility.setOpen(target, true)
-  }, [reveal, arrangement, active, editors, areas, visibility])
   if (!arrangement || !layout)
     return <p role="status">No compatible Workspace is available.</p>
   return (

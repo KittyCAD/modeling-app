@@ -6,9 +6,7 @@ import {
   type ReadonlySignal,
 } from '@preact/signals-core'
 import { PATHS } from '@src/lib/routePaths'
-import { createArrangement, leaves } from '@src/lib/workspaces/layout'
-import { openLayout } from '@src/lib/workspaces/automation'
-import toast from 'react-hot-toast'
+import { createArrangement } from '@src/lib/workspaces/layout'
 import {
   workspaceChoices,
   type WorkspaceCandidate,
@@ -93,37 +91,6 @@ export function createHomeWorkspace({
       const id = workspaceTabId(state, key)
       const href = pathname + search
       store.visitHome(href, id, key, workspace?.label)
-      const request = state?.revealArea
-      if (
-        !workspace ||
-        !id ||
-        store.activeId.peek() !== id ||
-        request?.href !== href ||
-        !store.consumeAreaRequest(request.requestId)
-      )
-        return
-      const area = areas
-        .peek()
-        .find(
-          (item) =>
-            item.id === request.areaId &&
-            (item.scope === 'global' || !!item.pinnable)
-        )
-      if (!area) return
-      const arrangement = store.arrangement(id, workspace.id, () =>
-        createArrangement(workspace, undefined, undefined, () => areas.value)
-      )
-      const root = arrangement.get()
-      const opened = openLayout(root, area)
-      if (opened instanceof Error) {
-        toast.error(opened.message)
-        return
-      }
-      if (opened !== root) arrangement.set(opened)
-      const placement = leaves(opened).find(
-        (item) => item.areaId === area.id && !item.collapsed
-      )
-      if (placement) arrangement.revealPlacement(placement.id)
     })
     return () => {
       stop()
@@ -141,17 +108,22 @@ export function createHomeWorkspace({
           createArrangement(workspace, undefined, undefined, () => areas.value)
         )
       : undefined
-    const select = (next: string) => {
+    const select = (next: string, areaId?: string) => {
       const params = new URLSearchParams(location.search)
       if (next === 'home.composer') params.delete('workspace')
       else params.set('workspace', next)
+      const pathname = next === 'home.composer' ? PATHS.HOME : location.pathname
+      const search = params.toString()
+      const href = search ? pathname + '?' + search : pathname
       return router.value.navigate(
+        { ...location, pathname, search },
         {
-          ...location,
-          pathname: next === 'home.composer' ? PATHS.HOME : location.pathname,
-          search: params.toString(),
-        },
-        { state: { ...location.state, workspaceTabId: tabId } }
+          state: {
+            ...location.state,
+            workspaceTabId: tabId,
+            revealArea: areaId ? store.requestArea(href, areaId) : undefined,
+          },
+        }
       )
     }
     return {

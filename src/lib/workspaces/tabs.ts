@@ -1,3 +1,4 @@
+import type { Location } from 'react-router-dom'
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
@@ -136,7 +137,7 @@ export type ActiveWorkspace = WorkspaceManagement & {
 }
 export type WorkspaceSelection = ReadonlySignal<ActiveWorkspace | undefined>
 
-export function createWorkspaceTabs() {
+export function createWorkspaceTabs(location?: () => Location | undefined) {
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
@@ -153,7 +154,9 @@ export function createWorkspaceTabs() {
   // each history entry so Back can distinguish identical /home destinations.
   const homeEntries = new Map<string, string>()
   // Back and Forward can replay history state; only a pending request reveals a pane.
-  let pendingReveal: string | undefined
+  let pendingReveal:
+    | { href: string; areaId: string; requestId: string }
+    | undefined
   const layouts = new Map<string, Map<string, Arrangement>>()
   const presentations = new Map<string, Map<symbol, EditorAreaGroup>>()
   const owners = new Map<EditorAreaGroup, EditorsService>()
@@ -230,13 +233,37 @@ export function createWorkspaceTabs() {
       return selection
     },
     requestArea(href: string, areaId: string) {
-      pendingReveal = crypto.randomUUID()
-      return { href, areaId, requestId: pendingReveal }
+      pendingReveal = { href, areaId, requestId: crypto.randomUUID() }
+      return pendingReveal
     },
-    consumeAreaRequest(requestId: string) {
-      if (!pendingReveal || requestId !== pendingReveal) return false
-      pendingReveal = undefined
-      return true
+    // Only the destination host can claim a request. A history entry on its
+    // own cannot reopen an Area after the user has collapsed it.
+    areaRequest(arrangement: Arrangement) {
+      const route = location?.()
+      const active = selection.value
+      if (
+        !route ||
+        !pendingReveal ||
+        active?.arrangement !== arrangement ||
+        route.state?.workspaceTabId !== active.tabId ||
+        route.state?.revealArea?.requestId !== pendingReveal.requestId ||
+        route.pathname + route.search !== pendingReveal.href
+      )
+        return
+      const request = pendingReveal
+      return {
+        areaId: request.areaId,
+        consume() {
+          if (
+            pendingReveal !== request ||
+            selection.peek()?.arrangement !== arrangement ||
+            location?.() !== route
+          )
+            return false
+          pendingReveal = undefined
+          return true
+        },
+      }
     },
     connectSelection(read: () => ActiveWorkspace | undefined) {
       stopSelection?.()
@@ -459,6 +486,7 @@ export function createWorkspaceTabs() {
     },
     close,
     dispose: () => {
+      pendingReveal = undefined
       disconnectSelection()
       for (const { id } of items.peek()) close(id)
     },

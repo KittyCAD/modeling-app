@@ -301,13 +301,6 @@ export function createProjectWorkspace(
         view,
         workspace,
         arrangement,
-        revealArea:
-          location.state?.revealArea?.href ===
-            location.pathname + location.search &&
-          location.state.workspaceTabId === tabId &&
-          target.workspace === workspace?.id
-            ? location.state.revealArea
-            : undefined,
         shared,
         options: [...options, ...globalWorkspaceOptions(globals)],
         share: project.metadata.readWriteAccess

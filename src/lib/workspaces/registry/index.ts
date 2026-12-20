@@ -200,7 +200,9 @@ export default [
       const shared = projectDefinitions(
         () => projects.current.value?.currentSession.value
       )
-      const store = createWorkspaceTabs()
+      const store = createWorkspaceTabs(
+        () => router.current.value?.location.value
+      )
       const actions = createTabActions(
         store,
         () => router.current.value,
