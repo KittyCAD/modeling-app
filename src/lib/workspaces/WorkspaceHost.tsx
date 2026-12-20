@@ -22,6 +22,7 @@ import { Grid, useLayoutDrag } from '@src/lib/workspaces/dragLayout'
 import {
   AreaSlot,
   AreaPortal,
+  AreaPresentation,
   createAreaPlacement,
 } from '@src/lib/workspaces/AreaPlacement'
 import {
@@ -1057,7 +1058,9 @@ export function WorkspaceHost({
             placement={placement}
             visible={!item.collapsed}
           >
-            <Area host={host} layout={item} />
+            <AreaPresentation.Provider value={item.presentation}>
+              <Area host={host} layout={item} />
+            </AreaPresentation.Provider>
           </AreaPortal>
         ))}
     </>

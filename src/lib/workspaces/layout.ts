@@ -49,6 +49,8 @@ const leaf = Schema.Struct({
   ...area.fields,
   collapsed: Schema.Boolean,
   autoCollapse: Schema.optional(Schema.Boolean),
+  /** Presentation follows the placement even when its source is pinned. */
+  presentation: Schema.optional(Schema.Literal('preview')),
 })
 export type LayoutLeaf = typeof leaf.Type
 /** Weights stay paired with every child, including collapsed Areas. */
