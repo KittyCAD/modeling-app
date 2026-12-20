@@ -1,3 +1,4 @@
+import type { HeadlessSource } from '@src/lib/workspaces/pinProject'
 import type { StatusPlacement, Destination } from '@src/lib/workspaces/status'
 import {
   emptyStatus,
@@ -47,6 +48,8 @@ const area = Schema.Struct({
 })
 const leaf = Schema.Struct({
   ...area.fields,
+  /** Only the source preference persists. A live tab or project belongs to the arrangement. */
+  binding: Schema.optional(Schema.Literal('workspace', 'selection', 'tab')),
   collapsed: Schema.Boolean,
   autoCollapse: Schema.optional(Schema.Boolean),
   /** Presentation follows the placement even when its source is pinned. */
@@ -241,6 +244,13 @@ export function validLayout(root: Layout): boolean {
   function visit(node: Layout): boolean {
     if (ids.has(node.id)) return false
     ids.add(node.id)
+    if (
+      node.kind === 'area' &&
+      node.scope === 'global' &&
+      node.binding &&
+      node.binding !== 'workspace'
+    )
+      return false
     if (node.kind === 'area' && node.areaId === emptyId)
       return node.scope === 'global' && !node.collapsed
     // Area scope describes its input. The placement can use a pinned tab
@@ -443,8 +453,8 @@ export function createArrangement(
       const previous = previousPair(workspace, parsed.defaultVersion)
       const upgradeFactory =
         workspace.layout.id === 'manufacture' &&
-        workspace.defaultVersion === 6 &&
-        [4, 5].includes(parsed.defaultVersion)
+        workspace.defaultVersion === 7 &&
+        [4, 5, 6].includes(parsed.defaultVersion)
       const upgradeInterface =
         ['api', 'interface-project', 'interface-file'].includes(workspace.id) &&
         workspace.defaultVersion === 3 &&
@@ -478,6 +488,17 @@ export function createArrangement(
             layout = updateLayout(layout, 'viewer', (node) =>
               node.kind === 'area' && node.areaId === 'kcl.modeling'
                 ? { ...node, areaId: 'viewer' }
+                : node
+            )
+          }
+          // Adopt the new source only for unchanged preset placements.
+          for (const preset of leaves(workspace.layout)) {
+            if (!preset.binding) continue
+            layout = updateLayout(layout, preset.id, (node) =>
+              node.kind === 'area' &&
+              node.areaId === preset.areaId &&
+              !node.binding
+                ? { ...node, binding: preset.binding }
                 : node
             )
           }
@@ -666,8 +687,11 @@ export function createArrangement(
     )
   }
   return {
-    // Pins reference live tabs and never enter a saved workspace definition.
     pins: signal(new Map<string, { areaId: string; source: symbol }>()),
+    projectSelection: signal<HeadlessSource>(),
+    followsSelection: computed(() =>
+      leaves(current.value.root).some((item) => item.binding === 'selection')
+    ),
     definition: workspace,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),
     automate(

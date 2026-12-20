@@ -1,3 +1,6 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import type { ComponentProps } from 'react'
+import { pinProject } from '@src/lib/workspaces/pinProject'
 import { area } from '@src/lib/workspaces/presets'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
@@ -181,6 +184,20 @@ function SettingsDialog() {
     </section>
   )
 }
+function TestWorkspace(
+  props: Omit<ComponentProps<typeof WorkspaceHost>, 'layout' | 'update'> & {
+    arrangement: ReturnType<typeof createArrangement>
+  }
+) {
+  useSignals()
+  return (
+    <WorkspaceHost
+      {...props}
+      layout={props.arrangement.get()}
+      update={props.arrangement.set}
+    />
+  )
+}
 function createSession(
   title: string,
   children: Project['contents']['children'] = []
@@ -216,8 +233,9 @@ describe('project screen', () => {
   let operations: typeof testFileOperations
   let fileInputs: ReturnType<typeof slot>
   let menuEntries: ReturnType<typeof slot>
-  const readFile = vi.fn(async (_src: string) =>
-    new TextEncoder().encode('loaded contents')
+  const readFile = vi.fn(
+    async (_src: string): Promise<Uint8Array> =>
+      new TextEncoder().encode('loaded contents')
   )
   beforeAll(async () => {
     await moduleFsViaModuleImport({
@@ -1089,12 +1107,10 @@ describe('project screen', () => {
       })
       render(
         <MemoryRouter>
-          <WorkspaceHost
+          <TestWorkspace
             tabs={tabs}
             arrangement={arrangement}
             areas={services.get(workspaceAreasFacet)}
-            layout={layout}
-            update={arrangement.set}
             context={{ scope: 'global' }}
           />
         </MemoryRouter>
@@ -1985,6 +2001,99 @@ describe('project screen', () => {
     expect(router.state.location.search).toBe('?sort_by=name&workspace=home')
     router.dispose()
   })
+  it('binds Manufacture to a project and follows file clicks without navigating', async ({
+    onTestFinished,
+  }) => {
+    const root = await mkdtemp(join(tmpdir(), 'manufacture-pin-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    await writeFile(join(root, 'main.kcl'), '// first')
+    await writeFile(join(root, 'part.step'), 'STEP')
+    const read = readFile.mockImplementation((path) =>
+      testFileOperations.readFile(path)
+    )
+    onTestFinished(() => {
+      read.mockReset()
+    })
+    await services.replace(fileInputs, [
+      provideWasmPromise(() =>
+        Promise.resolve({
+          import_file_extensions: () => [],
+        } as unknown as ModuleType)
+      ),
+    ])
+    await services.replace(menuEntries, [
+      manufacture,
+      contribute(workspaceAreasFacet, () => ({
+        id: 'viewer',
+        label: '3D Viewer',
+        icon: 'model' as const,
+        scope: 'file' as const,
+        pinnable: true,
+        matches: () => true,
+        bind: () => () => <div>Bound viewer</div>,
+      })),
+    ])
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home?workspace=manufacture'],
+    })
+    onTestFinished(() => router.dispose())
+    render(<RouterProvider router={router} />)
+    await screen.findByRole('button', {
+      name: 'Collapse New Manufacturing Job',
+    })
+    const tabs = services.required(workspaceTabsService)
+    const previous = tabs.items.peek()
+    const location = router.state.location
+    await act(() => tabs.openProject({ localProjectPath: root }))
+    expect(await screen.findByText('Bound viewer')).toBeVisible()
+    const source = () =>
+      tabs.selection.peek()?.arrangement.projectSelection.peek()
+    const first = source()
+    if (!first) throw Error('Expected a headless viewer')
+    expect(first.active?.editor.src.peek()).toBe(join(root, 'main.kcl'))
+    expect(
+      screen.getByRole('button', { name: 'Unpin New Manufacturing Job' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Unpin Project Files' })
+    ).toBeVisible()
+    await userEvent.click(
+      await screen.findByRole('treeitem', { name: 'part.step' })
+    )
+    await waitFor(() => expect(source()).not.toBe(first))
+    const second = source()
+    if (!second) throw Error('Expected a headless file')
+    expect(second.active?.editor.src.peek()).toBe(join(root, 'part.step'))
+    expect(second.opening).toBe(first.opening)
+    expect(screen.getAllByTitle(second.label)).toHaveLength(3)
+    expect(
+      services.required(projectSessionService).currentSession.peek()
+    ).toBeUndefined()
+    expect(tabs.items.peek()).toBe(previous)
+    expect(router.state.location).toBe(location)
+
+    // A delayed earlier click cannot replace the latest file.
+    const pending = Promise.withResolvers<Uint8Array>()
+    read.mockImplementationOnce(() => pending.promise)
+    second.openFile?.(join(root, 'main.kcl'))
+    second.openFile?.(join(root, 'part.step'))
+    await waitFor(() => expect(source()).not.toBe(second))
+    const latest = source()
+    if (!latest) throw Error('Expected a pinned file')
+    await act(async () => {
+      pending.resolve(new TextEncoder().encode('// late'))
+      await pending.promise
+    })
+    expect(source()).toBe(latest)
+    expect(latest.active?.editor.src.peek()).toBe(join(root, 'part.step'))
+
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(undefined)
+    latest.openFile?.(join(root, 'main.kcl'), true)
+    expect(navigate).toHaveBeenCalledWith(
+      '/local/' + encodeURIComponent(root) + '?file=main.kcl',
+      expect.objectContaining({ state: newWorkspaceTabHistory })
+    )
+  })
   it('opens a collapsed global quote pane only on a new request', async ({
     onTestFinished,
   }) => {
@@ -2190,6 +2299,88 @@ describe('project screen', () => {
     expect(homes()).toHaveLength(0)
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
+  })
+  it('shows a headless file in Home without selecting its project or opening a tab', async () => {
+    await services.replace(menuEntries, [
+      contribute(workspaceAreasFacet, () => ({
+        id: 'test.preview',
+        label: 'Preview',
+        scope: 'file' as const,
+        pinnable: true,
+        matches: () => true,
+        bind: () => () => <div>Headless viewer</div>,
+      })),
+    ])
+    const selected = openProject('Plate')
+    const projects = services.required(projectSessionService)
+    const tabs = services.required(workspaceTabsService)
+    const editors = services.required(editorsService)
+    const previous = tabs.items.peek()
+    const layout = {
+      kind: 'split' as const,
+      id: 'split',
+      direction: 'horizontal' as const,
+      sizes: [50, 50],
+      children: [
+        {
+          ...area('browser', 'project', 'files'),
+          binding: 'selection' as const,
+        },
+        {
+          ...area('viewer', 'file', 'test.preview'),
+          binding: 'selection' as const,
+        },
+      ],
+    }
+    const arrangement = createArrangement({
+      id: 'preview-test',
+      label: 'Home',
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout,
+    })
+    const src = '/projects/Bracket/main.kcl'
+    const result = pinProject(
+      arrangement,
+      projects,
+      {
+        contents: {
+          name: 'Bracket',
+          path: '/projects/Bracket',
+          children: [{ name: 'main.kcl', path: src, children: null }],
+        },
+        metadata: { title: 'Bracket', readWriteAccess: true },
+      },
+      { file: { editors, src, contents: 'part' } }
+    )
+    expect(result).toBeUndefined()
+    const editor = editors.editors
+      .peek()
+      .find((item) => item.src.peek() === src)
+    if (!editor) throw Error('Expected a headless editor')
+    const opening = editors.openingFor(editor)
+    expect(opening?.project.peek().metadata.title).toBe('Bracket')
+    render(
+      <MemoryRouter>
+        <TestWorkspace
+          tabs={tabs}
+          arrangement={arrangement}
+          areas={services.get(workspaceAreasFacet)}
+          context={{ scope: 'global' }}
+        />
+      </MemoryRouter>
+    )
+    expect(await screen.findByText('Headless viewer')).toBeVisible()
+    expect(tabs.items.peek()).toBe(previous)
+    expect(projects.currentSession.peek()).toBe(selected)
+    await userEvent.click(screen.getByRole('button', { name: 'Unpin Preview' }))
+    expect(opening?.signal.aborted).toBe(false)
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Unpin Project Files' })
+    )
+    expect(opening?.signal.aborted).toBe(true)
+    expect(editor.signal.aborted).toBe(true)
+    expect(selected.signal.aborted).toBe(false)
   })
   it('keeps import and export shortcuts out of the Modeling header', async () => {
     await services.replace(menuEntries, [
@@ -2723,12 +2914,10 @@ describe('project screen', () => {
       defaultVersion: 1,
     })
     const host = render(
-      <WorkspaceHost
+      <TestWorkspace
         tabs={store}
         arrangement={arrangement}
         areas={services.get(workspaceAreasFacet)}
-        layout={layout}
-        update={arrangement.set}
         context={{ scope: 'global' }}
       />
     )

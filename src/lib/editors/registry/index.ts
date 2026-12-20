@@ -206,13 +206,16 @@ const extension: Factory = defineFactory({
           closeEditor(record.instance.editor.id)
       },
       createEditor: (contents = '') => service.openEditor(undefined, contents),
-      openEditor: (src, contents) => {
+      openEditor: (src, contents, owner) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
         if (disposed) return new Error('The editors service is closed')
         // A later project selection must not adopt resources being constructed for this opening.
         const opening =
+          owner ??
           nextProjectSessionInputs.projectSessionService.current.value?.currentSession.peek()
+        if (opening?.signal.aborted)
+          return new Error('The project opening is closed')
         const projectHistory =
           opening &&
           historyInputs.projectHistoryObservation.current.value?.forSession(

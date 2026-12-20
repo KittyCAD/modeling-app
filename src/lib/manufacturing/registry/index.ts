@@ -124,13 +124,16 @@ function manufactureWorkspace(
   const chat = hasProject
     ? area('ttc', 'project', 'ttc', true)
     : area('ttc', 'global', 'home.composer', true)
-  const viewer = area('viewer', 'file')
+  const viewer = { ...area('viewer', 'file'), binding: 'selection' as const }
   const browser: Layout = {
     kind: 'split',
     id: 'manufacture-browser',
     direction: 'vertical',
     sizes: [77.356, 22.644],
-    children: [area('cad', 'global'), area('files', 'project')],
+    children: [
+      area('cad', 'global'),
+      { ...area('files', 'project'), binding: 'selection' },
+    ],
   }
   const factoryStack: Layout = {
     kind: 'split',
@@ -139,7 +142,7 @@ function manufactureWorkspace(
     sizes: [50, 50],
     children: [
       area('manufacturing', 'global'),
-      area('job', 'project', 'factory.part'),
+      { ...area('job', 'project', 'factory.part'), binding: 'selection' },
     ],
   }
   return {
@@ -150,7 +153,7 @@ function manufactureWorkspace(
       projectWorkspaceId: 'manufacture-project',
       label: 'Manufacture',
       defaultScope: scope,
-      defaultVersion: 6,
+      defaultVersion: 7,
       fileRules: modeling
         ? [{ kind: 'extension', extension: '.kcl' }]
         : undefined,
