@@ -1,3 +1,4 @@
+import { useModelingPreview } from '@src/lib/kcl/modeling/preview'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
@@ -20,6 +21,7 @@ export function KclScene({
   presentationLifetime?: AbortSignal
 }) {
   useSignals()
+  useModelingPreview(context)
   const viewport = useRef<HTMLDivElement>(null)
   const { session } = context
   const resource = session.resource.value

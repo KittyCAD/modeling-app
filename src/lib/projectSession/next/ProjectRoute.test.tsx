@@ -1,6 +1,7 @@
 import { area } from '@src/lib/workspaces/presets'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
+import { useModelingPreview } from '@src/lib/kcl/modeling/preview'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
@@ -2009,8 +2010,19 @@ describe('project screen', () => {
     const group = requireSuccess(editors.createAreaGroup(editor))
     const view = modelingTestContext()
     onTestFinished(view.dispose)
+    function Preview() {
+      useModelingPreview(view.context)
+      return <div>Modeling preview</div>
+    }
     await services.replace(menuEntries, [
       workspaces,
+      contribute(workspaceAreasFacet, () => ({
+        id: 'kcl.modeling',
+        label: 'Modeling',
+        scope: 'file' as const,
+        matches: () => true,
+        bind: () => Preview,
+      })),
       provide(
         modelingViewContextsService,
         signal(new Map([[group, view.context]]))
