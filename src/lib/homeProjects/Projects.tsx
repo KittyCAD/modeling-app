@@ -34,6 +34,7 @@ import {
 import { ListSearch } from '@src/lib/homeProjects/ListSearch'
 import { useListSort } from '@src/lib/homeProjects/ListSort'
 import {
+  selectedProject,
   recentProjectHref,
   newWorkspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
@@ -473,13 +474,7 @@ export default function Projects() {
   const search = query.trim().toLocaleLowerCase()
   const visible = visibleHomeProjects(registry)
   const tabs = registry.optional(workspaceTabsService)
-  const activeTab = tabs?.items.value.find(
-    (tab) => tab.id === tabs.activeId.value
-  )
-  const current =
-    activeTab && activeTab.scope !== 'global'
-      ? activeTab.opening.project.value
-      : undefined
+  const current = tabs && selectedProject(tabs)
   const activeProject = current?.storage
     ? visible.projects.find(
         (entry) => entry.remoteProjectId === current.storage?.projectId
