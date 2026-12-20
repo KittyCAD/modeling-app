@@ -15,7 +15,8 @@ import {
   type WebSocketResponse,
 } from '@kittycad/lib'
 import { encode } from '@msgpack/msgpack'
-import { Registry, provide } from 'plankton'
+import type { BindGeometry } from '@src/lib/kcl/execution/geometry'
+import { Registry, provide, factory } from 'plankton'
 import { afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 import JSZip from 'jszip'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -73,7 +74,16 @@ async function setup() {
   const registry = new Registry()
   onTestFinished(() => registry.dispose())
   const settings = createTestSettings()
+  let bind!: BindGeometry
   await registry.configure([
+    factory({
+      key: 'viewer-test',
+      dependencies: { geometry: kclGeometryExtension },
+      create: ({ geometry }) => {
+        bind = geometry
+        return { items: [] }
+      },
+    }),
     provide(settingsService, settings),
     provide(authService, { token: signal('test') } as AuthRegistryService),
     provideWasmPromise(() => wasmPromise),
@@ -128,7 +138,7 @@ async function setup() {
         : { type: 'modeling', data: { modeling_response: { type: 'empty' } } }
     return encode({ success: true, request_id: id, resp })
   })
-  return { app, client, lifetime, send, close }
+  return { app, client, lifetime, send, close, bind }
 }
 
 const cylinder = readFileSync('rust/kcl-lib/tests/cylinder/input.kcl', 'utf8')
@@ -623,4 +633,46 @@ it('uses the supplied geometry service to decide whether to reject a multi-solid
   )
   expect(result).toBeInstanceOf(MultipleSolidsError)
   expect(inspect).toHaveBeenCalledOnce()
+})
+
+it('inspects an already evaluated model and reruns only when the saved file differs', async () => {
+  const { app, client, lifetime, send, close, bind } = await setup()
+  const scene = await geometry.openKclGeometryExecution({
+    wasm: wasmPromise,
+    settings: app.registry.required(settingsService),
+    nativeSettings: app.registry.required(kclExecutionSettingsService),
+    token: 'test',
+    size: { width: 256, height: 256 },
+    signal: lifetime.signal,
+    onDisconnect: () => lifetime.abort(),
+  })
+  if (scene instanceof Error) throw scene
+  onTestFinished(() => scene.dispose())
+  const view = bind(
+    {
+      resource: signal(scene),
+      execute: async (sources) => ({
+        result: await scene.runtime.execute(sources),
+      }),
+      dispose: () => {},
+    },
+    'interactive'
+  )
+  onTestFinished(view.dispose)
+  const src = '/project/model.kcl'
+  const files = new Map([[src, new TextEncoder().encode(cylinder)]])
+  await view.execute({ src, files }, lifetime.signal)
+  send.mockResolvedValueOnce(withBody).mockResolvedValueOnce(solid)
+  expect(
+    await checkBodies(app, client, [localPart()], lifetime.signal)
+  ).toBeInstanceOf(Map)
+  expect(connection.connectScene).toHaveBeenCalledOnce()
+  expect(close).not.toHaveBeenCalled()
+  send.mockResolvedValueOnce(ids([]))
+  const saved = localPart('model.kcl', 'value = 1')
+  expect(
+    await checkBodies(app, client, [saved], lifetime.signal)
+  ).toMatchObject({ message: expect.stringContaining('no 3D body') })
+  expect(connection.connectScene).toHaveBeenCalledTimes(2)
+  expect(close).toHaveBeenCalledOnce()
 })

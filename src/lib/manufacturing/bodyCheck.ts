@@ -1,3 +1,4 @@
+import fsZds from '@src/lib/fs-zds'
 import type { Client } from '@kittycad/lib'
 import { kclGeometryService } from '@src/lib/kcl/registry/contract'
 import { PENDING_COMMAND_TIMEOUT } from '@src/lib/constants'
@@ -75,15 +76,18 @@ async function modelSource(
     project
   )
   if (isErr(selected)) return selected
+  // Use the editor's source paths for a bound project. Archived revisions
+  // without a local opening still execute in an isolated virtual root.
+  const root = project.root || '/factory'
   const files = new Map<string, Uint8Array>()
   const imports: ModelFile[] = []
   for (const { path, data } of selected.files) {
     signal.throwIfAborted()
     const bytes = archive?.get(path) ?? new Uint8Array(await data.arrayBuffer())
-    files.set('/factory/' + path, bytes)
+    files.set(fsZds.join(root, path), bytes)
     if (path !== selected.entry) imports.push({ path, size: bytes.byteLength })
   }
-  return { snapshot: { src: '/factory/' + selected.entry, files }, imports }
+  return { snapshot: { src: fsZds.join(root, selected.entry), files }, imports }
 }
 
 export async function checkBodies(
