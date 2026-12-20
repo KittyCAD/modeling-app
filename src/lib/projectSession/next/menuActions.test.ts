@@ -309,7 +309,7 @@ it('archives the pinned opening with its edits after selection moves', async () 
   await files.writeFile(join(root, 'project.toml'), 'title = "My part"')
   await files.writeFile(join(root, 'main.kcl'), '// disk')
   requireValue(editors.openEditor(join(root, 'main.kcl'), '// pinned'))
-  const release = projects.retain(session)
+  const release = requireValue(projects.retain(session))
   try {
     projects.openProject({
       ...session.project.peek(),
