@@ -5,7 +5,7 @@ import {
 } from '@src/lib/workspaces/registry/contract'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
 import toast from 'react-hot-toast'
-import type { FactoryCustomerJobDetail } from '@kittycad/lib'
+import type { FactoryCustomerJobDetail, SubmittedPart } from '@kittycad/lib'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -25,6 +25,7 @@ import {
   DiscardActions,
   discardQuestion,
 } from '@src/lib/manufacturing/DiscardActions'
+import { partExtension } from '@src/lib/manufacturing/part'
 import { revisionFor } from '@src/lib/manufacturing/draft'
 import {
   JobStatus,
@@ -212,6 +213,41 @@ function detailSummary(detail: FactoryCustomerJobDetail): RecentJob {
   return row
 }
 
+function partChanges(part: SubmittedPart, previous: SubmittedPart[]) {
+  const before = previous.find((item) => item.path === part.path)
+  if (!before) return ['Part added']
+  const changes: string[] = []
+  if (
+    before.project_version_id &&
+    part.project_version_id &&
+    before.project_version_id !== part.project_version_id
+  )
+    changes.push('Model version updated')
+  const note = (value?: string) => (value?.trim() ? value : 'None')
+  for (const [label, from, to] of [
+    ['Material', before.material, part.material],
+    ['Finish', before.finish, part.finish],
+    ['Quantity', before.quantity, part.quantity],
+    ['Notes', note(before.notes), note(part.notes)],
+  ]) {
+    if (from != null && to != null && from !== to)
+      changes.push(`${label}: ${from} → ${to}`)
+  }
+  const drawings = part.supporting_files ?? []
+  const existing = before.supporting_files ?? []
+  for (const pdf of drawings) {
+    const prior = existing.find((file) => file.path === pdf.path)
+    if (!prior) changes.push('PDF added: ' + pdf.path)
+    else if (prior.project_version_id !== pdf.project_version_id)
+      changes.push('PDF version updated: ' + pdf.path)
+  }
+  for (const pdf of existing) {
+    if (!drawings.some((file) => file.path === pdf.path))
+      changes.push('PDF removed: ' + pdf.path)
+  }
+  return changes
+}
+
 function JobDetail({
   placement,
   id,
@@ -226,8 +262,9 @@ function JobDetail({
   const [loaded, setLoaded] = useState<{
     detail: FactoryCustomerJobDetail
     row: RecentJob
+    previous?: SubmittedPart[]
   }>()
-  const { detail, row } = loaded ?? {}
+  const { detail, row, previous } = loaded ?? {}
   const [failed, setFailed] = useState(false)
   const [attempt, retry] = useState(0)
   useEffect(() => {
@@ -235,7 +272,7 @@ function JobDetail({
     setFailed(false)
     account
       .detail(id, controller.signal)
-      .then((result) => {
+      .then(async (result) => {
         if (controller.signal.aborted || account.lifetime.aborted) return
         if (result.job?.id !== id) {
           setFailed(true)
@@ -243,8 +280,28 @@ function JobDetail({
         }
         const row = detailSummary(result)
         setLoaded({ detail: result, row })
-        if (row.jobVersionId === result.current_version?.id)
-          account.rememberSubmission(row)
+        if (
+          !row.submitted ||
+          !row.jobVersionId ||
+          result.current_version?.id !== row.jobVersionId
+        )
+          return
+        account.rememberSubmission(row)
+        if (
+          !result.current_version.submitted_inputs?.parts.every((part) =>
+            partExtension.test(part.path)
+          )
+        )
+          return
+        const previous = await account
+          .previousParts(id, row.jobVersionId, controller.signal)
+          .catch(() => undefined)
+        if (
+          previous?.length &&
+          !controller.signal.aborted &&
+          !account.lifetime.aborted
+        )
+          setLoaded({ detail: result, row, previous })
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true)
@@ -335,10 +392,27 @@ function JobDetail({
             </div>
           )}
           <CloudProject job={row} details />
+          {previous
+            ?.filter(
+              (item) => !selected?.some((part) => part.path === item.path)
+            )
+            .map((item) => (
+              <span key={item.path} className="text-xs text-primary">
+                Part removed: {item.path}
+              </span>
+            ))}
           {selected?.map((item) => (
             <dl className={styles.summary} key={item.path}>
               <dt>Part</dt>
-              <dd>{item.path}</dd>
+              <dd>
+                {item.path}
+                {previous &&
+                  partChanges(item, previous).map((change) => (
+                    <strong key={change} className="block text-xs text-primary">
+                      {change}
+                    </strong>
+                  ))}
+              </dd>
               <dt>Saved version</dt>
               <dd>{item.project_version_id}</dd>
               <dt>Material</dt>

@@ -204,6 +204,26 @@ export function createFactoryAccount(
     },
     nextPage,
     detail,
+    async previousParts(jobId: string, versionId: string, signal: AbortSignal) {
+      const listVersions = org
+        ? factory.list_org_factory_job_versions
+        : factory.list_user_factory_job_versions
+      const { items } = await listVersions({
+        client: clientFor(AbortSignal.any([lifetime.signal, signal])),
+        job_id: jobId,
+        limit: 2,
+        sort_by: 'created_at_descending',
+      })
+      const [current, previous] = items
+      // A newer submission may have landed after we fetched details.
+      if (
+        current?.id !== versionId ||
+        !previous?.id ||
+        previous.id === versionId
+      )
+        return
+      return previous.submitted_inputs?.parts
+    },
     loading,
     failed,
     readingPart,
