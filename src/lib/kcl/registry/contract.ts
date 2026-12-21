@@ -1,3 +1,4 @@
+import type { AreaTools } from '@src/lib/editorTools/tools'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
@@ -70,6 +71,7 @@ export type ModelingSceneAccess = Pick<
 export interface ModelingViewContext {
   /** This view can inspect geometry while Zookeeper still edits the shared document. */
   preview?: Signal<boolean>
+  tools: AreaTools
   readonly importFile?: (projectRelativePath: string) => void
   settings: SettingsRegistryService
   behaviorError: ReadonlySignal<Error | undefined>

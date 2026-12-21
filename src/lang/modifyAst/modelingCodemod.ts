@@ -1,7 +1,7 @@
 import {
   prepareModelingCodemodAst,
   type ModelingCodemod,
-  type ModelingCodemodSuccess,
+  normalizeFocusPath,
 } from '@src/lang/modifyAst/modelingCodemodDefinition'
 export {
   defineModelingCodemod,
@@ -17,12 +17,11 @@ import {
   mockExecAstAndReportErrors,
   updateModelingState,
 } from '@src/lang/modelingWorkflows'
-import { recast, type PathToNode, type Program } from '@src/lang/wasm'
+import { recast, type Program } from '@src/lang/wasm'
 import type { CommandReviewValidationError } from '@src/lib/commandTypes'
 import { EXECUTION_TYPE_REAL } from '@src/lib/constants'
 import type RustContext from '@src/lib/rustContext'
 import { err, isErr } from '@src/lib/trap'
-import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 
@@ -35,24 +34,6 @@ const hasEngineConnection = (
     engineCommandManager.connection?.connected ||
     new Error('No engine connection to send command')
   )
-}
-
-const normalizeFocusPath = <CommandArgs>(
-  codemod: ModelingCodemod<CommandArgs>,
-  result: ModelingCodemodSuccess,
-  commandArgs: CommandArgs
-): PathToNode[] | undefined => {
-  if (codemod.focusPath === false) {
-    return undefined
-  }
-
-  if (typeof codemod.focusPath === 'function') {
-    return codemod.focusPath(result, commandArgs)
-  }
-
-  return isArray(result.pathToNode[0]?.[0])
-    ? (result.pathToNode as PathToNode[])
-    : [result.pathToNode as PathToNode]
 }
 
 export async function runModelingCodemod<CommandArgs>({
@@ -86,7 +67,7 @@ export async function runModelingCodemod<CommandArgs>({
   return await codemod.run({
     args: commandArgs,
     ast,
-    kclManager,
+    model: kclManager,
     wasmInstance: resolvedWasmInstance,
   })
 }

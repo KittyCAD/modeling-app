@@ -13,6 +13,7 @@ import { useSelector } from '@xstate/react'
 import { useCallback, useRef, useState } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
 import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
+import { EditorDialogsHost } from '@src/lib/editorDialogs/EditorDialogsHost'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
 import { ModelingMachineContext } from '@src/machines/modelingMachineContext'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
@@ -154,6 +155,7 @@ export function MachineModelingView({
           />
         </div>
       )}
+      <EditorDialogsHost dialogs={context.tools.dialogs} />
       {dialogOpen && (
         <div
           ref={container}

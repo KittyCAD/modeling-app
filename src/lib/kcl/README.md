@@ -54,33 +54,73 @@ Regardless of rendering mode, the KCL executor requires establishing a WebSocket
 
 ## Modeling interactions
 
-It's kind of impossible to talk about the core modeling user experience for KCL without acknowledging that we are in the midst of a rearchitecture of the app to provide more loosely-couped systems, especially around KCL interaction (see [ADR-002](../../dev-docs/adr/0002-machine-backed-modeling-transition.md)). To support that effort, the registry service `modelingBehaviorService` supplies a Modeling view's interaction implementation, hiding implementation details behind a minimal interface. The default
-[machine provider](registry/machineBehavior.ts) uses `modelingMachine`, its sketch actors, and the existing toolbar and form dialogs.
-Each view captures its provider when it opens and keeps that implementation until
-it closes. Application composition can choose a different implementation for new
-views; existing views do not switch providers. Closing during asynchronous setup
-still disposes the setup result without publishing its controls.
+A Modeling Area owns its scene, active interaction and tool invocation. The
+Editor owns the source, undo history and persistence. Two Areas can share an
+Editor while keeping separate camera positions, selections and tool drafts.
 
-`machineBehavior` is a port of our legacy systems for interacting with KCL, all brought over together to keep their tangled dependencies intact and working while we build a better system around them, in preparation for refactoring them to be smaller and simpler.
+Use the [active interaction](modeling/interactions.ts) to read selection and
+default-plane visibility. Sketch supplies these while picking or editing a
+sketch. Modeling supplies them otherwise. During startup and teardown there
+may be no active interaction. Calling `interactions.exit()` leaves Sketch and
+keeps the view open.
 
-A ready owner publishes a current interaction context: Modeling by default, or
-Sketch while acquiring or editing a sketch. Each context supplies selection and
-default-plane visibility. Tools and status items use the view's selection facade,
-which forwards reads and clearing to that context. No context means the owner is
-not ready or has closed.
+The [project menu](registry/projectMenu.tsx) targets the last active Modeling
+view in the project for Export and Make. If that view has closed, the menu
+uses the only eligible view or asks the user to choose. Moving focus after
+opening a command leaves its target unchanged.
 
-`interactions.exit()` asks Sketch to return to Modeling through the existing
-machine's exit flow. It keeps the manager, actor, and native editing lease alive.
-Behavior disposal retires that owner and drains its native work; disposing the
-interaction observer only withdraws its context and contributed views.
+An edit in Code, an import change or a change to execution settings can close
+a sketch or dialog. The view waits for outstanding native edits to finish
+before releasing the old model. [ADR 0002](../../dev-docs/adr/0002-machine-backed-modeling-transition.md)
+records the remaining dependencies and how they affect open dialogs.
 
-Changes from Code, imports, or execution settings retire the view’s editing owner
-before a full runtime execution. This can close an active sketch or dialog.
-Keeping a sketch open across those changes is separate follow-up work; native
-operations still drain before the old editing owner releases its model.
+## Contributing an editor tool
 
-The project menu uses each Modeling view’s existing Export and Make commands.
-The menu remembers the last active Modeling view in the project when keyboard
-focus moves elsewhere. If that view is unavailable, the command uses the sole
-eligible view or asks which one to use. Closing a view clears its remembered
-target, and changing focus leaves an open command bound to its original view.
+A tool declares its Area, title, input collector and refactoring ID on
+[editorTools](../editorTools/registry/contract.ts). Register its source planner
+separately on `editorRefactorings`. One matching definition of each ID is
+required. A local text tool needs only the snapshot. A planner that uses an
+executor can declare a Plankton Service dependency and request facts for the
+snapshot's Area, Editor and version. See the [list and slide examples](../editorTools/tools.test.ts).
+
+The Area owns one invocation at a time. Calling `tools.preview(id, input)`
+returns a proposed change or an error. A review surface can display `before`
+and `after` and then run the prepared `apply` Effect or call `cancel()`. Controls use
+`run()` to apply immediately. A sibling Area can plan a different edit to the
+same Editor. The first commit invalidates both old proposals, even after undo.
+Closing the Area or Editor, a changed selection, losing write access or
+replacing a required model also invalidates a proposal.
+
+### Geometry and Sketch
+
+The [geometry catalog](registry/geometryTools.ts) pairs each shared modeling
+edit with a tool and a refactoring. For example, submitting Fillet passes the
+selected edges and radius to the [planner](tools/geometry.ts). The planner
+checks that the source and execution still match the dialog, then runs the
+[same transform](../commandBarConfigs/modelingCommandCodemods.ts) as command
+review. A new fillet needs an unambiguous solid edge. Editing an existing
+fillet can reuse its stored tag.
+
+The planner checks the proposed program with a mock execution, prints it and
+parses it again. When a transform requests focus, the planner resolves paths
+against that final program and converts ranges to UTF-16 for the Code view.
+Delete and Named View leave focus alone. Annotation placement can query the
+engine asynchronously, so the planner rechecks the model after the query.
+
+[The line input experiment](sketch/pointTool.ts) keeps the first point in a
+generator. The scene supplies a snapped point for each prompt and must release
+its preview and listeners on abort. A coincident end point repeats only the
+second prompt. This experiment has no live scene binding yet. A binding must
+also account for inference, constraints, continuous drawing and checkpoint undo.
+
+### Local actions and the language server
+
+[The action encoder](../editorTools/codeAction.ts) emits a `refactor.rewrite`
+with a versioned `WorkspaceEdit.documentChanges` entry. The URI and version
+belong to the local Area session. The generic LSP client and KCL server do
+not receive these actions. The [server](../../../rust/kcl-language-server/src/lsp/kcl/mod.rs)
+currently advertises quick fixes and reads suggestions from diagnostics.
+A remote planner would need the synchronized workspace URI and version,
+plus a pick resolved to a source location and execution identity. An engine
+entity ID alone cannot identify a call site. A shared Rust planner could
+consume the same resolved facts in Wasm and on the server.
