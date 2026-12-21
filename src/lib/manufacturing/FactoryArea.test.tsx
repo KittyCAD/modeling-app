@@ -700,9 +700,9 @@ it('drops a revision warning when the rejected model is removed', async () => {
   checkBodies.mockResolvedValueOnce(new MultipleSolidsError(pair))
   fireEvent.click(await screen.findByRole('button', { name: 'Review job' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('pair.kcl')
-  fireEvent.click(screen.getAllByRole('button', { name: 'Remove part' })[2])
+  clickButton('Remove arm.kcl')
   expect(screen.getByRole('alert')).toHaveTextContent('pair.kcl')
-  fireEvent.click(screen.getAllByRole('button', { name: 'Remove part' })[1])
+  clickButton('Remove pair.kcl')
   expect(screen.queryByRole('alert')).toBeNull()
 
   checkBodies.mockResolvedValueOnce(

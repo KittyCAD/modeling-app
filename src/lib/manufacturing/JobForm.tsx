@@ -462,9 +462,12 @@ export function JobForm({
                         type="button"
                         variant="ghost"
                         size="sm"
+                        iconOnly
+                        aria-label={`Remove ${part.entry}`}
+                        title="Remove from this job"
                         onClick={() => account.removePart(draft, part)}
                       >
-                        Remove part
+                        <CustomIcon name="trash" aria-hidden />
                       </ActionButton>
                     )}
                   </div>
