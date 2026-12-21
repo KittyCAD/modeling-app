@@ -296,7 +296,7 @@ type QuoteQueries = Pick<
   'getByRole' | 'getByLabelText' | 'getByText' | 'findByRole'
 >
 
-function clickButton(name: string, scope: QuoteQueries = screen) {
+function clickButton(name: string | RegExp, scope: QuoteQueries = screen) {
   fireEvent.click(scope.getByRole('button', { name }))
 }
 
@@ -348,6 +348,10 @@ function fillFactoryShipping() {
 async function advanceToShipping() {
   fireEvent.click(await screen.findByRole('button', { name: 'Next: Shipping' }))
   return screen.findByLabelText('Recipient')
+}
+
+function testProjects() {
+  return createProjectSessionService({ readFile: vi.fn(), writeFile: vi.fn() })
 }
 
 function testCloud() {
@@ -444,10 +448,7 @@ function assemblyResponse(files: string[], revision = 'save') {
 }
 
 it('never presents a historical cloud version as a local model for a new quote', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const account = await projectQuote(projects)
   const opening = projects.openProject({
     contents: {
@@ -479,10 +480,7 @@ it('never presents a historical cloud version as a local model for a new quote',
 })
 
 it('starts with a blank Parts chooser and only commits explicitly added models', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const account = await projectQuote(projects)
   const files = [
     'pin.kcl',
@@ -582,10 +580,7 @@ it('starts with a blank Parts chooser and only commits explicitly added models',
 })
 
 async function linkedAreas(files: string[], added: string[] = []) {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const account = await projectQuote(projects)
   if (added.length)
     seedDraft(account, {
@@ -648,7 +643,9 @@ it('keeps unavailable revision choices visible until both are explicitly replace
   )
   clickButton('Review job')
   await screen.findByRole('button', { name: 'Submit revision' })
-  expect(account.draft.peek().order?.lines).toMatchObject([
+  expect(
+    account.draft.peek().order?.parts.map((part) => part.specs)
+  ).toMatchObject([
     { material: 'Aluminum', finish: 'Anodized', quantity: 3 },
     { quantity: 8 },
   ])
@@ -838,10 +835,7 @@ it.each(['switching files', 'closing the Area'])(
 )
 
 async function newJobFromLocalProject(draft: FactoryDraft) {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const request = vi.fn(async () => Response.json({ items: [] }))
   vi.stubGlobal('fetch', request)
   registry = new Registry()
@@ -918,7 +912,6 @@ it('starts a new job in the active project after selecting a model elsewhere wit
   const candidate = cloudPart('main.kcl')
   const { request, select } = await newJobFromLocalProject({
     candidate,
-    projectRoot: candidate.project.root,
   })
   const picker = await screen.findByRole('combobox', { name: 'Project Files' })
   expect(picker).toBeDisabled()
@@ -1032,10 +1025,7 @@ it('does not discard a pending or unconfirmed submission on a new job request', 
 })
 
 it('keeps a pending part tied to its source project when filenames match', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const account = await projectQuote(projects)
   seedDraft(account, {
     candidate: specified(cloudPart('pin.kcl'), 'Deburr edges'),
@@ -1137,10 +1127,7 @@ it('retries only the failed part with a fresh read and keeps the other parts', a
 })
 
 it('rejects a multi-solid model before showing specs and lets a corrected save be picked', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const visible = signal(false)
   const reveal = () => {
     visible.value = true
@@ -1263,10 +1250,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
 })
 
 it('uses the latest saved cloud version at confirmation for every selected model and PDF', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   let saving = true
   await projectQuote(projects, () => (saving ? undefined : 'second-pick-save'))
   const drawing = 'detail:rev2.pdf'
@@ -1368,10 +1352,7 @@ it('uses the latest saved cloud version at confirmation for every selected model
 })
 
 it('keeps the committed parts when browsing a different project', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const account = await projectQuote(projects)
   seedDraft(account, {
     parts: [specified(cloudPart('pin.kcl'))],
@@ -1430,10 +1411,7 @@ it.each(['raw KCL', 'project STEP'])(
 )
 
 it('preserves the draft and retries body validation after a rejected confirmation', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const account = await projectQuote(projects, () => 'save')
   const files = ['arm.kcl', 'detail:rev2.pdf', 'shape.kcl']
   const area = openAssembly(projects, { files })
@@ -1599,10 +1577,7 @@ async function prepareProjectSubmission({
   const router = createRouterRegistryService()
   const navigate = vi.fn()
   router.setNavigate(navigate)
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const opening = projects.openProject({
     contents: { name: 'Assembly', path: root, children: [] },
     metadata: { title: 'Assembly', readWriteAccess: true },
@@ -1760,7 +1735,6 @@ async function prepareProjectSubmission({
   seedDraft(account, {
     opening: browseElsewhere ? opening : undefined,
     parts: parts.map((part) => specified(part)),
-    projectRoot: root,
   })
   render(
     <MemoryRouter>
@@ -1796,8 +1770,6 @@ async function prepareProjectSubmission({
     ? 'Save to Zoo Cloud to request a quote'
     : 'Move project to request a quote'
   const actionName = local ? 'Save and submit' : 'Move and submit'
-  const click = (name: string) =>
-    fireEvent.click(screen.getByRole('button', { name }))
   const writes = () =>
     request.mock.calls.filter(([, init]) => init?.method === 'POST')
   const jobs = () =>
@@ -1805,7 +1777,7 @@ async function prepareProjectSubmission({
       new URL(String(input)).pathname.endsWith('/factory/jobs')
     )
   const openDialog = () => {
-    click('Confirm and submit')
+    clickButton('Confirm and submit')
     return screen.findByRole('dialog', { name: dialogName })
   }
   async function approve() {
@@ -1922,7 +1894,7 @@ it('validates and copies the files saved when a local quote is confirmed', async
   expect(
     within(dialog).getByRole('combobox', { name: 'Organization library' })
   ).toHaveDisplayValue('Shared Projects')
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+  clickButton('Close', within(dialog))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(
     screen.getByRole('button', { name: 'Confirm and submit' })
@@ -1987,9 +1959,7 @@ it('requires checking Zoo Cloud after a lost copy acknowledgement', async () => 
   expect(
     screen.getByRole('button', { name: 'I found the copy. Discard submission' })
   ).toBeVisible()
-  fireEvent.click(
-    screen.getByRole('button', { name: 'I checked and no copy appeared' })
-  )
+  clickButton('I checked and no copy appeared')
   expect(account.draft.peek().parts).toHaveLength(2)
   expect(uploadProject).toHaveBeenCalledTimes(1)
   expect(jobs()).toHaveLength(0)
@@ -2080,7 +2050,7 @@ it('explains the ownership change and lets the user cancel before moving the pro
   expect(
     within(dialog).getByRole('combobox', { name: 'Organization library' })
   ).toHaveDisplayValue('Shared Projects')
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  clickButton('Cancel', within(dialog))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(
     screen.getByRole('button', { name: 'Confirm and submit' })
@@ -2183,7 +2153,7 @@ it('keeps submission locked if the server does not confirm the chosen library', 
   ).toBeNull()
   expect(writes()).toHaveLength(0)
 
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  clickButton('Cancel', within(dialog))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   clickButton('Confirm and submit')
   expect(await screen.findByRole('dialog')).toBeVisible()
@@ -2374,7 +2344,7 @@ it('prepares, saves and retries a quote with no mounted Manufacturing Areas', as
   expect(await submission.approve(quote, 'shared')).toBeInstanceOf(Error)
   const rejected = account.draft.peek()
   expect(rejected.opening).toBeUndefined()
-  expect(rejected.order?.lines[0].part.project.id).toBe('copy')
+  expect(rejected.order?.parts[0].project.id).toBe('copy')
   expect(rejected.order?.delivery?.revision_id).toBe('address-revision')
   await submission.approve(quote, 'shared')
   expect(jobs()).toHaveLength(1)
@@ -2532,8 +2502,7 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
       <ManufacturingJobs />
     </MemoryRouter>
   )
-  const start = () =>
-    fireEvent.click(screen.getByRole('button', { name: 'Revise job' }))
+  const start = () => clickButton('Revise job')
   await screen.findByText('model-save')
   start()
   expect(
@@ -2545,11 +2514,11 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
     { detail: 2 }
   )
   expect(account.draft.peek()).toBe(unfinished)
-  fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+  clickButton('Go back')
   expect(account.draft.peek()).toBe(unfinished)
   start()
   expect(account.draft.peek()).toBe(unfinished)
-  fireEvent.click(screen.getByRole('button', { name: 'Discard and continue' }))
+  clickButton('Discard and continue')
   expect(account.draft.peek()).toMatchObject({
     jobId,
     parts: [{ entry: 'main.kcl' }],
@@ -2563,8 +2532,8 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
   expect(keep).toHaveFocus()
   fireEvent.click(keep)
   expect(account.draft.peek()).toBe(revision)
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel revision' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Discard and continue' }))
+  clickButton('Cancel revision')
+  clickButton('Discard and continue')
   expect(account.draft.peek().parts).toBeUndefined()
 })
 
@@ -2577,10 +2546,7 @@ it.each([
 ])(
   'revises only the latest saved KCL job from Manufacturing: $entry, $base',
   async ({ entry, base }) => {
-    const projects = createProjectSessionService({
-      readFile: vi.fn(),
-      writeFile: vi.fn(),
-    })
+    const projects = testProjects()
     const account = await projectQuote(projects)
     const model = { material: 'Aluminum', finish: 'Anodized', quantity: 1 }
     const summary = {
@@ -2659,7 +2625,7 @@ it.each([
         <ManufacturingJobs />
       </MemoryRouter>
     )
-    fireEvent.click(screen.getByRole('button', { name: /Job c2965d7f/ }))
+    clickButton(/Job c2965d7f/)
     clickButton('View Job Details')
     await screen.findByText('model-2')
     expect(navigate).not.toHaveBeenCalled()
@@ -2683,7 +2649,7 @@ it.each([
       screen.getByText(/saving your project doesn’t update the job/i)
     ).toBeVisible()
     const originalParts = account.draft.peek().parts
-    fireEvent.click(screen.getByRole('button', { name: 'Add part' }))
+    clickButton('Add part')
     expect(screen.queryByText('Use this model')).toBeNull()
     view.rerender(area('pin.kcl'))
     expect(
@@ -2691,7 +2657,7 @@ it.each([
     ).toBeDisabled()
     expect(screen.getByText(/already in this job/i)).toBeVisible()
     view.rerender(area('pin.step'))
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    clickButton('Cancel')
     fireEvent.click(
       (
         await screen.findAllByRole('button', { name: 'Change part in step 1' })
@@ -2700,13 +2666,13 @@ it.each([
     expect(screen.queryByText('Use this model')).toBeNull()
     expect(account.draft.peek().parts).toBe(originalParts)
     view.rerender(area('pin.kcl'))
-    fireEvent.click(screen.getByRole('button', { name: 'Use this model' }))
+    clickButton('Use this model')
     await screen.findByText('Saved version model-3')
     fireEvent.change((await screen.findAllByLabelText('Quantity'))[1], {
       target: { value: '3' },
     })
     expect(screen.queryByLabelText('Recipient')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Review job' }))
+    clickButton('Review job')
     const submit = await screen.findByRole('button', {
       name: 'Submit revision',
     })
@@ -2783,8 +2749,6 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
   vi.stubGlobal('fetch', request)
   await account.refresh()
   render(manufacturingList())
-  const click = (name: string | RegExp) =>
-    fireEvent.click(screen.getByRole('button', { name }))
   expect(screen.getByText('Workshop')).toBeVisible()
   expect(screen.getByText('In production')).toBeVisible()
   expect(request).toHaveBeenCalledTimes(1)
@@ -2793,7 +2757,7 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
   })
   fireEvent.change(search, { target: { value: 'Archived' } })
   expect(screen.getByText('No matching jobs')).toBeVisible()
-  click('Load more')
+  clickButton('Load more')
   expect(await screen.findByText('Archived')).toBeVisible()
   expect(screen.queryByText('Job c2965d7f')).toBeNull()
   fireEvent.change(search, { target: { value: '' } })
@@ -2803,9 +2767,9 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
     'archived-id',
   ])
   expect(String(request.mock.calls[1][0])).toContain('page_token=next-token')
-  click(/Job c2965d7f/)
+  clickButton(/Job c2965d7f/)
   expect(request).toHaveBeenCalledTimes(2)
-  click('View Job Details')
+  clickButton('View Job Details')
   expect(await screen.findByText('bracket.step')).toBeVisible()
   expect(screen.getByText('Aluminum')).toBeVisible()
   expect(screen.getByText('Quote expires')).toBeVisible()
@@ -2813,17 +2777,17 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
   expect(String(request.mock.calls[2][0])).toContain(
     '/org/factory/jobs/' + jobId
   )
-  click('All jobs')
+  clickButton('All jobs')
   expect(
     screen.getByRole('searchbox', { name: 'Search manufacturing jobs' })
   ).toBeVisible()
   expect(screen.getByText('Archived')).toBeVisible()
-  click('Refresh jobs')
+  clickButton('Refresh jobs')
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Could not load jobs'
   )
   expect(screen.getByText('Job c2965d7f')).toBeVisible()
-  click('Refresh jobs')
+  clickButton('Refresh jobs')
   expect(await screen.findByText('Want to manufacture a part?')).toBeVisible()
   expect(screen.queryByRole('alert')).toBeNull()
   expect(
@@ -2935,8 +2899,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
     { path: '*', element: manufacturingList() },
   ])
   render(<RouterProvider router={router} />)
-  const expand = () =>
-    fireEvent.click(screen.getByRole('button', { name: /Job c2965d7f/ }))
+  const expand = () => clickButton(/Job c2965d7f/)
   expand()
   const open = () => screen.getByRole('link', { name: 'Open project' })
   expect(screen.getByText('Pocket Plate')).toBeVisible()
@@ -2961,7 +2924,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
     'href',
     '/project/' + id + '?workspace=manufacture'
   )
-  fireEvent.click(screen.getByRole('button', { name: 'All jobs' }))
+  clickButton('All jobs')
   expand()
   expect(screen.getByText('Submitted · 2 versions')).toBeVisible()
   listCloudProjects.mockResolvedValueOnce([{ ...project, revision: 'v9' }])
@@ -2976,10 +2939,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   expect(screen.getByText('Project unavailable')).toBeVisible()
   expect(screen.queryByRole('link', { name: 'Open project' })).toBeNull()
   expect(screen.getByText('Submitted · 2 versions')).toBeVisible()
-  const refreshProjects = () =>
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Refresh cloud projects' })
-    )
+  const refreshProjects = () => clickButton('Refresh cloud projects')
   listCloudProjects.mockRejectedValueOnce(new Error('Offline'))
   refreshProjects()
   expect(await screen.findByText('Could not load projects')).toBeVisible()

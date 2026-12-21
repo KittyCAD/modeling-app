@@ -1435,6 +1435,30 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       }, [])
       return <ProjectDrawer inWorkspace />
     }
+    // Home captures mode and attachments while composing. Plain prompts
+    // follow the receiving project's current mode.
+    function deliver(
+      controller: ZookeeperSessionController,
+      prompt: HomePrompt | string
+    ) {
+      const mode = settingsInputs.settingsService.current.peek()?.current.peek()
+        .app.zookeeperMode
+      const message =
+        typeof prompt === 'string'
+          ? { text: prompt, mode: mode?.project ?? mode?.user, attachments: [] }
+          : prompt
+      try {
+        return controller.sendOrQueue(
+          message.text,
+          message.mode,
+          message.attachments
+        )
+      } catch (error) {
+        reportRejection(error)
+        return false
+      }
+    }
+
     type Intent =
       | { type: 'select'; conversationId?: string }
       | { type: 'prompt'; prompt: string }
@@ -1582,15 +1606,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
               return
             }
             pendingDestination.value = undefined
-            const { text, mode, attachments } = intent.prompt
-            let accepted = false
-            try {
-              accepted = controller.sendOrQueue(text, mode, attachments)
-            } catch (error) {
-              reportRejection(error)
-            }
-            finish(accepted)
-            return
+            return finish(deliver(controller, intent.prompt))
           }
           if (controller?.projectPath !== request.projectPath) return
           pendingDestination.value = undefined
@@ -1599,10 +1615,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             return
           }
           home.setPaneOpen(true)
-          const mode = settingsInputs.settingsService.current
-            .peek()
-            ?.current.peek().app.zookeeperMode
-          controller.sendOrQueue(intent.prompt, mode?.project ?? mode?.user, [])
+          deliver(controller, intent.prompt)
         })
         return () => {
           stopDestination?.()
@@ -1631,26 +1644,18 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           forProject(session) {
             const workspace = directory.visibility.current.value
             const arrangement = workspace?.active.value
-            if (
-              !workspace ||
-              !arrangement ||
-              opening.value !== session ||
-              session.signal.aborted ||
-              !session.project.value.metadata.readWriteAccess
-            )
-              return
+            const current = () =>
+              opening.value === session &&
+              !session.signal.aborted &&
+              session.project.value.metadata.readWriteAccess &&
+              directory.visibility.current.value?.active.value === arrangement
+            if (!workspace || !arrangement || !current()) return
             const attached = presentation.value
             const controller = attached?.controller
             const conversation = controller?.currentConversationId.value
             const account = accountId.value
             const reveal = () => {
-              if (
-                opening.peek() !== session ||
-                session.signal.aborted ||
-                !session.project.peek().metadata.readWriteAccess ||
-                directory.visibility.current.peek()?.active.peek() !==
-                  arrangement
-              )
+              if (!current())
                 return new Error(
                   'Return to the original project and try again.'
                 )
@@ -1664,23 +1669,18 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
                 const problem = reveal()
                 if (problem) return problem
                 const path = session.project.peek().contents.path
+                const state = controller?.actor.getSnapshot().context
                 if (
                   !controller ||
+                  !account ||
+                  accountId.peek() !== account ||
                   attached?.opening !== session ||
                   presentation.peek() !== attached ||
-                  accountId.peek() !== account ||
-                  !directory.auth.current.peek()?.isLoggedIn.peek() ||
                   controller.projectPath !== path ||
-                  controller.showManualConnect.peek()
-                )
-                  return new Error(
-                    'Connect Zookeeper to this project, then try again.'
-                  )
-                const state = controller.actor.getSnapshot().context
-                if (
-                  state.abruptlyClosed ||
-                  state.setupFailed ||
-                  state.accessDeniedCode
+                  controller.showManualConnect.peek() ||
+                  state?.abruptlyClosed ||
+                  state?.setupFailed ||
+                  state?.accessDeniedCode
                 )
                   return new Error(
                     'Connect Zookeeper to this project, then try again.'
@@ -1719,21 +1719,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
                   return new Error(
                     'Finish your unsent Zookeeper message, then try again.'
                   )
-                const mode = settingsInputs.settingsService.current
-                  .peek()
-                  ?.current.peek().app.zookeeperMode
-                try {
-                  if (
-                    controller.sendOrQueue(
-                      prompt,
-                      mode?.project ?? mode?.user,
-                      []
-                    )
-                  )
-                    return
-                } catch (error) {
-                  reportRejection(error)
-                }
+                if (deliver(controller, prompt)) return
                 return new Error(
                   'Could not ask Zookeeper. Check the project chat and try again.'
                 )
