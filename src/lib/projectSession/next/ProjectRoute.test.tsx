@@ -625,7 +625,7 @@ describe('project screen', () => {
       })
       expect(screen.queryByText('Update 50%')).not.toBeInTheDocument()
       fireEvent.click(
-        screen.getByRole('button', {
+        await screen.findByRole('button', {
           name: 'Restart to update to v1.2.3',
         })
       )
