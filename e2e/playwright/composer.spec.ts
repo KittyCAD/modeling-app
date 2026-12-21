@@ -390,10 +390,12 @@ test(
       name: 'New Simulations are available on Pro and up.',
     })
     await expect(panel).toBeVisible()
-    await expect(panel.getByRole('button')).toHaveCount(1)
-    await expect(
-      page.getByRole('group', { name: 'Simulation prompts' })
-    ).toHaveCount(0)
+    const examples = panel.getByRole('button', { name: 'Try an example' })
+    await examples.click()
+    await page.getByRole('menuitem', { name: /bend/ }).click()
+    await expect(prompt).toHaveValue(/How far will this part bend/)
+    await expect(prompt).toBeFocused()
+    await prompt.fill('')
     const before = await welcome.boundingBox()
     const field = await prompt.boundingBox()
     const banner = await panel.boundingBox()

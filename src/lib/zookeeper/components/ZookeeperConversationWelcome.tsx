@@ -1,12 +1,78 @@
+import { Menu } from '@headlessui/react'
+import { AreaActionMenu } from '@src/lib/workspaces/AreaActionMenu'
 import { type RefObject, useId, useRef, useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { useAnnouncements } from '@src/lib/announcements/useAnnouncements'
 import { useApp } from '@src/lib/boot'
 import mascot from '@src/lib/zookeeper/components/mel.png'
+import type { ComposerPrompt } from './composerDraft'
 import styles from './ZookeeperConversationWelcome.module.css'
 
+const examples = [
+  {
+    question: 'How far will this part bend under a static load?',
+    instructions: 'Show the maximum displacement and where stress peaks.',
+  },
+  {
+    question: 'What’s the pressure drop through this passage?',
+    instructions:
+      'Compare the mean inlet and outlet pressures and show the flow speed.',
+  },
+  {
+    question: 'How much drag will this part create?',
+    instructions: 'Show the drag force and the flow in its wake.',
+  },
+].map(({ question, instructions }) => ({
+  question,
+  text: question + ' ' + instructions,
+}))
+
+function SimulationExamples({
+  prompt: { draft, field },
+}: {
+  prompt: ComposerPrompt
+}) {
+  function choose(example: (typeof examples)[number]) {
+    const input = field.current
+    if (!input || input.matches(':disabled')) return
+    const current = draft.text()
+    // Only replace an intact example. User edits and attachments belong to the draft.
+    const previous = examples.find(
+      ({ text }) => current === text || current.startsWith(text + '\n')
+    )
+    const details = previous ? current.slice(previous.text.length + 1) : current
+    const next = previous === example ? details : example.text + '\n' + details
+    draft.setText(next, next.length)
+    input.focus()
+  }
+  return (
+    <div className="flex justify-center">
+      <AreaActionMenu label="Try an example">
+        {examples.map((example) => (
+          <Menu.Item key={example.question}>
+            {({ close }) => (
+              <button
+                type="button"
+                className="menuButton ui-active:bg-primary/15"
+                onClick={(event) => {
+                  event.preventDefault()
+                  close()
+                  choose(example)
+                }}
+              >
+                {example.question}
+              </button>
+            )}
+          </Menu.Item>
+        ))}
+      </AreaActionMenu>
+    </div>
+  )
+}
+
 type WelcomeProps = {
+  prompt?: ComposerPrompt
   announcement?: 'simulations' | 'feed'
 }
 
@@ -60,6 +126,7 @@ export function ZookeeperGreeting({ home, heading }: GreetingProps) {
 export function ZookeeperAnnouncements({
   home,
   heading,
+  prompt,
   announcement = 'simulations',
 }: GreetingProps & WelcomeProps) {
   const titleId = useId()
@@ -98,7 +165,11 @@ export function ZookeeperAnnouncements({
           }}
         />
       </div>
-      {announcement === 'feed' && <AnnouncementFeed />}
+      {announcement === 'feed' ? (
+        <AnnouncementFeed />
+      ) : (
+        prompt && <SimulationExamples prompt={prompt} />
+      )}
     </section>
   )
 }
