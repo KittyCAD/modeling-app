@@ -115,6 +115,32 @@ impl FaceTag {
     ) -> Result<uuid::Uuid, KclError> {
         match self {
             FaceTag::Tag(t) => args.get_adjacent_face_to_tag(exec_state, t, must_be_planar).await,
+            FaceTag::StartOrEnd(which)
+                if solid.pattern_source_artifact_id.is_some() && !args.ctx.no_engine_commands().await =>
+            {
+                // Pattern copies retain seed topology for source tags. Look up the
+                // actual cap lazily so large patterns cost no extra round trips
+                // until a caller asks for a particular copy's face.
+                let reply = exec_state
+                    .send_modeling_cmd(
+                        ModelingCmdMeta::from_args(exec_state, args),
+                        ModelingCmd::from(mcmd::Solid3dGetExtrusionFaceInfo::builder().object_id(solid.id).build()),
+                    )
+                    .await?;
+                if let kcmc::websocket::OkWebSocketResponseData::Modeling {
+                    modeling_response: kcmc::ok_response::OkModelingCmdResponse::Solid3dGetExtrusionFaceInfo(data),
+                } = reply
+                    && let Some(id) = which.unique_copy_cap(&data.faces)
+                    && Some(id) != solid.start_cap_id
+                    && Some(id) != solid.end_cap_id
+                {
+                    return Ok(id);
+                }
+                Err(KclError::new_engine(KclErrorDetails::new(
+                    format!("Could not resolve a unique {self} face on the pattern copy"),
+                    vec![args.source_range],
+                )))
+            }
             FaceTag::StartOrEnd(StartOrEnd::Start) => solid.start_cap_id.ok_or_else(|| {
                 KclError::new_type(KclErrorDetails::new(
                     "Expected a start face".to_string(),
@@ -168,6 +194,21 @@ pub enum StartOrEnd {
     /// extruded it in the opposite direction or flipped the camera.
     #[serde(rename = "end", alias = "END")]
     End,
+}
+
+impl StartOrEnd {
+    fn unique_copy_cap(&self, faces: &[kcmc::output::ExtrusionFaceInfo]) -> Option<Uuid> {
+        use kcmc::shared::ExtrusionFaceCapType as Cap;
+
+        let mut matches = faces.iter().filter(|face| {
+            matches!(
+                (self, face.cap),
+                (Self::Start, Cap::Bottom) | (Self::End, Cap::Top) | (_, Cap::Both)
+            )
+        });
+        let id = matches.next()?.face_id?;
+        matches.all(|face| face.face_id == Some(id)).then_some(id)
+    }
 }
 
 pub const NEW_TAG_KW: &str = "tag";
