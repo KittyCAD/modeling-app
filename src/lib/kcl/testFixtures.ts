@@ -68,6 +68,7 @@ export function createTestKclRuntime() {
     ast: signal<KclRuntime['ast']['value']>(null),
     fileSettings: signal<KclRuntime['fileSettings']['value']>({}),
     executionRevision: signal(0),
+    firstFrame: undefined,
     executionElapsedMs: signal<number | null>(null),
     events: new EventTarget(),
     state: signal(emptyExecState()),

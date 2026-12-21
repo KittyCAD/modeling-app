@@ -13,6 +13,7 @@ import { viewSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { setViewFileUnits } from '@src/lib/kcl/modeling/viewCommands'
 import { isErr, reportRejection } from '@src/lib/trap'
+import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 
 export function ScreenshotItem({ context }: { context: ModelingViewContext }) {
@@ -170,6 +171,36 @@ export function GeometryModeItem({
       <option value="implicit">Implicit</option>
       <option value="brep">B-rep</option>
     </select>
+  )
+}
+
+export function FirstFrameItem({ context }: { context: ModelingViewContext }) {
+  useSignals()
+  const run = context.session.resource.value?.localHost?.firstFrame?.value
+  const [now, setNow] = useState(() => performance.now())
+  useEffect(() => {
+    if (!run || run.elapsedMs != null) return
+    const tick = () => setNow(performance.now())
+    tick()
+    const id = setInterval(tick, 100)
+    return () => clearInterval(id)
+  }, [run])
+  if (!run) return null
+  const seconds = (run.elapsedMs ?? Math.max(0, now - run.started)) / 1000
+  return (
+    <span
+      data-testid="first-frame-time"
+      className={
+        defaultStatusBarItemClassNames + ' tabular-nums whitespace-nowrap'
+      }
+      title="KCL start to the first frame of the whole model, including export, transfer and rendering. Partial marks the earliest in-progress geometry. Excludes connection setup, later refinement and native handoff."
+    >
+      {run.mode === 'implicit' ? 'Implicit' : 'B-rep'} ·{' '}
+      {run.partialMs != null &&
+        `Partial ${(run.partialMs / 1000).toFixed(2)} s · `}
+      {run.elapsedMs == null ? 'Rendering' : 'First frame'} {seconds.toFixed(2)}{' '}
+      s
+    </span>
   )
 }
 

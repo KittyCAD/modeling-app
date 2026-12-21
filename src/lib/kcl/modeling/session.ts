@@ -503,6 +503,12 @@ export function createKclSession<
               )
               element.appendChild(next.element)
               forceNative = true
+              // Keep the foreground result when the background scene takes ownership.
+              if (next.localHost?.firstFrame) {
+                const timing = active.localHost?.firstFrame?.peek()
+                next.localHost.firstFrame.value =
+                  timing?.elapsedMs != null ? timing : null
+              }
               nativeHandoff = true
               resource.value = next
               stagedScene.value = undefined

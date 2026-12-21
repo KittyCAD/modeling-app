@@ -86,6 +86,10 @@ it('retires the field owner and retries the captured input once natively', async
 it('keeps the field scene active until a ready native scene is promoted with the latest camera', async () => {
   const field = scene('local')
   const native = scene('local')
+  const timing = { mode: 'implicit', started: 12, elapsedMs: 2100 }
+  const promotedTiming = signal(null)
+  Object.assign(field, { localHost: { firstFrame: signal(timing) } })
+  Object.assign(native, { localHost: { firstFrame: promotedTiming } })
   const rendered = Promise.withResolvers<true>()
   const open = vi.fn<OpenKclScene>().mockResolvedValue(field)
   const session = createKclSession(open)
@@ -125,6 +129,7 @@ it('keeps the field scene active until a ready native scene is promoted with the
     vi.mocked(field.snapshotCamera).mockReturnValue(latestCamera)
     expect(await promote?.()).toBe(true)
     expect(adopt).toHaveBeenCalledExactlyOnceWith(native)
+    expect(promotedTiming.peek()).toEqual(timing)
     expect(native.restoreCamera).toHaveBeenLastCalledWith(latestCamera)
     expect(session.resource.peek()).toBe(native)
     expect(session.stagedScene.peek()).toBeUndefined()

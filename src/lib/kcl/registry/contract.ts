@@ -48,7 +48,12 @@ export type ModelingSceneAccess = Pick<
   KclSceneResource,
   'element' | 'presentation' | 'captureScreenshot' | 'commands' | 'isConnected'
 > & {
-  readonly localHost?: { readonly meshPass?: ReadonlySignal<number | null> }
+  readonly localHost?: {
+    readonly firstFrame?: ReadonlySignal<
+      import('@src/clientSideScene/localRenderer/host').FirstFrameTiming | null
+    >
+    readonly meshPass?: ReadonlySignal<number | null>
+  }
   runtime: ModelingRuntimeState
   selection: Pick<
     KclSceneResource['selection'],

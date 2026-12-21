@@ -8,6 +8,13 @@ import type { ImplicitSelectionResult } from '@src/lib/engineConnection/implicit
 import type RustContext from '@src/lib/rustContext'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 
+export type FirstFrameTiming = {
+  mode: 'implicit' | 'brep'
+  started: number
+  partialMs?: number
+  elapsedMs?: number
+}
+
 /** Only the execution owner may publish a field to the local presentation. */
 export type ImplicitFieldView =
   | { kind: 'pending' }
@@ -39,9 +46,10 @@ export interface LocalRendererHost {
   readonly executing: ReadonlySignal<boolean>
   /** Published together with the artifact graph, after execution finishes. */
   readonly sceneGeneration: ReadonlySignal<number | null>
-  /** Null uses the ordinary native presentation. A ready null field is empty. */
+  readonly firstFrame?: Signal<FirstFrameTiming | null>
   /** Active progressive mesh pass, cleared after the frame is presented. */
   readonly meshPass?: Signal<number | null>
+  /** Null uses the ordinary native presentation. A ready null field is empty. */
   readonly implicitField?: ReadonlySignal<ImplicitFieldView | null>
   readonly loadBackgroundNativePreview?: (
     token: string,

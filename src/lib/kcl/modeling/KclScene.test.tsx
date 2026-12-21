@@ -445,3 +445,44 @@ it('enables file-unit changes only in a ready Modeling context and follows Sketc
     view.dispose()
   }
 })
+
+it('labels first frame by the execution that drew it and resets for a new run', async () => {
+  const view = modelingTestContext()
+  const firstFrame = signal<
+    import('@src/clientSideScene/localRenderer/host').FirstFrameTiming | null
+  >(null)
+  Object.assign(view.resource, { localHost: { firstFrame } })
+  try {
+    render(<KclScene context={view.context} />)
+    await act(async () => {
+      firstFrame.value = { mode: 'implicit', started: performance.now() }
+    })
+    const timer = await screen.findByTestId('first-frame-time')
+    expect(timer).toHaveTextContent('Implicit · Rendering')
+    await act(async () => {
+      firstFrame.value = { mode: 'implicit', started: 10, elapsedMs: 1234 }
+    })
+    expect(timer).toHaveTextContent('Implicit · First frame 1.23 s')
+    await act(async () => {
+      firstFrame.value = { mode: 'brep', started: performance.now() }
+    })
+    expect(timer).toHaveTextContent('B-rep · Rendering')
+    await act(async () => {
+      firstFrame.value = {
+        mode: 'brep',
+        started: 20,
+        partialMs: 520,
+        elapsedMs: 5480,
+      }
+    })
+    expect(timer).toHaveTextContent(
+      'B-rep · Partial 0.52 s · First frame 5.48 s'
+    )
+    await act(async () => {
+      firstFrame.value = null
+    })
+    expect(screen.queryByTestId('first-frame-time')).toBeNull()
+  } finally {
+    view.dispose()
+  }
+})

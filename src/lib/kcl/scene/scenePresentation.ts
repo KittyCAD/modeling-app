@@ -87,6 +87,7 @@ function createLocalPresentation({
       },
       executionEvents: model.events,
       implicitField: model.implicitField,
+      firstFrame: model.firstFrame,
       meshPass: signal<number | null>(null),
       loadImplicitSelection:
         viteEnv()?.DEV && viteEnv()?.VITE_ZOO_IMPLICIT_SELECTION === '1'

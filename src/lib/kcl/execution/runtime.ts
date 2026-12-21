@@ -2,6 +2,7 @@ import { batch, signal } from '@preact/signals-core'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type {
+  FirstFrameTiming,
   ImplicitFieldView,
   LocalRendererHost,
 } from '@src/clientSideScene/localRenderer/host'
@@ -126,6 +127,10 @@ export async function createKclRuntime(
   const logs = signal<string[]>([])
   const program = signal<Node<Program> | null>(null)
   const fileSettings = signal<KclSettingsAnnotation>({})
+  const firstFrame =
+    import.meta.env.DEV && import.meta.env.VITE_ZOO_IMPLICIT_FIELD === '1'
+      ? signal<FirstFrameTiming | null>(null)
+      : undefined
   const executionRevision = signal(0)
   const implicitField = signal<ImplicitFieldView | null>(null)
   let currentField: Extract<ImplicitFieldView, { kind: 'ready' }> | undefined
@@ -457,6 +462,11 @@ export async function createKclRuntime(
         Effect.acquireUseRelease(
           Effect.sync(() => {
             const stopTracking = engine.trackExecution()
+            if (firstFrame)
+              firstFrame.value = {
+                mode: fieldMode ? 'implicit' : 'brep',
+                started: performance.now(),
+              }
             executionRevision.value++
             batch(() => {
               logs.value = []
@@ -481,6 +491,7 @@ export async function createKclRuntime(
                 failure instanceof ImplicitFieldFallback ||
                 failure instanceof ImplicitFieldReplayRequired
               const isInterrupted = isExecutionInterruption(failure)
+              if (!successful && firstFrame) firstFrame.value = null
               clearInterval(elapsedTimer)
               executionElapsedMs.value = performance.now() - started
               if (!disposed && !fallback) failed.value = !successful
@@ -757,6 +768,7 @@ export async function createKclRuntime(
     fileSettings,
     sources,
     executionRevision,
+    firstFrame,
     executionElapsedMs,
     executing,
     logs,

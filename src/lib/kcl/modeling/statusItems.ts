@@ -3,6 +3,7 @@ import type { ModelingStatusItem } from '@src/lib/kcl/registry/contract'
 const item = (
   name:
     | 'ScreenshotItem'
+    | 'FirstFrameItem'
     | 'ExecutionItem'
     | 'GeometryModeItem'
     | 'MeasurementItem'
@@ -26,6 +27,12 @@ export const defaultModelingStatusItems: readonly ModelingStatusItem[] = [
     side: 'start',
     order: 5,
     Component: item('GeometryModeItem'),
+  },
+  {
+    id: 'first-frame',
+    side: 'end',
+    order: -5,
+    Component: item('FirstFrameItem'),
   },
   { id: 'execution', side: 'end', order: 0, Component: item('ExecutionItem') },
   {

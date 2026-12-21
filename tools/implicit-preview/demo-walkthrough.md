@@ -71,6 +71,16 @@ the implicit connection or operation was unavailable. Choose **Implicit**
 to retry. This menu requires the local renderer and the development server
 flag `VITE_ZOO_IMPLICIT_FIELD=1`, which the gallery launcher sets.
 
+For a live timing comparison, use the bottom-left menu to run the same file in
+**B-rep** and **Implicit**. The bottom-right timer starts when KCL execution
+begins. **Partial** records the first in-progress B-rep preview, if available.
+Compare **First frame** for the finished KCL model in each mode. This is the
+initial coarse mesh for Implicit and the native GLB for B-rep. Both estimates
+include export, transfer, rendering, GPU completion and two animation frames.
+They exclude connection setup, later refinement and background handoff. Keep
+the tab visible. The original timing stays labelled **Implicit** after
+**B-rep (handoff)**. A manual mode change starts a fresh measurement.
+
 Start with the ball bearing in main.kcl, then open 03 Tractor/01-tractor.kcl
 for a visual example. Open 08 Fillets/11-skew-cylinders.kcl for the rolling-ball example.
 Open 09 Heart/01-artificial-heart.kcl for the full assembly. Allow the

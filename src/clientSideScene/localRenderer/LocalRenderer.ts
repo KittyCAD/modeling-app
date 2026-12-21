@@ -2099,6 +2099,69 @@ export class LocalRenderer {
     return read(gpu.renderer.domElement)
   }
 
+  private previewDrawVersion = -1
+  private measuringFrame?: object
+  private measuringPreview?: object
+
+  private cancelPendingFrame() {
+    const timer = this.host.firstFrame
+    if (timer && timer.peek()?.elapsedMs == null) timer.value = null
+  }
+
+  private measureFirstFrame() {
+    const timer = this.host.firstFrame
+    const run = timer?.peek()
+    if (!timer || !run || run.elapsedMs != null || this.measuringFrame === run)
+      return
+    const field = this.host.implicitField?.peek()
+    // The native engine can export partial geometry before KCL finishes.
+    const full =
+      run.mode === 'implicit'
+        ? field?.kind === 'ready' && this.implicitModel?.token === field.token
+        : this.nativeFinalModelVersion === this.executionVersion &&
+          this.currentModel?.visible &&
+          this.currentModel.children.length > 0
+    if (full) {
+      this.measuringFrame = run
+    } else {
+      if (
+        run.mode !== 'brep' ||
+        run.partialMs != null ||
+        this.measuringPreview === run ||
+        this.previewDrawVersion !== this.executionVersion ||
+        !this.executionPreviewModel?.visible
+      )
+        return
+      this.measuringPreview = run
+    }
+    // Match the demo benchmark. GPU completion alone can precede browser paint.
+    const done =
+      this.gpu?.device?.queue.onSubmittedWorkDone() ?? Promise.resolve()
+    void done.then(
+      () => {
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const current = timer.peek()
+            if (
+              !this.disposed &&
+              current &&
+              current.started === run.started &&
+              current.elapsedMs == null
+            ) {
+              const elapsed = performance.now() - run.started
+              timer.value = full
+                ? { ...current, elapsedMs: elapsed }
+                : { ...current, partialMs: elapsed }
+            }
+          })
+        )
+      },
+      () => {
+        if (timer.peek() === run) timer.value = null
+      }
+    )
+  }
+
   private scheduleRender() {
     if (this.disposed || !this.camera || this.animationFrameId !== -1) {
       return
@@ -2112,6 +2175,7 @@ export class LocalRenderer {
 
       const rendered = this.render()
       const model = this.implicitModel
+      if (rendered) this.measureFirstFrame()
       if (rendered) model?.firstDraw.resolve(true)
       if (rendered && model && this.fieldSubmission?.token !== model.token) {
         const submittedAt = performance.now()
@@ -2509,6 +2573,7 @@ export class LocalRenderer {
 
   private installExecutionPreview(model: Object3D, version: number) {
     this.clearExecutionPreview()
+    this.previewDrawVersion = version
     this.executionPreviewModel = model
     this.container.dataset.executionPreview = 'true'
     if (this.currentModel) this.currentModel.visible = false
@@ -2612,6 +2677,7 @@ export class LocalRenderer {
   }
 
   private showImplicitNotice(message: string) {
+    this.cancelPendingFrame()
     const notice = document.createElement('div')
     notice.textContent = message
     notice.className =
@@ -2831,6 +2897,7 @@ export class LocalRenderer {
       return
     }
     if (!field.field) {
+      this.cancelPendingFrame()
       this.settle()
       return
     }
@@ -3205,6 +3272,7 @@ export class LocalRenderer {
 
     // A cache hit leaves the engine scene as it was, so keep the loaded model.
     if (this.isLoadedSceneCurrent()) {
+      this.cancelPendingFrame()
       if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       if (this.executionPreviewModel) this.clearExecutionPreview()
       this.rebuildSelectionTargets()
@@ -3541,6 +3609,7 @@ export class LocalRenderer {
     this.syncPlaneScale()
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
+      this.cancelPendingFrame()
       if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       this.clearModel()
       this.pickingSuspendedForPreview = false
@@ -3635,6 +3704,7 @@ export class LocalRenderer {
   }
 
   private handleModelLoadError(error: unknown) {
+    this.cancelPendingFrame()
     this.nativeFinalExportFailed = true
     if (this.executionPreviewModel) {
       this.showPreviewDuringFinalLoad()
