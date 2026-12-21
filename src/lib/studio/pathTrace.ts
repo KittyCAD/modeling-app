@@ -1,6 +1,11 @@
 import type { FrameSize } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import { buildBVH } from '@src/lib/studio/bvh'
-import { lighting, type Lighting } from '@src/lib/studio/lighting'
+import {
+  backgrounds,
+  floorGap,
+  type Appearance,
+} from '@src/lib/studio/appearance'
+import { lighting } from '@src/lib/studio/lighting'
 import shader from '@src/lib/studio/studio.wgsl?raw'
 import {
   type Mesh,
@@ -31,10 +36,11 @@ function uniforms(
   aspect: number,
   minY: number,
   span: number,
-  preset: Lighting
+  appearance: Appearance
 ) {
-  const lights = lighting[preset]
-  const params = new Float32Array(28 + 12 * 11)
+  const lights = lighting[appearance.lighting]
+  const params = new Float32Array(32 + 12 * 11)
+  backgrounds[appearance.background].toArray(params, 28)
   new Uint32Array(params.buffer)[15] = lights.length
   const axis = (i: number) =>
     new Vector3().setFromMatrixColumn(camera.matrixWorld, i)
@@ -61,7 +67,7 @@ function uniforms(
   // The orthographic viewport clips tightly around the model. Include its shadow.
   params.set(
     [
-      minY - span * 0.023,
+      minY - span * floorGap,
       span * 1e-5,
       camera.near,
       camera.far + (ortho ? 4 * span : 0),
@@ -72,7 +78,7 @@ function uniforms(
     const box = new Object3D()
     box.position.set(x, y, z)
     box.lookAt(0, 0, 0)
-    const offset = 28 + 12 * i
+    const offset = 32 + 12 * i
     box.position.divideScalar(box.position.lengthSq()).toArray(params, offset)
     params[offset + 3] = intensity
     new Vector3(2 / w, 0, 0)
@@ -108,7 +114,7 @@ export async function renderPathTraced(
   camera: Camera,
   { width, height }: FrameSize,
   cancelled: () => boolean,
-  preset: Lighting,
+  appearance: Appearance,
   progress?: (percent: number) => void
 ) {
   // Limit both memory and the amount of work in flight while orbiting.
@@ -120,9 +126,15 @@ export async function renderPathTraced(
   )
   if (count * 16 > limit || device.limits.maxStorageBuffersPerShaderStage < 5)
     return
-  const mesh = buildBVH(faces, limit)
+  const mesh = buildBVH(faces, limit, appearance.material)
   if (!mesh || cancelled()) return
-  const params = uniforms(camera, width / height, mesh.minY, mesh.span, preset)
+  const params = uniforms(
+    camera,
+    width / height,
+    mesh.minY,
+    mesh.span,
+    appearance
+  )
   const counters = new Uint32Array(params.buffer)
   const canvas = document.createElement('canvas')
   canvas.width = width

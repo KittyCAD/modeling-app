@@ -1,5 +1,5 @@
 import { buildBVH } from '@src/lib/studio/bvh'
-import { Color, Mesh, PlaneGeometry, Texture } from 'three'
+import { AdditiveBlending, Color, Mesh, PlaneGeometry, Texture } from 'three'
 import {
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
@@ -24,6 +24,26 @@ it('packs indexed geometry, mirrored winding, normals and a linear PBR finish', 
   ])
   expect([...triangles.slice(12, 15)]).toEqual([0, -1, 0])
   expect([...materials]).toEqual([0.5, 1, 0, 1, 0.25, 0.75, 0, 0])
+})
+
+it('packs tinted transparent faces alongside opaque finishes without changing either', () => {
+  const plane = new PlaneGeometry()
+  const glass = new MeshStandardNodeMaterial({
+    color: new Color(0.125, 0.25, 0.5),
+    opacity: 0.375,
+    transparent: true,
+    metalness: 0,
+    roughness: 0.125,
+  })
+  const solid = new MeshStandardNodeMaterial({ metalness: 1, roughness: 0.5 })
+  const { materials } = buildBVH(
+    [new Mesh(plane, glass), new Mesh(plane, solid)],
+    4096
+  )!
+  expect([...materials.slice(0, 6)]).toEqual([
+    0.125, 0.25, 0.5, 0.375, 0.125, 0,
+  ])
+  expect([...materials.slice(8, 14)]).toEqual([1, 1, 1, 1, 0.5, 1])
 })
 
 it('keeps every triangle and its finish inside the correct leaf after reordering', () => {
@@ -64,6 +84,12 @@ it('declines the entire model if it exceeds the storage limit or has unsupported
   expect(buildBVH([solid], 191)).toBeUndefined()
   for (const finish of [
     new MeshStandardNodeMaterial({ opacity: 0.5 }),
+    new MeshStandardNodeMaterial({ transparent: true, opacity: NaN }),
+    new MeshStandardNodeMaterial({ transparent: true, alphaTest: 0.25 }),
+    new MeshStandardNodeMaterial({
+      transparent: true,
+      blending: AdditiveBlending,
+    }),
     new MeshStandardNodeMaterial({ roughnessMap: new Texture() }),
     new MeshPhysicalNodeMaterial({ transmission: 1 }),
   ]) {

@@ -34,6 +34,8 @@ import { commandsExtension } from '@src/registry/extensions/commands'
 import { type CapabilityOf, provide, Registry } from 'plankton'
 import { createElement } from 'react'
 import toast from 'react-hot-toast'
+import { Color, Mesh } from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('@src/lib/exportSave', () => ({ exportSave: vi.fn() }))
@@ -115,8 +117,21 @@ it('offers Rendering alongside Modeling and saves from the displayed viewport', 
   selection.value = active
   const model = modelingTestContext('local')
   onTestFinished(model.dispose)
+  const face = new Mesh(
+    undefined,
+    new MeshStandardNodeMaterial({
+      color: new Color(0.9, 0.9, 0.9),
+      metalness: 1,
+      roughness: 0.7,
+    })
+  )
   const localRenderer = {
-    getStudioView: () => ({ device: {} }),
+    getStudioView: () => ({
+      device: {},
+      width: 1280,
+      height: 720,
+      faces: [face] as readonly Mesh[],
+    }),
   } as StudioRenderer
   const [controls] = registry.get(modelingInteractionViewsFacet)
   const view = controls.create(
@@ -147,10 +162,40 @@ it('offers Rendering alongside Modeling and saves from the displayed viewport', 
   await waitFor(() =>
     expect(watch).toHaveBeenLastCalledWith(
       localRenderer,
-      'Side Light',
+      expect.objectContaining({ lighting: 'Side Light' }),
       expect.any(Function)
     )
   )
+  const settings = screen.getByRole('button', { name: 'Render settings' })
+  fireEvent.click(settings)
+  const background = screen.getByRole('combobox', { name: 'Background' })
+  const material = screen.getByRole('combobox', { name: 'Material' })
+  fireEvent.change(background, { target: { value: 'Warm beige' } })
+  fireEvent.change(material, { target: { value: 'Copper' } })
+  await waitFor(() =>
+    expect(watch).toHaveBeenLastCalledWith(
+      localRenderer,
+      { lighting: 'Side Light', background: 'Warm beige', material: 'Copper' },
+      expect.any(Function)
+    )
+  )
+  const width = screen.getByRole('spinbutton', { name: 'Width' })
+  const height = screen.getByRole('spinbutton', { name: 'Height' })
+  expect(width).toHaveValue(5120)
+  expect(height).toHaveValue(2880)
+  fireEvent.change(width, { target: { value: '' } })
+  expect(save).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('whole numbers')
+  fireEvent.click(screen.getByRole('button', { name: 'Reset to 5K' }))
+  expect(width).toHaveValue(5120)
+  fireEvent.change(width, { target: { value: '1200' } })
+  fireEvent.change(height, { target: { value: '800' } })
+  expect(save).toBeEnabled()
+  fireEvent.click(settings)
+  face.material.metalness = 0
+  fireEvent.click(settings)
+  expect(screen.getByRole('combobox', { name: 'Material' })).toBeDisabled()
+  fireEvent.click(settings)
   fireEvent.click(tracing)
   await waitFor(() => expect(tracing).not.toBeChecked())
   fireEvent.click(save)
@@ -161,7 +206,7 @@ it('offers Rendering alongside Modeling and saves from the displayed viewport', 
   await preview.onSubmit()
   expect(select).toHaveBeenCalledTimes(3)
   unmount()
-  expect(release).toHaveBeenCalledTimes(3)
+  expect(release).toHaveBeenCalledTimes(watch.mock.calls.length)
 })
 
 it('targets the live editor and drops pending output when Studio is removed', async () => {

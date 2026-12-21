@@ -1,5 +1,9 @@
-import { studioFinish } from '@src/lib/studio/scene'
-import { Matrix3, type Mesh, Texture, Vector3 } from 'three'
+import {
+  defaultAppearance,
+  studioFinish,
+  type Appearance,
+} from '@src/lib/studio/appearance'
+import { Matrix3, type Mesh, NormalBlending, Texture, Vector3 } from 'three'
 import {
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
@@ -29,7 +33,11 @@ function area(box: Float32Array) {
 }
 
 /** Pack a world-space triangle hierarchy, or decline the whole frame for raster export. */
-export function buildBVH(meshes: readonly Mesh[], maxBytes: number) {
+export function buildBVH(
+  meshes: readonly Mesh[],
+  maxBytes: number,
+  preset: Appearance['material'] = defaultAppearance.material
+) {
   // Bound CPU scratch memory even if the adapter allows much larger buffers.
   const limit = Math.min(maxBytes, 128 * 1024 * 1024)
   if (
@@ -54,8 +62,11 @@ export function buildBVH(meshes: readonly Mesh[], maxBytes: number) {
       geometry.drawRange.count < vertices ||
       !(material instanceof MeshStandardNodeMaterial) ||
       material instanceof MeshPhysicalNodeMaterial ||
-      material.transparent ||
-      material.opacity !== 1 ||
+      !(material.opacity >= 0 && material.opacity <= 1) ||
+      (!material.transparent && material.opacity !== 1) ||
+      material.blending !== NormalBlending ||
+      material.alphaTest > 0 ||
+      material.alphaHash ||
       material.vertexColors ||
       material.emissive.getHex() !== 0 ||
       Object.values(material).some(
@@ -64,9 +75,13 @@ export function buildBVH(meshes: readonly Mesh[], maxBytes: number) {
     )
       return
     count += vertices / 3
-    const { r, g, b } = material.color
-    const { roughness, metalness } = studioFinish(material)
-    materials.set([r, g, b, 1, roughness, metalness], i * FINISH)
+    const {
+      color: { r, g, b },
+      opacity,
+      roughness,
+      metalness,
+    } = studioFinish(material, preset)
+    materials.set([r, g, b, opacity, roughness, metalness], i * FINISH)
   }
   // Even a full binary tree takes fewer bytes per triangle than the triangles.
   if (count * TRIANGLE * 4 > limit) return

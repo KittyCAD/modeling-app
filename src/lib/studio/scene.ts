@@ -1,9 +1,16 @@
+import {
+  backgrounds,
+  floorGap,
+  studioFinish,
+  type Appearance,
+} from '@src/lib/studio/appearance'
 import { lighting, type Lighting } from '@src/lib/studio/lighting'
 import { isArray } from '@src/lib/utils'
 import {
   Box3,
   Color,
   FloatType,
+  FrontSide,
   type Camera,
   type Material,
   Mesh,
@@ -20,6 +27,7 @@ import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js'
 import { renderOutput, rtt } from 'three/tsl'
 import {
   MeshStandardNodeMaterial,
+  MeshPhysicalNodeMaterial,
   type Node,
   PMREMGenerator,
   type WebGPURenderer,
@@ -53,32 +61,25 @@ function studioLight(renderer: WebGPURenderer, preset: Lighting) {
   }
 }
 
-export function studioFinish(source: MeshStandardNodeMaterial) {
-  // The engine's unstyled gray has roughness 0.7 in visual exports and 1
-  // in older GLBs. Leave authored colors and finishes intact.
-  const { r, g, b } = source.color
+function studioMaterial(source: Material, preset: Appearance['material']) {
   if (
-    r === 0.9 &&
-    g === 0.9 &&
-    b === 0.9 &&
-    source.metalness === 1 &&
-    (source.roughness === 0.7 || source.roughness === 1) &&
-    source.opacity === 1 &&
-    !source.map &&
-    !source.metalnessMap &&
-    !source.roughnessMap
-  ) {
-    return { metalness: 0.92, roughness: 0.235 }
-  }
-  return { metalness: source.metalness, roughness: source.roughness }
-}
-
-function studioMaterial(source: Material) {
-  if (!(source instanceof MeshStandardNodeMaterial)) return source.clone()
-  return Object.assign(
-    new MeshStandardNodeMaterial().copy(source),
-    studioFinish(source)
+    !(source instanceof MeshStandardNodeMaterial) ||
+    source instanceof MeshPhysicalNodeMaterial
   )
+    return source.clone()
+  // Strip Modeling's display style and diagnostic backface colors.
+  const copy = new MeshStandardNodeMaterial().copy(source)
+  const finish = studioFinish(source, preset)
+  if (finish !== source) {
+    copy.setValues(finish)
+    copy.transparent = finish.opacity < 1
+  }
+  if (copy.transparent) {
+    // The engine exports single-sided solids. Apply opacity once per pane.
+    copy.side = FrontSide
+    copy.depthWrite = false
+  }
+  return copy
 }
 
 // Moving a batch into a separate scene loses its ancestors' visibility.
@@ -109,14 +110,14 @@ export class StudioScene extends Scene {
       faces,
       camera,
     }: { renderer: WebGPURenderer; faces: readonly Mesh[]; camera: Camera },
-    preset: Lighting,
+    private readonly appearance: Appearance,
     private readonly onDispose?: () => void
   ) {
     super()
-    this.background = new Color().setScalar(1.32)
+    this.background = backgrounds[appearance.background].clone()
     this.floor.material.color.copy(this.background)
     this.floor.rotation.x = -Math.PI / 2
-    this.light = studioLight(renderer, preset)
+    this.light = studioLight(renderer, appearance.lighting)
     this.environment = this.light.texture
     this.environmentIntensity = 0.96
     this.setFaces(faces, camera)
@@ -155,7 +156,7 @@ export class StudioScene extends Scene {
     const copy = (source: Material) => {
       let material = this.materials.get(source)
       if (!material) {
-        material = studioMaterial(source)
+        material = studioMaterial(source, this.appearance.material)
         this.materials.set(source, material)
       }
       return material
@@ -178,8 +179,8 @@ export class StudioScene extends Scene {
     const size = bounds.getSize(new Vector3())
     const span = Math.max(size.x, size.y, size.z)
     bounds.getCenter(this.floor.position)
-    this.floor.position.y = bounds.min.y - span * 0.023
-    this.floor.scale.setScalar(span * 5)
+    this.floor.position.y = bounds.min.y - span * floorGap
+    this.floor.scale.setScalar(span * 12)
     this.add(this.floor)
   }
 

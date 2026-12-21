@@ -14,6 +14,7 @@ struct Params {
   origin: vec3f, orthographic: f32,
   right: vec3f, panelCount: u32, up: vec3f, look: vec4f,
   floorY: f32, epsilon: f32, near: f32, far: f32,
+  background: vec3f,
   panels: array<Panel, 11>,
 }
 @group(0) @binding(0) var<uniform> p: Params;
@@ -71,7 +72,7 @@ fn keyPdf(dir: vec3f) -> f32 {
   return length(key.normal) * length(key.u) * length(key.v) * 0.25 / (d * d * d);
 }
 
-struct Hit { t: f32, u: f32, v: f32, index: u32 }
+struct Hit { t: f32, u: f32, v: f32, index: u32, paneT: f32, pane: u32 }
 const MISS = 0xffffffffu;
 
 fn entry(node: Node, origin: vec3f, inv: vec3f, near: f32) -> f32 {
@@ -83,7 +84,7 @@ fn entry(node: Node, origin: vec3f, inv: vec3f, near: f32) -> f32 {
 
 fn trace(origin: vec3f, dir: vec3f, near: f32, far: f32) -> Hit {
   let inv = select(vec3f(-1), vec3f(1), dir >= vec3f(0)) / max(abs(dir), vec3f(1e-16));
-  var best = Hit(far, 0, 0, MISS);
+  var best = Hit(far, 0, 0, MISS, far, MISS);
   if (entry(tree[0], origin, inv, near) > far) { return best; }
   // Visit the closer child first. The builder limits depth to 39.
   var pending: array<u32, 48>;
@@ -118,7 +119,17 @@ fn trace(origin: vec3f, dir: vec3f, near: f32, far: f32) -> Hit {
         let v = dot(q, dir) * invDet;
         if (v < 0.0 || u + v > 1.0) { continue; }
         let t = dot(q, tri.ac) * invDet;
-        if (t > near && t < best.t) { best = Hit(t, u, v, i); }
+        if (t <= near || t >= best.t) { continue; }
+        let opacity = finishes[u32(tri.material)].base.a;
+        if (opacity < 1.0) {
+          // A closed pane contributes opacity only on entry, like the raster material.
+          if (opacity == 0.0 || det < 0.0) { continue; }
+          if (t < best.paneT) { best.paneT = t; best.pane = i; }
+          // Sample alpha per triangle without consuming a bounce or advancing
+          // the seed. The floor shadow ray and its continuation must agree.
+          if (f32(scramble(seed ^ i)) / 4294967296.0 >= opacity) { continue; }
+        }
+        best = Hit(t, u, v, i, best.paneT, best.pane);
       }
     }
     if (top == 0u) { break; }
@@ -151,7 +162,6 @@ fn sampleGGX(v: vec3f, alpha: f32, uv: vec2f) -> vec3f {
 }
 
 struct Sample { rgb: vec3f, depth: f32, normal: vec3f, id: f32 }
-const BACKGROUND = vec3f(1.32);
 
 fn path(uv: vec2f, xi: vec3f) -> Sample {
   let offset = p.right * uv.x + p.up * uv.y;
@@ -169,8 +179,16 @@ fn path(uv: vec2f, xi: vec3f) -> Sample {
     let hit = trace(origin, dir, near, far);
     let floorT = (p.floorY - origin.y) / min(-1e-8, dir.y);
     let floorHit = dir.y < 0.0 && floorT > near && floorT < hit.t;
+    let t = select(hit.t, floorT, floorHit);
+    // Give the denoiser a stable surface even when this sample sees through it.
+    if (primary && hit.pane != MISS && hit.paneT <= t) {
+      let pane = triangles[hit.pane];
+      result.normal = normalize(cross(pane.ab, pane.ac));
+      result.depth = hit.paneT * z;
+      result.id = pane.material + 1.0;
+    }
     if (hit.index == MISS && !floorHit) {
-      if (primary) { result.rgb = BACKGROUND; }
+      if (primary) { result.rgb = p.background; }
       else { result.rgb += weight * environment(dir); }
       break;
     }
@@ -181,6 +199,7 @@ fn path(uv: vec2f, xi: vec3f) -> Sample {
     var base = vec3f(0.4);
     var metal = 0.0;
     var rough = 1.0;
+    var reflectivity = 0.04;
     var id = 0.0;
     if (!floorHit) {
       let tri = triangles[hit.index];
@@ -194,9 +213,10 @@ fn path(uv: vec2f, xi: vec3f) -> Sample {
       base = mat.base.rgb;
       rough = max(0.035, mat.roughness);
       metal = mat.metalness;
+      // Keep the dielectric reflection visible at low alpha.
+      reflectivity = min(0.5, 0.04 / mat.base.a);
     }
-    let t = select(hit.t, floorT, floorHit);
-    if (primary) {
+    if (primary && result.id < 0.0) {
       result.normal = normal;
       result.depth = t * z;
       result.id = id;
@@ -209,18 +229,18 @@ fn path(uv: vec2f, xi: vec3f) -> Sample {
     if (!primary) { sample = vec3f(random(), random(), random()); }
     let diffuse = basis * vec3f(disk(sample.xy), sqrt(1.0 - sample.x));
 
-    // The floor catches shadows. Unoccluded camera paths see a white backdrop.
+    // Scale the shadow and indirect light with the backdrop so a dark floor stays dark.
     if (primary && floorHit) {
       let key = xi.z < 0.34;
       dir = select(diffuse, keyDirection(xi.xy), key);
       let blocker = trace(origin, dir, p.epsilon, p.epsilon * 120000.0);
-      if (blocker.index == MISS) { result.rgb = BACKGROUND; break; }
-      result.rgb = vec3f(select(0.04, 0.47, key));
-      weight = vec3f(0.4);
+      if (blocker.index == MISS) { result.rgb = p.background; break; }
+      result.rgb = p.background * select(0.04, 0.47, key) / 1.32;
+      weight = p.background * (0.4 / 1.32);
       continue;
     }
 
-    let f0 = mix(vec3f(0.04), base, metal);
+    let f0 = mix(vec3f(reflectivity), base, metal);
     let fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(v.z), 5.0);
     let energy = peak(fresnel) + peak(base) * (1.0 - metal) + 0.00001;
     let chance = select(clamp(peak(fresnel) / energy, 0.10, 1.0), 0.0, floorHit);

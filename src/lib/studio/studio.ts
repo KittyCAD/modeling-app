@@ -1,13 +1,37 @@
 import { signal } from '@preact/signals-core'
-import type { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
+import type {
+  FrameSize,
+  LocalRenderer,
+} from '@src/clientSideScene/localRenderer/LocalRenderer'
 import { disposeDrawnFaces } from '@src/clientSideScene/localRenderer/faceBatches'
 import { detailedFaces } from '@src/lib/studio/geometry'
-import type { Lighting } from '@src/lib/studio/lighting'
+import { defaultAppearance, type Appearance } from '@src/lib/studio/appearance'
 import { reportRejection } from '@src/lib/trap'
 import { StudioScene, visibleFaces } from '@src/lib/studio/scene'
 import styles from './studio.module.css'
 
-const LONG_EDGE = 5120
+export function defaultSize({ width, height }: FrameSize): FrameSize {
+  const scale = 5120 / Math.max(width, height)
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  }
+}
+
+// Raster fallback allocates full-frame textures. Leave room for 8K UHD.
+export function resolutionError(
+  { width, height }: FrameSize,
+  device?: GPUDevice
+) {
+  const limit = Math.min(8192, device?.limits?.maxTextureDimension2D ?? 8192)
+  if (
+    ![width, height].every((n) => Number.isInteger(n) && n >= 1 && n <= limit)
+  )
+    return `Enter whole numbers from 1 to ${limit} pixels.`
+  if (width * height > 8192 * 4096)
+    return 'Reduce the resolution to 33,554,432 pixels or fewer.'
+}
+
 const NOT_READY = 'Wait for a model to load before rendering.'
 export type StudioRenderer = Pick<
   LocalRenderer,
@@ -24,7 +48,8 @@ function encodePng(canvas: HTMLCanvasElement) {
 }
 
 export class Studio {
-  readonly lighting = signal<Lighting>('Directional')
+  readonly appearance = signal<Appearance>(defaultAppearance)
+  readonly resolution = signal<FrameSize>()
   readonly pathTracing = signal(true)
   private disposed = false
   private readonly active = new Map<StudioRenderer, StudioScene>()
@@ -33,7 +58,7 @@ export class Studio {
   // even when execution finished before the new renderer was attached.
   watch(
     renderer: StudioRenderer,
-    preview: Lighting | undefined,
+    preview: Appearance | undefined,
     onReady: (ready: boolean) => void
   ) {
     let ready = false
@@ -54,7 +79,7 @@ export class Studio {
     }
   }
 
-  toggle(renderer: StudioRenderer, preset = this.lighting.value) {
+  toggle(renderer: StudioRenderer, preset = this.appearance.value) {
     if (this.active.has(renderer)) {
       renderer.setStudioScene(null)
       return
@@ -77,13 +102,11 @@ export class Studio {
   ) {
     const view = renderer.getStudioView()
     if (!view) return Promise.reject(new Error(NOT_READY))
-    const scale = LONG_EDGE / Math.max(view.width, view.height)
-    const size = {
-      width: Math.max(1, Math.round(view.width * scale)),
-      height: Math.max(1, Math.round(view.height * scale)),
-    }
+    const size = this.resolution.value ?? defaultSize(view)
+    const invalid = resolutionError(size, view.device)
+    if (invalid) return Promise.reject(new Error(invalid))
     const camera = view.camera.clone()
-    const preset = this.lighting.value
+    const preset = this.appearance.value
     const trace = this.pathTracing.value && view.device
     const cancelled = () =>
       this.disposed || renderer.getStudioView()?.faces !== view.faces

@@ -108,7 +108,7 @@ export default factory({
         description:
           action === 'toggle'
             ? 'Switch between Modeling and Rendering to preview the model under soft lights.'
-            : 'Save a 5K PNG of this view with the current lighting and export settings.',
+            : 'Save a PNG of this view with the current lighting, background and resolution.',
         icon: 'camera',
         scopes: [MODE_MODELING_COMMAND_SCOPE],
         needsReview: false,

@@ -9,7 +9,16 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { KITTYCAD_GLTF_BREP } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import * as pathTrace from '@src/lib/studio/pathTrace'
 import { matchFinishes } from '@src/lib/studio/geometry'
-import { Studio, type StudioRenderer } from '@src/lib/studio/studio'
+import {
+  backgrounds,
+  defaultAppearance,
+  finishes,
+} from '@src/lib/studio/appearance'
+import {
+  resolutionError,
+  Studio,
+  type StudioRenderer,
+} from '@src/lib/studio/studio'
 import type { StudioScene } from '@src/lib/studio/scene'
 
 afterEach(() => {
@@ -112,6 +121,82 @@ it.each([0.7, 1])(
   }
 )
 
+it('applies the selected background and unstyled finish without replacing authored paint', () => {
+  const f = fixture()
+  f.studio.appearance.value = {
+    ...defaultAppearance,
+    material: 'Tinted glass',
+    background: 'Charcoal',
+  }
+  f.studio.toggle(f.renderer)
+  const scene = f.current()!
+  const [glass, paint, floor] = scene.children as Mesh[]
+  expect(scene.background).toEqual(backgrounds.Charcoal)
+  expect(floor.material).toMatchObject({ color: backgrounds.Charcoal })
+  expect(glass.material).toMatchObject({
+    ...finishes['Tinted glass'],
+    transparent: true,
+    depthWrite: false,
+  })
+  expect(paint.material).toMatchObject({
+    color: f.paint.color,
+    opacity: 0.8,
+    roughness: 0.45,
+  })
+  expect(f.metal).toMatchObject({
+    opacity: 1,
+    transparent: false,
+    roughness: 1,
+  })
+  f.studio.dispose()
+})
+
+it('freezes custom dimensions and appearance for the trace and raster fallback', async () => {
+  const f = fixture({} as GPUDevice)
+  const trace = vi
+    .spyOn(pathTrace, 'renderPathTraced')
+    .mockResolvedValue(undefined)
+  const size = { width: 1117, height: 590 }
+  const appearance = {
+    ...defaultAppearance,
+    material: 'Brass',
+    background: 'Slate blue',
+  } as const
+  f.studio.resolution.value = size
+  f.studio.appearance.value = appearance
+  const read = vi
+    .spyOn(f.renderer, 'readFrame')
+    .mockImplementation((encode, dimensions, frame) => {
+      expect(dimensions).toEqual(size)
+      expect(frame?.scene.background).toEqual(backgrounds['Slate blue'])
+      return encode(f.canvas)
+    })
+  const capture = f.studio.capture(f.renderer)
+  f.studio.resolution.value = undefined
+  f.studio.appearance.value = defaultAppearance
+  await expect(capture).resolves.toBe(f.blob)
+  expect(trace.mock.calls[0][3]).toEqual(size)
+  expect(trace.mock.calls[0][5]).toEqual(appearance)
+  expect(read).toHaveBeenCalledOnce()
+  f.studio.dispose()
+})
+
+it('checks resolution before requesting geometry or allocating GPU resources', async () => {
+  const f = fixture()
+  for (const width of [0, -1, NaN, 1.5, 8193]) {
+    f.studio.resolution.value = { width, height: 720 }
+    await expect(f.studio.capture(f.renderer)).rejects.toThrow('whole numbers')
+  }
+  expect(f.exportModel).not.toHaveBeenCalled()
+  expect(resolutionError({ width: 8192, height: 8192 })).toContain('Reduce')
+  expect(resolutionError({ width: 7680, height: 4320 })).toBeUndefined()
+  expect(
+    resolutionError({ width: 5000, height: 400 }, {
+      limits: { maxTextureDimension2D: 4096 },
+    } as GPUDevice)
+  ).toContain('4096')
+})
+
 it.each(['mesh', 'parent', 'material', 'layer'])(
   'keeps a hidden %s out of the preview and both export paths',
   async (hidden) => {
@@ -151,7 +236,7 @@ it('waits for geometry after a workspace change and releases the preview on exit
   const ready = vi.fn()
   const unsubscribe = vi.fn(() => true)
   vi.mocked(renderer.subscribeFrames).mockReturnValue(unsubscribe)
-  const leave = studio.watch(renderer, 'Directional', ready)
+  const leave = studio.watch(renderer, defaultAppearance, ready)
   expect(current()).toBeNull()
   const [frame] = vi.mocked(renderer.subscribeFrames).mock.calls[0]
   read.mockReturnValue(view)
@@ -230,12 +315,15 @@ it('traces only the still, freezes the camera and leaves the preview active', as
   f.studio.toggle(f.renderer)
   const preview = f.current()
   expect(trace).not.toHaveBeenCalled()
-  f.studio.lighting.value = 'Side Light'
+  f.studio.appearance.value = { ...defaultAppearance, lighting: 'Side Light' }
   const capture = f.studio.capture(f.renderer)
-  f.studio.lighting.value = 'Soft Fill'
+  f.studio.appearance.value = { ...defaultAppearance, lighting: 'Soft Fill' }
   f.camera.position.x = 42
   await expect(capture).resolves.toBe(f.blob)
-  expect(trace.mock.calls[0][5]).toBe('Side Light')
+  expect(trace.mock.calls[0][5]).toEqual({
+    ...defaultAppearance,
+    lighting: 'Side Light',
+  })
   expect(trace.mock.calls[0][2].position.x).toBe(0)
   expect(trace.mock.calls[0][3]).toEqual({ width: 3840, height: 5120 })
   expect(read).not.toHaveBeenCalled()
@@ -246,12 +334,12 @@ it('traces only the still, freezes the camera and leaves the preview active', as
 it('keeps the chosen lighting when path tracing is turned off on WebGPU', async () => {
   const f = fixture({} as GPUDevice)
   const trace = vi.spyOn(pathTrace, 'renderPathTraced')
-  f.studio.lighting.value = 'Soft Fill'
+  f.studio.appearance.value = { ...defaultAppearance, lighting: 'Soft Fill' }
   f.studio.pathTracing.value = false
   f.studio.toggle(f.renderer)
   const capture = f.studio.capture(f.renderer)
   f.studio.pathTracing.value = true
-  f.studio.lighting.value = 'Directional'
+  f.studio.appearance.value = { ...defaultAppearance, lighting: 'Directional' }
   await expect(capture).resolves.toBe(f.blob)
   expect(trace).not.toHaveBeenCalled()
   const rooms = f.bake.mock.calls
