@@ -558,7 +558,7 @@ pub struct SolidView {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]
-#[ts(export, rename = "SolidView")]
+#[ts(export, rename = "PartView")]
 #[serde(rename_all = "camelCase")]
 pub struct PartView {
     pub id: uuid::Uuid,
@@ -566,7 +566,7 @@ pub struct PartView {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]
-#[ts(export, rename = "SolidView")]
+#[ts(export, rename = "PartInstanceView")]
 #[serde(rename_all = "camelCase")]
 pub struct PartInstanceView {
     pub part_id: uuid::Uuid,
