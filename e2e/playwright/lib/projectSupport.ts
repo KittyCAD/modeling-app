@@ -23,7 +23,7 @@ export async function createProject({
   returnHome?: boolean
 }) {
   await test.step(`Create project and navigate to it`, async () => {
-    await page.getByRole('button', { name: 'Create project' }).click()
+    await page.getByTestId('home-new-file').click()
     await page.getByTestId('cmd-bar-arg-value').fill(name)
     await page.getByRole('button', { name: 'Continue' }).click()
     await expect(page.getByTestId('stream')).toBeVisible({ timeout: 10_000 })
