@@ -116,7 +116,21 @@ export interface PartSpecs {
   pdfs: readonly string[]
 }
 
-export function hasEdits(specs: PartSpecs, saved: PartSpecs) {
+export function hasPartEdits(draft: FactoryDraft) {
+  if (draft.picking !== undefined) return true
+  const edit = draft.editing
+  if (!edit) return false
+  const { part, model } = edit
+  return (
+    hasEdits(partSpecs(model), partSpecs(part)) ||
+    (!!draft.jobId &&
+      (model.entry !== part.entry ||
+        model.project.version !== part.project.version ||
+        !isEqual(model.drawings, part.drawings)))
+  )
+}
+
+function hasEdits(specs: PartSpecs, saved: PartSpecs) {
   return (
     specKeys.some((key) => specs.fields[key] !== saved.fields[key]) ||
     specs.pdfs.length !== saved.pdfs.length ||
@@ -130,7 +144,7 @@ type Editable = {
   reviewedDelivery?: Delivery
   parts?: readonly DraftPart[]
   candidate?: DraftPart
-  editing?: { part: DraftPart; specs: PartSpecs }
+  editing?: { part: DraftPart; model: DraftPart }
   picking?: number
   shipping?: false
   order?: never
@@ -321,7 +335,7 @@ export function reviewOrder(
   catalog: Catalog
 ): ReviewedOrder | Error {
   const { jobId } = draft
-  if (draft.editing || draft.picking !== undefined)
+  if (hasPartEdits(draft))
     return new Error('Finish editing your part before reviewing your job.')
   const parts = selectedParts(draft)
   if (isErr(parts)) return parts
@@ -431,7 +445,10 @@ export function selectModel(
   )
     return new Error('Choose a saved KCL model from the submitted project.')
   const index = draft.picking ?? 0
-  const before = parts[index]
+  const edit = draft.editing
+  if (edit && edit.part !== parts[index])
+    return new Error('The quote changed in another pane. Try again.')
+  const before = edit?.model ?? parts[index]
   const next = { ...selected, specs: before?.specs ?? emptySpecs }
   if (
     before?.drawings?.length &&
@@ -450,6 +467,13 @@ export function selectModel(
     draft.jobId ? 'revision' : 'submission'
   )
   if (isErr(selection)) return selection
+  if (edit)
+    return {
+      ...draft,
+      opening,
+      editing: { ...edit, model: next },
+      picking: undefined,
+    }
   return {
     ...draft,
     opening,
@@ -482,10 +506,7 @@ export function draftActions(
   }
   function edit(draft: FactoryDraft, shipping: boolean, catalog?: Catalog) {
     if (!current(draft) || draft.receipt) return
-    if (
-      draft.editing &&
-      hasEdits(draft.editing.specs, partSpecs(draft.editing.part))
-    )
+    if (hasPartEdits(draft))
       return new Error('Save or cancel your part changes before continuing.')
     const editable: FactoryDraft = {
       ...draft,
@@ -561,7 +582,10 @@ export function draftActions(
     ) {
       if (!current(draft) || draft.copyUncertain)
         return new Error('The quote changed in another pane. Try again.')
-      const selected = parseSelection([part, ...(draft.parts ?? [])], 'draft')
+      const selected = parseSelection(
+        [part, ...(draft.parts ?? [])],
+        draft.jobId ? 'revision' : 'draft'
+      )
       if (isErr(selected)) return selected
       update(draft, {
         opening,
@@ -579,47 +603,68 @@ export function draftActions(
       })
     },
     editPart(draft: FactoryDraft, part?: DraftPart) {
-      update(draft, { editing: part && { part, specs: partSpecs(part) } })
+      update(draft, {
+        editing: part && { part, model: part },
+        picking: undefined,
+      })
     },
     changeSpecs(draft: FactoryDraft, specs: PartSpecs) {
-      if (draft.editing) update(draft, { editing: { ...draft.editing, specs } })
-      else if (draft.candidate)
-        update(draft, {
-          candidate: {
-            ...draft.candidate,
-            specs: specs.fields,
-            drawings: specs.pdfs.map((path) => ({ path })),
-          },
-        })
+      const model = draft.editing?.model ?? draft.candidate
+      if (!model) return
+      const changed = {
+        ...model,
+        specs: specs.fields,
+        drawings: draft.jobId
+          ? model.drawings
+          : specs.pdfs.map((path) => ({ path })),
+      }
+      if (draft.editing)
+        update(draft, { editing: { ...draft.editing, model: changed } })
+      else update(draft, { candidate: changed })
     },
     savePart(draft: FactoryDraft, catalog: Catalog) {
       const { parts = [], candidate, editing } = draft
-      const model = editing?.part ?? candidate
-      if (!current(draft) || !model || (editing && !parts.includes(model)))
+      const model = editing?.model ?? candidate
+      if (
+        !current(draft) ||
+        !model ||
+        draft.picking !== undefined ||
+        (editing && !parts.includes(editing.part))
+      )
         return new Error('The quote changed in another pane. Try again.')
-      const { fields, pdfs } = editing?.specs ?? {
-        fields: model.specs,
-        pdfs: model.drawings?.map((d) => d.path) ?? [],
+      let drawings = model.drawings
+      if (draft.jobId) {
+        if (drawings?.some((d) => d.pending))
+          return new Error(
+            'Keep, replace or remove each drawing before updating this part.'
+          )
+      } else {
+        const pdfs = editing
+          ? partSpecs(model).pdfs
+          : (model.drawings?.map((d) => d.path) ?? [])
+        const available = availablePDFs(model)
+        if (pdfs.some((path) => !available.includes(path)))
+          return new Error('Choose a supporting PDF from this project.')
+        drawings = available
+          .filter((path) => pdfs.includes(path))
+          .map((path) => ({ path }))
       }
-      const available = availablePDFs(model)
-      if (pdfs.some((path) => !available.includes(path)))
-        return new Error('Choose a supporting PDF from this project.')
-      const drawings = available
-        .filter((path) => pdfs.includes(path))
-        .map((path) => ({ path }))
-      const part = configure({ ...model, drawings, specs: fields }, catalog)
+      const part = configure({ ...model, drawings }, catalog)
       if (isErr(part)) return part
-      // The candidate was admitted against this exact draft. Saving changes
-      // specifications and drawings only, leaving project membership intact.
       update(draft, {
         parts: editing
-          ? parts.map((item) => (item === model ? part : item))
+          ? parts.map((item) => (item === editing.part ? part : item))
           : [...parts, part],
         candidate: editing ? candidate : undefined,
         editing: undefined,
       })
     },
     removePart(draft: FactoryDraft, part: DraftPart) {
+      if (
+        draft.jobId &&
+        (draft.parts?.length === 1 || draft.picking !== undefined)
+      )
+        return
       const parts = draft.parts?.filter((item) => item !== part) ?? []
       update(draft, {
         parts,
@@ -632,7 +677,14 @@ export function draftActions(
       part: DraftPart,
       change: { specs: PartFields } | { drawings: Drawing[] | undefined }
     ) {
-      if (draft.jobId)
+      if (!draft.jobId) return
+      if (draft.editing?.model === part)
+        update(draft, {
+          editing: { ...draft.editing, model: { ...part, ...change } },
+        })
+      else if (draft.candidate === part)
+        update(draft, { candidate: { ...part, ...change } })
+      else
         update(draft, {
           parts: draft.parts?.map((item) =>
             item === part ? { ...part, ...change } : item

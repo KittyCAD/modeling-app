@@ -16,21 +16,27 @@ import {
   hasStaleDrawing,
   type PartSpecs,
   partSpecs,
-  hasEdits,
+  hasPartEdits,
 } from '@src/lib/manufacturing/draft'
-import { type Binding, usePartPicker } from '@src/lib/manufacturing/PartPicker'
+import {
+  type Binding,
+  ProjectFilesSelect,
+  RevisionModelPicker,
+  usePartPicker,
+} from '@src/lib/manufacturing/PartPicker'
 import {
   FileUploadHelp,
   ModelError,
   StepUploadHelp,
 } from '@src/lib/manufacturing/Portal'
 import {
+  type Drawing,
   EngineUnavailableError,
   sameProject,
 } from '@src/lib/manufacturing/part'
 import { Specifications } from '@src/lib/manufacturing/Specifications'
 import { isErr, reportRejection } from '@src/lib/trap'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import styles from './PartsStep.module.css'
 
@@ -41,11 +47,19 @@ export function PartsStep({
   binding,
   catalog,
   onNext,
+  revision,
 }: {
   account: FactoryAccount
   binding?: Binding
   catalog: Catalog
   onNext: () => Error | undefined
+  revision?: {
+    renderDrawings: (
+      part: DraftPart,
+      update: (drawings: Drawing[] | undefined) => void
+    ) => ReactNode
+    footer: ReactNode
+  }
 }) {
   useSignals()
   const draft = account.draft.value
@@ -88,6 +102,7 @@ export function PartsStep({
   const { entries, chooseProjectPart, project, busy, isStep, error } =
     usePartPicker({
       binding,
+      revision: !!revision,
       onReadError(entry) {
         if (!candidate || account.draft.peek() !== draft) return
         account.clearCandidate(draft, 'rejected')
@@ -112,7 +127,9 @@ export function PartsStep({
       root: project.contents.path,
       id: project.storage?.projectId,
     })
-  const sourceName = first?.source ?? project?.metadata.title
+  const sourceName = revision
+    ? project?.metadata.title
+    : (first?.source ?? project?.metadata.title)
   const cloud = first ? !!first.project.id : !!project?.storage?.projectId
   const provenance = cloud
     ? first?.project.transferToOrgId
@@ -126,9 +143,9 @@ export function PartsStep({
   const selection = picking ?? candidate?.entry
   const added = new Set(parts.map((item) => item.entry))
   const availableModels = entries.filter((entry) => !added.has(entry))
-  const part = edit?.part ?? (picking ? undefined : candidate)
-  const specs = edit?.specs ?? (part && partSpecs(part))
-  const dirty = !!edit && hasEdits(edit.specs, partSpecs(edit.part))
+  const part = edit?.model ?? (picking ? undefined : candidate)
+  const specs = part && partSpecs(part)
+  const dirty = hasPartEdits(draft)
   const pdfs = availablePDFs(part)
   const staleDrawing = part && hasStaleDrawing(part)
   const canPick = !!project && !foreignProject && availableModels.length > 0
@@ -173,7 +190,7 @@ export function PartsStep({
   useLayoutEffect(() => {
     if (focusEdit.current) editor.current?.querySelector('select')?.focus()
     focusEdit.current = false
-  }, [edit?.part])
+  }, [edit?.part, draft.picking])
 
   function clearSelection(focus: 'picker' | 'next' = 'picker') {
     if (!canEdit()) return
@@ -209,6 +226,12 @@ export function PartsStep({
 
   function editPart(part: DraftPart) {
     if (!canEdit()) return
+    if (revision && candidate) {
+      setProblem(
+        'Add this part or clear the selection before editing another part.'
+      )
+      return
+    }
     if (part === edit?.part) {
       heading.current?.focus()
       return
@@ -261,7 +284,14 @@ export function PartsStep({
   }
 
   function commitPart() {
-    if (!part || !specs || !canEdit() || !showSpecs) return
+    if (
+      !part ||
+      !specs ||
+      !canEdit() ||
+      !showSpecs ||
+      draft.picking !== undefined
+    )
+      return
     const opening = binding?.opening
     const currentProject = opening?.project.peek()
     if (
@@ -307,76 +337,116 @@ export function PartsStep({
     if (issue) setProblem(issue.message)
   }
 
-  const fields = showSpecs && (
-    <fieldset
-      ref={editor}
-      id={id + '-editor'}
-      disabled={pending || busy}
-      className={styles.fields}
-    >
-      <div className={styles.specifications}>
-        <Specifications
-          catalog={catalog}
-          fields={specs.fields}
-          onChange={(fields) => changeSpecs({ ...specs, fields })}
+  const fields =
+    revision && edit && draft.picking !== undefined ? (
+      <div id={id + '-editor'}>
+        <RevisionModelPicker
+          binding={binding}
+          parts={parts.map((item) => (item === edit.part ? edit.model : item))}
+          index={draft.picking}
+          select={(selected) => {
+            if (account.draft.peek() !== draft) return
+            focusEdit.current = true
+            const issue = account.selectModel(draft, selected, binding?.opening)
+            setProblem(issue?.message ?? '')
+          }}
+          onBack={() => {
+            focusEdit.current = true
+            account.pickModel(draft)
+          }}
         />
       </div>
-      {staleDrawing && (
-        <p className={styles.note}>
-          Some PDFs are from an earlier version. Choose from the PDFs below, or
-          save to remove the earlier PDFs.
-        </p>
-      )}
-      {pdfs.length > 0 && (
-        <details className={styles.drawings} key={part?.entry}>
-          <summary>
-            Supporting PDFs (optional)
-            {specs.pdfs.length ? ` · ${specs.pdfs.length} selected` : ''}
-          </summary>
-          <p className={styles.note}>
-            Select PDFs from this project to include with this part.
-          </p>
-          {pdfs.map((path) => (
-            <label className={styles.check} key={path}>
-              <input
-                type="checkbox"
-                checked={specs.pdfs.includes(path)}
-                onChange={(event) =>
-                  changeSpecs({
-                    ...specs,
-                    pdfs: event.currentTarget.checked
-                      ? [...specs.pdfs, path]
-                      : specs.pdfs.filter((pdf) => pdf !== path),
-                  })
-                }
-              />
-              {path}
-            </label>
-          ))}
-        </details>
-      )}
-      <div className={styles.actions}>
-        <ActionButton Element="button" type="submit" variant="primary">
-          {edit ? 'Update Part' : 'Add part'}
-        </ActionButton>
-        {edit && (
-          <ActionButton
-            Element="button"
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              if (!canEdit()) return
-              account.editPart(draft)
-              setProblem('')
-              heading.current?.focus()
-            }}
-          >
-            Cancel
-          </ActionButton>
-        )}
-      </div>
-    </fieldset>
-  )
+    ) : (
+      showSpecs && (
+        <fieldset
+          ref={editor}
+          id={id + '-editor'}
+          disabled={pending || busy}
+          className={styles.fields}
+        >
+          {revision && edit && binding && !foreignProject && (
+            <ActionButton
+              Element="button"
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="justify-self-start"
+              onClick={() => {
+                if (canEdit())
+                  account.pickModel(draft, parts.indexOf(edit.part))
+              }}
+            >
+              Replace model
+            </ActionButton>
+          )}
+          <div className={styles.specifications}>
+            <Specifications
+              catalog={catalog}
+              fields={specs.fields}
+              onChange={(fields) => changeSpecs({ ...specs, fields })}
+            />
+          </div>
+          {revision &&
+            revision.renderDrawings(part, (drawings) => {
+              if (canEdit()) account.revisePart(draft, part, { drawings })
+            })}
+          {!revision && staleDrawing && (
+            <p className={styles.note}>
+              Some PDFs are from an earlier version. Choose from the PDFs below,
+              or save to remove the earlier PDFs.
+            </p>
+          )}
+          {!revision && pdfs.length > 0 && (
+            <details className={styles.drawings} key={part?.entry}>
+              <summary>
+                Supporting PDFs (optional)
+                {specs.pdfs.length ? ` · ${specs.pdfs.length} selected` : ''}
+              </summary>
+              <p className={styles.note}>
+                Select PDFs from this project to include with this part.
+              </p>
+              {pdfs.map((path) => (
+                <label className={styles.check} key={path}>
+                  <input
+                    type="checkbox"
+                    checked={specs.pdfs.includes(path)}
+                    onChange={(event) =>
+                      changeSpecs({
+                        ...specs,
+                        pdfs: event.currentTarget.checked
+                          ? [...specs.pdfs, path]
+                          : specs.pdfs.filter((pdf) => pdf !== path),
+                      })
+                    }
+                  />
+                  {path}
+                </label>
+              ))}
+            </details>
+          )}
+          <div className={styles.actions}>
+            <ActionButton Element="button" type="submit" variant="primary">
+              {edit ? 'Update Part' : 'Add part'}
+            </ActionButton>
+            {edit && (
+              <ActionButton
+                Element="button"
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  if (!canEdit()) return
+                  account.editPart(draft)
+                  setProblem('')
+                  heading.current?.focus()
+                }}
+              >
+                Cancel
+              </ActionButton>
+            )}
+          </div>
+        </fieldset>
+      )
+    )
 
   return (
     <div className={styles.partsStep}>
@@ -411,6 +481,7 @@ export function PartsStep({
               {parts.map((part) => {
                 const row = partSpecs(part)
                 const editing = edit?.part === part
+                const model = editing ? edit.model : part
                 return (
                   <li
                     key={part.entry}
@@ -421,34 +492,45 @@ export function PartsStep({
                       <button
                         type="button"
                         className={styles.rowToggle}
-                        aria-label={`Edit ${part.entry}`}
+                        aria-label={`Edit ${model.entry}`}
                         aria-expanded={editing}
                         aria-controls={editing ? id + '-editor' : undefined}
                         onClick={() => editPart(part)}
-                        disabled={pending || busy}
+                        disabled={
+                          pending || busy || draft.picking !== undefined
+                        }
                       >
                         <CustomIcon
                           className={styles.modelIcon}
                           name="model"
                           aria-hidden
                         />
-                        <strong>{part.entry}</strong>
+                        <strong>{model.entry}</strong>
                       </button>
-                      <ActionButton
-                        Element="button"
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        iconOnly
-                        className={styles.remove}
-                        aria-label={`Remove ${part.entry}`}
-                        title="Remove from this job"
-                        onClick={() => removePart(part)}
-                        disabled={pending || busy}
-                      >
-                        <CustomIcon name="trash" aria-hidden />
-                      </ActionButton>
+                      {(!revision || parts.length > 1) && (
+                        <ActionButton
+                          Element="button"
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          iconOnly
+                          className={styles.remove}
+                          aria-label={`Remove ${model.entry}`}
+                          title="Remove from this job"
+                          onClick={() => removePart(part)}
+                          disabled={
+                            pending || busy || draft.picking !== undefined
+                          }
+                        >
+                          <CustomIcon name="trash" aria-hidden />
+                        </ActionButton>
+                      )}
                     </div>
+                    {revision && model.project.version && (
+                      <p className={styles.meta}>
+                        Saved version {model.project.version}
+                      </p>
+                    )}
                     {editing ? (
                       fields
                     ) : (
@@ -474,7 +556,8 @@ export function PartsStep({
             </ul>
           )}
           <output className="sr-only">{feedback}</output>
-          {!showPicker &&
+          {parts.length < 100 &&
+            !showPicker &&
             !edit &&
             (canPick ? (
               <ActionButton
@@ -500,33 +583,16 @@ export function PartsStep({
             ))}
           {!edit && showPicker && (
             <div className={styles.section}>
-              <label className={styles.picker}>
-                Project Files
-                <span className={styles.selectWrap}>
-                  <CustomIcon
-                    className={styles.modelIcon}
-                    name="model"
-                    aria-hidden
-                  />
-                  <select
-                    ref={modelSelect}
-                    value={modelValue}
-                    aria-describedby={id + (readingError ? '-error' : '-guide')}
-                    aria-invalid={!!readingError && !engineUnavailable}
-                    disabled={pending || busy || !canPick}
-                    aria-busy={busy}
-                    onChange={(event) => choose(event.currentTarget.value)}
-                  >
-                    <option value="">Select a KCL model</option>
-                    {canPick &&
-                      availableModels.map((entry) => (
-                        <option key={entry} value={entry}>
-                          {entry}
-                        </option>
-                      ))}
-                  </select>
-                </span>
-              </label>
+              <ProjectFilesSelect
+                ref={modelSelect}
+                entries={canPick ? availableModels : []}
+                value={modelValue}
+                aria-describedby={id + (readingError ? '-error' : '-guide')}
+                aria-invalid={!!readingError && !engineUnavailable}
+                disabled={pending || busy || !canPick}
+                aria-busy={busy}
+                onChange={(event) => choose(event.currentTarget.value)}
+              />
               <p
                 id={id + '-guide'}
                 className={styles.note}
@@ -569,7 +635,7 @@ export function PartsStep({
                   className={styles.message}
                 />
               )}
-              {isStep ? (
+              {!revision && isStep ? (
                 <StepUploadHelp />
               ) : !entries.length && !foreignProject ? (
                 <FileUploadHelp />
@@ -666,22 +732,26 @@ export function PartsStep({
           </Dialog>
         )}
       </div>
-      <footer className={styles.footer}>
-        {!parts.length && (
-          <p className={styles.note}>Add at least one part to continue.</p>
-        )}
-        <ActionButton
-          Element="button"
-          ref={nextButton}
-          type="button"
-          variant={selection || dirty ? 'secondary' : 'primary'}
-          disabled={!parts.length || pending || busy}
-          aria-label={returning ? undefined : 'Next: Shipping'}
-          onClick={next}
-        >
-          {returning ? 'Return to Review' : 'Next'}
-        </ActionButton>
-      </footer>
+      {revision ? (
+        revision.footer
+      ) : (
+        <footer className={styles.footer}>
+          {!parts.length && (
+            <p className={styles.note}>Add at least one part to continue.</p>
+          )}
+          <ActionButton
+            Element="button"
+            ref={nextButton}
+            type="button"
+            variant={selection || dirty ? 'secondary' : 'primary'}
+            disabled={!parts.length || pending || busy}
+            aria-label={returning ? undefined : 'Next: Shipping'}
+            onClick={next}
+          >
+            {returning ? 'Return to Review' : 'Next'}
+          </ActionButton>
+        </footer>
+      )}
     </div>
   )
 }
