@@ -44,7 +44,20 @@ export function gallery() {
     }
   }
   assembly(`${samples}/artificial-heart`, '09 Heart/01-artificial-heart.kcl')
-  assembly(`${samples}/cpu-cooler`, '10 CPU Cooler/01-cpu-cooler.kcl', 'part-cooler-')
+  const cooler = '10 CPU Cooler/01-cpu-cooler.kcl'
+  assembly(`${samples}/cpu-cooler`, cooler, 'part-cooler-')
+  // Preserve the original project and offer two restart points for a live demo.
+  const finSketch = `${files.get(cooler)}sketch001 = sketch(on = faceOf(heatFins[30], face = END)) {
+  circle1 = circle(start = [var 0.99mm, var 0mm], center = [var 0mm, var 0mm])
+  coincident([circle1.center, ORIGIN])
+  horizontal([circle1.start, ORIGIN])
+}
+`
+  files.set('10 CPU Cooler/02-fin-sketch.kcl', finSketch)
+  files.set(
+    '10 CPU Cooler/03-fin-post.kcl',
+    `${finSketch}\nprobe = extrude(region(point = [0, 0], sketch = sketch001), length = 5, method = NEW)\n`
+  )
   const wheel = '01 Wheel/01-wheel-assembled.kcl'
   assembly(`${samples}/car-wheel-assembly`, wheel, 'part-wheel-')
   files.set(

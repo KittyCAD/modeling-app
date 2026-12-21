@@ -1,9 +1,41 @@
 # Implicit editor demo
 
+## Short assembly rehearsal
+
+1. In **Implicit**, open `10 CPU Cooler/01-cpu-cooler.kcl`. Show the first mesh and watch the footer as it refines. Look down the Z axis at the centre of the uppermost fin. Zoom in, set the filter to **Faces**, then right-click the flat cap and choose **Start sketch on selection**. Check for `faceOf(heatFins[30], face = END)` in the generated sketch.
+2. Draw a centre circle at the sketch origin with a radius of about 1 mm. Exit the sketch. For an exact restart, open `10 CPU Cooler/02-fin-sketch.kcl`. Append the line below to that file or open `03-fin-post.kcl`. Inspect the new solid from the side. The post runs from Z = 156 to 161 mm and brings the assembly from 84 to 85 bodies.
+3. Open `01 Wheel/01-wheel-assembled.kcl`. For the live edit, wait for the native handoff or switch to **B-rep**. Choose **Bodies**, pick the tire, then use **Translate** with global X = 100 mm and Y = Z = 0. Submit, pick the moved tire and check that the rest stayed put. The restart file is `01 Wheel/01-wheel-exploded.kcl`. Use the wheel for STEP export.
+
+```kcl
+probe = extrude(region(point = [0, 0], sketch = sketch001), length = 5, method = NEW)
+```
+
+The default single-server setup below lets you control when to switch to B-rep. To try automatic handoff, start a second copy of the same Engine on public port 18391 and metrics port 18392. For this example use 18389 and 18390 for the first Engine. Run this from the app checkout.
+
+```sh
+ZDS_GALLERY_PORT=15389 ZDS_GALLERY_ENGINE_PORT=18389 \
+  ZDS_GALLERY_BACKGROUND_ENGINE_PORT=18391 ZDS_GALLERY_EDITABLE_NATIVE=1 \
+  node tools/implicit-preview/serve-gallery.mjs
+```
+
+Open http://127.0.0.1:15389/demo. Handoff can finish before a presenter starts drawing. The browser harness could hold earlier native results to exercise the implicit sketch path. The final run recorded no held results. It used a code edit for the extrusion. Opening the restart files leaves edits to earlier files intact.
+
+For copied-cap authoring use a matching app Wasm and Engine interpreter. The rehearsal used the app's `rust/kcl-lib/src/std/sketch.rs` in the Engine's locked kcl-lib 0.2.202 build. A stock registry build alone does not include that change. From the Engine checkout, after configuring the SDK, build the matching binary with a temporary Cargo override. This keeps the registry source and lockfile intact.
+
+```sh
+cargo fetch --locked
+override_dir=$(mktemp -d)
+cp -R "${CARGO_HOME:-$HOME/.cargo}"/registry/src/index.crates.io-*/kcl-lib-0.2.202 "$override_dir/lib"
+cp ../modeling-app/rust/kcl-lib/src/std/sketch.rs "$override_dir/lib/src/std/sketch.rs"
+cargo build --locked --release --no-default-features --bin engine-api --config "paths=['$override_dir/lib']"
+```
+
+Use this binary for both processes and skip the stock build below.
+
 ## Click-through gallery
 
 Use sibling checkouts of `modeling-app` on `kurt-implicit-mesh-benchmark` and `engine` on `spike/implicit-hybrid`.
-For all 33 demos, also check out `KittyCAD/kcl-corpus` alongside them
+For all 35 demos, also check out `KittyCAD/kcl-corpus` alongside them
 (tested at `77edb66c782851f64fd8889bb3a711de3f391d5f`). Without it, six
 extra models including the tractor are skipped.
 
@@ -23,7 +55,7 @@ In a second terminal at the modeling-app root run
 node tools/implicit-preview/serve-gallery.mjs
 ```
 
-Expect 93 KCL files including imported parts. In one Chrome tab in a fresh
+Expect 95 KCL files including imported parts. In one Chrome tab in a fresh
 profile, open http://127.0.0.1:15289/demo. The engine accepts one connected
 editor at a time. The gallery launcher uses browser-local project storage,
 enables implicit execution, builds progressive meshes and requests CAD selection data.
