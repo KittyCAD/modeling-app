@@ -176,9 +176,12 @@ Expand or collapse a project by selecting its name. Counts reflect loaded
 chats or, during a search, matching chats.
 
 Choose **New chat** beside search, in the empty Chats list or in the Zookeeper
-header. Each opens the first prompt for the current project. If you already
-have an unsent first prompt, **Resume draft** brings back its text and
-attachments. Unsent replies stay with their original conversations.
+header. The selected **New chat** row shows the destination project and
+**Draft** before you type. It appears first in **Recent** or under the
+destination in **By project**. Leave it blank and it disappears when you
+switch chats. Once you type or attach a file, **Resume draft** brings you
+back to that prompt. Sending it turns the draft into a conversation.
+Unsent replies stay with their original conversations.
 Finish or stop work and resolve queued messages before starting another chat.
 
 Chats expands Zookeeper if needed or adds it if missing. Workspace Undo
@@ -190,8 +193,10 @@ On Home, opening a chat switches the preview in place. In Modeling it focuses
 an existing tab for the project or opens a new one, leaving the previous tab
 open. Background agents keep working.
 
-Chats starts open on the Home dashboard. In a project preview or
-Modeling, it starts collapsed when empty. After a manual collapse, a badge
+Following a conversation from Chats keeps the list open in the destination’s
+default layout. Studio respects custom layouts and manual collapses.
+Sending the first prompt on Home keeps Chats open if it was open, or folded
+if it was folded. After a manual collapse, a badge
 counts chats with unread responses, questions, or errors. A chat stays unread
 while Zookeeper is hidden. Showing the chat clears its dot and bold title.
 Progress updates change only the status indicator.

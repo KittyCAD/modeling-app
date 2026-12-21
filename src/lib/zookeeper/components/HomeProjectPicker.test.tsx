@@ -9,6 +9,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { contribute, Registry } from 'plankton'
 import { signal } from '@preact/signals-core'
 import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
+import {
+  homeComposerHandoff,
+  homeComposerPrompts,
+} from '@src/lib/zookeeper/registry/composer'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
@@ -66,6 +70,7 @@ beforeEach(async () => {
   settled.value = []
   await registry.configure([
     composerDrafts,
+    homeComposerHandoff,
     contribute(homeProjectEntriesFacet, () => projects.value),
     contribute(homeProjectLoadingLibraryIdsFacet, () => loading.value),
     contribute(homeProjectSettledLibraryIdsFacet, () => settled.value),
@@ -101,6 +106,19 @@ it('keeps the chooser during discovery and hides it when the library is empty', 
     projects.value = entries
   })
   expect(picker()).toBeVisible()
+})
+
+it('retargets a blank New chat only after the selected project opens', async () => {
+  const sessions = registry.required(homeComposerPrompts)
+  sessions.startDraft()
+  const opening = Promise.withResolvers<boolean>()
+  open.mockReturnValue(opening.promise)
+  render(<HomeProjectPicker />)
+  fireEvent.click(screen.getByRole('combobox', { name: 'Project' }))
+  fireEvent.click(await screen.findByRole('option', { name: 'Box' }))
+  expect(sessions.draftRequest.peek()?.key).toBe(firstPromptKey())
+  await act(async () => opening.resolve(true))
+  expect(sessions.draftRequest.peek()?.key).toBe(firstPromptKey('/box'))
 })
 
 it('searches writable projects and keeps the draft visible until the destination opens', async () => {

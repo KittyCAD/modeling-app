@@ -83,7 +83,8 @@ export const recentChatsArea = factory({
         availableProjects.value,
         (project) =>
           loaded.value.get(conversationProjectPath(project) ?? '') ?? [],
-        drafts.current.value?.current.value.firstPrompts.value ?? []
+        drafts.current.value?.current.value.firstPrompts.value ?? [],
+        composer.current.value?.draftRequest.value
       )
     )
     const recent = new Map<string, Map<string, ProjectConversationSummary>>()

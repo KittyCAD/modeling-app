@@ -262,8 +262,9 @@ export const ZookeeperConversationPane = (props: {
         )}
         onProcess={(prompt, mode, attachments) => {
           const first = !hasStartedConversation(controller)
-          if (controller.sendOrQueue(prompt, mode, attachments) && first)
-            props.composer?.onFirstPrompt?.()
+          const accepted = controller.sendOrQueue(prompt, mode, attachments)
+          if (accepted && first) props.composer?.onFirstPrompt?.()
+          return accepted
         }}
         onReconnect={() => {
           if (

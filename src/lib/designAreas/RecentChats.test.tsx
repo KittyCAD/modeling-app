@@ -38,6 +38,7 @@ import {
 import { routerService } from '@src/registry/contracts/router'
 
 const sessions = createComposerSessions()
+const isLoggedIn = signal(true)
 const drafts = signal(createComposerDrafts().drafts)
 function arrangement(layout: Layout, id = 'home.dashboard') {
   return createArrangement(
@@ -60,6 +61,7 @@ const navigate = vi.fn()
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
+    auth: { isLoggedIn },
     registry: {
       required: () => ({
         rows,
@@ -83,15 +85,14 @@ vi.mock('@src/lib/boot', () => ({
 }))
 
 beforeEach(() => {
+  isLoggedIn.value = true
   drafts.value = createComposerDrafts().drafts
   viewPreference.value = createChatViewPreference()
   unread.value = new Set()
   rows.value = chats
   history.hasMore.value = true
   history.loading.value = false
-  sessions.clearHomeFocus()
-  sessions.setActiveKey(undefined)
-  sessions.selection.value = undefined
+  sessions.reset()
   navigate.mockReset()
   active.value = arrangement(home)
 })
@@ -157,6 +158,36 @@ it('keeps unread chats discoverable in collapsed projects and in search', () => 
   expect(navigate).not.toHaveBeenCalled()
 })
 
+it('reveals a requested draft in a folded group without losing the search', () => {
+  const existing = { ...chats[0], id: 'existing', projectName: 'New project' }
+  rows.value = [existing]
+  render(<RecentChats />)
+  fireEvent.click(screen.getByRole('button', { name: 'By project' }))
+  const search = screen.getByRole('searchbox')
+  fireEvent.change(search, { target: { value: 'teeth' } })
+  const group = screen.getByRole('button', { name: 'New project 1 match' })
+  fireEvent.click(group)
+  expect(group).toHaveAttribute('aria-expanded', 'false')
+  act(() => {
+    sessions.startDraft()
+    const draft = {
+      key: firstPromptKey(),
+      label: 'New chat',
+      projectName: 'New project',
+      blank: true,
+    }
+    rows.value = [draft, existing]
+  })
+  expect(group).toHaveAttribute('aria-expanded', 'true')
+  expect(search).toHaveValue('teeth')
+  expect(screen.getByRole('button', { current: true })).toHaveAccessibleName(
+    /New chat New project Draft/
+  )
+  fireEvent.change(search, { target: { value: 'adjust' } })
+  expect(screen.queryByText('Draft')).toBeNull()
+  expect(screen.getByText('Adjust teeth')).toBeVisible()
+})
+
 it('keeps the view and search local to each Chats Area', () => {
   render(
     <>
@@ -190,6 +221,13 @@ it('waits for history before showing an empty inbox', () => {
   render(<RecentChats />)
   expect(screen.getByRole('status')).toHaveTextContent('Loading')
   expect(screen.queryByText('No recent chats')).toBeNull()
+})
+
+it('does not start a draft in the signed-out Home composer', () => {
+  isLoggedIn.value = false
+  render(<RecentChats />)
+  fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+  expect(sessions.draftRequest.value).toBeUndefined()
 })
 
 it.each(['visible', 'collapsed', 'missing'])(
@@ -254,6 +292,7 @@ it.each(['visible', 'collapsed', 'missing'])(
     fireEvent.click(button)
     const prompt = await screen.findByLabelText('Ask Zookeeper')
     await waitFor(() => expect(prompt).toHaveFocus())
+    expect(sessions.draftRequest.value?.key).toBe(firstPromptKey())
     expect(prompt).toHaveValue('draft')
     button.focus()
     fireEvent.click(button)

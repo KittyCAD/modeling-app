@@ -534,15 +534,20 @@ test(
     await expect(
       chats.getByRole('heading', { name: 'No recent chats' })
     ).toBeVisible()
-    await chats
-      .getByRole('button', {
-        name: 'New chat in Cloud memory model',
-        exact: true,
-      })
-      .click()
+    const newChat = chats.getByRole('button', {
+      name: 'New chat in Cloud memory model',
+      exact: true,
+    })
+    await newChat.click()
     await expect(prompt).toBeFocused()
     await expect(project).toHaveValue('Cloud memory model')
     await expect(page).toHaveURL(url)
+    const blank = chats.getByRole('button', {
+      name: /New chat.*Cloud memory model.*Draft/,
+    })
+    await expect(blank).toHaveAttribute('aria-current', 'true')
+    await newChat.click()
+    await expect(blank).toHaveCount(1)
 
     await prompt.fill('Make a bracket')
     const resume = chats.getByRole('button', {
@@ -551,9 +556,10 @@ test(
     })
     await expect(resume.locator('svg')).toBeVisible()
     const draft = chats.getByRole('button', {
-      name: /Make a bracket.*Cloud memory model/,
+      name: /Make a bracket.*Cloud memory model.*Draft/,
     })
-    await expect(draft).toBeVisible()
+    await expect(draft).toHaveAttribute('aria-current', 'true')
+    await expect(blank).toHaveCount(0)
     const search = await chats.getByRole('searchbox').boundingBox()
     const action = await resume.boundingBox()
     const firstChat = await draft.boundingBox()
@@ -618,12 +624,18 @@ test(
     await project.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(project).toHaveValue('Cloud memory model')
+    await page.getByRole('button', { name: 'Expand Chats' }).click()
+    const chats = page.getByRole('region', { name: 'Chats', exact: true })
     await prompt.fill('Design a base plate')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(prompt).toHaveValue('')
     await expect(
       page.getByRole('button', { name: 'Expand Manufacturing' })
     ).toBeVisible()
+    await expect(
+      chats.getByRole('button', { name: /Design a base plate/ })
+    ).toHaveAttribute('aria-current', 'true')
+    await expect(chats.getByText('Draft', { exact: true })).toHaveCount(0)
     await expect(page.locator('[data-area-type="kcl.modeling"]')).toBeVisible()
     await page
       .getByRole('region', { name: 'Zookeeper', exact: true })
@@ -794,9 +806,12 @@ test(
     await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const header = page.locator('[data-area-type="home.composer"] > header')
+    await page.getByRole('button', { name: 'Expand Chats' }).click()
+    const chats = page.getByRole('region', { name: 'Chats', exact: true })
+    await header.getByRole('button', { name: 'New chat', exact: true }).click()
     await expect(
-      header.getByRole('button', { name: 'New chat', exact: true })
-    ).toBeVisible()
+      chats.getByRole('button', { name: /New chat.*New project.*Draft/ })
+    ).toHaveAttribute('aria-current', 'true')
     await prompt.fill('Design a bracket')
     const resume = header.getByRole('button', {
       name: 'Resume draft',

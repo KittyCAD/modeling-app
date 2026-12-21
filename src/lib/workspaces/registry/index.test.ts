@@ -20,6 +20,7 @@ import {
   collapseOthers,
   createArrangement,
   leaves,
+  revealDefaultArea,
   updateLayout,
   validLayout,
 } from '@src/lib/workspaces/layout'
@@ -648,6 +649,58 @@ it('collapses the other placements as one saved edit with Undo and Redo', () => 
   expect(open().get()).toEqual(
     updateLayout(focused, 'custom', () => area('custom', 'global', 'docs'))
   )
+})
+
+it('carries Chats through a Home send in the same undo step as folding the tools', () => {
+  const arrangement = createArrangement(newProjectHome, undefined, {
+    getItem: () => null,
+    setItem: vi.fn(),
+  })
+  const original = arrangement.get()
+  collapseOthers(
+    arrangement,
+    (item) => item.areaId === 'ttc' || item.areaId === recentChats.areaId,
+    recentChats.areaId
+  )
+  expect(
+    leaves(arrangement.get())
+      .filter((item) => !item.collapsed)
+      .map((item) => item.areaId)
+  ).toEqual([recentChats.areaId, 'ttc'])
+  arrangement.undo()
+  expect(arrangement.get()).toEqual(original)
+  expect(arrangement.canUndo()).toBe(false)
+})
+
+it('respects manual folds and customized layouts when following an Area', () => {
+  let value: string | null = null
+  const open = () =>
+    createArrangement(homePreview, undefined, {
+      getItem: () => value,
+      setItem: (_, next) => {
+        value = next
+      },
+    })
+  const arrangement = open()
+  collapseOthers(arrangement, (item) => item.areaId === 'ttc')
+  const folded = arrangement.get()
+  const visible = revealDefaultArea(arrangement, recentChats.areaId)
+  expect(
+    leaves(visible).find((item) => item.id === recentChats.id)?.collapsed
+  ).toBe(false)
+  arrangement.set(visible)
+  arrangement.set(folded)
+  const restored = open()
+  expect(revealDefaultArea(restored, recentChats.areaId)).toBe(restored.get())
+
+  value = null
+  const custom = open()
+  custom.set(
+    updateLayout(custom.get(), 'cad', () => area('custom', 'global', 'docs'))
+  )
+  expect(revealDefaultArea(custom, recentChats.areaId)).toBe(custom.get())
+  custom.set(area('ttc', 'project'))
+  expect(revealDefaultArea(custom, recentChats.areaId)).toBe(custom.get())
 })
 
 it('leaves the workspace alone without a visible target or during Arrange', () => {

@@ -12,6 +12,7 @@ import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { isHomePreview, workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
 import { collapseOthers, leaves, revealArea } from '@src/lib/workspaces/layout'
+import { recentChats } from '@src/lib/workspaces/presets'
 import {
   conversationKey,
   type HomePrompt,
@@ -29,9 +30,11 @@ import {
 import { routerService } from '@src/registry/contracts/router'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
+type ChatLink = { conversationId?: string }
+
 export function useRecentChatNavigation() {
   useSignals()
-  const { registry } = useApp()
+  const { registry, auth } = useApp()
   const chat = useContext(ProjectZookeeperContext)
   const preview = useContext(HomePreviewContext)
   const home = !chat || preview
@@ -40,13 +43,17 @@ export function useRecentChatNavigation() {
   const router = registry.optional(routerService)
   const pending = useRef<(() => void) | undefined>(undefined)
   useEffect(() => () => pending.current?.(), [])
-  function focusConversation() {
+  function focusConversation(keepChatsOpen = false) {
     const arrangement = tabs?.selection.peek()?.arrangement
     if (!arrangement) return
     // Keep the conversation and its preview side by side, wherever they moved.
     collapseOthers(
       arrangement,
-      (item) => item.areaId === 'ttc' || item.areaId === 'kcl.modeling'
+      (item) =>
+        item.areaId === 'ttc' ||
+        item.areaId === 'kcl.modeling' ||
+        item.areaId === recentChats.areaId,
+      keepChatsOpen ? recentChats.areaId : undefined
     )
   }
   function reveal(areaId: string) {
@@ -67,9 +74,10 @@ export function useRecentChatNavigation() {
   }
   async function openProject(
     project: ChatProject,
-    { conversationId, prompt }: { conversationId?: string; prompt?: HomePrompt }
+    { link, prompt }: { link?: ChatLink; prompt?: HomePrompt }
   ) {
     if (!tabs || !router || !sessions) return false
+    const conversationId = link?.conversationId
     const destination = chatDestination(tabs, project, home)
     if (home)
       prepareHomeChatTransition(
@@ -79,6 +87,12 @@ export function useRecentChatNavigation() {
     sessions.select(project, conversationId)
     const request = sessions.selection.peek()
     if (prompt) {
+      const source = tabs.selection.peek()?.arrangement
+      const keepChatsOpen =
+        source &&
+        leaves(source.get()).some(
+          (item) => item.areaId === recentChats.areaId && !item.collapsed
+        )
       const handoff = registry.required(zookeeperQuickPromptService)
       const sent = await handoff.openOnHome(destination, prompt)
       const active = tabs.items
@@ -92,15 +106,23 @@ export function useRecentChatNavigation() {
         isHomePreview(active) &&
         matchesChatProject(active.opening.project.peek(), project)
       )
-        focusConversation()
+        focusConversation(keepChatsOpen)
       return sent
     }
-    await router.navigate(destination.href, { state: destination.state })
+    const state = link
+      ? {
+          ...destination.state,
+          revealArea: tabs.requestArea(destination.href, recentChats.areaId, {
+            keepVisibleIn: home ? 'home.preview' : 'modeling',
+          }),
+        }
+      : destination.state
+    await router.navigate(destination.href, { state })
     if (sessions.selection.peek() !== request) return false
     reveal('ttc')
     return true
   }
-  async function navigate(project?: HomeProjectEntry, conversationId?: string) {
+  async function navigate(project?: HomeProjectEntry, link?: ChatLink) {
     if (!tabs || !router || !sessions) return false
     if (!project) {
       if (
@@ -110,7 +132,14 @@ export function useRecentChatNavigation() {
       ) {
         const openHome = () =>
           router.navigate(PATHS.HOME, {
-            state: workspaceTabHistory(homeTabId(tabs)),
+            state: {
+              ...workspaceTabHistory(homeTabId(tabs)),
+              revealArea:
+                link &&
+                tabs.requestArea(PATHS.HOME, recentChats.areaId, {
+                  keepVisibleIn: 'home.dashboard',
+                }),
+            },
           })
         if (preview) await returnToHomeChat(registry, openHome)
         else await openHome()
@@ -129,10 +158,10 @@ export function useRecentChatNavigation() {
         ? { kind: 'cloud' as const, id: project.remoteProjectId }
         : undefined
     if (!ref) return false
-    return openProject(ref, { conversationId })
+    return openProject(ref, { link })
   }
-  function open(project?: HomeProjectEntry, conversationId?: string) {
-    return navigate(project, conversationId).catch((error) => {
+  function open(project?: HomeProjectEntry, link?: ChatLink) {
+    return navigate(project, link).catch((error) => {
       reportRejection(error)
       return false
     })
@@ -164,6 +193,8 @@ export function useRecentChatNavigation() {
       }
       id = target
     }
+    // Home shows the sign-in prompt in place of an editable draft.
+    if (!chat && !auth.isLoggedIn.peek()) return
     if (chat) {
       const project = chat.opening.project.peek()
       const controller = chat.controller.peek()
@@ -190,6 +221,7 @@ export function useRecentChatNavigation() {
         )
       }
     }
+    sessions?.startDraft(chat?.opening.project.peek().contents.path)
     if (source && surface && id) focusFirstPrompt(surface, id, source)
   }
   function focusFirstPrompt(
@@ -234,6 +266,8 @@ export function useRecentChatNavigation() {
   }
   return {
     open,
+    openChat: (project?: HomeProjectEntry, conversationId?: string) =>
+      open(project, { conversationId }),
     focusConversation,
     newChat,
     openNewProject: (project: ChatProject, prompt: HomePrompt) =>

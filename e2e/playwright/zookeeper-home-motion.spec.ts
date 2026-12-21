@@ -155,6 +155,7 @@ test(
     expect(await send.evaluate((finish) => finish())).toEqual(unfolding)
     await expect(tools).toHaveAttribute('aria-orientation', 'horizontal')
     await expect(tools.getByRole('button')).toHaveCount(3)
+    await expect(chats).toBeHidden()
     await expect(projects).toBeHidden()
     expect(await chatHeight()).toBeGreaterThan(initialHeight)
     await tools.getByRole('button', { name: 'Expand Projects' }).click()
@@ -175,13 +176,15 @@ test(
       down: false,
       welcomeFades: true,
     })
-    const expandChats = page.getByRole('button', { name: 'Expand Chats' })
-    await expandChats.click()
+    await page.getByRole('button', { name: 'Expand Chats' }).click()
+    const grouped = chats.getByRole('button', { name: 'By project' })
+    await grouped.click()
     const chat = chats.getByRole('button', { name: /Check the bracket/ })
     const reopen = await observeMove()
     await chat.click()
     await expect(transcript).toContainText('Checks complete.')
     expect(await reopen.evaluate((finish) => finish())).toEqual(unfolding)
+    await expect(grouped).toHaveAttribute('aria-pressed', 'true')
 
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const url = page.url()
@@ -196,10 +199,14 @@ test(
     await expect(prompt).toBeFocused()
     await expect(picker).toHaveValue(project.title)
     await expect(page).toHaveURL(url)
-    await expandChats.click()
+    const blank = chats
+      .getByRole('list', { name: project.title, exact: true })
+      .getByRole('button', { name: /New chat.*Draft/ })
+    await expect(blank).toHaveAttribute('aria-current', 'true')
     const instant = await observeMove()
     await chat.click()
     await expect(transcript).toContainText('Checks complete.')
+    await expect(blank).toHaveCount(0)
     expect(await instant.evaluate((finish) => finish())).toEqual({
       intermediate: false,
       down: true,

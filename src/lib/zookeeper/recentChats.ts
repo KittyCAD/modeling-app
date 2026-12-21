@@ -1,6 +1,7 @@
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import {
   firstPromptKey,
+  type DraftRequest,
   type FirstPrompt,
 } from '@src/lib/zookeeper/composerDrafts'
 import { summarizePrompt } from '@src/lib/zookeeper/conversationStatus'
@@ -44,6 +45,7 @@ export interface RecentChat {
   projectName: string
   id?: string
   label: string
+  blank?: boolean
   status: ProjectConversationSummary['status']
   queuedPromptCount?: number
   updatedAt: number
@@ -54,7 +56,8 @@ export function chatRows(
   summaries: (
     project: HomeProjectEntry
   ) => readonly ProjectConversationSummary[],
-  drafts: readonly FirstPrompt[]
+  drafts: readonly FirstPrompt[],
+  requested?: DraftRequest
 ) {
   const rows = new Map<string, RecentChat>()
   const byPath = new Map<string, HomeProjectEntry>()
@@ -73,22 +76,27 @@ export function chatRows(
       })
     }
   }
-  for (const draft of drafts) {
-    const project = draft.projectPath
-      ? byPath.get(draft.projectPath)
-      : undefined
-    if (draft.projectPath && !project) continue
-    const key = firstPromptKey(draft.projectPath)
+  function addDraft(projectPath?: string, draft?: FirstPrompt) {
+    const project = projectPath ? byPath.get(projectPath) : undefined
+    if (projectPath && !project) return
+    const key = firstPromptKey(projectPath)
     rows.set(key, {
       key,
       project,
       projectName: project ? getHomeProjectDisplayName(project) : 'New project',
-      label: summarizePrompt(draft.text) ?? 'Attachment',
+      label: draft ? (summarizePrompt(draft.text) ?? 'Attachment') : 'New chat',
+      blank: !draft,
       status: 'idle',
-      updatedAt: draft.updatedAt,
+      updatedAt: draft?.updatedAt ?? 0,
     })
   }
-  return [...rows.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+  for (const draft of drafts) addDraft(draft.projectPath, draft)
+  if (requested && !rows.has(requested.key)) addDraft(requested.projectPath)
+  const pinned = requested && rows.get(requested.key)
+  if (pinned) rows.delete(pinned.key)
+  const sorted = [...rows.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+  if (pinned) sorted.unshift(pinned)
+  return sorted
 }
 
 export function filterChats(rows: readonly RecentChat[], search: string) {

@@ -112,7 +112,7 @@ export interface ZookeeperConversationProps {
     request: string,
     mode: MlCopilotModeId | undefined,
     attachments: File[]
-  ) => void
+  ) => boolean
   onCancel: () => void
   onMigrateKcl?: () => void
   onRestoreMigration?: () => void
@@ -635,7 +635,7 @@ export const ZookeeperConversationInput = (
           )
         })
         .catch(reportRejection)
-    } else {
+    } else if (submitted !== false) {
       setValue('')
       setAttachments([])
     }

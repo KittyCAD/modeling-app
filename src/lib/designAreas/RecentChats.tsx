@@ -3,12 +3,20 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import styles from './DesignAreas.module.css'
 import ms from 'ms'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
+import type { DraftRequest } from '@src/lib/zookeeper/composerDrafts'
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import {
@@ -18,6 +26,7 @@ import {
   type RecentChat,
 } from '@src/lib/zookeeper/recentChats'
 import { zookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
+import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
 import chatStyles from './RecentChats.module.css'
 
@@ -124,14 +133,18 @@ function ChatRow({
           </span>
         )}
       </span>
-      {updated && (
-        <time
-          className={`${chatStyles.age} shrink-0 text-xs tabular-nums text-2`}
-          dateTime={updated.toISOString()}
-          title={updated.toLocaleString()}
-        >
-          {now - row.updatedAt < 60_000 ? 'now' : ms(now - row.updatedAt)}
-        </time>
+      {!row.id ? (
+        <span className="shrink-0 text-xs text-2">Draft</span>
+      ) : (
+        updated && (
+          <time
+            className={`${chatStyles.age} shrink-0 text-xs tabular-nums text-2`}
+            dateTime={updated.toISOString()}
+            title={updated.toLocaleString()}
+          >
+            {now - row.updatedAt < 60_000 ? 'now' : ms(now - row.updatedAt)}
+          </time>
+        )
       )}
       {unread && <UnreadDot />}
     </button>
@@ -139,6 +152,7 @@ function ChatRow({
 }
 
 function groupCount(count: number, searching: boolean, hasMore: boolean) {
+  if (!count) return ''
   if (searching) return `${count} ${count === 1 ? 'match' : 'matches'}`
   if (hasMore) return `${count} loaded`
   return `${count} ${count === 1 ? 'chat' : 'chats'}`
@@ -149,15 +163,20 @@ function ProjectGroup({
   count,
   unread,
   initiallyOpen,
+  reveal,
   children,
 }: {
   name: string
   count: string
   unread: boolean
   initiallyOpen: boolean
+  reveal?: DraftRequest
   children: ReactNode
 }) {
   const [expanded, setExpanded] = useState(initiallyOpen)
+  useLayoutEffect(() => {
+    if (reveal) setExpanded(true)
+  }, [reveal])
   return (
     <li className={chatStyles.project}>
       <button
@@ -194,10 +213,18 @@ function ProjectGroup({
 export function RecentChats() {
   useSignals()
   const { registry } = useApp()
-  const { open, newChat, activeKey } = useRecentChatNavigation()
+  const { openChat, newChat, activeKey } = useRecentChatNavigation()
   const inbox = registry.required(recentChatsService)
   const history = registry.optional(zookeeperHomeService)?.history
-  const [query, setQuery] = useState('')
+  const request = registry.optional(homeComposerPrompts)?.draftRequest.value
+  const [{ query, searchedDuring }, setSearch] = useState({
+    query: '',
+    searchedDuring: request,
+  })
+  const list = useRef<HTMLUListElement>(null)
+  useLayoutEffect(() => {
+    if (request && list.current) list.current.scrollTop = 0
+  }, [request])
   // New Areas inherit the last choice without switching an open duplicate.
   const preference = inbox.viewPreference.value
   const selection = useMemo(() => signal(preference.current), [preference])
@@ -211,7 +238,16 @@ export function RecentChats() {
   const chats = inbox.rows.value
   const hasMore = history?.hasMore.value ?? false
   const empty = !chats.length && !hasMore && !history?.loading.value
-  const rows = filterChats(chats, query)
+  const matches = filterChats(chats, query)
+  // Keep the current search intact. The next edit filters the draft normally.
+  const pinned =
+    request &&
+    request !== searchedDuring &&
+    chats[0]?.key === request.key &&
+    !matches.includes(chats[0])
+      ? chats[0]
+      : undefined
+  const rows = pinned ? [pinned, ...matches] : matches
   const searching = !!query.trim()
   const unread = inbox.unread.value
   function renderChat(row: RecentChat) {
@@ -219,11 +255,15 @@ export function RecentChats() {
       <li key={row.key} className="min-w-0">
         <ChatRow
           row={row}
-          active={row.key === activeKey}
+          active={row.key === (request?.key ?? activeKey)}
           unread={unread.has(row.key)}
           grouped={byProject}
           now={now}
-          onOpen={() => void open(row.project, row.id)}
+          onOpen={
+            row.key === request?.key
+              ? newChat
+              : () => void openChat(row.project, row.id)
+          }
         />
       </li>
     )
@@ -249,7 +289,9 @@ export function RecentChats() {
                     label="Search chats"
                     placeholder="Search chats…"
                     query={query}
-                    onChange={setQuery}
+                    onChange={(query) =>
+                      setSearch({ query, searchedDuring: request })
+                    }
                   />
                   <NewChatButton location="list" onClick={newChat} />
                 </div>
@@ -277,6 +319,7 @@ export function RecentChats() {
             )}
           </div>
           <ul
+            ref={list}
             key={view + query}
             className={`${styles.history} overflow-y-auto`}
           >
@@ -285,7 +328,14 @@ export function RecentChats() {
                   <ProjectGroup
                     key={key}
                     name={group[0].projectName}
-                    count={groupCount(group.length, searching, hasMore)}
+                    count={groupCount(
+                      group[0].blank || group[0] === pinned
+                        ? group.length - 1
+                        : group.length,
+                      searching,
+                      hasMore
+                    )}
+                    reveal={request?.key === key ? request : undefined}
                     unread={group.some((row) => unread.has(row.key))}
                     initiallyOpen={
                       searching ||

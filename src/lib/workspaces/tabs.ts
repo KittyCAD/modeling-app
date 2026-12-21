@@ -196,7 +196,12 @@ export function createWorkspaceTabs(
   const homeEntries = new Map<string, string>()
   // Back and Forward can replay history state; only a pending request reveals a pane.
   let pendingReveal:
-    | { href: string; areaId: string; requestId: string }
+    | {
+        href: string
+        areaId: string
+        requestId: string
+        keepVisibleIn?: string
+      }
     | undefined
   const layouts = new Map<string, Map<string, Arrangement>>()
   const presentations = new Map<string, Map<symbol, EditorAreaGroup>>()
@@ -284,8 +289,17 @@ export function createWorkspaceTabs(
     get selection(): WorkspaceSelection {
       return selection
     },
-    requestArea(href: string, areaId: string) {
-      pendingReveal = { href, areaId, requestId: crypto.randomUUID() }
+    requestArea(
+      href: string,
+      areaId: string,
+      options?: { keepVisibleIn: string }
+    ) {
+      pendingReveal = {
+        href,
+        areaId,
+        requestId: crypto.randomUUID(),
+        ...options,
+      }
       return pendingReveal
     },
     // Only the destination host can claim a request. A history entry on its
@@ -297,14 +311,22 @@ export function createWorkspaceTabs(
         !route ||
         !pendingReveal ||
         active?.arrangement !== arrangement ||
-        route.state?.workspaceTabId !== active.tabId ||
-        route.state?.revealArea?.requestId !== pendingReveal.requestId ||
-        route.pathname + route.search !== pendingReveal.href
+        workspaceTabId(route.state, route.key) !== active.tabId ||
+        route.state?.revealArea?.requestId !== pendingReveal.requestId
       )
         return
+      if (pendingReveal.keepVisibleIn) {
+        // Project entrypoint resolution can add the file to the original URL.
+        if (
+          active.workspace.id !== pendingReveal.keepVisibleIn ||
+          route.pathname !== pendingReveal.href.split('?')[0]
+        )
+          return
+      } else if (route.pathname + route.search !== pendingReveal.href) return
       const request = pendingReveal
       return {
         areaId: request.areaId,
+        keepVisible: !!request.keepVisibleIn,
         consume() {
           if (
             pendingReveal !== request ||
