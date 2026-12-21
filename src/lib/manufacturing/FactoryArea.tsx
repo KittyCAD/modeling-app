@@ -17,14 +17,17 @@ import { Portal, StepUploadHelp } from '@src/lib/manufacturing/Portal'
 import { stepExtension } from '@src/lib/manufacturing/part'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { getRelativePathIfContained } from '@src/lib/paths'
-import type {
-  AreaActions,
-  ProjectAreaProps,
+import {
+  workspaceTabsService,
+  type AreaActions,
+  type ProjectAreaProps,
 } from '@src/lib/workspaces/registry/contract'
 import {
   newWorkspaceTabHistory,
   projectWorkspaceHref,
+  workspaceTabId,
 } from '@src/lib/workspaces/tabs'
+import { routerService } from '@src/registry/contracts/router'
 import { useLayoutEffect, useRef, useState } from 'react'
 import styles from './Factory.module.css'
 
@@ -40,6 +43,8 @@ function Request({
   message?: string
 }) {
   useSignals()
+  const { registry } = useApp()
+  const [openingJob, setOpeningJob] = useState(false)
   const [preview] = useState(() => {
     const draft = signal<FactoryDraft>({})
     return { draft, ...draftActions(draft, () => true) }
@@ -67,6 +72,38 @@ function Request({
     setCanceling(undefined)
     setProblem('')
     actions.discard(state)
+  }
+  async function anotherJob() {
+    if (!account?.canReplace(state) || openingJob) return
+    const id = part?.project.id
+    if (id && source?.opening.project.peek().storage?.projectId !== id) {
+      // The receipt may be visible in a different tab or still on the local original.
+      const href = projectWorkspaceHref(
+        { scope: 'project', project: { kind: 'cloud', id }, projectOnly: true },
+        'manufacture'
+      )
+      setProblem('')
+      setOpeningJob(true)
+      try {
+        const tabs = registry.required(workspaceTabsService)
+        await registry.required(routerService).navigate(href, {
+          state: {
+            workspaceTabId: workspaceTabId(
+              newWorkspaceTabHistory,
+              crypto.randomUUID()
+            ),
+            revealArea: tabs.requestArea(href, 'factory.part'),
+          },
+        })
+      } catch {
+        if (draft.peek() === state)
+          setProblem('Could not open the cloud project. Try again.')
+        return
+      } finally {
+        setOpeningJob(false)
+      }
+    }
+    reset()
   }
   const body = useRef<HTMLDivElement>(null)
   const inDetails = state.jobId ? !choosing : state.shipping
@@ -172,10 +209,22 @@ function Request({
                 </ActionButton>
               )}
               <Portal variant="secondary" job={receipt.id} />
+              {!state.jobId && (
+                <ActionButton
+                  Element="button"
+                  type="button"
+                  variant="secondary"
+                  disabled={openingJob}
+                  onClick={() => void anotherJob()}
+                >
+                  Submit another job
+                </ActionButton>
+              )}
               <ActionButton
                 Element="button"
                 type="button"
                 variant="primary"
+                disabled={openingJob}
                 onClick={() => {
                   if (draft.peek() !== state || account?.pending.peek()) return
                   reset()
@@ -185,6 +234,7 @@ function Request({
                 {state.jobId ? 'Done' : 'Close'}
               </ActionButton>
             </div>
+            {problem && <p role="alert">{problem}</p>}
           </section>
         ) : (
           <>

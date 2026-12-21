@@ -1720,6 +1720,13 @@ it('preserves the draft and retries body validation after a rejected confirmatio
   clickButton('Confirm and submit')
   expect(await screen.findByText('Quote requested')).toBeVisible()
   expect(checkBodies).toHaveBeenCalledTimes(3)
+  clickButton('Submit another job')
+  expect(
+    await screen.findByRole('combobox', { name: 'Project Files' })
+  ).toHaveValue('')
+  expect(screen.getByRole('option', { name: 'arm.kcl' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Next: Shipping' })).toBeDisabled()
+  expect(account.draft.peek()).toEqual({})
   expect(
     request.mock.calls.filter(([, init]) => init?.method === 'POST')
   ).toHaveLength(2)
@@ -2980,6 +2987,9 @@ it.each([
       return
     }
     expect(await screen.findByText('Job revised')).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Submit another job' })
+    ).toBeNull()
     const posts = request.mock.calls.filter(
       ([, init]) => init?.method === 'POST'
     )
@@ -3363,6 +3373,23 @@ it('copies the retained quote source without replacing an unrelated tab', async 
   expect(jobs()).toHaveLength(1)
   expect(uploadProject).toHaveBeenCalledOnce()
   expect(navigate).not.toHaveBeenCalled()
+  navigate.mockRejectedValueOnce(new Error('Offline'))
+  clickButton('Submit another job')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not open')
+  expect(screen.getByText('Quote requested')).toBeVisible()
+  navigate.mockClear()
+  clickButton('Submit another job')
+  const href = '/project/copy?workspace=manufacture&scope=project'
+  await waitFor(() =>
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(href, {
+      state: {
+        workspaceTabId: expect.stringMatching(/^file-tab:/),
+        revealArea: expect.objectContaining({ href, areaId: 'factory.part' }),
+      },
+    })
+  )
+  expect(jobs()).toHaveLength(1)
+  expect(uploadProject).toHaveBeenCalledOnce()
 })
 
 it('refreshes drawing choices after a saved PDF disappears at confirmation', async () => {
