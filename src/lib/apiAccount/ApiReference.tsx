@@ -9,8 +9,8 @@ import {
   apiWorkflows,
   platformTopics,
   developerDocs,
+  docsFor,
   bundledEndpoints,
-  endpointKey,
   schemaEndpoints,
   type APIWorkflow,
 } from '@src/lib/apiAccount/apiCatalog'
@@ -52,11 +52,16 @@ export function ApiReference() {
   const [topic, setTopic] = useState('')
   const [query, setQuery] = useState('')
   const [workflow, setWorkflow] = useState<APIWorkflow>()
-  const terms = query.toLowerCase().trim().split(/\s+/).map(endpointKey)
+  const terms = query.toLowerCase().trim().split(/\s+/)
   const filtered = endpoints.filter((item) => {
     if (topic && topic !== item.topic) return false
     const text = [item.call, item.title, item.topic].join(' ').toLowerCase()
-    return terms.every((term) => text.includes(term))
+    return terms.every(
+      (term) =>
+        text.includes(term) ||
+        (/^\/file\/conversion\/step\/(?:stl|obj)$/.test(term) &&
+          docsFor('POST ' + term, [item]))
+    )
   })
   function explore(group?: APIWorkflow) {
     setWorkflow(group)

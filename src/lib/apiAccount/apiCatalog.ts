@@ -343,16 +343,12 @@ export function schemaEndpoints(schema: unknown) {
   return endpoints
 }
 
-export function endpointKey(call: string) {
-  return call
+export function docsFor(call: string, endpoints: typeof bundledEndpoints) {
+  const key = call
     .replace(/^WebSocket /, 'GET ')
     .replace(
-      /^(POST )?\/file\/conversion\/step\/(?:stl|obj)$/,
-      '$1/file/conversion/{src_format}/{output_format}'
+      /^POST \/file\/conversion\/.+$/,
+      'POST /file/conversion/{src_format}/{output_format}'
     )
-}
-
-export function docsFor(call: string, endpoints: typeof bundledEndpoints) {
-  const key = endpointKey(call)
   return endpoints.find((endpoint) => endpoint.call === key)?.href
 }
