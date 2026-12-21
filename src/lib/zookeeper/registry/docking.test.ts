@@ -35,8 +35,8 @@ const project: Workspace = {
 
 it('docks Zookeeper once on project entry and honors removal on the next visit', async () => {
   await using registry = new Registry()
-  const plugin = slot([zookeeper])
-  await registry.configure([workspaceVisibility, plugin])
+  const extension = slot([zookeeper])
+  await registry.configure([workspaceVisibility, extension])
   const visibility = registry.required(workspaceVisibilityService)
   const data = new Map<string, string>()
   const storage = {
@@ -57,7 +57,7 @@ it('docks Zookeeper once on project entry and honors removal on the next visit',
     files,
     expect.objectContaining({ areaId: 'ttc', collapsed: true }),
   ])
-  await registry.replace(plugin, [])
+  await registry.replace(extension, [])
   const another = createArrangement(project, undefined, storage)
   another.set(files)
   visibility.attach(another)
