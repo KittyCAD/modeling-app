@@ -75,7 +75,7 @@
 }
 
 .button.zookeeper {
-  @apply bg-ml-green text-black;
+  @apply bg-chat text-on-chat;
 }
 
 .button.destructive {
@@ -90,8 +90,51 @@
   @apply bg-3 text-default;
 }
 
+.button.secondary.attention {
+  @apply bg-warn-10/60 text-amber-900;
+}
+
+.button.secondary.attention:hover {
+  @apply bg-warn-20/70;
+}
+
+:global(.dark) .button.secondary.attention {
+  @apply bg-warn-80/40 text-warn-10;
+}
+
+:global(.dark) .button.secondary.attention:hover {
+  @apply bg-warn-80/60;
+}
+
 .button:is(.destructive, .zookeeper):hover {
   filter: brightness(0.92);
+}
+
+@media (forced-colors: none) {
+  :global(:root[data-shininess="polished"] body:not(.dark))
+    .button:is(.secondary, .ghost) {
+    --button-glint: rgb(255 255 255 / 40%);
+    --button-shade: rgb(55 83 122 / 6%);
+  }
+
+  :global(:root[data-shininess="polished"])
+    .button:is(
+      .primary,
+      .zookeeper,
+      .destructive,
+      .secondary:not(.iconOnly),
+      :hover
+    ):not(:disabled) {
+    background-image: linear-gradient(
+      to bottom,
+      var(--button-glint, rgb(255 255 255 / 8%)),
+      transparent 48%,
+      var(--button-shade, rgb(0 0 0 / 4.5%))
+    );
+    box-shadow:
+      inset 0 1px rgb(255 255 255 / 11%),
+      inset 0 -1px rgb(0 0 0 / 6%);
+  }
 }
 
 .button:active {

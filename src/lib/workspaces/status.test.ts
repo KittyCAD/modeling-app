@@ -4,7 +4,7 @@ import {
   leaves,
   type Workspace,
 } from '@src/lib/workspaces/layout'
-import { area } from '@src/lib/workspaces/presets'
+import { area, statusBar } from '@src/lib/workspaces/presets'
 import {
   moveArea,
   changeType,
@@ -114,6 +114,26 @@ it('moves a contributed item between groups once and keeps hidden items hidden w
   expect(placeStatus(hidden, version, { side: 'start' }).start).toEqual([
     version,
   ])
+})
+
+it('defaults Activity to the start and remembers when a user moves it to the end', () => {
+  const workspace = { ...definition, statusBar }
+  const storage = memory()
+  const open = () => createArrangement(workspace, undefined, storage)
+  const current = open()
+  const bar = populate(
+    current.statusBar.value,
+    ['version', 'environment'],
+    ['help']
+  )
+  expect(bar.start).toEqual([
+    { kind: 'item', itemId: 'version' },
+    { kind: 'item', itemId: 'environment' },
+    { kind: 'launcher', areaType: 'activity', companionId: 'activity.unread' },
+  ])
+  const moved = { start: [], end: statusBar.start, hidden: [] }
+  current.setStatus(moved)
+  expect(open().statusBar.value).toEqual(moved)
 })
 
 it('keeps an explicitly revealed placement open when it would automatically collapse', () => {

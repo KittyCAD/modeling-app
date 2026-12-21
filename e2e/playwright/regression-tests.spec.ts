@@ -399,7 +399,9 @@ extrude001 = extrude(sketch001, length = 50)
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     // Locators
-    const projectLink = page.getByRole('link', { name: 'bracket' })
+    const projectLink = page
+      .getByTestId('project-link')
+      .filter({ hasText: 'bracket' })
     const units = page.getByTestId('units-menu')
 
     await test.step('Check the home page', async () => {
@@ -412,7 +414,11 @@ extrude001 = extrude(sketch001, length = 50)
     })
 
     await test.step('Check the modeling view', async () => {
-      await expect(projectLink).not.toBeVisible()
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Workspace tabs' })
+          .getByRole('link', { name: 'bracket', exact: true })
+      ).toHaveAttribute('aria-current', 'page')
       await expect(units).toBeVisible()
       await expect(page.getByTestId(/network-toggle/)).not.toBeVisible()
     })

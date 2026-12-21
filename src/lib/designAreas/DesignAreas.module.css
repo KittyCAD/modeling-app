@@ -41,6 +41,49 @@
   margin-inline: auto;
 }
 
+.workingChase {
+  width: 14px;
+  aspect-ratio: 1;
+  border-radius: 3px;
+  padding: 1px;
+  background:
+    conic-gradient(
+      from calc(var(--zk-activity-border-angle) - 105deg),
+      transparent,
+      var(--chat-accent) 90deg 105deg,
+      transparent 130deg
+    ), color-mix(in srgb, currentColor 24%, transparent);
+  mask:
+    linear-gradient(black 0 0) content-box,
+    linear-gradient(black 0 0);
+  mask-composite: exclude;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(:root:not([data-reduce-motion])) .workingChase {
+    animation: workingChase 1.6s linear infinite;
+  }
+}
+
+/* Start at the top left. Each horizontal edge gets 32% of the lap. */
+@keyframes workingChase {
+  from {
+    --zk-activity-border-angle: -45deg;
+  }
+  32% {
+    --zk-activity-border-angle: 45deg;
+  }
+  50% {
+    --zk-activity-border-angle: 135deg;
+  }
+  82% {
+    --zk-activity-border-angle: 225deg;
+  }
+  to {
+    --zk-activity-border-angle: 315deg;
+  }
+}
+
 .heading {
   display: flex;
   align-items: center;
@@ -275,7 +318,8 @@
 @container designArea (width < 23rem) {
   .row {
     min-height: 5.75rem;
-    grid-template-columns: min(7rem, 35cqi) minmax(0, 1fr);
+    --thumbnail-width: min(7rem, 35cqi);
+    grid-template-columns: var(--thumbnail-width) minmax(0, 1fr);
     grid-template-areas:
       "image name"
       "image edited"
@@ -311,6 +355,46 @@
 
   .thumbnail img {
     object-fit: contain;
+  }
+}
+
+.projectEntry {
+  overflow: clip;
+}
+
+@container designArea (width >= 17rem) {
+  .projectEntry {
+    position: relative;
+    --preview-width: min(8.333rem, 35cqi);
+  }
+
+  .projectEntry .row {
+    position: static;
+  }
+
+  .projectEntry[data-expanded="true"] .row {
+    --thumbnail-width: var(--preview-width);
+  }
+
+  .projectEntry .thumbnail {
+    position: absolute;
+    inset: 0.25rem auto 0.25rem 0.25rem;
+    width: var(--thumbnail-width);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :global(:root:not([data-reduce-motion])) .projectEntry .row {
+      transition: grid-template-columns 140ms ease-out;
+    }
+
+    :global(:root:not([data-reduce-motion])) .projectEntry .thumbnail {
+      transition: width 140ms ease-out;
+    }
+  }
+
+  .projectActionBar {
+    position: relative;
+    margin-inline-start: calc(var(--preview-width) + 0.25rem);
   }
 }
 
@@ -445,8 +529,14 @@
   }
 }
 
+.history button {
+  display: flex;
+  padding: 7px 8px;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  :global(:root:not([data-reduce-motion])) .entry {
+  :global(:root:not([data-reduce-motion])) .entry,
+  :global(:root:not([data-reduce-motion])) .history button {
     transition: background-color 140ms ease-out;
   }
 }

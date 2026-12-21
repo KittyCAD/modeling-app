@@ -291,9 +291,10 @@ test.describe('Aquarium publication', { tag: ['@desktop'] }, () => {
       clonedProjectPath,
       { timeout: FLOW_TIMEOUT }
     )
-    await expect(page.getByTestId('app-header-project-name')).toHaveText(
-      publicationTitle
-    )
+    // The previous tab and the clone's header can overlap during navigation.
+    await expect(page.getByTestId('app-header-project-name')).toHaveText([
+      publicationTitle,
+    ])
     await expect.poll(() => page.url()).toContain(`/project/${remoteProjectId}`)
     await expect(page.getByTestId('app-header-file-name')).toHaveText(
       'main.kcl'

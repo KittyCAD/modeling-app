@@ -40,7 +40,6 @@ export const ZookeeperConversationPane = (props: {
   canMigrateKcl?: boolean
   selectionRanges: ModelingMachineContext['selectionRanges'] | null
   zookeeperMode: SettingsType['app']['zookeeperMode']
-  userAvatarSrc?: string
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
 }) => {
   useSignals()
@@ -258,7 +257,9 @@ export const ZookeeperConversationPane = (props: {
             attachmentRef,
           })
         }}
-        welcomeMessage={<ZookeeperConversationWelcome />}
+        welcomeMessage={(prompt) => (
+          <ZookeeperConversationWelcome prompt={prompt} />
+        )}
         onProcess={(prompt, mode, attachments) => {
           controller.sendOrQueue(prompt, mode, attachments)
         }}
@@ -321,7 +322,6 @@ export const ZookeeperConversationPane = (props: {
         queue={[...queue]}
         onRemoveFromQueue={(id) => controller.removeQueued(id)}
         onSteer={(id) => controller.steer(id)}
-        userAvatarSrc={props.userAvatarSrc}
         defaultPrompt={defaultPrompt}
         initialMlCopilotMode={initialMlCopilotMode}
         onMlCopilotModeChange={props.onMlCopilotModeChange}

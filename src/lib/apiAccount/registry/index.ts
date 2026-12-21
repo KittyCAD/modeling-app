@@ -1,3 +1,4 @@
+import { interfaceArea } from '@src/lib/apiAccount/registry/interface'
 import { lazy } from 'react'
 import { contribute } from 'plankton'
 import { tokenSession } from '@src/lib/apiAccount/registry/tokenSession'
@@ -7,15 +8,6 @@ import {
 } from '@src/lib/workspaces/registry/contract'
 
 const apiAreas: AreaContribution[] = [
-  {
-    id: 'interface',
-    scope: 'global',
-    label: 'Interface',
-    icon: 'layout',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/apiAccount/Interface')).Interface,
-    })),
-  },
   {
     id: 'api.tokens',
     scope: 'global',
@@ -67,5 +59,6 @@ const apiAreas: AreaContribution[] = [
 
 export default [
   tokenSession,
+  interfaceArea,
   ...apiAreas.map((area) => contribute(workspaceAreasFacet, () => area)),
 ]

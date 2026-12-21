@@ -1,0 +1,76 @@
+.pane {
+  container: projectChat / size;
+  overflow-wrap: anywhere;
+}
+
+.scroll {
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 200ms ease;
+}
+
+.scroll[data-scrolling] {
+  scrollbar-color: currentColor transparent;
+  transition: none;
+}
+
+.scroll,
+.queue {
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+
+.exchange > *,
+.queue > * {
+  width: 100%;
+  max-width: calc(min(100cqi, 48rem) - 1.5rem);
+  margin-inline: auto;
+}
+
+.exchange {
+  overflow: clip;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .exchange
+    [data-zookeeper-reply]:not(:hover)
+    [data-zookeeper-copy]:not(:focus-visible) {
+    opacity: 0;
+  }
+}
+
+@container projectChat (width > 48rem) {
+  .scroll > * {
+    max-width: 48rem;
+    margin-inline: auto;
+  }
+}
+
+.composer {
+  --zookeeper-prompt-max-lines: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.modeMenu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 20;
+  width: min(100%, 18rem);
+  max-height: min(24rem, max(6rem, 100cqh - 9rem));
+  overflow-y: auto;
+}
+
+@container projectChat (width < 21rem) {
+  .modeIcon {
+    display: none;
+  }
+}
+
+@container projectChat (width < 17rem) {
+  .composer {
+    padding-inline: 6px;
+  }
+}

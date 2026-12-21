@@ -30,8 +30,7 @@ import {
 import { observe, observeService } from '@src/registry/inputs'
 
 const RecentChats = lazy(async () => ({
-  default: (await import('@src/lib/zookeeper/components/RecentChats'))
-    .RecentChats,
+  default: (await import('@src/lib/designAreas/RecentChats')).RecentChats,
 }))
 
 export const recentChatsService = service<{

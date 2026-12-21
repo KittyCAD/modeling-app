@@ -1,127 +1,41 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
-import type { SetupGuide } from '@src/lib/apiAccount/Integrations'
-import { useApp } from '@src/lib/boot'
-import { PATHS } from '@src/lib/routePaths'
+import { ActionButton } from '@src/components/ActionButton'
+import { CustomIcon } from '@src/components/CustomIcon'
+import type { InterfaceTool } from '@src/lib/apiAccount/shortcuts'
 import { reportRejection } from '@src/lib/trap'
-import { matchesWorkspace } from '@src/lib/workspaces/matching'
-import {
-  workspaceAreasFacet,
-  workspaceDefinitionsFacet,
-  workspaceTabsService,
-} from '@src/lib/workspaces/registry/contract'
-import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
-import { routerService } from '@src/registry/contracts/router'
 import styles from './Interface.module.css'
 
-interface Shortcut {
-  label: string
-  icon: CustomIconName
-  areaId: string
-  guide?: SetupGuide
-  action?: 'new-token'
-}
-
-const shortcuts: Shortcut[] = [
-  { label: 'Explore APIs', icon: 'layout', areaId: 'api.playground' },
-  {
-    label: 'Create an API Token',
-    icon: 'plus',
-    areaId: 'api.tokens',
-    action: 'new-token',
-  },
-  { label: 'Manage API Tokens', icon: 'lockClosed', areaId: 'api.tokens' },
-  { label: 'API Activity', icon: 'logs', areaId: 'api.usage' },
-  { label: 'Analytics', icon: 'scales', areaId: 'api.analytics' },
-  {
-    label: 'AI Assistant (MCP)',
-    icon: 'sparkles',
-    areaId: 'api.integrations',
-    guide: 'mcp',
-  },
-  {
-    label: 'Terminal (CLI)',
-    icon: 'command',
-    areaId: 'api.integrations',
-    guide: 'cli',
-  },
-  {
-    label: 'Editor Setup (LSP)',
-    icon: 'code',
-    areaId: 'api.integrations',
-    guide: 'lsp',
-  },
-]
-
-export function Interface() {
+export function Interface({
+  tools,
+}: {
+  tools: ReadonlySignal<readonly InterfaceTool[]>
+}) {
   useSignals()
-  const { registry } = useApp()
-  const tabs = registry.optional(workspaceTabsService)
-  const router = registry.optional(routerService)
-  const workspace = registry
-    .get(workspaceDefinitionsFacet)
-    .find(
-      (candidate) =>
-        candidate.workspace.id === 'api' &&
-        matchesWorkspace(candidate, { tab: { scope: 'global' } })
-    )?.workspace
-  const types = registry.get(workspaceAreasFacet)
-  const available = shortcuts.filter(({ areaId }) =>
-    types.some((type) => type.scope === 'global' && type.id === areaId)
-  )
-
-  async function open({ areaId, guide, action }: Shortcut) {
-    if (!workspace || !tabs || !router) return
-    const existing = tabs.items.peek().find((tab) => {
-      if (tab.scope !== 'global') return false
-      const [path, query] = tab.href.split('?')
-      return (
-        path === PATHS.HOME &&
-        new URLSearchParams(query).get('workspace') === workspace.id
-      )
-    })
-    const tabId = existing?.id ?? 'home:' + crypto.randomUUID()
-    const params = new URLSearchParams(existing?.href.split('?')[1])
-    params.set('workspace', workspace.id)
-    if (guide) params.set('guide', guide)
-    if (action) params.set('action', action)
-    else params.delete('action')
-    await router.navigate(
-      { pathname: PATHS.HOME, search: params.toString() },
-      {
-        state: {
-          ...workspaceTabHistory(tabId),
-          revealArea: tabs.requestArea(
-            PATHS.HOME + '?' + params.toString(),
-            areaId
-          ),
-        },
-      }
-    )
-  }
-
-  if (!workspace || !tabs || !router || !available.length)
+  if (!tools.value.length)
     return (
       <p className="p-3 text-sm text-2">Interface tools are unavailable.</p>
     )
 
   return (
-    <div className={styles.area}>
-      <div className={styles.shortcuts}>
-        {available.map((shortcut) => (
-          <button
-            key={shortcut.label}
-            type="button"
-            onClick={() => void open(shortcut).catch(reportRejection)}
-          >
-            <CustomIcon
-              name={shortcut.icon}
-              className="h-5 w-5 shrink-0"
-              aria-hidden
-            />
-            {shortcut.label}
-          </button>
-        ))}
+    <div className={`${styles.body} bg-default text-default`}>
+      <div className={styles.shortcutScroll}>
+        <div className={`${styles.content} ${styles.shortcuts}`}>
+          {tools.value.map(({ label, icon, open }) => (
+            <ActionButton
+              Element="button"
+              type="button"
+              key={label}
+              title={label}
+              variant="secondary"
+              size="lg"
+              onClick={() => void open().catch(reportRejection)}
+            >
+              <CustomIcon name={icon} aria-hidden="true" />
+              <span>{label}</span>
+            </ActionButton>
+          ))}
+        </div>
       </div>
     </div>
   )

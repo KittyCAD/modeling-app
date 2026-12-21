@@ -17,7 +17,6 @@ import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
 import fsZds from '@src/lib/fs-zds'
-import { isDesktop } from '@src/lib/isDesktop'
 import type { MaybePressOrBlur, SubmitByPressOrBlur } from '@src/lib/types'
 import { uuidv4 } from '@src/lib/utils'
 import type {
@@ -149,7 +148,6 @@ function FileExplorerRowContextMenu({
   onRename,
   onDelete,
   onCopy,
-  onOpenInNewWindow,
   callback,
   onPaste,
   isCopying,
@@ -233,17 +231,6 @@ function FileExplorerRowContextMenu({
         >
           Paste
         </ContextMenuItem>,
-        ...(isDesktop()
-          ? [
-              <ContextMenuItem
-                key="open-in-new-window"
-                data-testid="context-menu-open-in-new-window"
-                onClick={onOpenInNewWindow}
-              >
-                Open in new window
-              </ContextMenuItem>,
-            ]
-          : []),
         ...extensionItems,
       ]}
     />
@@ -584,7 +571,7 @@ export const FileExplorerRowElement = ({
       )}
       <CustomIcon
         name={row.icon}
-        className="inline-block w-4 text-current mr-1"
+        className="inline-block h-4 w-4 shrink-0 text-current mr-1"
       />
       {!isMyRowRenaming && !row.isFake ? (
         <span className="overflow-hidden whitespace-nowrap text-ellipsis">
@@ -612,9 +599,6 @@ export const FileExplorerRowElement = ({
           }}
           onDelete={() => {
             setIsConfirmingDelete(true)
-          }}
-          onOpenInNewWindow={() => {
-            row.onOpenInNewWindow()
           }}
           onCopy={() => {
             row.onCopy()

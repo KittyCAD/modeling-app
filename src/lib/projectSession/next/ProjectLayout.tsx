@@ -93,14 +93,14 @@ export function ProjectLayout({
     workspace === newProjectHome &&
     arrangement !== shared &&
     !arrangement?.arranging.value
-      ? arrangement?.get()
+      ? arrangement?.savedLayout()
       : undefined
   useLayoutEffect(() => {
     if (
       startingLayout &&
       leaves(startingLayout).some((item) => item.areaId === 'kcl.modeling') &&
       shared &&
-      shared.get() !== startingLayout
+      shared.savedLayout() !== startingLayout
     )
       shared.set(startingLayout)
   }, [shared, startingLayout])

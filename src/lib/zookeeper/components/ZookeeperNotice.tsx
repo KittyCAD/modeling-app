@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 export const zookeeperNoticeActionClassName =
-  'h-7 w-fit !border-ml-green !bg-ml-green !text-chalkboard-100 hover:brightness-95 focus-visible:outline-appForeground'
+  'h-7 w-fit !border-chat !bg-chat !text-on-chat hover:brightness-95 focus-visible:outline-appForeground'
 
 export function ZookeeperNotice({
   title,
@@ -21,7 +21,7 @@ export function ZookeeperNotice({
       className={`m-4 flex flex-col gap-3 rounded-md border p-4 text-left ${
         error
           ? 'border-destroy-30 bg-destroy-10 dark:border-destroy-70 dark:bg-destroy-80/20'
-          : 'border-ml-green bg-ml-green/10 dark:border-ml-green dark:bg-ml-green/10'
+          : 'border-chat bg-chat/10'
       }`}
       role={role}
     >

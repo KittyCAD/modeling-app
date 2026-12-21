@@ -53,8 +53,6 @@ it('tracks completion and read state while no chat list is mounted and releases 
     })),
     provide(zookeeperHomeService, {
       conversationsFor: () => [chat.value],
-      watchProject: vi.fn(),
-      isPreviewLoading: vi.fn(),
       selectConversation: vi.fn(),
       runConversationAction: vi.fn(),
       cancelConversation: vi.fn(),

@@ -35,6 +35,10 @@
   @apply m-0 rounded-md border-0 bg-2/50 p-3 text-center text-xs text-2;
 }
 
+.libraries [data-focus-project] > a:focus {
+  @apply outline outline-2 -outline-offset-2 outline-primary;
+}
+
 .libraries [data-project-cards] {
   @apply grid grid-cols-1 gap-1;
 }
@@ -126,8 +130,4 @@
   .libraries [data-library-header] h1 {
     @apply text-sm;
   }
-}
-
-.libraries [data-project-drag-target] > * {
-  pointer-events: none;
 }

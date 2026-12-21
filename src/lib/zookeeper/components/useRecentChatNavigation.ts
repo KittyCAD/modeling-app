@@ -1,12 +1,18 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useContext } from 'react'
+import {
+  prepareHomeChatTransition,
+  returnToHomeChat,
+} from '@src/lib/zookeeper/components/useHomeChatTransition'
 import { useApp } from '@src/lib/boot'
 import { PATHS } from '@src/lib/routePaths'
-import { reportRejection } from '@src/lib/trap'
+import { isErr, reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
-import { revealArea } from '@src/lib/workspaces/layout'
+import { openAndRevealArea } from '@src/lib/workspaces/automation'
+import { leaves, revealArea } from '@src/lib/workspaces/layout'
 import {
+  conversationKey,
   type HomePrompt,
   zookeeperQuickPromptService,
 } from '@src/lib/zookeeper/registry/contract'
@@ -33,6 +39,15 @@ export function useRecentChatNavigation() {
   function reveal(areaId: string) {
     const active = tabs?.selection.peek()?.arrangement
     if (!active || active.arranging.peek()) return
+    if (areaId === 'home.composer') {
+      const result = openAndRevealArea(active, {
+        id: areaId,
+        scope: 'global',
+        label: 'Zookeeper',
+      })
+      if (isErr(result)) return result
+      return
+    }
     const root = active.get()
     const visible = revealArea(root, areaId)
     if (visible !== root) active.set(visible)
@@ -43,7 +58,12 @@ export function useRecentChatNavigation() {
   ) {
     if (!tabs || !router || !sessions) return false
     const destination = chatDestination(tabs, project, home)
-    sessions.select(project, conversationId, prompt?.composerTop)
+    if (home)
+      prepareHomeChatTransition(
+        registry,
+        conversationId || prompt ? 'chat' : 'welcome'
+      )
+    sessions.select(project, conversationId)
     const request = sessions.selection.peek()
     if (prompt) {
       const handoff = registry.required(zookeeperQuickPromptService)
@@ -60,13 +80,20 @@ export function useRecentChatNavigation() {
       if (
         !home ||
         preview ||
-        tabs.selection.peek()?.workspace.id !== 'home.composer'
+        tabs.selection.peek()?.workspace.id !== 'home.dashboard'
       ) {
-        await router.navigate(PATHS.HOME, {
-          state: workspaceTabHistory(homeTabId(tabs)),
-        })
+        const openHome = () =>
+          router.navigate(PATHS.HOME, {
+            state: workspaceTabHistory(homeTabId(tabs)),
+          })
+        if (preview) await returnToHomeChat(registry, openHome)
+        else await openHome()
       }
-      reveal('home.composer')
+      const error = reveal('home.composer')
+      if (error) {
+        reportRejection(error)
+        return false
+      }
       sessions.startHomeChat()
       return true
     }
@@ -84,21 +111,49 @@ export function useRecentChatNavigation() {
       return false
     })
   }
-  function newChat() {
-    if (!chat || preview) {
-      void open()
-      return
-    }
+  function startProjectChat() {
+    if (!chat) return
     const project = chat.opening.project.peek()
     sessions?.select(
       project.storage
         ? { kind: 'cloud', id: project.storage.projectId }
         : { kind: 'local', path: project.contents.path }
     )
+  }
+  function newChat() {
+    if (!chat || preview) {
+      void open()
+      return
+    }
+    startProjectChat()
     reveal('ttc')
+  }
+  function workspacePrompt() {
+    const active = tabs?.selection.peek()?.arrangement
+    if (!active || active.arranging.peek()) return
+    const composers = leaves(active.get()).filter(
+      (item) => item.areaId === 'home.composer' || item.areaId === 'ttc'
+    )
+    const existing = composers.find((item) => !item.collapsed) ?? composers[0]
+    const id = existing?.areaId ?? (chat ? 'ttc' : 'home.composer')
+    const target = openAndRevealArea(active, {
+      id,
+      scope: id === 'ttc' ? 'project' : 'global',
+      label: 'Zookeeper',
+    })
+    if (isErr(target)) {
+      reportRejection(target)
+      return
+    }
+    if (id === 'ttc' && chat) {
+      const draft = conversationKey(chat.opening.project.peek().contents.path)
+      if (sessions?.activeKey.peek() !== draft) startProjectChat()
+    }
+    return target
   }
   return {
     open,
+    workspacePrompt,
     newChat,
     openNewProject: (project: ChatProject, prompt: HomePrompt) =>
       openProject(project, { prompt }),

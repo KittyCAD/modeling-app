@@ -1,0 +1,67 @@
+.welcome {
+  --announcement-height: 9.5rem;
+  --announcement-gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+@container composer (height < 25rem) {
+  .welcome {
+    --announcement-height: clamp(8rem, 100cqb - 14rem, 9.5rem);
+    --announcement-gap: 0.875rem;
+  }
+}
+
+.announcements {
+  height: var(--announcement-height);
+  margin-top: var(--announcement-gap);
+}
+
+.welcome[data-dismissed] :is(.announcements, .intro) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.welcome[data-dismissed] .greeting {
+  translate: 0 calc((var(--announcement-height) + var(--announcement-gap)) / 2);
+}
+
+.welcome[data-dismissed] .copy {
+  /* Center the remaining text after the last line fades out. */
+  translate: 0 0.625rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(:root:not([data-reduce-motion])) :is(.announcements, .intro) {
+    transition:
+      opacity 140ms ease-out,
+      visibility 0s linear 140ms;
+  }
+
+  :global(:root:not([data-reduce-motion])) :is(.greeting, .copy) {
+    transition: translate 260ms ease-in-out 80ms;
+  }
+}
+
+.starters {
+  @apply grid h-full grid-cols-3 grid-rows-1 gap-2;
+  container: starters / inline-size;
+}
+
+.starter {
+  @apply m-0 flex min-h-0 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border b-4 bg-default px-1.5 py-1 text-center text-[13px] font-medium leading-snug text-default hover:bg-3;
+  @apply focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary;
+}
+
+.starter[aria-pressed="true"] {
+  @apply border-primary/60 bg-primary/10;
+}
+
+.starter > svg {
+  @apply h-auto min-h-0 w-full max-w-36 shrink self-center;
+}
+
+@container starters (width < 23rem) {
+  .starter {
+    @apply px-1 text-xs;
+  }
+}

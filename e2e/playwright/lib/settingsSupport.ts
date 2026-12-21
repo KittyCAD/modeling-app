@@ -6,6 +6,11 @@ import type { Configuration } from '@src/lang/wasm'
 import type { DeepPartial } from '@src/lib/types'
 import { parse as parseToml } from 'smol-toml'
 
+export async function openUserSettings(page: Page) {
+  await page.getByTestId('user-sidebar-toggle').click()
+  await page.getByTestId('user-settings').click()
+}
+
 type SettingsTomlConfiguration = {
   settings?: Record<string, unknown>
 }

@@ -397,7 +397,7 @@ export default function ProjectSidebarMenu({
   }, [contributedProjectBreadcrumbBadges, project, projectPath])
 
   const menuItemClassName =
-    'relative !font-sans flex min-h-8 w-full items-center justify-start gap-2 rounded-sm px-2 py-1 cursor-pointer hover:bg-chalkboard-20 dark:hover:bg-chalkboard-80 border-none text-left text-sm leading-5 text-chalkboard-100 dark:text-chalkboard-10 '
+    'relative !font-sans flex min-h-8 w-full items-center justify-start gap-2 rounded-sm px-2 py-1 cursor-pointer hover:bg-2 dark:hover:bg-3 border-none text-left text-sm leading-5 text-chalkboard-100 dark:text-chalkboard-10 '
 
   return (
     <Popover className="relative min-w-0 [-webkit-app-region:no-drag]">
@@ -408,8 +408,8 @@ export default function ProjectSidebarMenu({
       />
       <Popover.Panel
         data-testid="project-sidebar-menu"
-        className={`z-10 absolute top-full left-0 mt-1 pb-1 w-64 bg-chalkboard-10 dark:bg-chalkboard-90
-          border border-solid border-chalkboard-20 dark:border-chalkboard-90 rounded
+        className={`workspaceDropdown z-10 absolute top-full left-0 mt-1 pb-1 w-64 bg-default
+          border border-solid b-5 dark:b-4 rounded
           shadow-lg`}
       >
         {({ close }) => (
@@ -418,7 +418,7 @@ export default function ProjectSidebarMenu({
               if (isProjectMenuBreak(props)) {
                 return index !== projectMenuItems.length - 1 ? (
                   <li key={props.id} className="contents">
-                    <hr className="my-0 border-chalkboard-20 dark:border-chalkboard-80" />
+                    <hr className="my-0 b-5 dark:b-4" />
                   </li>
                 ) : null
               }

@@ -269,6 +269,8 @@ openSketch = sketch(on = XY) {
 
     await test.step(`Exit the closed sketch and wait for scene`, async () => {
       await toolbar.exitSketch()
+      // Move off the toolbar before its rich tooltip covers the Code toggle.
+      await scene.streamWrapper.hover()
       await scene.settled()
       await editor.closePane()
     })

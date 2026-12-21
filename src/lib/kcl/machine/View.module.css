@@ -1,0 +1,12 @@
+.toolbarHost {
+  @apply px-1 pt-2;
+}
+
+.toolbarHost:global(.toolbar-container) > [role="toolbar"] {
+  @apply border-t b-4 bg-2 px-1 py-0.5 shadow-md;
+  border-radius: var(--area-radius, 12px);
+}
+
+.toolbarHost > [role="toolbar"] > ul {
+  justify-content: center;
+}

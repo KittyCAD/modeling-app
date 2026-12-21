@@ -2,9 +2,8 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
 import Fuse from 'fuse.js'
-import { LibraryListContext } from '@src/lib/home/LibraryNavigation'
-import { ListSearch } from '@src/lib/designAreas/ListSearch'
-import { useContext, useMemo } from 'react'
+import { useMemo } from 'react'
+
 type SearchableProject = {
   name?: string
   title?: string
@@ -59,18 +58,6 @@ export function ProjectSearchBar({
   keybinding?: string
 }) {
   const inputRef = useProjectSearchFocus()
-  const list = useContext(LibraryListContext)
-  if (list)
-    return (
-      <ListSearch
-        label="Search projects"
-        query={query ?? ''}
-        onChange={setQuery}
-        projectSearchRef={inputRef}
-        placeholder={keybinding ? `Search projects (${keybinding})` : undefined}
-      />
-    )
-
   return (
     <div className="relative group">
       <div className="flex items-center gap-2 py-0.5 pl-0.5 pr-2 rounded border-solid border border-primary/10 dark:border-chalkboard-80 focus-within:border-primary dark:focus-within:border-chalkboard-30">
