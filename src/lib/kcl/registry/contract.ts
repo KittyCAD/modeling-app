@@ -68,7 +68,14 @@ export type ModelingSceneAccess = Pick<
 }
 
 /** Contributions receive their owning view explicitly; focus never changes their target. */
+export type GeometryMode = 'implicit' | 'brep'
+
 export interface ModelingViewContext {
+  readonly geometryMode?: {
+    preferred: ReadonlySignal<GeometryMode>
+    active: () => GeometryMode | undefined
+    switchTo: (mode: GeometryMode) => void
+  }
   /** This view can inspect geometry while Zookeeper still edits the shared document. */
   preview?: Signal<boolean>
   readonly importFile?: (projectRelativePath: string) => void

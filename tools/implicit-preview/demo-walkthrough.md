@@ -31,6 +31,14 @@ Revisiting /demo adds missing files and preserves existing files and settings.
 Edits live in that browser profile on that origin. Export a copy before
 clearing site data. Cloud services and ZooKeeper are outside this demo.
 
+Use the bottom-left geometry menu beside the camera icon to switch between
+**Implicit** and **B-rep**. Switching replaces the engine connection and
+reruns the current file with the same camera. The choice applies to newly
+opened files in this tab and survives a reload. **B-rep (fallback)** means
+the implicit connection or operation was unavailable. Choose **Implicit**
+to retry. This menu requires the local renderer and the development server
+flag `VITE_ZOO_IMPLICIT_FIELD=1`, which the gallery launcher sets.
+
 Start with the ball bearing in main.kcl, then open 03 Tractor/01-tractor.kcl
 for a visual example. Open 08 Fillets/11-skew-cylinders.kcl for the rolling-ball example.
 Open 09 Heart/01-artificial-heart.kcl for the full assembly. Allow the

@@ -373,7 +373,12 @@ export function createKclSession<
       sourceEpoch++
     },
     /** Replace renderer-bound resources while retaining this view's camera and executor input. */
-    replaceScene: () => {
+    replaceScene: (options?: { retryImplicit: boolean }) => {
+      // An automatic B-rep retry belongs to the retired session. An explicit
+      // mode change must allow the next connection to negotiate again.
+      if (options?.retryImplicit) {
+        forceNative = false
+      }
       retryCount = 0
       replaceScene('snapshot')
     },

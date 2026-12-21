@@ -4,6 +4,7 @@ const item = (
   name:
     | 'ScreenshotItem'
     | 'ExecutionItem'
+    | 'GeometryModeItem'
     | 'MeasurementItem'
     | 'PhysicalAnalysisItem'
     | 'SelectionItem'
@@ -19,6 +20,12 @@ export const defaultModelingStatusItems: readonly ModelingStatusItem[] = [
     side: 'start',
     order: 0,
     Component: item('ScreenshotItem'),
+  },
+  {
+    id: 'geometry-mode',
+    side: 'start',
+    order: 5,
+    Component: item('GeometryModeItem'),
   },
   { id: 'execution', side: 'end', order: 0, Component: item('ExecutionItem') },
   {

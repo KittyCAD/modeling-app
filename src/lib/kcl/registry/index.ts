@@ -14,6 +14,7 @@ import { createDebugArea } from '@src/lib/kcl/debug/editorView'
 import {
   modelingViewContextsService,
   type ModelingViewContext,
+  type GeometryMode,
 } from '@src/lib/kcl/registry/contract'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
@@ -230,6 +231,14 @@ export const kclEditorsExtension = factory({
           ? 'local'
           : 'streamed'
       const presentation = signal(untracked(choosePresentation))
+      const canChooseGeometry =
+        import.meta.env.DEV && import.meta.env.VITE_ZOO_IMPLICIT_FIELD === '1'
+      const modeKey = 'zoo.localGeometryMode'
+      const geometryMode = signal<GeometryMode>(
+        canChooseGeometry && sessionStorage.getItem(modeKey) === 'brep'
+          ? 'brep'
+          : 'implicit'
+      )
       const settingsRevision = nativeSettings.revision(
         () => presentation.value === 'local'
       )
@@ -257,7 +266,7 @@ export const kclEditorsExtension = factory({
             size,
             signal,
             connectionPolicy,
-            forceNative,
+            forceNative: forceNative || geometryMode.peek() === 'brep',
             onDisconnect: (error) => {
               if (
                 !(
@@ -406,6 +415,25 @@ export const kclEditorsExtension = factory({
       onDispose(render.attach(editor, requestRender))
       let behavior: ReturnType<typeof createModelingBehavior>
       const context: ModelingViewRuntime = {
+        geometryMode: canChooseGeometry
+          ? {
+              preferred: geometryMode,
+              active: () => {
+                const scene = session.resource.value
+                if (scene?.presentation !== 'local' || !scene.machineInput) {
+                  return
+                }
+                return scene.machineInput.manager.implicitFieldEnabled()
+                  ? 'implicit'
+                  : 'brep'
+              },
+              switchTo: (mode) => {
+                sessionStorage.setItem(modeKey, mode)
+                geometryMode.value = mode
+                session.replaceScene({ retryImplicit: true })
+              },
+            }
+          : undefined,
         preview: signal(false),
         settings,
         get behavior() {

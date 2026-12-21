@@ -72,6 +72,11 @@ it('retires the field owner and retries the captured input once natively', async
       snapshot,
       settings
     )
+
+    open.mockResolvedValueOnce(scene('local'))
+    session.replaceScene({ retryImplicit: true })
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(3))
+    expect(open.mock.calls[2][4]).toBe(false)
   } finally {
     retired.resolve(undefined)
     session.dispose()

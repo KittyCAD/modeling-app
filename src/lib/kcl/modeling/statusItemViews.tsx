@@ -115,6 +115,55 @@ export function UnitsItem({ context }: { context: ModelingViewContext }) {
   )
 }
 
+export function GeometryModeItem({
+  context,
+}: {
+  context: ModelingViewContext
+}) {
+  useSignals()
+  const control = context.geometryMode
+  const active = control?.active()
+  if (!control || !active) {
+    return null
+  }
+  const fallback = active === 'brep' && control.preferred.value === 'implicit'
+  const disabled =
+    context.viewExecution.state.value.running ||
+    context.session.resource.value?.runtime.executing.value ||
+    context.interactions.busy.value ||
+    context.interactions.active.value?.id !== 'kcl.modeling'
+  return (
+    <select
+      aria-label="Geometry execution mode"
+      title={
+        fallback
+          ? 'Implicit execution was unavailable. The engine is using B-rep. Choose Implicit to retry.'
+          : 'Switch geometry engine and rerun this file. New files in this tab use your choice.'
+      }
+      className={
+        defaultStatusBarItemClassNames +
+        ' bg-transparent cursor-pointer disabled:cursor-default'
+      }
+      disabled={disabled}
+      value={fallback ? 'fallback' : active}
+      onChange={(event) => {
+        const value = event.currentTarget.value
+        if (value === 'implicit' || value === 'brep') {
+          control.switchTo(value)
+        }
+      }}
+    >
+      {fallback && (
+        <option disabled value="fallback">
+          B-rep (fallback)
+        </option>
+      )}
+      <option value="implicit">Implicit</option>
+      <option value="brep">B-rep</option>
+    </select>
+  )
+}
+
 export function ExecutionItem({ context }: { context: ModelingViewContext }) {
   useSignals()
   const state = context.session.state.value

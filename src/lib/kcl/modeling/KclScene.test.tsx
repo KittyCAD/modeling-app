@@ -279,6 +279,32 @@ it('keeps displayed selection and analysis available when the model is out of da
   }
 })
 
+it('distinguishes an automatic B-rep fallback from an explicit mode and offers retry', async () => {
+  const view = modelingTestContext()
+  const preferred = signal<'implicit' | 'brep'>('implicit')
+  const switchTo = vi.fn()
+  Object.assign(view.context, {
+    geometryMode: { preferred, active: () => 'brep', switchTo },
+  })
+  try {
+    view.resource.runtime.executing.value = false
+    render(<KclScene context={view.context} />)
+    const control = await screen.findByLabelText('Geometry execution mode')
+    expect(control).toHaveDisplayValue('B-rep (fallback)')
+    expect(control).toBeEnabled()
+    fireEvent.change(control, { target: { value: 'implicit' } })
+    expect(switchTo).toHaveBeenCalledWith('implicit')
+    await act(async () => {
+      preferred.value = 'brep'
+      view.areaState.value = { ...view.areaState.value, running: true }
+    })
+    expect(control).toHaveDisplayValue('B-rep')
+    expect(control).toBeDisabled()
+  } finally {
+    view.dispose()
+  }
+})
+
 it('shows the active mesh pass in the footer until presentation finishes', async () => {
   const view = modelingTestContext()
   const meshPass = signal<number | null>(null)
