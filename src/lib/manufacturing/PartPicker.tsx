@@ -1,7 +1,13 @@
 import { isErr } from '@src/lib/trap'
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ComponentPropsWithRef,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
@@ -32,6 +38,7 @@ import {
 } from '@src/lib/projectSession/next/contract'
 import { listProjectFiles } from '@src/lib/projectSession/next/fileTree'
 import styles from './Factory.module.css'
+import partStyles from './PartsStep.module.css'
 
 export interface Binding {
   opening: OpenProjectSession
@@ -102,7 +109,7 @@ export function usePartPicker({
     [opening, current, account, revision, root, id]
   )
   const [localRead] = useState(() => signal<AbortSignal>())
-  const readingPart = revision ? localRead : (account?.readingPart ?? localRead)
+  const readingPart = account?.readingPart ?? localRead
   const busy = !!readingPart.value
   const [status, setStatus] = useState<{
     scope: typeof scope
@@ -224,7 +231,7 @@ export function usePartPicker({
         error = part.message
         return
       }
-      if (revision || requestedEntry === undefined) {
+      if (requestedEntry === undefined) {
         select(part)
         return
       }
@@ -242,6 +249,7 @@ export function usePartPicker({
       if (signal.aborted) return
       if (!validChoice()) error = changed
       else if (isErr(checked)) error = checked
+      else if (revision) select(part)
       else {
         const { pdfs, transferToOrgId } = part.project
         select({
@@ -266,6 +274,7 @@ export function usePartPicker({
 
   return {
     selected,
+    clearError: () => setStatus(undefined),
     entries,
     chooseProjectPart,
     isStep,
@@ -276,11 +285,101 @@ export function usePartPicker({
   }
 }
 
-export function PartPicker({
-  action = 'Use this model',
-  alreadyInJob,
+export function ProjectFilesSelect({
+  entries,
   ...props
-}: PickerProps & { action?: string; alreadyInJob?: boolean }) {
+}: ComponentPropsWithRef<'select'> & { entries: readonly string[] }) {
+  return (
+    <label className={partStyles.picker}>
+      Project Files
+      <span className={partStyles.selectWrap}>
+        <CustomIcon className={partStyles.modelIcon} name="model" aria-hidden />
+        <select {...props}>
+          <option value="">Select a KCL model</option>
+          {entries.map((entry) => (
+            <option key={entry} value={entry}>
+              {entry}
+            </option>
+          ))}
+        </select>
+      </span>
+    </label>
+  )
+}
+
+export function RevisionModelPicker({
+  binding,
+  parts,
+  index,
+  select,
+  onBack,
+}: {
+  binding?: Binding
+  parts: readonly Part[]
+  index: number
+  select: (part: Part) => void
+  onBack: () => void
+}) {
+  const { entries, chooseProjectPart, busy, error, clearError, project } =
+    usePartPicker({ binding, select, revision: true })
+  const linked =
+    project?.storage?.projectId &&
+    project.storage.projectId === parts[index]?.project.id
+  const available = linked
+    ? entries.filter(
+        (entry) => !parts.some((part, i) => i !== index && part.entry === entry)
+      )
+    : []
+  const [choice, choose] = useState(parts[index]?.entry ?? '')
+  const selected = available.includes(choice) ? choice : ''
+  return (
+    <div className={styles.stack}>
+      <ProjectFilesSelect
+        autoFocus
+        entries={available}
+        value={selected}
+        disabled={busy || !available.length}
+        aria-busy={busy}
+        onChange={(event) => {
+          clearError()
+          choose(event.currentTarget.value)
+        }}
+      />
+      {!available.length && (
+        <p className={partStyles.note}>
+          {linked
+            ? 'No other saved KCL models are available in this project.'
+            : 'Open the linked project to replace this model.'}
+        </p>
+      )}
+      <div className={partStyles.actions}>
+        <ActionButton
+          Element="button"
+          variant="primary"
+          type="button"
+          disabled={busy || !selected}
+          onClick={() => {
+            if (selected) void chooseProjectPart(selected)
+          }}
+        >
+          Use this model
+        </ActionButton>
+        <ActionButton
+          Element="button"
+          type="button"
+          variant="secondary"
+          onClick={onBack}
+        >
+          Back to revision
+        </ActionButton>
+      </div>
+      {busy && <output>Analyzing part…</output>}
+      {error && <ModelError issue={error} />}
+    </div>
+  )
+}
+
+export function PartPicker(props: PickerProps) {
   const {
     selected,
     chooseProjectPart,
@@ -307,18 +406,16 @@ export function PartPicker({
               <span className="min-w-0 break-all">{selected}</span>
             </div>
             <span className="text-xs text-2">
-              {alreadyInJob
-                ? 'This model is already in this job. Choose another model or edit the existing part.'
-                : 'Use a model with one solid body. Only saved files are included.'}
+              Use a model with one solid body. Only saved files are included.
             </span>
             <ActionButton
               Element="button"
               variant="primary"
               type="button"
-              disabled={busy || alreadyInJob}
+              disabled={busy}
               onClick={() => void chooseProjectPart()}
             >
-              {action}
+              Use this model
             </ActionButton>
           </>
         ) : (

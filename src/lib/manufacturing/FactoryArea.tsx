@@ -54,16 +54,15 @@ function Request({
       ? { opening: state.opening, activePath: undefined }
       : source
   const parts = partsOf(state)
-  const { order, receipt, picking } = state
+  const { order, receipt } = state
   const pending = account?.pending.value
   const part = parts[0]
-  const projectRoot =
-    state.opening?.project.value.contents.path ?? part?.project.root
-  const choosing =
-    (!account || !!state.jobId) && (!part || picking !== undefined)
+  const needsLinkedProject =
+    !!state.jobId &&
+    !!part?.project.id &&
+    binding?.opening.project.value.storage?.projectId !== part.project.id
   const [problem, setProblem] = useState('')
   const [canceling, setCanceling] = useState<FactoryDraft>()
-  const root = binding?.opening.project.value.contents.path
   const reset = () => {
     if (account?.pending.peek() || draft.peek() !== state) return
     setCanceling(undefined)
@@ -75,11 +74,11 @@ function Request({
     reset()
     closeArea?.()
   }
-  async function anotherJob() {
+  async function openLinkedProject() {
     if (!account?.canReplace(state) || openingJob) return
     const id = part?.project.id
     if (id && source?.opening.project.peek().storage?.projectId !== id) {
-      // The receipt may be visible in a different tab or still on the local original.
+      // The form or receipt may be in a different tab or still on the local original.
       const href = projectWorkspaceHref(
         { scope: 'project', project: { kind: 'cloud', id }, projectOnly: true },
         'manufacture'
@@ -105,14 +104,13 @@ function Request({
         setOpeningJob(false)
       }
     }
-    reset()
+    if (receipt) reset()
   }
   const body = useRef<HTMLDivElement>(null)
-  const inDetails = state.jobId ? !choosing : state.shipping
-  const step = order ? 2 : inDetails ? 1 : 0
   const labels = state.jobId
-    ? [parts.length > 1 ? 'Parts' : 'Part', 'Details', 'Review']
+    ? ['Parts', 'Review']
     : ['Parts', 'Shipping', 'Review']
+  const step = order ? labels.length - 1 : state.shipping ? 1 : 0
   useLayoutEffect(() => {
     if (body.current) body.current.scrollTop = 0
   }, [step, receipt])
@@ -217,7 +215,7 @@ function Request({
                   type="button"
                   variant="secondary"
                   disabled={openingJob}
-                  onClick={() => void anotherJob()}
+                  onClick={() => void openLinkedProject()}
                 >
                   Submit another job
                 </ActionButton>
@@ -265,11 +263,24 @@ function Request({
                   <strong className="mb-1 block font-semibold">
                     Saving your project doesn’t update the job.
                   </strong>
-                  A revision starts with the versions you last submitted. Use{' '}
-                  <strong className="font-semibold">Change part</strong> for
-                  each model you want to update, then submit the revision.
+                  To update a model, edit its part and click{' '}
+                  <strong>Replace model</strong>. Select a saved KCL file in{' '}
+                  <strong>Project Files</strong>, click{' '}
+                  <strong>Use this model</strong>, then{' '}
+                  <strong>Update Part</strong>.
                 </div>
-                {canceling === state && !choosing && (
+                {!order && needsLinkedProject && (
+                  <ActionButton
+                    Element="button"
+                    type="button"
+                    variant="primary"
+                    disabled={openingJob || pending}
+                    onClick={() => void openLinkedProject()}
+                  >
+                    Open linked project
+                  </ActionButton>
+                )}
+                {canceling === state && (
                   <DeleteConfirmationDialog
                     title="Discard all changes to this job?"
                     dismissButtonText="Keep editing"
@@ -290,79 +301,31 @@ function Request({
               </div>
             )}
             {state.jobId &&
-              binding &&
-              part &&
-              (projectRoot !== root ||
-                (binding.activePath &&
-                  !parts.some((p) => p.entry === binding.activePath))) && (
-                <div role="status" className="rounded-md bg-primary/10 p-3">
-                  This job still uses{' '}
-                  <strong>{parts.map((p) => p.entry).join(', ')}</strong>
-                  {projectRoot && (
-                    <>
-                      {' '}
-                      from <strong>{part.source}</strong>
-                    </>
-                  )}
-                  . Browsing other files won’t change it.
-                  {!choosing &&
-                    binding.activePath &&
-                    stepExtension.test(binding.activePath) && (
-                      <StepUploadHelp />
-                    )}
-                </div>
-              )}
-            {choosing ? (
-              <>
-                <PartPicker
-                  key={JSON.stringify([root, binding?.activePath, picking])}
-                  binding={binding}
-                  revision={!!state.jobId}
-                  alreadyInJob={parts.some(
-                    (item, index) =>
-                      index !== picking &&
-                      item.entry === binding?.activePath &&
-                      item.project.id ===
-                        binding.opening.project.value.storage?.projectId
-                  )}
-                  select={(selected) => {
-                    if (draft.peek() !== state) return
-                    const issue = actions.selectModel(
-                      state,
-                      selected,
-                      binding?.opening
-                    )
-                    setProblem(issue?.message ?? '')
-                  }}
-                />
-                {problem && <p role="alert">{problem}</p>}
-                {part && (
-                  <ActionButton
-                    Element="button"
-                    type="button"
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() => {
-                      setProblem('')
-                      if (draft.peek() === state && !account?.pending.peek())
-                        account?.pickModel(state)
-                    }}
-                  >
-                    Back to revision
-                  </ActionButton>
-                )}
-              </>
+              !order &&
+              !needsLinkedProject &&
+              binding?.activePath &&
+              stepExtension.test(binding.activePath) && <StepUploadHelp />}
+            {problem && <p role="alert">{problem}</p>}
+            {!account && !part ? (
+              <PartPicker
+                key={binding?.activePath}
+                binding={binding}
+                select={(selected) => {
+                  if (draft.peek() !== state) return
+                  const issue = actions.selectModel(
+                    state,
+                    selected,
+                    binding?.opening
+                  )
+                  setProblem(issue?.message ?? '')
+                }}
+              />
             ) : account ? (
               <JobForm
                 onDiscardRevision={() => setCanceling(state)}
                 parts={parts}
                 account={account}
-                binding={binding}
-                change={(index) => {
-                  if (draft.peek() !== state || account.pending.peek()) return
-                  setProblem('')
-                  account.pickModel(state, index)
-                }}
+                binding={needsLinkedProject ? undefined : binding}
                 order={order}
               />
             ) : (
