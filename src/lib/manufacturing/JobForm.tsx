@@ -20,7 +20,7 @@ import {
   type DraftPart,
   defaultRevision,
   shippingRevision,
-  partFields,
+  hasPartEdits,
   pendingDrawings,
   sameRevisionParts,
 } from '@src/lib/manufacturing/draft'
@@ -36,7 +36,6 @@ import {
 } from '@src/lib/manufacturing/part'
 import { savedDrawings } from '@src/lib/manufacturing/project'
 import { ShippingState } from '@src/lib/manufacturing/ShippingState'
-import { Specifications } from '@src/lib/manufacturing/Specifications'
 import type {
   AddressSuggestion,
   CloudReview,
@@ -230,14 +229,12 @@ export function JobForm({
   onDiscardRevision,
   parts,
   account,
-  change,
   binding,
   order,
 }: {
   parts: readonly DraftPart[]
   account: FactoryAccount
   onDiscardRevision: () => void
-  change: (index: number) => void
   binding?: Binding
   order?: Order
 }) {
@@ -281,7 +278,7 @@ export function JobForm({
     visibleError() || (draft.order && !pending ? (draft.rejection ?? '') : '')
   const quote = cloudReview?.draft === draft ? cloudReview : undefined
   const submission = account.submission(app, draft, binding?.opening)
-  const addingParts = !draft.jobId && !draft.shipping && !order
+  const addingParts = !draft.shipping && !order
 
   function showStep(shipping: boolean) {
     setError('')
@@ -299,6 +296,11 @@ export function JobForm({
     </ActionButton>
   )
   const drawingPending = pendingDrawings(parts)
+  const incomplete =
+    !!draft.candidate ||
+    draft.picking !== undefined ||
+    hasPartEdits(draft) ||
+    !!account.readingPart.value
   const guidanceId = useId()
   const unchanged =
     !!draft.submittedParts &&
@@ -409,6 +411,42 @@ export function JobForm({
   }
   const needsOpen = !!targetId && !preparedProjectIsOpen() && !draft.copiedFrom
 
+  const revisionFooter = draft.jobId && catalog && (
+    <>
+      {drawingProject && isErr(listing) && (
+        <p role="status">{listing.message}</p>
+      )}
+      <p className="m-0 text-xs text-2">
+        Each part must have one solid body. Hidden solids count.
+      </p>
+      {unchanged && !incomplete && (
+        <div
+          id={guidanceId}
+          role="status"
+          className="rounded-md border border-primary bg-primary/15 p-3 text-sm text-default"
+        >
+          <strong className="mb-1 block font-semibold">
+            Make a change to review this revision.
+          </strong>
+          Edit a part’s specifications or drawings, or replace its model.
+        </div>
+      )}
+      <div className={styles.actions}>
+        {discardRevision}
+        <ActionButton
+          Element="button"
+          type="button"
+          variant="primary"
+          aria-describedby={unchanged && !incomplete ? guidanceId : undefined}
+          disabled={pending || drawingPending || unchanged || incomplete}
+          onClick={() => void run(submission.review(catalog))}
+        >
+          {pending ? 'Preparing…' : 'Update job for review'}
+        </ActionButton>
+      </div>
+    </>
+  )
+
   return (
     <div className={styles.sections}>
       {!catalog &&
@@ -424,165 +462,67 @@ export function JobForm({
         ) : (
           <p role="status">Loading Zoo Manufacturing options…</p>
         ))}
+      {addingParts && !catalog && discardRevision}
       {addingParts && catalog && (
         <PartsStep
           account={account}
           binding={binding}
           catalog={catalog}
           onNext={() => showStep(true)}
+          revision={
+            draft.jobId
+              ? {
+                  renderDrawings: (part, update) => (
+                    <Drawings
+                      part={part}
+                      project={
+                        !part.project.root &&
+                        listing &&
+                        !isErr(listing) &&
+                        listing.id === part.project.id
+                          ? listing
+                          : part.project
+                      }
+                      update={update}
+                    />
+                  ),
+                  footer: revisionFooter,
+                }
+              : undefined
+          }
         />
       )}
-      {!order && !addingParts && (
+      {draft.shipping && catalog && (
         <form
           className={styles.detailsForm}
           onSubmit={(event) => {
             event.preventDefault()
-            if (!catalog || unchanged) return
             void run(submission.review(catalog))
           }}
         >
           <fieldset className={styles.formFields} disabled={pending}>
-            {drawingProject && isErr(listing) && (
-              <p role="status">{listing.message}</p>
-            )}
-            {draft.jobId &&
-              parts.map((part, index) => (
-                <section className={styles.stack} key={part.entry}>
-                  <SelectedPart
-                    part={part}
-                    title={
-                      parts.length === 1
-                        ? 'Selected part'
-                        : 'Part ' + (index + 1)
-                    }
-                  />
-                  <div className={styles.partActions}>
-                    <ActionButton
-                      Element="button"
-                      type="button"
-                      variant="secondary"
-                      className={styles.changePart}
-                      onClick={() => change(index)}
-                    >
-                      <CustomIcon name="arrowLeft" aria-hidden />
-                      <span className="text-balance">
-                        Change part in step 1
-                      </span>
-                    </ActionButton>
-                    {parts.length > 1 && (
-                      <ActionButton
-                        Element="button"
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        iconOnly
-                        aria-label={`Remove ${part.entry}`}
-                        title="Remove from this job"
-                        onClick={() => account.removePart(draft, part)}
-                      >
-                        <CustomIcon name="trash" aria-hidden />
-                      </ActionButton>
-                    )}
-                  </div>
-                  {catalog && (
-                    <>
-                      <h3 className={styles.caption}>Specifications</h3>
-                      <div className={styles.specifications}>
-                        <Specifications
-                          catalog={catalog}
-                          fields={partFields(part)}
-                          onChange={(specs) =>
-                            account.revisePart(draft, part, { specs })
-                          }
-                        />
-                      </div>
-                    </>
-                  )}
-                  <Drawings
-                    part={part}
-                    project={
-                      !part.project.root &&
-                      listing &&
-                      !isErr(listing) &&
-                      listing.id === part.project.id
-                        ? listing
-                        : part.project
-                    }
-                    update={(drawings) =>
-                      account.revisePart(draft, part, { drawings })
-                    }
-                  />
-                </section>
-              ))}
-            {draft.jobId && parts.length < 100 && (
-              <ActionButton
-                Element="button"
-                type="button"
-                variant="secondary"
-                className="self-start"
-                onClick={() => change(parts.length)}
-              >
-                Add part
-              </ActionButton>
-            )}
-            {catalog && !draft.jobId && (
-              <DeliveryFields catalog={catalog} account={account} />
-            )}
-            {draft.jobId && (
-              <p className="m-0 text-xs text-2">
-                Each part must have one solid body. Hidden solids count.
-              </p>
-            )}
+            <DeliveryFields catalog={catalog} account={account} />
           </fieldset>
-          {unchanged && (
-            <div
-              id={guidanceId}
-              role="status"
-              className="rounded-md border border-primary bg-primary/15 p-3 text-sm text-default"
+          <div className={styles.stepActions}>
+            <ActionButton
+              Element="button"
+              type="button"
+              variant="secondary"
+              disabled={pending}
+              onClick={() => showStep(false)}
             >
-              <strong className="mb-1 block font-semibold">
-                Make a change to review this revision.
-              </strong>
-              Edit a part’s specifications or drawings. To update a model, click{' '}
-              <strong>Change part</strong>, select the saved KCL file in{' '}
-              <strong>Project Files</strong>, then click{' '}
-              <strong>Use this model</strong>.
-            </div>
-          )}
-          {(catalog || draft.jobId) && (
-            <div className={draft.jobId ? styles.actions : styles.stepActions}>
-              {discardRevision}
-              {!draft.jobId && (
-                <ActionButton
-                  Element="button"
-                  type="button"
-                  variant="secondary"
-                  disabled={pending}
-                  onClick={() => showStep(false)}
-                >
-                  Back
-                </ActionButton>
-              )}
-              <ActionButton
-                Element="button"
-                type="submit"
-                variant="primary"
-                aria-label={
-                  !draft.jobId && !pending ? 'Next: Review' : undefined
-                }
-                aria-describedby={unchanged ? guidanceId : undefined}
-                disabled={!catalog || pending || drawingPending || unchanged}
-              >
-                {pending
-                  ? draft.jobId
-                    ? 'Preparing…'
-                    : 'Verifying address…'
-                  : draft.jobId
-                    ? 'Review job'
-                    : 'Next'}
-              </ActionButton>
-            </div>
-          )}
+              Back
+            </ActionButton>
+            <ActionButton
+              Element="button"
+              type="submit"
+              variant="primary"
+              aria-label={!pending ? 'Next: Review' : undefined}
+              disabled={pending || drawingPending}
+            >
+              {pending ? 'Verifying address…' : 'Next'}
+            </ActionButton>
+          </div>
         </form>
       )}
       {order && (
@@ -698,7 +638,7 @@ export function JobForm({
               disabled={pending}
               onClick={() => showStep(!order.jobId)}
             >
-              {order.jobId ? 'Edit details' : 'Back'}
+              {order.jobId ? 'Edit part details' : 'Back'}
             </ActionButton>
             <ActionButton
               Element="button"

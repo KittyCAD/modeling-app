@@ -108,9 +108,6 @@
     position: static;
   }
 }
-.partActions {
-  @apply flex flex-wrap items-center gap-2;
-}
 .partHeader {
   @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-1;
 }
@@ -125,7 +122,6 @@
   @apply text-xs text-2 tabular-nums;
 }
 .fields,
-.specifications,
 .stateZip {
   @apply grid min-w-0 grid-cols-2 gap-3;
 }
@@ -187,34 +183,12 @@
 .review dd {
   @apply m-0 whitespace-pre-wrap;
 }
-@container quote (20rem <= width < 30rem) {
-  .specifications {
-    @apply grid-cols-4;
-  }
-  .specifications label:has(select) {
-    @apply col-span-2;
-  }
-  .specifications label:has(textarea) {
-    @apply col-span-3;
-  }
-}
-@container quote (width >= 30rem) {
-  .specifications {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) 6rem;
-  }
-  .specifications label:has(textarea) {
-    grid-column: 1 / -1;
-  }
-}
 @container quote (width < 24rem) {
   .fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 @container quote (width < 20rem) {
-  .specifications {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .steps {
     gap: 0;
   }
@@ -236,9 +210,6 @@
   }
 }
 @container quote (width < 16rem) {
-  .main .changePart {
-    @apply px-2 py-1 text-xs;
-  }
   .review {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 0.25rem;
