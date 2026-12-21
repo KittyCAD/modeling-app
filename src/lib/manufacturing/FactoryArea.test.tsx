@@ -1453,6 +1453,37 @@ it.each(['raw KCL', 'project STEP'])(
   }
 )
 
+it('validates the delivery contact without truncating state names', async () => {
+  const account = await projectQuote()
+  seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
+  render(<GlobalFactoryArea />)
+  await advanceToShipping()
+  fillFactoryShipping()
+  const state = screen.getByLabelText('State')
+  const phone = screen.getByLabelText('Phone')
+  expect(state).not.toHaveAttribute('maxlength')
+  for (const name of ['Arizona', 'New York', 'ZZ']) {
+    fillField('State', name)
+    expect(state).toBeInvalid()
+  }
+  fillField('State', 'DC')
+  expect(state).toBeValid()
+  fillField('State', 'ca')
+  expect(state).toBeValid()
+  for (const zip of ['90210', '90210-1234', '902101234']) {
+    fillField('ZIP', zip)
+    expect(screen.getByLabelText('ZIP')).toBeValid()
+  }
+  fillField('Phone', 'invalid')
+  expect(phone).toBeInvalid()
+  fillField('Phone', '(202) 555-0100')
+  expect(phone).toBeValid()
+  fillField('Phone', '+44 20 7946 0100')
+  clickButton('Next: Review')
+  await screen.findByRole('button', { name: 'Confirm and submit' })
+  expect(account.draft.peek().order?.delivery?.postal.state).toBe('CA')
+})
+
 it('preserves the draft and retries body validation after a rejected confirmation', async () => {
   const projects = testProjects()
   const account = await projectQuote(projects, () => 'save')

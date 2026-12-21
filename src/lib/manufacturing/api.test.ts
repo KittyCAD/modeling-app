@@ -52,6 +52,31 @@ const order: Order = {
   expedited: false,
 }
 
+it.each([
+  { phone: 'invalid', state: 'CA' },
+  { phone: '2025550100', state: 'ZZ' },
+  { phone: '2025550100', state: 'PR' },
+  { phone: '123', state: 'CA' },
+])(
+  'rejects a one-time address with $phone and $state before any write',
+  async ({ phone, state }) => {
+    const request = vi.fn<typeof fetch>()
+    const delivery = {
+      contact: { ...order.delivery!.contact, phone },
+      postal: { ...order.delivery!.postal, state },
+    }
+    expect(
+      await submitJob(
+        new Client({ fetch: request }),
+        false,
+        { ...order, delivery },
+        new AbortController().signal
+      )
+    ).toMatchObject({ kind: 'rejected' })
+    expect(request).not.toHaveBeenCalled()
+  }
+)
+
 async function readBody(init?: RequestInit) {
   const data = init?.body
   if (!(data instanceof FormData)) throw new Error('Expected multipart body')

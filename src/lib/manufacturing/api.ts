@@ -36,17 +36,35 @@ export interface Order {
   expedited: boolean
 }
 
+// USPS abbreviations for the 50 states and Washington, DC.
+const deliveryRegions = new Set(
+  'AK AL AR AZ CA CO CT DC DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ NM NV NY OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY'.split(
+    ' '
+  )
+)
+
+export function deliveryFieldError(field: 'phone' | 'state', value: string) {
+  if (field === 'state') {
+    return deliveryRegions.has(value.trim().toUpperCase())
+      ? ''
+      : 'Enter the two-letter code for a US state or Washington, DC.'
+  }
+  const number = value.replace(/[\s().-]/g, '')
+  return /^(?:\+?1)?[2-9]\d{2}[2-9]\d{6}$/.test(number) ||
+    /^\+[2-9]\d{6,14}$/.test(number)
+    ? ''
+    : 'Enter a US phone number or an international number starting with + and the country code.'
+}
+
 export function completeAddress({ contact, postal }: Delivery) {
   return (
     postal.country === 'US' &&
-    [
-      contact.recipient,
-      contact.phone,
-      postal.street1,
-      postal.city,
-      postal.state,
-      postal.zip,
-    ].every((field) => field?.trim())
+    [contact.recipient, postal.street1, postal.city].every((field) =>
+      field?.trim()
+    ) &&
+    !deliveryFieldError('phone', contact.phone ?? '') &&
+    !deliveryFieldError('state', postal.state ?? '') &&
+    /^\d{5}(-?\d{4})?$/.test(postal.zip ?? '')
   )
 }
 

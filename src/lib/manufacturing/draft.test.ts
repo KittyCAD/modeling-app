@@ -106,7 +106,7 @@ it('only commits valid specifications and project drawings, even without a form'
   actions.showDetails(saved, true)
   expect(reviewOrder(state.value, catalog)).toBeInstanceOf(Error)
   actions.setDelivery(state.value, 'recipient', 'User')
-  actions.setDelivery(state.value, 'phone', '123')
+  actions.setDelivery(state.value, 'phone', '2025550100')
   actions.setDelivery(state.value, 'street1', 'Main')
   actions.setDelivery(state.value, 'city', 'City')
   actions.setDelivery(state.value, 'state', 'CA')

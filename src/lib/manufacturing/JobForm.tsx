@@ -3,7 +3,12 @@ import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
 import type { FactoryAccount } from '@src/lib/manufacturing/account'
-import type { Catalog, Delivery, Order } from '@src/lib/manufacturing/api'
+import {
+  type Catalog,
+  type Delivery,
+  deliveryFieldError,
+  type Order,
+} from '@src/lib/manufacturing/api'
 import { CloudQuoteDialog } from '@src/lib/manufacturing/CloudQuoteDialog'
 import {
   type DeliveryField,
@@ -75,6 +80,11 @@ function DeliveryFields({
   const input = (name: DeliveryField) => ({
     name,
     value: draft.delivery?.[name] ?? '',
+    ref: (field: HTMLInputElement | HTMLSelectElement | null) => {
+      if (field && (name === 'phone' || name === 'state')) {
+        field.setCustomValidity(deliveryFieldError(name, field.value))
+      }
+    },
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
       account.setDelivery(draft, name, event.currentTarget.value),
   })
@@ -117,9 +127,7 @@ function DeliveryFields({
                 {...input('state')}
                 required
                 autoComplete="shipping address-level1"
-                maxLength={2}
                 placeholder="CA"
-                pattern="[A-Za-z]{2}"
               />
             </label>
             <label>
@@ -128,7 +136,7 @@ function DeliveryFields({
                 {...input('zip')}
                 required
                 autoComplete="shipping postal-code"
-                pattern="[0-9]{5}(-[0-9]{4})?"
+                pattern="[0-9]{5}(-?[0-9]{4})?"
               />
             </label>
           </div>

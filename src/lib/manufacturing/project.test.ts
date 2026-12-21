@@ -12,7 +12,7 @@ function quote(parts: ConfiguredPart[], expedited = false): NewOrder {
       parts,
       delivery: {
         recipient: 'Test',
-        phone: '123',
+        phone: '2025550100',
         street1: 'Street',
         city: 'City',
         state: 'CA',
