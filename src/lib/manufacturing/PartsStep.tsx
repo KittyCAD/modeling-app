@@ -121,7 +121,7 @@ export function PartsStep({
       select.showPicker?.()
     } catch (error) {
       // Embedded previews may deny access to the native picker.
-      if (!(error instanceof DOMException)) throw error
+      if (!(error instanceof DOMException)) reportRejection(error)
     }
   }
   const modelValue =

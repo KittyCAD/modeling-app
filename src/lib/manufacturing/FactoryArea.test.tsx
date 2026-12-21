@@ -501,6 +501,13 @@ it('starts with a blank Parts chooser and only commits explicitly added models',
     clickButton('Add part')
     expect(showPicker).toHaveBeenCalledOnce()
     expect(picker()).toHaveFocus()
+    clickButton('Cancel')
+    expect(screen.queryByRole('combobox', { name: 'Project Files' })).toBeNull()
+    showPicker.mockImplementationOnce(() => {
+      throw new DOMException('Blocked', 'SecurityError')
+    })
+    clickButton('Add part')
+    expect(picker()).toHaveFocus()
   } finally {
     if (original)
       Object.defineProperty(HTMLSelectElement.prototype, 'showPicker', original)
