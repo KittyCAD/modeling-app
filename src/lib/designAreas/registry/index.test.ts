@@ -1,6 +1,5 @@
 import files from '@src/lib/projectExplorer/registry'
 import viewer from '@src/lib/viewer/registry'
-import projects from '@src/lib/homeProjects/registry'
 import manufacture from '@src/lib/manufacturing/registry'
 import home from '@src/lib/home/registry'
 import { Registry } from 'plankton'
@@ -12,7 +11,7 @@ import designAreas from '@src/lib/designAreas/registry'
 it('offers the design Areas on Home, project and file tabs', async () => {
   const registry = new Registry()
   try {
-    await registry.configure([projects, designAreas, files, viewer])
+    await registry.configure([designAreas, files, viewer])
     const areas = registry.get(workspaceAreasFacet)
     for (const scope of ['global', 'project', 'file'] as const) {
       const { choices } = areaChoices(
@@ -34,14 +33,7 @@ it('offers the design Areas on Home, project and file tabs', async () => {
 
 it('keeps one Projects and Manufacturing choice in each workspace when both plugins load', async () => {
   await using registry = new Registry()
-  await registry.configure([
-    home,
-    projects,
-    designAreas,
-    manufacture,
-    files,
-    viewer,
-  ])
+  await registry.configure([home, designAreas, manufacture, files, viewer])
   const areas = registry.get(workspaceAreasFacet)
   expect(new Set(areas.map((area) => area.id)).size).toBe(areas.length)
   for (const workspace of ['home.dashboard', 'manufacture']) {

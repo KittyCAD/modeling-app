@@ -29,6 +29,20 @@ describe('imported feature tree menus', () => {
       name: 'extrude',
       unlabeledArg: null,
       labeledArgs: {},
+      nodePath: {
+        steps: [
+          { type: 'ProgramBodyItem', index: 0 },
+          { type: 'VariableDeclarationDeclaration' },
+          { type: 'VariableDeclarationInit' },
+        ],
+      },
+      sourceRange: [0, 10, 1],
+    },
+    {
+      type: 'VariableDeclaration',
+      name: 'partName',
+      value: { type: 'String', value: 'bracket' },
+      visibility: 'export',
       nodePath: { steps: [] },
       sourceRange: [0, 10, 1],
     },
@@ -36,7 +50,18 @@ describe('imported feature tree menus', () => {
     const systemDeps = {
       kclManager: {
         diagnosticsSignal: signal([]),
-        astSignal: signal({ body: [] }),
+        // The imported call's path happens to exist in the active file.
+        astSignal: signal({
+          body: [
+            {
+              type: 'VariableDeclaration',
+              declaration: {
+                id: { name: 'activeFileOnly' },
+                init: { type: 'CallExpressionKw' },
+              },
+            },
+          ],
+        }),
         hasParseErrors: () => false,
         wasmInstancePromise: Promise.resolve({}),
       },
@@ -63,6 +88,11 @@ describe('imported feature tree menus', () => {
         />
       )
     })
+
+    expect(screen.queryByText('activeFileOnly')).toBeNull()
+    if (item.type === 'VariableDeclaration') {
+      expect(screen.getByText('partName')).toBeInTheDocument()
+    }
 
     fireEvent.contextMenu(screen.getByRole('button'))
 

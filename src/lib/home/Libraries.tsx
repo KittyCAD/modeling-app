@@ -1,9 +1,7 @@
 import styles from './LibrariesArea.module.css'
 import { libraryView } from '@src/lib/workspaces/presets'
-import {
-  refreshProjectLibraries,
-  visibleLibraries as filterVisibleLibraries,
-} from '@src/lib/homeProjects/libraries'
+import { refreshProjectLibraries } from '@src/lib/homeProjects/RefreshProjectsButton'
+import { homeLibraries as filterVisibleLibraries } from '@src/lib/homeProjects/visibility'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { useProjectSearch } from '@src/components/ProjectSearchBar'
@@ -16,8 +14,6 @@ import { useApp } from '@src/lib/boot'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { selectCommand } from '@src/lib/commandUtils'
 import { canReadWriteDirectory } from '@src/lib/desktop'
-import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import {
   IMPORT_PROJECT_COMMAND,
   projectImportSourceFromDrop,
@@ -56,10 +52,8 @@ import {
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { HomeHeader } from '@src/routes/HomeHeader'
 import {
-  type ProjectCardDragProps,
   ProjectCardList,
   type ProjectLibraryDragController,
-  type ProjectLibraryDropTargetProps,
   ProjectLibraryMenuSlot,
   ProjectLibraryPreviewRow,
 } from '@src/routes/HomeProjectCards'
@@ -67,199 +61,8 @@ import type { HTMLProps, ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
 import { librarySearch } from '@src/lib/home/librarySearch'
-const HOME_PROJECT_CARD_DRAG_MIME = 'application/x-zoo-home-project'
-const HOME_PROJECT_CARD_DRAG_PREVIEW_ID = 'home-project-card-drag-preview'
-interface HomeProjectCardDragData {
-  projectId: string
-}
-function writeHomeProjectCardDragData(
-  dataTransfer: DataTransfer,
-  project: HomeProjectEntry
-) {
-  dataTransfer.clearData()
-  dataTransfer.effectAllowed = 'copy'
-  dataTransfer.setData(
-    HOME_PROJECT_CARD_DRAG_MIME,
-    JSON.stringify({
-      projectId: project.id,
-    } satisfies HomeProjectCardDragData)
-  )
-  dataTransfer.setData('text/plain', getHomeProjectDisplayName(project))
-}
-function readHomeProjectCardDragData(
-  dataTransfer: DataTransfer
-): HomeProjectCardDragData | undefined {
-  const serialized = dataTransfer.getData(HOME_PROJECT_CARD_DRAG_MIME)
-  if (!serialized) {
-    return undefined
-  }
-  try {
-    const data = JSON.parse(serialized) as Partial<HomeProjectCardDragData>
-    return typeof data.projectId === 'string'
-      ? {
-          projectId: data.projectId,
-        }
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-interface UseProjectLibraryDragOptions {
-  projects: HomeProjectEntry[]
-  projectActions: HomeProjectActionsService
-  onDuplicateToLibrary: (project: HomeProjectEntry, libraryId: string) => void
-  onImportToLibrary: (transfer: DataTransfer, libraryId: string) => void
-  canImportToLibrary: (library: ProjectLibrary) => boolean
-}
-function useProjectLibraryDrag({
-  projects,
-  projectActions,
-  onDuplicateToLibrary,
-  onImportToLibrary,
-  canImportToLibrary,
-}: UseProjectLibraryDragOptions): ProjectLibraryDragController {
-  const [draggedProjectId, setDraggedProjectId] = useState<string>()
-  const [dragOverLibraryId, setDragOverLibraryId] = useState<string>()
-  const draggedProject = useMemo(
-    () =>
-      draggedProjectId
-        ? projects.find((project) => project.id === draggedProjectId)
-        : undefined,
-    [draggedProjectId, projects]
-  )
-  const finishProjectDrag = useCallback(() => {
-    removeDragPreviewElement(HOME_PROJECT_CARD_DRAG_PREVIEW_ID)
-    setDraggedProjectId(undefined)
-    setDragOverLibraryId(undefined)
-  }, [])
-  const canDuplicateProjectToLibrary = useCallback(
-    (project: HomeProjectEntry | undefined, library: ProjectLibrary) =>
-      Boolean(
-        project &&
-          projectActions
-            .getDuplicateToLibraryTargets(project)
-            .some((target) => target.library.id === library.id)
-      ),
-    [projectActions]
-  )
-  const canDropOnLibrary = useCallback(
-    (library: ProjectLibrary) =>
-      canDuplicateProjectToLibrary(draggedProject, library),
-    [canDuplicateProjectToLibrary, draggedProject]
-  )
-  const getProjectCardDragProps = useCallback(
-    (project: HomeProjectEntry): ProjectCardDragProps => {
-      if (!projectActions.canDuplicateToLibrary(project)) {
-        return {
-          draggable: false,
-        }
-      }
-      return {
-        draggable: true,
-        onDragStart: (event) => {
-          if (!projectActions.canDuplicateToLibrary(project)) {
-            event.preventDefault()
-            return
-          }
-          const projectDisplayName = getHomeProjectDisplayName(project)
-          writeHomeProjectCardDragData(event.dataTransfer, project)
-          setDragPreview(event.dataTransfer, {
-            id: HOME_PROJECT_CARD_DRAG_PREVIEW_ID,
-            text: `Duplicate ${projectDisplayName}`,
-            offsetX: 12,
-            offsetY: 12,
-          })
-          setDraggedProjectId(project.id)
-          setDragOverLibraryId(undefined)
-        },
-        onDragEnd: finishProjectDrag,
-      }
-    },
-    [finishProjectDrag, projectActions]
-  )
-  const getLibraryDropTargetProps = useCallback(
-    (library: ProjectLibrary): ProjectLibraryDropTargetProps => ({
-      onDragOver: (event) => {
-        const canDrop = event.dataTransfer.types.includes('Files')
-          ? canImportToLibrary(library)
-          : canDropOnLibrary(library)
-        if (!canDrop) {
-          return
-        }
-        event.preventDefault()
-        event.dataTransfer.dropEffect = 'copy'
-        setDragOverLibraryId(library.id)
-      },
-      onDragLeave: (event) => {
-        if (
-          event.relatedTarget instanceof Node &&
-          event.currentTarget.contains(event.relatedTarget)
-        ) {
-          return
-        }
-        setDragOverLibraryId((currentLibraryId) =>
-          currentLibraryId === library.id ? undefined : currentLibraryId
-        )
-      },
-      onDrop: (event) => {
-        if (
-          event.dataTransfer.types.includes('Files') &&
-          canImportToLibrary(library)
-        ) {
-          event.preventDefault()
-          event.stopPropagation()
-          setDragOverLibraryId(undefined)
-          onImportToLibrary(event.dataTransfer, library.id)
-          return
-        }
-        if (!canDropOnLibrary(library)) {
-          return
-        }
-        const droppedProjectId =
-          readHomeProjectCardDragData(event.dataTransfer)?.projectId ??
-          draggedProject?.id
-        const project = projects.find((entry) => entry.id === droppedProjectId)
-        if (!project || !canDuplicateProjectToLibrary(project, library)) {
-          finishProjectDrag()
-          return
-        }
-        event.preventDefault()
-        event.stopPropagation()
-        event.dataTransfer.dropEffect = 'copy'
-        onDuplicateToLibrary(project, library.id)
-        finishProjectDrag()
-      },
-    }),
-    [
-      canDropOnLibrary,
-      canImportToLibrary,
-      canDuplicateProjectToLibrary,
-      draggedProject?.id,
-      finishProjectDrag,
-      onDuplicateToLibrary,
-      onImportToLibrary,
-      projects,
-    ]
-  )
-  const isLibraryDragOver = useCallback(
-    (library: ProjectLibrary) => dragOverLibraryId === library.id,
-    [dragOverLibraryId]
-  )
-  useEffect(() => {
-    return () => removeDragPreviewElement(HOME_PROJECT_CARD_DRAG_PREVIEW_ID)
-  }, [])
-  return useMemo(
-    () => ({
-      getProjectCardDragProps,
-      getLibraryDropTargetProps,
-      isLibraryDragOver,
-    }),
-    [getLibraryDropTargetProps, getProjectCardDragProps, isLibraryDragOver]
-  )
-}
+import { useProjectLibraryDrag } from '@src/lib/home/useProjectLibraryDrag'
 
-// This route only opens in the desktop context for now,
-// as defined in Router.tsx, so we can use the desktop APIs and types.
 export default function Libraries() {
   useSignals()
   const app = useApp()

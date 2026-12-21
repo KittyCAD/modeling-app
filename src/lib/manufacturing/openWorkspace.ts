@@ -43,7 +43,7 @@ export function useOpenManufacture() {
           )
             return
         }
-        account.draft.value = {}
+        account.discard(draft)
       }
       const activeTab = tabs.items.peek().find((item) => item.id === tab?.tabId)
       if (tab && activeTab && activeTab.scope !== 'global') {

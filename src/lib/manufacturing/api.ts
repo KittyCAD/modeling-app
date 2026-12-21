@@ -11,6 +11,7 @@ import {
   type ModelFile,
   type Part,
 } from '@src/lib/manufacturing/part'
+import type { DraftPart } from '@src/lib/manufacturing/draft'
 
 export type Delivery = {
   contact: AddressContact
@@ -53,15 +54,13 @@ export interface FactoryOptions {
 }
 
 export function lineForPart(
-  part: Part,
-  catalog: FactoryOptions,
-  spec: (key: string) => string
+  part: DraftPart,
+  catalog: FactoryOptions
 ): Line | Error {
-  const quantity = Number(spec('quantity'))
+  const { material, finish, notes } = part.specs
+  const quantity = Number(part.specs.quantity)
   if (!Number.isSafeInteger(quantity) || quantity < 1)
     return new Error('Quantity must be a positive whole number.')
-  const material = spec('material').trim()
-  const finish = spec('finish').trim()
   if (
     !catalog.materials.includes(material) ||
     !catalog.finishes.includes(finish)
@@ -69,7 +68,7 @@ export function lineForPart(
     return new Error(
       'Select a material and finish from the Zoo Manufacturing catalog.'
     )
-  return { part, material, finish, quantity, notes: spec('notes').trim() }
+  return { part, material, finish, quantity, notes: notes.trim() }
 }
 
 export interface Catalog extends FactoryOptions {
@@ -140,8 +139,11 @@ export async function submitJob(
   client: Client,
   org: boolean,
   order: Order,
-  signal: AbortSignal
+  signal: AbortSignal,
+  verified: () => boolean = () => true
 ): Promise<Outcome> {
+  const paused = 'Verify the delivery account before submitting this job.'
+  if (!verified()) return { kind: 'rejected', message: paused }
   const { lines, delivery, expedited, jobId } = order
   const projectId = lines[0]?.part.project?.id
   if (
@@ -204,6 +206,9 @@ export async function submitJob(
   }
   if ((!jobId && !revision) || signal.aborted)
     return { kind: 'rejected', message: 'Submission canceled before upload.' }
+  // Membership may refresh while the one-time address is being created.
+  // Keep its revision for a retry, but do not post to an unverified account.
+  if (!verified()) return { kind: 'rejected', message: paused, revision }
   const body = new Blob(
     [
       JSON.stringify({

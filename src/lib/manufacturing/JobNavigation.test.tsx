@@ -38,6 +38,7 @@ vi.mock('@src/lib/boot', () => ({
               nextPage: signal(undefined),
               draft: signal({}),
               canReplace: () => true,
+              discard: vi.fn(),
             },
           })
 

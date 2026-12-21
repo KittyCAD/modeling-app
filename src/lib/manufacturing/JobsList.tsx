@@ -3,13 +3,13 @@ import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { useSignals } from '@preact/signals-react/runtime'
 import { isDesktop } from '@src/lib/isDesktop'
 import { WorkspaceIntro } from '@src/lib/home/WorkspaceIntro'
-import { ListSearch } from '@src/lib/homeProjects/ListSearch'
-import { useListSort } from '@src/lib/homeProjects/ListSort'
+import { ListSearch } from '@src/lib/designAreas/ListSearch'
+import { useListSort } from '@src/lib/designAreas/ListSort'
 import { useOpenManufacture } from '@src/lib/manufacturing/openWorkspace'
 import type { RecentJob } from '@src/lib/manufacturing/account'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { listStyles as styles } from '@src/lib/homeProjects/listStyles'
+import { listStyles as styles } from '@src/lib/designAreas/listStyles'
 
 const jobDate = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',

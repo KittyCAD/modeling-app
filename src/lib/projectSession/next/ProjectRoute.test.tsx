@@ -49,7 +49,6 @@ import {
   keymapFacet,
   matchKeymapKeystrokes,
 } from '@src/registry/contracts/keymap'
-import projectAreas from '@src/lib/homeProjects/registry'
 import designAreas from '@src/lib/designAreas/registry'
 import { Setting } from '@src/lib/settings/Setting'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
@@ -1750,7 +1749,6 @@ describe('project screen', () => {
       })
     await services.replace(menuEntries, [
       workspaces,
-      projectAreas,
       designAreas,
       viewer,
       ...[
@@ -2293,21 +2291,29 @@ describe('project screen', () => {
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
     await screen.findByRole('region', { name: 'Project Files' })
-    const draft = {
-      opening: projects.currentSession.peek(),
-      projectRoot: bracket.contents.path,
-      parts: [
+    act(() => {
+      account.chooseCandidate(
+        account.draft.peek(),
         {
           project: { root: bracket.contents.path, pdfs: [] },
           source: 'Bracket',
           entry: 'main.kcl',
           files: [{ path: 'main.kcl', data: new Blob(['// main']) }],
         },
-      ],
-    }
-    act(() => {
-      account.draft.value = draft
+        projects.currentSession.peek()
+      )
+      const draft = account.draft.peek()
+      if (!draft.candidate) throw new Error('Missing quote part')
+      account.savePart(draft, {
+        ...draft.candidate,
+        specs: {
+          ...draft.candidate.specs,
+          material: 'Aluminum',
+          finish: 'Anodized',
+        },
+      })
     })
+    const draft = account.draft.peek()
     const tabId = tabs.activeId.peek()
     if (!tabId) throw new Error('Missing project tab')
     const opening = projects.currentSession.peek()
@@ -2349,7 +2355,7 @@ describe('project screen', () => {
     expect(projects.currentSession.peek()).not.toBe(opening)
     expect(opening?.signal.aborted).toBe(false)
     act(() => {
-      account.draft.value = {}
+      account.discard(draft)
     })
     expect(opening?.signal.aborted).toBe(true)
   })
@@ -2462,7 +2468,6 @@ describe('project screen', () => {
     await installHomeWorkspaces()
     await services.replace(menuEntries, [
       workspaces,
-      projectAreas,
       designAreas,
       viewer,
       ...[
@@ -2807,7 +2812,10 @@ describe('project screen', () => {
     'rebind',
     'replace save provider',
     'finish normally',
+    'open project',
     'switch project',
+    'switch after rebind',
+    'switch with new edits',
   ])(
     'checks the tab target after an asynchronous save (%s)',
     async (change) => {
@@ -2864,23 +2872,24 @@ describe('project screen', () => {
         select: vi.fn(),
       }))
       const navigation =
-        change === 'switch project'
+        change === 'open project' || change.startsWith('switch')
           ? tabs.selectProject({ localProjectPath: '/projects/Plate' })
           : tabs.closeTab()
       expect(save).toHaveBeenCalledWith(editor)
       expect(navigate).not.toHaveBeenCalled()
       if (change === 'switch project') tabs.visitHome('/home')
-      if (change === 'rebind') visit('other.kcl', id)
+      if (change === 'rebind' || change === 'switch after rebind')
+        visit('other.kcl', id)
       if (change === 'replace save provider')
         await services.replace(saving, [
           provide(editorSaveService, { ...provider }),
         ])
-      state.value = { dirty: false, saving: false }
+      state.value = { dirty: change === 'switch with new edits', saving: false }
       pending.resolve(undefined)
       await navigation
       disconnect()
       expect(navigate).toHaveBeenCalledTimes(
-        change === 'finish normally' ? 1 : 0
+        change === 'finish normally' || change === 'open project' ? 1 : 0
       )
       expect(tabs.items.peek().some((tab) => tab.id === id)).toBe(
         change !== 'finish normally'

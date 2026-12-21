@@ -1,5 +1,5 @@
 import type { ProjectCardClassNames } from '@kittycad/ui-components'
-import { listStyles as rowStyles } from '@src/lib/homeProjects/listStyles'
+import rowStyles from './DesignAreas.module.css'
 
 export const listProjectCardClassNames: ProjectCardClassNames = {
   root: `${rowStyles.entry} group relative min-w-0`,
