@@ -34,8 +34,11 @@ export interface ModelingBehaviorContext {
   >
 }
 
+export type BlankSceneTool = 'sketch' | { name: string; groupId: string }
+
 /** A behavior supplies its controls and input policy without exposing its controller. */
 export interface ModelingBehaviorPresentation {
+  startTool?: (tool: BlankSceneTool) => void
   importFile?: (projectRelativePath: string) => void
   selectSource?: (ranges: readonly SourceRange[]) => void
   Component: ComponentType

@@ -122,6 +122,20 @@ vi.mock('@src/lib/kcl/machine/host', () => ({
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
+// Exercise the actual toolbar without requiring generated bindings in unit CI.
+vi.mock(
+  '@src/lib/commandBarConfigs/modelingCommandStdLibCommands',
+  async () => {
+    const commands = await import(
+      '@rust/kcl-lib/expected-bindings/ts-rs/StdLibCommands'
+    )
+    return {
+      STD_LIB_COMMANDS: commands.default,
+      STD_LIB_ENUMS: commands.STD_LIB_ENUMS,
+      stdLibEnumOptions: () => [],
+    }
+  }
+)
 // The lazy Code menu pulls in generated command bindings absent from unit CI.
 vi.mock('@src/lib/editors/CodeHeaderMenu', () => ({
   CodeHeaderMenu: () => null,
@@ -159,6 +173,134 @@ async function modelingRegistry(
   ])
   return registry
 }
+
+it.each(['edit', 'button', 'streamed', 'populated', 'close', 'empty'] as const)(
+  'opens a deferred blank local view only on demand (%s)',
+  async (trigger) => {
+    vi.stubEnv('VITE_DEFER_BLANK_ENGINE', '1')
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+    vi.mocked(openKclScene)
+      .mockClear()
+      .mockImplementation(async ({ presentation, preferences }) =>
+        createTestKclScene(presentation, { preferences })
+      )
+    const provider = createTestSettings()
+    const settings = provider.current.peek()
+    settings.modeling.useLocalRenderer.user = true
+    const blank = trigger === 'empty' ? '' : '@settings(kclVersion = 3.0)'
+    const registry = await modelingRegistry(
+      provider,
+      Promise.resolve({
+        is_kcl_empty_or_only_settings: (code: string) => code === blank,
+      } as ModuleType)
+    )
+    try {
+      const editors = registry.required(editorsService)
+      const editor = requireSuccess(
+        editors.createEditor(trigger === 'populated' ? 'answer = 42' : blank)
+      )
+      requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+      const view = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
+      )
+      await vi.waitFor(() =>
+        expect(editors.areaState(view).peek().binding.type).toBe('ready')
+      )
+      const binding = editors.areaState(view).peek().binding
+      if (binding.type !== 'ready') return expect.fail('Modeling did not bind')
+      const mounted = render(
+        <binding.Component editor={editor} instance={view} active />
+      )
+      if (trigger === 'populated') {
+        await vi.waitFor(() => expect(openKclScene).toHaveBeenCalledOnce())
+        mounted.unmount()
+        return
+      }
+      const start = await screen.findByRole(
+        'button',
+        {
+          name: 'Start Sketch',
+        },
+        { timeout: 5000 }
+      )
+      expect(start).toBeEnabled()
+      expect(screen.getByTestId('stream')).toHaveAttribute(
+        'data-connection-state',
+        'blank'
+      )
+      if (trigger === 'close' || trigger === 'empty') {
+        mounted.unmount()
+        expect(openKclScene).not.toHaveBeenCalled()
+        return
+      }
+      expect(openKclScene).not.toHaveBeenCalled()
+      await act(async () => {
+        if (trigger === 'edit') {
+          editor.dispatch({
+            changes: { from: blank.length, insert: '\nanswer = 42' },
+          })
+        } else if (trigger === 'button') {
+          fireEvent.click(start)
+        } else {
+          settings.modeling.useLocalRenderer.user = false
+        }
+      })
+      await vi.waitFor(() => expect(openKclScene).toHaveBeenCalledOnce())
+      expect(vi.mocked(openKclScene).mock.calls[0][0].presentation).toBe(
+        trigger === 'streamed' ? 'streamed' : 'local'
+      )
+      expect(screen.queryByRole('button', { name: /Start Sketch/ })).toBeNull()
+      mounted.unmount()
+    } finally {
+      vi.unstubAllEnvs()
+      await registry.dispose()
+    }
+  }
+)
+
+it.each([
+  ['Start Sketch', 'sketch'],
+  ['Import', { name: 'Import', groupId: 'code' }],
+  ['Extrude', { name: 'Extrude', groupId: 'modeling' }],
+  ['Start Sketch', undefined],
+] as const)(
+  'hands off %s only for unchanged source (expected %j)',
+  async (name, tool) => {
+    const view = modelingTestContext('local')
+    const startTool = vi.fn()
+    const { context } = view
+    const mounted = render(
+      <KclScene context={{ ...context, deferredScene: 'blank' }} />
+    )
+    try {
+      fireEvent.click(
+        await screen.findByRole('button', { name }, { timeout: 5000 })
+      )
+      expect(context.render).toHaveBeenCalledOnce()
+      expect(startTool).not.toHaveBeenCalled()
+      if (!tool)
+        act(() =>
+          view.editor.dispatch({ changes: { from: 0, insert: '// changed\n' } })
+        )
+      const ready = {
+        Component: () => null,
+        pickingEnabled: signal(true),
+        startTool,
+        attachCommands: () => () => {},
+      }
+      for (let i = 0; i < 2; i++) {
+        context.behavior.presentation = signal({ ...ready })
+        mounted.rerender(<KclScene context={context} />)
+      }
+      if (tool) expect(startTool).toHaveBeenCalledExactlyOnceWith(tool)
+      else expect(startTool).not.toHaveBeenCalled()
+    } finally {
+      mounted.unmount()
+      view.dispose()
+    }
+  }
+)
 
 it.each([false, true])(
   'runs two visible Modeling Areas without competing for one connection (local rendering: %s)',

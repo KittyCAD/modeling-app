@@ -1,4 +1,3 @@
-import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { NativeMenuFixture } from '@e2e/playwright/fixtures/nativeMenuFixture'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
@@ -44,7 +43,7 @@ test.describe(
       nativeMenu,
       editor,
     }) => {
-      await homePage.goToModelingScene()
+      await homePage.createAndGoToProject('test-project')
       await scene.isNativeFileMenuCreated()
 
       await editor.closePane()
@@ -60,7 +59,6 @@ test.describe(
       homePage,
       nativeMenu,
       page,
-      scene,
     }) => {
       if (!tronApp) {
         throwTronAppMissing()
@@ -68,16 +66,14 @@ test.describe(
       }
 
       const projectName = 'native-menu-window-one'
-      await homePage.goToModelingScene(projectName)
-      await scene.connectionEstablished()
-      await scene.isNativeFileMenuCreated()
+      await homePage.createAndGoToProject(projectName)
+      await expectModelingNativeMenuReady(page)
 
       const secondPage = await nativeMenu.openNewWindow(page)
 
       try {
         const secondHomePage = new HomePageFixture(secondPage)
         await secondHomePage.createAndGoToProject('native-menu-window-two')
-        await new SceneFixture(secondPage).settled()
 
         await expectModelingNativeMenuReady(page)
         await expectModelingNativeMenuReady(secondPage)

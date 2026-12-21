@@ -102,6 +102,8 @@ export type ToolbarItem = {
   id: string
   command?: string
   onClick: (props: ToolbarItemCallbackProps) => void
+  /** Commands that do not read a modeling snapshot can also start a blank scene. */
+  onBlankClick?: () => void
   icon?: CustomIconName
   sketchSolveToolName?: string
   iconColor?: string | ((props: ToolbarItemCallbackProps) => string | undefined)
@@ -387,6 +389,11 @@ export function buildToolbarConfig(
     showExperimentalFeatures?: boolean
   } = {}
 ): ToolbarConfig {
+  function commandAction(data: Parameters<typeof selectCommand>[1]) {
+    const onClick = () => selectCommand(commands, data)
+    return { onClick, onBlankClick: onClick }
+  }
+
   const modelingCommand = (
     name: ModelingStdLibCommandName,
     {
@@ -410,7 +417,7 @@ export function buildToolbarConfig(
       icon: icon ?? commandConfig?.icon,
       status: status === 'experimental' ? 'experimental' : 'available',
       links: [stdLibDocsLink(stdLibName), ...extraLinks],
-      onClick: () => selectCommand(commands, { name, groupId: 'modeling' }),
+      ...commandAction({ name, groupId: 'modeling' }),
     }
   }
 
@@ -668,8 +675,7 @@ export function buildToolbarConfig(
         {
           id: 'insert',
           command: 'code:Insert',
-          onClick: () =>
-            selectCommand(commands, { name: 'Import', groupId: 'code' }),
+          ...commandAction({ name: 'Import', groupId: 'code' }),
           icon: 'import',
           status: 'available',
           title: 'Import',
