@@ -610,6 +610,7 @@ fn might_be_legacy_sketch(value: &KclValue) -> bool {
         KclValue::CameraView { .. } => false,
         KclValue::NamedView { .. } => false,
         KclValue::Sheet { .. } => false,
+        KclValue::AnchorOrientation { .. } => false,
         KclValue::Block { .. } => false,
         KclValue::Plane { .. } => false,
         KclValue::Face { .. } => false,
@@ -623,6 +624,8 @@ fn might_be_legacy_sketch(value: &KclValue) -> bool {
             .sketch()
             .map(|sketch| sketch.origin_sketch_id.is_none())
             .unwrap_or(true),
+        KclValue::Part { .. } => false,
+        KclValue::PartInstance { .. } => false,
         KclValue::Helix { .. } => false,
         KclValue::ImportedGeometry(_) => false,
         KclValue::Function { .. } => false,

@@ -12,6 +12,7 @@ import {
 } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import {
+  selectSettingsCategory,
   settingsToToml,
   tomlToSettings,
 } from '@e2e/playwright/lib/settingsSupport'
@@ -178,16 +179,19 @@ test.describe(
 
       await test.step('Check settings initial values', async () => {
         await settingsSwitchTab(page)('proj')
-        await settingInput.scrollIntoViewIfNeeded()
+        await selectSettingsCategory(page, 'Modeling')
         await expect(settingInput).toHaveValue(settingValues.project)
 
         await settingsSwitchTab(page)('user')
+        await expect(settingInput).toHaveCount(0)
+        await selectSettingsCategory(page, 'Modeling')
+        await expect(page.getByTestId('theme')).toHaveCount(0)
         await expect(settingInput).toHaveValue(settingValues.user)
       })
 
       await test.step('Reset user settings', async () => {
         // Click the reset settings button.
-        await resetButton('user').scrollIntoViewIfNeeded()
+        await selectSettingsCategory(page, 'Resets')
         await resetButton('user').click()
 
         await expect(async () => {
@@ -199,11 +203,12 @@ test.describe(
         }).toPass({ timeout: 5_000 })
 
         // Verify it is now set to the inherited default value
-        await settingInput.scrollIntoViewIfNeeded()
+        await selectSettingsCategory(page, 'Modeling')
         await expect(settingInput).toHaveValue(settingValues.default)
 
         await test.step('Check that the project settings did not change', async () => {
           await settingsSwitchTab(page)('proj')
+          await selectSettingsCategory(page, 'Modeling')
           await expect(settingInput).toHaveValue(settingValues.project)
         })
       })
@@ -268,26 +273,29 @@ test.describe(
 
       await test.step('Check settings initial values', async () => {
         await settingsSwitchTab(page)('user')
+        await selectSettingsCategory(page, 'Modeling')
         await expect(settingInput).toHaveValue(settingValues.user)
         // Verify we're looking at the project-level settings
         await settingsSwitchTab(page)('proj')
+        await selectSettingsCategory(page, 'Modeling')
         await expect(settingInput).toHaveValue(settingValues.project)
       })
 
       await test.step('Reset project settings', async () => {
         // Click the reset settings button.
-        await resetButton('project').scrollIntoViewIfNeeded()
+        await selectSettingsCategory(page, 'Resets')
         await resetButton('project').click()
 
         await expect(resetToast('project')).toBeVisible()
         await expect(resetToast('project')).not.toBeVisible()
 
         // Verify it is now set to the inherited user value
-        await settingInput.scrollIntoViewIfNeeded()
+        await selectSettingsCategory(page, 'Modeling')
         await expect(settingInput).toHaveValue(settingValues.user)
 
         await test.step('Check that the user settings did not change', async () => {
           await settingsSwitchTab(page)('user')
+          await selectSettingsCategory(page, 'Modeling')
           await expect(settingInput).toHaveValue(settingValues.user)
         })
       })
@@ -596,6 +604,7 @@ test.describe(
 
         await test.step('Change modeling default unit within project tab', async () => {
           await expect(projectSettingsTab).toBeChecked()
+          await selectSettingsCategory(page, 'Modeling')
           await expect(defaultUnitInput).toHaveValue('cm')
           await defaultUnitInput.selectOption('yd')
           await expect(
@@ -608,6 +617,7 @@ test.describe(
         await test.step('Change modeling default unit within user tab', async () => {
           await userSettingsTab.click()
           await expect(userSettingsTab).toBeChecked()
+          await selectSettingsCategory(page, 'Modeling')
           await expect(defaultUnitInput).toHaveValue('in')
           await defaultUnitInput.selectOption('ft')
           await expect(

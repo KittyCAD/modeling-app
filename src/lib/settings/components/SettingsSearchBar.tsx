@@ -1,18 +1,13 @@
 import { Combobox } from '@headlessui/react'
-import type { Feature } from '@kittycad/lib'
 import { useSignalEffect } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { getKeybindingRows } from '@src/components/Settings/keybindingRows'
+import { getKeybindingRows } from '@src/lib/settings/components/keybindingRows'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import { settingsSearchFocusRequest } from '@src/lib/searchFocusRequests'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
-import {
-  formatSettingsLabel,
-  shouldHideSetting,
-} from '@src/lib/settings/settingsUtils'
-import { userFeaturesContextHas } from '@src/machines/userFeaturesMachine'
+import { formatSettingsLabel } from '@src/lib/settings/settingsUtils'
 import {
   type CommandScope,
   commandScopesFacet,
@@ -23,12 +18,21 @@ import {
   keymapFacet,
   keymapService,
 } from '@src/registry/contracts/keymap'
+import {
+  availableCategories,
+  zookeeperPreferences,
+} from '@src/lib/settings/preferences'
+import {
+  usePreferenceInputs,
+  useZookeeperAccountId,
+  usePluginPreferences,
+} from '@src/lib/settings/components/usePreferences'
 import Fuse from 'fuse.js'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings search publishes tab and hash (useLocation, useNavigate).
 import { useLocation, useNavigate } from 'react-router-dom'
 
-type ExtendedSettingsLevel = SettingsLevel | 'keybindings'
+type ExtendedSettingsLevel = SettingsLevel | 'keybindings' | 'plugins'
 
 interface SettingsSearchBarProps {
   keybinding?: string
@@ -48,7 +52,7 @@ export function SettingsSearchBar({
   hasOpenProject,
 }: SettingsSearchBarProps) {
   useSignals()
-  const { settings, registry, userFeatures } = useApp()
+  const { registry } = useApp()
   const keymap = registry.optional(keymapService)
   const contributedKeymap = registry.observe(keymapFacet).value
   const persistedKeymap = keymap?.persistedKeymap.value ?? {
@@ -73,50 +77,36 @@ export function SettingsSearchBar({
   const navigate = useNavigate()
   const location = useLocation()
   const [query, setQuery] = useState('')
-  const settingsValues = settings.useSettings()
-  const userFeaturesContext = userFeatures.useContext()
-  const hasFeature = useCallback(
-    (feature: Feature) =>
-      userFeaturesContextHas(userFeaturesContext, feature, false),
-    [userFeaturesContext]
+  const accountId = useZookeeperAccountId()
+  const inputs = usePreferenceInputs()
+  const { context: settingsValues, hasFeature } = inputs
+  const pluginPreferences = usePluginPreferences(inputs)
+  const levels = useMemo<SettingsLevel[]>(
+    () => (hasOpenProject ? ['project', 'user'] : ['user']),
+    [hasOpenProject]
   )
   const settingsAsSearchable: SettingsSearchItem[] = useMemo(
     () => [
-      ...Object.entries(settingsValues).flatMap(
-        ([category, categorySettings]) =>
-          Object.entries(categorySettings).flatMap(([settingName, setting]) => {
-            const s = setting
-            return (
-              hasOpenProject
-                ? (['project', 'user'] satisfies SettingsLevel[])
-                : (['user'] satisfies SettingsLevel[])
-            )
-              .filter(
-                (l) => !shouldHideSetting(s, l, settingsValues, hasFeature)
-              )
-              .map((l) => ({
-                category: formatSettingsLabel(category),
-                name: settingName,
-                description: s.description ?? '',
-                displayName: s.title ?? formatSettingsLabel(settingName),
-                level: l,
-              }))
-          })
+      ...levels.flatMap((level) =>
+        availableCategories(settingsValues, level, hasFeature).flatMap(
+          ({ name: category, fields }) =>
+            fields.map(([name, setting]) => ({
+              category: formatSettingsLabel(category),
+              name,
+              description: setting.description ?? '',
+              displayName: setting.title ?? formatSettingsLabel(name),
+              level,
+            }))
+        )
       ),
-      {
-        name: 'zookeeperInstructions',
-        displayName: 'System prompt',
-        description: 'Personal instructions and the default Zookeeper prompt',
-        category: 'Zookeeper',
-        level: 'user',
-      },
-      {
-        name: 'zookeeperWorkspaces',
-        displayName: 'Allow proactive Workspace changes',
-        description: 'Switch Workspaces and arrange Areas',
-        category: 'Zookeeper',
-        level: 'user',
-      },
+      ...pluginPreferences.map(({ id, plugin: { title, description } }) => ({
+        category: 'Plugins',
+        name: id,
+        description,
+        displayName: title,
+        level: 'plugins' as const,
+      })),
+      ...(accountId ? zookeeperPreferences : []),
       ...keybindingRows.map(
         (keybinding) =>
           ({
@@ -131,7 +121,15 @@ export function SettingsSearchBar({
           }) satisfies SettingsSearchItem
       ),
     ],
-    [settingsValues, keybindingRows, commandScopes, hasOpenProject, hasFeature]
+    [
+      settingsValues,
+      keybindingRows,
+      commandScopes,
+      levels,
+      hasFeature,
+      pluginPreferences,
+      accountId,
+    ]
   )
   const fuse = useMemo(
     () =>
@@ -166,7 +164,8 @@ export function SettingsSearchBar({
             {...noAutofillInputProps}
             ref={inputRef}
             onChange={(event) => setQuery(event.target.value)}
-            className="w-full bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
+            aria-label="Search settings"
+            className="min-w-0 w-full bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
             placeholder={
               keybinding ? `Search settings (${keybinding})` : 'Search settings'
             }
@@ -182,7 +181,9 @@ export function SettingsSearchBar({
               className="flex flex-col items-start gap-2 px-4 py-2"
             >
               <p className="flex-grow text-base capitalize m-0 leading-none">
-                {option.level} · {option.category} · {option.displayName}
+                {option.level} ·{' '}
+                {option.level !== 'plugins' && `${option.category} · `}
+                {option.displayName}
               </p>
               {option.description && (
                 <p className="text-xs leading-tight text-2">
