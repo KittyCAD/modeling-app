@@ -1179,9 +1179,6 @@ export function ProjectExplorerTree({
               if (host.isCurrent()) toast.success('Deleted successfully')
             })
           },
-          onOpenInNewWindow: () => {
-            window.electron?.openInNewWindow(row.path)
-          },
           onCopy: () => {
             copyToClipBoard.current = {
               path: row.path,

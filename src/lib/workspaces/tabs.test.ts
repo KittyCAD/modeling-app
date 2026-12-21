@@ -12,7 +12,7 @@ import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { contribute, provide, Registry } from 'plankton'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { createWorkspaceTabs, workspaceTabId } from '@src/lib/workspaces/tabs'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
 it('shares the scene lifetime across Home and two openings until the last claim closes', () => {
@@ -358,6 +358,57 @@ it('keeps files together when reordering and closing projects with matching file
   expect(first.opening.signal.aborted).toBe(true)
   expect(second.opening.signal.aborted).toBe(false)
   expect(tabs.items.peek()).toEqual([home.tab, lamp.tab])
+  tabs.dispose()
+  projects.suspend()
+})
+
+it('closes an explicit file tab without losing the last selection in the project group', async () => {
+  const tabs = createWorkspaceTabs()
+  const projects = createProjectSessionService({
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+  })
+  const opening = projects.openProject({
+    contents: { name: 'Part', path: '/part', children: [] },
+    metadata: { title: 'Part', readWriteAccess: true },
+  })
+  const visit = (path: string, id?: string) =>
+    tabs.visitProject(
+      {
+        scope: 'file',
+        file: { project: { kind: 'local', path: '/part' }, path },
+      },
+      opening,
+      projects.retain,
+      undefined,
+      id
+    )
+  visit('main.kcl')
+  visit('base.kcl')
+  const selected = tabs.activeId.peek()
+  const id = workspaceTabId({ newWorkspaceTab: 'file' }, 'explicit')
+  if (!id) throw new Error('Missing file tab identity')
+  visit('base.kcl', id)
+  visit('nested/plate.kcl', id)
+  expect(tabs.groups.peek().map(({ tab }) => tab.id)).toEqual([
+    'home',
+    selected,
+    id,
+  ])
+  const router = createRouterRegistryService()
+  router.setNavigate(vi.fn())
+  const actions = createTabActions(
+    tabs,
+    () => router,
+    () => undefined,
+    () => undefined
+  )
+  await actions.closeTab(id)
+  expect(tabs.groups.peek().map(({ tab }) => tab.id)).toEqual([
+    'home',
+    selected,
+  ])
+  expect(opening.signal.aborted).toBe(false)
   tabs.dispose()
   projects.suspend()
 })

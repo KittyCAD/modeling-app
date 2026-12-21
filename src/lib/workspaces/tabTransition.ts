@@ -61,11 +61,10 @@ export async function transitionTab(
 export function openNewTab(
   tabs: Tabs | undefined,
   navigate: NavigateFunction,
-  href: string
+  href: string,
+  state: { newWorkspaceTab: true | 'file' } = newWorkspaceTabHistory
 ) {
-  return transitionTab(tabs, 'new', () =>
-    navigate(href, { state: newWorkspaceTabHistory })
-  )
+  return transitionTab(tabs, 'new', () => navigate(href, { state }))
 }
 
 export function openHomeTab(
