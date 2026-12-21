@@ -1018,7 +1018,6 @@ export class LocalRenderer {
 
     this.settings.shouldHighlightEdges = shouldHighlightEdges
     this.applyEdgeStyle()
-    this.gpu?.integerIdPicker.setEdgesVisible(shouldHighlightEdges)
     this.invalidateBaseRender()
   }
 
@@ -2157,7 +2156,6 @@ export class LocalRenderer {
     const planeRenderer = new PlaneRenderer(theme)
     planeRenderer.addTo(scene)
     const integerIdPicker = new IntegerIdPicker(renderer)
-    integerIdPicker.setEdgesVisible(shouldHighlightEdges)
     // Outside the GLB's scene, so annotations don't affect picking or model bounds.
     const mbdRenderer = new MbdRenderer(theme)
     mbdRenderer.addTo(scene)

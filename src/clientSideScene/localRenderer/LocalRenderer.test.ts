@@ -147,7 +147,6 @@ function fakeGpu() {
       pick: vi.fn<() => Promise<{ target: Mesh | null; stale: boolean }>>(),
       invalidate: vi.fn(),
       setTargets: vi.fn(),
-      setEdgesVisible: vi.fn(),
       clearModel: vi.fn(),
       dispose: vi.fn(),
     },
