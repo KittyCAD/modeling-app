@@ -155,9 +155,13 @@ function liveJob(job: RecentJob) {
 }
 
 export function Manufacturing({
+  inWorkspace = false,
+  debug = false,
   history,
   notice,
 }: {
+  inWorkspace?: boolean
+  debug?: boolean
   notice?: string
   history?: {
     jobs: readonly RecentJob[]
@@ -170,7 +174,8 @@ export function Manufacturing({
   useSignals()
   const open = useOpenManufacture()
   const live = history?.jobs ?? []
-  const [preview, setPreview] = useState<'sample' | 'empty'>()
+  const [previewMode, setPreview] = useState<'sample' | 'empty'>()
+  const preview = debug ? previewMode : undefined
   const jobs: readonly (
     | (typeof samples)[number]
     | ReturnType<typeof liveJob>
@@ -220,11 +225,13 @@ export function Manufacturing({
         label="Submit a New Job"
         icon="plus"
       />
-      <DashboardButton
-        onClick={openWorkspace}
-        label="Manufacturing Workspace"
-        icon="arrowRight"
-      />
+      {!inWorkspace && (
+        <DashboardButton
+          onClick={openWorkspace}
+          label="Manufacturing Workspace"
+          icon="arrowRight"
+        />
+      )}
     </>
   )
   const [expandedId, setExpandedId] = useState<number | string>()
@@ -237,25 +244,27 @@ export function Manufacturing({
     <>
       <AreaMenu>
         {!preview && history?.refresh}
-        <ActionButton
-          Element="button"
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setQuery('')
-            setExpandedId(undefined)
-            setPreview(
-              !preview ? 'sample' : preview === 'sample' ? 'empty' : undefined
-            )
-          }}
-        >
-          {!preview
-            ? 'Show sample jobs'
-            : preview === 'sample'
-              ? 'Show empty state'
-              : 'Show my jobs'}
-        </ActionButton>
+        {debug && (
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setQuery('')
+              setExpandedId(undefined)
+              setPreview(
+                !preview ? 'sample' : preview === 'sample' ? 'empty' : undefined
+              )
+            }}
+          >
+            {!preview
+              ? 'Show sample jobs'
+              : preview === 'sample'
+                ? 'Show empty state'
+                : 'Show my jobs'}
+          </ActionButton>
+        )}
       </AreaMenu>
       <section
         aria-label="Manufacturing"
@@ -300,13 +309,15 @@ export function Manufacturing({
                 }}
               />
               <div className={styles.jobActions}>
-                <DashboardButton
-                  size="sm"
-                  onClick={openWorkspace}
-                  label="Manufacturing Workspace"
-                  shortLabel="Workspace"
-                  icon="arrowRight"
-                />
+                {!inWorkspace && (
+                  <DashboardButton
+                    size="sm"
+                    onClick={openWorkspace}
+                    label="Manufacturing Workspace"
+                    shortLabel="Workspace"
+                    icon="arrowRight"
+                  />
+                )}
                 <DashboardButton
                   size="sm"
                   primary

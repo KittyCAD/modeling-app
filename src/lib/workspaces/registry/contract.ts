@@ -16,7 +16,8 @@ import type {
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-export type ProjectAreaProps = {
+export type AreaActions = { closeArea?: () => void }
+export type ProjectAreaProps = AreaActions & {
   sceneLifetime?: AbortSignal
   opening: OpenProjectSession
   openFile?: (path: string, newTab?: boolean) => void
@@ -39,7 +40,9 @@ export type AreaContribution =
       icon: CustomIconName
       Component: ComponentType<ProjectAreaProps>
       /** Rendered when no compatible project or file is bound. */
-      Unbound?: ComponentType
+      Unbound?: ComponentType<AreaActions>
+      /** Prefer this sibling when opening a missing Area. */
+      openBelow?: string
     }
   | {
       scope: 'global'

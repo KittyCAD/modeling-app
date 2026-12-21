@@ -23,8 +23,8 @@ afterEach(() => {
 it('switches the job preview for one copy at a time', () => {
   render(
     <>
-      <Manufacturing />
-      <Manufacturing />
+      <Manufacturing debug />
+      <Manufacturing debug />
     </>
   )
   fireEvent.click(screen.getAllByText('Show sample jobs')[1])
@@ -59,7 +59,7 @@ it('keeps loading and error notices until an empty job list is confirmed', () =>
 })
 
 it('opens a new Manufacturing workspace from either job state', () => {
-  render(<Manufacturing />)
+  render(<Manufacturing debug />)
   const openWorkspace = () =>
     fireEvent.click(
       screen.getByRole('button', { name: 'Manufacturing Workspace' })
@@ -84,6 +84,7 @@ function expandJob() {
 it('opens real jobs and new quotes from the dashboard', () => {
   render(
     <Manufacturing
+      debug
       history={{
         jobs: [job],
         refresh: null,
@@ -159,6 +160,7 @@ it('keeps live job actions separate from previews', () => {
   const refresh = vi.fn()
   render(
     <Manufacturing
+      debug
       history={{
         jobs: [{ ...job, createdAt: '2026-12-19', updatedAt: '2026-12-19' }],
         viewJob: select,
@@ -208,7 +210,7 @@ it('keeps live job actions separate from previews', () => {
 
 it('expands one sample job at a time and clears the selection on search', async () => {
   const user = userEvent.setup()
-  render(<Manufacturing />)
+  render(<Manufacturing debug />)
   fireEvent.click(screen.getByText('Show sample jobs'))
   const fan = screen.getByRole('button', { name: /Job #1045 Fan housing/ })
   const bracket = screen.getByRole('button', { name: /Slotted bracket/ })
@@ -232,7 +234,7 @@ it('expands one sample job at a time and clears the selection on search', async 
 })
 
 it('shows submission and update dates in order for each job', () => {
-  render(<Manufacturing />)
+  render(<Manufacturing debug />)
   fireEvent.click(screen.getByText('Show sample jobs'))
   const rows = screen.getAllByRole('listitem')
   for (const row of rows) {
@@ -251,7 +253,7 @@ it('shows submission and update dates in order for each job', () => {
 })
 
 it('filters jobs by every visible field and keeps the current sort when cleared', () => {
-  render(<Manufacturing />)
+  render(<Manufacturing debug />)
   fireEvent.click(screen.getByText('Show sample jobs'))
   const search = screen.getByRole('searchbox', {
     name: 'Search manufacturing jobs',
@@ -283,7 +285,7 @@ it('filters jobs by every visible field and keeps the current sort when cleared'
 })
 
 it('sorts jobs by update date, name and numeric job number in either direction', () => {
-  render(<Manufacturing />)
+  render(<Manufacturing debug />)
   fireEvent.click(screen.getByText('Show sample jobs'))
   const first = () => screen.getAllByRole('listitem')[0].textContent
   const sort = screen.getByRole('combobox', { name: 'Sort by' })
@@ -298,4 +300,11 @@ it('sorts jobs by update date, name and numeric job number in either direction',
   expect(first()).toContain('#1048')
   fireEvent.click(screen.getByRole('button', { name: 'Sort ascending' }))
   expect(first()).toContain('#1039')
+})
+
+it('hides preview controls and redundant navigation in Manufacture', () => {
+  render(<Manufacturing inWorkspace />)
+  expect(screen.queryByText('Show sample jobs')).toBeNull()
+  expect(screen.queryByText('Manufacturing Workspace')).toBeNull()
+  expect(screen.getByText('Submit a New Job')).toBeTruthy()
 })

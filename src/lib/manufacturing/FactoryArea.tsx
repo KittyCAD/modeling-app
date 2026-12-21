@@ -17,7 +17,10 @@ import { Portal, StepUploadHelp } from '@src/lib/manufacturing/Portal'
 import { stepExtension } from '@src/lib/manufacturing/part'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { getRelativePathIfContained } from '@src/lib/paths'
-import type { ProjectAreaProps } from '@src/lib/workspaces/registry/contract'
+import type {
+  AreaActions,
+  ProjectAreaProps,
+} from '@src/lib/workspaces/registry/contract'
 import {
   newWorkspaceTabHistory,
   projectWorkspaceHref,
@@ -28,8 +31,10 @@ import styles from './Factory.module.css'
 function Request({
   account,
   binding: source,
+  closeArea,
   message,
 }: {
+  closeArea?: () => void
   account?: FactoryAccount
   binding?: Binding
   message?: string
@@ -171,9 +176,13 @@ function Request({
                 Element="button"
                 type="button"
                 variant="primary"
-                onClick={reset}
+                onClick={() => {
+                  if (draft.peek() !== state || account?.pending.peek()) return
+                  reset()
+                  closeArea?.()
+                }}
               >
-                New job
+                Done
               </ActionButton>
             </div>
           </section>
@@ -333,11 +342,14 @@ function Request({
   )
 }
 
-export function GlobalFactoryArea() {
-  return <FactoryArea />
+export function GlobalFactoryArea({ closeArea }: AreaActions) {
+  return <FactoryArea closeArea={closeArea} />
 }
 
-function FactoryArea({ binding }: { binding?: Binding }) {
+function FactoryArea({
+  binding,
+  closeArea,
+}: AreaActions & { binding?: Binding }) {
   useSignals()
   const { registry } = useApp()
   const state = registry.required(factoryService).value
@@ -346,6 +358,7 @@ function FactoryArea({ binding }: { binding?: Binding }) {
       {'account' in state ? (
         <Request
           key={state.generation}
+          closeArea={closeArea}
           binding={binding}
           account={state.account}
         />
@@ -376,5 +389,7 @@ export function ProjectFactoryArea(props: ProjectAreaProps) {
         </p>
       </div>
     )
-  return <FactoryArea binding={projectBinding(props)} />
+  return (
+    <FactoryArea closeArea={props.closeArea} binding={projectBinding(props)} />
+  )
 }

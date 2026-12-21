@@ -122,6 +122,7 @@ const areas: AreaContribution[] = [
   },
   {
     id: 'factory.part',
+    openBelow: 'manufacturing',
     Unbound: lazy(async () => ({
       default: (await import('@src/lib/manufacturing/FactoryArea'))
         .GlobalFactoryArea,
@@ -138,7 +139,6 @@ const areas: AreaContribution[] = [
 
 // Every placement uses the same Tab, including when it has no file yet.
 function manufactureWorkspace(): WorkspaceCandidate {
-  const chat = area('ttc', 'project', 'ttc', true)
   const viewer = area('viewer', 'file')
   const browser: Layout = {
     kind: 'split',
@@ -146,16 +146,6 @@ function manufactureWorkspace(): WorkspaceCandidate {
     direction: 'vertical',
     sizes: [77.356, 22.644],
     children: [area('cad', 'global'), area('files', 'project')],
-  }
-  const factoryStack: Layout = {
-    kind: 'split',
-    id: 'factory',
-    direction: 'vertical',
-    sizes: [50, 50],
-    children: [
-      area('manufacturing', 'global'),
-      area('job', 'project', 'factory.part'),
-    ],
   }
   return {
     priority: -1,
@@ -169,17 +159,8 @@ function manufactureWorkspace(): WorkspaceCandidate {
         kind: 'split',
         id: 'manufacture',
         direction: 'horizontal',
-        sizes: [70, 30],
-        children: [
-          {
-            kind: 'split',
-            id: 'manufacture-content',
-            direction: 'horizontal',
-            sizes: [20, 26.412, 30.588],
-            children: [browser, viewer, factoryStack],
-          },
-          chat,
-        ],
+        sizes: [20, 26.412, 30.588],
+        children: [browser, viewer, area('manufacturing', 'global')],
       },
     },
   }

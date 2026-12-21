@@ -65,7 +65,7 @@ it('opens a new global Manufacturing workspace tab from either job state', () =>
     return navigate.mock.lastCall?.[1].state.workspaceTabId
   }
   const firstTab = openWorkspace()
-  fireEvent.click(screen.getByText('Show sample jobs'))
+  expect(screen.queryByText('Show sample jobs')).toBeNull()
   expect(openWorkspace()).not.toBe(firstTab)
 })
 

@@ -1,3 +1,10 @@
+import { settingsService } from '@src/registry/contracts/settings'
+import {
+  workspaceTabsService,
+  workspaceAreasFacet,
+} from '@src/lib/workspaces/registry/contract'
+import { openAndRevealArea } from '@src/lib/workspaces/automation'
+import toast from 'react-hot-toast'
 import type { FactoryCustomerJobDetail } from '@kittycad/lib'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
@@ -28,6 +35,7 @@ import {
 } from '@src/lib/projectLibraries'
 import { reportRejection } from '@src/lib/trap'
 import {
+  selectedProject,
   newWorkspaceTabHistory,
   projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
@@ -68,6 +76,9 @@ function CloudProject({ job }: { job: RecentJob }) {
   const { registry } = useApp()
   const id = job.projectId
   if (!id) return null
+  const tabs = registry.optional(workspaceTabsService)
+  const current = tabs && selectedProject(tabs)
+  const alreadyOpen = current?.storage?.projectId === id && !current.version
   const cloud = registry.optional(cloudStorageService)
   const project = cloud?.projects.value.find((p) => p.id === id)
   const unavailable =
@@ -122,7 +133,7 @@ function CloudProject({ job }: { job: RecentJob }) {
             <span title={latest}>Latest {latest.slice(-8)}</span>
           )}
         </div>
-        {unavailable ? (
+        {alreadyOpen ? null : unavailable ? (
           <div className="flex items-center gap-1 text-xs text-2">
             {cloud.projectListStatus.value === 'failed'
               ? 'Could not load projects'
@@ -244,11 +255,31 @@ function JobDetail({
     !!account.readingPart.value ||
     account.uncertain.value ||
     draft.copyUncertain
+  const { registry } = useApp()
+  function showRevision() {
+    const arrangement =
+      registry.optional(workspaceTabsService)?.selection.value?.arrangement
+    const area = registry
+      .get(workspaceAreasFacet)
+      .find((a) => a.id === 'factory.part')
+    if (arrangement && area?.scope === 'project') {
+      const result = openAndRevealArea(
+        arrangement,
+        area,
+        area.openBelow ? { below: area.openBelow } : undefined
+      )
+      if (result instanceof Error) {
+        toast.error(result.message)
+        return
+      }
+    }
+    back()
+  }
   function revise() {
     if (!revision || !account.canReplace(draft)) return
     if (!draft.receipt) {
       if (draft.jobId === id && draft.jobVersionId === revision.jobVersionId) {
-        back()
+        showRevision()
         return
       }
       if (hasSubmissionChanges(draft) && !confirming) {
@@ -257,7 +288,7 @@ function JobDetail({
       }
     }
     account.startRevision(draft, revision)
-    back()
+    showRevision()
   }
   return (
     <div className={styles.stack}>
@@ -383,9 +414,11 @@ function History({
   account,
   initial,
   inWorkspace,
+  debug,
 }: {
   account: FactoryAccount
   initial?: string
+  debug: boolean
   inWorkspace: boolean
 }) {
   useSignals()
@@ -416,6 +449,8 @@ function History({
 
   return (
     <Manufacturing
+      debug={debug}
+      inWorkspace={inWorkspace}
       notice={
         loading
           ? 'Loading Zoo Manufacturing jobs…'
@@ -478,18 +513,28 @@ export default function ManufacturingJobs() {
   const params = new URLSearchParams(
     registry.optional(routerService)?.location.value.search
   )
-  const workspace = params.get('workspace')
+  const debug =
+    registry.optional(settingsService)?.current.value.debug.showPanel
+      .currentSignal.value ?? false
+  const workspace =
+    registry.optional(workspaceTabsService)?.selection.value?.workspace.id ??
+    params.get('workspace')
   const inWorkspace = workspace === 'manufacture'
   const job = inWorkspace && params.get('job')
   const initial = job && validate(job) ? job : undefined
   return 'account' in state ? (
     <History
       key={JSON.stringify([state.generation, initial])}
+      debug={debug}
       account={state.account}
       initial={initial}
       inWorkspace={inWorkspace}
     />
   ) : (
-    <Manufacturing notice={state.message} />
+    <Manufacturing
+      inWorkspace={inWorkspace}
+      debug={debug}
+      notice={state.message}
+    />
   )
 }

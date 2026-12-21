@@ -127,10 +127,19 @@ export function fitsCanvas(before: Layout, after: Layout) {
 /** Reveal the existing placement or make a single undoable layout edit. */
 export function openAndRevealArea(
   arrangement: Arrangement,
-  area: AvailableArea
+  area: AvailableArea,
+  position?: { below: string } | 'rightmost'
 ) {
   const root = arrangement.get()
-  const opened = openLayout(root, area)
+  const items = leaves(root)
+  const sibling =
+    position && position !== 'rightmost'
+      ? items.find((item) => item.areaId === position.below && !item.collapsed)
+      : undefined
+  const opened =
+    position === 'rightmost' && !items.some((item) => item.areaId === area.id)
+      ? appendColumn(root, area)
+      : openLayout(root, area, sibling?.id, sibling ? 'below' : undefined)
   if (opened instanceof Error) return opened
   const target = leaves(opened).find(
     (item) => item.areaId === area.id && !item.collapsed
@@ -139,6 +148,19 @@ export function openAndRevealArea(
   if (opened !== root) arrangement.set(opened)
   arrangement.revealPlacement(target.id)
   return target.id
+}
+
+function appendColumn(root: Layout, choice: AvailableArea): Layout | Error {
+  const layout: Layout = {
+    kind: 'split',
+    id: crypto.randomUUID(),
+    direction: 'horizontal',
+    children: [root, area(crypto.randomUUID(), choice.scope, choice.id)],
+    sizes: [70, 30],
+  }
+  return fitsCanvas(root, layout)
+    ? layout
+    : new Error('Make room for ' + choice.label + ' and try again.')
 }
 
 export function openLayout(

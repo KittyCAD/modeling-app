@@ -2007,6 +2007,23 @@ describe('project screen', () => {
       screen.findByRole('button', { name: 'Collapse New Manufacturing Job' })
     const collapsedForm = () =>
       screen.findByRole('button', { name: 'Expand New Manufacturing Job' })
+    expect(
+      screen.queryByRole('region', { name: 'New Manufacturing Job' })
+    ).toBeNull()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Submit a New Job' })
+    )
+    await visibleForm()
+    expect(tabs.selection.peek()?.arrangement.get()).toMatchObject({
+      children: [
+        {},
+        {},
+        {
+          direction: 'vertical',
+          children: [{ areaId: 'manufacturing' }, { areaId: 'factory.part' }],
+        },
+      ],
+    })
     fireEvent.click(await visibleForm())
     expect(await collapsedForm()).toBeVisible()
     const id = tabs.activeId.peek()

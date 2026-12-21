@@ -32,7 +32,11 @@ import {
   Targets,
   type Editing,
 } from '@src/lib/workspaces/AreaControls'
-import { changeType, moveArea } from '@src/lib/workspaces/layoutEdits'
+import {
+  changeType,
+  moveArea,
+  removeArea,
+} from '@src/lib/workspaces/layoutEdits'
 import { hasArea, type Arrangement } from '@src/lib/workspaces/layout'
 import styles from './AreaHeader.module.css'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -129,9 +133,20 @@ function AreaContent({
         }
       />
     )
+  const closeArea = () => {
+    const arrangement = host.arrangement
+    if (!arrangement) return
+    const root = arrangement.get()
+    if (
+      leaves(root).some(
+        (item) => item.id === layout.id && item.areaId === area.id
+      )
+    )
+      arrangement.set(removeArea(root, layout.id))
+  }
   if (context.scope === 'global' || !hasWorkspaceBinding(context, area)) {
     return area.Unbound ? (
-      <area.Unbound />
+      <area.Unbound {...(area.scope === 'project' && { closeArea })} />
     ) : (
       <p className="m-auto p-4 text-center text-sm text-2">
         {area.scope === 'file'
@@ -143,6 +158,7 @@ function AreaContent({
   if (area.scope === 'project')
     return (
       <area.Component
+        closeArea={closeArea}
         opening={context.opening}
         openFile={context.openFile}
         active={context.active}
