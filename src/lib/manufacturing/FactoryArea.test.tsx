@@ -92,6 +92,7 @@ import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import { type DraftPart, emptySpecs } from './draft'
 
 const { checkBodies } = vi.hoisted(() => ({
   checkBodies: vi.fn<typeof checkJobBodies>(async () => new Map()),
@@ -417,7 +418,7 @@ it('summarizes local models in Review without showing snapshot details or checki
       { path: 'arm-shape.kcl', data: new Blob(['saved helper']) },
     ],
   }
-  account.draft.value = { fields: partSpecFields(entry), parts: [part] }
+  account.draft.value = { parts: [specified(part)] }
   render(<GlobalFactoryArea />)
   await advanceToShipping()
   fillFactoryShipping()
@@ -468,14 +469,11 @@ async function chooseModel(entry: string, scope: QuoteQueries = screen) {
   )
 }
 
-function partSpecFields(...entries: string[]) {
-  return Object.fromEntries(
-    entries.flatMap((entry) => [
-      [entry + ':material', 'Aluminum'],
-      [entry + ':finish', 'Anodized'],
-      [entry + ':quantity', '3'],
-    ])
-  )
+function specified(part: Part, notes = ''): DraftPart {
+  return {
+    ...part,
+    specs: { material: 'Aluminum', finish: 'Anodized', quantity: '3', notes },
+  }
 }
 
 function fillFactoryShipping() {
@@ -527,8 +525,9 @@ async function projectQuote(
   return account
 }
 
-function cloudPart(entry: string): Part {
+function cloudPart(entry: string): DraftPart {
   return {
+    specs: emptySpecs,
     entry,
     source: 'Assembly',
     files: [],
@@ -734,8 +733,7 @@ async function linkedAreas(files: string[], added: string[] = []) {
   const account = await projectQuote(projects)
   if (added.length)
     account.draft.value = {
-      parts: added.map(cloudPart),
-      fields: partSpecFields(...added),
+      parts: added.map((entry) => specified(cloudPart(entry))),
     }
   const area = openAssembly(projects, { files })
   const panes = (leftFile: string | null = 'pin.kcl') => (
@@ -750,6 +748,75 @@ async function linkedAreas(files: string[], added: string[] = []) {
     within(screen.getByRole('region', { name: name + ' Manufacturing Area' }))
   return { panes, pane }
 }
+
+it('keeps unavailable revision choices visible until both are explicitly replaced', async () => {
+  const account = await projectQuote()
+  const first = specified(cloudPart('plate.kcl'))
+  account.draft.value = {
+    jobId,
+    parts: [
+      {
+        ...first,
+        specs: {
+          ...first.specs,
+          material: 'Retired metal',
+          finish: 'Retired finish',
+        },
+      },
+      specified(cloudPart('pin.kcl')),
+    ],
+  }
+  render(<GlobalFactoryArea />)
+  const [material] = await screen.findAllByLabelText('Material')
+  const [finish] = screen.getAllByLabelText('Finish')
+  expect(material).toHaveValue('Retired metal')
+  expect(finish).toHaveValue('Retired finish')
+  fireEvent.change(screen.getAllByLabelText('Quantity')[1], {
+    target: { value: '8' },
+  })
+  clickButton('Review job')
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /plate.kcl.*material and finish/
+  )
+  expect(account.draft.peek().order).toBeUndefined()
+  fireEvent.change(material, { target: { value: 'Aluminum' } })
+  clickButton('Review job')
+  expect(account.draft.peek().order).toBeUndefined()
+  fireEvent.change(finish, { target: { value: 'Anodized' } })
+  await waitFor(() =>
+    expect(account.draft.peek().parts?.[0].specs).toMatchObject({
+      material: 'Aluminum',
+      finish: 'Anodized',
+    })
+  )
+  clickButton('Review job')
+  await screen.findByRole('button', { name: 'Submit revision' })
+  expect(account.draft.peek().order?.lines).toMatchObject([
+    { material: 'Aluminum', finish: 'Anodized', quantity: 3 },
+    { quantity: 8 },
+  ])
+})
+
+it('uses the exact model path when two filenames differ only in whitespace', async () => {
+  const entry = 'plate  A.kcl'
+  const files = ['pin.kcl', 'plate A.kcl', entry]
+  const { panes, pane } = await linkedAreas(files)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => assemblyResponse(files))
+  )
+  render(panes())
+  const left = pane('Left')
+  const picker = await left.findByRole<HTMLSelectElement>('combobox', {
+    name: 'Project Files',
+  })
+  expect(
+    Array.from(picker.options, (option) => option.getAttribute('value'))
+  ).toContain(entry)
+  await chooseModel(entry, left)
+  await left.findByLabelText('Material')
+  expect(picker).toHaveValue(entry)
+})
 
 it('shares pending part specs across Areas and blocks Shipping while either Area has unsaved edits', async () => {
   const files = ['pin.kcl', 'dimensions.pdf']
@@ -1017,7 +1084,7 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
     const part = cloudPart('main.kcl')
     const draft: FactoryDraft =
       kind === 'specs'
-        ? { candidate: part, fields: { 'main.kcl:notes': 'Keep these notes' } }
+        ? { candidate: specified(part, 'Keep these notes') }
         : kind === 'PDF'
           ? {
               candidate: {
@@ -1026,8 +1093,7 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
               },
             }
           : {
-              parts: [part],
-              fields: partSpecFields(part.entry),
+              parts: [specified(part)],
               jobId: kind === 'revision' ? 'sent-job' : undefined,
             }
     const { account, request, select } = await newJobFromLocalProject(draft)
@@ -1073,7 +1139,7 @@ it('ignores a stale discard after the shared submission changes', async () => {
   const { account, select } = await newJobFromLocalProject({ parts: [part] })
   clickButton('Submit a New Job')
   await screen.findByRole('dialog')
-  const changed = { parts: [part], fields: partSpecFields(part.entry) }
+  const changed = { parts: [specified(part)] }
   act(() => {
     account.draft.value = changed
   })
@@ -1112,8 +1178,7 @@ it('keeps a pending part tied to its source project when filenames match', async
   })
   const account = await projectQuote(projects)
   account.draft.value = {
-    candidate: cloudPart('pin.kcl'),
-    fields: { ...partSpecFields('pin.kcl'), 'pin.kcl:notes': 'Deburr edges' },
+    candidate: specified(cloudPart('pin.kcl'), 'Deburr edges'),
   }
   const other = () =>
     openAssembly(projects, {
@@ -1238,8 +1303,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   const navigate = vi.fn()
   registry.required(routerService).setNavigate(navigate)
   account.draft.value = {
-    parts: [cloudPart('pin.kcl')],
-    fields: partSpecFields('pin.kcl'),
+    parts: [specified(cloudPart('pin.kcl'))],
   }
   const entry = 'bracket.kcl'
   const files = ['pin.kcl', entry]
@@ -1509,8 +1573,7 @@ it('keeps the committed parts when browsing a different project', async () => {
   })
   const account = await projectQuote(projects)
   account.draft.value = {
-    parts: [cloudPart('pin.kcl')],
-    fields: partSpecFields('pin.kcl'),
+    parts: [specified(cloudPart('pin.kcl'))],
   }
   const other = openAssembly(projects, {
     root: '/Other',
@@ -1605,7 +1668,7 @@ it('preserves the draft and retries body validation after a rejected confirmatio
   const { request } = mockCloudQuote(() => assemblyResponse(files))
   const arm = cloudPart('arm.kcl')
   arm.drawings = [{ path: 'detail:rev2.pdf', version: 'save' }]
-  account.draft.value = { parts: [arm], fields: partSpecFields('arm.kcl') }
+  account.draft.value = { parts: [specified(arm)] }
   const back = render(area('arm.kcl'))
   await screen.findByRole('button', { name: 'Edit arm.kcl' })
   await advanceToShipping()
@@ -1664,7 +1727,7 @@ it('lets a new job replace an outdated drawing with the current saved PDF', asyn
   const account = await projectQuote()
   const part = cloudPart('arm.kcl')
   part.drawings = [{ path: 'detail:rev2.pdf', version: 'older', pending: true }]
-  account.draft.value = { parts: [part], fields: partSpecFields(part.entry) }
+  account.draft.value = { parts: [specified(part)] }
   render(<GlobalFactoryArea />)
   const next = await screen.findByRole('button', { name: 'Next: Shipping' })
   fireEvent.click(next)
@@ -1924,9 +1987,8 @@ async function prepareProjectSubmission({
   }
   account.draft.value = {
     opening: browseElsewhere ? opening : undefined,
-    parts,
+    parts: parts.map((part) => specified(part)),
     projectRoot: root,
-    fields: partSpecFields(...entries),
   }
   render(
     <MemoryRouter>
@@ -2993,7 +3055,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   const cloud = testCloud()
   listCloudProjects.mockResolvedValue([project])
   await cloud.listProjects()
-  const draft = { fields: { quantity: '3' } }
+  const draft = { delivery: { recipient: 'Person' } }
   account.draft.value = draft
   await registry.configure([
     provide(factoryService, signal({ account, generation: 1 })),

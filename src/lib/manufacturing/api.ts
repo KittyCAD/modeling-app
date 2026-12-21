@@ -11,6 +11,7 @@ import {
   type ModelFile,
   type Part,
 } from '@src/lib/manufacturing/part'
+import type { DraftPart } from './draft'
 
 export type Delivery = {
   contact: AddressContact
@@ -53,15 +54,13 @@ export interface FactoryOptions {
 }
 
 export function lineForPart(
-  part: Part,
-  catalog: FactoryOptions,
-  spec: (key: string) => string
+  part: DraftPart,
+  catalog: FactoryOptions
 ): Line | Error {
-  const quantity = Number(spec('quantity'))
+  const { material, finish, notes } = part.specs
+  const quantity = Number(part.specs.quantity)
   if (!Number.isSafeInteger(quantity) || quantity < 1)
     return new Error('Quantity must be a positive whole number.')
-  const material = spec('material').trim()
-  const finish = spec('finish').trim()
   if (
     !catalog.materials.includes(material) ||
     !catalog.finishes.includes(finish)
@@ -69,7 +68,7 @@ export function lineForPart(
     return new Error(
       'Select a material and finish from the Zoo Manufacturing catalog.'
     )
-  return { part, material, finish, quantity, notes: spec('notes').trim() }
+  return { part, material, finish, quantity, notes: notes.trim() }
 }
 
 export interface Catalog extends FactoryOptions {

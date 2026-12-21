@@ -1,30 +1,33 @@
-import type { Binding } from '@src/lib/manufacturing/PartPicker'
-import { PartsStep } from '@src/lib/manufacturing/PartsStep'
-import { Specifications } from '@src/lib/manufacturing/Specifications'
+import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { editorsService } from '@src/lib/editors/registry/contract'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
-import { editorSaveService } from '@src/lib/save/registry/contract'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
-import { CloudQuoteDialog } from '@src/lib/manufacturing/CloudQuoteDialog'
-import toast from 'react-hot-toast'
-import {
-  projectSessionService,
-  type OpenProjectSession,
-} from '@src/lib/projectSession/next/contract'
-import {
-  newWorkspaceTabHistory,
-  projectWorkspaceHref,
-} from '@src/lib/workspaces/tabs'
-import { routerService } from '@src/registry/contracts/router'
-import { ModelError } from '@src/lib/manufacturing/Portal'
-import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
 import { useApp } from '@src/lib/boot'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import type {
+  FactoryAccount,
+  FactoryDraft,
+} from '@src/lib/manufacturing/account'
+import type {
+  Catalog,
+  Delivery,
+  Order,
+  Outcome,
+} from '@src/lib/manufacturing/api'
+import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
+import { CloudQuoteDialog } from '@src/lib/manufacturing/CloudQuoteDialog'
+import type { Binding } from '@src/lib/manufacturing/PartPicker'
+import { PartsStep } from '@src/lib/manufacturing/PartsStep'
+import { ModelError } from '@src/lib/manufacturing/Portal'
 import {
-  type LocalCopy,
+  type Drawing,
+  type ModelFile,
+  needsCloudLibrary,
+  type Part,
+} from '@src/lib/manufacturing/part'
+import {
   type LibraryChoice,
+  type LocalCopy,
   moveReviewedProject,
   resolveCloudOrder,
   resolveLocalOrder,
@@ -32,27 +35,29 @@ import {
   reviewDestination,
   saveCopy,
 } from '@src/lib/manufacturing/project'
-import { useSignals } from '@preact/signals-react/runtime'
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
-import type {
-  FactoryAccount,
-  FactoryDraft,
-} from '@src/lib/manufacturing/account'
+import { Specifications } from '@src/lib/manufacturing/Specifications'
 import {
-  completeAddress,
-  type Catalog,
-  type Delivery,
-  lineForPart,
-  type Order,
-  type Outcome,
-} from '@src/lib/manufacturing/api'
-import {
-  needsCloudLibrary,
-  type Part,
-  type ModelFile,
-  type Drawing,
-} from '@src/lib/manufacturing/part'
+  type OpenProjectSession,
+  projectSessionService,
+} from '@src/lib/projectSession/next/contract'
+import { editorSaveService } from '@src/lib/save/registry/contract'
 import { isErr } from '@src/lib/trap'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
+import {
+  newWorkspaceTabHistory,
+  projectWorkspaceHref,
+} from '@src/lib/workspaces/tabs'
+import { routerService } from '@src/registry/contracts/router'
+import { type ChangeEvent, useEffect, useRef, useState } from 'react'
+import toast from 'react-hot-toast'
+import {
+  type DeliveryField,
+  type DraftPart,
+  defaultRevision,
+  type PartFields,
+  reviewOrder,
+} from './draft'
 import styles from './Factory.module.css'
 
 function addressLabel({ contact, postal }: Delivery) {
@@ -72,10 +77,9 @@ function addressLabel({ contact, postal }: Delivery) {
 }
 
 // The same draft can be visible in more than one Area.
-function draftFields(account: FactoryAccount, prefix = '') {
-  const values = account.draft.value.fields
-  function input(key: string, fallback = '') {
-    const name = prefix + key
+function deliveryFields(account: FactoryAccount) {
+  const values = account.draft.value.delivery
+  function input(name: DeliveryField, fallback = '') {
     return {
       name,
       value: values?.[name] ?? fallback,
@@ -95,7 +99,7 @@ function draftFields(account: FactoryAccount, prefix = '') {
         const draft = account.draft.peek()
         account.draft.value = {
           ...draft,
-          fields: { ...draft.fields, [name]: value },
+          delivery: { ...draft.delivery, [name]: value },
         }
       },
     }
@@ -105,15 +109,11 @@ function draftFields(account: FactoryAccount, prefix = '') {
 
 interface DetailProps {
   catalog: Catalog
-  input: ReturnType<typeof draftFields>
+  input: ReturnType<typeof deliveryFields>
 }
 
 function DeliveryFields({ catalog, input }: DetailProps) {
-  const revision = input(
-    'revision',
-    catalog.addresses.find((item) => item.is_default_shipping)?.revision_id ??
-      ''
-  )
+  const revision = input('revision', defaultRevision(catalog))
   const expedited = input('expedited')
   return (
     <section className={styles.stack}>
@@ -213,48 +213,6 @@ function DeliveryFields({ catalog, input }: DetailProps) {
   )
 }
 
-function reviewOrder(
-  parts: Part[],
-  catalog: Catalog,
-  form: FormData,
-  draft: FactoryDraft
-): Order | Error {
-  const { jobId } = draft
-  const field = (key: string) => String(form.get(key) ?? '').trim()
-  const revision = field('revision')
-  const delivery = jobId
-    ? undefined
-    : revision
-      ? catalog.addresses.find((item) => item.revision_id === revision)
-      : {
-          contact: {
-            recipient: field('recipient'),
-            phone: field('phone'),
-            company: field('company'),
-          },
-          postal: {
-            street1: field('street1'),
-            street2: field('street2'),
-            city: field('city'),
-            state: field('state').toUpperCase(),
-            zip: field('zip'),
-            country: 'US',
-          },
-        }
-  if (!jobId && (!delivery || !completeAddress(delivery)))
-    return new Error('Enter the delivery address, recipient and phone number.')
-  const lines = []
-  for (const part of parts) {
-    const line = lineForPart(part, catalog, (key) => {
-      const name = part.entry + ':' + key
-      return jobId ? field(name) : (draft.fields?.[name] ?? '')
-    })
-    if (isErr(line)) return line
-    lines.push(line)
-  }
-  return { lines, jobId, delivery, expedited: form.has('expedited') }
-}
-
 type CloudReview = {
   draft: FactoryDraft
   order: Order
@@ -273,7 +231,7 @@ export function JobForm({
   review,
   finish,
 }: {
-  parts: Part[]
+  parts: DraftPart[]
   account: FactoryAccount
   change: (index: number) => void
   binding?: Binding
@@ -368,7 +326,7 @@ export function JobForm({
     }
   }
 
-  function updateParts(next: Part[]) {
+  function updateParts(next: DraftPart[]) {
     if (account.draft.peek() !== draft || account.pending.peek()) return
     account.draft.value = { ...draft, parts: next }
   }
@@ -564,7 +522,7 @@ export function JobForm({
     }
     if (!current()) return
     review(snapshot)
-    await submitPrepared(snapshot)
+    await submitPrepared(account.draft.peek().order!)
   }
 
   async function submitCloudQuote(libraryId?: string) {
@@ -647,7 +605,7 @@ export function JobForm({
       )
       return
     }
-    await submitPrepared(saved)
+    await submitPrepared(account.draft.peek().order!)
   }
 
   async function submitPrepared(snapshot: Order) {
@@ -740,12 +698,7 @@ export function JobForm({
           onSubmit={(event) => {
             event.preventDefault()
             if (!catalog) return
-            const result = reviewOrder(
-              parts,
-              catalog,
-              new FormData(event.currentTarget),
-              draft
-            )
+            const result = reviewOrder(draft, catalog)
             if (isErr(result)) {
               setError(result.message)
               return
@@ -757,7 +710,24 @@ export function JobForm({
           <fieldset className={styles.formFields} disabled={pending}>
             {draft.jobId &&
               parts.map((part, index) => {
-                const input = draftFields(account, part.entry + ':')
+                const input = (name: keyof PartFields) => ({
+                  name,
+                  value: part.specs[name],
+                  onChange: (
+                    event: ChangeEvent<
+                      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+                    >
+                  ) => {
+                    const value = event.currentTarget.value
+                    updateParts(
+                      parts.map((item) =>
+                        item === part
+                          ? { ...item, specs: { ...part.specs, [name]: value } }
+                          : item
+                      )
+                    )
+                  },
+                })
                 return (
                   <section className={styles.stack} key={part.entry}>
                     <SelectedPart
@@ -837,7 +807,10 @@ export function JobForm({
               </ActionButton>
             )}
             {catalog && !draft.jobId && (
-              <DeliveryFields catalog={catalog} input={draftFields(account)} />
+              <DeliveryFields
+                catalog={catalog}
+                input={deliveryFields(account)}
+              />
             )}
             {draft.jobId && (
               <p className="m-0 text-xs text-2">
@@ -1198,7 +1171,9 @@ function Drawings({
           >
             <option value="">Choose a PDF</option>
             {options.map((path) => (
-              <option key={path}>{path}</option>
+              <option key={path} value={path}>
+                {path}
+              </option>
             ))}
           </select>
         </label>
@@ -1273,7 +1248,9 @@ function DrawingDecision({
             >
               <option value="">Choose a saved PDF</option>
               {choices.map((path) => (
-                <option key={path}>{path}</option>
+                <option key={path} value={path}>
+                  {path}
+                </option>
               ))}
             </select>
           </label>

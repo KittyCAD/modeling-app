@@ -3,7 +3,7 @@ import {
   DiscardActions,
 } from '@src/lib/manufacturing/DiscardActions'
 import { ActionButton } from '@src/components/ActionButton'
-import { partExtension, type Part } from '@src/lib/manufacturing/part'
+import { partExtension } from '@src/lib/manufacturing/part'
 import type { FactoryCustomerJobDetail } from '@kittycad/lib'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Fragment, useEffect, useState } from 'react'
@@ -36,6 +36,7 @@ import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { Manufacturing } from '@src/lib/manufacturing/JobsList'
 import { routerService } from '@src/registry/contracts/router'
 import styles from './Factory.module.css'
+import type { DraftPart } from './draft'
 
 function JobDate({ value }: { value?: string }) {
   if (!value) return null
@@ -266,11 +267,14 @@ function JobDetail({
         return
       }
     }
-    const fields: Record<string, string> = {}
-    const parts = selected.map((item): Part => {
-      for (const field of ['material', 'finish', 'quantity', 'notes'] as const)
-        fields[item.path + ':' + field] = String(item[field] ?? '')
+    const parts = selected.map((item): DraftPart => {
       return {
+        specs: {
+          material: item.material ?? '',
+          finish: item.finish ?? '',
+          quantity: String(item.quantity ?? ''),
+          notes: item.notes ?? '',
+        },
         entry: item.path,
         source: 'Job ' + id,
         files: [],
@@ -286,7 +290,7 @@ function JobDetail({
         })),
       }
     })
-    account.draft.value = { parts, fields, jobId: id, jobVersionId: version.id }
+    account.draft.value = { parts, jobId: id, jobVersionId: version.id }
     back()
   }
   return (

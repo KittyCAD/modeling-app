@@ -1,54 +1,18 @@
-import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { Part } from '@src/lib/manufacturing/part'
-import { factory, type FactoryCustomerJobSummary } from '@kittycad/lib'
-import { validate } from 'uuid'
+import { type FactoryCustomerJobSummary, factory } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import { createKCClient } from '@src/lib/kcClient'
 import {
   loadCatalog,
-  submitJob,
   type Order,
   type Outcome,
+  submitJob,
   type submittedModels,
 } from '@src/lib/manufacturing/api'
+import { validate } from 'uuid'
 
-export interface PartSpecs {
-  fields: Readonly<Record<string, string>>
-  pdfs: readonly string[]
-}
+import type { FactoryDraft } from './draft'
 
-// New requests follow saved file paths until submit. Revisions keep their pins.
-// Keep one quote in memory for this signed-in account across project changes.
-export interface FactoryDraft {
-  opening?: OpenProjectSession
-  parts?: Part[]
-  // Only Add part promotes a selection into the order.
-  candidate?: Part
-  // All panes edit one submission. Keep row changes separate until Save part.
-  editing?: { part: Part; specs: PartSpecs }
-  shipping?: boolean
-  copyUncertain?: boolean
-  picking?: number
-  jobId?: string
-  jobVersionId?: string
-  projectRoot?: string
-  order?: Order
-  receipt?: Extract<Outcome, { kind: 'submitted' }>
-  fields?: Readonly<Record<string, string>>
-}
-
-export function hasSubmissionChanges(draft: FactoryDraft) {
-  return (
-    !draft.receipt &&
-    !!(
-      draft.parts?.length ||
-      draft.jobId ||
-      draft.order ||
-      draft.candidate?.drawings?.length ||
-      Object.keys(draft.fields ?? {}).length
-    )
-  )
-}
+export { type FactoryDraft, hasSubmissionChanges } from './draft'
 
 export interface RecentJob {
   id: string

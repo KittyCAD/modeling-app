@@ -2373,6 +2373,7 @@ describe('project screen', () => {
       parts: [
         {
           project: { root: bracket.contents.path, pdfs: [] },
+          specs: { quantity: '1', material: '', finish: '', notes: '' },
           source: 'Bracket',
           entry: 'main.kcl',
           files: [{ path: 'main.kcl', data: new Blob(['// main']) }],

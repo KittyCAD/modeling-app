@@ -31,6 +31,7 @@ import type {
 import { JobForm } from '@src/lib/manufacturing/JobForm'
 import { PartPicker, type Binding } from '@src/lib/manufacturing/PartPicker'
 import styles from './Factory.module.css'
+import { emptySpecs, reviewedDraft } from './draft'
 
 function Request({
   account,
@@ -334,7 +335,10 @@ function Request({
                         pending: changed || d.pending,
                       }))
                     }
-                    next.splice(index, 1, selected)
+                    next.splice(index, 1, {
+                      ...selected,
+                      specs: before?.specs ?? emptySpecs,
+                    })
                     const issue = selectionError(
                       next,
                       state.jobId ? 'revision' : 'submission'
@@ -344,23 +348,8 @@ function Request({
                       return
                     }
                     setProblem('')
-                    const fields = { ...state.fields }
-                    if (before && before.entry !== selected.entry) {
-                      for (const key of [
-                        'material',
-                        'finish',
-                        'quantity',
-                        'notes',
-                      ]) {
-                        const prior = fields[before.entry + ':' + key]
-                        if (prior !== undefined)
-                          fields[selected.entry + ':' + key] = prior
-                        delete fields[before.entry + ':' + key]
-                      }
-                    }
                     draft.value = {
                       ...state,
-                      fields,
                       opening: binding?.opening,
                       parts: next,
                       projectRoot: projectRoot ?? state.projectRoot,
@@ -397,15 +386,10 @@ function Request({
                 }}
                 order={order}
                 review={(order) => {
-                  draft.value = {
-                    ...draft.peek(),
-                    order,
-                    projectRoot:
-                      order?.lines[0]?.part.project?.root ??
-                      draft.peek().projectRoot,
-                    parts:
-                      order?.lines.map((l) => l.part) ?? draft.peek().parts,
-                  }
+                  const current = draft.peek()
+                  draft.value = order
+                    ? reviewedDraft(current, order)
+                    : { ...current, order: undefined }
                 }}
                 finish={(receipt) => {
                   draft.value = {
