@@ -2,7 +2,10 @@ import { join } from 'node:path'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import { doExport } from '@e2e/playwright/lib/exportSupport'
-import { expectKeybindingsSettingsVisible } from '@e2e/playwright/lib/settingsSupport'
+import {
+  expectKeybindingsSettingsVisible,
+  openUserSettings,
+} from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test('Units menu', { tag: '@desktop' }, async ({ page, homePage, scene }) => {
@@ -149,13 +152,9 @@ test(
 
     await page.waitForURL('file:///**', { waitUntil: 'domcontentloaded' })
 
-    const settingsButton = page.getByRole('link', {
-      name: 'Settings',
-      exact: false,
-    })
     const settingsCloseButton = page.getByTestId('settings-close-button')
 
-    await settingsButton.click()
+    await openUserSettings(page)
     await expect.poll(() => page.url()).toContain('/settings')
 
     // Make sure that delete doesn't go back from settings

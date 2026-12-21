@@ -658,8 +658,8 @@ test.describe(
         await tronApp.cleanProjectDir(TEST_SETTINGS_DEFAULT_THEME)
 
         // Selectors and constants
-        const darkBackgroundCss = 'oklch(0.3012 0 264.48)'
-        const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
+        const darkBackgroundCss = 'oklch(0.26 0 264.48)'
+        const lightBackgroundCss = 'oklch(0.9551 0 264.48)'
         // Sample the clear canvas. Plane coverage varies with pane width.
         const backgroundPixelIsColor = (color: [number, number, number]) =>
           sceneFixture.getGreatestPixDiff({ x: 1180, y: 20 }, color)
@@ -709,7 +709,7 @@ test.describe(
           },
         })
 
-        const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
+        const lightBackgroundCss = 'oklch(0.9551 0 264.48)'
         const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
         const backgroundPixelIsLight = () =>
           scene.getGreatestPixDiff({ x: 1180, y: 20 }, [250, 250, 250])
