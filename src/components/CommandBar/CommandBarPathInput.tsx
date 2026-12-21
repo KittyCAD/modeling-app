@@ -12,12 +12,7 @@ import {
 import { webSafePathSplit } from '@src/lib/pathUtils'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
-import { useSelector } from '@xstate/react'
-import type { AnyStateMachine, SnapshotFrom } from 'xstate'
-
-// TODO: remove the need for this selector once we decouple all actors from React
-const machineContextSelector = (snapshot?: SnapshotFrom<AnyStateMachine>) =>
-  snapshot?.context
+import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
 
 const browseButtonClasses =
   'whitespace-nowrap border-none hover:bg-primary/10 focus-visible:bg-primary/10 dark:hover:bg-primary/20 dark:focus-visible:bg-primary/20'
@@ -50,7 +45,7 @@ function CommandBarPathInput({
     if (projectPicker) return value as ProjectImportSource | undefined
     return value instanceof File ? value : undefined
   })
-  const machineContext = useSelector(arg.machineActor, machineContextSelector)
+  const machineContext = useCommandSnapshot(arg.machineActor)?.context
   const defaultValue =
     usesNativePicker && typeof arg.defaultValue === 'function'
       ? arg.defaultValue(context, machineContext, use(wasmPromise))

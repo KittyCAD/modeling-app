@@ -1,3 +1,6 @@
+import { selectCommand } from '@src/lib/commandUtils'
+import { observations as commandsInput } from '@src/registry/contracts/commands'
+import { sketchHistory } from '@src/lib/kcl/registry/checkpoints'
 import { sketchToolsFacet } from '@src/lib/kcl/registry/contract'
 import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
 import { createAreaTools } from '@src/lib/editorTools/tools'
@@ -79,6 +82,7 @@ import { publishDiagnostics } from '@src/lib/editors/diagnostics'
 import { editorKclHighlight } from '@src/editor/plugins/theme'
 import {
   type EditorAreaGroup,
+  editorCapabilityFacet,
   codeEditorsExtensionFacet,
   editorLanguagesFacet,
   workspaceAreasFacet,
@@ -144,6 +148,7 @@ export const kclEditorsExtension = factory({
     editorsInput: editorInputs,
     filesInput,
     modelingInput,
+    commandsInput,
   },
   create: ({
     toolInputs,
@@ -163,6 +168,7 @@ export const kclEditorsExtension = factory({
     editorsInput,
     filesInput,
     modelingInput,
+    commandsInput,
   }) => {
     const handoffs = createSceneHandoffs()
     const thumbnails = new WeakMap<OpenProjectSession, ProjectThumbnailState>()
@@ -219,7 +225,12 @@ export const kclEditorsExtension = factory({
       if (isErr(result)) reportRejection(result)
     }
     const bodies = createBodiesArea()
-    const featureTree = createFeatureTreeArea(openModeling)
+    const featureTree = createFeatureTreeArea(openModeling, (name) => {
+      // Opening the palette makes the visible Modeling scene's commands available.
+      const commands = commandsInput.commandSystemService.required()
+      commands.send({ type: 'Open' })
+      selectCommand(commands, { groupId: 'code', name })
+    })
     const debug = createDebugArea(showDebugPanel, openModeling)
     const contexts = signal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>(
       new Map()
@@ -679,6 +690,7 @@ export const kclEditorsExtension = factory({
           matches: '.kcl' as const,
         })),
 
+        contribute(editorCapabilityFacet, () => sketchHistory.capability),
         contribute(codeEditorsExtensionFacet, () => ({
           id: 'editors.kcl',
           matches: ({ languageId }) => languageId === 'kcl',

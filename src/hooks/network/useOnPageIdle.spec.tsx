@@ -21,24 +21,11 @@ const hookMocks = vi.hoisted(() => {
         }),
       },
     }),
-    useSingletons: () => ({
-      kclManager: state.kclManager,
-    }),
-    useModelingContext: () => ({
-      state: {
-        matches: (value: string) => value === state.modelingValue,
-      },
-    }),
   }
 })
 
 vi.mock('@src/lib/boot', () => ({
   useApp: hookMocks.useApp,
-  useSingletons: hookMocks.useSingletons,
-}))
-
-vi.mock('@src/hooks/useModelingContext', () => ({
-  useModelingContext: hookMocks.useModelingContext,
 }))
 
 import { useOnPageIdle } from '@src/hooks/network/useOnPageIdle'
@@ -57,6 +44,9 @@ describe('useOnPageIdle', () => {
     hookMocks.state.modelingValue = 'idle'
     zookeeperPromptRunningSignal.value = false
     hookMocks.state.kclManager = {
+      get idle() {
+        return hookMocks.state.modelingValue === 'idle'
+      },
       isExecuting: false,
       sceneInfra: {
         camControls: {
@@ -85,6 +75,7 @@ describe('useOnPageIdle', () => {
 
     const { unmount } = renderHook(() =>
       useOnPageIdle({
+        session: hookMocks.state.kclManager,
         startCallback,
         idleCallback,
       })
@@ -109,6 +100,7 @@ describe('useOnPageIdle', () => {
 
     const { unmount } = renderHook(() =>
       useOnPageIdle({
+        session: hookMocks.state.kclManager,
         startCallback,
         idleCallback,
         enabled: false,
@@ -135,6 +127,7 @@ describe('useOnPageIdle', () => {
 
     const { unmount } = renderHook(() =>
       useOnPageIdle({
+        session: hookMocks.state.kclManager,
         startCallback,
         idleCallback,
       })
@@ -176,6 +169,7 @@ describe('useOnPageIdle', () => {
     const idleCallback = vi.fn()
     const { unmount } = renderHook(() =>
       useOnPageIdle({
+        session: hookMocks.state.kclManager,
         startCallback: vi.fn(),
         idleCallback,
       })
@@ -219,6 +213,7 @@ describe('useOnPageIdle', () => {
     const idleCallback = vi.fn()
     const { unmount } = renderHook(() =>
       useOnPageIdle({
+        session: hookMocks.state.kclManager,
         startCallback: vi.fn(),
         idleCallback,
       })
@@ -276,7 +271,13 @@ describe('useOnPageIdle', () => {
     const idleCallback = vi.fn()
     const startCallback = vi.fn()
     const { rerender, unmount } = renderHook(
-      ({ enabled }) => useOnPageIdle({ startCallback, idleCallback, enabled }),
+      ({ enabled }) =>
+        useOnPageIdle({
+          session: hookMocks.state.kclManager,
+          startCallback,
+          idleCallback,
+          enabled,
+        }),
       { initialProps: { enabled: true } }
     )
 
@@ -327,7 +328,11 @@ describe('useOnPageIdle', () => {
     controls.saveRemoteCameraState = vi.fn(() => save.promise)
     const idleCallback = vi.fn()
     const { unmount } = renderHook(() =>
-      useOnPageIdle({ startCallback: vi.fn(), idleCallback })
+      useOnPageIdle({
+        session: hookMocks.state.kclManager,
+        startCallback: vi.fn(),
+        idleCallback,
+      })
     )
     await advance(5_000)
     act(() => {

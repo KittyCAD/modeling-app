@@ -24,7 +24,6 @@ import type { ComponentType } from 'react'
  * One completed document update, delivered once to Code views, saving, and other
  * subscribers. Committing an interactive edit or undoing it can require several
  * CodeMirror transactions before the document and its history reach their final state.
- * This notification belongs to the editor contract independently of KclManager.
  */
 export interface EditorUpdate {
   /**

@@ -1,7 +1,7 @@
 import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
 import type { ResolvedNamedView } from '@rust/kcl-lib/bindings/ResolvedNamedView'
 import type { ExecState } from '@src/lang/wasm'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
 
 export type ActivationTarget =
   | { kind: 'kclDefault' } // `kclDefault` is computed, so it carries no artifact.
@@ -40,7 +40,7 @@ export function isSameView(
 
 export async function applyNamedViewVisibility(
   visibility: ResolvedNamedView['visibility'] | undefined,
-  setObjectsHidden: KclManager['engineCommandManager']['setObjectsHidden']
+  setObjectsHidden: InteractionInputs['engineCommandManager']['setObjectsHidden']
 ): Promise<void> {
   if (visibility === undefined) return
   await setObjectsHidden(new Map(Object.entries(visibility)))

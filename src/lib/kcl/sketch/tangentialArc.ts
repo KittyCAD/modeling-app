@@ -1,5 +1,9 @@
 import * as Effect from 'effect/Effect'
-import { SketchSession, nativeEdit } from '@src/lib/kcl/sketch/interaction'
+import {
+  sketchCapabilities,
+  nativeEdit,
+  drafting,
+} from '@src/lib/kcl/sketch/interaction'
 import type {
   ApiObject,
   SceneGraphDelta,
@@ -412,7 +416,7 @@ export const tangentialArc: SketchTool = {
     icon: 'tangent',
   },
   run: Effect.gen(function* () {
-    const session = yield* SketchSession
+    const session = yield* sketchCapabilities(...drafting)
     const { rustContext, sketchId, fileSettings } = session
     while (true) {
       const picked = yield* session.pick(tangentEndpoint)

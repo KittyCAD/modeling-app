@@ -1,7 +1,9 @@
+import type { DeletionModel } from '@src/lang/modifyAst/deleteSelection'
 import type { Artifact } from '@src/lang/wasm'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
-import { sendDeleteCommand } from '@src/lib/kcl/featureTree'
+import { deleteOperation } from '@src/lang/modifyAst/deleteSelection'
 import { selectCommand } from '@src/lib/commandUtils'
 import {
   moduleKeyOf,
@@ -16,18 +18,10 @@ import toast from 'react-hot-toast'
 
 /** Use the owning model's delete command for both the legacy pane and the project shell. */
 export function deleteNamedView(
-  model: KclManager,
+  model: DeletionModel,
   artifact: Extract<Artifact, { type: 'namedView' }>
 ) {
-  return sendDeleteCommand({
-    artifact,
-    targetSourceRange: artifact.codeRef.range,
-    systemDeps: {
-      kclManager: model,
-      rustContext: model.rustContext,
-      sceneEntitiesManager: model.sceneEntitiesManager,
-    },
-  })
+  return deleteOperation(model, artifact.codeRef.range, artifact)
 }
 
 export function namedViewManagement({
@@ -41,7 +35,8 @@ export function namedViewManagement({
   canEdit,
   focus = () => {},
 }: {
-  model: Pick<KclManager, 'execState' | 'code' | 'ast' | 'rustContext'>
+  model: Pick<InteractionInputs, 'rustContext'> &
+    Pick<ModelingResults, 'execState' | 'code' | 'ast'>
   deleteView: (
     artifact: Extract<Artifact, { type: 'namedView' }>
   ) => Promise<unknown>
@@ -102,13 +97,17 @@ export function namedViewManagement({
         toast.error(`Could not find “${view.artifact.name}”.`)
         return
       }
-      deleteView(artifact).catch((reason: unknown) => {
-        toast.error(
-          reason instanceof Error
-            ? reason.message
-            : `Could not remove “${view.artifact.name}”.`
-        )
-      })
+      deleteView(artifact)
+        .then((result) => {
+          if (result instanceof Error) toast.error(result.message)
+        })
+        .catch((reason: unknown) => {
+          toast.error(
+            reason instanceof Error
+              ? reason.message
+              : `Could not remove “${view.artifact.name}”.`
+          )
+        })
     },
   }
 }

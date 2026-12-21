@@ -1,6 +1,12 @@
 import { deferOperation } from '@src/lib/commands/operation'
+import {
+  interactionKind,
+  isSketchTransition,
+} from '@src/lib/kcl/modeling/controller'
+import { toolbarActions, toolbarMode } from '@src/lib/kcl/machine/toolbar'
+import { defaultNodePath, type Artifact } from '@src/lang/wasm'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import { describe, expect, test, vi } from 'vitest'
-import type { SnapshotFrom } from 'xstate'
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({ commands: { send: vi.fn() } }),
@@ -8,13 +14,10 @@ vi.mock('@src/lib/boot', () => ({
 
 import {
   buildToolbarConfig,
-  getConstraintToolbarToggleEvent,
+  sketchButton,
   getDefaultRecentToolbarItemIds,
   getSketchSolveToolIconMap,
   getToolbarItemDescription,
-  isSketchSolveConstraintToolActive,
-  isSketchToolbarTransitioning,
-  modelingMachineStateToToolbarModeName,
   promoteRecentToolbarItemId,
   recordRecentToolbarItemId,
   resolveRecentToolbarItems,
@@ -23,29 +26,29 @@ import {
   type ToolbarItemCallbackProps,
 } from '@src/lib/toolbar'
 import type { Command } from '@src/lib/commandTypes'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { modelingMachine } from '@src/machines/modelingMachine'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import { defaultKeymap } from '@src/registry/extensions/keymap/defaultKeymap'
 
-const stubModelingState = (
-  activeStates: string[]
-): SnapshotFrom<typeof modelingMachine> =>
-  ({
-    matches: (state: string) => activeStates.includes(state),
-  }) as unknown as SnapshotFrom<typeof modelingMachine>
+function callbacks(
+  send = vi.fn(),
+  selection: Selections = { graphSelections: [], otherSelections: [] }
+): ToolbarItemCallbackProps {
+  return {
+    actions: toolbarActions(send, (id) =>
+      send({ type: 'Select sketch solve plane', data: id })
+    ),
+    sketch: sketchButton(selection, new Map(), false, false),
+    isActive: false,
+    keepSelection: false,
+  }
+}
 
 function findConstraintsDropdown() {
   return buildToolbarConfig({
     send: () => {},
   }).sketchSolve.items.find(
-    (
-      item
-    ): item is Exclude<
-      ReturnType<typeof buildToolbarConfig>['sketchSolve']['items'][number],
-      'break'
-    > =>
-      item !== 'break' && typeof item !== 'string' && item.id === 'constraints'
+    (item): item is ToolbarDropdown =>
+      typeof item !== 'string' && 'array' in item && item.id === 'constraints'
   )
 }
 
@@ -124,86 +127,58 @@ describe('toolbar state helpers', () => {
   })
 
   test('keeps the sketch solve toolbar visible while animating into sketch solve', () => {
+    expect(toolbarMode(interactionKind('animating to sketch solve mode'))).toBe(
+      'sketchSolve'
+    )
     expect(
-      modelingMachineStateToToolbarModeName(
-        stubModelingState(['animating to sketch solve mode'])
-      )
-    ).toBe('sketchSolve')
-    expect(
-      modelingMachineStateToToolbarModeName(
-        stubModelingState(['animating to existing sketch solve'])
-      )
+      toolbarMode(interactionKind('animating to existing sketch solve'))
     ).toBe('sketchSolve')
   })
 
   test('marks sketch toolbars as transitioning during camera animation states', () => {
-    expect(
-      isSketchToolbarTransitioning(
-        stubModelingState(['animating to sketch solve mode'])
-      )
-    ).toBe(true)
-    expect(
-      isSketchToolbarTransitioning(
-        stubModelingState(['animating to existing sketch solve'])
-      )
-    ).toBe(true)
+    expect(isSketchTransition('animating to sketch solve mode')).toBe(true)
+    expect(isSketchTransition('animating to existing sketch solve')).toBe(true)
   })
 
   test('does not mark active sketch modes as transitioning once animation is done', () => {
-    expect(
-      isSketchToolbarTransitioning(stubModelingState(['sketchSolveMode']))
-    ).toBe(false)
+    expect(isSketchTransition('sketching')).toBe(false)
   })
 
-  test('tracks active sketch-solve constraint tools independently of the dropdown shell', () => {
-    expect(
-      isSketchSolveConstraintToolActive(
+  test('toggles the contributed constraint and forwards the selection modifier only on equip', () => {
+    const send = vi.fn()
+    const item = findConstraintsDropdown()?.array.find(
+      (item) => item.sketchSolveToolName === 'horizontalConstraintTool'
+    )
+    expect(item).toBeDefined()
+    const props = callbacks(send)
+    item?.onClick(props)
+    item?.onClick({ ...props, keepSelection: true })
+    item?.onClick({ ...props, isActive: true })
+    expect(send.mock.calls).toEqual([
+      [{ type: 'equip tool', data: { tool: 'horizontalConstraintTool' } }],
+      [
         {
-          matches: (state) => state === 'sketchSolveMode',
-          context: {
-            sketchSolveToolName: 'horizontalConstraintTool',
-          },
+          type: 'equip tool',
+          data: { tool: 'horizontalConstraintTool' },
+          keepSelection: true,
         },
-        'horizontalConstraintTool'
-      )
-    ).toBe(true)
-
-    expect(
-      isSketchSolveConstraintToolActive(
-        {
-          matches: () => false,
-          context: {
-            sketchSolveToolName: 'horizontalConstraintTool',
-          },
-        },
-        'horizontalConstraintTool'
-      )
-    ).toBe(false)
+      ],
+      [{ type: 'unequip tool' }],
+    ])
   })
-
-  test('maps constraint dropdown clicks to equip and unequip events', () => {
-    expect(
-      getConstraintToolbarToggleEvent(false, 'horizontalConstraintTool')
-    ).toEqual({
-      type: 'equip tool',
-      data: { tool: 'horizontalConstraintTool' },
-    })
-
-    expect(
-      getConstraintToolbarToggleEvent(false, 'horizontalConstraintTool', true)
-    ).toEqual({
-      type: 'equip tool',
-      data: { tool: 'horizontalConstraintTool' },
-      keepSelection: true,
-    })
-
-    expect(
-      getConstraintToolbarToggleEvent(true, 'horizontalConstraintTool')
-    ).toEqual({
-      type: 'unequip tool',
+  test('maps tools by declared identity even when their callbacks are wrapped', () => {
+    const config = buildToolbarConfig({ send: vi.fn() })
+    config.sketchSolve.items = getToolbarItems(config).map((item) => ({
+      ...item,
+      onClick: vi.fn(),
+    }))
+    expect(getSketchSolveToolIconMap(config)).toMatchObject({
+      lineTool: 'line',
+      trimTool: 'trimTool',
+      centerArcTool: 'arcCenter',
+      dimensionTool: 'dimension',
     })
   })
-
   test('includes the sketch-solve constraint dropdown items in the icon map', () => {
     const toolbarConfig = buildToolbarConfig({
       send: () => {},
@@ -274,14 +249,7 @@ describe('toolbar state helpers', () => {
 
     expect(deleteItem.status).toBe('available')
 
-    deleteItem.onClick({
-      modelingSend: vi.fn(),
-      modelingState: stubModelingState([]),
-      sketchPathId: false,
-      editorHasFocus: false,
-      isActive: false,
-      keepSelection: false,
-    })
+    deleteItem.onClick(callbacks())
 
     expect(commands.send).toHaveBeenCalledWith({
       type: 'Find and select command',
@@ -312,72 +280,63 @@ describe('toolbar state helpers', () => {
 
   test('disables legacy sketch editing and ignores its toolbar action', () => {
     // A KCL 1.0 sketch path: no sketchBlockId, and the cursor inside its code.
-    const legacyPath = {
+    const legacyPath: Artifact = {
+      planeId: 'base',
+      segIds: [],
+      consumed: false,
+      trajectorySweepId: null,
       id: 'legacy-sketch',
       type: 'path',
       subType: 'sketch',
-      codeRef: { range: [0, 20, 0], pathToNode: [] },
+      codeRef: {
+        range: [0, 20, 0],
+        nodePath: defaultNodePath(),
+        pathToNode: [],
+      },
     }
-    const props: ToolbarItemCallbackProps = {
-      modelingState: {
-        context: {
-          selectionRanges: {
-            graphSelections: [
-              { codeRef: { range: [5, 5, 0], pathToNode: [] } },
-            ],
-            otherSelections: [],
-          },
-          kclManager: {
-            artifactGraph: new Map([[legacyPath.id, legacyPath]]),
-            ast: { body: [] },
-          },
-          wasmInstance: {},
+    const send = vi.fn()
+    const props = {
+      ...callbacks(send),
+      sketch: sketchButton(
+        {
+          graphSelections: [{ codeRef: { range: [5, 5, 0], pathToNode: [] } }],
+          otherSelections: [],
         },
-      } as unknown as SnapshotFrom<typeof modelingMachine>,
-      modelingSend: vi.fn(),
-      sketchPathId: 'legacy-sketch',
-      editorHasFocus: true,
-      isActive: false,
-      keepSelection: false,
+        new Map([[legacyPath.id, legacyPath]]),
+        true,
+        'legacy-sketch'
+      ),
     }
     const sketchItem = findModelingToolbarItem('sketch')
 
-    expect(
-      sketchItem.disabled?.(props.modelingState, {} as ModuleType, props)
-    ).toBe(true)
+    expect(sketchItem.disabled?.(props)).toBe(true)
     sketchItem.onClick(props)
-    expect(props.modelingSend).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
   })
 
   test('starts sketch solve on an already-selected plane', () => {
     const modelingSend = vi.fn()
     const sketchItem = findModelingToolbarItem('sketch')
-    const modelingState = {
-      context: {
-        kclManager: { sceneInfra: { modelingSend } },
-        selectionRanges: {
-          graphSelections: [
-            {
-              artifact: {
-                id: 'plane-001',
-                type: 'plane',
+    sketchItem.onClick(
+      callbacks(modelingSend, {
+        graphSelections: [
+          {
+            artifact: {
+              id: 'plane-001',
+              type: 'plane',
+              pathIds: [],
+              codeRef: {
+                range: [0, 0, 0],
+                nodePath: defaultNodePath(),
+                pathToNode: [],
               },
             },
-          ],
-          otherSelections: [],
-        },
-        store: {},
-      },
-    } as unknown as SnapshotFrom<typeof modelingMachine>
-
-    sketchItem.onClick({
-      modelingSend,
-      modelingState,
-      sketchPathId: false,
-      editorHasFocus: false,
-      isActive: false,
-      keepSelection: false,
-    })
+            codeRef: { range: [0, 0, 0], pathToNode: [] },
+          },
+        ],
+        otherSelections: [],
+      })
+    )
 
     expect(modelingSend).toHaveBeenNthCalledWith(1, {
       type: 'Enter sketch',
@@ -395,25 +354,12 @@ describe('toolbar state helpers', () => {
   test('starts sketch solve on an already-selected default plane', () => {
     const modelingSend = vi.fn()
     const sketchItem = findModelingToolbarItem('sketch')
-    const modelingState = {
-      context: {
-        kclManager: { sceneInfra: { modelingSend } },
-        selectionRanges: {
-          graphSelections: [],
-          otherSelections: [{ id: 'default-plane-xy', name: 'XY' }],
-        },
-        store: {},
-      },
-    } as unknown as SnapshotFrom<typeof modelingMachine>
-
-    sketchItem.onClick({
-      modelingSend,
-      modelingState,
-      sketchPathId: false,
-      editorHasFocus: false,
-      isActive: false,
-      keepSelection: false,
-    })
+    sketchItem.onClick(
+      callbacks(modelingSend, {
+        graphSelections: [],
+        otherSelections: [{ id: 'default-plane-xy', name: 'XY' }],
+      })
+    )
 
     expect(modelingSend).toHaveBeenNthCalledWith(1, {
       type: 'Enter sketch',

@@ -90,8 +90,8 @@ for remote changes. It skips dirty documents and pending or failed saves.
 
 ## Autosave and concurrent writes
 
-The new project shell forces autosave for cloud projects, using the same 1.5-second
-inactivity timeout as KclManager. Local projects also autosave by default; users
+The new project shell forces autosave for cloud projects, using a 1.5-second
+inactivity timeout. Local projects also autosave by default; users
 with the project shell feature flag can disable Autosave in settings for manual
 saving. Named documents share one autosave timer across their views and modes.
 

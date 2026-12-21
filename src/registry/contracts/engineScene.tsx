@@ -1,8 +1,12 @@
-import type { modelingMachine } from '@src/machines/modelingMachine'
+import type { SceneProps } from '@src/Toolbar'
+import type {
+  ModelingMachineInput,
+  Selections,
+} from '@src/machines/modelingSharedTypes'
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
 import { contract, Facet, slot } from 'plankton'
 import type { ComponentType, Dispatch, SetStateAction } from 'react'
 import { twMerge } from 'tailwind-merge'
-import type { EventFromLogic, SnapshotFrom } from 'xstate'
 import styles from './engineScene.module.css'
 
 export const engineSceneViewExtensionZones = [
@@ -18,8 +22,12 @@ export type EngineSceneViewExtensionZone =
   (typeof engineSceneViewExtensionZones)[number]
 export const engineSceneRuntimeExtensionsSlot = slot([], Symbol())
 export type EngineSceneExtensionContext = {
-  modelingState: SnapshotFrom<typeof modelingMachine>
-  modelingSend: (event: EventFromLogic<typeof modelingMachine>) => void
+  fields: ModelingMachineInput['fields']
+  selectionRanges: Selections
+  sketching: boolean
+  showNonVisualConstraints: boolean
+  toolbar: SceneProps
+  modelingSend: (event: ModelingMachineEvent) => void
   sketchSolveDimming: number
   setSketchSolveDimming: Dispatch<SetStateAction<number>>
 }

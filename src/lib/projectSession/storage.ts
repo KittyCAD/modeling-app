@@ -1,6 +1,5 @@
 import { inputs, observe } from '@src/registry/inputs'
 import type { ReadonlySignal } from '@preact/signals-core'
-import type { TextFileIO } from '@src/lib/projectSession/textFileIO'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { Facet } from 'plankton'
 export type ProjectWriteAvailability =
@@ -42,7 +41,7 @@ export interface ProjectStorage {
   watch: (
     path: string,
     key: string,
-    onEvent: Parameters<TextFileIO['watch']>[2]
+    onEvent: (eventType: string, path: string) => void
   ) => () => void
   batch: <T>(
     path: string,

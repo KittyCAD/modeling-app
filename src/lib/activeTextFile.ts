@@ -16,7 +16,7 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 /**
  * A non-KCL text file (e.g. Markdown or plain text) opened for editing in the
  * code pane. This lives entirely outside the KCL execution pipeline
- * (`KclManager`) so that opening/editing these files never triggers execution,
+ * so opening or editing these files never triggers execution,
  * LSP, or WASM project loading.
  *
  * Note: the live edit buffer is intentionally NOT stored on this signal. Only

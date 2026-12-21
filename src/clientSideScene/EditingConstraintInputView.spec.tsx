@@ -1,8 +1,9 @@
+import type { SketchHandle } from '@src/lib/kcl/sketch/session'
 import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Suspense } from 'react'
 import { Group, OrthographicCamera, Sprite, SpriteMaterial } from 'three'
-import { createActor, fromTransition } from 'xstate'
+import { signal } from '@preact/signals-core'
 import {
   afterEach,
   assert,
@@ -16,12 +17,6 @@ import {
 vi.mock('@src/lib/boot', () => ({
   app: {},
   useApp: vi.fn(),
-  useSingletons: vi.fn(),
-}))
-vi.mock('@src/hooks/useModelingContext', () => ({
-  useModelingContext: () => ({
-    state: { children: { sketchSolveMachine: sketch } },
-  }),
 }))
 
 import { EditingConstraintInputView } from '@src/clientSideScene/EditingConstraintInputView'
@@ -50,15 +45,19 @@ function createSketch(objects: ApiObject[], editingConstraintId?: number) {
     sketchId: 10,
     sketchExecOutcome: { sceneGraphDelta: { new_graph: { objects } } },
   }
-  return createActor(
-    fromTransition(
-      (current: SketchContext, event: SketchEvent) => ({
-        ...current,
-        editingConstraintId: event.type === 'edit' ? event.id : undefined,
-      }),
-      context
-    )
-  ).start()
+  const snapshot = signal({ context })
+  return {
+    snapshot,
+    getSnapshot: () => snapshot.peek(),
+    send(event: SketchEvent) {
+      snapshot.value = {
+        context: {
+          ...context,
+          editingConstraintId: event.type === 'edit' ? event.id : undefined,
+        },
+      }
+    },
+  }
 }
 let sketch: ReturnType<typeof createSketch>
 
@@ -111,9 +110,6 @@ async function openEditor(editingConstraintId: number | undefined) {
   objects[8] = radius(8, 'radius')
   const actor = createSketch(objects, editingConstraintId)
   sketch = actor
-  onTestFinished(() => {
-    actor.stop()
-  })
   const sent = vi.spyOn(sketch, 'send')
   const { sceneInfra } = world.kclManager
   const canvas = sceneInfra.renderer.domElement
@@ -150,7 +146,10 @@ async function openEditor(editingConstraintId: number | undefined) {
     const mounted = render(
       <Suspense fallback={<p>Loading input</p>}>
         <EditingConstraintInputView
-          kclManager={world.kclManager}
+          sketch={sketch as unknown as SketchHandle}
+          sceneInfra={sceneInfra}
+          rustContext={world.kclManager.rustContext}
+          variablesSignal={world.kclManager.variablesSignal}
           settings={settings}
         />
       </Suspense>

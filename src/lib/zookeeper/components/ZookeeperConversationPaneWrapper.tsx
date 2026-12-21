@@ -1,3 +1,4 @@
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { Menu } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -14,7 +15,6 @@ import {
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
-import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useApp } from '@src/lib/boot'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import type { LayoutPanelProps } from '@src/components/layout/Panel'
@@ -32,6 +32,8 @@ import {
 
 export function ZookeeperConversationPaneWrapper(
   props: {
+    selectionRanges?: Selections | null
+    canMigrateKcl?: boolean
     layout: { id: string; label: string }
     onClose?: LayoutPanelProps['onClose']
   } & (
@@ -40,11 +42,7 @@ export function ZookeeperConversationPaneWrapper(
   )
 ) {
   useSignals()
-  const { auth, settings, registry, projectSignal } = useApp()
-  const canMigrateKcl =
-    projectSignal.value?.executingEditor.value?.kclProgramVersionSignal
-      .value === '2.0'
-  const { context: contextModeling } = useModelingContext()
+  const { auth, settings, registry } = useApp()
   const settingsValues = settings.useSettings()
   const user = auth.useUser()
   const renderFrame = (menu: React.ReactNode, content: React.ReactNode) => (
@@ -79,8 +77,8 @@ export function ZookeeperConversationPaneWrapper(
     <ZookeeperPane
       renderFrame={renderFrame}
       controller={props.controller}
-      canMigrateKcl={canMigrateKcl}
-      selectionRanges={contextModeling.selectionRanges}
+      canMigrateKcl={props.canMigrateKcl}
+      selectionRanges={props.selectionRanges ?? null}
       zookeeperMode={settingsValues.app.zookeeperMode}
       userAvatarSrc={user?.image}
       onMlCopilotModeChange={(mode: MlCopilotModeId | undefined) =>

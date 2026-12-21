@@ -7,7 +7,6 @@ import { startSketchTool } from '@src/lib/kcl/sketch/workflow'
 import { scenePicks } from '@src/lib/kcl/sketch/scenePicks'
 import {
   createCircleApiObject,
-  createMockKclManager,
   createMockRustContext,
   createMockSceneInfra,
   createPointApiObject,
@@ -20,7 +19,6 @@ describe('Center Circle', () => {
     it('creates a circle segment using the circle label', async () => {
       const rustContext = createMockRustContext()
       const spiedFn = vi.spyOn(rustContext, 'addSegment')
-      const kclManager = createMockKclManager()
       const sceneGraphDelta = createSceneGraphDelta(
         [createCircleApiObject({ id: 3, start: 2 })],
         [3]
@@ -33,7 +31,7 @@ describe('Center Circle', () => {
       const result = await createDraftCircle({
         centerPoint: [10, 20],
         rustContext,
-        fileSettings: kclManager.fileSettings,
+        fileSettings: { defaultLengthUnit: 'mm' },
         sketchId: 7,
       })
 
@@ -63,7 +61,6 @@ describe('Center Circle', () => {
 
     it('adds coincident constraints for snapped center and radius points', async () => {
       const rustContext = createMockRustContext()
-      const kclManager = createMockKclManager()
       const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
       const centerPoint = createPointApiObject({ id: 1, x: 10, y: 20 })
       const startPoint = createPointApiObject({ id: 2, x: 30, y: 40 })
@@ -106,7 +103,7 @@ describe('Center Circle', () => {
         centerPoint: [10, 20],
         centerSnapTarget: { type: 'origin' },
         rustContext,
-        fileSettings: kclManager.fileSettings,
+        fileSettings: { defaultLengthUnit: 'mm' },
         sketchId: 7,
       })
       expect(draft).not.toHaveProperty('error')
@@ -116,7 +113,7 @@ describe('Center Circle', () => {
         circleId: 3,
         startSnapTarget: { type: 'point', id: 99 },
         rustContext,
-        fileSettings: kclManager.fileSettings,
+        fileSettings: { defaultLengthUnit: 'mm' },
         sketchId: 7,
       })
 
@@ -161,7 +158,7 @@ it.each(['escape', 'commit'] as const)(
     const host = {
       sceneInfra,
       rustContext,
-      fileSettings: createMockKclManager().fileSettings,
+      fileSettings: { defaultLengthUnit: 'mm' as const },
       sketchId: 0,
       report: vi.fn(),
       draft: vi.fn(),

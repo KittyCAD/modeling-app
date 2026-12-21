@@ -1,6 +1,12 @@
 import { deferOperation } from '@src/lib/commands/operation'
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
 import type { ProjectHistory } from '@src/lib/projectSession/next/history'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { ModelingSource } from '@src/lib/kcl/modeling/source'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
+import type { ExecuteCode } from '@src/lib/kcl/execution/results'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import type { Command } from '@src/lib/commandTypes'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
@@ -8,9 +14,7 @@ import {
   projectSearchFocusRequest,
   settingsSearchFocusRequest,
 } from '@src/lib/searchFocusRequests'
-import { selectAllInCurrentSketch } from '@src/lib/selections'
 import { reportRejection } from '@src/lib/trap'
-import type { ModelingMachineEvent } from '@src/machines/modelingMachine'
 import {
   FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
   FILE_COMMAND_SCOPES,
@@ -27,7 +31,6 @@ export const APP_COMMAND_IDS = Object.freeze({
     undo: 'zds.editor.undo',
     redo: 'zds.editor.redo',
     format: 'zds.editor.format',
-    convertToVariable: 'zds.editor.convertToVariable',
     render: 'zds.editor.render',
   },
   modeling: {
@@ -47,16 +50,17 @@ export const APP_COMMAND_IDS = Object.freeze({
 
 /** Resolve the executing editor when invoked, rather than capturing an editor. */
 export function createAppCommands(
-  getExecutingEditor: () => KclManager | undefined,
-  getProjectHistory: () => ProjectHistory | undefined = () => undefined
+  getExecutingEditor: () => AppCommandTarget | undefined,
+  getProjectHistory: () => ProjectHistory | undefined = () => undefined,
+  selectAllInCurrentSketch?: () => void
 ): readonly Command[] {
   function sendModelingEvent(event: ModelingMachineEvent): true | Error {
     const kclManager = getExecutingEditor()
-    if (!kclManager?.modelingState) {
+    if (!kclManager?.controller) {
       return new Error('No active modeling context')
     }
 
-    kclManager.sendModelingEvent(event)
+    kclManager.controller.send(event)
     return true
   }
 
@@ -93,18 +97,18 @@ export function createAppCommands(
 
   function deleteSelection() {
     const kclManager = getExecutingEditor()
-    const state = kclManager?.modelingState
+    const state = kclManager?.controller
     if (!kclManager || !state) {
       return new Error('No active modeling context')
     }
 
-    if (state.matches('sketchSolveMode')) {
-      kclManager.sendModelingEvent({ type: 'delete selected' })
+    if (state.sketching.value) {
+      kclManager.controller?.send({ type: 'delete selected' })
       return
     }
 
-    if (state.context.selectionRanges.graphSelections.length > 0) {
-      kclManager.sendModelingEvent({ type: 'Delete selection' })
+    if (state.selection.value.graphSelections.length > 0) {
+      kclManager.controller?.send({ type: 'Delete selection' })
     }
   }
 
@@ -116,13 +120,13 @@ export function createAppCommands(
 
     return resetCameraPosition({
       sceneInfra: kclManager.sceneInfra,
-      settingsActor: kclManager.systemDeps.settings,
+      settingsActor: kclManager.rustContext.settingsActor,
     })
   }
 
   function toggleSnapToGrid() {
     const kclManager = getExecutingEditor()
-    const settingsActor = kclManager?.systemDeps.settings
+    const settingsActor = kclManager?.rustContext.settingsActor
     if (!settingsActor) {
       return new Error('No active settings context')
     }
@@ -136,22 +140,6 @@ export function createAppCommands(
     })
   }
 
-  function selectAllInCurrentSketchCommand() {
-    const kclManager = getExecutingEditor()
-    if (!kclManager) {
-      return
-    }
-
-    const selection = selectAllInCurrentSketch(
-      kclManager.artifactGraph,
-      kclManager.sceneEntitiesManager
-    )
-    return sendModelingEvent({
-      type: 'Set selection',
-      data: { selectionType: 'completeSelection', selection },
-    })
-  }
-
   function reexecuteOrToastAutosaveBehavior() {
     const kclManager = getExecutingEditor()
     if (!kclManager) {
@@ -160,7 +148,7 @@ export function createAppCommands(
 
     const automaticallyRenderEnabled =
       getAutomaticallyRenderEnabledFromSettings(
-        kclManager.systemDeps.settings.getSnapshot().context
+        kclManager.rustContext.settingsActor.getSnapshot().context
       )
     if (
       !automaticallyRenderEnabled &&
@@ -178,7 +166,9 @@ export function createAppCommands(
       displayName: 'Undo',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       operation: deferOperation(
-        () => getProjectHistory()?.run('undo') ?? getExecutingEditor()?.undo()
+        () =>
+          getProjectHistory()?.run('undo') ??
+          getExecutingEditor()?.source.undo()
       ),
     }),
     createAppCommand({
@@ -186,7 +176,9 @@ export function createAppCommands(
       displayName: 'Redo',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       operation: deferOperation(
-        () => getProjectHistory()?.run('redo') ?? getExecutingEditor()?.redo()
+        () =>
+          getProjectHistory()?.run('redo') ??
+          getExecutingEditor()?.source.redo()
       ),
     }),
     createAppCommand({
@@ -195,22 +187,14 @@ export function createAppCommands(
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       operation: deferOperation(() => {
         const kclManager = getExecutingEditor()
-        return kclManager
-          ?.format()
+        return kclManager?.source
+          .format()
           .then(() => {
             if (getExecutingEditor() === kclManager)
-              kclManager.editorView.focus()
+              kclManager.source.editorView?.focus()
           })
           .catch(reportRejection)
       }),
-    }),
-    createAppCommand({
-      id: APP_COMMAND_IDS.editor.convertToVariable,
-      displayName: 'Convert to variable',
-      scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-      operation: deferOperation(() =>
-        getExecutingEditor()?.convertToVariable()
-      ),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.render,
@@ -239,7 +223,7 @@ export function createAppCommands(
       id: APP_COMMAND_IDS.modeling.selectAllInCurrentSketch,
       displayName: 'Select all in current sketch',
       scopes: SKETCH_COMMAND_SCOPES,
-      operation: deferOperation(selectAllInCurrentSketchCommand),
+      operation: deferOperation(() => selectAllInCurrentSketch?.()),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.modeling.toggleSnapToGrid,
@@ -274,3 +258,11 @@ export function createAppCommands(
     }),
   ]
 }
+
+export type AppCommandTarget = Pick<SceneInput, 'sceneInfra'> &
+  ControllerTarget &
+  Pick<ModelingResults, 'hasEditsSinceLastExecutionSignal'> & {
+    executeCode: ExecuteCode
+    source: Pick<ModelingSource, 'format' | 'undo' | 'redo' | 'editorView'>
+    rustContext: Pick<InteractionInputs['rustContext'], 'settingsActor'>
+  }

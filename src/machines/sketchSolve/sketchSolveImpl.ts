@@ -1,3 +1,4 @@
+import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import type { SketchCatalog, SketchTool } from '@src/lib/kcl/sketch/workflow'
 import type {
   ApiObject,
@@ -9,7 +10,7 @@ import type {
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import type { KclManager } from '@src/lang/KclManager'
+import type { SketchDocument } from '@src/lib/kcl/sketch/document'
 import { resolveToCodeRef } from '@src/lang/queryAst'
 import type RustContext from '@src/lib/rustContext'
 import type { Themes } from '@src/lib/theme'
@@ -176,11 +177,6 @@ export type UpdateSketchOutcomeEvent = {
      * attach a history entry to.
      */
     addToHistory?: boolean
-    /**
-     * Defaults to true. Drag previews set this false and let the final drag
-     * outcome refresh lint diagnostics using the committed source and metadata.
-     */
-    refreshLintDiagnostics?: boolean
     checkpointId?: number | null
   }
 }
@@ -213,7 +209,7 @@ export type SketchSolveContext = {
   sceneInfra: SceneInfra
   sceneEntitiesManager: SceneEntities
   rustContext: RustContext
-  kclManager: KclManager
+  document: SketchDocument
 }
 
 export interface SketchDispatch {
@@ -857,17 +853,17 @@ export function updateSelectedCodeHighlight({ context }: SolveActionArgs) {
     range[1]
       ? [
           EditorSelection.cursor(
-            Math.min(range[1], context.kclManager.code.length)
+            Math.min(range[1], context.document.code.length)
           ),
         ]
       : []
   )
 
-  context.kclManager.editorView.dispatch({
+  context.document.source.dispatch({
     selection: EditorSelection.create(
       codeMirrorSelections.length
         ? codeMirrorSelections
-        : [EditorSelection.cursor(context.kclManager.code.length)],
+        : [EditorSelection.cursor(context.document.code.length)],
       Math.max(codeMirrorSelections.length - 1, 0)
     ),
     annotations: selectionDispatchedBySketchSolveEvent,
@@ -981,7 +977,7 @@ export function updateHoveredId({
     }
   }
 
-  context.kclManager.setHighlightRange(highlightRanges)
+  context.document.source.setHighlightRange(highlightRanges)
 
   return {
     hoveredId,
@@ -990,7 +986,7 @@ export function updateHoveredId({
 }
 
 export function clearHoveredCodeHighlight({ context }: SolveActionArgs) {
-  context.kclManager.setHighlightRange([])
+  context.document.source.setHighlightRange([])
 }
 
 function getSourceRangesForObjectId(
@@ -1086,9 +1082,9 @@ export function initializeInitialSceneGraph({
     // Set sketchExecOutcome in context so drag callbacks can access it
     // Use current code from editorManager since editSketch doesn't return kclSource
     const kclSource: SourceDelta = {
-      text: context.kclManager.code,
+      text: context.document.code,
     }
-    context.kclManager.syncSketchSolveOutcome(kclSource.text, sceneGraphDelta)
+    context.document.syncSketchSolveOutcome(kclSource.text, sceneGraphDelta)
 
     return {
       sketchExecOutcome: {
@@ -1286,7 +1282,7 @@ export function updateSketchOutcome({
     getSketchSolveExecOutcomeIssues(sceneGraphDelta),
     event.data.sourceDelta.text
   )
-  context.kclManager.setSketchSolveDiagnostics(sketchSolveDiagnostics)
+  context.document.setSketchSolveDiagnostics(sketchSolveDiagnostics)
   if (!event.data.suppressExecOutcomeIssues) {
     toastSketchSolveExecOutcomeErrors(
       sceneGraphDelta,
@@ -1319,18 +1315,17 @@ export function updateSketchOutcome({
     shouldUpdateEditor && event.data.writeToDisk !== false
   const shouldAddToHistory =
     shouldUpdateEditor && (event.data.addToHistory ?? shouldWriteToDisk)
-  const refreshLintDiagnostics = event.data.refreshLintDiagnostics !== false
   const isCheckpointOnlyCommit =
     shouldAddToHistory &&
     event.data.checkpointId != null &&
-    context.kclManager.code === event.data.sourceDelta.text
+    context.document.code === event.data.sourceDelta.text
   const shouldDispatchSceneImmediately =
     !shouldUpdateEditor ||
-    context.kclManager.code !== event.data.sourceDelta.text ||
+    context.document.code !== event.data.sourceDelta.text ||
     isCheckpointOnlyCommit
 
   if (shouldDispatchSceneImmediately) {
-    context.kclManager.dispatch({
+    context.document.source.dispatch({
       annotations: Transaction.addToHistory.of(false),
       effects: additionalSpec.effects,
     })
@@ -1349,16 +1344,15 @@ export function updateSketchOutcome({
   if (!shouldUpdateEditor) {
     /*
      * This is the direct CodeMirror edit path. The editor is already the source
-     * of truth, and KclManager has already checked that this async execution is
+     * of truth, and the replay owner has already checked that this async execution is
      * still fresh before sending the event. Keep the derived scene/diagnostic
      * state in sync, but do not write source text back through CodeMirror or
      * disk. A source write here turns an old execution snapshot into an editor
      * command, which is the exact stale overwrite bug this path prevents.
      */
-    context.kclManager.syncSketchSolveOutcome(
+    context.document.syncSketchSolveOutcome(
       event.data.sourceDelta.text,
-      sceneGraphDelta,
-      { refreshLintDiagnostics }
+      sceneGraphDelta
     )
 
     return {
@@ -1369,7 +1363,7 @@ export function updateSketchOutcome({
     }
   }
 
-  context.kclManager.updateCodeEditor(
+  context.document.source.updateCodeEditor(
     event.data.sourceDelta.text,
     {
       shouldExecute: false,
@@ -1378,10 +1372,9 @@ export function updateSketchOutcome({
     },
     editorAdditionalSpec
   )
-  context.kclManager.syncSketchSolveOutcome(
+  context.document.syncSketchSolveOutcome(
     event.data.sourceDelta.text,
-    sceneGraphDelta,
-    { refreshLintDiagnostics }
+    sceneGraphDelta
   )
 
   return {
@@ -1475,7 +1468,7 @@ export type ToolInput = {
   sketchTools?: SketchCatalog
   sceneInfra: SceneInfra
   rustContext: RustContext
-  kclManager: KclManager
+  fileSettings: KclSettingsAnnotation
   sketchId: number
   initialSelectionIds?: SketchSolveSelectionId[]
   initialSelectionCoordinates?: SelectionCoordinates

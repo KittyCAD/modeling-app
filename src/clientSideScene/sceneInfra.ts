@@ -1,3 +1,7 @@
+import {
+  createSceneEntities,
+  type SceneEntities,
+} from '@src/clientSideScene/sceneEntities'
 import { Object3D } from 'three'
 import type { Group, Intersection } from 'three'
 import {
@@ -27,7 +31,6 @@ import {
   Y_AXIS,
 } from '@src/clientSideScene/sceneUtils'
 import type { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
-import type { useModelingContext } from '@src/hooks/useModelingContext'
 import { vec2WithinDistance } from '@src/lang/std/sketch'
 import type { Coords2d } from '@src/lang/util'
 import { type BaseUnit } from '@src/lib/settings/settingsTypes'
@@ -35,12 +38,9 @@ import { Signal as LegacySignal } from '@src/lib/signal'
 import { Themes } from '@src/lib/theme'
 import { baseUnitToMm, getLength } from '@src/lib/utils'
 import type { Axis, NonCodeSelection } from '@src/machines/modelingSharedTypes'
-import type { MouseState } from '@src/machines/modelingSharedTypes'
 
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-
-type SendType = ReturnType<typeof useModelingContext>['send']
 
 interface IntersectionData {
   twoD: Vector2
@@ -94,6 +94,18 @@ export interface OnAreaSelectCallbackArgs {
 type Voidish = void | Promise<void>
 
 export class SceneInfra {
+  private entities?: SceneEntities
+  /** A model replacement retires the old picks and grid before attaching new geometry. */
+  acquireSketchEntities() {
+    this.entities?.dispose()
+    this.entities = createSceneEntities(
+      this,
+      this.engineCommandManager,
+      this.camControls.getSettings
+    )
+    return this.entities
+  }
+
   private disposed = false
   readonly scene: Scene
   readonly renderer: WebGLRenderer
@@ -107,7 +119,6 @@ export class SceneInfra {
   private _theme: Themes = Themes.System
   private cameraDirty = false // used for onBeforeRender
   private onBeforeRender: (() => void) | null = null // Used by sketch solve currently to update segments to keep their size fixed in screen space
-  lastMouseState: MouseState = { type: 'idle' }
 
   public readonly baseUnitChange = new LegacySignal()
   public readonly themeChange = new LegacySignal()
@@ -214,12 +225,6 @@ export class SceneInfra {
     })
   }
 
-  modelingSend: SendType = () => {}
-
-  setSend(send: SendType) {
-    this.modelingSend = send
-  }
-
   hoveredObject: null | Object3D = null
   raycaster = new Raycaster()
   planeRaycaster = new Raycaster()
@@ -245,7 +250,7 @@ export class SceneInfra {
   private animationFrameId = -1
 
   constructor(
-    engineCommandManager: ConnectionManager,
+    private readonly engineCommandManager: ConnectionManager,
     wasmInitPromise: Promise<ModuleType>,
     getSettings: typeof this.camControls.getSettings
   ) {
@@ -372,6 +377,7 @@ export class SceneInfra {
   dispose() {
     if (this.disposed) return
     this.disposed = true
+    this.entities?.dispose()
     this.stop()
     this.camControls.cameraChange.remove(this.onCameraChange)
     this.camControls.dispose()
@@ -542,10 +548,6 @@ export class SceneInfra {
           intersects,
           selected: selected.object,
         })
-        this.updateMouseState({
-          type: 'isDragging',
-          on: selected.object,
-        })
       }
     } else if (this.areaSelect) {
       // Handle area select drag
@@ -631,10 +633,6 @@ export class SceneInfra {
             intersectionPoint,
             isAreaSelectActive: this.isAreaSelectActive,
           })
-          this.updateMouseState({
-            type: 'isHovering',
-            on: this.hoveredObject,
-          })
         }
       } else {
         if (this.hoveredObject) {
@@ -645,7 +643,6 @@ export class SceneInfra {
             mouseEvent: mouseEvent,
             isAreaSelectActive: this.isAreaSelectActive,
           })
-          if (!this.selected) this.updateMouseState({ type: 'idle' })
         }
       }
     }
@@ -704,12 +701,6 @@ export class SceneInfra {
       // Otherwise sort by distance
       return a.distance - b.distance
     })
-  }
-
-  updateMouseState(mouseState: MouseState) {
-    if (this.lastMouseState.type === mouseState.type) return
-    this.lastMouseState = mouseState
-    this.modelingSend({ type: 'Set mouse state', data: mouseState })
   }
 
   onMouseDown = (event: MouseEvent) => {
@@ -788,16 +779,6 @@ export class SceneInfra {
           mouseEvent,
           selected: this.selected.object,
         })
-        if (intersects.length) {
-          this.updateMouseState({
-            type: 'isHovering',
-            on: intersects[0].object,
-          })
-        } else {
-          this.updateMouseState({
-            type: 'idle',
-          })
-        }
       } else if (planeIntersectPoint?.twoD && planeIntersectPoint?.threeD) {
         // fire onClick event as there was no drags
         await this.onClickCallback({

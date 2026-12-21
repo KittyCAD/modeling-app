@@ -1,27 +1,32 @@
-import type { Actor, EventFromLogic } from 'xstate'
 import type {
   Command,
   CommandSource,
+  CommandEvent,
+  CommandTarget,
   StateMachineCommandSetConfig,
   StateMachineCommandSetSchema,
 } from '@src/lib/commandTypes'
 import { createMachineCommand } from '@src/lib/createMachineCommand'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
 
 /** Register the existing machine command definitions against a supplied command actor, with readiness supplied by its owner. */
 export function registerMachineCommands<
   T extends CommandSource,
   S extends StateMachineCommandSetSchema<T>,
 >(
-  commands: Pick<CommandBarActorType, 'send'>,
+  commands: {
+    send(event: {
+      type: 'Add commands' | 'Remove commands'
+      data: { commands: Command[] }
+    }): void
+  },
   input: {
     machineId: T['id']
     state: ReturnType<T['transition']>
-    send: (event: EventFromLogic<T>) => void
-    actor: Actor<T>
+    send: (event: CommandEvent<T>) => void
+    actor: CommandTarget<T>
     commandBarConfig?: StateMachineCommandSetConfig<T, S>
     getDefaultDescription?: (
-      type: EventFromLogic<T>['type']
+      type: CommandEvent<T>['type']
     ) => string | undefined
     scopes: Command['scopes']
     onCancel?: () => void
@@ -41,12 +46,10 @@ export function createMachineCommands<
 >(input: {
   machineId: T['id']
   state: ReturnType<T['transition']>
-  send: (event: EventFromLogic<T>) => unknown
-  actor: Actor<T>
+  send: (event: CommandEvent<T>) => unknown
+  actor: CommandTarget<T>
   commandBarConfig?: StateMachineCommandSetConfig<T, S>
-  getDefaultDescription?: (
-    type: EventFromLogic<T>['type']
-  ) => string | undefined
+  getDefaultDescription?: (type: CommandEvent<T>['type']) => string | undefined
   scopes: Command['scopes']
   onCancel?: () => void
   forceDisable: boolean

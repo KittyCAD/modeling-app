@@ -1,4 +1,4 @@
-import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import fsZds from '@src/lib/fs-zds'
 import { posix } from 'node:path'
@@ -266,6 +266,11 @@ function createHarness({
     prepareSelectionReferences: async () => async () => [],
     clearModelSelection: vi.fn(),
     refreshAfterEdit: vi.fn(),
+    applyProjectCode: vi.fn(),
+    captureEditorHistoryState: vi.fn(),
+    restoreEditorHistoryState: vi.fn(),
+    addGlobalHistoryEvent: vi.fn(),
+    addGlobalHistoryEventWithCodeChange: vi.fn(),
     deferFileReload: () => () => {},
     path: loaderFile.path,
     wasmInstancePromise: Promise.resolve({}),
@@ -339,7 +344,7 @@ function createHarness({
             project: () => projectSignal.value?.projectIORefSignal.value,
             activeSource: () => source,
             activeEditor: () =>
-              executingEditor.value as unknown as KclManager | undefined,
+              executingEditor.value as unknown as ModelingEditor | undefined,
             activeFile: () =>
               executingEditor.value && {
                 ...loaderFile,

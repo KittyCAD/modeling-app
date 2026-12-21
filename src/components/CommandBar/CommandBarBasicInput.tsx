@@ -1,15 +1,10 @@
-import { useSelector } from '@xstate/react'
+import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
 import { use, useEffect, useMemo, useRef } from 'react'
 
 import { MarkdownText } from '@src/components/MarkdownText'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import type { CommandArgument } from '@src/lib/commandTypes'
-import type { AnyStateMachine, SnapshotFrom } from 'xstate'
-
-// TODO: remove the need for this selector once we decouple all actors from React
-const machineContextSelector = (snapshot?: SnapshotFrom<AnyStateMachine>) =>
-  snapshot?.context
 
 function CommandBarBasicInput({
   arg,
@@ -30,10 +25,7 @@ function CommandBarBasicInput({
     commandBarState.context.argumentDrafts[arg.name] ??
     (commandBarState.context.argumentsToSubmit[arg.name] as string | undefined)
   const inputRef = useRef<HTMLInputElement>(null)
-  const argMachineContext = useSelector(
-    arg.machineActor,
-    machineContextSelector
-  )
+  const argMachineContext = useCommandSnapshot(arg.machineActor)?.context
   const defaultValue = useMemo(
     () =>
       previouslySetValue ??

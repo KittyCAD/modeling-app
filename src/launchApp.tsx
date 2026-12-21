@@ -24,7 +24,7 @@ import ModalContainer from 'react-modal-promise'
 
 /** Start the full application only after the browser handoff is resolved. */
 export function launchApp(root: Root) {
-  initSingletonBehavior(app)
+  initRuntimeBehavior(app)
   if (window.electron) {
     initElectronBehavior(window.electron, app)
   } else {
@@ -34,16 +34,12 @@ export function launchApp(root: Root) {
   mountAppToReact(app, root)
 }
 
-/** initialize behaviors that rely on singletons */
-function initSingletonBehavior(app: App) {
+function initRuntimeBehavior(app: App) {
   initializeClientErrorReporting(app.auth.isLoggedIn)
-  const { singletons } = app
   markOnce('code/willAuth')
-  initializeWindowExceptionHandler(singletons.kclManager)
+  initializeWindowExceptionHandler(app)
 
-  // Don't start the app machine until all these singletons
-  // are initialized, and the wasm module is loaded.
-  singletons.kclManager.wasmInstancePromise
+  app.wasmPromise
     .then((wasmInstance) => {
       // Application commands must be created after the initPromise because
       // it calls WASM functions to file extensions, this dependency is not available during initialization, it is an async dependency

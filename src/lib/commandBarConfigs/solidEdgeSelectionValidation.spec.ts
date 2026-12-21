@@ -90,7 +90,7 @@ describe.each(['Fillet', 'Chamfer', 'GDT Straightness'] as const)(
         throw new Error('Missing selection validation')
       const modelingActor = createActor(
         createMachine({
-          context: { kclManager: world.kclManager },
+          context: { results: world.kclManager },
         })
       ).start()
       const command: Command = {

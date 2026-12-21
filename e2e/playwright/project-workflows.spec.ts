@@ -1031,10 +1031,12 @@ for (const kind of storageKinds) {
           // OPFS has no desktop file-watcher events. Inject only that boundary;
           // editor execution and the live sketch still run against real Wasm.
           await page.evaluate(() => {
-            const editor = window.app.project?.executingEditor.peek()
-            if (editor)
-              for (const onChange of editor.onWatchEvent)
-                onChange('change', editor.path)
+            const refresh = document.querySelector('[data-testid="stream"]')
+              ?.playwrightModeling?.behavior.presentation.value
+              ?.playwrightRefreshSource
+            if (!refresh)
+              throw new Error('The active Modeling view cannot refresh source')
+            return refresh()
           })
         }
         await expectEditor(page, updatedCode)
@@ -1139,10 +1141,15 @@ for (const kind of storageKinds) {
               }
               if (kind === 'local' && process.env.TARGET === 'web')
                 await page.evaluate(() => {
-                  const editor = window.app.project?.executingEditor.peek()
-                  if (editor)
-                    for (const onChange of editor.onWatchEvent)
-                      onChange('change', editor.path)
+                  const refresh = document.querySelector(
+                    '[data-testid="stream"]'
+                  )?.playwrightModeling?.behavior.presentation.value
+                    ?.playwrightRefreshSource
+                  if (!refresh)
+                    throw new Error(
+                      'The active Modeling view cannot refresh source'
+                    )
+                  return refresh()
                 })
             })
           await expectEditor(page, updatedCode)

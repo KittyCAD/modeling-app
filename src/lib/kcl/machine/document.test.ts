@@ -1,17 +1,24 @@
+import { sketchHistory } from '@src/lib/kcl/registry/checkpoints'
 import { requestWriteToFile } from '@src/editor/plugins/write'
 import { createEditorSave } from '@src/lib/save/save'
 import { attachAutosave } from '@src/lib/save/autosave/autosave'
 import { EDITOR_SAVE_DEBOUNCE_MS } from '@src/lib/constants'
-import { invertedEffects, isolateHistory } from '@codemirror/commands'
-import { StateEffect, Transaction } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import { isolateHistory } from '@codemirror/commands'
+import { Transaction } from '@codemirror/state'
 import { signal } from '@preact/signals-core'
 import { expect, it, vi } from 'vitest'
 import { createEditorDocument } from '@src/lib/editors/document'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import { createModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
 
-const checkpoint = StateEffect.define<{ undo: number; redo: number }>()
+function commit(
+  first: ReturnType<ReturnType<typeof fixture>['create']>,
+  before: number,
+  after: number
+) {
+  first.adapter.checkpointId = before
+  first.view.edit('after', {}, { sketchCheckpointId: after })
+}
 function fixture() {
   const readOnly = signal(false)
   const backing = createEditorDocument('before', () => !readOnly.peek())
@@ -25,11 +32,16 @@ function fixture() {
     classification: signal({ languageId: 'kcl' }),
     readOnly,
   }
-  const create = (
-    committedEditText?: Parameters<
-      ReturnType<typeof createModelingDocumentAdapter>['createView']
-    >[2]
-  ) => {
+  let withdraw = () => {}
+  const install = () =>
+    sketchHistory.capability.setup({
+      editor,
+      onDispose: (cleanup) => {
+        withdraw = cleanup
+      },
+    })
+  install()
+  const create = () => {
     const restored: number[] = []
     const sourcesAtCheckpointRestore: string[] = []
     const runtimeSource = signal<string | undefined>(undefined)
@@ -42,36 +54,11 @@ function fixture() {
       recordRuntimeSource,
       onDocumentChangedElsewhere
     )
-    const view = adapter.createView(
-      [
-        invertedEffects.of((tr) =>
-          tr.effects.flatMap((effect) =>
-            effect.is(checkpoint)
-              ? [
-                  checkpoint.of({
-                    undo: effect.value.redo,
-                    redo: effect.value.undo,
-                  }),
-                ]
-              : []
-          )
-        ),
-        EditorView.updateListener.of((update) => {
-          for (const tr of update.transactions) {
-            if (tr.isUserEvent('undo') || tr.isUserEvent('redo'))
-              for (const effect of tr.effects)
-                if (effect.is(checkpoint)) {
-                  restored.push(effect.value.redo)
-                  sourcesAtCheckpointRestore.push(
-                    runtimeSource.peek() ?? 'unrecorded'
-                  )
-                }
-          }
-        }),
-      ],
-      (effect) => effect.is(checkpoint),
-      committedEditText
-    )
+    const view = adapter.bind((_, id) => {
+      if (id == null) return
+      restored.push(id)
+      sourcesAtCheckpointRestore.push(runtimeSource.peek() ?? 'unrecorded')
+    })
     return {
       adapter,
       view,
@@ -82,7 +69,14 @@ function fixture() {
       runtimeSource,
     }
   }
-  return { editor, readOnly, create, dispose: backing.dispose }
+  return {
+    editor,
+    readOnly,
+    create,
+    install,
+    withdraw: () => withdraw(),
+    dispose: backing.dispose,
+  }
 }
 
 it('shares text and history but replays native checkpoint effects only in their owning view', () => {
@@ -90,11 +84,7 @@ it('shares text and history but replays native checkpoint effects only in their 
     first = document.create(),
     second = document.create()
   try {
-    first.view.dispatch({
-      changes: { from: 0, to: 6, insert: 'after' },
-      effects: checkpoint.of({ undo: 10, redo: 11 }),
-      annotations: isolateHistory.of('full'),
-    })
+    commit(first, 10, 11)
     expect(document.editor.contents.peek()).toBe('after')
     expect(second.view.state.doc.toString()).toBe('after')
     expect(second.onDocumentChangedElsewhere).toHaveBeenCalledOnce()
@@ -129,10 +119,7 @@ it('publishes and replays checkpoints without recording unchanged runtime source
       observed.push(update.state.doc.toString())
     )
     try {
-      first.view.dispatch({
-        effects: checkpoint.of({ undo: 10, redo: 11 }),
-        annotations: isolateHistory.of('full'),
-      })
+      commit(first, 10, 11)
       expect(observed).toEqual(['after'])
       expect(document.editor.undo()).toBe(true)
       expect(first.restored).toEqual([10])
@@ -156,10 +143,7 @@ it('keeps undo usable after the native checkpoint owner closes', () => {
     first = document.create(),
     second = document.create()
   try {
-    first.view.dispatch({
-      changes: { from: 0, to: 6, insert: 'after' },
-      effects: checkpoint.of({ undo: 10, redo: 11 }),
-    })
+    commit(first, 10, 11)
     first.adapter.dispose()
     expect(document.editor.undo()).toBe(true)
     expect(second.view.state.doc.toString()).toBe('before')
@@ -201,11 +185,7 @@ it('records runtime source before document observers run and rejects edits when 
 
 it('commits an interactive edit with an effect-only checkpoint and records restored source before replay', () => {
   const document = fixture()
-  const first = document.create((effect, transaction) =>
-    effect.is(checkpoint)
-      ? { before: 'before', after: transaction.state.doc.toString() }
-      : undefined
-  )
+  const first = document.create()
   const second = document.create()
   try {
     first.view.dispatch({
@@ -217,10 +197,7 @@ it('commits an interactive edit with an effect-only checkpoint and records resto
       annotations: Transaction.addToHistory.of(false),
     })
     first.recordRuntimeSource.mockClear()
-    first.view.dispatch({
-      effects: checkpoint.of({ undo: 10, redo: 11 }),
-      annotations: isolateHistory.of('full'),
-    })
+    commit(first, 10, 11)
     expect(first.recordRuntimeSource).not.toHaveBeenCalled()
     const observed: string[] = []
     const stop = document.editor.subscribe((update) =>
@@ -398,6 +375,27 @@ it('protects incomplete Code edits from a stale tool and resumes with the correc
     expect(document.editor.contents.peek()).toBe('before = (42) + 1')
   } finally {
     adapter.dispose()
+    document.dispose()
+  }
+})
+
+it('keeps text undo available during checkpoint capability withdrawal and installs only one inverter on return', () => {
+  const document = fixture()
+  const first = document.create()
+  const edit = () => commit(first, 7, 8)
+  try {
+    edit()
+    document.withdraw()
+    expect(document.editor.undo()).toBe(true)
+    expect(document.editor.contents.peek()).toBe('before')
+    expect(first.restored).toEqual([])
+    document.install()
+    edit()
+    expect(document.editor.undo()).toBe(true)
+    expect(document.editor.redo()).toBe(true)
+    expect(first.restored).toEqual([7, 8])
+  } finally {
+    first.adapter.dispose()
     document.dispose()
   }
 })

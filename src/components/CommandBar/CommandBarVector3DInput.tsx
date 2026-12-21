@@ -1,6 +1,7 @@
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Spinner } from '@src/components/Spinner'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import type { CommandArgument, KclCommandValue } from '@src/lib/commandTypes'
@@ -85,7 +86,11 @@ function CommandBarVector3DInput({
   }
   stepBack: () => void
   onSubmit: (data: KclCommandValue) => void
-  executingEditor: KclManager
+  executingEditor: Pick<
+    InteractionInputs,
+    'rustContext' | 'wasmInstancePromise'
+  > &
+    Pick<ModelingResults, 'codeSignal' | 'astSignal' | 'variablesSignal'>
 }) {
   const { commands } = useApp()
   const wasmInstance = use(kclManager.wasmInstancePromise)

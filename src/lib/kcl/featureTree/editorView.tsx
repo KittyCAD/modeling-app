@@ -1,3 +1,4 @@
+import type { FeatureTreeAction } from '@src/lib/kcl/featureTree/FeatureTreeMenu'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
@@ -36,7 +37,8 @@ const FeatureTreeEditorView = lazy(() =>
 
 /** A tab's modes share the Modeling instance retained by that tab. */
 export function createFeatureTreeArea(
-  openModeling: (instance: EditorAreaGroup) => void
+  openModeling: (instance: EditorAreaGroup) => void,
+  choose: (name: FeatureTreeAction) => void
 ) {
   const owners = new WeakMap<EditorAreaGroup, ReturnType<typeof newSlot>>()
   function newSlot() {
@@ -64,7 +66,7 @@ export function createFeatureTreeArea(
         <>
           <AreaMenu>
             <Suspense fallback={null}>
-              <FeatureTreeMenu />
+              <FeatureTreeMenu choose={choose} />
             </Suspense>
           </AreaMenu>
           <Suspense fallback={null}>

@@ -2,9 +2,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import usePlatform from '@src/hooks/usePlatform'
-import type { KclManager } from '@src/lang/KclManager'
-import { reportRejection } from '@src/lib/trap'
-import { refreshPage } from '@src/lib/utils'
 import type { CommandScope } from '@src/registry/contracts/commands'
 import {
   findKeymapItemForCommand,
@@ -16,52 +13,6 @@ import { type HTMLProps, type MouseEventHandler } from 'react'
 
 export const headerHistoryControlsClassName =
   'flex items-center px-2 border-x border-chalkboard-30 dark:border-chalkboard-80'
-
-export function UndoRedoButtons({
-  kclManager,
-  keymap,
-  keymapScopes,
-  ...props
-}: HTMLProps<HTMLDivElement> & {
-  kclManager: Pick<
-    KclManager,
-    | 'undo'
-    | 'redo'
-    | 'undoDepth'
-    | 'redoDepth'
-    | 'historyOperationInProgress'
-    | 'flushWriteToFile'
-  >
-  keymap?: Pick<KeymapService, 'getCurrentScopes' | 'keymap'>
-  keymapScopes: readonly CommandScope[]
-}) {
-  useSignals()
-  return (
-    <UndoRedoControls
-      {...props}
-      keymap={keymap}
-      keymapScopes={keymapScopes}
-      undo={() => kclManager.undo()}
-      redo={() => kclManager.redo()}
-      undoDisabled={
-        kclManager.undoDepth.value === 0 ||
-        kclManager.historyOperationInProgress.value
-      }
-      redoDisabled={
-        kclManager.redoDepth.value === 0 ||
-        kclManager.historyOperationInProgress.value
-      }
-      reload={() => {
-        kclManager
-          .flushWriteToFile()
-          .then((saved) => {
-            if (saved) return refreshPage('Top app bar')
-          })
-          .catch(reportRejection)
-      }}
-    />
-  )
-}
 
 export function UndoRedoControls({
   undo,

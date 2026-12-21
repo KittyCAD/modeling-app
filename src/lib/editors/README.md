@@ -39,11 +39,11 @@ retain effects needed by specialized consumers; their intermediate states can
 differ from the final shared state.
 
 `EditorUpdate` is part of the editor contract used by Code surfaces, Save, and
-autosave. It remains useful when KclManager and modelingMachine are replaced:
-tools that change text during an interaction still need a completed update with
-undo history. The [legacy modeling document adapter](../kcl/machine/document.ts)
-interprets checkpoint effects in the transactions and forwards them to the
-owning machine's editor. Those checkpoint rules belong to that adapter.
+autosave. Tools that change text during an interaction need a completed update with
+undo history. The [modeling document adapter](../kcl/machine/document.ts)
+replays checkpoint effects only for the view that recorded them. Each view
+keeps a local selection in a headless CodeMirror state. Text history stays
+with the shared Editor, including after the originating view closes.
 
 The fields use CodeMirror types, as does the rest of the current `Editor` API.
 Exposing full transactions gives consumers more detail than most need. A narrower

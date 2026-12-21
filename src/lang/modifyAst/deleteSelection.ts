@@ -1,9 +1,14 @@
+import type { SourceRange, Artifact } from '@src/lang/wasm'
+import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
+import type { ModelingEdit } from '@src/lang/modelingWorkflows'
 import type {
   SceneGraphDelta,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { ImportStatement } from '@rust/kcl-lib/bindings/ImportStatement'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
 import { executeAstMock } from '@src/lang/executeAstMock'
 import { programUsesKclV3 } from '@src/lang/kclLanguageVersion'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
@@ -19,8 +24,8 @@ import type { Selection } from '@src/machines/modelingSharedTypes'
 export const deletionErrorMessage =
   'Unable to delete selection. Please edit manually in code pane.'
 
-function clearSelectionAfterDelete(kclManager: KclManager) {
-  kclManager.sendModelingEvent({
+function clearSelectionAfterDelete(kclManager: DeletionModel) {
+  kclManager.controller?.send({
     type: 'Set selection',
     data: {
       selectionType: 'completeSelection',
@@ -35,7 +40,7 @@ export async function deleteSelectionPromise({
 }: {
   selection: Selection
   systemDeps: {
-    kclManager: KclManager
+    kclManager: DeletionModel
     rustContext: RustContext
   }
 }): Promise<Error | undefined> {
@@ -100,7 +105,7 @@ export async function deleteSelectionPromise({
       return e as Error
     }
 
-    systemDeps.kclManager.updateCodeEditor(result.kclSource.text, {
+    systemDeps.kclManager.source.updateCodeEditor(result.kclSource.text, {
       shouldExecute: true,
       shouldWriteToDisk: true,
     })
@@ -153,4 +158,27 @@ export async function deleteSelectionPromise({
     }
   )
   clearSelectionAfterDelete(systemDeps.kclManager)
+}
+
+export type DeletionModel = ModelingEdit &
+  Pick<SceneInput, 'sceneEntitiesManager'> &
+  ControllerTarget &
+  Pick<ModelingResults, 'ast' | 'artifactGraph' | 'variables'>
+
+/** Delete exactly the operation requested, independent of the current selection. */
+export async function deleteOperation(
+  model: DeletionModel,
+  range: SourceRange,
+  artifact?: Artifact
+) {
+  return deleteSelectionPromise({
+    selection: {
+      codeRef: {
+        range,
+        pathToNode: getNodePathFromSourceRange(model.ast, range),
+      },
+      artifact,
+    },
+    systemDeps: { kclManager: model, rustContext: model.rustContext },
+  })
 }

@@ -1,13 +1,9 @@
+import type { FeatureTreeActions } from '@src/lib/kcl/featureTree/actions'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
-import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
-import type { KclManager } from '@src/lang/KclManager'
-import {
-  deleteSelectionPromise,
-  deletionErrorMessage,
-} from '@src/lang/modifyAst/deleteSelection'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import { artifactToEntityRef, findOperationArtifact } from '@src/lang/queryAst'
-import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import {
   codeRefFromRange,
   getArtifactFromRange,
@@ -21,12 +17,9 @@ import {
   getHideOpByArtifactId,
   type HideOperation,
 } from '@src/lib/operations'
-import type RustContext from '@src/lib/rustContext'
 import { err } from '@src/lib/trap'
 import { type CommandBarActorType } from '@src/machines/commandBarMachine'
-import type { modelingMachine } from '@src/machines/modelingMachine'
 import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
-import type { ActorRefFrom } from 'xstate'
 
 export interface FeatureTreeVisibilityState {
   canToggleVisibility: boolean
@@ -104,48 +97,9 @@ function findSketchHideOperation(input: {
   return undefined
 }
 
-export function sendDeleteCommand(input: {
-  artifact: Artifact | undefined
-  targetSourceRange: SourceRange | undefined
-  systemDeps: {
-    kclManager: KclManager
-    rustContext: RustContext
-    sceneEntitiesManager: SceneEntities
-  }
-}) {
-  return new Promise((resolve, reject) => {
-    const { targetSourceRange, artifact } = input
-    if (!targetSourceRange) {
-      reject(new Error(deletionErrorMessage))
-      return
-    }
-
-    const pathToNode = getNodePathFromSourceRange(
-      input.systemDeps.kclManager.ast,
-      targetSourceRange
-    )
-    const selection = {
-      codeRef: {
-        range: targetSourceRange,
-        pathToNode,
-      },
-      artifact,
-    }
-    deleteSelectionPromise({ selection, systemDeps: input.systemDeps })
-      .then((result) => {
-        if (err(result)) {
-          reject(result)
-          return
-        }
-        resolve(result)
-      })
-      .catch(reject)
-  })
-}
-
 export function prepareEditCommand(
   input: EnterEditFlowProps & {
-    commandBarActor: CommandBarActorType
+    commandBarActor: Pick<CommandBarActorType, 'send'>
     activateEditSource?: () => boolean
   }
 ) {
@@ -169,8 +123,9 @@ export function prepareEditCommand(
 
 export function sendSelectionEvent(input: {
   sourceRange: SourceRange
-  kclManager: KclManager
-  modelingSend: ActorRefFrom<typeof modelingMachine>['send']
+  kclManager: Pick<SceneInput, 'isShiftDown'> &
+    Pick<ModelingResults, 'artifactGraph' | 'ast' | 'code'>
+  select: FeatureTreeActions['select']
   /** When clicking an operation in the feature tree, pass e.g. 'helix' so we resolve that artifact type */
   preferredArtifactType?: Artifact['type']
   /** The current selection, which Shift adds to or removes from */
@@ -201,16 +156,13 @@ export function sendSelectionEvent(input: {
       entityRef: { type: 'annotation', annotation_id: annotation.id },
       codeRef,
     }))
-    input.modelingSend({
-      type: 'Set selection',
-      data: {
-        selectionType: 'completeSelection',
-        selection:
-          input.kclManager.isShiftDown && input.currentSelection
-            ? toggleAnnotations(input.currentSelection, annotationSelections)
-            : { graphSelections: annotationSelections, otherSelections: [] },
-        scrollIntoView: true,
-      },
+    input.select({
+      selectionType: 'completeSelection',
+      selection:
+        input.kclManager.isShiftDown && input.currentSelection
+          ? toggleAnnotations(input.currentSelection, annotationSelections)
+          : { graphSelections: annotationSelections, otherSelections: [] },
+      scrollIntoView: true,
     })
     return
   }
@@ -233,13 +185,10 @@ export function sendSelectionEvent(input: {
 
   const selection = { entityRef, codeRef }
 
-  input.modelingSend({
-    type: 'Set selection',
-    data: {
-      selectionType: 'singleCodeCursor',
-      selection,
-      scrollIntoView: true,
-    },
+  input.select({
+    selectionType: 'singleCodeCursor',
+    selection,
+    scrollIntoView: true,
   })
 }
 

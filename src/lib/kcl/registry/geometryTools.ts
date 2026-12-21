@@ -1,4 +1,4 @@
-import type { ModelingMachineEvent } from '@src/machines/modelingMachine'
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
 import { geometryTool } from '@src/lib/kcl/tools/geometry'
 
 export const geometryTools = [

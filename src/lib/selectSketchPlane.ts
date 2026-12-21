@@ -1,12 +1,12 @@
-import type { KclManager } from '@src/lang/KclManager'
+import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
 
 export function selectSketchPlane(
   planeOrFaceId: string | undefined,
-  kclManager?: KclManager
+  kclManager?: ControllerTarget
 ) {
   if (!kclManager || !planeOrFaceId) return
 
-  kclManager.sceneInfra.modelingSend({
+  kclManager.controller?.input({
     type: 'Select sketch solve plane',
     data: planeOrFaceId,
   })

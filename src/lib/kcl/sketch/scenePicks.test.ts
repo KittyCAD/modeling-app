@@ -1,6 +1,5 @@
 import { scenePicks } from '@src/lib/kcl/sketch/scenePicks'
 import {
-  createMockKclManager,
   createMockRustContext,
   createMockSceneInfra,
   createSceneGraphDelta,
@@ -56,7 +55,7 @@ describe('scenePicks', () => {
         sceneInfra,
         rustContext,
         sketchId: 0,
-        fileSettings: createMockKclManager().fileSettings,
+        fileSettings: { defaultLengthUnit: 'mm' },
         draft: vi.fn(),
         publish: vi.fn(),
         report: vi.fn(),

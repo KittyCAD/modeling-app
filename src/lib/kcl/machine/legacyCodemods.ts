@@ -1,4 +1,5 @@
-import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
+import type { CodemodInteraction } from '@src/lang/modifyAst/modelingCodemod'
 import {
   createModelingCodemodActor,
   type ModelingCodemod,
@@ -7,7 +8,6 @@ import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingComm
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import type RustContext from '@src/lib/rustContext'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ModelingMachineEvent } from '@src/machines/modelingMachine'
 
 type Name = keyof typeof modelingCommandCodemods
 type Request<K extends Name = Name> = {
@@ -28,7 +28,7 @@ export function isCodemodRequest(
 }
 
 interface Resources {
-  kclManager: KclManager
+  kclManager: CodemodInteraction
   rustContext: RustContext
   wasmInstance: ModuleType
 }

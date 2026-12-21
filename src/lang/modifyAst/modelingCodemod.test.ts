@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Node } from '@rust/kcl-lib/bindings/Node'
-import type { KclManager } from '@src/lang/KclManager'
+import type { CodemodInteraction } from '@src/lang/modifyAst/modelingCodemod'
 import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import {
   createModelingCodemodReviewValidation,
@@ -41,7 +41,7 @@ describe('createModelingCodemodReviewValidation', () => {
         return currentCode
       },
       fileSettings: {},
-    } as KclManager
+    } as CodemodInteraction
     const executionError = new Error('Mock execution failed')
     vi.mocked(mockExecAstAndReportErrors).mockResolvedValueOnce(executionError)
 
@@ -73,7 +73,7 @@ describe('createModelingCodemodReviewValidation', () => {
             engineCommandManager: {
               connection: { connected: true },
             } as unknown as ConnectionManager,
-            kclManager,
+            geometry: kclManager,
             rustContext: {} as RustContext,
           },
         }),

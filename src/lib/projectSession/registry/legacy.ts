@@ -32,11 +32,6 @@ import {
 } from '@src/lib/projectSession/storage'
 import type { ZDSProject } from '@src/lib/projectSession'
 import projectStorageWatcher from '@src/lib/projectSession/registry/storageWatcher'
-import { retryProjectSave } from '@src/lib/projectSession/retrySave'
-import {
-  createTextFileIO,
-  type TextFileIO,
-} from '@src/lib/projectSession/textFileIO'
 import {
   observations as fileOperationsObservations,
   type FileOperationsRegistryService,
@@ -83,9 +78,7 @@ export const projectSessionExtension = defineFactory({
       }
     })
     const currentProjectLibraryId = signal<string | undefined>(undefined)
-    let textFileIO: TextFileIO | undefined
     const electron = window.electron
-    const watchers = new Map<string, () => void>()
     const storageFor = (path: string): ProjectStorage => {
       for (const resolve of projectStorageInputs.projectStorageProvidersFacet
         .value) {
@@ -165,11 +158,6 @@ export const projectSessionExtension = defineFactory({
           .catch(reportRejection)
       },
       storageFor,
-      retrySave: () =>
-        retryProjectSave({
-          getProject: () => project.peek(),
-          storageFor,
-        }),
       deleteEntry: async (path) => {
         const current = project.peek()
         if (!current) return
@@ -206,23 +194,6 @@ export const projectSessionExtension = defineFactory({
       },
       editorChanged: (path) => storageFor(path).editorChanged(path),
       writeThumbnail: (path, bytes) => storageFor(path).writeThumbnail(bytes),
-      get textFileIO() {
-        return (textFileIO ??= createTextFileIO(
-          fileOperationsInputs.fileOperationsService.required(),
-          {
-            watch: (path, key, onEvent) => {
-              const watchKey = `${key}:${path}`
-              watchers.get(watchKey)?.()
-              watchers.set(watchKey, storageFor(path).watch(path, key, onEvent))
-            },
-            unwatch: (path, key) => {
-              const watchKey = `${key}:${path}`
-              watchers.get(watchKey)?.()
-              watchers.delete(watchKey)
-            },
-          }
-        ))
-      },
       refreshProject: async () => {
         const current = project.peek()
         if (!current) return
@@ -388,10 +359,6 @@ export const projectSessionExtension = defineFactory({
     }
     return {
       items: [provide(projectSession, serviceImpl)],
-      dispose: () => {
-        for (const stop of watchers.values()) stop()
-        watchers.clear()
-      },
     }
   },
 })

@@ -46,7 +46,7 @@ beforeAll(async () => {
 })
 beforeEach(() => {
   vi.clearAllMocks()
-  world.kclManager.artifactGraph = new Map()
+  world.kclManager.execState.artifactGraph = new Map()
 })
 afterAll(() => {
   vi.restoreAllMocks()
@@ -79,7 +79,7 @@ describe('deleteSelectionPromise', () => {
         visualEditingDisabled: false,
         codeRef: { ...codeRef, nodePath },
       }
-      world.kclManager.ast = ast
+      world.kclManager.astSignal.value = ast
       world.kclManager.artifactGraph.set(importedSketch.id, importedSketch)
       expect(
         getArtifactFromRange(codeRef.range, world.kclManager.artifactGraph)
@@ -152,7 +152,7 @@ s = sketch(on = XY) {
               constraintType: 'horizontal',
               codeRef: { ...codeRef, nodePath },
             }
-      world.kclManager.ast = ast
+      world.kclManager.astSignal.value = ast
       world.kclManager.artifactGraph.set(artifact.id, artifact)
 
       const result = await deleteSelectionPromise({
@@ -195,7 +195,7 @@ body = extrude(r, length = 5)
 `
     const code = geometry + 'translate(body, x = 1)'
     const ast = assertParse(code, world.instance)
-    world.kclManager.ast = ast
+    world.kclManager.astSignal.value = ast
     const codeRef = codeRefFromRange([geometry.length, code.length, 0], ast)
 
     const result = await deleteSelectionPromise({

@@ -5,7 +5,6 @@ import { SKETCH_SOLVE_SNAPPING_PREVIEW_SPRITE } from '@src/machines/sketchSolve/
 import {
   createArcApiObject,
   createLineApiObject,
-  createMockKclManager,
   createMockRustContext,
   createMockSceneInfra,
   createPointApiObject,
@@ -352,7 +351,6 @@ describe('Tangential Arc', () => {
   describe('finalizeArc', () => {
     it('writes CW direction without reversing the tangent and free endpoints', async () => {
       const rustContext = createMockRustContext()
-      const kclManager = createMockKclManager()
       const editSegmentsSpy = vi.spyOn(rustContext, 'editSegments')
       const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
       const center = createPointApiObject({ id: 1, x: 0, y: -1 })
@@ -385,7 +383,7 @@ describe('Tangential Arc', () => {
           tangentDirection: [1, 0],
         },
         rustContext,
-        fileSettings: kclManager.fileSettings,
+        fileSettings: { defaultLengthUnit: 'mm' },
         sketchId: 7,
       })
 
@@ -415,7 +413,6 @@ describe('Tangential Arc', () => {
 
     it('adds a coincident constraint for a snapped free endpoint before tangent constraints', async () => {
       const rustContext = createMockRustContext()
-      const kclManager = createMockKclManager()
       const editSegmentsSpy = vi.spyOn(rustContext, 'editSegments')
       const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
       const center = createPointApiObject({ id: 1, x: 0, y: 1 })
@@ -453,7 +450,7 @@ describe('Tangential Arc', () => {
           tangentDirection: [1, 0],
         },
         rustContext,
-        fileSettings: kclManager.fileSettings,
+        fileSettings: { defaultLengthUnit: 'mm' },
         sketchId: 7,
       })
 

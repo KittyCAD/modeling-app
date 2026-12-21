@@ -29,7 +29,7 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
   const left = instance()
   const right = instance()
   const openModeling = vi.fn()
-  const mode = createFeatureTreeArea(openModeling)
+  const mode = createFeatureTreeArea(openModeling, vi.fn())
   const bind = (view: EditorAreaGroup) => {
     const Bound = mode.view.bind({
       instance: view,

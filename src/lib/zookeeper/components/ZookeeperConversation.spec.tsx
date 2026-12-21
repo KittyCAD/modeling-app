@@ -55,7 +55,6 @@ vi.mock('@src/lib/desktop', () => ({
   DESKTOP_OS_INFO: null,
 }))
 
-// Mock useSingletons which requires heavy initialization
 vi.mock('@src/lib/boot', () => ({
   useApp: () => {
     return {
@@ -63,11 +62,6 @@ vi.mock('@src/lib/boot', () => ({
       commands: bootMockState.commands,
     }
   },
-  useSingletons: () => ({
-    kclManager: {
-      astSignal: { value: null },
-    },
-  }),
 }))
 
 import { useSignals } from '@preact/signals-react/runtime'

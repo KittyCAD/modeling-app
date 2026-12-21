@@ -1,3 +1,5 @@
+import { signal, computed, type ReadonlySignal } from '@preact/signals-core'
+import type { SketchHandle } from '@src/lib/kcl/sketch/session'
 import { changeSelection } from '@src/lib/kcl/modeling/selectionChange'
 import {
   exitSketch,
@@ -8,23 +10,19 @@ import {
   deleteSelection,
   hideGeometry,
 } from '@src/lib/kcl/modeling/editCommands'
-import { exportModel, makeModel } from '@src/lib/kcl/modeling/outputCommands'
-import { tryEnterSketchOnDoubleClickFromScene } from '@src/lib/kcl/scene/activateEntity'
+import {
+  type exportModel,
+  makeModel,
+} from '@src/lib/kcl/modeling/outputCommands'
 import toast from 'react-hot-toast'
 
-import {
-  dummyInitSketchGraphDelta,
-  createModelingMachineInternalContext,
-} from '@src/machines/modelingSharedContext'
 import type {
   EnginePrimitiveSelection,
-  ModelingMachineContext,
+  Store,
   ModelingMachineInput,
-  MouseState,
   PlaneVisibilityMap,
   Selections,
   SetSelections,
-  SketchDetails,
 } from '@src/machines/modelingSharedTypes'
 import {
   applyLegacyCodemod,
@@ -57,11 +55,7 @@ import type {
 import * as Effect from 'effect/Effect'
 import * as Cause from 'effect/Cause'
 import * as Exit from 'effect/Exit'
-import type {
-  SketchSnapshot,
-  SketchSolveInput,
-} from '@src/lib/kcl/sketch/controller'
-import type { SketchSolveMachineEvent } from '@src/machines/sketchSolve/sketchSolveImpl'
+import type { SketchSolveInput } from '@src/lib/kcl/sketch/controller'
 
 export type ModelingMachineEvent =
   | {
@@ -142,10 +136,6 @@ export type ModelingMachineEvent =
       type: 'Delete selection'
       data: ModelingCommandSchema['Delete selection']
     }
-  | {
-      type: 'Update sketch details'
-      data: Partial<SketchDetails>
-    }
   | { type: 'Appearance'; data: ModelingCommandSchema['Appearance'] }
   | { type: 'Delete'; data: ModelingCommandSchema['Delete'] }
   | { type: 'Translate'; data: ModelingCommandSchema['Translate'] }
@@ -204,12 +194,7 @@ export type ModelingMachineEvent =
   | { type: 'GDT Note'; data: ModelingCommandSchema['GDT Note'] }
   | { type: 'Flip Surface'; data: ModelingCommandSchema['Flip Surface'] }
   | { type: 'Join Surfaces'; data: ModelingCommandSchema['Join Surfaces'] }
-  | { type: 'Set mouse state'; data: MouseState }
   | { type: 'toggle non-visual constraints' }
-  | {
-      type: 'show non-visual constraints changed'
-      data: { value: boolean }
-    }
   | {
       type: 'Center camera on selection'
     }
@@ -243,18 +228,14 @@ export type ModelingMachineEvent =
   | { type: 'unequip tool' }
   | UpdateSketchOutcomeEvent
   | SketchSourceChangedEvent
-  | {
-      type: 'sketch solve tool changed'
-      data: { tool: EquipTool | null }
-    }
   | { type: 'delete selected' }
 
 function exportRequest(
-  context: ModelingMachineContext,
+  context: ModelingMachineInput,
   event: Extract<ModelingMachineEvent, { type: 'Export' }>
 ) {
   const project = context.projectRef?.current
-  const currentFileName = context.kclManager.currentFileName ?? ''
+  const currentFileName = context.results.currentFileName ?? ''
   // start with the file name by default, eg. "other.kcl"
   let fileName = currentFileName
   if (currentFileName === PROJECT_ENTRYPOINT && project) {
@@ -262,7 +243,7 @@ function exportRequest(
 
     const projectRelativePath = toProjectRelativePath(
       project.path,
-      context.kclManager.path
+      context.results.path
     )
     if (projectRelativePath === PROJECT_ENTRYPOINT) {
       // root "main.kcl" -> use project title or directory name
@@ -286,17 +267,17 @@ function exportRequest(
 
   return {
     data: event.data,
-    kclManager: context.kclManager,
     rustContext: context.rustContext,
-    defaultUnit: context.store.defaultUnit,
+    defaultUnit: context.store?.defaultUnit,
     fileName,
   }
 }
 function newSketchRequest(
-  context: ModelingMachineContext,
+  context: ModelingMachineInput,
+  selectionRanges: Selections,
   event: Extract<ModelingMachineEvent, { type: 'Select sketch solve plane' }>
 ) {
-  const graphFaceSelection = context.selectionRanges.graphSelections.find(
+  const graphFaceSelection = selectionRanges.graphSelections.find(
     (candidate) =>
       candidate.engineEntityId === event.data ||
       (candidate.entityRef?.type === 'face' &&
@@ -318,7 +299,7 @@ function newSketchRequest(
     }
   } else {
     // Legacy selections store untagged generated faces separately.
-    primitiveFaceReference = context.selectionRanges.otherSelections.find(
+    primitiveFaceReference = selectionRanges.otherSelections.find(
       (selection): selection is EnginePrimitiveSelection =>
         isEnginePrimitiveSelection(selection) &&
         selection.entityId === event.data &&
@@ -328,7 +309,7 @@ function newSketchRequest(
   return {
     artifactOrPlaneId: event.data,
     primitiveFaceSelection: primitiveFaceReference,
-    kclManager: context.kclManager,
+    kclManager: context.sketchModel,
     rustContext: context.rustContext,
     engineCommandManager: context.engineCommandManager,
     wasmInstance: context.wasmInstance,
@@ -336,13 +317,14 @@ function newSketchRequest(
   }
 }
 function existingSketchRequest(
-  context: ModelingMachineContext,
+  context: ModelingMachineInput,
+  selectionRanges: Selections,
   event: ModelingMachineEvent
 ) {
   if (event.type === 'Edit sketch solve') {
     return {
       artifactId: event.data.artifactId,
-      kclManager: context.kclManager,
+      kclManager: context.sketchModel,
       rustContext: context.rustContext,
       engineCommandManager: context.engineCommandManager,
       projectRef: context.projectRef,
@@ -350,21 +332,21 @@ function existingSketchRequest(
   }
   if (event.type === 'Enter sketch') {
     // Get artifact ID from selection
-    const firstResolved = context.selectionRanges.graphSelections[0]
+    const firstResolved = selectionRanges.graphSelections[0]
       ? resolveToCodeRef(
-          context.selectionRanges.graphSelections[0],
-          context.kclManager.artifactGraph
+          selectionRanges.graphSelections[0],
+          context.results.artifactGraph
         )
       : null
     const artifact = firstResolved?.artifact
     const sketchBlock = getSketchBlockForArtifact(
       artifact,
-      context.kclManager.artifactGraph
+      context.results.artifactGraph
     )
     if (sketchBlock?.id && !sketchBlock.visualEditingDisabled) {
       return {
         artifactId: sketchBlock.id,
-        kclManager: context.kclManager,
+        kclManager: context.sketchModel,
         rustContext: context.rustContext,
         engineCommandManager: context.engineCommandManager,
         projectRef: context.projectRef,
@@ -372,56 +354,6 @@ function existingSketchRequest(
     }
   }
   return undefined
-}
-
-function restoreScene(context: ModelingMachineContext) {
-  const camControls = context.kclManager.sceneInfra.camControls
-  camControls.cancelSketchCameraTransition()
-  camControls.enablePan = true
-  camControls.enableRotate = true
-  camControls.syncDirection = 'engineToClient'
-
-  context.kclManager.sceneInfra.resetMouseListeners()
-  const sceneInfra = context.kclManager.sceneInfra
-  if (!sceneInfra) return
-  sceneInfra.setCallbacks({
-    onClick: (args) => {
-      if (args?.mouseEvent?.detail === 2) {
-        return tryEnterSketchOnDoubleClickFromScene(
-          args,
-          sceneInfra.renderer.domElement,
-          {
-            engineCommandManager: context.engineCommandManager,
-            kclManager: context.kclManager,
-            sceneInfra,
-          }
-        ).catch(reportRejection)
-      }
-    },
-  })
-}
-
-function setPlanes(context: ModelingMachineContext, visible: boolean) {
-  const model = context.kclManager
-  const change = visible ? model.showPlanes() : model.hidePlanes()
-  change.catch(reportRejection)
-  context.defaultPlaneVisibility = { xy: visible, xz: visible, yz: visible }
-}
-
-export const sceneControls = {
-  restoreScene,
-  setPlanes,
-  filter(context: ModelingMachineContext, face: boolean) {
-    if (face)
-      context.kclManager.setSelectionFilter(
-        ['face', 'object'],
-        context.wasmInstance
-      )
-    else context.kclManager.setSelectionFilterToDefault(context.wasmInstance)
-  },
-  stop(context: ModelingMachineContext) {
-    context.kclManager.sceneInfra.stop()
-  },
 }
 
 type SketchResult = Awaited<ReturnType<typeof beginSketch>>
@@ -434,30 +366,60 @@ type Busy =
   | 'Making'
   | 'animating to sketch solve mode'
   | 'animating to existing sketch solve'
-type Mode =
-  | { idle: 'showPlanes' | 'hidePlanes' }
-  | 'Sketch no face'
-  | { sketchSolveMode: 'active' | 'exiting' }
+export type ModelingPhase =
   | Busy
+  | 'idle'
+  | 'showingPlanes'
+  | 'pickingPlane'
+  | 'sketching'
+  | 'leavingSketch'
+  | 'stopped'
+export function isModelingIdle(phase: ModelingPhase) {
+  return phase === 'idle' || phase === 'showingPlanes'
+}
+export function inSketch(phase: ModelingPhase) {
+  return phase === 'sketching' || phase === 'leavingSketch'
+}
 
-/** A running sketch exposes selection snapshots to the toolbar and scene overlays. */
-export interface SketchHandle {
-  send(event: SketchSolveMachineEvent): void
-  getSnapshot(): SketchSnapshot
-  subscribe(observer: { next?: (snapshot: SketchSnapshot) => void }): {
-    unsubscribe(): void
-  }
-  subscribe(listener: (snapshot: SketchSnapshot) => void): {
-    unsubscribe(): void
-  }
-  stop(): void
+export function isSketchTransition(phase: ModelingPhase) {
+  return (
+    phase === 'animating to sketch solve mode' ||
+    phase === 'animating to existing sketch solve' ||
+    phase === 'leavingSketch'
+  )
+}
+/** The sketch interaction begins before the camera finishes moving. */
+export function interactionKind(phase: ModelingPhase) {
+  if (phase === 'pickingPlane') return 'pickingPlane'
+  return phase === 'sketching' || isSketchTransition(phase)
+    ? 'sketch'
+    : 'modeling'
 }
 export interface ModelingServices {
-  controls: typeof sceneControls
+  controls: {
+    restoreScene(): void
+    setPlanes(visible: boolean): void
+    setPlane(id: string, visible: boolean): void
+    filter(face: boolean): void
+    stop(): void
+    animate(): void
+    enterSketch(): void
+    centerOnSelection(): void
+  }
+  exportModel(
+    request: ReturnType<typeof exportRequest>,
+    signal: AbortSignal
+  ): ReturnType<typeof exportModel>
   beginSketch: typeof beginSketch
   editSketch: typeof editSketch
   openSketch(
-    input: SketchSolveInput,
+    input: Pick<
+      SketchSolveInput,
+      | 'sketchTools'
+      | 'initialSketchSolvePlane'
+      | 'sketchId'
+      | 'initialSceneGraphDelta'
+    >,
     finished: (owner: SketchHandle) => void
   ): SketchHandle
 }
@@ -471,19 +433,6 @@ export type ControllerEvent =
       result?: SketchResult
       error?: unknown
     }
-
-/** Each invocation belongs to exactly one view. Only its owner may publish completion. */
-export interface ModelingSnapshot {
-  status: 'active' | 'stopped'
-  error: undefined
-  output: undefined
-  context: ModelingMachineContext
-  value: Mode
-  children: { sketchSolveMachine?: SketchHandle }
-  operation?: AbortController
-  matches(value: Mode | 'idle' | 'sketchSolveMode'): boolean
-  can(event: { type: string }): boolean
-}
 
 const sketchEvents = new Set([
   'Exit sketch',
@@ -500,35 +449,31 @@ const sketchEvents = new Set([
 const sharedEvents = new Set([
   'Cancel',
   'Set selection',
-  'Set mouse state',
-  'Update sketch details',
   'Center camera on selection',
   'Toggle default plane visibility',
-  'sketch solve tool changed',
-  'show non-visual constraints changed',
 ])
-function available({ value, context, status }: ModelingSnapshot, type: string) {
-  if (status !== 'active') return false
+function available(
+  value: ModelingPhase,
+  context: ModelingMachineInput,
+  selectionRanges: Selections,
+  type: string
+) {
+  if (value === 'stopped') return false
   if (sharedEvents.has(type)) return true
-  if (value === 'Sketch no face') return type === 'Select sketch solve plane'
-  if (typeof value === 'string') return false
-  if ('sketchSolveMode' in value)
-    return value.sketchSolveMode === 'active' && sketchEvents.has(type)
+  if (value === 'pickingPlane') return type === 'Select sketch solve plane'
+  if (value === 'sketching') return sketchEvents.has(type)
+  if (!isModelingIdle(value)) return false
   switch (type) {
     case 'Artifact graph emptied':
-      return value.idle === 'hidePlanes'
+      return value === 'idle'
     case 'Artifact graph populated':
-      return value.idle === 'showPlanes'
+      return value === 'showingPlanes'
     case 'Export':
     case 'Make':
-      return (
-        !context.kclManager.hasErrors() &&
-        context.kclManager.ast.body.length > 0
-      )
+      return !context.results.hasErrors() && context.results.ast.body.length > 0
     case 'Delete selection':
       return (
-        context.commandBarActor.getSnapshot().matches('Closed') &&
-        context.selectionRanges.graphSelections.length > 0
+        !context.isCommandOpen?.() && selectionRanges.graphSelections.length > 0
       )
     case 'Enter sketch':
     case 'Edit sketch solve':
@@ -540,329 +485,329 @@ function available({ value, context, status }: ModelingSnapshot, type: string) {
   }
 }
 
-export function initialModeling(input: ModelingMachineInput): ModelingSnapshot {
-  return {
-    status: 'active',
-    error: undefined,
-    output: undefined,
-    children: {},
-    value: { idle: 'hidePlanes' },
-    context: {
-      ...createModelingMachineInternalContext(),
-      ...input,
-      store: { ...input.store },
-    },
-    matches(query) {
-      const value = this.value
-      if (typeof value === 'string') return value === query
-      if (typeof query === 'string') return query in value
-      return 'idle' in value
-        ? 'idle' in query && value.idle === query.idle
-        : 'sketchSolveMode' in query &&
-            value.sketchSolveMode === query.sketchSolveMode
-    },
-    can(event) {
-      return available(this, event.type)
-    },
-  }
-}
-
-export function startModeling(
-  state: ModelingSnapshot,
-  services: ModelingServices
+/** Each view owns its in-flight work. Only the operation or sketch that
+ * started a transition may finish it. Consumers subscribe to individual facts. */
+export function createModelingController(
+  context: ModelingMachineInput,
+  services: ModelingServices,
+  send: (event: ControllerEvent) => void
 ) {
-  services.controls.restoreScene(state.context)
-  services.controls.setPlanes(state.context, false)
-}
-
-function resetSketch(context: ModelingMachineContext) {
-  context.sketchDetails = null
-  context.sketchEnginePathId = ''
-  context.sketchPlaneId = ''
-  context.sketchSolveToolName = null
-  context.showNonVisualConstraints = false
-  context.initialSceneGraphDelta = structuredClone(dummyInitSketchGraphDelta)
-  context.sketchSolveInit = undefined
-  context.sketchSolveId = undefined
-}
-
-export function updateModeling(
-  previous: ModelingSnapshot,
-  event: ControllerEvent | { type: 'stop' },
-  send: (event: ControllerEvent) => void,
-  services: ModelingServices
-): ModelingSnapshot {
-  const context = { ...previous.context }
-  const state = { ...previous, context }
-  const { kclManager: model, rustContext, wasmInstance } = context
-  const { controls } = services
-  const child = state.children.sketchSolveMachine
-  function idle(show = false) {
-    state.children = {}
-    state.value = { idle: show ? 'showPlanes' : 'hidePlanes' }
-    controls.restoreScene(context)
-    controls.setPlanes(context, show)
-    return state
+  const phase = signal<ModelingPhase>('idle')
+  const selection = signal<Selections>({
+    graphSelections: [],
+    otherSelections: [],
+  })
+  const visibility = signal<PlaneVisibilityMap>({
+    xy: true,
+    xz: true,
+    yz: true,
+  })
+  const sketch = signal<SketchHandle | undefined>(undefined)
+  let operation: AbortController | undefined
+  const can = ({ type }: { type: string }) =>
+    available(phase.peek(), context, selection.peek(), type)
+  function setPlanes(visible: boolean) {
+    services.controls.setPlanes(visible)
+    visibility.value = { xy: visible, xz: visible, yz: visible }
   }
-  function run(
-    value: Mode,
-    work: (signal: AbortSignal) => Promise<SketchResult | undefined>
-  ) {
-    const owner = new AbortController()
-    state.value = value
-    state.operation = owner
-    const task = Effect.tryPromise({
-      try: () => work(owner.signal),
-      catch: (reason) => reason,
-    })
-    Effect.runPromiseExit(task, { signal: owner.signal })
-      .then((exit) => {
-        if (owner.signal.aborted) return
-        if (Exit.isSuccess(exit))
-          send({ type: 'operation settled', owner, result: exit.value })
-        else
-          send({
-            type: 'operation settled',
-            owner,
-            error: Cause.squash(exit.cause),
-          })
+  function start() {
+    services.controls.restoreScene()
+    setPlanes(false)
+  }
+  function dispatch(event: ControllerEvent | { type: 'stop' }) {
+    const selectionRanges = selection.peek()
+    const { geometry: model, rustContext, wasmInstance } = context
+    const { controls } = services
+    const child = sketch.peek()
+    function idle(show = false) {
+      sketch.value = undefined
+      phase.value = show ? 'showingPlanes' : 'idle'
+      controls.restoreScene()
+      setPlanes(show)
+      return
+    }
+    function run(
+      value: ModelingPhase,
+      work: (signal: AbortSignal) => Promise<SketchResult | undefined>
+    ) {
+      const owner = new AbortController()
+      phase.value = value
+      operation = owner
+      const task = Effect.tryPromise({
+        try: () => work(owner.signal),
+        catch: (reason) => reason,
       })
-      .catch(reportRejection)
-    return state
-  }
-  function command(
-    value: Busy,
-    work: (signal: AbortSignal) => Promise<unknown>
-  ) {
-    return run(value, async (signal) => {
-      await work(signal)
-      return undefined
-    })
-  }
-  if (event.type === 'stop') {
-    state.operation?.abort()
-    child?.stop()
-    state.status = 'stopped'
-    return state
-  }
-  if (event.type === 'sketch closed') {
-    if (!child || child !== event.owner) return previous
-    state.children = {}
-    return run({ sketchSolveMode: 'exiting' }, async () => {
-      await exitSketch({ input: { context } })
-      return undefined
-    })
-  }
-  if (event.type === 'operation settled') {
-    if (state.operation !== event.owner) return previous
-    state.operation = undefined
-    if (event.result) {
-      const { plane, sketchSolveId, initialSceneGraphDelta } = event.result
-      context.sketchSolveInit = plane
-      context.sketchSolveId = sketchSolveId
-      context.initialSceneGraphDelta = initialSceneGraphDelta
-      const camera = model.sceneInfra.camControls
-      camera.syncDirection = 'clientToEngine'
-      camera.enableRotate = camera._setting_allowOrbitInSketchMode
-      const owner = services.openSketch(
-        {
-          notify: send,
-          sketchTools: context.sketchTools,
-          initialSketchSolvePlane: plane,
-          sketchId: sketchSolveId,
-          initialSceneGraphDelta,
-          kclManager: model,
-        },
-        (finished) => send({ type: 'sketch closed', owner: finished })
-      )
-      state.children = { sketchSolveMachine: owner }
-      state.value = { sketchSolveMode: 'active' }
-      return state
-    }
-    if ('error' in event) {
-      if (
-        event.error instanceof Error &&
-        state.value !== 'Exporting' &&
-        state.value !== 'Making'
-      )
-        toast.error(event.error.message)
-      if (state.value === 'animating to sketch solve mode') {
-        controls.filter(context, true)
-        state.value = 'Sketch no face'
-        return state
-      }
-    }
-    if (state.matches('sketchSolveMode')) resetSketch(context)
-    return idle()
-  }
-  if (!available(state, event.type)) return previous
-  if (state.matches({ idle: 'showPlanes' }) && !sharedEvents.has(event.type))
-    controls.filter(context, false)
-  if (isCodemodRequest(event)) {
-    return command('Applying legacy codemod', () =>
-      applyLegacyCodemod({
-        input: { event, kclManager: model, rustContext, wasmInstance },
-      })
-    )
-  }
-  switch (event.type) {
-    case 'Exit sketch':
-      child?.send({ type: 'exit' })
-      return previous
-    case 'equip tool':
-    case 'pick hovered tool':
-    case 'unequip tool':
-    case 'Dimension':
-    case 'construction':
-    case 'toggle non-visual constraints':
-    case 'delete selected':
-    case 'sketch source changed':
-    case 'update sketch outcome':
-      child?.send(event)
-      return previous
-    case 'Sketch On Face':
-    case 'Sketch no face':
-    case 'Zookeeper':
-    case 'Artifact graph initialized':
-    case 'Save default plane visibility':
-    case 'Restore default plane visibility':
-      return previous
-
-    case 'Cancel': {
-      if (child) {
-        child.send({ type: 'escape' })
-        return previous
-      }
-      if (state.matches({ sketchSolveMode: 'exiting' })) return previous
-      state.operation?.abort()
-      state.operation = undefined
-      const selecting = state.value === 'Sketch no face'
-      if (selecting) {
-        controls.setPlanes(context, false)
-        controls.filter(context, false)
-      }
-      resetSketch(context)
-      controls.stop(context)
-      return idle(selecting && model.artifactGraph.size === 0)
-    }
-    case 'Artifact graph emptied':
-    case 'Artifact graph populated': {
-      const show = event.type === 'Artifact graph emptied'
-      controls.setPlanes(context, show)
-      state.value = { idle: show ? 'showPlanes' : 'hidePlanes' }
-      return state
-    }
-    case 'Set selection':
-      Object.assign(context, changeSelection({ context, event }))
-      return state
-    case 'Set mouse state':
-      context.mouseState = event.data
-      return state
-    case 'Update sketch details':
-      if (context.sketchDetails)
-        context.sketchDetails = { ...context.sketchDetails, ...event.data }
-      return state
-    case 'Center camera on selection':
-      model.sceneInfra.camControls.centerOnSelection().catch(reportRejection)
-      return previous
-    case 'Toggle default plane visibility': {
-      const visible = !context.defaultPlaneVisibility[event.planeKey]
-      model.engineCommandManager
-        .setPlaneHidden(event.planeId, !visible)
+      Effect.runPromiseExit(task, { signal: owner.signal })
+        .then((exit) => {
+          if (owner.signal.aborted) return
+          if (Exit.isSuccess(exit))
+            send({ type: 'operation settled', owner, result: exit.value })
+          else
+            send({
+              type: 'operation settled',
+              owner,
+              error: Cause.squash(exit.cause),
+            })
+        })
         .catch(reportRejection)
-      context.defaultPlaneVisibility = {
-        ...context.defaultPlaneVisibility,
-        [event.planeKey]: visible,
-      }
-      return state
+      return
     }
-    case 'sketch solve tool changed':
-      context.sketchSolveToolName = event.data.tool
-      return state
-    case 'show non-visual constraints changed':
-      context.showNonVisualConstraints = event.data.value
-      return state
-    case 'Enter sketch':
-    case 'Edit sketch solve': {
-      const existing =
-        event.type === 'Edit sketch solve' ||
-        (!event.data?.forceNewSketch &&
-          isSketchBlockSelected(context.selectionRanges, model.artifactGraph))
-      if (
-        !existing &&
-        event.type === 'Enter sketch' &&
-        !event.data?.forceNewSketch &&
-        isLegacySketchSelected(
-          context.selectionRanges,
-          model.ast,
-          model.artifactGraph,
-          wasmInstance
+    function command(
+      value: Busy,
+      work: (signal: AbortSignal) => Promise<unknown>
+    ) {
+      return run(value, async (signal) => {
+        await work(signal)
+        return undefined
+      })
+    }
+    if (event.type === 'stop') {
+      operation?.abort()
+      child?.stop()
+      phase.value = 'stopped'
+      sketch.value = undefined
+      operation = undefined
+      return
+    }
+    if (event.type === 'sketch closed') {
+      if (!child || child !== event.owner) return
+      sketch.value = undefined
+      return run('leavingSketch', async () => {
+        await exitSketch({ input: { context } })
+        return undefined
+      })
+    }
+    if (event.type === 'operation settled') {
+      if (operation !== event.owner) return
+      operation = undefined
+      if (event.result) {
+        const { plane, sketchSolveId, initialSceneGraphDelta } = event.result
+        controls.enterSketch()
+        const owner = services.openSketch(
+          {
+            sketchTools: context.sketchTools,
+            initialSketchSolvePlane: plane,
+            sketchId: sketchSolveId,
+            initialSceneGraphDelta,
+          },
+          (finished) => send({ type: 'sketch closed', owner: finished })
         )
-      ) {
-        toast.error(LEGACY_SKETCH_MODE_REMOVED_MESSAGE, { duration: 5000 })
-        return previous
+        sketch.value = owner
+        phase.value = 'sketching'
+        return
       }
-      model.sceneInfra.animate()
-      if (existing)
-        return run('animating to existing sketch solve', (signal) =>
-          services.editSketch({
-            input: existingSketchRequest(context, event),
+      if ('error' in event) {
+        if (
+          event.error instanceof Error &&
+          phase.peek() !== 'Exporting' &&
+          phase.peek() !== 'Making'
+        )
+          toast.error(event.error.message)
+        if (phase.peek() === 'animating to sketch solve mode') {
+          controls.filter(true)
+          phase.value = 'pickingPlane'
+          return
+        }
+      }
+      return idle()
+    }
+    if (!can(event)) return
+    if (phase.peek() === 'showingPlanes' && !sharedEvents.has(event.type))
+      controls.filter(false)
+    if (isCodemodRequest(event)) {
+      return command('Applying legacy codemod', () =>
+        applyLegacyCodemod({
+          input: { event, kclManager: model, rustContext, wasmInstance },
+        })
+      )
+    }
+    switch (event.type) {
+      case 'Exit sketch':
+        child?.send({ type: 'exit' })
+        return
+      case 'equip tool':
+      case 'pick hovered tool':
+      case 'unequip tool':
+      case 'Dimension':
+      case 'construction':
+      case 'toggle non-visual constraints':
+      case 'delete selected':
+      case 'sketch source changed':
+      case 'update sketch outcome':
+        child?.send(event)
+        return
+      case 'Sketch On Face':
+      case 'Sketch no face':
+      case 'Zookeeper':
+      case 'Artifact graph initialized':
+      case 'Save default plane visibility':
+      case 'Restore default plane visibility':
+        return
+
+      case 'Cancel': {
+        if (child) {
+          child.send({ type: 'escape' })
+          return
+        }
+        if (phase.peek() === 'leavingSketch') return
+        operation?.abort()
+        operation = undefined
+        const selecting = phase.peek() === 'pickingPlane'
+        if (selecting) {
+          setPlanes(false)
+          controls.filter(false)
+        }
+        controls.stop()
+        return idle(selecting && model.artifactGraph.size === 0)
+      }
+      case 'Artifact graph emptied':
+      case 'Artifact graph populated': {
+        const show = event.type === 'Artifact graph emptied'
+        setPlanes(show)
+        phase.value = show ? 'showingPlanes' : 'idle'
+        return
+      }
+      case 'Set selection':
+        selection.value = changeSelection({
+          selectionRanges,
+          engineCommandManager: context.engineCommandManager,
+          selectionEditor: context.selectionEditor,
+          event,
+        })
+        return
+      case 'Center camera on selection':
+        controls.centerOnSelection()
+        return
+      case 'Toggle default plane visibility': {
+        const visible = !visibility.peek()[event.planeKey]
+        controls.setPlane(event.planeId, visible)
+        visibility.value = {
+          ...visibility.peek(),
+          [event.planeKey]: visible,
+        }
+        return
+      }
+      case 'Enter sketch':
+      case 'Edit sketch solve': {
+        const existing =
+          event.type === 'Edit sketch solve' ||
+          (!event.data?.forceNewSketch &&
+            isSketchBlockSelected(selectionRanges, model.artifactGraph))
+        if (
+          !existing &&
+          event.type === 'Enter sketch' &&
+          !event.data?.forceNewSketch &&
+          isLegacySketchSelected(
+            selectionRanges,
+            model.ast,
+            model.artifactGraph,
+            wasmInstance
+          )
+        ) {
+          toast.error(LEGACY_SKETCH_MODE_REMOVED_MESSAGE, { duration: 5000 })
+          return
+        }
+        controls.animate()
+        if (existing)
+          return run('animating to existing sketch solve', (signal) =>
+            services.editSketch({
+              input: existingSketchRequest(context, selectionRanges, event),
+              signal,
+            })
+          )
+        if (
+          event.type === 'Enter sketch' &&
+          !event.data?.keepDefaultPlaneVisibility
+        )
+          setPlanes(true)
+        controls.filter(true)
+        phase.value = 'pickingPlane'
+        return
+      }
+      case 'Select sketch solve plane':
+        setPlanes(false)
+        controls.filter(false)
+        return run('animating to sketch solve mode', (signal) =>
+          services.beginSketch({
+            input: newSketchRequest(context, selectionRanges, event),
             signal,
           })
         )
-      if (
-        event.type === 'Enter sketch' &&
-        !event.data?.keepDefaultPlaneVisibility
-      )
-        controls.setPlanes(context, true)
-      controls.filter(context, true)
-      state.value = 'Sketch no face'
-      return state
+      case 'Export':
+        return command('Exporting', (signal) =>
+          services.exportModel(exportRequest(context, event), signal)
+        )
+      case 'Make':
+        return command('Making', () =>
+          makeModel({
+            input: {
+              ...event.data,
+              rustContext,
+              machineManager: context.machineManager,
+            },
+          })
+        )
+      case 'Hide':
+        return command('Applying hide', () =>
+          hideGeometry({
+            input: {
+              data: event.data,
+              kclManager: model,
+              rustContext,
+              wasmInstance,
+            },
+          })
+        )
+      case 'Delete selection':
+        return command('Applying Delete selection', () =>
+          deleteSelection({
+            input: {
+              selectionRanges: selectionRanges,
+              systemDeps: { kclManager: model, rustContext },
+            },
+          })
+        )
+      case 'Prompt-to-edit':
+        return command('Applying Prompt-to-edit', async () => undefined)
     }
-    case 'Select sketch solve plane':
-      controls.setPlanes(context, false)
-      controls.filter(context, false)
-      return run('animating to sketch solve mode', (signal) =>
-        services.beginSketch({
-          input: newSketchRequest(context, event),
-          signal,
-        })
-      )
-    case 'Export':
-      return command('Exporting', (signal) =>
-        exportModel({ signal, input: exportRequest(context, event) })
-      )
-    case 'Make':
-      return command('Making', () =>
-        makeModel({
-          input: {
-            ...event.data,
-            rustContext,
-            machineManager: context.machineManager,
-          },
-        })
-      )
-    case 'Hide':
-      return command('Applying hide', () =>
-        hideGeometry({
-          input: {
-            data: event.data,
-            kclManager: model,
-            rustContext,
-            wasmInstance,
-          },
-        })
-      )
-    case 'Delete selection':
-      return command('Applying Delete selection', () =>
-        deleteSelection({
-          input: {
-            selectionRanges: context.selectionRanges,
-            systemDeps: { kclManager: model, rustContext },
-          },
-        })
-      )
-    case 'Prompt-to-edit':
-      return command('Applying Prompt-to-edit', async () => undefined)
   }
+
+  return {
+    start,
+    dispatch,
+    can,
+    phase: phase as ReadonlySignal<ModelingPhase>,
+    interaction: computed(() => interactionKind(phase.value)),
+    busy: computed(
+      () =>
+        !isModelingIdle(phase.value) &&
+        phase.value !== 'sketching' &&
+        phase.value !== 'pickingPlane'
+    ),
+    editsSketchSource: computed(
+      () =>
+        inSketch(phase.value) ||
+        phase.value === 'animating to sketch solve mode'
+    ),
+    idle: computed(() => isModelingIdle(phase.value)),
+    sketching: computed(() => inSketch(phase.value)),
+    pickingPlane: computed(() => phase.value === 'pickingPlane'),
+    selection: selection as ReadonlySignal<Selections>,
+    visibility: visibility as ReadonlySignal<PlaneVisibilityMap>,
+    activeTool: computed(() => sketch.value?.activeTool.value ?? null),
+    sketch: sketch as ReadonlySignal<SketchHandle | undefined>,
+  }
+}
+
+/** Dialog arguments read the selected geometry and the document they will edit. */
+export type ModelingDialogContext = Pick<
+  ModelingMachineInput,
+  'fields' | 'results' | 'wasmInstance' | 'canExportSolidWorks'
+> & { store: Store; selectionRanges: Selections }
+export type ModelingCommands = {
+  id: string
+  transition: (
+    state: never,
+    event: ModelingMachineEvent
+  ) => { context: ModelingDialogContext; can(event: { type: string }): boolean }
 }

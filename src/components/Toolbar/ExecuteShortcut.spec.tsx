@@ -1,6 +1,9 @@
+import { toolbarInputs, toolbarActions } from '@src/lib/kcl/machine/toolbar'
+import { treeActions } from '@src/lib/kcl/machine/treeActions'
+import { testPrograms } from '@src/lang/testHelpers/program'
+import { EditorView } from '@codemirror/view'
+import { createModelingSession } from '@src/lib/kcl/modeling/sessionController'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { signal } from '@preact/signals-core'
 import {
   act,
@@ -9,44 +12,30 @@ import {
   render,
   screen,
   within,
-  waitFor,
 } from '@testing-library/react'
 import { Suspense, type ComponentType } from 'react'
-import {
-  MemoryRouter,
-  createMemoryRouter,
-  RouterProvider,
-} from 'react-router-dom'
-import { createActor } from 'xstate'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('@src/lib/boot', () => ({
   app: {},
   useApp: () => environment.app,
-  useSingletons: () => ({ kclManager: environment.input.kclManager }),
-}))
-vi.mock('@src/hooks/useModelingContext', () => ({
-  useModelingContext: () => {
-    const state = environment.actor.getSnapshot()
-    return {
-      state,
-      context: state.context,
-      actor: environment.actor,
-      send: (event: Parameters<typeof environment.actor.send>[0]) =>
-        environment.actor.send(event),
-    }
-  },
 }))
 vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'linux' }))
 
 import { Toolbar } from '@src/Toolbar'
-import { DefaultLayoutPaneID } from '@src/lib/layout'
-import { FeatureTreePaneContents } from '@src/lib/kcl/featureTree/FeatureTreePane'
+import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
+import {
+  KCL_RENDER_COMMAND,
+  KCL_RENDER_SCOPE,
+} from '@src/lib/kcl/registry/renderCommands'
+import { KclParseFailure } from '@src/lang/errors'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
+import type { ComponentProps } from 'react'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
-import { createModelingLogic } from '@src/machines/modelingMachine'
 import {
   DEFAULT_COMMAND_SCOPES,
   MODE_MODELING_COMMAND_SCOPE,
@@ -60,8 +49,61 @@ import {
 } from '@src/registry/contracts/keymap'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-import { buildModelingMachineInput } from '@src/unitTestUtils'
+import {
+  headlessSceneControls,
+  buildModelingMachineInput,
+} from '@src/unitTestUtils'
 
+function TestFeatureTree() {
+  const { actor, input, app, execute, keymapTree, scopes, revealSource } =
+    environment
+  const model = input.kclManager
+  const scene = {}
+  const src = app.project.executingPath
+  const files = new Map(
+    [src, '/project/bracket.kcl'].map((path) => [
+      path,
+      new TextEncoder().encode(model.code),
+    ])
+  )
+  const sources = { src, files }
+  const parseFailure = model.hasParseErrors()
+    ? { sources, error: new KclParseFailure(model.diagnosticsSignal.value) }
+    : undefined
+  const props = {
+    owner: {
+      model,
+      scene,
+
+      commands: app.commands,
+
+      keymapTree,
+      keymapScopes: scopes,
+      tree: treeActions(actor, actor.send, actor.send, vi.fn()),
+      signal: new AbortController().signal,
+      attachCommandFocus: vi.fn(),
+    },
+    context: {
+      render: execute,
+      editor: { signal: new AbortController().signal },
+      scene: signal(scene),
+      view: { codeView: signal(undefined) },
+    },
+    execution: signal({
+      displayed: { result: model.execState, sources },
+      parseFailure,
+      operations: model.operationsByModule,
+      code: model.code,
+      running: false,
+      stale: model.hasEditsSinceLastExecutionSignal.value,
+      readOnly: false,
+    }),
+    revealSource,
+    openModeling: vi.fn(),
+    fileOperations: model.fileOperations,
+  } as unknown as ComponentProps<typeof ModelingFeatureTree>
+  return <ModelingFeatureTree {...props} />
+}
 beforeEach(() => {
   vi.spyOn(settingsUtils, 'loadAndValidateSettings').mockResolvedValue({
     settings: createSettings(),
@@ -74,19 +116,14 @@ afterEach(() => {
 })
 
 let environment: Awaited<ReturnType<typeof setup>>
-async function setup() {
+async function setup(
+  command: string = APP_COMMAND_IDS.editor.render,
+  scope: string = MODE_MODELING_COMMAND_SCOPE
+) {
   const input = await buildModelingMachineInput()
-  const actor = createActor(
-    createModelingLogic({
-      controls: {
-        restoreScene: () => {},
-        setPlanes: () => {},
-        filter: () => {},
-        stop: () => {},
-      },
-    }),
-    { input }
-  ).start()
+  const actor = createModelingSession(input, {
+    controls: headlessSceneControls,
+  }).start()
   onTestFinished(() => {
     actor.stop()
   })
@@ -99,30 +136,32 @@ async function setup() {
       }),
     },
   })
-  input.kclManager.hasEditsSinceLastExecutionSignal.value = true
+  input.kclManager.source.updateCodeEditor('a = 1')
   const execute = vi.fn(async () => {})
   const executingEditor = signal({
-    ...input.kclManager.execution,
     executeCode: execute,
   })
   const defaults: KeymapItem[] = [
     {
       id: 'editor.render',
-      command: APP_COMMAND_IDS.editor.render,
+      command,
       title: 'Render code',
       source: 'Base',
-      when: [MODE_MODELING_COMMAND_SCOPE],
+      when: [scope],
       keystrokes: ['mod+s'],
     },
   ]
   const keymapTree = signal(createKeymapTree(defaults))
-  const keymapAvailable = signal(true)
+
   const keymap = {
     keymap: keymapTree,
     getCurrentScopes: () => [MODE_MODELING_COMMAND_SCOPE],
   }
   const scopes = signal(DEFAULT_COMMAND_SCOPES)
-  const router = createRouterRegistryService()
+  const revealSource = vi.fn(async (location: ModelingSourceLocation) => {
+    const view = input.kclManager.source.editorView
+    if (view && location.isCurrent()) location.apply?.(view)
+  })
   const app = {
     settings,
     project: { path: '/project', executingPath: '/project/main.kcl' },
@@ -136,13 +175,11 @@ async function setup() {
     registry: {
       required: () => keymap,
       optional: (token: unknown) =>
-        token === routerService
-          ? router
-          : token === projectSession
-            ? { executingEditor }
-            : token === keymapService && keymapAvailable.value
-              ? keymap
-              : undefined,
+        token === projectSession
+          ? { executingEditor }
+          : token === keymapService
+            ? keymap
+            : undefined,
       observe: () => scopes,
     },
   }
@@ -152,7 +189,16 @@ async function setup() {
         resolveKeymapItems(defaults, { version: 2, bindings })
       )
     })
-  return { app, router, input, actor, execute, setBindings, keymapAvailable }
+  return {
+    app,
+    revealSource,
+    keymapTree,
+    scopes,
+    input,
+    actor,
+    execute,
+    setBindings,
+  }
 }
 
 async function show(Component: ComponentType) {
@@ -168,17 +214,41 @@ async function show(Component: ComponentType) {
 }
 
 it.each([
-  { name: 'toolbar', Component: Toolbar },
-  { name: 'Feature Tree', Component: FeatureTreePaneContents },
+  {
+    name: 'toolbar',
+    Component: () => (
+      <Toolbar
+        {...toolbarInputs(
+          environment.actor,
+          environment.input.results,
+          environment.input.wasmInstance,
+          toolbarActions(environment.actor.send, vi.fn()),
+          false
+        )}
+        hasEdits={
+          environment.input.results.hasEditsSinceLastExecutionSignal.value
+        }
+        isExecuting={environment.input.results.isExecutingSignal.value}
+      />
+    ),
+    command: APP_COMMAND_IDS.editor.render,
+    scope: MODE_MODELING_COMMAND_SCOPE,
+  },
+  {
+    name: 'Feature Tree',
+    Component: TestFeatureTree,
+    command: KCL_RENDER_COMMAND,
+    scope: KCL_RENDER_SCOPE,
+  },
 ])(
   'updates the $name Execute hint after remapping and removes it when unbound',
-  async ({ Component }) => {
-    environment = await setup()
+  async ({ Component, command, scope }) => {
+    environment = await setup(command, scope)
     await show(Component)
     const execute = screen.getByRole('button', { name: /Execute Ctrl\+S$/ })
     const remapping: KeymapBinding = {
-      command: APP_COMMAND_IDS.editor.render,
-      when: [MODE_MODELING_COMMAND_SCOPE],
+      command,
+      when: [scope],
       keystrokes: ['mod+shift+r'],
     }
     environment.setBindings([remapping])
@@ -190,7 +260,7 @@ it.each([
       remapping,
       {
         ...remapping,
-        command: '-' + APP_COMMAND_IDS.editor.render,
+        command: '-' + command,
       },
     ])
     expect(execute).toHaveAccessibleName(/Execute$/)
@@ -200,10 +270,10 @@ it.each([
   }
 )
 
-it('does not invent a Feature Tree shortcut when no keymap service is installed', async () => {
+it('omits the Feature Tree shortcut when only a legacy editor binding exists', async () => {
   environment = await setup()
-  environment.keymapAvailable.value = false
-  await show(FeatureTreePaneContents)
+
+  await show(TestFeatureTree)
   const execute = screen.getByRole('button', { name: /Execute$/ })
   expect(execute.querySelector('kbd')).toBeNull()
   fireEvent.click(execute)
@@ -214,9 +284,11 @@ it('opens an imported module at the beginning of its own file', async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   environment = await setup()
   const model = environment.input.kclManager
-  model.hasEditsSinceLastExecutionSignal.value = false
+  const fixture = testPrograms.get(model)
+  if (!fixture) throw new Error('Expected a test program')
+  fixture.executedSource.value = model.code
   const path = '/project/bracket.kcl'
-  model.execStateSignal.value = {
+  Object.assign(model.execState, {
     ...model.execState,
     filenames: {
       1: { type: 'Local', value: path, original_import_path: null },
@@ -234,68 +306,52 @@ it('opens an imported module at the beginning of its own file', async () => {
         ],
       },
     },
-  }
-  const router = createMemoryRouter([
-    { path: '*', element: <FeatureTreePaneContents /> },
-  ])
-  onTestFinished(() => router.dispose())
-  const unseed = environment.router.seed({
-    location: router.state.location,
-    navigate: router.navigate.bind(router),
   })
-  onTestFinished(unseed)
-  await act(async () => {
-    render(
-      <Suspense fallback={null}>
-        <RouterProvider router={router} />
-      </Suspense>
-    )
-  })
+  await show(TestFeatureTree)
   const row = (await screen.findByText('bracket')).closest('button')
   if (!row) throw new Error('Missing imported module row')
   fireEvent.contextMenu(row)
   fireEvent.click(
     await screen.findByRole('button', { name: 'View KCL source code' })
   )
-  await waitFor(() => {
-    expect(router.state.location.pathname).toMatch(/^\/local\//)
-    expect(new URLSearchParams(router.state.location.search).get('file')).toBe(
-      'bracket.kcl'
-    )
-  })
-  expect(model.pendingFeatureTreeSourceSelection).toEqual({
-    path,
-    range: [0, 0, 1],
-  })
+  expect(environment.revealSource).toHaveBeenCalledWith(
+    expect.objectContaining({ path, range: [0, 0, 1] })
+  )
 })
 
-it('reveals legacy Feature Tree parse errors in Code and applies the suggested fix', async () => {
+it('reveals the failing source and applies the suggested fix', async () => {
   environment = await setup()
   const { kclManager } = environment.input
   const source = '@settings(kclVersion = 3.0)\n// π\nanswer = true || false'
   await act(async () => {
-    kclManager.editorView.dispatch({
+    kclManager.source.dispatch({
       changes: {
         from: 0,
-        to: kclManager.editorView.state.doc.length,
+        to: kclManager.source.editorState.doc.length,
         insert: source,
       },
     })
-    await kclManager.safeParse(source)
+
+    const view = new EditorView({
+      state: kclManager.source.editorState,
+      dispatch: (transaction) => kclManager.source.dispatch(transaction),
+    })
+    vi.spyOn(kclManager.source, 'editorView', 'get').mockReturnValue(view)
+    onTestFinished(() => view.destroy())
   })
-  await show(FeatureTreePaneContents)
+  await show(TestFeatureTree)
 
   expect(
     screen.getByText('KCL parse errors are blocking the current feature tree.')
   ).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'View error' }))
-  expect(environment.app.layout.openPane).toHaveBeenCalledWith(
-    DefaultLayoutPaneID.Code
+  expect(environment.revealSource).toHaveBeenCalledWith(
+    expect.objectContaining({ source })
   )
   fireEvent.click(
     screen.getByRole('button', { name: 'Replace \`||\` with \`|\`' })
   )
-  expect(kclManager.editorView.state.doc.toString()).toBe(
+  expect(kclManager.source.editorState.doc.toString()).toBe(
     source.replace('||', '|')
   )
 })

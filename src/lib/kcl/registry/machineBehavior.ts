@@ -14,7 +14,6 @@ import {
 } from '@src/registry/contracts/keymap'
 import { machineManagerService } from '@src/registry/contracts/machineManager'
 import { MachineManager } from '@src/lib/MachineManager'
-import { kclExecutionSettingsFactory } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
 import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
 
@@ -38,7 +37,6 @@ export const machineBehaviorExtension = factory({
     projectInput,
     keymapInput,
     machinesInput,
-    nativeSettings: kclExecutionSettingsFactory,
   },
   create: ({
     commandsInput,
@@ -50,7 +48,6 @@ export const machineBehaviorExtension = factory({
     projectInput,
     keymapInput,
     machinesInput,
-    nativeSettings,
   }) => ({
     items: [
       provide(modelingBehaviorService, {
@@ -83,7 +80,7 @@ export const machineBehaviorExtension = factory({
             },
             contextualCommands:
               commandsInput.contextualCommandsService.required(),
-            kclExecutionSettings: nativeSettings,
+
             keymapTree: keymapInput.keymap.required().keymap,
             keymapScopes: keymapInput.scopes,
             fileOperations: filesInput.fileOperationsService.required(),
@@ -102,7 +99,6 @@ export const machineBehaviorExtension = factory({
               new MachineManager(),
             projectContents: () => opening?.project.peek().contents,
             project: metadata.project,
-            projectPath: metadata.projectPath,
           })
         },
       }),

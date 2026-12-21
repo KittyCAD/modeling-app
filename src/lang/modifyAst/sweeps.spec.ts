@@ -1,5 +1,5 @@
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
-import type { KclManager } from '@src/lang/KclManager'
+import type { EngineTestWorld } from '@src/test-setup/engineTestWorld'
 import { createLocalName, createVariableDeclaration } from '@src/lang/create'
 import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
@@ -48,7 +48,7 @@ import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
-let kclManagerInThisFile: KclManager = null!
+let kclManagerInThisFile: EngineTestWorld['kclManager'] = null!
 let rustContextInThisFile: RustContext = null!
 
 setupEngineTestWorld(
@@ -1476,7 +1476,7 @@ profile002 = startProfile(sketch002, at = [0, 0])
     async function getAstAndSketchesForSweep(
       code: string,
       instance: ModuleType,
-      kclManager: KclManager
+      kclManager: EngineTestWorld['kclManager']
     ) {
       const { ast, artifactGraph } = await getAstAndArtifactGraph(
         code,

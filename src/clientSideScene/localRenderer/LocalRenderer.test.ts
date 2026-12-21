@@ -13,7 +13,7 @@ import type { SettingsActorType } from '@src/machines/settingsMachine'
 import type { EntityType } from '@kittycad/lib'
 import { type ReadonlySignal, signal } from '@preact/signals-core'
 import type { TessellationResponse } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
-import type { KclManager } from '@src/lang/KclManager'
+
 import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/legacyHost'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
@@ -39,12 +39,6 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('@src/lang/KclManager', () => ({
-  KclManagerEvents: {
-    ExecutionDone: 'execution-done',
-    FileChanged: 'file-changed',
-  },
-}))
 vi.mock('@src/lib/debugger', () => ({ EngineDebugger: { addLog: vi.fn() } }))
 vi.mock('@src/lib/settings/settingsUtils', () => ({
   jsAppSettings: () => ({ settings: { modeling: { base_unit: 'mm' } } }),
@@ -190,7 +184,8 @@ function fixture(
   executionRevision?: ReadonlySignal<number>,
   framingCamera = signal(false)
 ) {
-  const manager = Object.assign(new EventTarget(), {
+  const manager = {
+    executionEvents: new EventTarget(),
     path: '/model.kcl',
     hasErrors() {
       return this.diagnosticsSignal.peek().some((d) => d.severity === 'error')
@@ -207,7 +202,7 @@ function fixture(
     get isExecuting() {
       return this.isExecutingSignal.value
     },
-    systemDeps: { settings: {} },
+
     engineCommandManager: {
       sendSceneCommand: vi.fn(),
       sendCommand: vi
@@ -218,6 +213,7 @@ function fixture(
       executionIsStale: false,
     },
     rustContext: {
+      settingsActor: {},
       defaultPlanes: { xy: 'plane-xy', yz: 'plane-yz', xz: 'plane-xz' },
       export: vi
         .fn<() => Promise<ModelingAppFile[] | undefined>>()
@@ -239,17 +235,16 @@ function fixture(
         zoomInteractionRevision: 0,
       },
     },
-  })
-  Object.defineProperty(manager, 'isExecuting', {
-    get: () => manager.isExecutingSignal.value,
-  })
+  }
   manager.sceneInfra.camControls.camera.position.set(100, -100, 100)
   const onModelLoadSettled = vi.fn()
   const onRendererFailed = vi.fn()
   const renderer = new LocalRenderer(
     document.createElement('div'),
     {
-      ...legacyLocalRendererHost(manager as unknown as KclManager),
+      ...legacyLocalRendererHost(
+        manager as unknown as Parameters<typeof legacyLocalRendererHost>[0]
+      ),
       claimInitialCameraFrame,
       executionRevision,
       framingCamera,
@@ -272,7 +267,7 @@ function fixture(
   const done = (successful = true, sceneChanged = true) => {
     if (sceneChanged) manager.engineSceneGenerationSignal.value += 1
     manager.isExecutingSignal.value = false
-    manager.dispatchEvent(
+    manager.executionEvents.dispatchEvent(
       new CustomEvent('execution-done', {
         detail: { successful, isInterrupted: false, hasErrors: !successful },
       })
@@ -872,7 +867,7 @@ describe('local GLB loading', () => {
       expect(mesh.material.roughness).toBe(0.4)
       expect(resetCameraPosition).toHaveBeenCalledExactlyOnceWith({
         sceneInfra: f.manager.sceneInfra,
-        settingsActor: f.manager.systemDeps.settings,
+        settingsActor: f.manager.rustContext.settingsActor,
       })
       expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith(true)
       f.renderer.dispose()
@@ -1023,7 +1018,7 @@ describe('local GLB loading', () => {
       const f = fixture()
       const { camControls } = f.manager.sceneInfra
       f.manager.path = '/another-file.kcl'
-      f.manager.dispatchEvent(new Event('file-changed'))
+      f.manager.executionEvents.dispatchEvent(new Event('file-changed'))
       f.manager.isExecutingSignal.value = true
       camControls.zoomInteractionRevision += 1
       camControls.isBoxInView.mockReturnValue(inView)
@@ -1420,7 +1415,9 @@ describe('local GLB loading', () => {
   it('cancels a queued preview at the engine boundary while ZDS is still executing', async () => {
     vi.useFakeTimers()
     const f = fixture()
-    const manager = f.manager as unknown as KclManager
+    const manager = f.manager as unknown as Parameters<
+      typeof legacyLocalRendererHost
+    >[0]
     try {
       f.manager.isExecutingSignal.value = true
       f.state.nextExecutionPreviewAt = performance.now() + 100
@@ -1547,8 +1544,8 @@ describe('local GLB loading', () => {
     const worker = stubPreviewWorker()
     const f = fixture()
     expect(
-      (f.manager as unknown as KclManager).engineCommandManager
-        .executionBatchPreview
+      (f.manager as unknown as Parameters<typeof legacyLocalRendererHost>[0])
+        .engineCommandManager.executionBatchPreview
     ).toBe(f.state.captureExecutionPreview)
     f.manager.isExecutingSignal.value = true
     f.manager.engineCommandManager.sendCommand.mockResolvedValue(
@@ -1935,7 +1932,7 @@ describe('local GLB loading', () => {
     expect(f.manager.rustContext.export).not.toHaveBeenCalled()
     expect(f.gpu.planeRenderer.planes.has('offset')).toBe(true)
     f.manager.path = '/another-file.kcl'
-    f.manager.dispatchEvent(new CustomEvent('file-changed'))
+    f.manager.executionEvents.dispatchEvent(new CustomEvent('file-changed'))
     expect(f.state.executionPreviewModel).toBeNull()
     expect(f.state.nativePreviewNotice).toBeNull()
     f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
@@ -1977,7 +1974,7 @@ describe('local GLB loading', () => {
       'Model couldn’t be updated'
     )
     f.manager.path = '/new-file.kcl'
-    f.manager.dispatchEvent(new CustomEvent('file-changed'))
+    f.manager.executionEvents.dispatchEvent(new CustomEvent('file-changed'))
     expect(f.state.currentModel).toBeNull()
     f.renderer.dispose()
   })
@@ -2016,7 +2013,7 @@ describe('local GLB loading', () => {
     const complete = (successful: boolean) => {
       revision.value++
       f.manager.engineSceneGenerationSignal.value += 1
-      f.manager.dispatchEvent(
+      f.manager.executionEvents.dispatchEvent(
         new CustomEvent('execution-done', {
           detail: {
             successful,
@@ -2050,7 +2047,7 @@ describe('local GLB loading', () => {
     await f.renderer.modelLoadSettled
     f.manager.engineCommandManager.sendCommand.mockClear()
     f.manager.path = '/other.kcl'
-    f.manager.dispatchEvent(new CustomEvent('file-changed'))
+    f.manager.executionEvents.dispatchEvent(new CustomEvent('file-changed'))
     f.manager.isExecutingSignal.value = true
     f.done(false, false)
     expect(f.manager.engineCommandManager.sendCommand).not.toHaveBeenCalled()
@@ -2108,7 +2105,7 @@ describe('local GLB loading', () => {
       await f.renderer.modelLoadSettled
       const model = f.state.currentModel
       f.manager.path = '/renamed.kcl'
-      f.manager.dispatchEvent(new Event('file-renamed'))
+      f.manager.executionEvents.dispatchEvent(new Event('file-renamed'))
       expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
       expect(f.state.currentModel).toBe(model)
       f.manager.isExecutingSignal.value = true
@@ -2139,7 +2136,7 @@ describe('local GLB loading', () => {
     )
     expect(f.manager.rustContext.export).not.toHaveBeenCalled()
     f.manager.path = '/other.kcl'
-    f.manager.dispatchEvent(new CustomEvent('file-changed'))
+    f.manager.executionEvents.dispatchEvent(new CustomEvent('file-changed'))
     onmessage(result)
     expect(f.state.executionPreviewModel).toBeNull()
     f.renderer.dispose()

@@ -62,7 +62,7 @@ const shouldEnableExperimentalFeatures = <CommandArgs>(
     ? codemod.enableExperimentalFeatures(commandArgs)
     : Boolean(codemod.enableExperimentalFeatures)
 
-/** Preserve command-specific experimental opt-in for hosts that do not own a KclManager. */
+/** Apply the command’s experimental feature opt-in before the transform. */
 export function prepareModelingCodemodAst<Args>({
   codemod,
   commandArgs,

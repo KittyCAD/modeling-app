@@ -1,9 +1,9 @@
 import { deferOperation } from '@src/lib/commands/operation'
-import type { Actor, EventFromLogic } from 'xstate'
-
 import type {
   Command,
   CommandSource,
+  CommandEvent,
+  CommandTarget,
   CommandContext,
   CommandArgument,
   CommandArgumentConfig,
@@ -18,15 +18,13 @@ interface CreateMachineCommandProps<
   T extends CommandSource,
   S extends StateMachineCommandSetSchema<T>,
 > {
-  type: EventFromLogic<T>['type']
+  type: CommandEvent<T>['type']
   groupId: T['id']
   state: ReturnType<T['transition']>
   send: Function
-  actor: Actor<T>
+  actor: CommandTarget<T>
   commandBarConfig?: StateMachineCommandSetConfig<T, S>
-  getDefaultDescription?: (
-    type: EventFromLogic<T>['type']
-  ) => string | undefined
+  getDefaultDescription?: (type: CommandEvent<T>['type']) => string | undefined
   defaultScopes: Command['scopes']
   onCancel?: () => void
   forceDisable?: boolean
@@ -64,11 +62,8 @@ export function createMachineCommand<
   } else if (commandConfig instanceof Array) {
     return commandConfig
       .map((config) => {
-        const recursiveCommandBarConfig: Partial<
-          StateMachineCommandSetConfig<T, S>
-        > = {
-          [type]: config,
-        }
+        const recursiveCommandBarConfig: StateMachineCommandSetConfig<T, S> = {}
+        recursiveCommandBarConfig[type] = config
         return createMachineCommand({
           groupId,
           type,
@@ -124,7 +119,7 @@ export function createMachineCommand<
   }
 
   if (commandConfig.args) {
-    const newArgs = buildCommandArguments(
+    const newArgs = buildCommandArguments<T, S[typeof type], typeof type>(
       state,
       commandConfig.args,
       actor,
@@ -159,18 +154,18 @@ export function createMachineCommand<
 // bundled together into the args for a Command.
 function buildCommandArguments<
   T extends CommandSource,
-  S extends StateMachineCommandSetSchema<T>,
-  CommandName extends EventFromLogic<T>['type'] = EventFromLogic<T>['type'],
+  S extends StateMachineCommandSetSchema<T>[CommandName],
+  CommandName extends CommandEvent<T>['type'],
 >(
   state: ReturnType<T['transition']>,
   args: CommandConfig<T, CommandName, S>['args'],
-  machineActor: Actor<T>,
+  machineActor: CommandTarget<T>,
   showExperimentalCommands: boolean
 ): NonNullable<Command<T, CommandName, S>['args']> {
   const newArgs = {} as NonNullable<Command<T, CommandName, S>['args']>
 
   for (const arg in args) {
-    const argConfig = args[arg] as CommandArgumentConfig<S[typeof arg], T>
+    const argConfig = args[arg]
     if (argConfig.available?.(state.context) === false) continue
     const newArg = buildCommandArgument(
       argConfig,
@@ -184,13 +179,10 @@ function buildCommandArguments<
   return newArgs
 }
 
-export function buildCommandArgument<
-  T extends CommandSource,
-  O extends StateMachineCommandSetSchema<T> = StateMachineCommandSetSchema<T>,
->(
-  arg: CommandArgumentConfig<O, T>,
+export function buildCommandArgument<T extends CommandSource, O>(
+  arg: CommandArgumentConfig<O, CommandContext<T>>,
   context: CommandContext<T>,
-  machineActor: Actor<T>,
+  machineActor: CommandTarget<T>,
   showExperimentalCommands = false
 ): CommandArgument<O, T> & { inputType: typeof arg.inputType } {
   // GOTCHA: modelingCommandConfig is not a 1:1 mapping to this baseCommandArgument

@@ -2045,7 +2045,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
         }
       },
       getCurrentCommittedCheckpointId: () =>
-        context.kclManager.currentSketchCheckpointId,
+        context.document.source.currentSketchCheckpointId,
       dismissConstraintHoverPopup: dismissConstraintHoverPopupOnDragStart,
       getDraggedEntityId,
       onUpdateHoveredId: sendHoveredState,
@@ -2086,7 +2086,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
             const labelPosition = buildConstraintLabelPosition(
               intersectionPoint.twoD,
               baseUnitToNumericSuffix(
-                context.kclManager.fileSettings.defaultLengthUnit
+                context.document.fileSettings.defaultLengthUnit
               )
             )
             const result =
@@ -2131,7 +2131,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
               : null
 
           const units = baseUnitToNumericSuffix(
-            context.kclManager.fileSettings.defaultLengthUnit
+            context.document.fileSettings.defaultLengthUnit
           )
           const snapConstraints =
             snappingCandidate && draggedEntityId !== null
@@ -2571,12 +2571,11 @@ export function setUpOnDragAndSelectionClickCallbacks({
             sceneGraphDelta: outcome.sceneGraphDelta,
             writeToDisk: false,
             suppressExecOutcomeIssues: outcome.suppressExecOutcomeIssues,
-            refreshLintDiagnostics: false,
           },
         })
       },
       getDefaultLengthUnit: () =>
-        context.kclManager.fileSettings.defaultLengthUnit,
+        context.document.fileSettings.defaultLengthUnit,
       getJsAppSettings: async () =>
         jsAppSettings(context.rustContext.settingsActor),
       getGridSnapOptions: getCurrentGridSnapOptions,

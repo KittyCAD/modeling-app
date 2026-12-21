@@ -1,3 +1,5 @@
+import type { ZookeeperHistoryEditor } from '@src/lib/zookeeper/editorCapabilities'
+import type { ZookeeperFileEditEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import { getApplicationInstructions } from '@src/lib/zookeeper/applicationInstructions'
 import type { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
@@ -59,6 +61,7 @@ import {
 } from '@src/lib/activeTextFile'
 import { S } from '@src/machines/utils'
 import { Transaction } from '@codemirror/state'
+import { isolateHistory } from '@codemirror/commands'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
@@ -106,7 +109,7 @@ export interface LegacyZookeeperSessionControllerDependencies {
   conversationStore: ZookeeperConversationStore
   fileOperations: FileOperationsRegistryService
   libraryProjects?: ReadonlySignal<readonly HomeProjectEntry[]>
-  kclManager: ModelingEditor
+  kclManager?: ModelingEditor
   project: ReadonlySignal<ZDSProject | undefined>
   projectId: string | undefined
   projectReference: Project
@@ -484,7 +487,7 @@ class SessionController implements ZookeeperSessionController {
 
   private createEditHistory() {
     const editor = this.editor
-    if (!editor) return
+    if (!editor || !isHistoryEditor(editor)) return
     return new ZookeeperEditPatchHistory(
       editor,
       this.deps.fileOperations,
@@ -523,7 +526,8 @@ class SessionController implements ZookeeperSessionController {
           ? !!deps.projectHost.isDetached?.()
           : this.getReadyZdsProject() === undefined,
       isSessionCurrent: () => this.active,
-      kclManager: this.editor,
+      kclManager:
+        this.editor && isFileEditEditor(this.editor) ? this.editor : undefined,
       session: 'projectHost' in deps ? undefined : deps.session,
       refreshOpening: 'projectHost' in deps ? deps.refreshOpening : undefined,
       projectOperations: deps.projectOperations,
@@ -573,7 +577,11 @@ class SessionController implements ZookeeperSessionController {
         // Apply through Modeling first so its runtime sees the text before
         // the shared document publishes it. The processor schedules execution
         // for the bound model when this batch is complete.
-        if (model?.path === path && model.code !== contents) {
+        if (
+          model?.path === path &&
+          isFileEditEditor(model) &&
+          model.code !== contents
+        ) {
           model.applyProjectCode(contents, 'grouped')
           if (model !== this.editor) model.refreshAfterEdit()
         }
@@ -585,7 +593,9 @@ class SessionController implements ZookeeperSessionController {
           if (changes)
             editor.dispatch({
               changes,
-              annotations: Transaction.addToHistory.of(false),
+              annotations: this.legacyHistory
+                ? Transaction.addToHistory.of(false)
+                : isolateHistory.of('full'),
             })
           documents.saving.adopt(editor, contents)
         }
@@ -2046,4 +2056,15 @@ export function createZookeeperSessionController(
   dependencies: ZookeeperSessionControllerDependencies
 ): ZookeeperSessionController {
   return new SessionController(dependencies)
+}
+
+function isHistoryEditor(
+  editor: ModelingEditor
+): editor is ModelingEditor & ZookeeperHistoryEditor {
+  return 'captureEditorHistoryState' in editor
+}
+function isFileEditEditor(
+  editor: ModelingEditor
+): editor is ModelingEditor & ZookeeperFileEditEditor {
+  return 'applyProjectCode' in editor
 }

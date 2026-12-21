@@ -23,10 +23,8 @@ it('tracks Shift until release or focus loss, and stops tracking when its manage
         const hidden = vi
           .spyOn(document, 'hidden', 'get')
           .mockReturnValue(false)
-        const detach = trackSelectionModifiers({
-          setIsShiftDown: (value) => {
-            actual = value
-          },
+        const detach = trackSelectionModifiers((value) => {
+          actual = value
         })
         try {
           for (const event of events) {

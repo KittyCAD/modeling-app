@@ -13,7 +13,6 @@ import {
 } from '@msgpack/msgpack'
 import { isPreviewFile } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
-import type { useModelingContext } from '@src/hooks/useModelingContext'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { UnitLength as RustUnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
 import { defaultSourceRange } from '@src/lang/sourceRange'
@@ -254,8 +253,6 @@ export class ConnectionManager extends EventTarget {
     }
   } = {}
   private commandLogListeners = new Set<() => void>()
-  // Rogue runtime dependency from the modeling machine. hope it is there!
-  modelingSend: ReturnType<typeof useModelingContext>['send'] = () => {}
   // Any event listener into this map to be cleaned up later
   // helps avoids duplicates as well
   allEventListeners: Map<string, IEventListenerTracked>

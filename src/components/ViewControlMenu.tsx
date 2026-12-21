@@ -1,3 +1,7 @@
+import { shouldLockViewControls } from '@src/components/viewControlMenuUtils'
+import type { Selections } from '@src/machines/modelingSharedTypes'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
 import { cameraShortcutHints } from '@src/lib/cameraViewCommands'
 import {
   keymapService,
@@ -7,66 +11,65 @@ import {
   sketchGridMenuItems,
   createCameraViewMenuItems,
 } from '@src/components/CameraViewMenu'
-import { memo, useMemo } from 'react'
+import { useMemo } from 'react'
 
 import { useSignals } from '@preact/signals-react/runtime'
-import type { ContextMenuProps } from '@src/components/ContextMenu'
 import {
-  ContextMenu,
   ContextMenuDivider,
   ContextMenuItem,
 } from '@src/components/ContextMenu'
-import { selectSketchPlane } from '@src/hooks/useEngineConnectionSubscriptions'
-import { useModelingContext } from '@src/hooks/useModelingContext'
+import { selectSketchPlane } from '@src/lib/selectSketchPlane'
+import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
 import { getSelectedSketchTarget } from '@src/lang/queryAst'
-import { useApp, useSingletons } from '@src/lib/boot'
+import { useApp } from '@src/lib/boot'
 
 import { DefaultLayoutPaneID } from '@src/lib/layout'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
-import { shouldLockViewControls } from '@src/components/viewControlMenuUtils'
 import toast from 'react-hot-toast'
 
-export function useViewControlMenuItems() {
+export function useViewControlMenuItems({
+  selectionRanges,
+  fields,
+  sketching,
+  modelingSend,
+}: {
+  selectionRanges: Selections
+  fields: ControllerTarget & Pick<SceneInput, 'sceneInfra'>
+  sketching: boolean
+  modelingSend: EngineSceneViewExtensionProps['modelingSend']
+}) {
   useSignals()
   const { settings, layout, registry } = useApp()
   const keymap = registry.optional(keymapService)
   const cameraKeymap = keymap?.keymap.value
   const cameraScopes = keymap?.getCurrentScopes()
   const cameraScopeMetadata = registry.observe(keymapScopesFacet).value
-  const { kclManager } = useSingletons()
-  const { state: modelingState, send: modelingSend } = useModelingContext()
-  const planeOrFaceId = getSelectedSketchTarget(
-    modelingState.context.selectionRanges
-  )
+  const planeOrFaceId = getSelectedSketchTarget(selectionRanges)
 
   const settingsValues = settings.useSettings()
   const shouldLockView = shouldLockViewControls(
-    modelingState,
+    sketching,
     settingsValues.app.allowOrbitInSketchMode.current
   )
-
-  const sketching = modelingState.matches('sketchSolveMode')
   const showSketchGrid = settingsValues.modeling.showSketchGrid.current
   const snapToGrid = settingsValues.modeling.snapToGrid.current
   const gizmoType = settingsValues.modeling.gizmoType.current
 
   // Check if there's a valid selection with source range for "View KCL source code"
   const firstValidSelection = useMemo(() => {
-    return modelingState.context.selectionRanges.graphSelections.find(
-      (selection) => {
-        return (
-          selection.codeRef?.range &&
-          selection.codeRef.range[0] !== undefined &&
-          selection.codeRef.range[1] !== undefined
-        )
-      }
-    )
-  }, [modelingState.context.selectionRanges.graphSelections])
+    return selectionRanges.graphSelections.find((selection) => {
+      return (
+        selection.codeRef?.range &&
+        selection.codeRef.range[0] !== undefined &&
+        selection.codeRef.range[1] !== undefined
+      )
+    })
+  }, [selectionRanges.graphSelections])
 
   const menuItems = useMemo(
     () => [
       ...createCameraViewMenuItems({
-        camera: kclManager.sceneInfra.camControls,
+        camera: fields.sceneInfra.camControls,
         shortcuts:
           cameraKeymap && cameraScopes
             ? cameraShortcutHints(
@@ -79,7 +82,7 @@ export function useViewControlMenuItems() {
         disabled: shouldLockView,
         reset: () =>
           resetCameraPosition({
-            sceneInfra: kclManager.sceneInfra,
+            sceneInfra: fields.sceneInfra,
             settingsActor: settings.actor,
           }),
         center: async () => {
@@ -130,12 +133,12 @@ export function useViewControlMenuItems() {
       <ContextMenuItem
         onClick={() => {
           if (planeOrFaceId) {
-            kclManager.sceneInfra.modelingSend({
+            modelingSend({
               type: 'Enter sketch',
               data: { forceNewSketch: true, keepDefaultPlaneVisibility: true },
             })
 
-            void selectSketchPlane(planeOrFaceId, kclManager)
+            void selectSketchPlane(planeOrFaceId, fields)
           }
         }}
         disabled={!planeOrFaceId}
@@ -157,24 +160,9 @@ export function useViewControlMenuItems() {
       snapToGrid,
       gizmoType,
       layout,
-      kclManager,
+      fields,
       settings,
     ]
   )
-  return menuItems
+  return { menuItems, gizmoType }
 }
-
-export const ViewControlContextMenu = memo(function ViewControlContextMenu({
-  menuTargetElement: wrapperRef,
-  ...props
-}: ContextMenuProps) {
-  const menuItems = useViewControlMenuItems()
-  return (
-    <ContextMenu
-      data-testid="view-controls-menu"
-      menuTargetElement={wrapperRef}
-      items={menuItems}
-      {...props}
-    />
-  )
-})

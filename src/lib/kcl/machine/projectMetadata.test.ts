@@ -38,7 +38,7 @@ it('supplies project identity and follows title and configured entrypoint edits'
     title: 'Mounting bracket',
     default_file: '/work/bracket/parts/body.kcl',
   })
-  expect(adapter.projectPath.peek()).toBe('/work/bracket')
+  expect(adapter.project.peek()?.path).toBe('/work/bracket')
 })
 it('keeps an existing view bound to its opening when another project is selected', () => {
   const service = session()
@@ -50,12 +50,11 @@ it('keeps an existing view bound to its opening when another project is selected
   const second = createMachineProjectMetadata(replacement)
   service.updateMetadata(replacement, { title: 'Renamed second' })
   expect(first.project.peek()?.title).toBe('First project')
-  expect(first.projectPath.peek()).toBe('/work/first')
+  expect(first.project.peek()?.path).toBe('/work/first')
   expect(second.project.peek()?.title).toBe('Renamed second')
-  expect(second.projectPath.peek()).toBe('/work/second')
+  expect(second.project.peek()?.path).toBe('/work/second')
 })
 it('leaves project metadata absent for a view opened without a project', () => {
   const adapter = createMachineProjectMetadata(undefined)
   expect(adapter.project.peek()).toBeUndefined()
-  expect(adapter.projectPath.peek()).toBe('')
 })

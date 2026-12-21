@@ -1,11 +1,11 @@
 import { SettingRestartButton } from '@src/components/Settings/SettingRestartButton'
-import { useApp, useSingletons } from '@src/lib/boot'
+import { useApp } from '@src/lib/boot'
 import { Setting } from '@src/lib/settings/Setting'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createActor, createMachine } from 'xstate'
 
-vi.mock('@src/lib/boot', () => ({ useApp: vi.fn(), useSingletons: vi.fn() }))
+vi.mock('@src/lib/boot', () => ({ useApp: vi.fn() }))
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -38,15 +38,11 @@ function setup({ connected = true } = {}) {
   vi.mocked(useApp).mockReturnValue({
     settings: { actor },
     registry: { required: () => router },
-  } as unknown as ReturnType<typeof useApp>)
-  vi.mocked(useSingletons).mockReturnValue({
-    kclManager: {
-      engineCommandManager: {
-        connection: connected ? {} : undefined,
-        geometryOnly: connected,
-      },
+    engineCommandManager: {
+      connection: connected ? {} : undefined,
+      geometryOnly: connected,
     },
-  } as unknown as ReturnType<typeof useSingletons>)
+  } as unknown as ReturnType<typeof useApp>)
   const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {
     events.push('reload')
   })

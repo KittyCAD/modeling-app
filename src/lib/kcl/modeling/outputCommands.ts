@@ -1,7 +1,10 @@
+import { liveFields } from '@src/lib/kcl/modeling/inputs'
 import toast from 'react-hot-toast'
-import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
+import type { Store } from '@src/machines/modelingSharedTypes'
 import type { OutputFormat3d } from '@rust/kcl-lib/bindings/ModelingCmd'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
@@ -18,6 +21,14 @@ import type RustContext from '@src/lib/rustContext'
 
 const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
 
+/** The export command borrows the source project, camera and one view's output. */
+export type ExportSource = Pick<
+  InteractionInputs,
+  'rustContext' | 'fileOperations' | 'project'
+> &
+  Pick<SceneInput, 'sceneInfra'> &
+  Pick<ModelingResults, 'ast' | 'code' | 'execState' | 'hasErrors' | 'path'>
+
 export const exportModel = async ({
   input,
   signal,
@@ -25,9 +36,9 @@ export const exportModel = async ({
   input?:
     | {
         data: ModelingCommandSchema['Export'] | undefined
-        kclManager: KclManager
+        kclManager: ExportSource
         rustContext: RustContext
-        defaultUnit?: ModelingMachineContext['store']['defaultUnit']
+        defaultUnit?: Store['defaultUnit']
         fileName: string
       }
     | undefined
@@ -63,7 +74,7 @@ export const exportModel = async ({
       )
       signal.throwIfAborted()
       await exportSave({
-        fileOperations: kclManager.systemDeps.fileOperations,
+        fileOperations: kclManager.fileOperations,
         files,
         toastId,
         fileName,
@@ -172,7 +183,7 @@ export const exportModel = async ({
   }
 
   await exportSave({
-    fileOperations: kclManager.systemDeps.fileOperations,
+    fileOperations: kclManager.fileOperations,
     files,
     toastId,
     fileName,
@@ -249,3 +260,14 @@ export const makeModel = async ({
     machineManager: input.machineManager,
   })
 }
+
+export const exportSource = liveFields(
+  'ast',
+  'code',
+  'execState',
+  'project',
+  'path',
+  'hasErrors',
+  'sceneInfra',
+  'rustContext'
+)

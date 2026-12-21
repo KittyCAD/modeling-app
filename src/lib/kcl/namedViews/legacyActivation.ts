@@ -9,7 +9,10 @@ import {
 import { effect, signal } from '@preact/signals-core'
 import toast from 'react-hot-toast'
 
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
 import type { ResolvedNamedView } from '@rust/kcl-lib/bindings/ResolvedNamedView'
 import type { ExecState } from '@src/lang/wasm'
 import {
@@ -19,14 +22,6 @@ import {
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import { reportRejection } from '@src/lib/trap'
 import { getKclDefaultViewName } from '@src/lib/wasm_lib_wrapper'
-import type { modelingMachine } from '@src/machines/modelingMachine'
-import type { SnapshotFrom } from 'xstate'
-
-export function isSketchSessionOpen(
-  state: SnapshotFrom<typeof modelingMachine> | null | undefined
-): boolean {
-  return state?.matches('sketchSolveMode') === true
-}
 
 /**
  * The active view, or null when no view is selected.
@@ -48,7 +43,7 @@ export async function activateNamedView({
   kclManager,
 }: {
   target: ActivationTarget
-  kclManager: KclManager
+  kclManager: NamedViewModel
 }): Promise<void> {
   if (!kclManager.engineCommandManager.isReady) {
     return
@@ -80,7 +75,7 @@ export async function activateNamedView({
 
 async function applyAndTrackCamera(
   target: ActivationTarget,
-  kclManager: KclManager
+  kclManager: NamedViewModel
 ): Promise<void> {
   // Applying or restoring a named view must not count as navigating away.
   stopTrackingActiveViewCamera()
@@ -93,7 +88,7 @@ async function applyAndTrackCamera(
     } else {
       await resetCameraPosition({
         sceneInfra: kclManager.sceneInfra,
-        settingsActor: kclManager.systemDeps.settings,
+        settingsActor: kclManager.rustContext.settingsActor,
       })
     }
   } finally {
@@ -106,7 +101,9 @@ export function stopTrackingActiveViewCamera(): void {
   stopCameraChangeListener = null
 }
 
-export function startTrackingActiveViewCamera(kclManager: KclManager): void {
+export function startTrackingActiveViewCamera(
+  kclManager: NamedViewModel
+): void {
   stopTrackingActiveViewCamera()
   stopCameraChangeListener = onCameraMoved(
     kclManager.sceneInfra.camControls,
@@ -125,14 +122,14 @@ export function startTrackingActiveViewCamera(kclManager: KclManager): void {
 
 async function applyVisibility(
   visibility: ResolvedNamedView['visibility'] | undefined,
-  kclManager: KclManager
+  kclManager: NamedViewModel
 ): Promise<void> {
   await applyNamedViewVisibility(visibility, (hidden) =>
     kclManager.engineCommandManager.setObjectsHidden(hidden)
   )
 }
 
-function installReapplyEffect(kclManager: KclManager): void {
+function installReapplyEffect(kclManager: NamedViewModel): void {
   if (stopReapplyEffect !== null) {
     return
   }
@@ -142,7 +139,7 @@ function installReapplyEffect(kclManager: KclManager): void {
   stopReapplyEffect = effect(() => {
     const generation = kclManager.engineSceneGenerationSignal.value
     // reapplyActiveView does nothing while a sketch is open, so wait for it to close.
-    const sketchOpen = isSketchSessionOpen(kclManager.modelingStateSignal.value)
+    const sketchOpen = kclManager.controller?.sketching.value === true
     if (generation === lastAppliedGeneration || sketchOpen) {
       return
     }
@@ -152,7 +149,7 @@ function installReapplyEffect(kclManager: KclManager): void {
   })
 }
 
-async function reapplyActiveView(kclManager: KclManager): Promise<void> {
+async function reapplyActiveView(kclManager: NamedViewModel): Promise<void> {
   const context = reapplyContext(kclManager)
   if (context === null) {
     return
@@ -173,7 +170,7 @@ async function reapplyActiveView(kclManager: KclManager): Promise<void> {
 }
 
 export async function reapplyActiveViewAfterReconnect(
-  kclManager: KclManager,
+  kclManager: NamedViewModel,
   { restoreCamera = true }: { restoreCamera?: boolean } = {}
 ): Promise<boolean> {
   const context = reapplyContext(kclManager)
@@ -201,7 +198,7 @@ export async function reapplyActiveViewAfterReconnect(
   return true
 }
 
-function reapplyContext(kclManager: KclManager): {
+function reapplyContext(kclManager: NamedViewModel): {
   active: DeclaredViewIdentity
   batch: NonNullable<ExecState['namedViews']>['batch']
   view: ResolvedNamedView | undefined
@@ -213,7 +210,7 @@ function reapplyContext(kclManager: KclManager): {
     active === 'kclDefault' ||
     !kclManager.engineCommandManager.isReady ||
     kclManager.errors.length > 0 ||
-    isSketchSessionOpen(kclManager.modelingState)
+    kclManager.controller?.sketching.value === true
   ) {
     return null
   }
@@ -233,7 +230,7 @@ async function fallBackToKclDefault({
 }: {
   active: DeclaredViewIdentity
   visibility: ResolvedNamedView['visibility']
-  kclManager: KclManager
+  kclManager: NamedViewModel
   restoreCamera?: boolean
 }): Promise<boolean> {
   await applyVisibility(visibility, kclManager)
@@ -253,3 +250,11 @@ async function fallBackToKclDefault({
 
   return restoreCamera
 }
+
+type NamedViewModel = Pick<
+  InteractionInputs,
+  'engineCommandManager' | 'rustContext'
+> &
+  Pick<SceneInput, 'sceneInfra'> &
+  ControllerTarget &
+  Pick<ModelingResults, 'engineSceneGenerationSignal' | 'errors' | 'execState'>

@@ -1,9 +1,11 @@
+import { liveFields } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingEdit } from '@src/lang/modelingWorkflows'
 import toast from 'react-hot-toast'
 import type {
   DefaultPlane,
   EnginePrimitiveSelection,
   ExtrudeFacePlane,
-  ModelingMachineContext,
+  ModelingMachineInput,
   OffsetPlane,
 } from '@src/machines/modelingSharedTypes'
 import type {
@@ -13,7 +15,8 @@ import type {
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { enterSketchModeAndSyncCamera } from '@src/clientSideScene/CameraControls'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import { sketchBlockOnExtrudedFace } from '@src/lang/modifyAst/legacySketchFace'
 import { getNodeFromPath } from '@src/lang/queryAst'
@@ -113,7 +116,7 @@ function findSceneObjectForPlaneSelection(
  * The engine does this itself when streaming; with the local renderer we have to.
  */
 export async function positionLocalSketchSolveCamera(
-  kclManager: KclManager,
+  kclManager: SketchModel,
   plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane,
   signal?: AbortSignal
 ) {
@@ -137,7 +140,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
   signal,
 }: {
   sketchBlockArtifact: Extract<Artifact, { type: 'sketchBlock' }>
-  kclManager: KclManager
+  kclManager: SketchModel
   rustContext: RustContext
   engineCommandManager: ConnectionManager
   projectRef?: { current: LegacyProjectMetadata | undefined }
@@ -190,11 +193,6 @@ async function enterSketchSolveFromSketchBlockArtifact({
   }
   kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
 
-  const project = projectRef?.current
-  if (!project && !kclManager.hasDocumentHost) {
-    console.warn('No project available for editSketch call')
-  }
-
   let editSketchResult:
     | {
         sceneGraphDelta: SceneGraphDelta
@@ -218,7 +216,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
       toast.error(errorMessage)
       return reject(new Error(errorMessage))
     }
-    kclManager.updateCodeEditor(
+    kclManager.source.updateCodeEditor(
       kclManager.code,
       {
         shouldAddToHistory: false,
@@ -249,10 +247,10 @@ async function enterSketchSolveFromSketchBlockArtifact({
 }
 
 export const exitSketch = async (args: {
-  input: { context: ModelingMachineContext }
+  input: { context: ModelingMachineInput }
 }) => {
   const context = args.input.context
-  const { store, engineCommandManager, kclManager } = context
+  const { store, engineCommandManager, sketchModel: kclManager } = context
   kclManager.sceneInfra.camControls.cancelSketchCameraTransition()
   const camControls = kclManager.sceneInfra.camControls
   try {
@@ -261,7 +259,7 @@ export const exitSketch = async (args: {
     if (context.isSceneCurrent?.() === false) return
     camControls.syncDirection = 'clientToEngine'
 
-    if (store.cameraProjection?.current === 'perspective') {
+    if (store?.cameraProjection?.current === 'perspective') {
       await camControls.snapToPerspectiveBeforeHandingBackControlToEngine()
     } else {
       await camControls.disableSketchMode()
@@ -272,10 +270,9 @@ export const exitSketch = async (args: {
 
     // TODO: Re-evaluate if this pause/play logic is needed.
     // TODO: Do I need this video element?
-    store.videoElement?.pause()
+    store?.videoElement?.pause()
 
-    await kclManager
-      .executeCode()
+    await (context.rebuildAfterSketch?.() ?? kclManager.executeCode())
       .then(() => {
         if (
           !engineCommandManager.started &&
@@ -284,7 +281,7 @@ export const exitSketch = async (args: {
         )
           return
 
-        store.videoElement?.play().catch((e: Error) => {
+        store?.videoElement?.play().catch((e: Error) => {
           console.warn('Video playing was prevented', e)
         })
       })
@@ -308,7 +305,7 @@ export const beginSketch = async ({
     | {
         artifactOrPlaneId: ArtifactId | undefined
         primitiveFaceSelection?: EnginePrimitiveSelection
-        kclManager: KclManager
+        kclManager: SketchModel
         rustContext: RustContext
         engineCommandManager: ConnectionManager
         wasmInstance: ModuleType
@@ -371,7 +368,7 @@ export const beginSketch = async ({
     const sweepFaceSelected = await selectionBodyFace(
       artifactOrPlaneId,
       kclManager.artifactGraph,
-      kclManager.astSignal.value,
+      kclManager.ast,
       kclManager.execState,
       {
         wasmInstance,
@@ -488,12 +485,6 @@ export const beginSketch = async ({
   }
 
   // Call newSketch API
-  const project = projectRef?.current
-  // A view-owned native runtime has already opened its captured project.
-  // The file route still requires its legacy project owner.
-  if (!project && !kclManager.hasDocumentHost) {
-    return reject(new Error('No active project to start a sketch in.'))
-  }
 
   // Construct SketchCtor based on the result
   let sketchArgs: SketchCtor
@@ -589,7 +580,7 @@ export const beginSketch = async ({
   }
 
   kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
-  kclManager.updateCodeEditor(
+  kclManager.source.updateCodeEditor(
     newSketchResult.kclSource.text,
     {
       shouldAddToHistory: true,
@@ -614,7 +605,7 @@ export const editSketch = async ({
   input:
     | {
         artifactId: ArtifactId | undefined
-        kclManager: KclManager
+        kclManager: SketchModel
         rustContext: RustContext
         engineCommandManager: ConnectionManager
         projectRef?: { current: LegacyProjectMetadata | undefined }
@@ -657,3 +648,22 @@ export const editSketch = async ({
     signal,
   })
 }
+
+export type SketchModel = ModelingEdit &
+  Pick<SceneInput, 'sceneEntitiesManager' | 'sceneInfra'> &
+  Pick<
+    ModelingResults,
+    'artifactGraph' | 'ast' | 'errors' | 'execState' | 'hasParseErrors'
+  > & { flushPendingEditorExecution(): Promise<void> }
+
+export const sketchInputs = liveFields(
+  'ast',
+  'code',
+  'artifactGraph',
+  'errors',
+  'execState',
+  'hasParseErrors',
+  'sceneEntitiesManager',
+  'sceneInfra',
+  'flushPendingEditorExecution'
+)

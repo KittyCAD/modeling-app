@@ -1,3 +1,6 @@
+import type { Selections } from '@src/machines/modelingSharedTypes'
+import type { EquipTool } from '@src/machines/sketchSolve/sketchSolveImpl'
+import type { ArtifactGraph } from '@src/lang/wasm'
 import {
   getSelectedSketchTarget,
   sketchButtonPresentation,
@@ -25,11 +28,8 @@ import type { Command } from '@src/lib/commandTypes'
 import { commandKey } from '@src/lib/commandUtils'
 import { LEGACY_SKETCH_MODE_REMOVED_MESSAGE } from '@src/lib/constants'
 import type { HotkeySequence } from '@src/lib/hotkeys'
-import { selectSketchPlane } from '@src/lib/selectSketchPlane'
 import { isArray } from '@src/lib/utils'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import type { modelingMachine } from '@src/machines/modelingMachine'
 import { constraintToolMetadata } from '@src/machines/sketchSolve/constraints/constraintMetadata'
 import { isSketchBlockSelected } from '@src/machines/sketchSolve/sketchSolveImpl'
 import type { ConstraintToolName } from '@src/machines/sketchSolve/tools/constraintToolModel'
@@ -39,7 +39,6 @@ import {
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
 } from '@src/registry/contracts/keymap'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
-import type { EventFromLogic, SnapshotFrom } from 'xstate'
 
 export type ToolbarModeName = 'modeling' | 'sketchSolve' | 'onlyCancel'
 
@@ -50,35 +49,8 @@ export const toolbarModeNameToKeymapScope: Record<ToolbarModeName, string> = {
 }
 
 type ToolbarMode = {
-  check: (state: SnapshotFrom<typeof modelingMachine>) => boolean
   items: (ToolbarItem | ToolbarDropdown | 'break')[]
 }
-
-// Load bearing logic for determining the items in the toolbar
-// Based on the state of the modeling machine determine what toolbar should be rendered
-export const modelingMachineStateToToolbarModeName = (
-  state: SnapshotFrom<typeof modelingMachine>
-): ToolbarModeName => {
-  let toolbarConfigurationName: ToolbarModeName = 'modeling'
-  if (state.matches('Sketch no face')) {
-    toolbarConfigurationName = 'onlyCancel'
-  } else if (
-    state.matches('sketchSolveMode') ||
-    state.matches('animating to sketch solve mode') ||
-    state.matches('animating to existing sketch solve')
-  ) {
-    // Gotcha: match on the animating state otherwise you see a different toolbar
-    toolbarConfigurationName = 'sketchSolve'
-  }
-  return toolbarConfigurationName
-}
-
-export const isSketchToolbarTransitioning = (
-  state: SnapshotFrom<typeof modelingMachine>
-): boolean =>
-  state.matches('animating to sketch solve mode') ||
-  state.matches('animating to existing sketch solve') ||
-  state.matches({ sketchSolveMode: 'exiting' })
 
 export type ToolbarDropdown = {
   id: string
@@ -88,12 +60,30 @@ export type ToolbarDropdown = {
   defaultVisibleItemIds?: string[]
 }
 
+/** The toolbar can request sketch operations without access to the session. */
+export interface ToolbarActions {
+  cancel(): void
+  exitSketch(): void
+  editSketch(id: string): void
+  enterSketch(): void
+  startSketch(plane?: string): void
+  equip(tool: EquipTool, keepSelection?: boolean): void
+  unequip(): void
+  dimension(keepSelection: boolean): void
+  construction(keepSelection: boolean): void
+}
+export interface ToolbarInputs {
+  mode: ToolbarModeName
+  activeTool: EquipTool | null
+  sketch: ReturnType<typeof sketchButton>
+  transitioning: boolean
+  symmetricToolPrompt: string | null
+  actions: ToolbarActions
+}
 export interface ToolbarItemCallbackProps {
-  modelingState: SnapshotFrom<typeof modelingMachine>
-  modelingSend: (event: EventFromLogic<typeof modelingMachine>) => void
-  cursorSketch?: string
-  sketchPathId: string | false
-  editorHasFocus: boolean | undefined
+  actions: ToolbarActions
+  sketch: ReturnType<typeof sketchButton>
+
   isActive: boolean
   keepSelection: boolean
 }
@@ -103,27 +93,19 @@ export type ToolbarItem = {
   command?: string
   onClick: (props: ToolbarItemCallbackProps) => void
   icon?: CustomIconName
-  sketchSolveToolName?: string
+  sketchSolveToolName?: EquipTool
   iconColor?: string | ((props: ToolbarItemCallbackProps) => string | undefined)
   status: 'available' | 'unavailable' | 'kcl-only' | 'experimental'
-  disabled?: (
-    state: SnapshotFrom<typeof modelingMachine>,
-    wasmInstance: ModuleType,
-    props?: ToolbarItemCallbackProps
-  ) => boolean
+  disabled?: (props: ToolbarItemCallbackProps) => boolean
   title: string | ((props: ToolbarItemCallbackProps) => string)
   tooltipTitle?: string | ((props: ToolbarItemCallbackProps) => string)
   showTitle?: boolean
   description?: string
   extraInfo?: string
   links: { label: string; url: string }[]
-  isActive?: (state: SnapshotFrom<typeof modelingMachine>) => boolean
   disabledReason?:
     | string
-    | ((
-        state: SnapshotFrom<typeof modelingMachine>,
-        props?: ToolbarItemCallbackProps
-      ) => string | undefined)
+    | ((props: ToolbarItemCallbackProps) => string | undefined)
 }
 
 export type ToolbarConfig = Record<ToolbarModeName, ToolbarMode>
@@ -198,13 +180,14 @@ function filterExperimentalToolbarItem(
 export type ToolbarItemResolved = Omit<
   ToolbarItem,
   | 'disabled'
-  | 'isActive'
+  | 'disabledReason'
   | 'title'
   | 'tooltipTitle'
   | 'iconColor'
   | 'description'
 > & {
   title: string
+  disabledReason?: string
   description: string
   tooltipTitle?: string
   iconColor?: string
@@ -234,13 +217,6 @@ function sortToolbarItemsByTitle<T extends ToolbarItem & { title: string }>(
   return [...items].sort((a, b) => a.title.localeCompare(b.title))
 }
 
-type SketchSolveConstraintState = {
-  matches: (state: 'sketchSolveMode') => boolean
-  context: {
-    sketchSolveToolName: string | null
-  }
-}
-
 type ConstraintToolbarItemConfig = Pick<
   ToolbarItem,
   'id' | 'command' | 'icon'
@@ -248,28 +224,17 @@ type ConstraintToolbarItemConfig = Pick<
   toolName: ConstraintToolName
 }
 
-export function isSketchSolveConstraintToolActive(
-  state: SketchSolveConstraintState,
-  toolName: ConstraintToolName
-): boolean {
-  return (
-    state.matches('sketchSolveMode') &&
-    state.context.sketchSolveToolName === toolName
-  )
-}
-
-export function getConstraintToolbarToggleEvent(
-  isActive: boolean,
-  toolName: ConstraintToolName,
-  keepSelection = false
-): EventFromLogic<typeof modelingMachine> {
-  return isActive
-    ? { type: 'unequip tool' }
-    : {
-        type: 'equip tool',
-        data: { tool: toolName },
-        ...(keepSelection ? { keepSelection } : {}),
-      }
+function toolItem(
+  tool: EquipTool,
+  preserveSelection = false
+): Pick<ToolbarItem, 'sketchSolveToolName' | 'onClick'> {
+  return {
+    sketchSolveToolName: tool,
+    onClick: ({ actions, isActive, keepSelection }) =>
+      isActive
+        ? actions.unequip()
+        : actions.equip(tool, preserveSelection && keepSelection),
+  }
 }
 
 function createSketchSolveConstraintDropdownItem({
@@ -283,17 +248,12 @@ function createSketchSolveConstraintDropdownItem({
   return {
     id,
     command,
-    onClick: ({ modelingSend, isActive, keepSelection }) =>
-      modelingSend(
-        getConstraintToolbarToggleEvent(isActive, toolName, keepSelection)
-      ),
+    ...toolItem(toolName, true),
     icon,
-    sketchSolveToolName: toolName,
     status: 'available',
     title: metadata.title,
     description: metadata.description,
     links: [],
-    isActive: (state) => isSketchSolveConstraintToolActive(state, toolName),
   }
 }
 
@@ -364,19 +324,34 @@ const sketchSolveConstraintItems: ToolbarItem[] = [
 
 type ToolbarCommands = Pick<CommandBarActorType, 'send'>
 
-function isLegacySketchEditRequestFromProps({
-  editorHasFocus,
-  sketchPathId,
-  modelingState,
-}: Pick<
-  ToolbarItemCallbackProps,
-  'editorHasFocus' | 'sketchPathId' | 'modelingState'
->): boolean {
-  return isLegacySketchEditRequest(
-    editorHasFocus,
-    sketchPathId,
-    modelingState.context.kclManager.artifactGraph
-  )
+/** Resolve the label and click target together from the same editor selection. */
+export function sketchButton(
+  selection: Selections,
+  graph: ArtifactGraph,
+  editorHasFocus: boolean | undefined,
+  sketchPathId: string | false,
+  cursorSketch?: string
+) {
+  const editing =
+    Boolean(cursorSketch || (editorHasFocus && sketchPathId)) ||
+    isSketchBlockSelected(selection, graph)
+  const legacy = isLegacySketchEditRequest(editorHasFocus, sketchPathId, graph)
+  const plane = getSelectedSketchTarget(selection)?.id
+  return {
+    ...sketchButtonPresentation(editing, selection),
+    disabledReason: legacy ? LEGACY_SKETCH_MODE_REMOVED_MESSAGE : undefined,
+    run(
+      actions: Pick<
+        ToolbarActions,
+        'editSketch' | 'enterSketch' | 'startSketch'
+      >
+    ) {
+      if (legacy) return
+      if (cursorSketch) actions.editSketch(cursorSketch)
+      else if (editing) actions.enterSketch()
+      else actions.startSketch(plane)
+    },
+  }
 }
 
 export function buildToolbarConfig(
@@ -417,35 +392,20 @@ export function buildToolbarConfig(
   const splineToolbarItem: ToolbarItem = {
     id: 'spline',
     command: TOOLBAR_COMMAND_IDS.sketchSolve.spline,
-    onClick: ({ modelingSend, isActive }) =>
-      isActive
-        ? modelingSend({
-            type: 'unequip tool',
-          })
-        : modelingSend({
-            type: 'equip tool',
-            data: { tool: 'splineTool' },
-          }),
+    ...toolItem('splineTool'),
     icon: 'spline',
     status: 'experimental',
     title: 'Spline',
     description: 'Draw a control-point spline.',
     links: [],
-    isActive: (state) =>
-      state.matches('sketchSolveMode') &&
-      state.context.sketchSolveToolName === 'splineTool',
   }
 
   const toolbarConfig: ToolbarConfig = {
     onlyCancel: {
-      check: (state) => !state.matches('Sketch no face'),
       items: [
         {
           id: 'sketch-exit',
-          onClick: ({ modelingSend }) =>
-            modelingSend({
-              type: 'Cancel',
-            }),
+          onClick: ({ actions }) => actions.cancel(),
           icon: 'arrowShortLeft',
           status: 'available',
           title: 'Cancel Sketch',
@@ -456,102 +416,18 @@ export function buildToolbarConfig(
       ],
     },
     modeling: {
-      check: (state) =>
-        !(state.matches('Sketch no face') || state.matches('sketchSolveMode')),
       items: [
         {
           id: 'sketch',
           command: TOOLBAR_COMMAND_IDS.modeling.sketch,
-          onClick: (props) => {
-            const {
-              modelingSend,
-              modelingState,
-              sketchPathId,
-              editorHasFocus,
-            } = props
-            if (props.cursorSketch) {
-              modelingSend({
-                type: 'Edit sketch solve',
-                data: { artifactId: props.cursorSketch },
-              })
-              return
-            }
-            const isSketchBlock = isSketchBlockSelected(
-              modelingState.context.selectionRanges,
-              modelingState.context.kclManager.artifactGraph
-            )
-            const selectedSketchTarget =
-              getSelectedSketchTarget(modelingState.context.selectionRanges)
-                ?.id ?? null
-
-            if (isLegacySketchEditRequestFromProps(props)) {
-              return
-            }
-
-            // Don't force new sketch if we're in a sketch block or have a sketchBlock selected
-            if ((editorHasFocus && sketchPathId) || isSketchBlock) {
-              modelingSend({ type: 'Enter sketch' })
-            } else if (selectedSketchTarget) {
-              modelingSend({
-                type: 'Enter sketch',
-                data: {
-                  forceNewSketch: true,
-                  keepDefaultPlaneVisibility: true,
-                },
-              })
-              void selectSketchPlane(
-                selectedSketchTarget,
-                modelingState.context.kclManager
-              )
-            } else {
-              // No sketch context - start new sketch
-              modelingSend({
-                type: 'Enter sketch',
-                data: { forceNewSketch: true },
-              })
-            }
-          },
+          onClick: ({ actions, sketch }) => sketch.run(actions),
           icon: 'sketch',
-          iconColor: ({ modelingState }) =>
-            sketchButtonPresentation(
-              false,
-              modelingState.context.selectionRanges
-            ).iconColor,
+          iconColor: ({ sketch }) => sketch.iconColor,
           status: 'available',
-          disabled: (_state, _wasmInstance, props) =>
-            Boolean(props && isLegacySketchEditRequestFromProps(props)),
-          disabledReason: (_state, props) =>
-            props && isLegacySketchEditRequestFromProps(props)
-              ? LEGACY_SKETCH_MODE_REMOVED_MESSAGE
-              : undefined,
-          title: ({
-            cursorSketch,
-            editorHasFocus,
-            sketchPathId,
-            modelingState,
-          }) =>
-            sketchButtonPresentation(
-              Boolean(cursorSketch || (editorHasFocus && sketchPathId)) ||
-                isSketchBlockSelected(
-                  modelingState.context.selectionRanges,
-                  modelingState.context.kclManager.artifactGraph
-                ),
-              modelingState.context.selectionRanges
-            ).title,
-          tooltipTitle: ({
-            cursorSketch,
-            editorHasFocus,
-            sketchPathId,
-            modelingState,
-          }) =>
-            sketchButtonPresentation(
-              Boolean(cursorSketch || (editorHasFocus && sketchPathId)) ||
-                isSketchBlockSelected(
-                  modelingState.context.selectionRanges,
-                  modelingState.context.kclManager.artifactGraph
-                ),
-              modelingState.context.selectionRanges
-            ).tooltipTitle,
+          disabled: ({ sketch }) => !!sketch.disabledReason,
+          disabledReason: ({ sketch }) => sketch.disabledReason,
+          title: ({ sketch }) => sketch.title,
+          tooltipTitle: ({ sketch }) => sketch.tooltipTitle,
           showTitle: true,
           ...sketchButtonHelp,
         },
@@ -797,15 +673,11 @@ export function buildToolbarConfig(
       ],
     },
     sketchSolve: {
-      check: (state) => state.matches('sketchSolveMode'),
       items: [
         {
           id: 'sketch-exit',
           command: TOOLBAR_COMMAND_IDS.sketchSolve.exit,
-          onClick: ({ modelingSend }) =>
-            modelingSend({
-              type: 'Exit sketch',
-            }),
+          onClick: ({ actions }) => actions.exitSketch(),
           icon: 'arrowShortLeft',
           status: 'available',
           title: 'Exit Sketch',
@@ -817,66 +689,33 @@ export function buildToolbarConfig(
         {
           id: 'line',
           command: TOOLBAR_COMMAND_IDS.sketchSolve.line,
-          onClick: ({ modelingSend, isActive }) =>
-            isActive
-              ? modelingSend({
-                  type: 'unequip tool',
-                })
-              : modelingSend({
-                  type: 'equip tool',
-                  data: { tool: 'lineTool' },
-                }),
+          ...toolItem('lineTool'),
           icon: 'line',
           status: 'available',
           title: 'Line',
           description: 'Start drawing straight lines.',
           links: [],
-          isActive: (state) =>
-            state.matches('sketchSolveMode') &&
-            state.context.sketchSolveToolName === 'lineTool',
         },
         {
           id: 'point',
           command: TOOLBAR_COMMAND_IDS.sketchSolve.point,
-          onClick: ({ modelingSend, isActive }) =>
-            isActive
-              ? modelingSend({
-                  type: 'unequip tool',
-                })
-              : modelingSend({
-                  type: 'equip tool',
-                  data: { tool: 'pointTool' },
-                }),
+          ...toolItem('pointTool'),
           icon: 'oneDot',
           status: 'available',
           title: 'Point',
           description: 'Start drawing straight points.',
           links: [],
-          isActive: (state) =>
-            state.matches('sketchSolveMode') &&
-            state.context.sketchSolveToolName === 'pointTool',
         },
         splineToolbarItem,
         {
           id: 'circle-center',
           command: TOOLBAR_COMMAND_IDS.sketchSolve.circleCenter,
-          onClick: ({ modelingSend, isActive }) =>
-            isActive
-              ? modelingSend({
-                  type: 'unequip tool',
-                })
-              : modelingSend({
-                  type: 'equip tool',
-                  data: { tool: 'circleTool' },
-                }),
+          ...toolItem('circleTool'),
           icon: 'circle',
           status: 'available',
           title: 'Center Circle',
           description: 'Draw a circle from a center point and radius.',
           links: [],
-          isActive: (state) =>
-            state.matches('sketchSolveMode') &&
-            state.context.sketchSolveToolName === 'circleTool',
         },
         {
           id: 'arcs',
@@ -884,87 +723,45 @@ export function buildToolbarConfig(
             {
               id: 'center-arc',
               command: TOOLBAR_COMMAND_IDS.sketchSolve.centerArc,
-              onClick: ({ modelingSend, isActive }) =>
-                isActive
-                  ? modelingSend({
-                      type: 'unequip tool',
-                    })
-                  : modelingSend({
-                      type: 'equip tool',
-                      data: { tool: 'centerArcTool' },
-                    }),
+              ...toolItem('centerArcTool'),
               icon: 'arcCenter',
               status: 'available',
               title: 'Center Arc',
               description: 'Draw an arc by center and two endpoints.',
               links: [],
-              isActive: (state) =>
-                state.matches('sketchSolveMode') &&
-                state.context.sketchSolveToolName === 'centerArcTool',
             },
             {
               id: 'three-point-arc',
               command: TOOLBAR_COMMAND_IDS.sketchSolve.threePointArc,
-              onClick: ({ modelingSend, isActive }) =>
-                isActive
-                  ? modelingSend({
-                      type: 'unequip tool',
-                    })
-                  : modelingSend({
-                      type: 'equip tool',
-                      data: { tool: 'threePointArcTool' },
-                    }),
+              ...toolItem('threePointArcTool'),
               icon: 'arc',
               status: 'available',
               title: '3-Point Arc',
               description: 'Draw an arc from start, end, and a third point.',
               links: [],
-              isActive: (state) =>
-                state.matches('sketchSolveMode') &&
-                state.context.sketchSolveToolName === 'threePointArcTool',
             },
             {
               id: 'tangential-arc',
               command: TOOLBAR_COMMAND_IDS.sketchSolve.tangentialArc,
-              onClick: ({ modelingSend, isActive }) =>
-                isActive
-                  ? modelingSend({
-                      type: 'unequip tool',
-                    })
-                  : modelingSend({
-                      type: 'equip tool',
-                      data: { tool: 'tangentialArcTool' },
-                    }),
+              ...toolItem('tangentialArcTool'),
               icon: 'tangent',
               status: 'available',
               title: 'Tangential Arc',
               description: 'Draw an arc tangent to an existing line endpoint.',
               links: [],
-              isActive: (state) =>
-                state.matches('sketchSolveMode') &&
-                state.context.sketchSolveToolName === 'tangentialArcTool',
             },
           ],
         },
         {
           id: 'trim',
           command: TOOLBAR_COMMAND_IDS.sketchSolve.trim,
-          onClick: ({ modelingSend, isActive }) =>
-            isActive
-              ? modelingSend({ type: 'unequip tool' })
-              : modelingSend({
-                  type: 'equip tool',
-                  data: { tool: 'trimTool' },
-                }),
+          ...toolItem('trimTool'),
           icon: 'trimTool',
           status: 'available',
           title: 'Trim',
           description:
             'Draw a trimming line through parts of segments to be removed.',
           links: [],
-          isActive: (state) =>
-            state.matches('sketchSolveMode') &&
-            state.context.sketchSolveToolName === 'trimTool',
         },
         {
           id: 'rectangles',
@@ -972,65 +769,32 @@ export function buildToolbarConfig(
             {
               id: 'corner-rectangle',
               command: TOOLBAR_COMMAND_IDS.sketchSolve.cornerRectangle,
-              onClick: ({ modelingSend, isActive }) =>
-                isActive
-                  ? modelingSend({
-                      type: 'unequip tool',
-                    })
-                  : modelingSend({
-                      type: 'equip tool',
-                      data: { tool: 'cornerRectTool' },
-                    }),
+              ...toolItem('cornerRectTool'),
               icon: 'rectangle',
               status: 'available',
               title: 'Corner Rectangle',
               description: 'Start drawing a rectangle.',
               links: [],
-              isActive: (state) =>
-                state.matches('sketchSolveMode') &&
-                state.context.sketchSolveToolName === 'cornerRectTool',
             },
             {
               id: 'center-rectangle',
               command: TOOLBAR_COMMAND_IDS.sketchSolve.centerRectangle,
-              onClick: ({ modelingSend, isActive }) =>
-                isActive
-                  ? modelingSend({
-                      type: 'unequip tool',
-                    })
-                  : modelingSend({
-                      type: 'equip tool',
-                      data: { tool: 'centerRectTool' },
-                    }),
+              ...toolItem('centerRectTool'),
               icon: 'rectangleCenter',
               status: 'available',
               title: 'Center Rectangle',
               description: 'Start drawing a rectangle from its center.',
               links: [],
-              isActive: (state) =>
-                state.matches('sketchSolveMode') &&
-                state.context.sketchSolveToolName === 'centerRectTool',
             },
             {
               id: 'angled-rectangle',
               command: TOOLBAR_COMMAND_IDS.sketchSolve.angledRectangle,
-              onClick: ({ modelingSend, isActive }) =>
-                isActive
-                  ? modelingSend({
-                      type: 'unequip tool',
-                    })
-                  : modelingSend({
-                      type: 'equip tool',
-                      data: { tool: 'angledRectTool' },
-                    }),
+              ...toolItem('angledRectTool'),
               icon: 'rectangleAngled',
               status: 'available',
               title: 'Angled Rectangle',
               description: 'Draw a rotated rectangle with three clicks.',
               links: [],
-              isActive: (state) =>
-                state.matches('sketchSolveMode') &&
-                state.context.sketchSolveToolName === 'angledRectTool',
             },
           ],
         },
@@ -1045,15 +809,9 @@ export function buildToolbarConfig(
         {
           id: 'Dimension',
           command: TOOLBAR_COMMAND_IDS.sketchSolve.dimension,
-          onClick: ({ modelingSend, isActive, keepSelection }) =>
-            isActive
-              ? modelingSend({
-                  type: 'unequip tool',
-                })
-              : modelingSend({
-                  type: 'Dimension',
-                  keepSelection,
-                }),
+          sketchSolveToolName: 'dimensionTool',
+          onClick: ({ actions, isActive, keepSelection }) =>
+            isActive ? actions.unequip() : actions.dimension(keepSelection),
           icon: 'dimension',
           status: 'available',
           title: 'Dimension',
@@ -1061,24 +819,17 @@ export function buildToolbarConfig(
             'Constrain distance between points, length of lines, or radius of arcs.',
           extraInfo: constraintsExtraInfo,
           links: [],
-          isActive: (state) =>
-            state.matches('sketchSolveMode') &&
-            state.context.sketchSolveToolName === 'dimensionTool',
         },
         {
           id: 'construction',
           command: TOOLBAR_COMMAND_IDS.sketchSolve.construction,
-          onClick: ({ modelingSend, keepSelection }) =>
-            modelingSend({
-              type: 'construction',
-              keepSelection,
-            }),
+          onClick: ({ actions, keepSelection }) =>
+            actions.construction(keepSelection),
           icon: 'construction',
           status: 'available',
           title: 'Construction',
           description: 'Toggle construction geometry on selected segments.',
           links: [],
-          isActive: (state) => false,
         },
       ],
     },
@@ -1093,7 +844,6 @@ export function buildToolbarConfig(
 /**
  * Derives a map of sketchSolve tool names to their icon names from the toolbar config.
  * This ensures a single source of truth for tool-to-icon mappings.
- * Extracts tool names by parsing the isActive function which references state.context.sketchSolveToolName.
  */
 export function getSketchSolveToolIconMap(
   toolbarConfig: Record<ToolbarModeName, ToolbarMode>
@@ -1118,23 +868,7 @@ function collectItems(
       continue
     }
 
-    // Now TypeScript knows item is ToolbarItem
-    // Only process items that have an icon and an isActive function (which indicates it's a tool)
-    if (item.icon && item.isActive) {
-      if (item.sketchSolveToolName) {
-        map[item.sketchSolveToolName] = item.icon
-        continue
-      }
-
-      // Extract tool name from isActive function string representation
-      // The isActive function references the tool name like: state.context.sketchSolveToolName === 'toolName'
-      const isActiveStr = item.isActive.toString()
-      const toolNameMatch = isActiveStr.match(
-        /sketchSolveToolName\s*===\s*['"]([^'"]+)['"]/
-      )
-      if (toolNameMatch && toolNameMatch[1]) {
-        map[toolNameMatch[1]] = item.icon
-      }
-    }
+    if (item.icon && item.sketchSolveToolName)
+      map[item.sketchSolveToolName] = item.icon
   }
 }

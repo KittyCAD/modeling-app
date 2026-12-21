@@ -1,5 +1,6 @@
 import { selectCommand } from '@src/lib/commandUtils'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingSource } from '@src/lib/kcl/modeling/source'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import { AxisNames, EXPORT_PROJECT_ARCHIVE_COMMAND } from '@src/lib/constants'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
@@ -33,7 +34,9 @@ export function modelingMenuCallbackMostActions({
   authActor: ActorRefFrom<typeof authMachine>
   commandBarActor: ActorRefFrom<typeof commandBarMachine>
   currentProject?: Project
-  kclManager: KclManager
+  kclManager: Pick<SceneInput, 'sceneInfra'> & {
+    source: Pick<ModelingSource, 'redo' | 'undo'>
+  }
   settingsActor: SettingsActorType
   getHomeProjectEntries: () => readonly HomeProjectEntry[]
 }) {
@@ -159,13 +162,13 @@ export function modelingMenuCallbackMostActions({
         // Cleaner, but can't import 'electron' to this file:
         // webContents.getFocusedWebContents()?.undo()
       } else {
-        kclManager.undo()
+        kclManager.source.undo()
       }
     } else if (data.menuLabel === 'Edit.Redo') {
       if (activeFocusIsInput()) {
         document.execCommand('redo')
       } else {
-        kclManager.redo()
+        kclManager.source.redo()
       }
     } else if (data.menuLabel === 'View.Orthographic view') {
       settingsActor.send({

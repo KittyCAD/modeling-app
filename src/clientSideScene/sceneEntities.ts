@@ -1,4 +1,4 @@
-import type { Object3D, Quaternion } from 'three'
+import type { Object3D } from 'three'
 
 import {
   BoxGeometry,
@@ -30,14 +30,11 @@ import {
   X_AXIS,
   Y_AXIS,
 } from '@src/clientSideScene/sceneUtils'
-import type { KclManager } from '@src/lang/KclManager'
 
-import type RustContext from '@src/lib/rustContext'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { Themes, getResolvedTheme } from '@src/lib/theme'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
 import type {
   DefaultPlane,
   ExtrudeFacePlane,
@@ -59,51 +56,29 @@ function setAxisVisualVisibility(axis: Object3D | undefined, visible: boolean) {
   axis.material.visible = visible
 }
 
-// This singleton Class is responsible for all of the things the user sees and interacts with.
-// That mostly mean sketch elements.
-// Cameras, controls, raycasters, etc are handled by sceneInfra
-export class SceneEntities {
-  readonly engineCommandManager: ConnectionManager
-  readonly sceneInfra: SceneInfra
-  readonly kclManager: KclManager
-  readonly rustContext: RustContext
-  commandBarActor: CommandBarActorType
-  activeSegments: { [key: string]: Group } = {}
-  readonly intersectionPlane: Mesh
-  readonly sketchSolveGroup: Group
-  axisGroup: Group | null = null
-  currentSketchQuaternion: Quaternion | null = null
+export function setSketchAxesVisible(axes: Group | null, visible: boolean) {
+  setAxisVisualVisibility(axes?.getObjectByName(X_AXIS), visible)
+  setAxisVisualVisibility(axes?.getObjectByName(Y_AXIS), visible)
+}
+
+/** Geometry and subscriptions owned by one interaction with a scene. */
+export function createSceneEntities(
+  sceneInfra: SceneInfra,
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>,
   getSettings: () => SettingsType
-
-  constructor(
-    engineCommandManager: ConnectionManager,
-    sceneInfra: SceneInfra,
-    kclManager: KclManager,
-    rustContext: RustContext,
-    commandBarActor: CommandBarActorType,
-    getSettings: typeof this.getSettings
-  ) {
-    this.engineCommandManager = engineCommandManager
-    this.sceneInfra = sceneInfra
-    this.kclManager = kclManager
-    this.rustContext = rustContext
-    this.commandBarActor = commandBarActor
-    this.getSettings = getSettings
-    this.intersectionPlane = SceneEntities.createIntersectionPlane(
-      this.sceneInfra
-    )
-    this.sketchSolveGroup = SceneEntities.createSketchSolveGroup(
-      this.sceneInfra
-    )
-    this.sceneInfra.camControls.cameraChange.add(this.refreshCamera)
-    this.sceneInfra.baseUnitChange.add(this.refreshCamera)
+) {
+  const intersectionPlane = createIntersectionPlane(sceneInfra)
+  const sketchSolveGroup = createSketchSolveGroup(sceneInfra)
+  let axisGroup: Group | null = null
+  let disposed = false
+  function refreshCamera() {
+    entities.onCamChange().catch(reportRejection)
   }
-
   /**
    * Initialize the intersection plane orientation and position from a modeling plane result
    * produced by the 'animate-to-sketch-solve' step
    */
-  initSketchSolveEntityOrientation(
+  function initSketchSolveEntityOrientation(
     plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane
   ) {
     const yAxis = plane.yAxis
@@ -117,51 +92,42 @@ export class SceneEntities {
       new Vector3(...yAxis),
       new Vector3(...zAxis)
     )
-    this.currentSketchQuaternion = quaternion
-    this.intersectionPlane.setRotationFromQuaternion(quaternion)
-    this.intersectionPlane.position.copy(new Vector3(...origin))
+    intersectionPlane.setRotationFromQuaternion(quaternion)
+    intersectionPlane.position.copy(new Vector3(...origin))
 
-    this.sketchSolveGroup.setRotationFromQuaternion(quaternion)
-    this.sketchSolveGroup.position.copy(new Vector3(...origin))
+    sketchSolveGroup.setRotationFromQuaternion(quaternion)
+    sketchSolveGroup.position.copy(new Vector3(...origin))
 
-    this.createSketchAxis(zAxis, yAxis, origin)
-  }
-
-  private disposed = false
-  private refreshCamera = () => {
-    this.onCamChange().catch(reportRejection)
+    createSketchAxis(zAxis, yAxis, origin)
   }
 
   /** Release geometry and subscriptions acquired by this manager when its borrowed scene outlives it. */
-  dispose() {
-    if (this.disposed) return
-    this.disposed = true
-    this.sceneInfra.camControls.cameraChange.remove(this.refreshCamera)
-    this.sceneInfra.baseUnitChange.remove(this.refreshCamera)
-    this.tearDownSketch({ removeAxis: true })
-    disposeGroupChildren(this.sketchSolveGroup)
-    this.sketchSolveGroup.removeFromParent()
-    this.intersectionPlane.removeFromParent()
-    this.intersectionPlane.geometry.dispose()
-    const materials = isArray(this.intersectionPlane.material)
-      ? this.intersectionPlane.material
-      : [this.intersectionPlane.material]
-    materials.forEach((material) => material.dispose())
+  function dispose() {
+    if (disposed) return
+    disposed = true
+    sceneInfra.camControls.cameraChange.remove(refreshCamera)
+    sceneInfra.baseUnitChange.remove(refreshCamera)
+    tearDownSketch({ removeAxis: true })
+    disposeGroupChildren(sketchSolveGroup)
+    sketchSolveGroup.removeFromParent()
+    intersectionPlane.removeFromParent()
+    intersectionPlane.geometry.dispose()
+    intersectionPlane.material.dispose()
   }
 
-  onCamChange = async () => {
-    if (this.disposed) return
-    if (this.axisGroup) {
-      const factor = this.sceneInfra.getClientSceneScaleFactor(this.axisGroup)
-      const x = this.axisGroup.getObjectByName(X_AXIS)
+  async function onCamChange() {
+    if (disposed) return
+    if (axisGroup) {
+      const factor = sceneInfra.getClientSceneScaleFactor(axisGroup)
+      const x = axisGroup.getObjectByName(X_AXIS)
       x?.scale.set(1, factor, 1)
-      const y = this.axisGroup.getObjectByName(Y_AXIS)
+      const y = axisGroup.getObjectByName(Y_AXIS)
       y?.scale.set(factor, 1, 1)
-      this.updateSketchGrid()
+      updateSketchGrid()
     }
   }
 
-  private static createIntersectionPlane(sceneInfra: SceneInfra) {
+  function createIntersectionPlane(sceneInfra: SceneInfra) {
     const hundredM = 100_0000
     const planeGeometry = new PlaneGeometry(hundredM, hundredM)
     const planeMaterial = new MeshBasicMaterial({
@@ -177,7 +143,7 @@ export class SceneEntities {
     sceneInfra.scene.add(intersectionPlane)
     return intersectionPlane
   }
-  private static createSketchSolveGroup(sceneInfra: SceneInfra) {
+  function createSketchSolveGroup(sceneInfra: SceneInfra) {
     const group = new Group()
     group.userData = { type: SKETCH_SOLVE_GROUP }
     group.name = SKETCH_SOLVE_GROUP
@@ -186,12 +152,12 @@ export class SceneEntities {
     return group
   }
 
-  createSketchAxis(
+  function createSketchAxis(
     forward: [number, number, number],
     up: [number, number, number],
     sketchPosition?: [number, number, number]
   ) {
-    this.removeSketchGrid()
+    removeSketchGrid()
 
     const baseXColor = 0x000055
     const baseYColor = 0x550000
@@ -224,22 +190,18 @@ export class SceneEntities {
     xAxisMesh.name = X_AXIS
     yAxisMesh.name = Y_AXIS
 
-    this.axisGroup = new Group()
+    axisGroup = new Group()
     const gridRenderer = new InfiniteGridRenderer()
 
-    const factor = this.sceneInfra.getClientSceneScaleFactor(this.axisGroup)
+    const factor = sceneInfra.getClientSceneScaleFactor(axisGroup)
     xAxisMesh?.scale.set(1, factor, 1)
     yAxisMesh?.scale.set(factor, 1, 1)
 
-    this.axisGroup.add(xAxisMesh, yAxisMesh, gridRenderer)
-    if (this.currentSketchQuaternion) {
-      this.axisGroup.setRotationFromQuaternion(this.currentSketchQuaternion)
-    }
-
-    this.axisGroup.userData = { type: AXIS_GROUP }
-    this.axisGroup.name = AXIS_GROUP
-    this.axisGroup.layers.set(SKETCH_LAYER)
-    this.axisGroup.traverse((child) => {
+    axisGroup.add(xAxisMesh, yAxisMesh, gridRenderer)
+    axisGroup.userData = { type: AXIS_GROUP }
+    axisGroup.name = AXIS_GROUP
+    axisGroup.layers.set(SKETCH_LAYER)
+    axisGroup.traverse((child) => {
       child.layers.set(SKETCH_LAYER)
     })
 
@@ -247,26 +209,22 @@ export class SceneEntities {
       new Vector3(...up),
       new Vector3(...forward)
     )
-    this.axisGroup.setRotationFromQuaternion(quat)
+    axisGroup.setRotationFromQuaternion(quat)
     if (sketchPosition) {
-      this.axisGroup.position.set(...sketchPosition)
+      axisGroup.position.set(...sketchPosition)
     }
-    this.sceneInfra.scene.add(this.axisGroup)
+    sceneInfra.scene.add(axisGroup)
 
-    this.updateSketchGrid()
+    updateSketchGrid()
   }
 
-  updateSketchGrid() {
-    const gridRenderer = this.axisGroup?.children.find(
+  function updateSketchGrid() {
+    const gridRenderer = axisGroup?.children.find(
       (child) => child instanceof InfiniteGridRenderer
     )
-    const settings = this.getSettings?.()
+    const settings = getSettings()
     const showSketchGrid = settings?.modeling.showSketchGrid.current ?? false
-    const xAxis = this.axisGroup?.getObjectByName(X_AXIS)
-    const yAxis = this.axisGroup?.getObjectByName(Y_AXIS)
-    setAxisVisualVisibility(xAxis, showSketchGrid)
-    setAxisVisualVisibility(yAxis, showSketchGrid)
-
+    setSketchAxesVisible(axisGroup, showSketchGrid)
     if (!gridRenderer) {
       return
     }
@@ -283,12 +241,10 @@ export class SceneEntities {
     const majorGridSpacing = settings.modeling.majorGridSpacing.current ?? 1
     const minorGridsPerMajor = settings.modeling.minorGridsPerMajor.current ?? 4
 
-    const camera = this.sceneInfra.camControls.camera
-    const viewportSize = this.sceneInfra.renderer.getDrawingBufferSize(
-      new Vector2()
-    )
+    const camera = sceneInfra.camControls.camera
+    const viewportSize = sceneInfra.renderer.getDrawingBufferSize(new Vector2())
     // Choose grid colors based on app theme: dark = existing colors, light = subtle gray
-    const isLight = getResolvedTheme(this.sceneInfra.theme) === Themes.Light
+    const isLight = getResolvedTheme(sceneInfra.theme) === Themes.Light
     const majorColor: [number, number, number, number] = isLight
       ? [0.3, 0.3, 0.3, 1.0]
       : [0.7, 0.7, 0.7, 1.0]
@@ -315,16 +271,16 @@ export class SceneEntities {
     })
   }
 
-  removeSketchGrid() {
-    if (!this.axisGroup) return
-    this.sceneInfra.scene.remove(this.axisGroup)
-    disposeGroupChildren(this.axisGroup)
-    this.axisGroup = null
+  function removeSketchGrid() {
+    if (!axisGroup) return
+    sceneInfra.scene.remove(axisGroup)
+    disposeGroupChildren(axisGroup)
+    axisGroup = null
   }
 
-  tearDownSketch({ removeAxis = true }: { removeAxis?: boolean }) {
-    if (removeAxis) this.removeSketchGrid()
-    this.sceneInfra.camControls.enableRotate = true
+  function tearDownSketch({ removeAxis = true }: { removeAxis?: boolean }) {
+    if (removeAxis) removeSketchGrid()
+    sceneInfra.camControls.enableRotate = true
   }
 
   /**
@@ -336,9 +292,9 @@ export class SceneEntities {
    * @param  entityId - The ID of the entity for which orientation details are being fetched.
    * @returns A promise that resolves with the orientation details of the face.
    */
-  async getFaceDetails(entityId: string): Promise<GetSketchModePlane> {
+  async function getFaceDetails(entityId: string): Promise<GetSketchModePlane> {
     // TODO mode engine connection to allow batching returns and batch the following
-    await this.engineCommandManager.sendSceneCommand({
+    await engineCommandManager.sendSceneCommand({
       type: 'modeling_cmd_req',
       cmd_id: uuidv4(),
       cmd: {
@@ -349,7 +305,7 @@ export class SceneEntities {
         entity_id: entityId,
       },
     })
-    let resp = await this.engineCommandManager.sendSceneCommand({
+    let resp = await engineCommandManager.sendSceneCommand({
       type: 'modeling_cmd_req',
       cmd_id: uuidv4(),
       cmd: { type: 'get_sketch_mode_plane' },
@@ -371,7 +327,7 @@ export class SceneEntities {
         faceInfo = mr.data
       }
     }
-    await this.engineCommandManager.sendSceneCommand({
+    await engineCommandManager.sendSceneCommand({
       type: 'modeling_cmd_req',
       cmd_id: uuidv4(),
       cmd: { type: 'sketch_mode_disable' },
@@ -385,4 +341,20 @@ export class SceneEntities {
       }
     )
   }
+
+  const entities = {
+    intersectionPlane,
+    sketchSolveGroup,
+    initSketchSolveEntityOrientation,
+    updateSketchGrid,
+    removeSketchGrid,
+    tearDownSketch,
+    getFaceDetails,
+    onCamChange,
+    dispose,
+  }
+  sceneInfra.camControls.cameraChange.add(refreshCamera)
+  sceneInfra.baseUnitChange.add(refreshCamera)
+  return entities
 }
+export type SceneEntities = ReturnType<typeof createSceneEntities>

@@ -1,11 +1,11 @@
+import type { FeatureTreeActions } from '@src/lib/kcl/featureTree/actions'
+import type { ModelingEdit } from '@src/lang/modelingWorkflows'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ContextMenuItem } from '@src/components/ContextMenu'
 import { RowItemWithIconMenuAndToggle } from '@src/components/RowItemWithIconMenuAndToggle'
 import { VisibilityToggle } from '@src/components/VisibilityToggle'
-import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
-import { useModelingContext } from '@src/hooks/useModelingContext'
-import type { KclManager } from '@src/lang/KclManager'
-import type { ModelingMachineContextValue } from '@src/machines/modelingMachineContext'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import { toUtf16 } from '@src/lang/errors'
 import { sourceRangeFromRust } from '@src/lang/sourceRange'
 import {
@@ -13,15 +13,11 @@ import {
   getCodeRefsByArtifactId,
 } from '@src/lang/std/artifactGraph'
 import type { ArtifactGraph } from '@src/lang/wasm'
-import { useSingletons } from '@src/lib/boot'
 import { sendSelectionEvent } from '@src/lib/kcl/featureTree'
 import { buildFeatureTreeBodies } from '@src/lib/kcl/featureTree/model'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
 import {
   type HideOperation,
   indexHideOperations,
-  onDelete,
-  onHide,
   onUnhide,
 } from '@src/lib/operations'
 import { err } from '@src/lib/trap'
@@ -31,31 +27,15 @@ import toast from 'react-hot-toast'
 
 type SolidArtifact = Artifact & { type: 'compositeSolid' | 'sweep' | 'pattern' }
 
-type BodiesHost = Pick<
-  ModelingMachineContextValue,
-  'actor' | 'context' | 'send'
-> & {
-  kclManager: KclManager
+type BodiesHost = {
+  actions: Pick<
+    FeatureTreeActions,
+    'selection' | 'select' | 'hide' | 'deleteObjects'
+  >
+  kclManager: ModelingEdit &
+    Pick<SceneInput, 'isShiftDown'> &
+    Pick<ModelingResults, 'artifactGraph' | 'ast' | 'execStateSignal'>
   readOnly: boolean
-}
-
-export function BodiesPane(props: AreaTypeComponentProps) {
-  const { kclManager } = useSingletons()
-  const modeling = useModelingContext()
-  return (
-    <LayoutPanel
-      title={props.layout.label}
-      id={`${props.layout.id}-pane`}
-      className="border-none"
-    >
-      <LayoutPanelHeader
-        id={props.layout.id}
-        icon="model"
-        title={props.layout.label}
-      />
-      <BodiesContents host={{ ...modeling, kclManager, readOnly: false }} />
-    </LayoutPanel>
-  )
 }
 
 export function BodiesContents({ host }: { host: BodiesHost }) {
@@ -94,13 +74,8 @@ function BodyItem({
   patternIndex?: number
   host: BodiesHost
 }) {
-  const {
-    kclManager,
-    readOnly,
-    actor: modelingActor,
-    context: modelingContext,
-    send: modelingSend,
-  } = host
+  useSignals()
+  const { kclManager, readOnly, actions } = host
 
   const sourceRange = sourceRangeFromRust(artifact.codeRef.range)
   const codeRef = getCodeRefsByArtifactId(artifact.id, artifactGraph)?.[0] ?? {
@@ -119,38 +94,29 @@ function BodyItem({
   }
 
   const isSelected = engineEntityId
-    ? modelingContext.selectionRanges.graphSelections.some(
+    ? actions.selection.value.graphSelections.some(
         (selection) => selection.engineEntityId === engineEntityId
       )
-    : kclManager.editorState.selection.main.from >=
+    : kclManager.source.editorState.selection.main.from >=
         toUtf16(sourceRange[0], kclManager.code) &&
-      kclManager.editorState.selection.main.to <=
+      kclManager.source.editorState.selection.main.to <=
         toUtf16(sourceRange[1], kclManager.code)
   const onSelect = () => {
     if (readOnly) return
     if (engineEntityId) {
-      modelingSend({
-        type: 'Set selection',
-        data: {
-          selectionType: 'singleCodeCursor',
-          selection,
-        },
-      })
+      actions.select({ selectionType: 'singleCodeCursor', selection })
       return
     }
 
     sendSelectionEvent({
       sourceRange,
       kclManager,
-      modelingSend,
+      select: actions.select,
     })
   }
   const handleDelete = () => {
     onSelect()
-    onDelete({
-      modelingActor,
-      objects: selections,
-    })
+    actions.deleteObjects(selections)
   }
 
   return (
@@ -178,12 +144,7 @@ function BodyItem({
               visible={hideOperation === undefined}
               onVisibilityChange={() => {
                 if (hideOperation === undefined) {
-                  onHide({
-                    ast: kclManager.ast,
-                    artifactGraph: kclManager.artifactGraph,
-                    modelingActor,
-                    objects: selections,
-                  })
+                  actions.hide(selections)
                 } else {
                   onUnhide({
                     hideOperation,

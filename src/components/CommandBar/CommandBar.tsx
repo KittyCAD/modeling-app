@@ -11,7 +11,7 @@ import { useApp } from '@src/lib/boot'
 import { useCommandPanel } from '@src/lib/commandBar/useCommandPanel'
 import type { Command, CommandArgument } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
-import useHotkeyWrapper from '@src/lib/hotkeyWrapper'
+import { useHotkeys } from 'react-hotkeys-hook'
 import { interactions } from '@src/lib/interactionPerformance/definitions'
 import {
   commandScopeService,
@@ -27,7 +27,7 @@ import { useLocation } from 'react-router-dom'
 
 export const CommandBar = () => {
   const { pathname } = useLocation()
-  const { commands: cmd, project, registry } = useApp()
+  const { commands: cmd, registry } = useApp()
   const commandScopes = registry.optional(commandScopeService)
   const commandBarState = cmd.useState()
   const isCommandBarOpen = !commandBarState.matches('Closed')
@@ -121,15 +121,11 @@ export const CommandBar = () => {
   }, [pathname])
 
   // Hook up keyboard shortcuts
-  useHotkeyWrapper(
-    ['esc'],
-    () => cmd.send({ type: 'Close' }),
-    project?.executingEditor.value ?? undefined,
-    {
-      enableOnFormTags: true,
-      enableOnContentEditable: true,
-    }
-  )
+  useHotkeys(['esc'], () => cmd.send({ type: 'Close' }), {
+    preventDefault: true,
+    enableOnFormTags: true,
+    enableOnContentEditable: true,
+  })
 
   function stepBack() {
     const entries = (

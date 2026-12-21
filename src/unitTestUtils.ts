@@ -1,6 +1,11 @@
+import type { ModelingServices } from '@src/lib/kcl/modeling/controller'
+import { execStateFromRust } from '@src/lang/wasm'
+import { testPrograms } from '@src/lang/testHelpers/program'
+import type { ParseResult } from '@src/lang/wasm'
+import { compilationIssuesToDiagnostics } from '@src/lang/errors'
+import type { Diagnostic } from '@codemirror/lint'
 import { onTestFinished } from 'vitest'
-import type { ModelingMachineInput } from '@src/machines/modelingSharedTypes'
-import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
+import type { ModelingSessionInput } from '@src/lib/kcl/modeling/sessionController'
 import { getSettingsFromActorContext } from '@src/lib/settings/settingsUtils'
 import { signal } from '@preact/signals-core'
 import env from '@src/env'
@@ -13,7 +18,21 @@ import {
   ARG_LENGTH_Y,
 } from '@src/lang/constants'
 import { createArrayExpression } from '@src/lang/create'
-import { KclManager } from '@src/lang/KclManager'
+import type { ExecuteCode } from '@src/lib/kcl/execution/results'
+import type { SketchDocument } from '@src/lib/kcl/sketch/document'
+import type { ModelingController } from '@src/lib/kcl/modeling/interaction'
+import { planeVisibility } from '@src/lib/kcl/scene/planes'
+import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
+import { readModelingResults } from '@src/lib/kcl/execution/results'
+import { bindModelingSource } from '@src/lib/kcl/modeling/source'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import { SceneInfra } from '@src/clientSideScene/sceneInfra'
+import { createEmptyAst } from '@src/editor/plugins/ast'
+import { emptyExecState, parse, resultIsOk } from '@src/lang/wasm'
+import { createEditorDocument } from '@src/lib/editors/document'
+import { createModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
+import { sketchHistory } from '@src/lib/kcl/registry/checkpoints'
+import { executeAst } from '@src/lang/langHelpers'
 import { findKwArg, findKwArgAny } from '@src/lang/util'
 import type { CallExpressionKw, Expr } from '@src/lang/wasm'
 import {
@@ -24,7 +43,6 @@ import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { EngineConnectionManagerEvents } from '@src/lib/engineConnection/utils'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { MachineManager } from '@src/lib/MachineManager'
-import { createTextFileIO } from '@src/lib/projectSession/textFileIO'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { createRustContext } from '@src/lib/rustContext'
 import { createSettings } from '@src/lib/settings/initialSettings'
@@ -74,7 +92,7 @@ export function findAngleLengthPair(call: CallExpressionKw): Expr | undefined {
 
 /**
  * A user-features service whose fetch has already settled, so gated code
- * (e.g. `KclManager.executeCode`) proceeds immediately in tests.
+ * proceeds immediately in tests.
  */
 export function createSettledUserFeaturesForTest(): UserFeaturesSettleService {
   return {
@@ -133,23 +151,13 @@ export async function buildTheWorldAndConnectToEngine({
     engineCommandManager,
     settingsActor
   )
-  const kclManager = new KclManager('some-file', '', {
+  const kclManager = createTestInteraction({
     fileOperations: testFileOperations,
-    textFileIO: createTextFileIO(testFileOperations, {
-      watch: () => {},
-      unwatch: () => {},
-    }),
     wasmInstancePromise: instancePromise,
-    settings: settingsActor,
-    kclExecutionSettings: createTestKclExecutionSettings(() =>
-      getSettingsFromActorContext(settingsActor)
-    ),
     commandBar: commandBarActor,
     engineCommandManager,
     rustContext,
-    userFeatures: createSettledUserFeaturesForTest(),
     project: signal(createProjectForTest()),
-    projectPath: signal('some-project'),
   })
   const dispose = () => {
     kclManager.close()
@@ -262,10 +270,7 @@ export async function buildTheWorldNode() {
 }
 
 // Initialize all the singletons and the WASM blob but do not connect to the engine
-export async function buildTheWorldAndNoEngineConnection(
-  mockWasm = false,
-  userFeatures: UserFeaturesSettleService = createSettledUserFeaturesForTest()
-) {
+export async function buildTheWorldAndNoEngineConnection(mockWasm = false) {
   const instancePromise = mockWasm
     ? Promise.resolve({} as ModuleType)
     : loadWasm()
@@ -296,23 +301,13 @@ export async function buildTheWorldAndNoEngineConnection(
     engineCommandManager,
     settingsActor
   )
-  const kclManager = new KclManager('some-file', '', {
+  const kclManager = createTestInteraction({
     fileOperations: testFileOperations,
-    textFileIO: createTextFileIO(testFileOperations, {
-      watch: () => {},
-      unwatch: () => {},
-    }),
     wasmInstancePromise: instancePromise,
-    settings: settingsActor,
-    kclExecutionSettings: createTestKclExecutionSettings(() =>
-      getSettingsFromActorContext(settingsActor)
-    ),
     commandBar: commandBarActor,
     engineCommandManager,
     rustContext,
-    userFeatures,
     project: signal(createProjectForTest()),
-    projectPath: signal('some-project'),
   })
   settingsActor.start()
   return {
@@ -321,6 +316,13 @@ export async function buildTheWorldAndNoEngineConnection(
     rustContext: kclManager.rustContext,
     sceneInfra: kclManager.sceneInfra,
     kclManager,
+    geometry: kclManager,
+    sketchModel: kclManager,
+    fields: kclManager,
+    selectionEditor: kclManager,
+    results: kclManager,
+    output: kclManager,
+    sketchDocument: kclManager,
     sceneEntitiesManager: kclManager.sceneEntitiesManager,
     commandBarActor,
     settingsActor,
@@ -329,7 +331,13 @@ export async function buildTheWorldAndNoEngineConnection(
 }
 
 /** Complete legacy machine dependencies for integration tests without an engine connection. */
-export async function buildModelingMachineInput(): Promise<ModelingMachineInput> {
+export async function buildModelingMachineInput(): Promise<
+  ModelingSessionInput &
+    Pick<
+      Awaited<ReturnType<typeof buildTheWorldAndNoEngineConnection>>,
+      'commandBarActor' | 'kclManager'
+    >
+> {
   const world = await buildTheWorldAndNoEngineConnection()
   onTestFinished(() => {
     world.kclManager.close()
@@ -338,5 +346,154 @@ export async function buildModelingMachineInput(): Promise<ModelingMachineInput>
     world.settingsActor.stop()
     world.commandBarActor.stop()
   })
-  return { ...world, wasmInstance: world.instance }
+  return {
+    ...world,
+    wasmInstance: world.instance,
+    isCommandOpen: () => !world.commandBarActor.getSnapshot().matches('Closed'),
+  }
+}
+
+/** Test worlds use the same shared history as a Modeling view. */
+export function createTestInteraction(deps: InteractionInputs, initial = '') {
+  const source = createEditorDocument(initial, () => true)
+  const editor = {
+    ...source.document,
+    get state() {
+      return source.document.state
+    },
+    id: Symbol(),
+    classification: signal(undefined),
+    src: signal<string | undefined>('some-file'),
+    readOnly: signal(false),
+  }
+  sketchHistory.capability.setup({
+    editor,
+    onDispose: (fn) =>
+      editor.signal.addEventListener('abort', fn, { once: true }),
+  })
+  const document = createModelingDocumentAdapter(
+    editor,
+    (text) => {
+      if (wasm) publish(text, wasm)
+    },
+    () => undefined
+  )
+  const sceneInfra = new SceneInfra(
+    deps.engineCommandManager,
+    deps.wasmInstancePromise,
+    () => getSettingsFromActorContext(deps.rustContext.settingsActor)
+  )
+  const entities = sceneInfra.acquireSketchEntities()
+  const state = signal(emptyExecState())
+  const executing = signal(false)
+  let wasm: ModuleType | undefined
+  void deps.wasmInstancePromise.then((instance) => {
+    wasm = instance
+  })
+  const executedSource = signal(initial)
+  const ast = signal(createEmptyAst())
+  const version = signal<ParseResult['kclVersion']>(null)
+  const parseDiagnostics = signal<Diagnostic[]>([])
+  function publish(code: string, instance: ModuleType) {
+    const parsed = parse(code, instance)
+    version.value = parsed instanceof Error ? null : parsed.kclVersion
+    parseDiagnostics.value =
+      parsed instanceof Error
+        ? []
+        : compilationIssuesToDiagnostics(parsed.errors, code)
+    if (parsed instanceof Error || !resultIsOk(parsed)) return null
+    ast.value = parsed.program
+    return parsed.program
+  }
+
+  const results = readModelingResults(
+    'some-file',
+    document.code,
+    {
+      version,
+      parseDiagnostics,
+      events: new EventTarget(),
+      failed: signal(false),
+      logs: signal([]),
+      executing,
+      state,
+      fileSettings: signal({}),
+      executedSource,
+    },
+    ast
+  )
+  const executeCode: ExecuteCode = async (
+    code = document.code.peek(),
+    options = {}
+  ) => {
+    const instance = await deps.wasmInstancePromise
+    if (editor.signal.aborted || code !== document.code.peek()) return
+    const program = publish(code, instance)
+    if (!program) return
+    executing.value = true
+    try {
+      const result = await executeAst({
+        ast: program,
+        rustContext: deps.rustContext,
+        path: results.path,
+      })
+      state.value = result.execState
+      results.errorsSignal.value = result.errors
+      executedSource.value = code
+    } finally {
+      executing.value = false
+    }
+    if (!editor.signal.aborted && code === document.code.peek())
+      await options.frameScene?.()
+  }
+  const syncSketchSolveOutcome: SketchDocument['syncSketchSolveOutcome'] = (
+    text,
+    delta
+  ) => {
+    executedSource.value = text
+    const next = execStateFromRust(delta.exec_outcome)
+    state.value = {
+      ...next,
+      namedViews: next.namedViews ?? state.peek().namedViews,
+    }
+  }
+  const model = Object.assign(results, deps, {
+    controller: undefined as ModelingController | undefined,
+    astSignal: ast,
+    sceneInfra,
+    sceneEntitiesManager: entities,
+    source: bindModelingSource(
+      document,
+      document.bind(() => {}),
+      deps.wasmInstancePromise,
+      executeCode,
+      results.diagnosticsSignal
+    ),
+    executeCode,
+    syncSketchSolveOutcome,
+    sketchExecuted: () => {},
+    flushPendingEditorExecution: async () => {},
+    ...planeVisibility(deps.rustContext, deps.engineCommandManager),
+    selectionFilter: signal(defaultSelectionFilter),
+    isShiftDown: false,
+    close() {
+      document.dispose()
+      entities.dispose()
+      source.dispose()
+    },
+  })
+  testPrograms.set(model, { ast, executedSource })
+  return model
+}
+
+/** Session tests without a mounted canvas still run real controller transitions. */
+export const headlessSceneControls: ModelingServices['controls'] = {
+  restoreScene: () => {},
+  setPlanes: () => {},
+  filter: () => {},
+  stop: () => {},
+  setPlane: () => {},
+  enterSketch: () => {},
+  animate: () => {},
+  centerOnSelection: () => {},
 }

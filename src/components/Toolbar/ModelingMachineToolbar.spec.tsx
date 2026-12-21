@@ -1,37 +1,32 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { toolbarInputs, toolbarActions } from '@src/lib/kcl/machine/toolbar'
+import type { ModelingServices } from '@src/lib/kcl/modeling/controller'
+import { createModelingSession } from '@src/lib/kcl/modeling/sessionController'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { createActor } from 'xstate'
 vi.mock('@src/lib/boot', () => ({
   app: {},
   useApp: () => {
     throw new Error('Toolbar used the global app')
-  },
-  useSingletons: () => {
-    throw new Error('Toolbar used global singletons')
   },
 }))
 import {
   ModelingMachineToolbar,
   type ModelingMachineToolbarHost,
 } from '@src/components/Toolbar/ModelingMachineToolbar'
-import { createModelingLogic } from '@src/machines/modelingMachine'
-import { buildModelingMachineInput } from '@src/unitTestUtils'
+import {
+  headlessSceneControls,
+  buildModelingMachineInput,
+} from '@src/unitTestUtils'
 import { buildToolbarConfig } from '@src/lib/toolbar'
-import { createEmptyAst } from '@src/editor/plugins/ast'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
 import { EngineConnectionStateType } from '@src/lib/engineConnection/utils'
 
 async function fixture() {
   const input = await buildModelingMachineInput()
-  const machine = createModelingLogic({
-    controls: {
-      restoreScene: () => {},
-      setPlanes: () => {},
-      filter: () => {},
-      stop: () => {},
-    },
-  })
-  const actor = createActor(machine, { input }).start()
+  const machine: Partial<ModelingServices> = {
+    controls: headlessSceneControls,
+  }
+  const actor = createModelingSession(input, machine).start()
   const toolbarConfig = buildToolbarConfig({ send: vi.fn() })
   toolbarConfig.modeling.items = [
     {
@@ -40,7 +35,7 @@ async function fixture() {
       icon: 'sketch',
       status: 'available',
       links: [],
-      onClick: ({ modelingSend }) => modelingSend({ type: 'Enter sketch' }),
+      onClick: ({ actions }) => actions.enterSketch(),
     },
   ]
   toolbarConfig.onlyCancel.items = [
@@ -49,7 +44,7 @@ async function fixture() {
       title: 'Cancel',
       status: 'available',
       links: [],
-      onClick: ({ modelingSend }) => modelingSend({ type: 'Cancel' }),
+      onClick: ({ actions }) => actions.cancel(),
     },
   ]
   const host: ModelingMachineToolbarHost = {
@@ -59,10 +54,6 @@ async function fixture() {
     keymapTree: { items: [], root: { children: new Map(), items: [] } },
     keymapScopes: [],
     platform: '',
-    wasmInstance: input.wasmInstance,
-    ast: createEmptyAst(),
-    artifactGraph: new Map(),
-    editorHasFocus: false,
     execute: { run: vi.fn(async () => {}), keystrokes: undefined },
     toasts: [],
   }
@@ -73,13 +64,15 @@ async function fixture() {
     disabled?: boolean
     unrendered?: boolean
   }) {
-    const snapshot = actor.getSnapshot()
     return (
       <ModelingMachineToolbar
-        state={snapshot}
-        context={snapshot.context}
-        send={(event) => actor.send(event)}
-        actor={actor}
+        {...toolbarInputs(
+          actor,
+          input.results,
+          input.wasmInstance,
+          toolbarActions(actor.send, vi.fn()),
+          false
+        )}
         isExecuting={disabled}
         disableModelingForUnrenderedChanges={unrendered}
         overallState={NetworkHealthState.Ok}
@@ -112,8 +105,8 @@ it('uses the supplied machine for awaiting-target and cancel toolbars without to
     const a = within(screen.getByRole('region', { name: 'First' })),
       b = within(screen.getByRole('region', { name: 'Second' }))
     fireEvent.click(a.getByRole('button', { name: 'Start Sketch' }))
-    expect(first.actor.getSnapshot().matches('Sketch no face')).toBe(true)
-    expect(second.actor.getSnapshot().matches('idle')).toBe(true)
+    expect(first.actor.pickingPlane.peek()).toBe(true)
+    expect(second.actor.idle.peek()).toBe(true)
     view.rerender(
       <>
         <section aria-label="First">
@@ -129,16 +122,7 @@ it('uses the supplied machine for awaiting-target and cancel toolbars without to
     ).toBeInTheDocument()
     expect(b.getByRole('button', { name: 'Start Sketch' })).toBeEnabled()
     fireEvent.click(a.getByRole('button', { name: 'Cancel' }))
-    expect(first.actor.getSnapshot().matches('idle')).toBe(true)
-    act(() =>
-      second.actor.send({
-        type: 'show non-visual constraints changed',
-        data: { value: true },
-      })
-    )
-    expect(first.actor.getSnapshot().context.showNonVisualConstraints).toBe(
-      false
-    )
+    expect(first.actor.idle.peek()).toBe(true)
   } finally {
     first.actor.stop()
     second.actor.stop()

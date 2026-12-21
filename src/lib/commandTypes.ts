@@ -3,14 +3,6 @@ import type { KclExpressionInputContext } from '@src/components/CommandBar/Comma
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EntityType } from '@kittycad/lib'
 import type { ReactNode, RefObject } from 'react'
-import type {
-  Actor,
-  ActorRefFrom,
-  AnyActorLogic,
-  AnyStateMachine,
-  ContextFrom,
-  EventFromLogic,
-} from 'xstate'
 
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
@@ -19,14 +11,34 @@ import type { Artifact } from '@src/lang/std/artifactGraph'
 import type { Expr, Name, VariableDeclaration } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type {
-  CommandBarContext,
-  commandBarMachine,
-} from '@src/machines/commandBarMachine'
+import type { CommandBarContext } from '@src/machines/commandBarMachine'
 
 /** A dialog needs an event target with a readable snapshot. Its owner can
  * supply a statechart or an independent view controller. */
-export type CommandSource = AnyActorLogic & { id: string }
+export type CommandSource = {
+  id: string
+  transition(
+    state: never,
+    event: { type: string },
+    ...rest: never[]
+  ): { context: any }
+}
+export type CommandEvent<T extends CommandSource> = Parameters<
+  T['transition']
+>[1]
+export type CommandTarget<T extends CommandSource> = {
+  getSnapshot(): ReturnType<T['transition']>
+  send(event: CommandEvent<T>): void
+  subscribe(
+    observer:
+      | ((state: ReturnType<T['transition']>) => void)
+      | {
+          next?: (state: ReturnType<T['transition']>) => void
+          complete?: () => void
+          error?: (cause: unknown) => void
+        }
+  ): { unsubscribe(): void }
+}
 export type CommandContext<T extends CommandSource> = ReturnType<
   T['transition']
 >['context']
@@ -105,7 +117,7 @@ export type FiltersConfig = FileFilter[]
 export type CommandScopes = readonly [string, ...string[]]
 
 export type StateMachineCommandSetSchema<T extends CommandSource> = Partial<{
-  [EventType in EventFromLogic<T>['type']]: Record<string, any>
+  [EventType in CommandEvent<T>['type']]: Record<string, any>
 }>
 
 /**
@@ -118,9 +130,9 @@ export type StateMachineCommandSetConfig<
   T extends CommandSource,
   Schema extends StateMachineCommandSetSchema<T>,
 > = Partial<{
-  [EventType in EventFromLogic<T>['type']]:
-    | CommandConfig<T, EventFromLogic<T>['type'], Schema[EventType]>
-    | CommandConfig<T, EventFromLogic<T>['type'], Schema[EventType]>[]
+  [EventType in CommandEvent<T>['type']]:
+    | CommandConfig<T, CommandEvent<T>['type'], Schema[EventType]>
+    | CommandConfig<T, CommandEvent<T>['type'], Schema[EventType]>[]
 }>
 
 export type CommandReviewValidationDetails = {
@@ -135,7 +147,7 @@ export type CommandReviewValidationError = Error & {
 
 export type Command<
   T extends CommandSource = CommandSource,
-  CommandName extends EventFromLogic<T>['type'] = EventFromLogic<T>['type'],
+  CommandName extends CommandEvent<T>['type'] = CommandEvent<T>['type'],
   CommandSchema extends
     StateMachineCommandSetSchema<T>[CommandName] = StateMachineCommandSetSchema<T>[CommandName],
 > = {
@@ -148,9 +160,9 @@ export type Command<
     | ((commandBarContext: CommandBarContext) => ReactNode)
   reviewValidation?: (
     context: CommandBarContext,
-    machineActor?: ActorRefFrom<T>
+    machineActor?: CommandTarget<T>
   ) => Promise<undefined | CommandReviewValidationError>
-  machineActor?: Actor<T>
+  machineActor?: CommandTarget<T>
   /** Capture an invocation target before opening command arguments. */
   prepare?: () => Command | undefined
   /** Place this invocation's argument and review panels next to its launcher. */
@@ -177,7 +189,7 @@ export type Command<
 
 export type CommandConfig<
   T extends CommandSource = CommandSource,
-  CommandName extends EventFromLogic<T>['type'] = EventFromLogic<T>['type'],
+  CommandName extends CommandEvent<T>['type'] = CommandEvent<T>['type'],
   CommandSchema extends
     StateMachineCommandSetSchema<T>[CommandName] = StateMachineCommandSetSchema<T>[CommandName],
 > = Omit<
@@ -206,7 +218,7 @@ export type CommandConfig<
 
 export type CommandArgumentConfig<
   OutputType,
-  C = ContextFrom<AnyStateMachine>,
+  C = CommandContext<CommandSource>,
 > = {
   /** Whether to offer this argument in the current machine context. */
   available?: (context: C) => boolean
@@ -251,7 +263,7 @@ export type CommandArgumentConfig<
       defaultValue?:
         | OutputType
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: C,
             wasmInstance?: ModuleType
           ) => OutputType)
@@ -288,7 +300,7 @@ export type CommandArgumentConfig<
       defaultValue?:
         | string
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: C,
             wasmInstance?: ModuleType
           ) => string)
@@ -298,7 +310,7 @@ export type CommandArgumentConfig<
       defaultValue?:
         | OutputType
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: C,
             wasmInstance?: ModuleType
           ) => OutputType)
@@ -322,7 +334,7 @@ export type CommandArgumentConfig<
       defaultValue?:
         | OutputType
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: C,
             wasmInstance?: ModuleType
           ) => OutputType)
@@ -333,7 +345,7 @@ export type CommandArgumentConfig<
       defaultValue?:
         | OutputType
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: C,
             wasmInstance?: ModuleType
           ) => OutputType)
@@ -346,7 +358,7 @@ export type CommandArgumentConfig<
       defaultValue?:
         | OutputType
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: C,
             wasmInstance?: ModuleType
           ) => OutputType)
@@ -362,7 +374,7 @@ export type CommandArgumentConfig<
       defaultValue?:
         | string
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: C,
             wasmInstance?: ModuleType
           ) => string)
@@ -378,7 +390,7 @@ export type CommandArgumentConfig<
       defaultValue?:
         | string
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: C,
             wasmInstance?: ModuleType
           ) => string)
@@ -426,7 +438,7 @@ export type CommandArgument<
   /** Collapse this field under Advanced; its value is still submitted. */
   dialog?: { advanced?: boolean }
   skip?: boolean
-  machineActor?: Actor<T>
+  machineActor?: CommandTarget<T>
   /** For showing a summary display of the current value, such as in
    *  the command bar's header
    */
@@ -445,7 +457,7 @@ export type CommandArgument<
       defaultValue?:
         | OutputType
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => OutputType)
@@ -486,7 +498,7 @@ export type CommandArgument<
       defaultValue?:
         | string
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => string)
@@ -496,7 +508,7 @@ export type CommandArgument<
       defaultValue?:
         | OutputType
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => OutputType)
@@ -512,7 +524,7 @@ export type CommandArgument<
       defaultValue?:
         | OutputType
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => OutputType)
@@ -534,7 +546,7 @@ export type CommandArgument<
       defaultValue?:
         | OutputType
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => OutputType)
@@ -544,7 +556,7 @@ export type CommandArgument<
       defaultValue?:
         | OutputType
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => OutputType)
@@ -554,7 +566,7 @@ export type CommandArgument<
       defaultValue?:
         | OutputType
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => OutputType)
@@ -569,7 +581,7 @@ export type CommandArgument<
       defaultValue?:
         | string
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => string)
@@ -584,7 +596,7 @@ export type CommandArgument<
       defaultValue?:
         | string
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: CommandBarContext,
             machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => string)

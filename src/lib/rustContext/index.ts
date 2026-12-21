@@ -1,3 +1,4 @@
+import { createCheckpointReplay } from '@src/lib/kcl/execution/checkpointReplay'
 import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import type { WebSocketResponse } from '@kittycad/lib'
 
@@ -135,11 +136,11 @@ const recoveries = new WeakMap<
  *
  * Any editor or executor refactor must preserve this contract.
  *
- * Regression coverage: `KclManager.spec.ts`, "KclManager resolved views".
  */
 class RustContext {
   #ctxInstance: Context | null = null
   #initialization: Promise<Context> | undefined
+  readonly checkpointReplay = createCheckpointReplay(this)
   private contextChanged = new AbortController()
   private moduleGeneration = 0
   private destroyed = false
@@ -184,6 +185,7 @@ class RustContext {
     const changed = this.contextChanged
     this.contextChanged = new AbortController()
     this.modulePromise = modulePromise
+    this.checkpointReplay.invalidate()
     this.moduleGeneration += 1
     // Published wrappers may still be held by in-flight AST calls. Their
     // wasm-bindgen finalizer frees them after those references are released.
@@ -280,6 +282,7 @@ class RustContext {
 
   /** Project lifecycle method for WASM, setting up initial snapshot of project */
   async sendOpenProject(currentFilePath: string | null, kclFiles: ApiFile[]) {
+    this.checkpointReplay.invalidate()
     this.namedViewsInvalidated.dispatch()
     const snapshot = {
       currentFilePath,
@@ -1262,6 +1265,7 @@ class RustContext {
   }
 
   async clearSketchCheckpoints(): Promise<void> {
+    this.checkpointReplay.invalidate()
     return await this.withContext(async (instance) => {
       try {
         await instance.clear_sketch_checkpoints()
@@ -1355,6 +1359,7 @@ class RustContext {
   /** Clean up resources */
   destroy() {
     this.destroyed = true
+    this.checkpointReplay.invalidate()
     this.moduleGeneration += 1
     this.#ctxInstance = null
     this.#initialization = undefined

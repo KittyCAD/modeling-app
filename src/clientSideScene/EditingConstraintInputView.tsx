@@ -1,41 +1,39 @@
+import type { SketchHandle } from '@src/lib/kcl/sketch/session'
+import type { SketchSnapshot } from '@src/lib/kcl/sketch/controller'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import { submitConstraintEdit } from '@src/clientSideScene/submitConstraintEdit'
 import { KclInputView } from '@src/components/KclInputView'
 import type { AppSettingsSystem } from '@src/lib/app'
-import { useModelingContext } from '@src/hooks/useModelingContext'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
-import type { modelingMachine } from '@src/machines/modelingMachine'
 import {
   calculateDimensionLabelScreenPosition,
   getConstraintObject,
   isConstraintWithSource,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
-import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
-import { useSelector } from '@xstate/react'
 import { use, useCallback, useEffect, useState } from 'react'
-import type { SnapshotFrom } from 'xstate'
 
 export const EditingConstraintInputView = ({
-  kclManager,
+  sketch,
+  sceneInfra,
+  rustContext,
+  variablesSignal,
   settings,
 }: {
-  kclManager: KclManager
+  sketch?: Pick<SketchHandle, 'snapshot' | 'send' | 'getSnapshot'>
+  rustContext: InteractionInputs['rustContext']
+  sceneInfra: SceneInput['sceneInfra']
+  variablesSignal: ModelingResults['variablesSignal']
   settings: AppSettingsSystem
 }) => {
   useSignals()
-  const { sceneInfra, rustContext } = kclManager
+
   const currentSettings = settings.useSettings()
   const wasm = use(rustContext.wasmInstancePromise)
-  const { state } = useModelingContext()
-  const editingConstraintId = useSelector(
-    state.children.sketchSolveMachine,
-    (snapshot) =>
-      isSketchSolveSnapshot(snapshot)
-        ? snapshot.context.editingConstraintId
-        : undefined
-  )
-
+  const state = sketch?.snapshot.value
+  const editingConstraintId = state?.context.editingConstraintId
   const [position, setPosition] = useState<[number, number]>(() => {
     return (
       (editingConstraintId !== undefined &&
@@ -68,10 +66,9 @@ export const EditingConstraintInputView = ({
 
     // Stop listening when editingConstraintId becomes undefined (we're no longer editing) and on unmount
     return removeListener
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingConstraintId])
+  }, [editingConstraintId, state, sceneInfra])
 
-  const sketchSolveActor = state.children.sketchSolveMachine
+  const sketchSolveActor = sketch
 
   const onEditSubmit = useCallback(
     async (value: string) => {
@@ -95,7 +92,7 @@ export const EditingConstraintInputView = ({
       host={{
         settings: currentSettings,
         wasm,
-        variables: kclManager.variablesSignal.value,
+        variables: variablesSignal.value,
       }}
       initialValue={getInitialDimension(editingConstraintId, state)}
       x={position[0]}
@@ -106,23 +103,9 @@ export const EditingConstraintInputView = ({
   ) : null
 }
 
-function isSketchSolveSnapshot(
-  snapshot: unknown
-): snapshot is SnapshotFrom<typeof sketchSolveMachine> {
-  return !!(
-    snapshot &&
-    typeof snapshot === 'object' &&
-    'context' in snapshot &&
-    snapshot.context &&
-    typeof snapshot.context === 'object' &&
-    'editingConstraintId' in snapshot.context &&
-    'sketchId' in snapshot.context
-  )
-}
-
 function getInitialDimension(
   editingConstraintId: number,
-  state: SnapshotFrom<typeof modelingMachine>
+  state: SketchSnapshot | undefined
 ) {
   let initialDimension = ''
   const constraintObject = getConstraintObject(editingConstraintId, state)

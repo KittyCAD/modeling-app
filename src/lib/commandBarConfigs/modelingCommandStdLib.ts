@@ -5,7 +5,7 @@ import {
 } from '@src/lib/commandBarConfigs/modelingCommandStdLibCommands'
 
 import type { CommandArgumentConfig } from '@src/lib/commandTypes'
-import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
+import type { ModelingDialogContext } from '@src/lib/kcl/modeling/controller'
 import { isKclVersionAvailable } from '@src/lib/kclVersionRange'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -50,7 +50,7 @@ export type StdLibCommandDriftConfig = {
 }
 
 type StdLibCommandArgOverride = Partial<
-  CommandArgumentConfig<unknown, ModelingMachineContext>
+  CommandArgumentConfig<unknown, ModelingDialogContext>
 > &
   Record<string, unknown>
 
@@ -67,7 +67,7 @@ type StdLibCommandArgsOptions = {
 type CommandArgConfigs<CommandArgs extends object> = {
   [ArgName in keyof CommandArgs]-?: CommandArgumentConfig<
     CommandArgs[ArgName],
-    ModelingMachineContext
+    ModelingDialogContext
   >
 }
 
@@ -134,9 +134,9 @@ const stdLibArgBaseConfig = (
   inputType: stdLibArgInputType(arg.ty),
   required: arg.required,
   ...((arg.addedIn || arg.removedIn) && {
-    available: (context: ModelingMachineContext) =>
+    available: (context: ModelingDialogContext) =>
       isKclVersionAvailable(
-        context.kclManager.kclProgramVersionSignal.peek(),
+        context.results.kclProgramVersionSignal.peek(),
         arg,
         context.wasmInstance
       ),
@@ -698,10 +698,10 @@ export function modelingStdLibCall(
 
 export function modelingStdLibCommandAvailable(
   commandName: ModelingStdLibCommandName,
-  context: ModelingMachineContext
+  context: ModelingDialogContext
 ) {
   return isKclVersionAvailable(
-    context.kclManager.kclProgramVersionSignal.peek(),
+    context.results.kclProgramVersionSignal.peek(),
     STD_LIB_COMMANDS[modelingStdLibCommandName(commandName)],
     context.wasmInstance
   )

@@ -1,3 +1,4 @@
+import { runTestAst } from '@src/lib/testHelpers'
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 /**
  * Tests for refactoring fillet/chamfer from deprecated tags to edgeRefs (with face tags).
@@ -30,7 +31,7 @@ import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
  *     |> fillet(radius = 1, edges = [{ sideFaces = [e1, capEnd001] }])
  */
 import { join } from 'path'
-import type { KclManager } from '@src/lang/KclManager'
+import type { EngineTestWorld } from '@src/test-setup/engineTestWorld'
 import {
   findBoundedEdgeCallsToFix,
   findExtrudeEdgeCallsToFix,
@@ -1796,7 +1797,7 @@ part = bracket()
 
   describe('integration (CPU Engine)', () => {
     let instanceInThisFile: ModuleType = null!
-    let kclManagerInThisFile: KclManager = null!
+    let kclManagerInThisFile: EngineTestWorld['kclManager'] = null!
 
     setupEngineTestWorld(
       ({ instance, kclManager }) => {
@@ -1811,7 +1812,7 @@ part = bracket()
 
     async function runIntegrationRefactor(kcl: string): Promise<string> {
       const ast = assertParse(kcl, instanceInThisFile)
-      await kclManagerInThisFile.executeAst({ ast })
+      await runTestAst(kclManagerInThisFile, ast)
       expect(kclManagerInThisFile.errors).toEqual([])
       const execState = kclManagerInThisFile.execState
       expect(execState.artifactGraph.size).toBeGreaterThan(0)
@@ -1886,7 +1887,7 @@ part = bracket()
         KCL_EXTRUDE_TO_GET_COMMON_EDGE,
         instanceInThisFile
       )
-      await kclManagerInThisFile.executeAst({ ast })
+      await runTestAst(kclManagerInThisFile, ast)
       const execState = kclManagerInThisFile.execState
       expect(
         execState.edgeRefactorMetadata?.length ?? 0
@@ -1917,7 +1918,7 @@ part = bracket()
       expect(normalized).toContain('direction = { sideFaces = [')
 
       const refactoredAst = assertParse(refactored, instanceInThisFile)
-      await kclManagerInThisFile.executeAst({ ast: refactoredAst })
+      await runTestAst(kclManagerInThisFile, refactoredAst)
       expect(kclManagerInThisFile.errors).toEqual([])
     })
 
@@ -1944,7 +1945,7 @@ surface001 = extrude(
       expect(normalized.match(/sideFaces =/g)).toHaveLength(2)
 
       const refactoredAst = assertParse(refactored, instanceInThisFile)
-      await kclManagerInThisFile.executeAst({ ast: refactoredAst })
+      await runTestAst(kclManagerInThisFile, refactoredAst)
       expect(kclManagerInThisFile.errors).toEqual([])
       const sweeps = [
         ...kclManagerInThisFile.execState.artifactGraph.values(),
@@ -1983,7 +1984,7 @@ surface001 = extrude(
       expect(normalized.match(/sideFaces =/g)).toHaveLength(2)
 
       const refactoredAst = assertParse(refactored, instanceInThisFile)
-      await kclManagerInThisFile.executeAst({ ast: refactoredAst })
+      await runTestAst(kclManagerInThisFile, refactoredAst)
       expect(kclManagerInThisFile.errors).toEqual([])
     })
 
@@ -2018,7 +2019,7 @@ surface001 = extrude(
       expect(normalized).toContain('extrude( [ { sideFaces = [')
 
       const refactoredAst = assertParse(refactored, instanceInThisFile)
-      await kclManagerInThisFile.executeAst({ ast: refactoredAst })
+      await runTestAst(kclManagerInThisFile, refactoredAst)
       expect(kclManagerInThisFile.errors).toEqual([])
     })
 
@@ -2031,7 +2032,7 @@ surface001 = extrude(
       expect(normalized).toContain('extrude( { sideFaces = [')
 
       const refactoredAst = assertParse(refactored, instanceInThisFile)
-      await kclManagerInThisFile.executeAst({ ast: refactoredAst })
+      await runTestAst(kclManagerInThisFile, refactoredAst)
       expect(kclManagerInThisFile.errors).toEqual([])
     })
 
@@ -2046,7 +2047,7 @@ surface001 = extrude(
       expect(normalized).toContain('extrude( { sideFaces = [')
 
       const refactoredAst = assertParse(refactored, instanceInThisFile)
-      await kclManagerInThisFile.executeAst({ ast: refactoredAst })
+      await runTestAst(kclManagerInThisFile, refactoredAst)
       expect(kclManagerInThisFile.errors).toEqual([])
     })
 
@@ -2061,7 +2062,7 @@ surface001 = extrude(
       expect(normalized).toContain('direction = { sideFaces = [')
 
       const refactoredAst = assertParse(refactored, instanceInThisFile)
-      await kclManagerInThisFile.executeAst({ ast: refactoredAst })
+      await runTestAst(kclManagerInThisFile, refactoredAst)
       expect(kclManagerInThisFile.errors).toEqual([])
     })
 
@@ -2070,7 +2071,7 @@ surface001 = extrude(
         KCL_EXTRUDE_TO_GET_COMMON_EDGE_VARIABLE,
         instanceInThisFile
       )
-      await kclManagerInThisFile.executeAst({ ast })
+      await runTestAst(kclManagerInThisFile, ast)
       const execState = kclManagerInThisFile.execState
       expect(
         execState.edgeRefactorMetadata?.length ?? 0
@@ -2107,7 +2108,7 @@ surface001 = extrude(
       'refactors an extrude $name from deprecated edge syntax',
       async ({ kcl, oldSyntax, newSyntax }) => {
         const ast = assertParse(kcl, instanceInThisFile)
-        await kclManagerInThisFile.executeAst({ ast })
+        await runTestAst(kclManagerInThisFile, ast)
         const execState = kclManagerInThisFile.execState
         expect(execState.edgeRefactorMetadata?.length ?? 0).toBeGreaterThan(0)
 
@@ -2126,13 +2127,13 @@ surface001 = extrude(
         expect(normalized).not.toContain(oldSyntax)
 
         const refactoredAst = assertParse(refactored, instanceInThisFile)
-        await kclManagerInThisFile.executeAst({ ast: refactoredAst })
+        await runTestAst(kclManagerInThisFile, refactoredAst)
       }
     )
 
     it('refactors edgeId in fillet to edgeRefs with tag names not UUIDs', async () => {
       const ast = assertParse(KCL_EDGE_ID, instanceInThisFile)
-      await kclManagerInThisFile.executeAst({ ast })
+      await runTestAst(kclManagerInThisFile, ast)
       const execState = kclManagerInThisFile.execState
       if ((execState.edgeRefactorMetadata?.length ?? 0) < 1) {
         // edgeId(solid, index) does not yet produce edgeRefactorMetadata from the engine;
@@ -2172,7 +2173,7 @@ surface001 = extrude(
     for (const { name, kcl, removed } of sketchBlockEdgeIdCases) {
       it(name, async () => {
         const ast = assertParse(kcl, instanceInThisFile)
-        await kclManagerInThisFile.executeAst({ ast })
+        await runTestAst(kclManagerInThisFile, ast)
         const execState = kclManagerInThisFile.execState
         expect(
           execState.edgeRefactorMetadata?.length ?? 0
@@ -2200,7 +2201,7 @@ surface001 = extrude(
         expect(n).not.toContain(removed)
 
         const refactoredAst = assertParse(refactored, instanceInThisFile)
-        await kclManagerInThisFile.executeAst({ ast: refactoredAst })
+        await runTestAst(kclManagerInThisFile, refactoredAst)
         expect(kclManagerInThisFile.errors).toEqual([])
       })
     }
@@ -2249,7 +2250,7 @@ surface001 = extrude(
 
     it('refactors member-style direct sketch tags without deprecated helpers', async () => {
       const ast = assertParse(KCL_MEMBER_DIRECT_SKETCH_TAGS, instanceInThisFile)
-      await kclManagerInThisFile.executeAst({ ast })
+      await runTestAst(kclManagerInThisFile, ast)
       const execState = kclManagerInThisFile.execState
       expect(
         execState.directTagFilletMetadata?.length ?? 0
@@ -2306,7 +2307,7 @@ surface001 = extrude(
         KCL_MIRROR3D_GET_OPPOSITE_EDGE,
         instanceInThisFile
       )
-      await kclManagerInThisFile.executeAst({ ast })
+      await runTestAst(kclManagerInThisFile, ast)
       const execState = kclManagerInThisFile.execState
       expect(execState.edgeRefactorMetadata?.length ?? 0).toBeGreaterThan(0)
 
@@ -2332,7 +2333,7 @@ surface001 = extrude(
         KCL_MIRROR3D_SOLID_EDGE_TAG,
         instanceInThisFile
       )
-      await kclManagerInThisFile.executeAst({ ast: taggedEdgeAst })
+      await runTestAst(kclManagerInThisFile, taggedEdgeAst)
       const execState = kclManagerInThisFile.execState
       const refactored = refactorZ0006Unified(
         taggedEdgeAst,
@@ -2352,7 +2353,7 @@ surface001 = extrude(
         KCL_MIRROR3D_SKETCH_SEGMENT,
         instanceInThisFile
       )
-      await kclManagerInThisFile.executeAst({ ast: segmentAst })
+      await runTestAst(kclManagerInThisFile, segmentAst)
       const segmentState = kclManagerInThisFile.execState
       const unchanged = refactorZ0006Unified(
         segmentAst,
@@ -2368,7 +2369,7 @@ surface001 = extrude(
 
     it('refactors direct tags in fillet to edges (tags = [e1] → edges = [{ sideFaces = [e1, capStart001] }])', async () => {
       const ast = assertParse(KCL_DIRECT_TAG_FILLET, instanceInThisFile)
-      await kclManagerInThisFile.executeAst({ ast })
+      await runTestAst(kclManagerInThisFile, ast)
       const execState = kclManagerInThisFile.execState
       expect(
         execState.directTagFilletMetadata?.length ?? 0
@@ -2392,7 +2393,7 @@ surface001 = extrude(
 
     it('refactors fillet with bs.tags style (Focusrite bracket) to edgeRefs preserving base.tags.x', async () => {
       const ast = assertParse(KCL_FOCUSRITE_BRACKET, instanceInThisFile)
-      await kclManagerInThisFile.executeAst({ ast })
+      await runTestAst(kclManagerInThisFile, ast)
       const execState = kclManagerInThisFile.execState
       if ((execState.edgeRefactorMetadata?.length ?? 0) < 1) {
         expect(execState.artifactGraph.size).toBeGreaterThanOrEqual(0)
@@ -2454,7 +2455,7 @@ surface001 = extrude(
 
     it('fillet with mixed direct tag and stdlib (tags = [e1, getOppositeEdge(e1)]): refactor converts both to edgeRefs in order', async () => {
       const ast = assertParse(KCL_MIXED_DIRECT_AND_STDLIB, instanceInThisFile)
-      await kclManagerInThisFile.executeAst({ ast })
+      await runTestAst(kclManagerInThisFile, ast)
       const execState = kclManagerInThisFile.execState
       expect(
         execState.edgeRefactorMetadata?.length ?? 0
@@ -2487,7 +2488,7 @@ surface001 = extrude(
         KCL_MIXED_DEPRECATED_AND_SEGMENT_TAG,
         instanceInThisFile
       )
-      await kclManagerInThisFile.executeAst({ ast })
+      await runTestAst(kclManagerInThisFile, ast)
       const execState = kclManagerInThisFile.execState
       const refactored = refactorZ0006Unified(
         ast,

@@ -34,7 +34,7 @@ async function waitForEditableSketch(page: Page, previousFrame: number) {
       editor &&
         !editor.hasErrors() &&
         !editor.isExecuting &&
-        editor.modelingState?.matches({ sketchSolveMode: 'active' }) &&
+        editor.controller?.sketch.value !== undefined &&
         controls?.syncDirection === 'clientToEngine' &&
         !controls.isPerspective &&
         !controls.isFovAnimationInProgress &&
@@ -65,7 +65,7 @@ async function waitForModeling(page: Page) {
         !editor.hasErrors() &&
         !editor.isExecuting &&
         editor.code === editor.lastSuccessfulCode &&
-        editor.modelingState?.matches('idle') &&
+        editor.controller?.idle.value &&
         controls?.syncDirection === 'engineToClient' &&
         controls.enableRotate &&
         Object.keys(editor.engineCommandManager.pendingCommands).length === 0

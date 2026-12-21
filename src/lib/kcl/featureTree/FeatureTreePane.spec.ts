@@ -1,7 +1,6 @@
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import {
   buildOperationTree,
-  getFeatureTreeSketchSelectionContext,
   getFeatureTreeValueDetail,
   getImportedFeatureTreeSourcePath,
   namedViewTooltipText,
@@ -28,39 +27,6 @@ describe('FeatureTreePane', () => {
         ).toBe(expected)
       }
     )
-  })
-
-  describe('getFeatureTreeSketchSelectionContext', () => {
-    function modelingActor(liveSketchNoFace: boolean) {
-      // Only the snapshot fields read by this helper are needed in the fixture.
-      return {
-        getSnapshot: () => ({
-          matches: (state: 'Sketch no face') =>
-            state === 'Sketch no face' && liveSketchNoFace,
-          context: {
-            store: {},
-          },
-        }),
-      } as Parameters<
-        typeof getFeatureTreeSketchSelectionContext
-      >[0]['modelingActor']
-    }
-
-    it('uses the live modeling state when a feature tree row render has not caught up to Start Sketch', () => {
-      expect(
-        getFeatureTreeSketchSelectionContext({
-          modelingActor: modelingActor(true),
-        })
-      ).toEqual({ sketchNoFace: true })
-    })
-
-    it('does not keep selecting sketch planes after the live state has left Sketch no face', () => {
-      expect(
-        getFeatureTreeSketchSelectionContext({
-          modelingActor: modelingActor(false),
-        })
-      ).toEqual({ sketchNoFace: false })
-    })
   })
 
   describe('supportsZ0006AutoFixBeforeFeatureTreeEdit', () => {
