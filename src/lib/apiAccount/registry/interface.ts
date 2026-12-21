@@ -49,7 +49,6 @@ export const interfaceArea = factory({
             return { store, navigation, workspace }
         })
         const tool: InterfaceTool = {
-          target,
           label,
           icon,
           async open() {
@@ -83,7 +82,7 @@ export const interfaceArea = factory({
             onSubmit: tool.open,
           }
         })
-        return { tool, destination, binding }
+        return { target, tool, destination, binding }
       }
     )
     const tools = computed(() =>
@@ -91,22 +90,27 @@ export const interfaceArea = factory({
         destination.value ? [tool] : []
       )
     )
-    // Opening the workspace preserves its current layout and does not
-    // replay the last one-shot action or reveal a different Area.
-    async function openWorkspace() {
-      const current = shortcuts
-        .find(
-          ({ tool, destination }) =>
-            tool.target.area.startsWith('api.') && destination.peek()
-        )
-        ?.destination.peek()
-      if (current)
-        await openHomeTab(
-          current.store,
-          current.navigation.navigate,
-          current.workspace
-        )
-    }
+    // Both introduction actions follow the token destination. Re-read it
+    // at invocation so an old button cannot navigate through a stale router.
+    const token = shortcuts.find(
+      ({ target }) =>
+        target.area === 'api.tokens' && target.action === 'new-token'
+    )
+    const introduction = computed(() => {
+      if (!token?.destination.value) return
+      return {
+        create: token.tool,
+        async openWorkspace() {
+          const current = token.destination.peek()
+          if (current)
+            await openHomeTab(
+              current.store,
+              current.navigation.navigate,
+              current.workspace
+            )
+        },
+      }
+    })
     const area: AreaContribution = {
       id: 'interface',
       scope: 'global',
@@ -115,8 +119,7 @@ export const interfaceArea = factory({
       Component: ({ config }) =>
         createElement(Interface, {
           tools,
-          intro: config?.intro === true,
-          openWorkspace,
+          introduction: config?.intro === true ? introduction : undefined,
         }),
     }
     return {

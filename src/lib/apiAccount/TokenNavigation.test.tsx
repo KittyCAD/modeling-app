@@ -391,7 +391,7 @@ it('removes unavailable destinations and restores them when their area returns',
     .get(workspaceAreasFacet)
     .find((area) => area.id === 'interface')
   if (area?.scope !== 'global') throw new Error('Missing Interface')
-  render(<area.Component />)
+  render(<area.Component config={{ intro: true }} />)
   await screen.findByText('Interface tools are unavailable.')
   expect(screen.queryByRole('button')).toBeNull()
   const integrations = contribute(
@@ -401,6 +401,16 @@ it('removes unavailable destinations and restores them when their area returns',
       scope: 'global',
       label: 'Integrations',
       icon: 'link',
+      Component: () => null,
+    })
+  )
+  const tokens = contribute(
+    workspaceAreasFacet,
+    (): AreaContribution => ({
+      id: 'api.tokens',
+      scope: 'global',
+      label: 'API tokens',
+      icon: 'lockClosed',
       Component: () => null,
     })
   )
@@ -417,6 +427,15 @@ it('removes unavailable destinations and restores them when their area returns',
     expect(
       screen.queryByRole('button', { name: 'Create an API Token' })
     ).toBeNull()
+    await act(async () => {
+      await registry.replace(areas, [tokens])
+    })
+    expect(
+      screen.getByRole('button', { name: 'Interface Workspace' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Create an API Token' })
+    ).toBeVisible()
   }
 })
 

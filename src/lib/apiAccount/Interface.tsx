@@ -10,21 +10,19 @@ import styles from './Interface.module.css'
 
 export function Interface({
   tools,
-  intro,
-  openWorkspace,
+  introduction,
 }: {
-  intro?: boolean
-  openWorkspace: () => Promise<void>
+  introduction?: ReadonlySignal<
+    { create: InterfaceTool; openWorkspace: () => Promise<void> } | undefined
+  >
   tools: ReadonlySignal<readonly InterfaceTool[]>
 }) {
   useSignals()
   if (!tools.value.length)
     return <p className={areaNotice.info}>Interface tools are unavailable.</p>
-  const create = tools.value.find(
-    ({ target }) =>
-      target.area === 'api.tokens' && target.action === 'new-token'
-  )
-  if (intro && create) {
+  const intro = introduction?.value
+  if (intro) {
+    const { create, openWorkspace } = intro
     return (
       <div className={styles.body}>
         <WorkspaceIntro

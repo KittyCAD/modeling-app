@@ -35,7 +35,6 @@ export function destinationFor(
 }
 
 export type InterfaceTool = {
-  target: InterfaceTarget
   label: string
   icon: CustomIconName
   open: () => Promise<void>

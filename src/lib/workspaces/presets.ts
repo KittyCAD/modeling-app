@@ -69,7 +69,10 @@ export const home = dashboard({
   id: 'home-chat',
   direction: 'horizontal',
   sizes: [18.918, 81.082],
-  children: [recentChats, area('composer', 'global', 'home.composer')],
+  children: [
+    { ...recentChats, autoCollapse: 'hide' },
+    area('composer', 'global', 'home.composer'),
+  ],
 })
 
 export const homeComposer: Workspace = {

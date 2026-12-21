@@ -496,9 +496,13 @@ it('opens options from the Area picker by keyboard without changing the type', a
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
-it.each(['vertical', 'horizontal'] as const)(
-  'keeps manual collapse and shows unread activity in a %s split',
-  async (direction) => {
+it.each([
+  ['vertical', true],
+  ['horizontal', true],
+  ['horizontal', 'hide'],
+] as const)(
+  'keeps manual collapse and shows unread activity in a %s split with autoCollapse %s',
+  async (direction, autoCollapse) => {
     const empty = signal(true)
     const badge = signal(0)
     const chats: AreaContribution = {
@@ -517,7 +521,7 @@ it.each(['vertical', 'horizontal'] as const)(
         kind: 'split',
         sizes: [40, 60],
         children: [
-          { ...area('recent', 'global', 'recent', true), autoCollapse: true },
+          { ...area('recent', 'global', 'recent', true), autoCollapse },
           area('usage', 'global'),
         ],
       })
@@ -532,9 +536,11 @@ it.each(['vertical', 'horizontal'] as const)(
     }
     const user = userEvent.setup()
     render(<ExampleChats />)
-    expect(
-      screen.getByRole('button', { name: 'Expand Recent Chats' })
-    ).toBeVisible()
+    const control = screen.queryByRole('button', {
+      name: 'Expand Recent Chats',
+    })
+    if (autoCollapse === 'hide') expect(control).toBeNull()
+    else expect(control).toBeVisible()
     act(() => {
       empty.value = false
     })

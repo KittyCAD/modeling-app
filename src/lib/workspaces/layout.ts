@@ -54,7 +54,11 @@ const area = Schema.Struct({
 const leaf = Schema.Struct({
   ...area.fields,
   collapsed: Schema.Boolean,
-  autoCollapse: Schema.optional(Schema.Boolean),
+  // true leaves a collapsed rail. 'hide' reclaims that space until content
+  // arrives. A manual toggle clears the policy in either case.
+  autoCollapse: Schema.optional(
+    Schema.Union(Schema.Boolean, Schema.Literal('hide'))
+  ),
   /** Saved with the placement. The Area interprets its own settings. */
   config: Schema.optional(
     Schema.Record({
