@@ -9,8 +9,8 @@ import {
   type KeybindingRow,
   normalizeVisibleKeymapWhen,
   serializeKeymapWhen,
-} from '@src/components/Settings/keybindingRows'
-import { ModifiedSettingButton } from '@src/components/Settings/ModifiedSettingButton'
+} from '@src/lib/settings/components/keybindingRows'
+import { ModifiedSettingButton } from '@src/lib/settings/components/ModifiedSettingButton'
 import Tooltip from '@src/components/Tooltip'
 import { useApp } from '@src/lib/boot'
 import type { Command } from '@src/lib/commandTypes'

@@ -1,4 +1,4 @@
-import { SettingsSearchBar } from '@src/components/Settings/SettingsSearchBar'
+import { SettingsSearchBar } from '@src/lib/settings/components/SettingsSearchBar'
 import { createProjectRouteRevalidation } from '@src/lib/projectRouteRevalidation'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

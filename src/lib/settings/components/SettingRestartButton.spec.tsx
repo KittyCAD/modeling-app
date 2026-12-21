@@ -1,4 +1,4 @@
-import { SettingRestartButton } from '@src/components/Settings/SettingRestartButton'
+import { SettingRestartButton } from '@src/lib/settings/components/SettingRestartButton'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { Setting } from '@src/lib/settings/Setting'
 import { act, fireEvent, render, screen } from '@testing-library/react'

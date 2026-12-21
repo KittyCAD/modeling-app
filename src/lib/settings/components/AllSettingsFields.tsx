@@ -2,8 +2,8 @@ import styles from './AllSettingsFields.module.css'
 import { ZookeeperSettings } from '@src/lib/zookeeper/components/ZookeeperSettings'
 import { ActionButton } from '@src/components/ActionButton'
 import type { Feature } from '@kittycad/lib'
-import { SettingsFieldInput } from '@src/components/Settings/SettingsFieldInput'
-import { SettingsSection } from '@src/components/Settings/SettingsSection'
+import { SettingsFieldInput } from '@src/lib/settings/components/SettingsFieldInput'
+import { SettingsSection } from '@src/lib/settings/components/SettingsSection'
 import { useApp } from '@src/lib/boot'
 import { getSettingsFolderPaths } from '@src/lib/desktopFS'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -31,7 +31,7 @@ import type { ComponentType, ForwardedRef } from 'react'
 import { forwardRef } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings filesystem path and hash-based highlighting (useLocation, useNavigate).
 import { useLocation, useNavigate } from 'react-router-dom'
-import { SettingsSectionsList } from '@src/components/Settings/SettingsSectionsList'
+import { SettingsSectionsList } from '@src/lib/settings/components/SettingsSectionsList'
 
 interface AllSettingsFieldsProps {
   searchParamTab: SettingsLevel

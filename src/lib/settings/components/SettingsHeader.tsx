@@ -1,6 +1,6 @@
 import { ActionButton } from '@src/components/ActionButton'
-import { SettingsSearchBar } from '@src/components/Settings/SettingsSearchBar'
-import { SettingsTabs } from '@src/components/Settings/SettingsTabs'
+import { SettingsSearchBar } from '@src/lib/settings/components/SettingsSearchBar'
+import { SettingsTabs } from '@src/lib/settings/components/SettingsTabs'
 import headerStyles from './SettingsHeader.module.css'
 
 interface SettingsHeaderProps {

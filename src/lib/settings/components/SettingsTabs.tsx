@@ -1,7 +1,7 @@
 import styles from './SettingsHeader.module.css'
 import { RadioGroup } from '@headlessui/react'
 
-import { SettingsTabButton } from '@src/components/Settings/SettingsTabButton'
+import { SettingsTabButton } from '@src/lib/settings/components/SettingsTabButton'
 
 interface SettingsTabButtonProps {
   value: string

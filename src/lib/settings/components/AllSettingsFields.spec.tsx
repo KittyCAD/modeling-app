@@ -1,4 +1,4 @@
-import { AllSettingsFields } from '@src/components/Settings/AllSettingsFields'
+import { AllSettingsFields } from '@src/lib/settings/components/AllSettingsFields'
 import { Setting } from '@src/lib/settings/Setting'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -57,7 +57,7 @@ vi.mock('@src/lib/boot', () => ({
 vi.mock('@src/routes/Onboarding/utils', () => ({
   useOnboardingStartPending: () => false,
 }))
-vi.mock('@src/components/Settings/SettingsFieldInput', () => ({
+vi.mock('@src/lib/settings/components/SettingsFieldInput', () => ({
   SettingsFieldInput: () => <input />,
 }))
 function openSettings(hash = '') {

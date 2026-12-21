@@ -30,7 +30,7 @@ vi.mock('@src/lib/boot', () => ({
     },
   }),
 }))
-vi.mock('@src/components/Settings/AllSettingsFields', () => ({
+vi.mock('@src/lib/settings/components/AllSettingsFields', () => ({
   AllSettingsFields: ({
     searchParamTab,
     projectReadOnly,
@@ -46,13 +46,13 @@ vi.mock('@src/components/Settings/AllSettingsFields', () => ({
     </div>
   ),
 }))
-vi.mock('@src/components/Settings/AllKeybindingsFields', () => ({
+vi.mock('@src/lib/settings/components/AllKeybindingsFields', () => ({
   AllKeybindingsFields: () => <p>Custom keybindings</p>,
 }))
-vi.mock('@src/components/PluginList', () => ({
+vi.mock('@src/lib/settings/components/PluginList', () => ({
   PluginsList: () => <p>Installed plugins</p>,
 }))
-vi.mock('@src/components/Settings/SettingsSearchBar', () => ({
+vi.mock('@src/lib/settings/components/SettingsSearchBar', () => ({
   SettingsSearchBar: () => null,
 }))
 

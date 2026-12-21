@@ -1,4 +1,4 @@
-import { ModifiedSettingButton } from '@src/components/Settings/ModifiedSettingButton'
+import { ModifiedSettingButton } from '@src/lib/settings/components/ModifiedSettingButton'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 
 interface SettingsSectionProps extends React.HTMLProps<HTMLDivElement> {
