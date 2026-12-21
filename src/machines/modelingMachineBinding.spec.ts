@@ -5,7 +5,7 @@ vi.mock('@src/lib/boot', () => ({
   useApp: vi.fn(),
   useSingletons: vi.fn(),
 }))
-import { modelingMachine } from '@src/machines/modelingMachine'
+import { createModelingLogic } from '@src/machines/modelingMachine'
 import {
   bindModelingMachine,
   type ModelingMachineStateHost,
@@ -13,12 +13,12 @@ import {
 import { buildModelingMachineInput } from '@src/unitTestUtils'
 
 // Scene startup is outside these binding tests; transitions and context creation use the real machine.
-const machine = modelingMachine.provide({
-  actions: {
-    'set modeling idle double-click callback': () => {},
-    'restore modeling camera controls': () => {},
-    'reset client scene mouse handlers': () => {},
-    'hide default planes': () => {},
+const machine = createModelingLogic({
+  controls: {
+    restoreScene: () => {},
+    setPlanes: () => {},
+    filter: () => {},
+    stop: () => {},
   },
 })
 async function start() {

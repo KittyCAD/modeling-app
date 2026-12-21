@@ -24,13 +24,13 @@ import {
   MODE_SKETCH_SOLVE_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
-import type { StateFrom } from 'xstate'
+import type { SnapshotFrom } from 'xstate'
 
 const TOOLBAR_COMMAND_GROUP_ID = 'toolbar'
 
 export { TOOLBAR_COMMAND_IDS }
 
-type ModelingState = StateFrom<typeof modelingMachine>
+type ModelingState = SnapshotFrom<typeof modelingMachine>
 
 type ToolbarCommandConfig = {
   id: string

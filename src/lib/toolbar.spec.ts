@@ -1,6 +1,6 @@
 import { deferOperation } from '@src/lib/commands/operation'
 import { describe, expect, test, vi } from 'vitest'
-import type { StateFrom } from 'xstate'
+import type { SnapshotFrom } from 'xstate'
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({ commands: { send: vi.fn() } }),
@@ -30,10 +30,10 @@ import { defaultKeymap } from '@src/registry/extensions/keymap/defaultKeymap'
 
 const stubModelingState = (
   activeStates: string[]
-): StateFrom<typeof modelingMachine> =>
+): SnapshotFrom<typeof modelingMachine> =>
   ({
     matches: (state: string) => activeStates.includes(state),
-  }) as unknown as StateFrom<typeof modelingMachine>
+  }) as unknown as SnapshotFrom<typeof modelingMachine>
 
 function findConstraintsDropdown() {
   return buildToolbarConfig({
@@ -333,7 +333,7 @@ describe('toolbar state helpers', () => {
           },
           wasmInstance: {},
         },
-      } as unknown as StateFrom<typeof modelingMachine>,
+      } as unknown as SnapshotFrom<typeof modelingMachine>,
       modelingSend: vi.fn(),
       sketchPathId: 'legacy-sketch',
       editorHasFocus: true,
@@ -368,7 +368,7 @@ describe('toolbar state helpers', () => {
         },
         store: {},
       },
-    } as unknown as StateFrom<typeof modelingMachine>
+    } as unknown as SnapshotFrom<typeof modelingMachine>
 
     sketchItem.onClick({
       modelingSend,
@@ -404,7 +404,7 @@ describe('toolbar state helpers', () => {
         },
         store: {},
       },
-    } as unknown as StateFrom<typeof modelingMachine>
+    } as unknown as SnapshotFrom<typeof modelingMachine>
 
     sketchItem.onClick({
       modelingSend,

@@ -17,14 +17,11 @@ type Request<K extends Name = Name> = {
 const definitions: { [K in Name]: ModelingCodemod<ModelingCommandSchema[K]> } =
   modelingCommandCodemods
 
-/** The file route still queries actor.can() and sends command events directly.
- * Keep its busy state and failure handling until that route owns an Area.
- */
-export const legacyCodemodTransitions = Object.fromEntries(
-  Object.keys(definitions).map((name) => [name, 'Applying legacy codemod'])
-)
+export function isLegacyCodemod(type: string) {
+  return Object.hasOwn(definitions, type)
+}
 
-function isRequest(
+export function isCodemodRequest(
   event: ModelingMachineEvent
 ): event is Extract<ModelingMachineEvent, { type: Name }> {
   return Object.hasOwn(definitions, event.type)
@@ -50,7 +47,7 @@ export function applyLegacyCodemod({
   input: Resources & { event: ModelingMachineEvent }
 }) {
   const { event, ...resources } = input
-  if (!isRequest(event))
+  if (!isCodemodRequest(event))
     return Promise.reject(new Error('Unknown modeling command.'))
   return run(event, resources)
 }

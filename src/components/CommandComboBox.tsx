@@ -1,3 +1,4 @@
+import { getActorNextEvents } from '@src/lib/utils'
 import { Combobox } from '@headlessui/react'
 import Fuse from 'fuse.js'
 import { useMemo, useState } from 'react'
@@ -12,7 +13,6 @@ import {
 } from '@src/lib/commandPaletteUsage'
 import type { Command } from '@src/lib/commandTypes'
 import { sortCommands } from '@src/lib/commandUtils'
-import { getActorNextEvents } from '@src/lib/utils'
 
 function CommandComboBox({
   options,
@@ -160,19 +160,15 @@ function CommandComboBox({
 
 export default CommandComboBox
 
-/**
- * If the command is configured to be disabled,
- * or it is powered by a state machine and the event it is
- * associated with is unavailable, disabled it.
- */
 function optionIsDisabled(option: Command): boolean {
-  return (
-    option.disabled ||
-    ('machineActor' in option &&
-      option.machineActor !== undefined &&
-      (!getActorNextEvents(option.machineActor.getSnapshot()).includes(
-        option.name
-      ) ||
-        !option.machineActor?.getSnapshot().can({ type: option.name })))
+  if (option.disabled) return true
+  const snapshot = option.machineActor?.getSnapshot()
+  if (!snapshot) return false
+  // Exclude wildcard-only transitions on existing statecharts.
+  if (
+    '_nodes' in snapshot &&
+    !getActorNextEvents(snapshot).includes(option.name)
   )
+    return true
+  return !snapshot.can({ type: option.name })
 }

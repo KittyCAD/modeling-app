@@ -26,7 +26,7 @@ import { modelingMachine } from '@src/machines/modelingMachine'
 import type { WebContentSendPayload } from '@src/menu/channels'
 import { MODE_MODELING_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import { keymapService } from '@src/registry/contracts/keymap'
-import { useMachine } from '@xstate/react'
+import { useActor } from '@xstate/react'
 import type React from 'react'
 import { use, useEffect, useMemo, useRef } from 'react'
 
@@ -73,7 +73,7 @@ export const ModelingMachineProvider = ({
   //   >
   // )
 
-  const [modelingState, modelingSend, modelingActor] = useMachine(
+  const [modelingState, modelingSend, modelingActor] = useActor(
     modelingMachine,
     {
       input: {
@@ -202,7 +202,12 @@ export const ModelingMachineProvider = ({
       const modelingState = modelingActor.getSnapshot()
       return {
         modelingState,
-        id: modelingState._nodes[modelingState._nodes.length - 1].id,
+        id:
+          typeof modelingState.value === 'string'
+            ? 'Modeling.' + modelingState.value
+            : 'sketchSolveMode' in modelingState.value
+              ? 'sketchSolveMode.' + modelingState.value.sketchSolveMode
+              : 'Modeling.idle.' + modelingState.value.idle,
       }
     }
   }, [modelingActor])

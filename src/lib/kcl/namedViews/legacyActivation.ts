@@ -20,10 +20,10 @@ import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import { reportRejection } from '@src/lib/trap'
 import { getKclDefaultViewName } from '@src/lib/wasm_lib_wrapper'
 import type { modelingMachine } from '@src/machines/modelingMachine'
-import type { StateFrom } from 'xstate'
+import type { SnapshotFrom } from 'xstate'
 
 export function isSketchSessionOpen(
-  state: StateFrom<typeof modelingMachine> | null | undefined
+  state: SnapshotFrom<typeof modelingMachine> | null | undefined
 ): boolean {
   return state?.matches('sketchSolveMode') === true
 }

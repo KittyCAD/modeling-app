@@ -1,3 +1,8 @@
+import {
+  positionLocalSketchSolveCamera,
+  beginSketch,
+} from '@src/lib/kcl/modeling/sketchLifecycle'
+import { exportModel } from '@src/lib/kcl/modeling/outputCommands'
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { KclManager } from '@src/lang/KclManager'
@@ -22,7 +27,7 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarActorType } from '@src/machines/commandBarMachine'
 import {
   modelingMachine,
-  positionLocalSketchSolveCamera,
+  createModelingLogic,
 } from '@src/machines/modelingMachine'
 import {
   dummyInitSketchGraphDelta,
@@ -127,10 +132,7 @@ body = profile |> sweep(path = path)
       })
       if (!wall) throw new Error(`Missing ${face} sweep face`)
 
-      const implementation =
-        modelingMachine.implementations.actors['animate-to-sketch-solve']
-      const logic =
-        'src' in implementation ? implementation.src : implementation
+      const logic = fromPromise(beginSketch)
       const actor = createActor(logic, {
         input: {
           artifactOrPlaneId: wall.id,
@@ -181,9 +183,7 @@ describe('sketch entry on default planes', () => {
     await kclManager.executeCode(code)
     expect(kclManager.errors[0]?.kind).toBe('undefined_value')
 
-    const implementation =
-      modelingMachine.implementations.actors['animate-to-sketch-solve']
-    const logic = 'src' in implementation ? implementation.src : implementation
+    const logic = fromPromise(beginSketch)
     const actor = createActor(logic, {
       input: {
         artifactOrPlaneId: rustContext.defaultPlanes?.xy,
@@ -244,9 +244,7 @@ describe('model export requests', () => {
     const loading = vi
       .spyOn(toast, 'loading')
       .mockReturnValue('schema-export-test')
-    const implementation =
-      modelingMachine.implementations.actors.exportFromEngine
-    const logic = 'src' in implementation ? implementation.src : implementation
+    const logic = fromPromise(exportModel)
     const actor = createActor(logic, {
       input: {
         data,
@@ -417,7 +415,7 @@ describe('modelingMachine.test.ts', () => {
     return condition()
   }
 
-  describe('modelingMachine - XState', () => {
+  describe('modeling controller', () => {
     describe('when initialized', () => {
       it('should start in the idle state', async () => {
         const contextCopied = generateModelingMachineDefaultContext({
@@ -717,15 +715,11 @@ sketch001 = sketch(on = YZ) {
 
         let receivedInput: any
         let actorStarted = false
-        const machine = modelingMachine.provide({
-          actors: {
-            'animate-to-existing-sketch-solve': fromPromise(
-              async ({ input }) => {
-                receivedInput = input
-                actorStarted = true
-                return await new Promise<any>(() => {})
-              }
-            ),
+        const machine = createModelingLogic({
+          editSketch: async ({ input }) => {
+            receivedInput = input
+            actorStarted = true
+            return await new Promise<any>(() => {})
           },
         })
 
@@ -779,6 +773,54 @@ sketch001 = sketch(on = YZ) {
         wasmInstance: {},
         commandBarActor: {},
         machineManager: {},
+      })
+
+      it('ignores an earlier sketch result after cancellation and a new plane request', async () => {
+        const first =
+          Promise.withResolvers<Awaited<ReturnType<typeof beginSketch>>>()
+        const second =
+          Promise.withResolvers<Awaited<ReturnType<typeof beginSketch>>>()
+        const requests: AbortSignal[] = []
+        const openSketch = vi.fn()
+        const logic = createModelingLogic({
+          openSketch,
+          beginSketch: ({ signal }) => {
+            requests.push(signal)
+            return requests.length === 1 ? first.promise : second.promise
+          },
+        })
+        const actor = createActor(logic, {
+          input: createSketchPlaneSelectionContext() as any,
+        }).start()
+        function enter() {
+          actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
+          actor.send({ type: 'Select sketch solve plane', data: 'plane' })
+        }
+        try {
+          enter()
+          actor.send({ type: 'Cancel' })
+          enter()
+          expect(requests[0].aborted).toBe(true)
+          first.resolve({
+            plane: {
+              type: 'defaultPlane',
+              plane: 'XY',
+              planeId: 'plane',
+              zAxis: [0, 0, 1],
+              yAxis: [0, 1, 0],
+            },
+            sketchSolveId: 1,
+            initialSceneGraphDelta: dummyInitSketchGraphDelta,
+          })
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          expect(openSketch).not.toHaveBeenCalled()
+          expect(
+            actor.getSnapshot().matches('animating to sketch solve mode')
+          ).toBe(true)
+        } finally {
+          actor.stop()
+        }
+        expect(requests[1].aborted).toBe(true)
       })
 
       it('shows default planes again when canceling sketch plane selection on a blank scene', async () => {
@@ -886,20 +928,16 @@ sketch001 = sketch(on = YZ) {
           zAxis: [0, 0, 1],
           yAxis: [0, 1, 0],
         }
-        const machine = modelingMachine.provide({
-          actors: {
-            'animate-to-sketch-solve': fromPromise(
-              async (): Promise<{
-                plane: DefaultPlane | ExtrudeFacePlane | OffsetPlane
-                sketchSolveId: number
-                initialSceneGraphDelta: SceneGraphDelta
-              }> => ({
-                plane,
-                sketchSolveId: 1,
-                initialSceneGraphDelta: dummyInitSketchGraphDelta,
-              })
-            ),
-          },
+        const machine = createModelingLogic({
+          beginSketch: async (): Promise<{
+            plane: DefaultPlane | ExtrudeFacePlane | OffsetPlane
+            sketchSolveId: number
+            initialSceneGraphDelta: SceneGraphDelta
+          }> => ({
+            plane,
+            sketchSolveId: 1,
+            initialSceneGraphDelta: dummyInitSketchGraphDelta,
+          }),
         })
         let current = true
         context.isSceneCurrent = () => current
@@ -977,21 +1015,19 @@ sketch001 = sketch(on = YZ) {
       context.store.defaultUnit = { current: 'mm' } as any
       context.projectRef = { current: {} as any }
 
-      const machine = modelingMachine.provide({
-        actors: {
-          'animate-to-sketch-solve': fromPromise(async () => ({
-            plane: {
-              type: 'defaultPlane',
-              plane: 'XY',
-              planeId: 'test-plane-id',
-              zAxis: [0, 0, 1],
-              yAxis: [0, 1, 0],
-              origin: [0, 0, 0],
-            } as any,
-            sketchSolveId: 1,
-            initialSceneGraphDelta: dummyInitSketchGraphDelta,
-          })),
-        },
+      const machine = createModelingLogic({
+        beginSketch: async () => ({
+          plane: {
+            type: 'defaultPlane',
+            plane: 'XY',
+            planeId: 'test-plane-id',
+            zAxis: [0, 0, 1],
+            yAxis: [0, 1, 0],
+            origin: [0, 0, 0],
+          } as any,
+          sketchSolveId: 1,
+          initialSceneGraphDelta: dummyInitSketchGraphDelta,
+        }),
       })
 
       const actor = createActor(machine, { input: context }).start()

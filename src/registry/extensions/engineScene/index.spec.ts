@@ -25,7 +25,7 @@ import {
 } from '@src/lib/statusBar/registry/contract'
 import { plugins, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
-import type { StateFrom } from 'xstate'
+import type { SnapshotFrom } from 'xstate'
 import engineSceneExtension, { ENGINE_SCENE_COMMAND_IDS } from '.'
 import { measurementToolService } from './measurementToolService'
 import { physicalAnalysisService } from './physicalAnalysis/physicalAnalysisService'
@@ -95,14 +95,14 @@ function createProjectSession(
 
 function createModelingState(
   inSketchSolveMode: boolean
-): StateFrom<typeof modelingMachine> {
+): SnapshotFrom<typeof modelingMachine> {
   return {
     context: {
       showNonVisualConstraints: false,
     },
     matches: (state: string) =>
       state === 'sketchSolveMode' && inSketchSolveMode,
-  } as unknown as StateFrom<typeof modelingMachine>
+  } as unknown as SnapshotFrom<typeof modelingMachine>
 }
 
 function createEngineSceneViewExtensionContext(

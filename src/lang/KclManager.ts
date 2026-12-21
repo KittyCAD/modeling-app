@@ -133,7 +133,7 @@ import {
   setSelectionFilter,
   setSelectionFilterToDefault,
 } from '@src/lib/selectionFilterUtils'
-import type { StateFrom } from 'xstate'
+import type { SnapshotFrom } from 'xstate'
 
 import {
   addLineHighlight,
@@ -390,11 +390,11 @@ export class KclManager extends File {
   readonly systemDeps: ProjectSystemDeps
   private _modelingSend: (eventInfo: ModelingMachineEvent) => void = () => {}
   /** React publishes modeling snapshots for consumers such as Named Views. */
-  private readonly _modelingState = signal<StateFrom<
+  private readonly _modelingState = signal<SnapshotFrom<
     typeof modelingMachine
   > | null>(null)
 
-  get modelingStateSignal(): ReadonlySignal<StateFrom<
+  get modelingStateSignal(): ReadonlySignal<SnapshotFrom<
     typeof modelingMachine
   > | null> {
     return this._modelingState
@@ -3210,10 +3210,10 @@ export class KclManager extends File {
     }
     return false
   }
-  get modelingState(): StateFrom<typeof modelingMachine> | null {
+  get modelingState(): SnapshotFrom<typeof modelingMachine> | null {
     return this._modelingState.value
   }
-  set modelingState(state: StateFrom<typeof modelingMachine> | null) {
+  set modelingState(state: SnapshotFrom<typeof modelingMachine> | null) {
     this._modelingState.value = state
   }
   get highlightRange(): Array<[number, number]> {
