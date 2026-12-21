@@ -25,7 +25,11 @@ import {
   discardQuestion,
 } from '@src/lib/manufacturing/DiscardActions'
 import { revisionFor } from '@src/lib/manufacturing/draft'
-import { JobStatus, Manufacturing } from '@src/lib/manufacturing/JobsList'
+import {
+  JobStatus,
+  Manufacturing,
+  jobTimestamp,
+} from '@src/lib/manufacturing/JobsList'
 import { Portal } from '@src/lib/manufacturing/Portal'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import {
@@ -47,17 +51,9 @@ import styles from './Factory.module.css'
 
 function JobDate({ value }: { value?: string }) {
   if (!value) return null
-  const date = new Date(value)
-  if (Number.isNaN(date.valueOf())) return null
-  return (
-    <time dateTime={value} title={date.toLocaleString()}>
-      {date.toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })}
-    </time>
-  )
+  const timestamp = jobTimestamp(Date.parse(value))
+  if (!timestamp) return null
+  return <time dateTime={value}>{timestamp.text}</time>
 }
 
 function JobSummary({ job }: { job: RecentJob }) {

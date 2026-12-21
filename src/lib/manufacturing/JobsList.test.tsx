@@ -141,14 +141,14 @@ it('points to older pages when a search misses in the loaded jobs', () => {
   expect(screen.getByText(/Select Load more/)).toBeVisible()
 })
 
-it('keeps both dates and search labels on matching local days', () => {
+it('keeps both timestamps and search labels on matching local days', () => {
   render(
     <Manufacturing
       history={{
         jobs: [
           {
             ...job,
-            createdAt: new Date(2026, 11, 19, 1).toISOString(),
+            createdAt: new Date(2026, 11, 19, 1, 42, 8).toISOString(),
             updatedAt: new Date(2026, 11, 19, 23).toISOString(),
           },
         ],
@@ -158,22 +158,30 @@ it('keeps both dates and search labels on matching local days', () => {
       }}
     />
   )
-  const [date, edited] = screen.getAllByRole('time')
-  expect(edited.textContent).toBe(date.textContent)
-  expect(date).toHaveTextContent(
-    new Date(2026, 11, 19).toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    })
+  const [submitted, edited] = screen.getAllByRole('time')
+  const format = new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZoneName: 'short',
+  })
+  expect(submitted.textContent).toBe(
+    format.format(new Date(2026, 11, 19, 1, 42, 8))
   )
+  expect(edited.textContent).toBe(format.format(new Date(2026, 11, 19, 23)))
   expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
     'Submitted',
     'Last edited',
   ])
-  for (const label of ['Submitted', 'Last edited']) {
+  for (const value of [
+    'Submitted ' + submitted.textContent,
+    'Last edited ' + edited.textContent,
+  ]) {
     fireEvent.change(screen.getByRole('searchbox'), {
-      target: { value: label + ' ' + date.textContent },
+      target: { value },
     })
     expect(screen.getByText('Clamp plate')).toBeVisible()
   }

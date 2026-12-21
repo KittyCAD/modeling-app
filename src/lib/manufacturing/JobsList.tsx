@@ -10,10 +10,14 @@ import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { listStyles as styles } from '@src/lib/designAreas/listStyles'
 
-const jobDate = new Intl.DateTimeFormat(undefined, {
+const timestampFormat = new Intl.DateTimeFormat(undefined, {
   month: 'short',
   day: 'numeric',
   year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+  timeZoneName: 'short',
 })
 
 const tones = {
@@ -81,27 +85,27 @@ function DashboardButton({
   )
 }
 
-function jobDay(value: number) {
+export function jobTimestamp(value: number) {
   if (!Number.isFinite(value)) return
   return {
     iso: new Date(value).toISOString(),
-    text: jobDate.format(value),
+    text: timestampFormat.format(value),
   }
 }
 
 function JobDate({
   label,
-  day,
+  timestamp,
 }: {
   label: string
-  day: ReturnType<typeof jobDay>
+  timestamp: ReturnType<typeof jobTimestamp>
 }) {
-  if (!day) return null
+  if (!timestamp) return null
   return (
     <div>
       <dt className="text-2">{label}</dt>
       <dd>
-        <time dateTime={day.iso}>{day.text}</time>
+        <time dateTime={timestamp.iso}>{timestamp.text}</time>
       </dd>
     </div>
   )
@@ -144,9 +148,9 @@ export function Manufacturing({
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase()
   const datedJobs = jobs.map((job) => {
-    const submittedDay = jobDay(job.submitted)
-    const updatedDay = jobDay(job.modified)
-    return { ...job, submittedDay, updatedDay }
+    const submittedAt = jobTimestamp(job.submitted)
+    const updatedAt = jobTimestamp(job.modified)
+    return { ...job, submittedAt, updatedAt }
   })
   const matches = search
     ? datedJobs.filter((job) =>
@@ -154,9 +158,9 @@ export function Manufacturing({
           `Job #${job.id}`,
           `Job ${job.id}`,
           job.name,
-          job.submittedDay ? `Submitted ${job.submittedDay.text}` : '',
-          job.updatedDay ? `Last Updated ${job.updatedDay.text}` : '',
-          job.updatedDay ? `Last edited ${job.updatedDay.text}` : '',
+          job.submittedAt ? `Submitted ${job.submittedAt.text}` : '',
+          job.updatedAt ? `Last Updated ${job.updatedAt.text}` : '',
+          job.updatedAt ? `Last edited ${job.updatedAt.text}` : '',
           job.status,
         ].some((field) => field.toLocaleLowerCase().includes(search))
       )
@@ -288,8 +292,8 @@ export function Manufacturing({
                       <span className="block">{job.name}</span>
                     </button>
                     <dl className={`${styles.jobDates} text-xs tabular-nums`}>
-                      <JobDate label="Submitted" day={job.submittedDay} />
-                      <JobDate label="Last edited" day={job.updatedDay} />
+                      <JobDate label="Submitted" timestamp={job.submittedAt} />
+                      <JobDate label="Last edited" timestamp={job.updatedAt} />
                     </dl>
                     <JobStatus job={job} inList />
                     <CustomIcon
