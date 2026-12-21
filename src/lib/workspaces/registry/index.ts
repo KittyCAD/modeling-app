@@ -31,8 +31,6 @@ import {
   appHeaderStartItemsFacet,
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
-import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { Workspace } from '@src/lib/workspaces/layout'
 import {
   designLayout,
@@ -210,8 +208,6 @@ export default [
   factory({
     dependencies: {
       areas: observe(workspaceAreasFacet),
-      files: observeService(fileOperationsService),
-      cloud: observeService(cloudStorageService),
       definitions: observe(workspaceDefinitionsFacet),
       projects: observeService(projectSessionService),
       router: observeService(routerService),
@@ -226,30 +222,20 @@ export default [
       settings,
       areas,
       definitions,
-      files,
-      cloud,
       projects,
     }) => {
       const shared = projectDefinitions(
         () => projects.current.value?.currentSession.value
       )
       const store = createWorkspaceTabs(
-        () => router.current.value?.location.value
+        () => router.current.value?.location.value,
+        () => definitions.value
       )
       const actions = createTabActions(
         store,
         () => router.current.value,
         () => editors.current.value,
-        () => save.current.value,
-        () => ({
-          projects: projects.current.peek(),
-          files: files.current.peek(),
-          cloud: cloud.current.peek(),
-          editors: editors.current.peek(),
-          libraries:
-            settings.current.peek()?.current.peek().app.libraries?.current ??
-            [],
-        })
+        () => save.current.value
       )
       const tabs = Object.assign(store, actions, {
         projectProblem: shared.problem,

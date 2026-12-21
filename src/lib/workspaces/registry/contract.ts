@@ -18,7 +18,6 @@ import type {
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 export type ProjectAreaProps = {
   config?: AreaConfig
-  pinned?: boolean
   sceneLifetime?: AbortSignal
   opening: OpenProjectSession
   openFile?: (path: string, newTab?: boolean) => void
@@ -41,8 +40,6 @@ export type AreaContribution =
       label: string
       icon: CustomIconName
       Component: ComponentType<ProjectAreaProps>
-      /** Allow this Area to take its project from a tab or a workspace-owned opening. */
-      pinnable?: boolean
       /** Rendered when no compatible project or file is bound. */
       Unbound?: ComponentType
     }
@@ -57,6 +54,7 @@ export type AreaContribution =
       badge?: ReadonlySignal<number>
     }
 export type ProjectDestination = {
+  projectOnly?: boolean
   file: string | null
   workspace: string | null
 }

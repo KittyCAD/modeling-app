@@ -178,25 +178,44 @@ it('waits for a pending save and persists the undone text before closing the las
   expect(opening.signal.aborted).toBe(true)
 })
 
-it('keeps explicit pins across scope changes within one tab and workspace', () => {
+it('selects a project in the same Tab independently of the layout and opens a separate Tab on request', async () => {
   const tabs = createWorkspaceTabs()
-  const layout = (
-    tab: string,
-    scope: Workspace['defaultScope'],
-    globalId = 'browse'
-  ) => {
-    const id = globalId + '-' + scope
-    return tabs.arrangement(tab, id, () =>
-      createArrangement({ ...homeComposer, id, globalId, defaultScope: scope })
-    )
+  tabs.visitHome('/home?workspace=browse', 'home')
+  const workspace: Workspace = {
+    ...homeComposer,
+    id: 'browse',
+    scopes: ['global', 'project', 'file'],
   }
-  const global = layout('a', 'global')
-  const pin = { areaId: 'files', source: Symbol() }
-  global.pins.value = new Map([['browser', pin]])
-  expect(layout('a', 'project').pins.value.get('browser')).toBe(pin)
-  expect(layout('b', 'file').pins.value.size).toBe(0)
-  expect(layout('a', 'project', 'other').pins.value.size).toBe(0)
-  layout('a', 'file').pins.value = new Map()
-  expect(global.pins.value.size).toBe(0)
+  const arrangement = tabs.arrangement('home', workspace.id, () =>
+    createArrangement(workspace)
+  )
+  const disconnect = tabs.connectSelection(() => ({
+    tabId: 'home',
+    workspace,
+    arrangement,
+    select: vi.fn(),
+    options: [workspace],
+  }))
+  const router = createRouterRegistryService()
+  const navigate = vi.fn()
+  router.setNavigate(navigate)
+  const actions = createTabActions(
+    tabs,
+    () => router,
+    () => undefined,
+    () => undefined
+  )
+  const entry = { remoteProjectId: 'bracket' }
+  await actions.selectProject(entry)
+  expect(navigate).toHaveBeenCalledWith(
+    '/project/bracket?workspace=browse&scope=project',
+    { state: { workspaceTabId: 'home', replaceProject: true } }
+  )
+  await actions.openProject(entry)
+  expect(navigate).toHaveBeenLastCalledWith(
+    '/project/bracket?workspace=design',
+    { state: { newWorkspaceTab: true } }
+  )
+  disconnect()
   tabs.dispose()
 })

@@ -171,18 +171,17 @@ it('submits the final draft as one undoable edit after local undo and redo', () 
   expect(current.canUndo()).toBe(false)
 })
 
-it('keeps Area settings when repinning and drops them when switching types', () => {
+it('keeps Area settings for the same type and drops them when switching types', () => {
   const layout = {
     ...area('model', 'file', 'kcl.modeling'),
     config: { preview: true },
   }
-  const pinned = changeType(layout, 'model', {
+  const unchanged = changeType(layout, 'model', {
     areaId: 'kcl.modeling',
     scope: 'file',
-    binding: 'tab',
   })
-  expect(leaves(pinned)[0].config).toEqual({ preview: true })
-  const code = changeType(pinned, 'model', {
+  expect(leaves(unchanged)[0].config).toEqual({ preview: true })
+  const code = changeType(unchanged, 'model', {
     areaId: 'editors.code',
     scope: 'file',
   })
@@ -195,7 +194,6 @@ it('applies new placement defaults to a saved layout and respects explicit overr
   const workspace = { ...initial, layout: model }
   createArrangement(workspace, undefined, storage).set({
     ...model,
-    binding: 'tab',
   })
   const updated = {
     ...workspace,
@@ -203,7 +201,6 @@ it('applies new placement defaults to a saved layout and respects explicit overr
   }
   const restored = createArrangement(updated, undefined, storage)
   expect(restored.get()).toMatchObject({
-    binding: 'tab',
     config: { preview: true },
   })
   restored.set({ ...model, config: { preview: false } })

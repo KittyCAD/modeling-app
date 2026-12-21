@@ -36,7 +36,6 @@ import styles from './Factory.module.css'
 export interface Binding {
   opening: OpenProjectSession
   activePath?: string
-  pinned?: boolean
 }
 
 interface PickerProps {
@@ -158,7 +157,7 @@ export function usePartPicker({
       )
         return false
       if (
-        !binding?.pinned &&
+        account?.draft.peek().opening !== opening &&
         (currentTab() !== startTab ||
           sessions?.currentSession.peek() !== opening)
       )

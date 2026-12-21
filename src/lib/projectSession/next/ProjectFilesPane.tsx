@@ -66,7 +66,7 @@ export function createProjectPaneFiles(
   history?: ProjectHistory,
   storage?: ProjectStorage,
   navigateFile?: (path: string, newTab?: boolean) => void,
-  presentation?: { pinned: boolean; attached: () => boolean }
+  presentation?: { attached: () => boolean }
 ) {
   const root = session.project.peek().contents.path
   const isLive = () => !session.signal.aborted
@@ -76,7 +76,7 @@ export function createProjectPaneFiles(
   const canPresent = () =>
     isLive() &&
     (!presentation || presentation.attached()) &&
-    (presentation?.pinned || projects.currentSession.peek() === session)
+    projects.currentSession.peek() === session
   const readOnly = computed(
     () =>
       !isLive() ||
@@ -117,12 +117,6 @@ export function createProjectPaneFiles(
     } = {}
   ) => {
     if (!canPresent()) return
-    // The pin owner chooses whether to follow the file in place or navigate.
-    if (presentation?.pinned) {
-      if (entries.peek().some((entry) => entry.path === path))
-        navigateFile?.(path, intent === 'newTab')
-      return
-    }
     openRequest.peek()?.abort()
     // Reopening the same URL won't remount the Workspace. Reveal Code in
     // this Tab's presentation, even if another Tab shares the Editor.
@@ -423,7 +417,7 @@ function visibleEntries(entries: FileEntry[]): FileEntry[] {
 
 export function ProjectFilesPane({
   session,
-  pinned = false,
+
   editors,
   projects,
   files,
@@ -440,7 +434,7 @@ export function ProjectFilesPane({
   active,
 }: {
   active?: EditorAreaGroup
-  pinned?: boolean
+
   session: OpenProjectSession
   editors: EditorsService
   projects: ProjectSessionService
@@ -480,19 +474,9 @@ export function ProjectFilesPane({
         history,
         storage,
         openFile,
-        { pinned, attached: () => attached.current === session }
+        { attached: () => attached.current === session }
       ),
-    [
-      session,
-      projects,
-      editors,
-      files,
-      save,
-      history,
-      storage,
-      openFile,
-      pinned,
-    ]
+    [session, projects, editors, files, save, history, storage, openFile]
   )
   const readOnly = actions.readOnly.value
   const visible = useRef(active)
@@ -510,10 +494,6 @@ export function ProjectFilesPane({
     }
   }, [actions, snapshot, showAllFiles])
   const open = (path: string, intent: FileOpenIntent = 'open') => {
-    if (pinned) {
-      actions.open(path, { intent }).catch(reportRejection)
-      return
-    }
     const preview = filePreview(session.signal)
     preview.value = undefined
     const target =

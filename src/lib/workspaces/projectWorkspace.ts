@@ -96,7 +96,7 @@ export function createProjectWorkspace(
     const filePath = resolved?.relative
     const binding: Exclude<TabBinding, { scope: 'global' }> = filePath
       ? { scope: 'file', file: { project: ref, path: filePath } }
-      : { scope: 'project', project: ref }
+      : { scope: 'project', project: ref, projectOnly: target.projectOnly }
     const editors = inputs.editors.value
     const initialView = resolved
       ? editors
@@ -167,7 +167,9 @@ export function createProjectWorkspace(
             (candidate) =>
               matchesWorkspace(candidate, { tab: { scope: 'global' } }) &&
               !options.some(
-                (item) => item.globalId === candidate.workspace.id
+                (item) =>
+                  item.id === candidate.workspace.id ||
+                  item.globalId === candidate.workspace.id
               ) &&
               candidate.workspace.id !== 'api'
           )
@@ -250,16 +252,7 @@ export function createProjectWorkspace(
         current,
         publish,
         requested,
-        location.state?.replaceProject === true,
-        (path) => {
-          const destination = publish({
-            scope: 'file',
-            file: { project: ref, path: toProjectRelativePath(root, path) },
-          })
-          void Promise.resolve(
-            navigate(destination, { state: newWorkspaceTabHistory })
-          ).catch(reportRejection)
-        }
+        location.state?.replaceProject === true
       )
       const id = tabs.activeId.peek()
       if (!id) return
@@ -272,7 +265,7 @@ export function createProjectWorkspace(
       }
       const merged = new URLSearchParams(location.search)
       const canonical = new URL(href, 'https://app.zoo.dev').searchParams
-      for (const key of ['file', 'workspace']) {
+      for (const key of ['file', 'workspace', 'scope']) {
         const value = canonical.get(key)
         if (value) merged.set(key, value)
         else merged.delete(key)

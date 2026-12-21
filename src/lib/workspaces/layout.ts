@@ -1,5 +1,4 @@
 import type { Scope } from '@src/lib/workspaces/scope'
-import type { HeadlessSource } from '@src/lib/workspaces/pinProject'
 import type { StatusPlacement, Destination } from '@src/lib/workspaces/status'
 import {
   emptyStatus,
@@ -31,9 +30,10 @@ export const emptyId = 'workspace.empty'
 
 export interface Workspace {
   id: string
-  /** Global preset this Workspace replaces in the picker while a project is open. */
+  /** The corresponding global destination for a scope-specific preset. */
   globalId?: string
-  projectWorkspaceId?: string
+  /** Scopes where this same layout can stay open as the Tab changes context. */
+  scopes?: readonly Scope[]
   label: string
   defaultScope: Scope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
@@ -63,8 +63,6 @@ const area = Schema.Struct({
 })
 const leaf = Schema.Struct({
   ...area.fields,
-  /** Only the source preference persists. A live tab or project belongs to the arrangement. */
-  binding: Schema.optional(Schema.Literal('workspace', 'selection', 'tab')),
   collapsed: Schema.Boolean,
   autoCollapse: Schema.optional(Schema.Boolean),
   /** Saved with the placement. The Area interprets its own settings. */
@@ -269,17 +267,8 @@ export function validLayout(root: Layout): boolean {
   function visit(node: Layout): boolean {
     if (ids.has(node.id)) return false
     ids.add(node.id)
-    if (
-      node.kind === 'area' &&
-      node.scope === 'global' &&
-      node.binding &&
-      node.binding !== 'workspace'
-    )
-      return false
     if (node.kind === 'area' && node.areaId === emptyId)
       return node.scope === 'global' && !node.collapsed
-    // Area scope describes its input. The placement can use a pinned tab
-    // or the contribution's empty view when the parent lacks that input.
     if (node.kind === 'area') return true
     return (
       node.children.length > 0 &&
@@ -572,17 +561,6 @@ export function createArrangement(
                 : node
             )
           }
-          // Adopt the new source only for unchanged preset placements.
-          for (const preset of leaves(workspace.layout)) {
-            if (!preset.binding) continue
-            updated = updateLayout(updated, preset.id, (node) =>
-              node.kind === 'area' &&
-              node.areaId === preset.areaId &&
-              !node.binding
-                ? { ...node, binding: preset.binding }
-                : node
-            )
-          }
         } else if (
           previousHome &&
           restored.kind === 'area' &&
@@ -810,11 +788,6 @@ export function createArrangement(
     )
   }
   return {
-    pins: signal(new Map<string, { areaId: string; source: symbol }>()),
-    projectSelection: signal<HeadlessSource>(),
-    followsSelection: computed(() =>
-      leaves(current.value.root).some((item) => item.binding === 'selection')
-    ),
     definition: workspace,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),
     automate(

@@ -398,7 +398,6 @@ export const kclEditorsExtension = factory({
       return context
     })({
       id: 'kcl.modeling',
-      pinnable: true,
       Unbound: EmptyViewer,
       zookeeper: {
         placement: 'right',

@@ -1,4 +1,5 @@
 import { projectRowState } from '@src/lib/homeProjects/projectRowState'
+
 import {
   projectDetails,
   editedLabel,
@@ -267,7 +268,9 @@ function ProjectRow({
     if (row.current) void openProject().catch(reportRejection)
   }
 
-  async function openProject() {
+  const tabs = registry.optional(workspaceTabsService)
+  const canSelect = tabs?.projectDestination
+  async function openProject(select = false) {
     if (
       opening ||
       !href ||
@@ -277,8 +280,9 @@ function ProjectRow({
       return
     setOpening(true)
     try {
-      const tabs = registry.optional(workspaceTabsService)
-      if (tabs) {
+      if (select) {
+        await tabs?.selectProject(project)
+      } else if (tabs) {
         await tabs.openProject(project)
       } else {
         await openNewTab(
@@ -339,7 +343,11 @@ function ProjectRow({
               aria-labelledby={`${labelId} ${labelId}-files ${labelId}-location ${labelId}-edited`}
               aria-expanded={expanded}
               title={description ?? name}
-              onClick={() => onToggle(handleOpen)}
+              onClick={() => {
+                onToggle(handleOpen)
+                if (canSelect && !active && !openDisabledReason)
+                  void openProject(true).catch(reportRejection)
+              }}
               className={`${styles.rowToggle} truncate text-sm font-medium`}
             >
               {name}
@@ -452,7 +460,7 @@ function ProjectRow({
                 title={openDisabledReason}
                 onClick={handleOpen}
               >
-                Open Project
+                Open in new tab
               </ActionButton>
             </span>
           </div>

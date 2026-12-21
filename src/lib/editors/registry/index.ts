@@ -366,7 +366,6 @@ const extension: Factory = defineFactory({
       }
     )({
       id: 'editors.code',
-      pinnable: true,
       Unbound: () =>
         createElement(
           'p',

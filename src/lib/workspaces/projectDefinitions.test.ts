@@ -72,7 +72,7 @@ it('publishes a new project file only after writing it and rejects read-only Pro
     id: 'user.project.test',
     label: 'Team',
     defaultScope: 'project' as const,
-    layout: { ...area('files', 'project'), binding: 'tab' as const },
+    layout: area('files', 'project'),
     defaultVersion: 1,
   }
   const id = await saveToProject(opening, projects, undefined, item)

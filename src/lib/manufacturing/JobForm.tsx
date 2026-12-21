@@ -357,7 +357,7 @@ export function JobForm({
   async function openCloudProject(id: string) {
     const href = projectWorkspaceHref(
       { scope: 'project', project: { kind: 'cloud', id } },
-      'manufacture-project'
+      'manufacture'
     )
     try {
       await app.registry.required(routerService).navigate(href, {
@@ -673,12 +673,7 @@ export function JobForm({
         )
           return
         try {
-          await tabs?.openProject(
-            projectWorkspaceHref(
-              { scope: 'project', project: { kind: 'cloud', id: copy.id } },
-              'manufacture-project'
-            )
-          )
+          await tabs?.selectProject({ remoteProjectId: copy.id })
         } catch {
           toast.error(
             'The quote was requested. Open the cloud project from the job receipt.'
