@@ -1,3 +1,4 @@
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import type { App } from '@src/lib/app'
 import projectAreas from '@src/lib/designAreas/registry'
 import { posix } from '@chainner/node-path'
@@ -11,14 +12,12 @@ import {
   MultipleSolidsError,
   type Part,
 } from '@src/lib/manufacturing/part'
-import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { modelingStatusItemsFacet } from '@src/lib/kcl/registry/contract'
 import { FactoryShortcut } from '@src/lib/manufacturing/FactoryShortcut'
 import {
   authService,
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
-import { createSettings } from '@src/lib/settings/initialSettings'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { Client, type ProjectAccessResponse } from '@kittycad/lib'
 import { signal, type Signal } from '@preact/signals-core'
@@ -32,7 +31,6 @@ import {
   within,
 } from '@testing-library/react'
 import { contribute, type Extension, provide, Registry, slot } from 'plankton'
-import type { ContextType } from 'react'
 import ModalContainer from 'react-modal-promise'
 import { onTestFinished, afterEach, expect, it, vi } from 'vitest'
 import {
@@ -88,10 +86,7 @@ import {
   validLayout,
 } from '@src/lib/workspaces/layout'
 import { routerService } from '@src/registry/contracts/router'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
-import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { type DraftPart, emptySpecs } from '@src/lib/manufacturing/draft'
 
 const { checkBodies } = vi.hoisted(() => ({
@@ -1142,25 +1137,26 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
     readFile: vi.fn(),
     writeFile: vi.fn(),
   })
+  const visible = signal(false)
+  const reveal = () => {
+    visible.value = true
+    return undefined
+  }
+  const ask = vi.fn((_: string): Error | undefined => reveal())
+  ask.mockImplementationOnce(() => {
+    reveal()
+    return new Error('Connect Zookeeper to this project, then try again.')
+  })
+  const forProject = vi.fn(() => ({ visible: visible.value, reveal, ask }))
   const account = await projectQuote(projects, undefined, [
     workspaces,
-    contribute(workspaceAreasFacet, () => ({
-      id: 'ttc',
-      label: 'Zookeeper',
-      scope: 'project' as const,
-      icon: 'sparkles' as const,
-      Component: () => null,
-    })),
+    provide(zookeeperQuickPromptService, {
+      forProject,
+      attach: vi.fn(),
+      openWithPrompt: vi.fn(),
+      openOnHome: vi.fn(),
+    }),
   ])
-  const visibility = registry.required(workspaceVisibilityService)
-  const arrangement = createArrangement({
-    id: 'manufacture',
-    label: 'Manufacture',
-    defaultVersion: 1,
-    defaultScope: 'file',
-    layout: area('chat', 'project', 'ttc', true),
-  })
-  onTestFinished(visibility.attach(arrangement))
   const navigate = vi.fn()
   registry.required(routerService).setNavigate(navigate)
   seedDraft(account, {
@@ -1183,62 +1179,12 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
     projects.retain,
     'manufacture'
   )
-  const sendOrQueue = vi
-    .fn<ZookeeperSessionController['sendOrQueue']>()
-    .mockReturnValue(true)
-  const blockedSend = vi.fn<ZookeeperSessionController['sendOrQueue']>()
-  const controllerState: Pick<
-    ZookeeperSessionController,
-    | 'projectPath'
-    | 'actor'
-    | 'sendOrQueue'
-    | 'showManualConnect'
-    | 'queue'
-    | 'hasPendingWork'
-    | 'isClearingChat'
-    | 'currentConversationId'
-  > = {
-    projectPath: '/Assembly',
-    actor: {
-      getSnapshot: () => ({ context: {} }),
-    } as ZookeeperSessionController['actor'],
-    sendOrQueue,
-    showManualConnect: signal(false),
-    queue: signal([]),
-    hasPendingWork: signal(false),
-    isClearingChat: signal(false),
-    currentConversationId: signal('connected-chat'),
-  }
-  const controller = controllerState as ZookeeperSessionController
-  const activeController = signal<ZookeeperSessionController>({
-    ...controller,
-    showManualConnect: signal(true),
-    currentConversationId: signal('disconnected-chat'),
-    sendOrQueue: blockedSend,
-  })
-  const settings = createSettings()
-  settings.app.zookeeperMode.project = 'project-mode'
-  settings.app.zookeeperMode.user = 'user-mode'
-  const chat: NonNullable<ContextType<typeof ProjectZookeeperContext>> = {
-    opening: view.props.opening,
-    composerOrigin: { current: undefined },
-    editor: signal(view.props.active.editor),
-    auth: signal({ isLoggedIn: signal(true) } as AuthRegistryService),
-    settings: signal({ current: signal(settings) } as SettingsRegistryService),
-    controller: activeController,
-    document: signal(undefined),
-    editableCopy: () => undefined,
-  }
-  render(
-    <ProjectZookeeperContext.Provider value={chat}>
-      {view}
-    </ProjectZookeeperContext.Provider>
-  )
+  render(view)
 
   await chooseModel(entry)
   await waitFor(() => expect(checkBodies).toHaveBeenCalledOnce())
   expect(screen.getByText('Analyzing part…')).toBeVisible()
-  expect(sendOrQueue).not.toHaveBeenCalled()
+  expect(ask).not.toHaveBeenCalled()
   expect(screen.queryByLabelText('Material')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Add part' })).toBeNull()
   await act(async () => {
@@ -1255,44 +1201,34 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   expect(picker).toHaveAttribute('aria-describedby', warning.id)
   expect(picker).toBeInvalid()
   const draft = account.draft.peek()
-  expect(sendOrQueue).not.toHaveBeenCalled()
-  expect(visibility.isOpen('ttc')).toBe(false)
+  expect(ask).not.toHaveBeenCalled()
+  expect(visible.value).toBe(false)
   const help = await screen.findByRole('button', {
     name: 'Ask Zookeeper for help',
   })
   fireEvent.click(help)
-  expect(visibility.isOpen('ttc')).toBe(true)
-  expect(arrangement.reveal.peek()).toEqual({ placementId: 'chat' })
+  expect(forProject).toHaveBeenCalledWith(view.props.opening)
+  expect(visible.value).toBe(true)
   expect(
     await screen.findByText(
       'Connect Zookeeper to this project, then try again.'
     )
   ).toBeVisible()
-  expect(sendOrQueue).not.toHaveBeenCalled()
-
-  act(() => {
-    activeController.value = controller
-  })
   clickButton('Ask Zookeeper for help')
-  await waitFor(() =>
-    expect(sendOrQueue).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining(entry),
-      'project-mode',
-      []
-    )
-  )
-  expect(blockedSend).not.toHaveBeenCalled()
-  const [prompt] = sendOrQueue.mock.calls[0]
+  const [prompt] = ask.mock.calls[1]
+  expect(prompt).toContain(entry)
   expect(prompt).toMatch(/ready to submit to Zoo Manufacturing/i)
   expect(prompt).toMatch(/plan only/i)
   expect(prompt).not.toContain('pin.kcl')
   expect(
     screen.getByText('Follow the conversation in Zookeeper.')
   ).toBeVisible()
-  act(() => visibility.setOpen({ id: 'ttc', scope: 'project' }, false))
+  act(() => {
+    visible.value = false
+  })
   clickButton('Show Zookeeper')
-  expect(visibility.isOpen('ttc')).toBe(true)
-  expect(sendOrQueue).toHaveBeenCalledOnce()
+  expect(visible.value).toBe(true)
+  expect(ask).toHaveBeenCalledTimes(2)
   expect(navigate).not.toHaveBeenCalled()
   expect(account.draft.peek()).toBe(draft)
   expect(screen.queryByLabelText('Material')).toBeNull()
@@ -1310,7 +1246,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
     screen.queryByRole('button', { name: 'Ask Zookeeper for help' })
   ).toBeNull()
   expect(screen.queryByText('Follow the conversation in Zookeeper.')).toBeNull()
-  expect(sendOrQueue).toHaveBeenCalledOnce()
+  expect(ask).toHaveBeenCalledTimes(2)
   expect(screen.getByRole('combobox', { name: 'Project Files' })).toBeValid()
   expect(
     checkBodies.mock.calls.map(([, , parts]) =>
