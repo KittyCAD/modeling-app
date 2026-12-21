@@ -639,7 +639,7 @@ it('shows custom notes errors on the field and clears them when corrected', asyn
     parts: [specified(cloudPart('pin.kcl'))],
   })
   render(<GlobalFactoryArea />)
-  await screen.findByLabelText('Material')
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit pin.kcl' }))
   fillField('Finish', other)
   const notes = screen.getByLabelText<HTMLTextAreaElement>('Notes (required)')
   expect(notes.validationMessage).toMatch(/custom finish/)
@@ -656,6 +656,54 @@ it('shows custom notes errors on the field and clears them when corrected', asyn
   fillField('Material', 'Aluminum')
   fillField('Finish', 'Anodized')
   expect(notes).toBeValid()
+})
+
+it('updates revision specs inline without repinning the model or its drawing', async () => {
+  const projects = testProjects()
+  const account = await projectQuote(projects)
+  const pin = specified(cloudPart('pin.kcl'))
+  pin.drawings = [{ path: 'detail.pdf', version: 'drawing-save' }]
+  const submittedParts = [pin]
+  seedDraft(account, {
+    jobId,
+    jobVersionId: 'job-save',
+    parts: submittedParts,
+    submittedParts,
+  })
+  const files = ['pin.kcl', 'bracket.kcl', 'detail.pdf']
+  mockCloudQuote(() => assemblyResponse(files, 'later-save'))
+  render(openAssembly(projects, { files })('pin.kcl'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit pin.kcl' }))
+  expect(screen.queryByRole('button', { name: 'Remove pin.kcl' })).toBeNull()
+  fillField('Quantity', '7')
+  clickButton('Replace model')
+  await chooseModel('bracket.kcl')
+  clickButton('Use this model')
+  await screen.findByRole('button', { name: 'Keep' })
+  expect(screen.getByLabelText('Quantity')).toHaveValue(7)
+  expect(account.draft.peek().parts).toBe(submittedParts)
+  clickButton('Cancel')
+  clickButton('Edit pin.kcl')
+  expect(screen.getByLabelText('Quantity')).toHaveValue(3)
+  fillField('Quantity', '7')
+  clickButton('Update Part')
+  clickButton('Add part')
+  await chooseModel('bracket.kcl')
+  await screen.findByLabelText('Material')
+  fillField('Material', 'Aluminum')
+  fillField('Finish', 'Anodized')
+  clickButton('Add part')
+  clickButton('Update job for review')
+  await screen.findByRole('button', { name: 'Submit revision' })
+  expect(account.draft.peek().order?.parts).toMatchObject([
+    {
+      entry: 'pin.kcl',
+      specs: { quantity: 7 },
+      project: { version: 'save' },
+      drawings: pin.drawings,
+    },
+    { entry: 'bracket.kcl', project: { version: 'later-save' } },
+  ])
 })
 
 it('protects invalid and stale edits when switching parts', async () => {
@@ -698,7 +746,9 @@ it('drops a revision warning when the rejected model is removed', async () => {
   })
   render(<GlobalFactoryArea />)
   checkBodies.mockResolvedValueOnce(new MultipleSolidsError(pair))
-  fireEvent.click(await screen.findByRole('button', { name: 'Review job' }))
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Update job for review' })
+  )
   expect(await screen.findByRole('alert')).toHaveTextContent('pair.kcl')
   clickButton('Remove arm.kcl')
   expect(screen.getByRole('alert')).toHaveTextContent('pair.kcl')
@@ -708,14 +758,16 @@ it('drops a revision warning when the rejected model is removed', async () => {
   checkBodies.mockResolvedValueOnce(
     new EngineUnavailableError(cloudPart('pin.kcl'))
   )
-  clickButton('Review job')
+  clickButton('Update job for review')
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'temporarily unavailable'
   )
 
   const other = render(<GlobalFactoryArea />)
   const pane = within(other.container)
-  fireEvent.click(await pane.findByRole('button', { name: 'Review job' }))
+  fireEvent.click(
+    await pane.findByRole('button', { name: 'Update job for review' })
+  )
   const response =
     Promise.withResolvers<Awaited<ReturnType<typeof account.submit>>>()
   vi.spyOn(account, 'submit').mockReturnValueOnce(response.promise)
@@ -727,7 +779,9 @@ it('drops a revision warning when the rejected model is removed', async () => {
   )
   expect(await screen.findAllByText('Check the revision')).toHaveLength(2)
   fireEvent.click(
-    within(reopened.container).getByRole('button', { name: 'Edit details' })
+    within(reopened.container).getByRole('button', {
+      name: 'Edit part details',
+    })
   )
   expect(screen.queryByText('Check the revision')).toBeNull()
   expect(screen.queryAllByRole('alert')).toHaveLength(0)
@@ -752,29 +806,32 @@ it('keeps unavailable revision choices visible until both are explicitly replace
     ],
   })
   render(<GlobalFactoryArea />)
-  const [material] = await screen.findAllByLabelText('Material')
-  const [finish] = screen.getAllByLabelText('Finish')
-  expect(material).toHaveValue('Retired metal')
-  expect(finish).toHaveValue('Retired finish')
-  fireEvent.change(screen.getAllByLabelText('Quantity')[1], {
-    target: { value: '8' },
-  })
-  clickButton('Review job')
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit pin.kcl' }))
+  fillField('Quantity', '8')
+  expect(
+    screen.getByRole('button', { name: 'Update job for review' })
+  ).toBeDisabled()
+  clickButton('Update Part')
+  clickButton('Update job for review')
   expect(await screen.findByRole('alert')).toHaveTextContent(
     /plate.kcl.*material and finish/
   )
   expect(account.draft.peek().order).toBeUndefined()
-  fireEvent.change(material, { target: { value: 'Aluminum' } })
-  clickButton('Review job')
+  clickButton('Edit plate.kcl')
+  expect(screen.getByLabelText('Material')).toHaveValue('Retired metal')
+  expect(screen.getByLabelText('Finish')).toHaveValue('Retired finish')
+  fillField('Material', 'Aluminum')
+  clickButton('Update Part')
   expect(account.draft.peek().order).toBeUndefined()
-  fireEvent.change(finish, { target: { value: 'Anodized' } })
+  fillField('Finish', 'Anodized')
+  clickButton('Update Part')
   await waitFor(() =>
     expect(account.draft.peek().parts?.[0].specs).toMatchObject({
       material: 'Aluminum',
       finish: 'Anodized',
     })
   )
-  clickButton('Review job')
+  clickButton('Update job for review')
   await screen.findByRole('button', { name: 'Submit revision' })
   expect(
     account.draft.peek().order?.parts.map((part) => part.specs)
@@ -2793,9 +2850,8 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
   })
   const revision = account.draft.peek()
   render(<GlobalFactoryArea />)
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Discard job revision' })
-  )
+  await screen.findByRole('button', { name: 'Edit main.kcl' })
+  clickButton('Discard job revision')
   const dialog = await screen.findByRole('dialog', {
     name: 'Discard all changes to this job?',
   })
@@ -2810,6 +2866,57 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
   clickButton('Discard all changes')
   expect(account.draft.peek().parts).toBeUndefined()
 })
+
+it.each(['unbound', 'other project'])(
+  'opens the linked project without losing a revision in an %s pane',
+  async (source) => {
+    const projects = testProjects()
+    const account = await projectQuote(projects, undefined, [workspaces])
+    const navigate = vi.fn()
+    registry.required(routerService).setNavigate(navigate)
+    const draft = {
+      jobId,
+      jobVersionId: 'job-save',
+      parts: [specified(cloudPart('missing.kcl'))],
+    }
+    seedDraft(account, draft)
+    const view = render(
+      source === 'unbound' ? (
+        <GlobalFactoryArea />
+      ) : (
+        openAssembly(projects, { id: 'unrelated', root: '/Other' })('pin.kcl')
+      )
+    )
+    expect(screen.queryByRole('combobox', { name: 'Project Files' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Use this model' })).toBeNull()
+    clickButton('Open linked project')
+    const href =
+      '/project/' + cloudProjectId + '?workspace=manufacture&scope=project'
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(href, {
+        state: expect.objectContaining({
+          revealArea: expect.objectContaining({ href, areaId: 'factory.part' }),
+        }),
+      })
+    )
+    expect(account.draft.peek()).toBe(draft)
+    view.rerender(openAssembly(projects)('pin.kcl'))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Edit missing.kcl' })
+    )
+    clickButton('Replace model')
+    const picker = await screen.findByRole('combobox', {
+      name: 'Project Files',
+    })
+    expect(picker).toHaveValue('')
+    expect(
+      screen.getByRole('button', { name: 'Use this model' })
+    ).toBeDisabled()
+    fireEvent.change(picker, { target: { value: 'pin.kcl' } })
+    expect(screen.getByRole('button', { name: 'Use this model' })).toBeEnabled()
+    expect(account.draft.peek().parts).toBe(draft.parts)
+  }
+)
 
 it.each([
   { entry: 'plate.kcl', base: 'current' },
@@ -2928,32 +3035,39 @@ it.each([
     if (!revise) throw new Error('Expected a revision action')
     fireEvent.click(revise)
     history.unmount()
-    const area = openAssembly(projects)
+    const area = openAssembly(projects, {
+      files: ['main.kcl', 'pin.kcl', 'plate.kcl', 'pin.step'],
+    })
     const view = render(area('pin.step'))
-    await screen.findByText('Review job')
+    await screen.findByText('Update job for review')
     expect(
       screen.getByRole('link', { name: 'Zoo Manufacturing web portal' })
     ).toBeVisible()
     expect(
       screen.getByText(/saving your project doesn’t update the job/i)
     ).toBeVisible()
-    const review = screen.getByRole('button', { name: 'Review job' })
+    const review = screen.getByRole('button', { name: 'Update job for review' })
     expect(review).toBeDisabled()
     if (base === 'unchanged') {
-      const quantity = () => screen.getAllByLabelText('Quantity')[0]
-      expect(review).toHaveAccessibleDescription(
-        /Change part.*Project Files.*Use this model/i
-      )
-      fireEvent.change(quantity(), { target: { value: '4' } })
+      expect(review).toHaveAccessibleDescription(/Make a change/i)
+      const updateQuantity = (value: string) => {
+        clickButton('Edit plate.kcl')
+        fillField('Quantity', value)
+        clickButton('Update Part')
+      }
+      updateQuantity('4')
       expect(review).toBeEnabled()
-      clickButton('Review job')
+      clickButton('Update job for review')
       fireEvent.click(
-        await screen.findByRole('button', { name: 'Edit details' })
+        await screen.findByRole('button', { name: 'Edit part details' })
       )
-      fireEvent.change(quantity(), { target: { value: '1' } })
-      expect(screen.getByRole('button', { name: 'Review job' })).toBeDisabled()
-      fireEvent.change(quantity(), { target: { value: '4' } })
-      clickButton('Review job')
+      await screen.findByRole('button', { name: 'Edit plate.kcl' })
+      updateQuantity('1')
+      expect(
+        screen.getByRole('button', { name: 'Update job for review' })
+      ).toBeDisabled()
+      updateQuantity('4')
+      clickButton('Update job for review')
       const submit = await screen.findByRole('button', {
         name: 'Submit revision',
       })
@@ -2969,35 +3083,36 @@ it.each([
       return
     }
     const originalParts = account.draft.peek().parts
+    view.rerender(area('main.kcl'))
     clickButton('Add part')
-    expect(screen.queryByText('Use this model')).toBeNull()
-    view.rerender(area('pin.kcl'))
-    expect(
-      screen.getByRole('button', { name: 'Use this model' })
-    ).toBeDisabled()
-    expect(screen.getByText(/already in this job/i)).toBeVisible()
-    view.rerender(area('pin.step'))
-    expect(
-      screen.queryByRole('button', { name: 'Discard job revision' })
-    ).toBeNull()
+    const picker = () => screen.getByRole('combobox', { name: 'Project Files' })
+    expect(picker()).toHaveValue('')
+    expect(screen.queryByRole('option', { name: 'pin.kcl' })).toBeNull()
+    expect(screen.queryByRole('option', { name: 'plate.kcl' })).toBeNull()
+    clickButton('Cancel')
+    clickButton('Edit pin.kcl')
+    clickButton('Replace model')
+    expect(picker()).toHaveFocus()
+    expect(picker()).toHaveValue('pin.kcl')
+    expect(screen.queryByRole('option', { name: 'plate.kcl' })).toBeNull()
+    expect(screen.queryByRole('option', { name: 'pin.step' })).toBeNull()
+    await chooseModel('main.kcl')
     clickButton('Back to revision')
+    expect(screen.getByRole('button', { name: 'Update Part' })).toBeEnabled()
     expect(account.draft.peek().parts).toBe(originalParts)
-    fireEvent.click(
-      (
-        await screen.findAllByRole('button', { name: 'Change part in step 1' })
-      )[1]
-    )
-    expect(screen.queryByText('Use this model')).toBeNull()
-    expect(account.draft.peek().parts).toBe(originalParts)
-    view.rerender(area('pin.kcl'))
+    clickButton('Replace model')
+    expect(picker()).toHaveValue('pin.kcl')
     clickButton('Use this model')
-    await screen.findByText('Saved version model-3')
-    expect(screen.getByRole('button', { name: 'Review job' })).toBeEnabled()
-    fireEvent.change((await screen.findAllByLabelText('Quantity'))[1], {
-      target: { value: '3' },
-    })
+    await screen.findByLabelText('Quantity')
+    expect(account.draft.peek().parts).toBe(originalParts)
+    fillField('Quantity', '3')
+    clickButton('Update Part')
+    expect(account.draft.peek().parts?.[1].project.version).toBe('model-3')
+    expect(
+      screen.getByRole('button', { name: 'Update job for review' })
+    ).toBeEnabled()
     expect(screen.queryByLabelText('Recipient')).toBeNull()
-    clickButton('Review job')
+    clickButton('Update job for review')
     const submit = await screen.findByRole('button', {
       name: 'Submit revision',
     })
@@ -3492,6 +3607,7 @@ it('picks revision PDFs without changing the submitted model or silently replaci
     assemblyResponse(['pin.kcl', 'detail.pdf', 'second.pdf'], 'project-save')
   )
   render(<GlobalFactoryArea />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit pin.kcl' }))
   const picker = await screen.findByLabelText('Supporting PDF')
   vi.stubGlobal(
     'confirm',
@@ -3500,12 +3616,19 @@ it('picks revision PDFs without changing the submitted model or silently replaci
   fireEvent.change(picker, { target: { value: drawing.path } })
   expect(account.draft.peek().parts?.[0].drawings).toEqual([drawing])
   fireEvent.change(picker, { target: { value: drawing.path } })
+  expect(account.draft.peek().parts?.[0].drawings).toEqual([drawing])
+  expect(
+    screen.getByRole('button', { name: 'Update job for review' })
+  ).toBeDisabled()
+  clickButton('Update Part')
   expect(account.draft.peek().parts?.[0].drawings).toEqual([
     { path: drawing.path, version: 'project-save' },
   ])
+  clickButton('Edit pin.kcl')
   clickButton('Remove PDF')
   fillField('Supporting PDF', 'second.pdf')
-  clickButton('Review job')
+  clickButton('Update Part')
+  clickButton('Update job for review')
   await screen.findByRole('button', { name: 'Submit revision' })
   expect(account.draft.peek().order?.parts[0]).toMatchObject({
     project: { version: 'save' },
