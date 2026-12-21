@@ -306,6 +306,33 @@ function JobDetail({
       {detail && row ? (
         <>
           <JobSummary job={row} />
+          {revision && (
+            <div className="flex flex-wrap items-center gap-2">
+              {confirming ? (
+                <>
+                  <p role="status" className="m-0 w-full">
+                    {discardQuestion}
+                  </p>
+                  <DiscardActions
+                    disabled={blocked}
+                    keep={() => setReplacing(undefined)}
+                    discard={revise}
+                  />
+                </>
+              ) : (
+                <ActionButton
+                  Element="button"
+                  type="button"
+                  variant="primary"
+                  className={styles.revise}
+                  disabled={blocked}
+                  onClick={revise}
+                >
+                  Revise job
+                </ActionButton>
+              )}
+            </div>
+          )}
           <CloudProject job={row} details />
           {selected?.map((item) => (
             <dl className={styles.summary} key={item.path}>
@@ -335,32 +362,6 @@ function JobDetail({
               ))}
             </dl>
           ))}
-          {revision && (
-            <div className="flex flex-wrap items-center gap-2">
-              {confirming ? (
-                <>
-                  <p role="status" className="m-0 w-full">
-                    {discardQuestion}
-                  </p>
-                  <DiscardActions
-                    disabled={blocked}
-                    keep={() => setReplacing(undefined)}
-                    discard={revise}
-                  />
-                </>
-              ) : (
-                <ActionButton
-                  Element="button"
-                  type="button"
-                  variant="primary"
-                  disabled={blocked}
-                  onClick={revise}
-                >
-                  Revise job
-                </ActionButton>
-              )}
-            </div>
-          )}
           <dl className={styles.summary}>
             <dt>Submitted</dt>
             <dd>

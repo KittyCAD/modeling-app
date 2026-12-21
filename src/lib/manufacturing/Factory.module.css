@@ -263,6 +263,12 @@
 .secondary {
   @apply inline-flex max-w-full shrink-0 items-center justify-center gap-2 self-start rounded-md text-xs font-medium text-link no-underline hover:underline;
 }
+.area button.revise {
+  @apply bg-primary text-white;
+}
+.area button.revise:hover {
+  @apply bg-primary/90;
+}
 .project {
   @apply flex min-w-0 flex-col gap-1 rounded-md bg-2 px-3 pb-3 pt-1 text-sm;
 }
