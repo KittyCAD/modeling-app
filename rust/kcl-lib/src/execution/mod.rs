@@ -187,7 +187,6 @@ mod memory;
 mod modeling;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod named_view_tests;
-#[cfg(not(target_arch = "wasm32"))]
 mod remote;
 mod sketch_solve;
 mod solver_arc;
@@ -1729,6 +1728,16 @@ impl ExecutorContext {
     ) -> Result<ExecOutcome, KclErrorWithOutputs> {
         let (exec_state, main_ref) = self.run_mock_returning_state(program, mock_config).await?;
 
+        let (outcome, state) = self.finish_mock(exec_state, main_ref).await?;
+        self.cache.write_old_memory(state).await;
+        Ok(outcome)
+    }
+
+    async fn finish_mock(
+        &self,
+        exec_state: ExecState,
+        main_ref: EnvironmentRef,
+    ) -> Result<(ExecOutcome, cache::SketchModeState), KclErrorWithOutputs> {
         // Restore any temporary variables, then save any newly created variables back to
         // memory in case another run wants to use them. Note this is just saved to the preserved
         // memory, not to the exec_state which is not cached for mock execution.
@@ -1759,9 +1768,7 @@ impl ExecutorContext {
             std_not_yet_added,
             kcl_version,
         };
-        self.cache.write_old_memory(state).await;
-
-        Ok(outcome)
+        Ok((outcome, state))
     }
 
     /// The mock-execution pipeline through interpretation: set up mock state,
@@ -1865,23 +1872,30 @@ impl ExecutorContext {
         })
     }
 
+    fn for_project_execution(&self) -> BoxFuture<'_, Result<Self, KclErrorWithOutputs>> {
+        Box::pin(async move {
+            let session = self
+                .engine_batch
+                .expected_session()
+                .cloned()
+                .unwrap_or_else(|| self.engine.session_identity());
+            let batch = EngineBatchContext::for_session(session);
+            let (cache, _) = self
+                .cache
+                .for_execution(&self.engine, &batch, &self.settings)
+                .await
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            let mut ctx = self.clone().with_cache(cache);
+            ctx.engine_batch = batch;
+            Ok(ctx)
+        })
+    }
+
     /// Plan, execute, and save in separate phases so cache-management stack
     /// frames are not held underneath deep KCL execution in debug builds.
     pub async fn run_with_caching(&self, program: crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
         assert!(!self.is_mock());
-        let session = self
-            .engine_batch
-            .expected_session()
-            .cloned()
-            .unwrap_or_else(|| self.engine.session_identity());
-        let batch = EngineBatchContext::for_session(session);
-        let (cache, _) = self
-            .cache
-            .for_execution(&self.engine, &batch, &self.settings)
-            .await
-            .map_err(KclErrorWithOutputs::no_outputs)?;
-        let mut ctx = self.clone().with_cache(cache);
-        ctx.engine_batch = batch;
+        let ctx = self.for_project_execution().await?;
         let result = ctx.run_with_caching_inner(program).await;
         match result {
             Ok(outcome) => Ok(outcome),
@@ -1894,6 +1908,9 @@ impl ExecutorContext {
     }
 
     async fn run_with_caching_inner(&self, program: crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        if let Some(outcome) = self.reuse_remote(&program).await? {
+            return Ok(outcome);
+        }
         let plan = self.plan_cached_execution(&program).await?;
         // Import reads can yield to a reconnect. A cache hit must not publish
         // retired scene IDs just because it no longer sends engine commands.

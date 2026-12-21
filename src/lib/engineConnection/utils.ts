@@ -4,6 +4,7 @@ import type {
   RtcSessionDescription,
   WebSocketResponse,
 } from '@kittycad/lib/dist/types/src'
+import type { KclProject } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import type { SourceRange } from '@src/lang/wasm'
 import type { Connection } from '@src/lib/engineConnection/connection'
@@ -134,7 +135,9 @@ export function isHighlightSetEntity_type(
   return data.entity_id && data.sequence
 }
 
-export function isExecutionBoundaryCommand(command: EngineCommand): boolean {
+export function isExecutionBoundaryCommand(
+  command: PendingMessage['command']
+): boolean {
   return (
     command.type === 'modeling_cmd_req' &&
     (command.cmd.type === 'begin_execution' ||
@@ -405,7 +408,9 @@ export interface UnreliableSubscription<T extends UnreliableResponses['type']> {
 }
 
 export interface PendingMessage {
-  command: EngineCommand
+  command:
+    | EngineCommand
+    | { type: 'exec_kcl_project'; request_id: string; project: KclProject }
   range: SourceRange
   idToRangeMap: { [key: string]: SourceRange }
   resolve: (data: [WebSocketResponse]) => void

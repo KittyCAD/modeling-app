@@ -9,7 +9,7 @@ const parameterPolicy = {
   webrtc: 'reconnect',
   post_effect: 'reconnect',
   show_grid: 'reconnect',
-  // Execution sends set_kcl_version before evaluating each document.
+  // Each execution sets the version via set_kcl_version or the uploaded entrypoint.
   kcl_version: 'update',
 } as const satisfies Record<string, 'resize' | 'update' | 'reconnect'>
 

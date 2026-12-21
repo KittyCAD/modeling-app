@@ -1233,11 +1233,16 @@ export class ConnectionManager extends EventTarget {
       onSettlement()
     }
 
+    // Project requests contain the user's source and imported files.
+    const commandForLog =
+      message.command.type === 'exec_kcl_project'
+        ? { type: message.command.type, request_id: id }
+        : message.command
     if (this.pendingCommands[id]) {
       const duplicateCommandMessage =
         'You are attempting to send the same command twice. Rejecting this attempt.'
       console.error(duplicateCommandMessage)
-      console.error(message)
+      console.error(commandForLog)
       console.error(new Error().stack)
       reject(duplicateCommandMessage)
       return promise
@@ -1267,7 +1272,7 @@ export class ConnectionManager extends EventTarget {
       commandTimeout = setTimeout(() => {
         if (!isSettled) {
           // TODO: Send this to a logging or error tracking service
-          const errorMessage = `sendCommand rejected, you hit the timeout: ${JSON.stringify(message.command)}`
+          const errorMessage = `sendCommand rejected, you hit the timeout: ${JSON.stringify(commandForLog)}`
           console.error(errorMessage)
           wrappedReject(errorMessage)
           if (this.pendingCommands[id]?.promise === promise) {
@@ -1336,6 +1341,12 @@ export class ConnectionManager extends EventTarget {
       }
 
       const pending = this.pendingCommands[message.request_id]
+      if (pending?.command.type === 'exec_kcl_project') {
+        // The executor decodes the entire project result, including diagnostics.
+        delete this.pendingCommands[message.request_id]
+        pending.resolve([message])
+        return
+      }
       // A timed-out or superseded snapshot can arrive after its caller is gone.
       if (
         !pending &&
@@ -2040,7 +2051,7 @@ export class ConnectionManager extends EventTarget {
     }
 
     const range: SourceRange = JSON.parse(rangeStr)
-    const command: EngineCommand = JSON.parse(commandStr)
+    const command: PendingMessage['command'] = JSON.parse(commandStr)
     const idToRangeMap: { [key: string]: SourceRange } =
       JSON.parse(idToRangeStr)
     // Current execution is stale, going to interrupt, a new execution will trigger

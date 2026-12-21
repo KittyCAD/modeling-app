@@ -204,10 +204,11 @@ impl Context {
         program_ast_json: &str,
         path: Option<String>,
         settings: &str,
+        engine_source: Option<String>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
-        self.execute_typed(program_ast_json, path, settings)
+        self.execute_typed(program_ast_json, path, settings, engine_source)
             .await
             .and_then(|outcome| {
                 JsValue::from_serde(&outcome).map_err(|e| {
@@ -226,17 +227,24 @@ impl Context {
         program_ast_json: &str,
         path: Option<String>,
         settings: &str,
+        engine_source: Option<String>,
     ) -> Result<SceneGraphDelta, KclErrorWithOutputs> {
-        let program: Program = serde_json::from_str(program_ast_json).map_err(|e| {
+        let mut program: Program = serde_json::from_str(program_ast_json).map_err(|e| {
             let err = KclError::internal(format!("Could not deserialize KCL AST. {TRUE_BUG} Details: {e}"));
             KclErrorWithOutputs::no_outputs(err)
         })?;
-        let program = program.fill_node_paths();
         let (mut guard, ctx) = self
             .executor_for_operation(settings, path.as_deref(), ExecutionMode::Engine)
             .await?;
 
-        guard.engine_execute(&ctx, program).await
+        if let Some(source) = engine_source.filter(|_| ctx.settings.geometry_only) {
+            program.original_file_contents = source;
+            let program = program.fill_node_paths();
+            let result = ctx.execute_editor_project(&program, &self.mock_executor).await;
+            guard.accept_execution(program, result)
+        } else {
+            guard.engine_execute(&ctx, program.fill_node_paths()).await
+        }
     }
 
     /// Send a response to kcl lib's engine.

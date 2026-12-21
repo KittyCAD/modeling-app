@@ -1,7 +1,7 @@
-//! Native clients can execute a project on their existing engine connection.
+//! Clients can execute a project on their existing engine connection.
 use std::borrow::Cow;
 use std::collections::VecDeque;
-use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
 use indexmap::IndexMap;
@@ -31,6 +31,126 @@ use crate::modules::ModuleSource;
 use crate::parsing::ast::types::ImportPath;
 
 impl ExecutorContext {
+    pub(super) async fn reuse_remote(&self, program: &Program) -> Result<Option<ExecOutcome>, KclErrorWithOutputs> {
+        let Some(result) = self.cache.unchanged_remote(program, &self.settings).await else {
+            return Ok(None);
+        };
+        self.engine
+            .validate_session(&self.engine_batch, SourceRange::default())
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        self.cache.write_old_memory(result.memory.clone()).await;
+        Ok(Some(result.outcome.clone()))
+    }
+
+    /// Default planes already exist. As for editing an existing sketch, keep
+    /// the loaded solid in Engine until the user commits the draft.
+    pub(crate) async fn draft_on_default_plane(
+        &self,
+        previous: &Program,
+        draft: &Program,
+    ) -> Result<Option<ExecOutcome>, KclErrorWithOutputs> {
+        let ctx = self.for_project_execution().await?;
+        let Some(result) = ctx.cache.unchanged_remote(previous, &ctx.settings).await else {
+            return Ok(None);
+        };
+        let mut local = ctx.clone();
+        local.engine = std::sync::Arc::new(super::EngineManager::new_mock());
+        local.context_type = super::ContextType::Mock;
+        local.engine_batch = Default::default();
+        local.execution_callbacks = None;
+        let config = super::MockConfig {
+            use_prev_memory: false,
+            ..Default::default()
+        };
+        let (state, main) = local.run_mock_returning_state(draft, &config).await?;
+        if state.global.estimated_geometry || state.issues().iter().any(|issue| issue.severity.is_err()) {
+            return Ok(None);
+        }
+        let (mut outcome, memory) = local.finish_mock(state, main).await?;
+        ctx.engine
+            .validate_session(&ctx.engine_batch, SourceRange::default())
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        ctx.cache.write_old_memory(memory).await;
+        outcome.engine_scene_generation = result.outcome.engine_scene_generation;
+        outcome.default_planes = result.outcome.default_planes.clone();
+        Ok(Some(outcome))
+    }
+
+    /// Preflight the sketch state without publishing it or replacing a warm scene.
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub async fn execute_editor_project(
+        &self,
+        program: &Program,
+        mock: &ExecutorContext,
+    ) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        let ctx = self.for_project_execution().await?;
+        // Once a local build has populated the incremental cache, keep using it
+        // for the same file and session. Remote builds cannot seed that cache.
+        if ctx.cache.has_cached_execution().await || program.ast.body.is_empty() {
+            return ctx.run_with_caching(program.clone()).await;
+        }
+        if let Some(outcome) = ctx.reuse_remote(program).await? {
+            return Ok(outcome);
+        }
+        let Ok(project) = UploadedProject::collect(&ctx, program).await else {
+            return ctx.run_with_caching(program.clone()).await;
+        };
+        let mut local = mock.clone();
+        local.settings = ctx.settings.clone();
+        local.execution_callbacks = None;
+        let config = super::MockConfig {
+            use_prev_memory: false,
+            ..Default::default()
+        };
+        let replay = async {
+            let (state, main) = local.run_mock_returning_state(program, &config).await.ok()?;
+            // planeOf can return a placeholder with a non-fatal error. Body
+            // type queries can guess silently. Neither is valid sketch memory.
+            if state.global.estimated_geometry || state.issues().iter().any(|issue| issue.severity.is_err()) {
+                return None;
+            }
+            local.finish_mock(state, main).await.ok()
+        }
+        .await;
+        let Some((metadata, memory)) = replay else {
+            return ctx.run_with_caching(program.clone()).await;
+        };
+        ctx.engine
+            .validate_session(&ctx.engine_batch, SourceRange::default())
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        ctx.bust_cache().await;
+        ctx.cache.clear_mem_cache().await;
+        let mut state = ExecState::new(&ctx);
+        let Some((mut outcome, _)) = ctx.execute_uploaded_project(program, &mut state, project).await? else {
+            return ctx.run_with_caching(program.clone()).await;
+        };
+        // Sketch entry indexes the local stack by remote object ID. Never mix
+        // results when the two executions assigned different objects to an ID.
+        if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
+            return ctx.run_with_caching(program.clone()).await;
+        }
+        ctx.cache.write_old_memory(memory.clone()).await;
+        outcome.named_views = Some(crate::named_views::resolve_all(
+            &outcome.artifact_graph,
+            &outcome.operations.map,
+            &outcome.filenames,
+        ));
+        outcome.source_range_to_object = metadata.source_range_to_object;
+        outcome.var_solutions = metadata.var_solutions;
+        outcome.refactor_metadata = metadata.refactor_metadata;
+        if !program.ast.has_import_statements() {
+            ctx.cache
+                .store_remote(super::cache::RemoteExecution {
+                    program: program.clone(),
+                    settings: ctx.settings.clone(),
+                    outcome: outcome.clone(),
+                    memory,
+                })
+                .await;
+        }
+        Ok(outcome)
+    }
+
     /// Execute KCL on the engine, retaining this connection for follow-up commands.
     /// `state` holds only client-side follow-up settings, not interpreter memory.
     pub async fn execute_remote_project(
@@ -52,6 +172,24 @@ impl ExecutorContext {
         let project = UploadedProject::collect(self, program)
             .await
             .map_err(KclErrorWithOutputs::no_outputs)?;
+        self.execute_uploaded_project(program, state, project).await?.ok_or_else(|| {
+            KclErrorWithOutputs::no_outputs(remote_error(
+                "Engine did not return an ExecKclProject response; update the engine to support remote KCL execution.",
+            ))
+        })
+    }
+
+    // None means the peer does not speak the project protocol. Actual KCL
+    // diagnostics and transport failures must not trigger a second execution.
+    async fn execute_uploaded_project(
+        &self,
+        program: &Program,
+        state: &mut ExecState,
+        project: UploadedProject,
+    ) -> Result<Option<(ExecOutcome, KclProject)>, KclErrorWithOutputs> {
+        self.engine
+            .validate_session(&self.engine_batch, SourceRange::default())
+            .map_err(KclErrorWithOutputs::no_outputs)?;
         let id = uuid::Uuid::new_v4();
         let range = SourceRange::synthetic();
         self.cache.bump_engine_scene_generation().await;
@@ -71,14 +209,15 @@ impl ExecutorContext {
             )
             .await
             .map_err(KclErrorWithOutputs::no_outputs)?;
+        self.engine
+            .validate_session(&self.engine_batch, range)
+            .map_err(KclErrorWithOutputs::no_outputs)?;
         let response = self
             .engine
             .parse_websocket_response(response, range)
             .map_err(KclErrorWithOutputs::no_outputs)?;
         let OkWebSocketResponseData::ExecKclProject { result } = response else {
-            return Err(KclErrorWithOutputs::no_outputs(remote_error(
-                "Engine did not return an ExecKclProject response; update the engine to support remote KCL execution.",
-            )));
+            return Ok(None);
         };
         let outcome = project.outcome(*result, engine_scene_generation)?;
 
@@ -120,8 +259,16 @@ impl ExecutorContext {
                 .await
                 .map_err(|err| KclErrorWithOutputs::from_error_outcome(err, outcome.clone()))?;
         }
-        Ok((outcome, project.request))
+        Ok(Some((outcome, project.request)))
     }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn matching_scene(remote: &[kcl_api::Object], local: &[kcl_api::Object]) -> bool {
+    remote.len() == local.len()
+        && remote.iter().zip(local).all(|(a, b)| {
+            a.id == b.id && a.source == b.source && std::mem::discriminant(&a.kind) == std::mem::discriminant(&b.kind)
+        })
 }
 
 fn remote_error(message: impl Into<String>) -> KclError {
@@ -129,44 +276,58 @@ fn remote_error(message: impl Into<String>) -> KclError {
 }
 
 /// Normalize uploaded virtual paths without accessing the host filesystem.
-fn normalize(path: &Path) -> PathBuf {
-    PathBuf::from(
-        typed_path::TypedPath::derive(path.as_os_str().as_encoded_bytes())
-            .normalize()
-            .to_string_lossy()
-            .as_ref(),
-    )
+fn normalize(path: &TypedPath) -> TypedPath {
+    #[cfg(target_arch = "wasm32")]
+    {
+        TypedPath(path.0.normalize())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        TypedPath(PathBuf::from(
+            typed_path::TypedPath::derive(path.0.as_os_str().as_encoded_bytes())
+                .normalize()
+                .to_string_lossy()
+                .as_ref(),
+        ))
+    }
 }
 
 struct UploadedProject {
     request: KclProject,
     /// Original client filenames in the same order as the upload files.
-    original_paths: IndexMap<String, PathBuf>,
+    original_paths: IndexMap<String, TypedPath>,
     inline: bool,
 }
 
 impl UploadedProject {
     async fn collect(ctx: &ExecutorContext, program: &Program) -> Result<Self, KclError> {
-        let cwd = std::env::current_dir().map_err(|err| remote_error(err.to_string()))?;
-        let root = normalize(
-            &ctx.settings
-                .current_file
+        #[cfg(not(target_arch = "wasm32"))]
+        let cwd = TypedPath(std::env::current_dir().map_err(|err| remote_error(err.to_string()))?);
+        #[cfg(target_arch = "wasm32")]
+        let cwd = TypedPath::default();
+        let absolute = |path: &TypedPath| {
+            if path.is_absolute() {
+                path.clone()
+            } else {
+                cwd.join_typed(path)
+            }
+        };
+        let root = normalize(&ctx.settings.current_file.as_ref().map(absolute).unwrap_or_else(|| {
+            ctx.settings
+                .project_directory
                 .as_ref()
-                .map(|path| cwd.join(&path.0))
-                .unwrap_or_else(|| {
-                    ctx.settings
-                        .project_directory
-                        .as_ref()
-                        .map(|dir| cwd.join(&dir.0))
-                        .unwrap_or(cwd)
-                        .join(format!("__zoo_kcl_{}.kcl", uuid::Uuid::new_v4()))
-                }),
-        );
+                .map(absolute)
+                .unwrap_or_else(|| cwd.clone())
+                .join(&format!("__zoo_kcl_{}.kcl", uuid::Uuid::new_v4()))
+        }));
         let mut files = IndexMap::new();
         files.insert(root.clone(), program.original_file_contents.as_bytes().to_vec());
-        let mut pending = VecDeque::from([(root.clone(), Cow::Borrowed(program), Vec::<PathBuf>::new())]);
-        while let Some((path, program, mut ancestors)) = pending.pop_front() {
-            if let Ok(real_path) = tokio::fs::canonicalize(&path).await {
+        let mut pending = VecDeque::from([(root.clone(), Cow::Borrowed(program), Vec::<TypedPath>::new())]);
+        while let Some((path, program, ancestors)) = pending.pop_front() {
+            #[cfg(not(target_arch = "wasm32"))]
+            let mut ancestors = ancestors;
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Ok(real_path) = tokio::fs::canonicalize(&path.0).await.map(TypedPath) {
                 if ancestors.contains(&real_path) {
                     continue;
                 }
@@ -186,17 +347,13 @@ impl UploadedProject {
             .map_err(|err| remote_error(err.to_string()))?;
             for (import, is_kcl) in imports.into_inner() {
                 reject_absolute_import(&import.to_string())?;
-                let imported_path = normalize(&path.parent().unwrap_or(Path::new("")).join(&import.0));
+                let imported_path = normalize(&path.parent().unwrap_or_default().join_typed(&import));
                 if files.contains_key(&imported_path) {
                     continue;
                 }
                 // Leave missing files and invalid modules to the engine so its
                 // diagnostics retain the correct source ranges and partial output.
-                let Ok(bytes) = ctx
-                    .fs
-                    .read(&TypedPath(imported_path.clone()), SourceRange::synthetic())
-                    .await
-                else {
+                let Ok(bytes) = ctx.fs.read(&imported_path, SourceRange::synthetic()).await else {
                     continue;
                 };
                 if is_kcl {
@@ -216,12 +373,8 @@ impl UploadedProject {
                             && !uri.starts_with("data:")
                         {
                             reject_absolute_import(&uri)?;
-                            let buffer_path = normalize(&imported_path.parent().unwrap_or(Path::new("")).join(uri));
-                            if let Ok(data) = ctx
-                                .fs
-                                .read(&TypedPath(buffer_path.clone()), SourceRange::synthetic())
-                                .await
-                            {
+                            let buffer_path = normalize(&imported_path.parent().unwrap_or_default().join(&uri));
+                            if let Ok(data) = ctx.fs.read(&buffer_path, SourceRange::synthetic()).await {
                                 files.entry(buffer_path).or_insert(data);
                             }
                         }
@@ -232,16 +385,17 @@ impl UploadedProject {
         }
 
         // A common root keeps relative parent imports inside the uploaded project.
-        let mut directory = root.parent().unwrap_or(Path::new("")).to_path_buf();
+        let mut directory = root.parent().unwrap_or_default();
         for path in files.keys() {
             while !path.starts_with(&directory) {
-                if !directory.pop() {
+                if !directory.0.pop() {
                     return Err(remote_error("Imported files do not share a project root"));
                 }
             }
         }
-        let relative = |path: &Path| -> Result<String, KclError> {
-            path.strip_prefix(&directory)
+        let relative = |path: &TypedPath| -> Result<String, KclError> {
+            path.0
+                .strip_prefix(&directory.0)
                 .map(|path| path.to_string_lossy().replace('\\', "/"))
                 .map_err(|err| remote_error(err.to_string()))
         };
@@ -263,10 +417,10 @@ impl UploadedProject {
         })
     }
 
-    fn file(&self, upload_name: &str) -> Option<(&Path, &[u8])> {
+    fn file(&self, upload_name: &str) -> Option<(&TypedPath, &[u8])> {
         let (index, _, path) = self.original_paths.get_full(upload_name)?;
         let file = self.request.files.get(index)?;
-        Some((path.as_path(), file.contents.as_slice()))
+        Some((path, file.contents.as_slice()))
     }
 
     fn sources(&self, filenames: &mut IndexMap<ModuleId, ModulePath>) -> IndexMap<ModuleId, ModuleSource> {
@@ -279,7 +433,7 @@ impl UploadedProject {
                         ModulePath::Main
                     } else {
                         ModulePath::Local {
-                            value: TypedPath(original.to_path_buf()),
+                            value: original.clone(),
                             original_import_path: None,
                         }
                     };
@@ -289,9 +443,9 @@ impl UploadedProject {
                 match path {
                     ModulePath::Main => self.file(&entrypoint).map(|(_, bytes)| bytes),
                     ModulePath::Local { value, .. } => {
-                        let name = normalize(&value.0).to_string_lossy().replace('\\', "/");
+                        let name = normalize(value).to_string_lossy().replace('\\', "/");
                         self.file(&name).map(|(original, bytes)| {
-                            *value = TypedPath(original.to_path_buf());
+                            *value = original.clone();
                             bytes
                         })
                     }
@@ -380,12 +534,12 @@ impl UploadedProject {
     fn restore_entrypoint_name(&self, message: &mut String) {
         let upload_name = self.request.entrypoint.to_string();
         let client_name = if self.inline {
-            Cow::Borrowed("main")
+            "main".to_owned()
         } else {
             self.original_paths
                 .get(&upload_name)
-                .map(|path| path.to_string_lossy())
-                .unwrap_or(Cow::Borrowed(&upload_name))
+                .map(TypedPath::to_string_lossy)
+                .unwrap_or_else(|| upload_name.clone())
         };
         *message = message.replace(&format!("`{upload_name}`"), &format!("`{client_name}`"));
     }
@@ -405,7 +559,7 @@ fn safe_path(path: &str) -> Result<SafeFilepath, KclError> {
         .map_err(|err| remote_error(format!("Cannot upload project path {path}: {err}")))
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use std::sync::Arc;
 
@@ -660,6 +814,50 @@ mod tests {
         async fn close(&self) -> Result<(), crate::engine_connection::TransportCloseError> {
             Ok(())
         }
+    }
+
+    #[tokio::test]
+    async fn editor_keeps_replayed_memory_without_a_second_build() {
+        let requests = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+        let mut engine = EngineManager::new_mock();
+        engine.transport = Arc::new(Box::new(RecordingTransport {
+            requests: requests.clone(),
+        }));
+        let ctx = ExecutorContext::new_with_engine(
+            Arc::new(engine),
+            ExecutorSettings {
+                geometry_only: true,
+                ..Default::default()
+            },
+        );
+        let mock = ExecutorContext::new_mock(None).await;
+        let program = Program::parse_no_errs("@settings(kclVersion = 3.0)\nwidth = 42").unwrap();
+        ctx.execute_editor_project(&program, &mock).await.unwrap();
+        assert!(ctx.cache.read_old_memory_var("width").await.is_some());
+        assert!(!ctx.cache.has_cached_execution().await);
+        let count = requests.lock().await.len();
+        let whitespace = Program::parse_no_errs("@settings(kclVersion = 3.0)\nwidth = 42\n  \n").unwrap();
+        ctx.execute_editor_project(&whitespace, &mock).await.unwrap();
+        let draft = Program::parse_no_errs("@settings(kclVersion = 3.0)\nwidth = 42\ns = sketch(on = XY) {}").unwrap();
+        assert!(ctx.draft_on_default_plane(&program, &draft).await.unwrap().is_some());
+        ctx.run_with_caching(program.clone()).await.unwrap();
+        assert_eq!(requests.lock().await.len(), count);
+        ctx.bust_cache().await;
+        ctx.execute_editor_project(&program, &mock).await.unwrap();
+        assert!(requests.lock().await.len() > count);
+        assert!(matches!(
+            requests.lock().await.first(),
+            Some(WebSocketRequest::ExecKclProject { .. })
+        ));
+    }
+
+    #[test]
+    fn reject_incompatible_sketch_indices() {
+        let a = kcl_api::Object::placeholder(kcl_api::ObjectId(0), SourceRange::synthetic(), None);
+        let mut b = a.clone();
+        assert!(matching_scene(std::slice::from_ref(&a), std::slice::from_ref(&b)));
+        b.id = kcl_api::ObjectId(1);
+        assert!(!matching_scene(&[a], &[b]));
     }
 
     #[tokio::test]

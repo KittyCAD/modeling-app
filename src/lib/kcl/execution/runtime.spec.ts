@@ -43,6 +43,7 @@ async function runtime(
   hooks: Partial<
     Pick<
       Parameters<typeof createKclRuntime>[1],
+      | 'geometryOnly'
       | 'trackExecution'
       | 'rejectAllModelingCommands'
       | 'waitForAllModelingCommands'
@@ -98,6 +99,78 @@ async function runtime(
   runtimes.push(model)
   return model
 }
+it('uploads only the entry and imports by default, then caches local fallback for an unsupported peer', async () => {
+  const settings = createSettings()
+  const requests: EngineCommand[] = []
+  const model = await runtime(wasm, settings, requests, { geometryOnly: true })
+  const code =
+    '@settings(kclVersion = 3.0)\nimport width from "size.kcl"\nanswer = width'
+  const project = snapshot(code, {
+    '/model/size.kcl': '@settings(kclVersion = 3.0)\nexport width = 42',
+    '/model/unused.kcl': 'private = 1',
+  })
+  // This test peer only speaks modeling commands.
+  const result = await model.execute(project)
+  expect(result.variables.answer).toMatchObject({ value: 42 })
+  expect(requests[0]).toMatchObject({
+    type: 'exec_kcl_project',
+    project: {
+      entrypoint: 'main.kcl',
+      files: [
+        { path: 'main.kcl', contents: [...new TextEncoder().encode(code)] },
+        { path: 'size.kcl' },
+      ],
+    },
+  })
+  requests.length = 0
+  const updated = await model.execute(
+    snapshot(code + ' + 1', {
+      '/model/size.kcl': '@settings(kclVersion = 3.0)\nexport width = 42',
+    })
+  )
+  expect(updated.variables.answer).toMatchObject({ value: 43 })
+  expect(requests).not.toContainEqual(
+    expect.objectContaining({ type: 'exec_kcl_project' })
+  )
+})
+
+it('routes planeOf to normal execution before uploading a project', async () => {
+  const requests: EngineCommand[] = []
+  const model = await runtime(wasm, createSettings(), requests, {
+    geometryOnly: true,
+  })
+  const project = snapshot(`@settings(kclVersion = 3.0)
+s = sketch(on = XY) {
+  c = circle(start = [3mm, 0mm], center = [0mm, 0mm])
+}
+body = extrude(region(point = s.c.center, sketch = s), length = 5mm)
+p = planeOf(body, face = END)
+`)
+  // The recording peer cannot answer geometry queries. Only check routing.
+  await model.execute(project).catch(() => undefined)
+  expect(requests[0]).toMatchObject({
+    type: 'modeling_cmd_req',
+    cmd: { type: 'begin_execution' },
+  })
+  expect(requests).not.toContainEqual(
+    expect.objectContaining({ type: 'exec_kcl_project' })
+  )
+})
+
+it('honors the user opt-out on a cold local-renderer build', async () => {
+  const settings = createSettings()
+  settings.modeling.executeKclOnEngine.user = false
+  const requests: EngineCommand[] = []
+  const model = await runtime(wasm, settings, requests, { geometryOnly: true })
+  const result = await model.execute(
+    snapshot('@settings(kclVersion = 3.0)\nanswer = 42')
+  )
+  expect(result.variables.answer).toMatchObject({ value: 42 })
+  expect(requests).not.toContainEqual(
+    expect.objectContaining({ type: 'exec_kcl_project' })
+  )
+})
+
 it('executes current KCL and resolves imports from the captured project bytes', async () => {
   const model = await runtime()
   const result = await model.execute(
