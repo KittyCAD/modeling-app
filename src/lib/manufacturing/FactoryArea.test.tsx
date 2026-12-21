@@ -1,5 +1,5 @@
 import type { App } from '@src/lib/app'
-import projectAreas from '@src/lib/homeProjects/registry'
+import projectAreas from '@src/lib/designAreas/registry'
 import { posix } from '@chainner/node-path'
 import noopfs from '@src/lib/fs-zds/noopfs'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'

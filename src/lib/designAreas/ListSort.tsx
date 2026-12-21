@@ -4,14 +4,16 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { getSortFunction } from '@src/lib/sorting'
 
 export function useListSort<T extends { name: string; modified?: number }>(
-  items: readonly T[]
+  items: readonly T[],
+  jobNumber?: (item: T) => number
 ) {
   const [sort, setSort] = useState('recent')
   const [reversed, setReversed] = useState(false)
   const list = useRef<HTMLUListElement>(null)
-  const compare = getSortFunction<T>(
-    sort === 'name' ? 'name:desc' : 'modified:desc'
-  )
+  const compare =
+    sort === 'job' && jobNumber
+      ? (a: T, b: T) => jobNumber(b) - jobNumber(a)
+      : getSortFunction<T>(sort === 'name' ? 'name:desc' : 'modified:desc')
   const sorted = items.toSorted(compare)
   if (reversed) sorted.reverse()
   function resetScroll() {
@@ -21,6 +23,7 @@ export function useListSort<T extends { name: string; modified?: number }>(
     <ListSortControls
       sort={sort}
       reversed={reversed}
+      includeJob={!!jobNumber}
       onChange={(next, reverse) => {
         setSort(next)
         setReversed(reverse)
@@ -34,10 +37,12 @@ export function useListSort<T extends { name: string; modified?: number }>(
 export function ListSortControls({
   sort,
   reversed,
+  includeJob,
   onChange,
 }: {
   sort: string
   reversed: boolean
+  includeJob?: boolean
   onChange: (sort: string, reversed: boolean) => void
 }) {
   const ascending = (sort === 'name') !== reversed
@@ -71,6 +76,7 @@ export function ListSortControls({
       >
         <option value="recent">Recent</option>
         <option value="name">Alphabetical</option>
+        {includeJob && <option value="job">Job #</option>}
       </select>
     </div>
   )
