@@ -9,9 +9,8 @@ import { PATHS } from '@src/lib/routePaths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
-import { openLayout } from '@src/lib/workspaces/automation'
-import { currentTabArea, showTabArea } from '@src/lib/workspaces/tabArea'
-import { area, homeTools } from '@src/lib/workspaces/presets'
+import { openAndRevealArea } from '@src/lib/workspaces/automation'
+import { homeTools } from '@src/lib/workspaces/presets'
 import { leaves, revealArea } from '@src/lib/workspaces/layout'
 import {
   conversationKey,
@@ -41,12 +40,17 @@ export function useRecentChatNavigation() {
   function reveal(areaId: string) {
     const active = tabs?.selection.peek()?.arrangement
     if (!active || active.arranging.peek()) return
+    if (areaId === 'home.composer') {
+      const result = openAndRevealArea(active, {
+        id: areaId,
+        scope: 'global',
+        label: 'Zookeeper',
+      })
+      if (isErr(result)) return result
+      return
+    }
     const root = active.get()
-    const visible =
-      areaId === 'home.composer'
-        ? openLayout(root, { id: areaId, scope: 'global', label: 'Zookeeper' })
-        : revealArea(root, areaId)
-    if (isErr(visible)) return visible
+    const visible = revealArea(root, areaId)
     if (visible !== root) active.set(visible)
   }
   async function openProject(
@@ -142,23 +146,22 @@ export function useRecentChatNavigation() {
     const composers = leaves(active.get()).filter(
       (item) => item.areaId === 'home.composer' || item.areaId === 'ttc'
     )
-    const temporary = currentTabArea(active)
-    const existing =
-      composers.find((item) => !item.collapsed) ??
-      (temporary?.areaId === 'home.composer' || temporary?.areaId === 'ttc'
-        ? temporary
-        : composers[0])
-    const target =
-      existing ??
-      (chat
-        ? area(crypto.randomUUID(), 'project', 'ttc')
-        : area(crypto.randomUUID(), 'global', 'home.composer'))
-    if (target.areaId === 'ttc' && chat) {
+    const existing = composers.find((item) => !item.collapsed) ?? composers[0]
+    const id = existing?.areaId ?? (chat ? 'ttc' : 'home.composer')
+    const target = openAndRevealArea(active, {
+      id,
+      scope: id === 'ttc' ? 'project' : 'global',
+      label: 'Zookeeper',
+    })
+    if (isErr(target)) {
+      reportRejection(target)
+      return
+    }
+    if (id === 'ttc' && chat) {
       const draft = conversationKey(chat.opening.project.peek().contents.path)
       if (sessions?.activeKey.peek() !== draft) startProjectChat()
     }
-    if (!existing || existing.collapsed) showTabArea(active, target)
-    return target.id
+    return target
   }
   return {
     open,

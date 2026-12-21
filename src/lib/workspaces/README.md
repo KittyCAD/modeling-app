@@ -49,10 +49,10 @@ an `Unbound` component to show until the Tab has its required project or file.
 A Workspace can supply settings when it adds an Area. For example, Home uses the same Modeling contribution as the Modeling Workspace.
 
 ```ts
-{ ...area('modeling-scene', 'file', 'kcl.modeling'), config: { preview: true } }
+{ ...area('modeling-scene', 'file', 'kcl.modeling'), config: { preview: true } satisfies ModelingConfig }
 ```
 
-Use `updateLayout` and the arrangement’s `set` method to change a placement in an open Tab. The layout stores strings, finite numbers and booleans. Each Area interprets its own settings. Project and global components receive `config` directly. A file Area reads `host.config?.value` in its binding so its commands and scene can react without reopening the document. Moving a placement keeps the settings. Changing the Area type clears them.
+Use `updateLayout` and the arrangement’s `set` method to change a placement in an open Tab. The layout stores strings, finite numbers and booleans. Each file Area defines its settings type and parses saved values before using them. It reads `host.config?.value` in its binding so its commands and scene can react without reopening the document. Moving a placement keeps the settings. Changing the Area type clears them.
 
 ## What an edit preserves
 
@@ -77,7 +77,7 @@ Area headers stay visible. In **Arrange**, drag an Area by its header to move it
 ## Where changes live
 
 - [Layout edits](layoutEdits.ts) operate on stable placement IDs. [Area placement](AreaPlacement.tsx) moves a mounted body between slots so a move preserves component state. A duplicate gets a fresh ID.
-- [Arrangements](layout.ts) keep up to 50 undo steps per open Workspace. The version 4 document stores the Split tree and both groups of status items under `zds.workspace.<id>`. If a saved contribution is missing, the Tab can still change its layout without overwriting the saved tree.
+- [Arrangements](layout.ts) keep up to 50 undo steps per open Workspace. The version 4 document stores the Split tree and both groups of status items under `zds.workspace.<id>`. If a contribution is missing, its pane stays in the saved layout. Other panes can still be edited and saved. Arrange shows the missing pane, and it returns in place when available.
 - [Workspace settings](registry/settings.ts) store personal definitions in the user’s settings file under `[settings.layout]`. [The library](library.ts) checks names and layouts before saving. Renaming a definition keeps its ID. Edits to a personal Workspace stay in the current Tab until **Update default** saves the arrangement for future Tabs and resets.
 - [Workspace contributions](registry/index.ts) give matching user file rules priority over automatic built-in matches. A compatible explicit choice wins. [Workspace settings](WorkspaceSettings.tsx) let users match any file, language, extension, or exact project-relative path.
 - Navigation carries the Workspace ID. Other devices without that definition select a compatible fallback.
@@ -171,7 +171,7 @@ After the first send, unsent replies stay with their conversation.
 Choose **New chat in this workspace** beside search to keep working in this tab.
 It starts a fresh chat in the current project and focuses the prompt, expanding
 Zookeeper if needed. Unsent replies stay with their original conversations.
-If there is no Zookeeper Area, it opens one on the right just for this tab.
+If there is no Zookeeper Area, Workspace adds one. Use Workspace Undo to reverse either layout change.
 When the list is empty, **New Chat** opens Home with its tools collapsed.
 
 Move **Recent Chats** independently of Zookeeper in Arrange. Search the loaded

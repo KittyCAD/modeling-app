@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react'
 import toast from 'react-hot-toast'
-import { openLayout } from '@src/lib/workspaces/automation'
-import { leaves, type Arrangement } from '@src/lib/workspaces/layout'
+import { openAndRevealArea } from '@src/lib/workspaces/automation'
+import type { Arrangement } from '@src/lib/workspaces/layout'
 import type {
   AreaContext,
   AreaContribution,
@@ -35,16 +35,7 @@ export function useAreaReveal(
   const area = request && choices.find((item) => item.id === request.areaId)
   useLayoutEffect(() => {
     if (!arrangement || !area || !request?.consume()) return
-    const root = arrangement.get()
-    const opened = openLayout(root, area)
-    if (opened instanceof Error) {
-      toast.error(opened.message)
-      return
-    }
-    if (opened !== root) arrangement.set(opened)
-    const target = leaves(opened).find(
-      (item) => item.areaId === area.id && !item.collapsed
-    )
-    if (target) arrangement.revealPlacement(target.id)
+    const result = openAndRevealArea(arrangement, area)
+    if (result instanceof Error) toast.error(result.message)
   }, [arrangement, area, request])
 }

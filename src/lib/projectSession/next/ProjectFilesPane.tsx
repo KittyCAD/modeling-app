@@ -16,7 +16,7 @@ import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { useSignals } from '@preact/signals-react/runtime'
 import { listProjectFiles } from '@src/lib/projectSession/next/fileTree'
-import { use, useMemo, useRef, useLayoutEffect } from 'react'
+import { use, useMemo, useRef } from 'react'
 import { FilesPane } from '@src/lib/projectExplorer/FilesPane'
 import {
   ProjectExplorerTree,
@@ -24,6 +24,7 @@ import {
 } from '@src/components/Explorer/ProjectExplorer'
 import { withCreationPlaceholders } from '@src/components/Explorer/placeholders'
 import { isPathWithinFileExplorerEntry } from '@src/components/Explorer/utils'
+import { selectCommand } from '@src/lib/commandUtils'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   FILE_EXT,
@@ -43,7 +44,7 @@ import type {
 } from '@src/lib/projectSession/next/contract'
 import { pendingFileRemovals } from '@src/lib/projectSession/next/pendingFileRemovals'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
-import { exportProjectArchive } from '@src/lib/projectSession/next/exportArchive'
+import { PROJECT_ARCHIVE_COMMAND } from '@src/lib/projectSession/registry/menuCommands'
 import { renameDefaultFile } from '@src/lib/save/renameDefaultFile'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import { isErr, report, reportRejection } from '@src/lib/trap'
@@ -65,8 +66,7 @@ export function createProjectPaneFiles(
   save?: EditorSave,
   history?: ProjectHistory,
   storage?: ProjectStorage,
-  navigateFile?: (path: string, newTab?: boolean) => void,
-  presentation?: { attached: () => boolean }
+  navigateFile?: (path: string, newTab?: boolean) => void
 ) {
   const root = session.project.peek().contents.path
   const isLive = () => !session.signal.aborted
@@ -74,9 +74,7 @@ export function createProjectPaneFiles(
     listProjectFiles(session.project.value.contents.children)
   )
   const canPresent = () =>
-    isLive() &&
-    (!presentation || presentation.attached()) &&
-    projects.currentSession.peek() === session
+    isLive() && projects.currentSession.peek() === session
   const readOnly = computed(
     () =>
       !isLive() ||
@@ -395,7 +393,7 @@ export function createProjectPaneFiles(
     remove,
     flush,
     entries,
-    isCurrent: isLive,
+    isCurrent: canPresent,
     canWrite: () => isLive() && !readOnly.peek(),
   }
 }
@@ -417,7 +415,6 @@ function visibleEntries(entries: FileEntry[]): FileEntry[] {
 
 export function ProjectFilesPane({
   session,
-
   editors,
   projects,
   files,
@@ -434,7 +431,6 @@ export function ProjectFilesPane({
   active,
 }: {
   active?: EditorAreaGroup
-
   session: OpenProjectSession
   editors: EditorsService
   projects: ProjectSessionService
@@ -455,13 +451,6 @@ export function ProjectFilesPane({
   useSignals()
   const wasmInstance = use(wasm)
   const snapshot = session.project.value
-  const attached = useRef<OpenProjectSession | undefined>(undefined)
-  useLayoutEffect(() => {
-    attached.current = session
-    return () => {
-      attached.current = undefined
-    }
-  }, [session])
   const activeSrc = active?.editor.src.value
   const actions = useMemo(
     () =>
@@ -473,8 +462,7 @@ export function ProjectFilesPane({
         save,
         history,
         storage,
-        openFile,
-        { attached: () => attached.current === session }
+        openFile
       ),
     [session, projects, editors, files, save, history, storage, openFile]
   )
@@ -592,11 +580,9 @@ export function ProjectFilesPane({
     <FilesPane
       readOnly={readOnly}
       version={snapshot.version}
-      downloadProject={() => {
-        void exportProjectArchive(session, editors, files, wasm).catch(
-          reportRejection
-        )
-      }}
+      downloadProject={() =>
+        selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)
+      }
       renderTree={(requests) => (
         <div className="flex h-full w-full flex-col">
           <ProjectExplorerTree
