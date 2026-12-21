@@ -10,6 +10,7 @@ import {
   EngineUnavailableError,
   foreignImportMessage,
   MultipleSolidsError,
+  type ModelFile,
   type Part,
 } from '@src/lib/manufacturing/part'
 import { modelingStatusItemsFacet } from '@src/lib/kcl/registry/contract'
@@ -1497,8 +1498,30 @@ it('uses the latest saved cloud version at confirmation for every selected model
   expect(checkBodies).toHaveBeenCalledTimes(2)
   request.mockClear()
   revision = 'confirmation-save'
+  const analysis = Promise.withResolvers<Map<string, ModelFile[]>>()
+  checkBodies.mockReturnValueOnce(analysis.promise)
   clickButton('Confirm and submit')
+  const submitting = screen.getByRole('button', { name: 'Submitting…' })
+  expect(submitting).toBeDisabled()
+  expect(within(submitting).getByTestId('spinner')).toBeVisible()
+
+  await waitFor(() => expect(checkBodies).toHaveBeenCalledTimes(3))
+  const receipt = Promise.withResolvers<Response>()
+  request
+    .mockResolvedValueOnce(
+      Response.json({ id: 'card', revision_id: 'saved-address' })
+    )
+    .mockReturnValueOnce(receipt.promise)
+  await act(async () => analysis.resolve(new Map()))
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(3))
+  expect(within(submitting).getByTestId('spinner')).toBeVisible()
+  await act(async () =>
+    receipt.resolve(
+      Response.json({ id: 'job-5', status: 'new' }, { status: 201 })
+    )
+  )
   expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(screen.queryByTestId('spinner')).toBeNull()
   expect(
     request.mock.calls.map(([input, init]) => [
       new URL(String(input)).pathname,
@@ -2042,7 +2065,11 @@ async function prepareProjectSubmission({
         }))
       )
   }
-  const dialog = await openDialog()
+  const openingDialog = openDialog()
+  expect(
+    screen.getByRole('button', { name: 'Preparing request…' })
+  ).toBeDisabled()
+  const dialog = await openingDialog
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
   expect(account.draft.peek()).toBe(draft)
   expectUnsubmitted()

@@ -1,5 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
+import { Spinner } from '@src/components/Spinner'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
 import type {
@@ -28,6 +29,7 @@ import {
   type Drawing,
   type ModelFile,
   BodyCheckError,
+  needsCloudLibrary,
   type Part,
 } from '@src/lib/manufacturing/part'
 import { savedDrawings } from '@src/lib/manufacturing/project'
@@ -661,6 +663,7 @@ export function JobForm({
               Element="button"
               type="button"
               variant="primary"
+              aria-live="polite"
               disabled={pending || drawingPending}
               onClick={() => {
                 if (targetId && needsOpen) {
@@ -670,13 +673,20 @@ export function JobForm({
                 void run(submission.confirm())
               }}
             >
-              {needsOpen
-                ? 'Open cloud project'
-                : pending
-                  ? 'Submitting…'
-                  : order.jobId
-                    ? 'Submit revision'
-                    : 'Confirm and submit'}
+              {pending ? (
+                <>
+                  <Spinner className="size-4 shrink-0" aria-hidden="true" />
+                  {!order.jobId && needsCloudLibrary(order.parts[0])
+                    ? 'Preparing request…'
+                    : 'Submitting…'}
+                </>
+              ) : needsOpen ? (
+                'Open cloud project'
+              ) : order.jobId ? (
+                'Submit revision'
+              ) : (
+                'Confirm and submit'
+              )}
             </ActionButton>
           </div>
         </>
