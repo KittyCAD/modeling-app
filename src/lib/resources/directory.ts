@@ -1,3 +1,4 @@
+import { isReservedWindowsDeviceName } from '@src/lib/fileSystem/fileNames'
 import fsZds from '@src/lib/fs-zds'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import {
@@ -17,11 +18,13 @@ type Files = Pick<
 >
 
 /** Resource identifiers are portable file names, never relative paths. */
-export function resourceName(name: string) {
+export type ResourceName = string & { readonly resourceName: unique symbol }
+
+export function isResourceName(name: string): name is ResourceName {
   return (
-    /^[a-z0-9][a-z0-9._-]{0,159}$/i.test(name) &&
+    /^[a-z0-9][a-z0-9._-]*$/i.test(name) &&
     !name.endsWith('.') &&
-    !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name)
+    !isReservedWindowsDeviceName(name)
   )
 }
 
@@ -45,7 +48,7 @@ export function personalDirectory(
     }
   }
   async function directory(create: boolean) {
-    if (!components.every(resourceName))
+    if (!components.every(isResourceName))
       return Promise.reject(new Error('Invalid resource namespace'))
     let path = await base()
     for (const part of components) {
@@ -66,7 +69,7 @@ export function personalDirectory(
     return path
   }
   async function locate(name: string, write = false) {
-    if (!resourceName(name))
+    if (!isResourceName(name))
       return Promise.reject(new Error('Invalid resource name'))
     const root = await directory(write)
     if (!root) return
@@ -79,7 +82,9 @@ export function personalDirectory(
   return {
     async list() {
       const root = await directory(false)
-      return root ? (await files.readDirectory(root)).filter(resourceName) : []
+      return root
+        ? (await files.readDirectory(root)).filter(isResourceName)
+        : []
     },
     async read(name: string) {
       const path = await locate(name)

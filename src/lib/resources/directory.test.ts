@@ -86,3 +86,21 @@ it('checks the extension and account boundary before touching the filesystem', a
   }
   expect(files.stat).not.toHaveBeenCalled()
 })
+
+it('passes long names to the filesystem and filters reserved names from listings', async () => {
+  const { files, resources } = setup()
+  const name = 'a'.repeat(161) + '.md'
+  await resources.write(name, 'text')
+  expect(files.writeFile).toHaveBeenCalledWith(
+    '/user/resources/example.notes/zoo.dev/user-id/' + name,
+    new TextEncoder().encode('text')
+  )
+  files.readDirectory.mockResolvedValue([
+    name,
+    'Aux.tar.gz',
+    'lpt2',
+    'com10.txt',
+    'x.',
+  ])
+  expect(await resources.list()).toEqual([name, 'com10.txt'])
+})

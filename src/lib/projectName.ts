@@ -1,4 +1,5 @@
 import { INDEX_IDENTIFIER, MAX_PADDING } from '@src/lib/constants'
+import { isReservedWindowsDeviceName } from '@src/lib/fileSystem/fileNames'
 
 export function sanitizeProjectName(name: string, fallback: string) {
   const sanitized = name.trim().replace(/[\\/]/g, '-')
@@ -19,8 +20,7 @@ export function getProjectDirectoryNameFromTitle(
     .replace(/^-+|-+$/g, '')
 
   const directoryName = normalized || fallback
-  // These device names are reserved even when used as directories on Windows.
-  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(directoryName)
+  return isReservedWindowsDeviceName(directoryName)
     ? `project-${directoryName}`
     : directoryName
 }
