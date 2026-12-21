@@ -204,6 +204,7 @@ it('marks only the active project across project, file and global tabs', async (
   }
   workspaceTabs.mockReturnValue({
     activeId,
+    selection: signal(undefined),
     items: signal([
       { id: 'local', scope: 'project', opening: local },
       { id: 'file', scope: 'file', file: 'parts/bolt.kcl', opening: cloud },
@@ -336,7 +337,7 @@ it('expands one project at a time and prefills only that source for duplication'
   const hub = screen.getByRole('button', { name: /Hub/ })
   const bearing = screen.getByRole('button', { name: /Bearing/ })
   expect(screen.queryByText('Duplicate Project')).toBeNull()
-  expect(screen.queryByText('Open Project')).toBeNull()
+  expect(screen.queryByText('Open in new tab')).toBeNull()
   await user.click(bearing)
   expect(bearing).toHaveAttribute('aria-expanded', 'true')
   hub.focus()
@@ -364,11 +365,11 @@ it('expands one project at a time and prefills only that source for duplication'
   })
   expect(navigate).not.toHaveBeenCalled()
   await user.tab()
-  expect(screen.getByRole('button', { name: 'Open Project' })).toHaveFocus()
+  expect(screen.getByRole('button', { name: 'Open in new tab' })).toHaveFocus()
   await user.click(hub)
   expect(hub).toHaveAttribute('aria-expanded', 'false')
   expect(screen.queryByText('Duplicate Project')).toBeNull()
-  expect(screen.queryByText('Open Project')).toBeNull()
+  expect(screen.queryByText('Open in new tab')).toBeNull()
 })
 
 it.each([
@@ -398,6 +399,7 @@ it('delegates both the button and double-click to the workspace', async () => {
   workspaceTabs.mockReturnValue({
     activeId: signal('home'),
     items: signal([]),
+    selection: signal(undefined),
     openProject,
   })
   render(
@@ -407,7 +409,7 @@ it('delegates both the button and double-click to the workspace', async () => {
   )
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: /Bearing/ }))
-  await user.click(screen.getByRole('button', { name: 'Open Project' }))
+  await user.click(screen.getByRole('button', { name: 'Open in new tab' }))
   expect(openProject).toHaveBeenCalledWith(entries[0])
   await user.dblClick(screen.getByRole('button', { name: /Hub/ }))
   expect(openProject).toHaveBeenCalledWith(entries[1])
@@ -497,7 +499,7 @@ it('checks opening permissions and destination availability independently', () =
   })
   expect(navigate).not.toHaveBeenCalled()
   expect(actions.canOpen).toHaveBeenCalledWith(entries[0])
-  expect(screen.getByRole('button', { name: 'Open Project' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Open in new tab' })).toBeDisabled()
   expect(
     screen.getByRole('button', { name: 'Duplicate Project' })
   ).toBeEnabled()
@@ -509,7 +511,7 @@ it('checks opening permissions and destination availability independently', () =
   )
   fireEvent.click(duplicate)
   expect(send).not.toHaveBeenCalled()
-  expect(screen.getByRole('button', { name: 'Open Project' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Open in new tab' })).toBeEnabled()
 })
 
 it('requires confirmation to delete the expanded project and allows cancellation', async () => {
@@ -595,7 +597,7 @@ it('disables all row actions while a project is busy and restores them when it i
   )
   const hub = screen.getByRole('button', { name: /Hub/ })
   await user.click(hub)
-  const open = screen.getByRole('button', { name: 'Open Project' })
+  const open = screen.getByRole('button', { name: 'Open in new tab' })
   const duplicate = screen.getByRole('button', { name: 'Duplicate Project' })
   act(() => {
     actions.pendingActions.value = new Map([['b', 'Deleting']])
@@ -627,7 +629,7 @@ it('prevents repeat activation until workspace navigation settles', async () => 
     </MemoryRouter>
   )
   fireEvent.click(screen.getByRole('button', { name: /Hub/ }))
-  const open = screen.getByRole('button', { name: 'Open Project' })
+  const open = screen.getByRole('button', { name: 'Open in new tab' })
   fireEvent.click(open)
   expect(open).toBeDisabled()
   expect(
@@ -644,7 +646,7 @@ it('prevents repeat activation until workspace navigation settles', async () => 
   await act(async () => {
     pending.resolve(undefined)
   })
-  expect(screen.getByRole('button', { name: 'Open Project' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Open in new tab' })).toBeEnabled()
 })
 
 it('allows opening view-only cloud projects and surfaces sync and shared history warnings', () => {
@@ -665,7 +667,9 @@ it('allows opening view-only cloud projects and surfaces sync and shared history
       </MemoryRouter>
     )
     fireEvent.click(screen.getByRole('button', { name: /Readonly.*View-only/ }))
-    expect(screen.getByRole('button', { name: 'Open Project' })).toBeEnabled()
+    expect(
+      screen.getByRole('button', { name: 'Open in new tab' })
+    ).toBeEnabled()
     const copy = screen.getByRole('button', { name: /Copy/ })
     expect(
       screen.getByRole('button', { name: 'Rename project' })
@@ -731,7 +735,7 @@ it('lists the latest library projects first and opens local workspaces on reques
   const user = userEvent.setup()
   await user.click(within(bearing).getByRole('button'))
   await user.click(
-    within(bearing).getByRole('button', { name: 'Open Project' })
+    within(bearing).getByRole('button', { name: 'Open in new tab' })
   )
   expect(navigate).toHaveBeenCalledWith('/local/%2Fbearing', {
     state: { newWorkspaceTab: true },

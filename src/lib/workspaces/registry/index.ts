@@ -30,8 +30,6 @@ import {
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import { lazy, createElement, Suspense } from 'react'
-import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import type { Workspace } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
@@ -184,8 +182,6 @@ export default [
     dependencies: {
       areas: observe(workspaceAreasFacet),
       projects: observeService(projectSessionService),
-      files: observeService(fileOperationsService),
-      cloud: observeService(cloudStorageService),
       definitions: observe(workspaceDefinitionsFacet),
       router: observeService(routerService),
       settings: observeService(settingsService),
@@ -199,8 +195,6 @@ export default [
       settings,
       areas,
       definitions,
-      files,
-      cloud,
       projects,
     }) => {
       const shared = projectDefinitions(
@@ -213,16 +207,7 @@ export default [
         store,
         () => router.current.value,
         () => editors.current.value,
-        () => save.current.value,
-        () => ({
-          projects: projects.current.peek(),
-          files: files.current.peek(),
-          cloud: cloud.current.peek(),
-          editors: editors.current.peek(),
-          libraries:
-            settings.current.peek()?.current.peek().app.libraries?.current ??
-            [],
-        })
+        () => save.current.value
       )
       const tabs = Object.assign(store, actions)
       const commands = (

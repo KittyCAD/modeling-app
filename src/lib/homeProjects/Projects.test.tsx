@@ -1,3 +1,5 @@
+import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
+import { area } from '@src/lib/workspaces/presets'
 import { signal } from '@preact/signals-core'
 import {
   settingsService,
@@ -44,6 +46,7 @@ vi.mock('@src/lib/boot', () => ({
   }),
 }))
 
+const selectProject = vi.fn<() => Promise<void>>()
 const openProject = vi.fn<() => Promise<void>>()
 const refreshCloud = vi.fn<() => Promise<undefined>>()
 const invalidate = vi.fn()
@@ -120,6 +123,7 @@ beforeEach(async () => {
     provide(workspaceTabsService, {
       ...createWorkspaceTabs(),
       openProject,
+      selectProject,
       newTab: vi.fn(),
       closeTab: vi.fn(),
       closeAll: vi.fn(),
@@ -184,7 +188,7 @@ it('opens cloud and local projects through the active workspace tab action', asy
   const cloudRow = screen.getByRole('button', { name: /Vent case/ })
   fireEvent.click(cloudRow)
   expect(cloudRow).toHaveAttribute('aria-expanded', 'true')
-  const open = screen.getByRole('button', { name: 'Open Project' })
+  const open = screen.getByRole('button', { name: 'Open in new tab' })
   await act(async () => {
     fireEvent.click(open)
   })
@@ -216,4 +220,39 @@ it('refreshes projects using the real provider contracts for both libraries', as
     await refresh.promise
   })
   expect(button).toHaveAttribute('aria-busy', 'false')
+})
+
+it('selects in a browsing workspace and keeps the separate open action independent', async () => {
+  const tabs = registry.required(workspaceTabsService)
+  const workspace: Workspace = {
+    id: 'browse',
+    label: 'Browse',
+    defaultScope: 'global',
+    scopes: ['global', 'project', 'file'],
+    defaultVersion: 1,
+    layout: area('cad', 'global'),
+  }
+  tabs.visitHome('/home?workspace=browse', 'home')
+  const disconnect = tabs.connectSelection(() => ({
+    workspace,
+    arrangement: createArrangement(workspace),
+    tabId: 'home',
+    options: [workspace],
+    select: vi.fn(),
+  }))
+  try {
+    render(<Projects />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Vent case/ }))
+    })
+    expect(selectProject).toHaveBeenCalledWith(entries[1])
+    expect(openProject).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Open in new tab' }))
+    })
+    expect(openProject).toHaveBeenCalledWith(entries[1])
+    expect(selectProject).toHaveBeenCalledOnce()
+  } finally {
+    disconnect()
+  }
 })

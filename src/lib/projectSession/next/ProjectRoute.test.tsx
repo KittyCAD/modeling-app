@@ -1,8 +1,3 @@
-import { useSignals } from '@preact/signals-react/runtime'
-import type { ComponentProps } from 'react'
-import { pinProject } from '@src/lib/workspaces/pinProject'
-import { area } from '@src/lib/workspaces/presets'
-import { createArrangement } from '@src/lib/workspaces/layout'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
@@ -20,7 +15,6 @@ import {
   matchKeymapKeystrokes,
 } from '@src/registry/contracts/keymap'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
-import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
@@ -177,20 +171,6 @@ function SettingsDialog() {
         Close settings
       </button>
     </section>
-  )
-}
-function TestWorkspace(
-  props: Omit<ComponentProps<typeof WorkspaceHost>, 'layout' | 'update'> & {
-    arrangement: ReturnType<typeof createArrangement>
-  }
-) {
-  useSignals()
-  return (
-    <WorkspaceHost
-      {...props}
-      layout={props.arrangement.get()}
-      update={props.arrangement.set}
-    />
   )
 }
 function createSession(
@@ -1053,85 +1033,6 @@ describe('project screen', () => {
     })
   }
 
-  it('creates and opens files in the project pinned to the shared browser', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'pinned-files-'))
-    try {
-      await services.replace(fileInputs, [
-        provideWasmPromise(() =>
-          Promise.resolve({
-            import_file_extensions: () => [],
-          } as unknown as ModuleType)
-        ),
-      ])
-      const projects = services.required(projectSessionService)
-      const source = projects.openProject({
-        contents: { name: basename(root), path: root, children: [] },
-        metadata: { title: 'Pinned bracket', readWriteAccess: true },
-      })
-      const tabs = services.required(workspaceTabsService)
-      const navigate = vi.fn()
-      tabs.visitProject(
-        { scope: 'project', project: { kind: 'local', path: root } },
-        source,
-        projects.retain,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        false,
-        navigate
-      )
-      const selected = openProject('Plate')
-      const previous = selected.project.peek()
-      const layout = area('browser', 'project', 'files')
-      const arrangement = createArrangement({
-        id: 'pin-test',
-        label: 'Home',
-        defaultScope: 'global',
-        defaultVersion: 1,
-        layout,
-      })
-      render(
-        <MemoryRouter>
-          <TestWorkspace
-            tabs={tabs}
-            arrangement={arrangement}
-            areas={services.get(workspaceAreasFacet)}
-            context={{ scope: 'global' }}
-          />
-        </MemoryRouter>
-      )
-      const user = userEvent.setup()
-      await user.click(screen.getByRole('button', { name: 'Show area types' }))
-      await user.click(screen.getByRole('option', { name: 'Pinned bracket' }))
-      await user.click(
-        await screen.findByRole('button', { name: 'Project Files menu' })
-      )
-      await user.click(
-        await screen.findByRole('menuitem', { name: 'New file' })
-      )
-      const field = await screen.findByRole('textbox')
-      fireEvent.change(field, { target: { value: 'notes.txt' } })
-      fireEvent.keyUp(field, { key: 'Enter' })
-      await user.click(
-        await screen.findByRole('treeitem', { name: 'notes.txt' })
-      )
-      const path = join(root, 'notes.txt')
-      expect(await readDisk(path, 'utf8')).toBe('')
-      expect(navigate).toHaveBeenCalledWith(path, true)
-      expect(
-        source.project.peek().contents.children.map((file) => file.path)
-      ).toContain(path)
-      expect(projects.currentSession.peek()).toBe(selected)
-      expect(selected.project.peek()).toBe(previous)
-      expect(
-        services.required(editorsService).areaGroupsForProject(selected)
-      ).toHaveLength(0)
-    } finally {
-      await rm(root, { recursive: true, force: true })
-    }
-  })
-
   it('protects only the owning editor while deleting from a retained opening', async () => {
     const root = await mkdtemp(join(tmpdir(), 'retained-removal-'))
     try {
@@ -1966,88 +1867,6 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
-  it('shows a headless file in Home without selecting its project or opening a tab', async () => {
-    await services.replace(menuEntries, [
-      contribute(workspaceAreasFacet, () => ({
-        id: 'test.preview',
-        label: 'Preview',
-        scope: 'file' as const,
-        pinnable: true,
-        matches: () => true,
-        bind: () => () => <div>Headless viewer</div>,
-      })),
-    ])
-    const selected = openProject('Plate')
-    const projects = services.required(projectSessionService)
-    const tabs = services.required(workspaceTabsService)
-    const editors = services.required(editorsService)
-    const previous = tabs.items.peek()
-    const layout = {
-      kind: 'split' as const,
-      id: 'split',
-      direction: 'horizontal' as const,
-      sizes: [50, 50],
-      children: [
-        {
-          ...area('browser', 'project', 'files'),
-          binding: 'selection' as const,
-        },
-        {
-          ...area('viewer', 'file', 'test.preview'),
-          binding: 'selection' as const,
-        },
-      ],
-    }
-    const arrangement = createArrangement({
-      id: 'preview-test',
-      label: 'Home',
-      defaultScope: 'global',
-      defaultVersion: 1,
-      layout,
-    })
-    const src = '/projects/Bracket/main.kcl'
-    const result = pinProject(
-      arrangement,
-      projects,
-      {
-        contents: {
-          name: 'Bracket',
-          path: '/projects/Bracket',
-          children: [{ name: 'main.kcl', path: src, children: null }],
-        },
-        metadata: { title: 'Bracket', readWriteAccess: true },
-      },
-      { file: { editors, src, contents: 'part' } }
-    )
-    expect(result).toBeUndefined()
-    const editor = editors.editors
-      .peek()
-      .find((item) => item.src.peek() === src)
-    if (!editor) throw Error('Expected a headless editor')
-    const opening = editors.openingFor(editor)
-    expect(opening?.project.peek().metadata.title).toBe('Bracket')
-    render(
-      <MemoryRouter>
-        <TestWorkspace
-          tabs={tabs}
-          arrangement={arrangement}
-          areas={services.get(workspaceAreasFacet)}
-          context={{ scope: 'global' }}
-        />
-      </MemoryRouter>
-    )
-    expect(await screen.findByText('Headless viewer')).toBeVisible()
-    expect(tabs.items.peek()).toBe(previous)
-    expect(projects.currentSession.peek()).toBe(selected)
-    await userEvent.click(screen.getByRole('button', { name: 'Unpin Preview' }))
-    expect(opening?.signal.aborted).toBe(false)
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Unpin Project Files' })
-    )
-    expect(opening?.signal.aborted).toBe(true)
-    expect(editor.signal.aborted).toBe(true)
-    expect(selected.signal.aborted).toBe(false)
-  })
   it('keeps import and export shortcuts out of the Modeling header', async () => {
     await services.replace(menuEntries, [
       contribute(workspaceAreasFacet, () => ({
@@ -2428,33 +2247,6 @@ describe('project screen', () => {
       await router.navigate('/home')
     })
     expect(original.signal.aborted).toBe(false)
-    const layout = area('notes', 'file', 'editors.code')
-    const arrangement = createArrangement({
-      id: 'notes',
-      label: 'Notes',
-      layout,
-      defaultScope: 'global',
-      defaultVersion: 1,
-    })
-    const host = render(
-      <TestWorkspace
-        tabs={store}
-        arrangement={arrangement}
-        areas={services.get(workspaceAreasFacet)}
-        context={{ scope: 'global' }}
-      />
-    )
-    const user = userEvent.setup()
-    const before = editors.areaGroups.peek()
-    await user.click(screen.getByRole('button', { name: 'Show area types' }))
-    await user.click(screen.getByRole('option', { name: /Bracket.*notes.md/ }))
-    const group = editors.areaGroups
-      .peek()
-      .find((item) => !before.includes(item))
-    expect(group?.editor).toBe(original)
-    await user.click(screen.getByRole('button', { name: /Unpin Code/ }))
-    expect(editors.areaGroups.peek()).toEqual(before)
-    host.unmount()
     await act(async () => {
       await router.navigate(-1)
     })

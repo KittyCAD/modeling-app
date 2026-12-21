@@ -33,6 +33,7 @@ export function projectRouteFile(
 ): { path: string; relative: string } | Error | undefined {
   let relative = target.file
   if (relative === null) {
+    if (target.projectOnly) return
     const workspace = target.workspace
     if (
       workspace === 'project' ||
