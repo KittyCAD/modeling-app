@@ -99,7 +99,10 @@ async function setup() {
             <HomeWorkspace
               controller={controller}
               header={<WorkspaceTabs store={tabs} />}
-            />
+              welcome="Welcome"
+            >
+              Projects
+            </HomeWorkspace>
           </>
         ),
       },
@@ -374,6 +377,3 @@ it('removes unavailable destinations and restores them when their area returns',
     ).toBeNull()
   }
 })
-
-vi.mock('@src/lib/home/Libraries', () => ({ default: () => <p>Projects</p> }))
-vi.mock('@src/lib/home/Welcome', () => ({ default: () => <p>Welcome</p> }))

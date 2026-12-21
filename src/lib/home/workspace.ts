@@ -1,5 +1,10 @@
 import type { Companion } from '@src/lib/workspaces/registry/companions'
-import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
+import {
+  computed,
+  effect,
+  signal,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import { PATHS } from '@src/lib/routePaths'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import {
@@ -27,6 +32,14 @@ export function createHomeWorkspace({
   companions: ReadonlySignal<readonly Companion[]>
   areas: ReadonlySignal<readonly AreaContribution[]>
 }) {
+  const localSearch = signal('')
+  const search = computed(() => {
+    const store = tabs.value
+    const tab = store.items.value.find(
+      (item) => item.id === store.activeId.value
+    )
+    return tab?.scope === 'global' ? tab.query : localSearch
+  })
   const hasComposer = computed(() =>
     areas.value.some(
       (area) => area.scope === 'global' && area.id === 'home.composer'
@@ -130,5 +143,11 @@ export function createHomeWorkspace({
     areas,
     companions,
     tabs,
+    get query() {
+      return search.value.value
+    },
+    setQuery: (next: string) => {
+      search.peek().value = next
+    },
   }
 }

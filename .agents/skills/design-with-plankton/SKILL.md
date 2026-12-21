@@ -44,6 +44,13 @@ Likewise, distinguish an Area with no bound project from a bound project with
 no files. Workspace can decide whether a binding exists. The Area can supply
 the view for a missing binding and render its own empty collection.
 
+Before adding a second way to perform an operation, trace the existing one
+through selection, persistence, undo and plugin removal. Extend the owner
+where a real workflow needs more. For example, a chat action can ask Workspace
+to reveal its Area. Workspace decides where to put it, how to focus it and
+what to save. Check the same operation in a user-created layout with the
+contributor disabled and enabled again.
+
 ## Give the concern a home and a small public contract
 
 Bundle the concern's domain code, components, settings, and tests under

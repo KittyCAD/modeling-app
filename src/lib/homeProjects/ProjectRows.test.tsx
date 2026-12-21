@@ -31,7 +31,7 @@ import { settingsService } from '@src/registry/contracts/settings'
 import { projectSearchFocusRequest } from '@src/lib/searchFocusRequests'
 import { signal } from '@preact/signals-core'
 import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
-import Libraries from '@src/lib/home/Libraries'
+
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 vi.mock('@src/hooks/useProjectStatus', () => ({
   useProjectStatuses: () => new Map(),
@@ -228,7 +228,7 @@ it('marks only the active project across project, file and global tabs', async (
   expect(current()).toBeNull()
 })
 
-it('filters hidden libraries in Projects and Libraries while keeping shared entries', () => {
+it('filters hidden libraries in Projects while keeping shared entries', () => {
   entries.push(
     {
       ...entries[1],
@@ -247,14 +247,25 @@ it('filters hidden libraries in Projects and Libraries while keeping shared entr
     render(
       <MemoryRouter>
         <Projects />
-        <Libraries />
       </MemoryRouter>
     )
-    expect(screen.getAllByText('Shared part')).toHaveLength(2)
+    expect(screen.getAllByText('Shared part')).toHaveLength(1)
     expect(screen.queryByText('Factory part')).toBeNull()
   } finally {
     entries.splice(-2)
   }
+})
+
+it('opens the registered Libraries workspace from the project filter', async () => {
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter>
+      <Projects />
+    </MemoryRouter>
+  )
+  await user.click(screen.getByRole('button', { name: 'Filter libraries' }))
+  await user.click(await screen.findByText('Manage Libraries...'))
+  expect(navigate).toHaveBeenCalledWith('/home?workspace=home')
 })
 
 it('filters by any checked library and keeps the controls available when all libraries are off', async () => {
