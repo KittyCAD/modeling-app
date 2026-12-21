@@ -32,6 +32,18 @@ Choose **Account** in the Workspace picker or **Manage Zoo account** in the user
 
 Adding a card, changing or canceling a plan, and reviewing account deletion open Zoo's website. Use **Refresh** in Billing after returning from the website.
 
+## Browse projects in one Tab
+
+A Workspace can declare `scopes: ['global', 'project', 'file']` alongside its
+`defaultScope`. Its layout stays with the Tab. Select a project in Projects
+to populate Project Files, then select a file to show it in compatible Areas.
+**Open in new tab** always opens the project independently. A bare project link
+still opens its entrypoint. Selecting a project explicitly leaves the file unset.
+
+To save a personal layout that works this way, enable **Keep this Workspace
+when selecting projects and files** in Workspace settings. An Area can supply
+an `Unbound` component to show until the Tab has its required project or file.
+
 ## Configure an Area placement
 
 A Workspace can supply settings when it adds an Area. For example, Home uses the same Modeling contribution as the Modeling Workspace.
@@ -40,7 +52,7 @@ A Workspace can supply settings when it adds an Area. For example, Home uses the
 { ...area('modeling-scene', 'file', 'kcl.modeling'), config: { preview: true } }
 ```
 
-Use `updateLayout` and the arrangement’s `set` method to change a placement in an open Tab. The layout stores strings, finite numbers and booleans. Each Area interprets its own settings. Project and global components receive `config` directly. A file Area reads `host.config?.value` in its binding so its commands and scene can react without reopening the document. Moving or repinning keeps the settings. Changing the Area type clears them.
+Use `updateLayout` and the arrangement’s `set` method to change a placement in an open Tab. The layout stores strings, finite numbers and booleans. Each Area interprets its own settings. Project and global components receive `config` directly. A file Area reads `host.config?.value` in its binding so its commands and scene can react without reopening the document. Moving a placement keeps the settings. Changing the Area type clears them.
 
 ## What an edit preserves
 

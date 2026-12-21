@@ -120,8 +120,7 @@ function AppProjectCard({
   const activeTab = tabs?.items.value.find(
     (item) => item.id === tabs.activeId.value
   )
-  const requestedWorkspace =
-    projectWorkspace ?? tabs?.selection.value?.workspace.projectWorkspaceId
+  const requestedWorkspace = projectWorkspace ?? tabs?.projectDestination
   const ProjectLink = requestedWorkspace ? NavLink : Link
   const workspaceHref =
     activeTab || requestedWorkspace
@@ -496,11 +495,8 @@ function AppProjectCard({
     setIsOpening(true)
     void (async () => {
       if (workspaceHref) {
-        if (
-          !newTab &&
-          tabs?.selection.value?.arrangement.followsSelection.value
-        ) {
-          await tabs.openProject(project)
+        if (!newTab && !projectWorkspace && tabs?.projectDestination) {
+          await tabs.selectProject(project)
           setIsOpening(false)
           return
         }

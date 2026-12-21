@@ -6,6 +6,7 @@ type Navigation = InputOf<typeof navigationFacet>
 export const projectNavigation = {
   read: (url: URL) => ({
     file: url.searchParams.get('file'),
+    ...(url.searchParams.get('scope') === 'project' && { projectOnly: true }),
     workspace: url.searchParams.get('workspace'),
   }),
   publish: projectWorkspaceHref,
