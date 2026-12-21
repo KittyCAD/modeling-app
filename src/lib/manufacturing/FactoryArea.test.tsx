@@ -2514,8 +2514,8 @@ it('lets a user edit a rejected request after a move without losing the PDF or r
   clickButton('Edit plate.kcl')
   fillField('Quantity', '2')
   clickButton('Update Part')
-  await advanceToShipping()
-  clickButton('Next: Review')
+  clickButton('Return to Review')
+  expect(verify).toHaveBeenCalledOnce()
   fireEvent.click(
     await screen.findByRole('button', { name: 'Confirm and submit' })
   )
@@ -3375,7 +3375,9 @@ it('refreshes drawing choices after a saved PDF disappears at confirmation', asy
   expect(account.draft.peek().parts?.[0].drawings).toEqual([
     { path: 'after.pdf' },
   ])
-  expect(await advanceToShipping()).toHaveValue('Person')
+  clickButton('Return to Review')
+  expect(await screen.findByText(/Person, 100 Sample Street/)).toBeVisible()
+  expect(verify).toHaveBeenCalledOnce()
 })
 
 it('picks revision PDFs without changing the submitted model or silently replacing a drawing', async () => {
@@ -3466,6 +3468,78 @@ it('offers saved and one-time addresses and saves a personal address only on req
     is_saved: true,
     postal: { state: 'CA' },
   })
+})
+
+it('returns directly to Review with updated parts and the verified delivery', async () => {
+  const account = await projectQuote()
+  seedDraft(account, {
+    parts: [specified(cloudPart('pin.kcl')), specified(cloudPart('shaft.kcl'))],
+  })
+  render(<GlobalFactoryArea />)
+  await advanceToShipping()
+  fillFactoryShipping()
+  fireEvent.click(screen.getByLabelText('Request expedited shipping'))
+  clickButton('Next: Review')
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Edit part details' })
+  )
+  clickButton('Edit pin.kcl')
+  fillField('Quantity', '4')
+  clickButton('Return to Review')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/save or cancel/i)
+  clickButton('Update Part')
+  clickButton('Return to Review')
+  expect(
+    await screen.findByRole('button', { name: 'Confirm and submit' })
+  ).toBeEnabled()
+  expect(account.draft.peek().order).toMatchObject({
+    parts: [{ specs: { quantity: 4 } }, { specs: { quantity: 3 } }],
+    expedited: true,
+    delivery: { contact: { recipient: 'Person' } },
+  })
+  expect(verify).toHaveBeenCalledOnce()
+  clickButton('Edit shipping details')
+  fillField('City', 'Another town')
+  clickButton('Next: Review')
+  await screen.findByRole('button', { name: 'Confirm and submit' })
+  expect(verify).toHaveBeenCalledTimes(2)
+})
+
+it('requires Shipping again when the reviewed saved destination disappears', async () => {
+  const account = await projectQuote()
+  const delivery = {
+    revision_id: 'retired',
+    contact: { recipient: 'Person', phone: '2025550100' },
+    postal: {
+      street1: '100 Sample Street',
+      street2: '',
+      city: 'Example',
+      state: 'CA',
+      zip: '90001',
+      country: 'US' as const,
+    },
+  }
+  vi.mocked(account.catalog).mockResolvedValueOnce({
+    materials: ['Aluminum'],
+    finishes: ['Anodized'],
+    addresses: [
+      delivery as Awaited<
+        ReturnType<typeof account.catalog>
+      >['addresses'][number],
+    ],
+  })
+  seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
+  const view = render(<GlobalFactoryArea />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Next: Shipping' }))
+  clickButton('Next: Review')
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Edit part details' })
+  )
+  expect(screen.getByRole('button', { name: 'Return to Review' })).toBeEnabled()
+  view.unmount()
+  render(<GlobalFactoryArea />)
+  expect(await advanceToShipping()).toBeVisible()
+  expect(account.draft.peek().order).toBeUndefined()
 })
 
 it('blocks unverified addresses and allows a retry without submitting a job', async () => {

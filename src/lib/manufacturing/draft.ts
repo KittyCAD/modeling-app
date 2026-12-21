@@ -127,6 +127,7 @@ export function hasEdits(specs: PartSpecs, saved: PartSpecs) {
 type Revision = { jobId: string; jobVersionId: string }
 type Request = Revision | { jobId?: never; jobVersionId?: never }
 type Editable = {
+  reviewedDelivery?: Delivery
   parts?: readonly DraftPart[]
   candidate?: DraftPart
   editing?: { part: DraftPart; specs: PartSpecs }
@@ -137,6 +138,7 @@ type Editable = {
 }
 
 type Committed = {
+  reviewedDelivery?: never
   candidate?: never
   editing?: never
   picking?: never
@@ -349,6 +351,19 @@ export function reviewOrder(
   }
 }
 
+export function canReturnToReview(draft: FactoryDraft, catalog: Catalog) {
+  const verified = draft.reviewedDelivery
+  if (!verified || !completeAddress(verified)) return false
+  const revision = draft.delivery?.revision
+  return (
+    !revision ||
+    catalog.addresses.some(
+      (item) =>
+        item.revision_id === revision && revision === verified.revision_id
+    )
+  )
+}
+
 export function reviewedDraft(draft: FactoryDraft, order: ReviewedOrder) {
   const { opening, copiedFrom, delivery } = draft
   const request: Request =
@@ -359,7 +374,11 @@ export function reviewedDraft(draft: FactoryDraft, order: ReviewedOrder) {
     ...request,
     opening,
     copiedFrom,
-    delivery,
+    // Pin an implicit default too. A later catalog refresh may change it.
+    delivery:
+      draft.shipping && order.delivery
+        ? { ...delivery, revision: order.delivery.revision_id ?? '' }
+        : delivery,
     order,
   }
 }
@@ -429,7 +448,7 @@ export function draftActions(
     )
       state.value = { ...draft, ...changes }
   }
-  function edit(draft: FactoryDraft, shipping: boolean) {
+  function edit(draft: FactoryDraft, shipping: boolean, catalog?: Catalog) {
     if (!current(draft) || draft.receipt) return
     if (
       draft.editing &&
@@ -441,15 +460,34 @@ export function draftActions(
       copyUncertain: undefined,
       order: undefined,
       parts: partsOf(draft),
+      reviewedDelivery: draft.order?.delivery,
       editing: undefined,
       shipping: false,
     }
     if (shipping && !draft.jobId) {
+      if (
+        catalog &&
+        draft.reviewedDelivery &&
+        canReturnToReview(draft, catalog)
+      ) {
+        const result = reviewOrder(editable, catalog)
+        if (isErr(result)) return result
+        if (result.jobId === undefined)
+          state.value = reviewedDraft(draft, {
+            ...result,
+            delivery: draft.reviewedDelivery,
+          })
+        return
+      }
       const parts = selectedParts(editable)
       if (isErr(parts)) return parts
       state.value = {
         ...editable,
         shipping: true,
+        reviewedDelivery: undefined,
+        delivery: draft.reviewedDelivery
+          ? { ...draft.delivery, revision: '' }
+          : draft.delivery,
         editing: undefined,
         parts,
         candidate: undefined,
@@ -564,8 +602,8 @@ export function draftActions(
           ),
         })
     },
-    showDetails(draft: FactoryDraft, shipping: boolean) {
-      if (!draft.copyUncertain) return edit(draft, shipping)
+    showDetails(draft: FactoryDraft, shipping: boolean, catalog?: Catalog) {
+      if (!draft.copyUncertain) return edit(draft, shipping, catalog)
     },
     setDelivery(draft: FactoryDraft, name: DeliveryField, value: string) {
       if (current(draft) && draft.shipping && !draft.copyUncertain)

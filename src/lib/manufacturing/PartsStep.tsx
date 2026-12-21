@@ -10,6 +10,7 @@ import type {
 import type { Catalog } from '@src/lib/manufacturing/api'
 import {
   availablePDFs,
+  canReturnToReview,
   type DraftPart,
   hasCandidateEdits,
   hasStaleDrawing,
@@ -49,6 +50,7 @@ export function PartsStep({
   useSignals()
   const draft = account.draft.value
   const parts = draft.parts ?? []
+  const returning = canReturnToReview(draft, catalog)
   const { candidate, editing: edit } = draft
   const first = parts[0] ?? candidate
   // Only the request belongs to the initiating picker. Its result is shared.
@@ -674,10 +676,10 @@ export function PartsStep({
           type="button"
           variant={selection || dirty ? 'secondary' : 'primary'}
           disabled={!parts.length || pending || busy}
-          aria-label="Next: Shipping"
+          aria-label={returning ? undefined : 'Next: Shipping'}
           onClick={next}
         >
-          Next
+          {returning ? 'Return to Review' : 'Next'}
         </ActionButton>
       </footer>
     </div>

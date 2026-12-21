@@ -279,7 +279,7 @@ export function JobForm({
 
   function showStep(shipping: boolean) {
     setError('')
-    return account.showDetails(draft, shipping)
+    return account.showDetails(draft, shipping, catalog)
   }
   const drawingPending = pendingDrawings(parts)
   // Submitted lines have a model pin but no project listing. Read it once
