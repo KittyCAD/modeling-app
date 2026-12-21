@@ -1,42 +1,41 @@
-import {
-  discardQuestion,
-  DiscardActions,
-} from '@src/lib/manufacturing/DiscardActions'
-import { ActionButton } from '@src/components/ActionButton'
-import { partExtension } from '@src/lib/manufacturing/part'
 import type { FactoryCustomerJobDetail } from '@kittycad/lib'
 import { useSignals } from '@preact/signals-react/runtime'
-import { Fragment, useEffect, useState } from 'react'
-import { validate } from 'uuid'
-import { reportRejection } from '@src/lib/trap'
+import { ActionButton } from '@src/components/ActionButton'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { useApp } from '@src/lib/boot'
 import { apiProjectLibraryId } from '@src/lib/cloudProjects/apiProjectLibraries'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { UNASSIGNED_ORG_LIBRARY_ID } from '@src/lib/cloudProjects/projectLibraryChange'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import {
+  type FactoryAccount,
+  type FactoryDraft,
+  hasSubmissionChanges,
+  type RecentJob,
+  summary,
+} from '@src/lib/manufacturing/account'
+import { submittedModels } from '@src/lib/manufacturing/api'
+import {
+  DiscardActions,
+  discardQuestion,
+} from '@src/lib/manufacturing/DiscardActions'
+import { revisionFor } from '@src/lib/manufacturing/draft'
+import { Manufacturing } from '@src/lib/manufacturing/JobsList'
+import { Portal } from '@src/lib/manufacturing/Portal'
+import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
 } from '@src/lib/projectLibraries'
-import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
+import { reportRejection } from '@src/lib/trap'
 import {
   newWorkspaceTabHistory,
   projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
-import { CustomIcon } from '@src/components/CustomIcon'
-import { useApp } from '@src/lib/boot'
-import {
-  type FactoryAccount,
-  type FactoryDraft,
-  type RecentJob,
-  hasSubmissionChanges,
-  summary,
-} from '@src/lib/manufacturing/account'
-import { submittedModels } from '@src/lib/manufacturing/api'
-import { Portal } from '@src/lib/manufacturing/Portal'
-import { factoryService } from '@src/lib/manufacturing/registry/contract'
-import { Manufacturing } from '@src/lib/manufacturing/JobsList'
+import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
 import { routerService } from '@src/registry/contracts/router'
+import { Fragment, useEffect, useState } from 'react'
+import { validate } from 'uuid'
 import styles from './Factory.module.css'
-import type { DraftPart } from '@src/lib/manufacturing/draft'
 
 function JobDate({ value }: { value?: string }) {
   if (!value) return null
@@ -237,16 +236,8 @@ function JobDetail({
   const version = detail?.current_version
   const projectId = detail?.project_id
   const selected = projectId ? version?.submitted_inputs?.parts : undefined
-  const canRevise =
-    !!projectId &&
-    validate(projectId) &&
-    !!selected?.length &&
-    selected.every(
-      (item) => partExtension.test(item.path) && !!item.project_version_id
-    ) &&
-    !!version?.id &&
-    detail?.job.current_version_id === version.id &&
-    ['new', 'quoting', 'waiting_on_customer'].includes(detail.job.status)
+  const revision =
+    detail && detail.job.id === id ? revisionFor(detail) : undefined
   const draft = account.draft.value
   const [replacing, setReplacing] = useState<FactoryDraft>()
   const confirming = replacing === draft
@@ -256,9 +247,9 @@ function JobDetail({
     account.uncertain.value ||
     draft.copyUncertain
   function revise() {
-    if (!canRevise || !account.canReplace(draft)) return
+    if (!revision || !account.canReplace(draft)) return
     if (!draft.receipt) {
-      if (draft.jobId === id && draft.jobVersionId === version.id) {
+      if (draft.jobId === id && draft.jobVersionId === revision.jobVersionId) {
         back()
         return
       }
@@ -267,30 +258,7 @@ function JobDetail({
         return
       }
     }
-    const parts = selected.map((item): DraftPart => {
-      return {
-        specs: {
-          material: item.material ?? '',
-          finish: item.finish ?? '',
-          quantity: String(item.quantity ?? ''),
-          notes: item.notes ?? '',
-        },
-        entry: item.path,
-        source: 'Job ' + id,
-        files: [],
-        project: {
-          id: projectId,
-          version: item.project_version_id,
-          root: '',
-          pdfs: [],
-        },
-        drawings: item.supporting_files?.map((d) => ({
-          path: d.path,
-          version: d.project_version_id,
-        })),
-      }
-    })
-    account.startRevision(draft, id, version.id, parts)
+    account.startRevision(draft, revision)
     back()
   }
   return (
@@ -335,7 +303,7 @@ function JobDetail({
               ))}
             </dl>
           ))}
-          {canRevise && (
+          {revision && (
             <div className="flex flex-wrap items-center gap-2">
               {confirming ? (
                 <>

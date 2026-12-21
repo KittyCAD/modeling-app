@@ -1,9 +1,32 @@
-import type * as CloudApi from '@src/lib/cloudProjects/runtime/api'
 import { Client } from '@kittycad/lib'
-import { expect, it, vi } from 'vitest'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import type { App } from '@src/lib/app'
-import type { Order } from '@src/lib/manufacturing/api'
+import type * as CloudApi from '@src/lib/cloudProjects/runtime/api'
+import type { Line } from '@src/lib/manufacturing/api'
+import { type NewOrder, reviewOrder } from '@src/lib/manufacturing/draft'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { expect, it, vi } from 'vitest'
+
+function quote(lines: Line[], expedited = false): NewOrder {
+  const result = reviewOrder(
+    {
+      parts: lines.map(({ part, ...specs }) => ({ ...part, specs })),
+      delivery: {
+        recipient: 'Test',
+        phone: '123',
+        street1: 'Street',
+        city: 'City',
+        state: 'CA',
+        zip: '90210',
+        expedited: expedited ? 'on' : '',
+      },
+    },
+    { materials: ['Steel'], finishes: ['Plain'], addresses: [] }
+  )
+  if (result instanceof Error) throw result
+  if (result.jobId !== undefined) throw new Error('Expected a new quote')
+  return result
+}
+
 import {
   resolveCloudOrder,
   resolveLocalOrder,
@@ -89,9 +112,8 @@ it('compares all saved files before a single organization copy and uses its ackn
   expect(copy.libraryId).toBeUndefined()
   copy.libraryId = 'library'
   expect(create).not.toHaveBeenCalled()
-  const draft: Order = {
-    lines,
-    expedited: false,
+  const draft = {
+    ...quote(lines),
     helpers: new Map([['plate.kcl', [{ path: 'staleHelper.kcl', size: 12 }]]]),
   }
   expect(
@@ -254,10 +276,9 @@ it('offers a move only for new submissions from transferable personal projects',
   await expect(choose('org')).resolves.toBeInstanceOf(Error)
 })
 
-function cloudDraft(): Order {
-  return {
-    expedited: true,
-    lines: ['plate.kcl', 'pin.kcl'].map((entry, index) => ({
+function cloudDraft() {
+  return quote(
+    ['plate.kcl', 'pin.kcl'].map((entry, index) => ({
       material: 'Steel',
       finish: 'Plain',
       quantity: 2,
@@ -279,7 +300,8 @@ function cloudDraft(): Order {
             : undefined,
       },
     })),
-  }
+    true
+  )
 }
 
 const cloudProject = {
@@ -347,16 +369,8 @@ it.each(['pin.kcl', 'drawings/plate.pdf'])(
   }
 )
 
-it('refuses to resolve mixed cloud projects or a revision', async () => {
-  const request = vi.fn<typeof fetch>()
-  const client = new Client({ baseUrl: 'https://test.invalid', fetch: request })
+it('rejects mixed projects before resolving any saved files', () => {
   const draft = cloudDraft()
-  await expect(
-    resolveCloudOrder(client, 'company', { ...draft, jobId: 'job' })
-  ).resolves.toBeInstanceOf(Error)
   draft.lines[1].part.project.id = 'another'
-  await expect(
-    resolveCloudOrder(client, 'company', draft)
-  ).resolves.toBeInstanceOf(Error)
-  expect(request).not.toHaveBeenCalled()
+  expect(() => quote(draft.lines)).toThrow(/same saved project/)
 })
