@@ -1,23 +1,37 @@
-import { libraryView } from '@src/lib/home/libraryView'
-import type { Companion } from '@src/lib/workspaces/registry/companions'
 import {
   computed,
   effect,
-  signal,
   type ReadonlySignal,
+  signal,
 } from '@preact/signals-core'
+import { libraryView } from '@src/lib/home/libraryView'
 import { PATHS } from '@src/lib/routePaths'
-import { createArrangement } from '@src/lib/workspaces/layout'
+import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
+import { removeArea } from '@src/lib/workspaces/layoutEdits'
 import {
-  workspaceChoices,
   type WorkspaceCandidate,
+  workspaceChoices,
 } from '@src/lib/workspaces/matching'
+import type { Companion } from '@src/lib/workspaces/registry/companions'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import {
-  workspaceTabId,
   type createWorkspaceTabs,
+  workspaceTabId,
 } from '@src/lib/workspaces/tabs'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
+
+function librariesLayout(
+  workspace: Workspace,
+  homebaseEnabled: boolean
+): Workspace {
+  if (homebaseEnabled || workspace.id !== 'home') {
+    return workspace
+  }
+  return {
+    ...workspace,
+    layout: removeArea(workspace.layout, 'interface'),
+  }
+}
 
 /** Home and API share a global Tab. Library and sort parameters survive a picker change. */
 export function createHomeWorkspace({
@@ -26,12 +40,14 @@ export function createHomeWorkspace({
   definitions,
   areas,
   companions,
+  homebase,
 }: {
   tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs>>
   router: ReadonlySignal<Pick<RouterRegistryService, 'location' | 'navigate'>>
   definitions: ReadonlySignal<readonly WorkspaceCandidate[]>
   companions: ReadonlySignal<readonly Companion[]>
   areas: ReadonlySignal<readonly AreaContribution[]>
+  homebase: ReadonlySignal<boolean>
 }) {
   const localSearch = signal('')
   const search = computed(() => {
@@ -46,13 +62,16 @@ export function createHomeWorkspace({
       (area) => area.scope === 'global' && area.id === 'home.composer'
     )
   )
+  const defaultWorkspace = computed(() =>
+    homebase.value && hasComposer.value ? 'home.composer' : 'home'
+  )
   const route = computed(() => {
     const location = router.value.location.value
     const requested =
       new URLSearchParams(location.search).get('workspace') ??
-      (location.pathname.startsWith(PATHS.LIBRARY + '/') || !hasComposer.value
+      (location.pathname.startsWith(PATHS.LIBRARY + '/')
         ? 'home'
-        : 'home.composer')
+        : defaultWorkspace.value)
     const store = tabs.value
     const choices = workspaceChoices(
       requested === libraryView.id
@@ -112,12 +131,17 @@ export function createHomeWorkspace({
     const tabId = store.activeId.value
     const arrangement = tabId
       ? store.arrangement(tabId, workspace.id, () =>
-          createArrangement(workspace, undefined, undefined, () => areas.value)
+          createArrangement(
+            librariesLayout(workspace, homebase.value),
+            undefined,
+            undefined,
+            () => areas.value
+          )
         )
       : undefined
     const select = (next: string, areaId?: string) => {
       const params = new URLSearchParams(location.search)
-      if (next === 'home.composer') params.delete('workspace')
+      if (next === defaultWorkspace.peek()) params.delete('workspace')
       else params.set('workspace', next)
       const pathname = next === 'home.composer' ? PATHS.HOME : location.pathname
       const search = params.toString()

@@ -265,24 +265,32 @@ export function validLayout(root: Layout): boolean {
   }
   return visit(root)
 }
-// Match only the original two-pane defaults. Resizing, replacing or
+// Match only the original stock defaults. Resizing, replacing or
 // collapsing a pane is a choice to keep the saved arrangement.
 function previousPair(
   workspace: Workspace,
   version: number
 ): Layout | undefined {
   if (workspace.defaultVersion !== 3) return
-  const home = workspace.id === 'home' && version === 2
+  const home = workspace.id === 'home' && (version === 2 || version === 3)
   if (!home && !(workspace.id === 'api' && version === 1)) return
+  const ids =
+    workspace.id === 'home'
+      ? version === 2
+        ? ['home.welcome', 'home.libraries']
+        : ['home.welcome', 'home.libraries', 'interface']
+      : ['api.tokens', 'api.usage']
   return {
     kind: 'split',
     id: workspace.id,
     direction: 'horizontal',
-    sizes: home ? [26, 74] : [45, 55],
-    children: (home
-      ? ['home.welcome', 'home.libraries']
-      : ['api.tokens', 'api.usage']
-    ).map((id) => ({
+    sizes:
+      workspace.id === 'home'
+        ? version === 2
+          ? [26, 74]
+          : [24, 52, 24]
+        : [45, 55],
+    children: ids.map((id) => ({
       kind: 'area',
       id,
       areaId: id,

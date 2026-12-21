@@ -30,6 +30,7 @@ import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import type { LoaderFunction } from 'react-router-dom'
 import { redirect } from 'react-router-dom'
 import { waitFor } from 'xstate'
+import { waitForUserFeaturesSettled } from '@src/machines/userFeaturesMachine'
 import { readProject } from '@src/lib/projectSession/next/utils'
 import {
   type OpenProjectSession,
@@ -370,7 +371,24 @@ export const redirectFileBookmark =
 
 export const homeLoader =
   ({ app }: { app: App }): LoaderFunction =>
-  async (): Promise<HomeLoaderData | Response> => {
+  async ({ request }): Promise<HomeLoaderData | Response> => {
+    const auth = app.registry.optional(authService)
+    if (auth) {
+      const state = await waitFor(
+        auth.actor,
+        (snapshot) => !snapshot.matches('checkIfLoggedIn'),
+        { signal: request.signal }
+      )
+      request.signal.throwIfAborted()
+      if (state.matches('loggedIn')) {
+        await waitForUserFeaturesSettled(
+          app.userFeatures.actor,
+          undefined,
+          request.signal
+        )
+        request.signal.throwIfAborted()
+      }
+    }
     return loadHomeProjects(app, () => {
       const tabs = app.registry?.optional(workspaceTabsService)
       if (!tabs) return app.closeProject()

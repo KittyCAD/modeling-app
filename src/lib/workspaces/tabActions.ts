@@ -138,7 +138,7 @@ export function createTabActions(
     newTab: async () => {
       const router = getRouter()
       if (!router) return
-      await router.navigate(PATHS.HOME, {
+      await router.navigate(PATHS.HOME + '?workspace=home.composer', {
         replace: !store.items.peek().length,
         state: workspaceTabHistory('home:' + crypto.randomUUID()),
       })

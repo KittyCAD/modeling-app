@@ -62,7 +62,7 @@ export function useRecentChatNavigation() {
         preview ||
         tabs.selection.peek()?.workspace.id !== 'home.composer'
       ) {
-        await router.navigate(PATHS.HOME, {
+        await router.navigate(PATHS.HOME + '?workspace=home.composer', {
           state: workspaceTabHistory(homeTabId(tabs)),
         })
       }
