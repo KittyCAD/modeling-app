@@ -1,7 +1,7 @@
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import {
   getHomeProjectDeleteWarningMessage,
-  getHomeProjectDeleteConfirmationMessage,
+  shouldPreserveRemoteOnHomeProjectDelete,
 } from '@src/lib/homeProjects'
 import { trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
@@ -28,10 +28,11 @@ export function ProjectDeleteDialog({
     project,
     deleteProjectDisplayName
   )
-  const deleteConfirmationMessage = getHomeProjectDeleteConfirmationMessage(
-    project,
-    deleteProjectDisplayName
+  const deleteConfirmationMessage = shouldPreserveRemoteOnHomeProjectDelete(
+    project
   )
+    ? `Are you sure you want to delete the local copy of "${deleteProjectDisplayName}"? This action cannot be undone.`
+    : `Are you sure you want to delete "${deleteProjectDisplayName}"? This action cannot be undone.`
   return (
     <DeleteConfirmationDialog
       title="Delete Project"

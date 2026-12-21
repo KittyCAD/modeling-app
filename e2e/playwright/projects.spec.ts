@@ -515,7 +515,7 @@ test(
   {
     tag: '@desktop',
   },
-  async ({ context, page, fs, folderSetupFn }, testInfo) => {
+  async ({ context, page, homePage, fs, folderSetupFn }, testInfo) => {
     await folderSetupFn(async (dir) => {
       await fs.mkdir(`${dir}/router-template-slate`, { recursive: true })
       let testFileData = await nodeFs.readFile(
@@ -571,7 +571,9 @@ test(
         await page.keyboard.press('ArrowLeft')
       }
 
-      await page.getByLabel('checkmark').last().click()
+      await homePage.projectCard
+        .getByRole('button', { name: 'Rename project', exact: true })
+        .click()
 
       await expect(page.getByText('Successfully renamed')).toBeVisible()
       await expect(page.getByText('Successfully renamed')).not.toBeVisible()
@@ -613,7 +615,9 @@ test(
       await page.keyboard.press('Backspace')
       await page.keyboard.type('dismiss this text')
 
-      await page.getByLabel('close').last().click()
+      await homePage.projectCard
+        .getByRole('button', { name: 'Cancel', exact: true })
+        .click()
 
       await expect(page.getByText('updated name again')).toBeVisible()
     })
@@ -1015,7 +1019,7 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       })
       await expect(clientOption).toBeVisible()
       await cmdBar.currentArgumentInput.fill('Client Projects')
-      await expect(page.getByRole('option')).toHaveCount(1)
+      await expect(cmdBar.cmdBarElement.getByRole('option')).toHaveCount(1)
       await clientOption.click()
       await expect(cmdBar.currentArgumentInput).toHaveValue('Bracket')
       await cmdBar.currentArgumentInput.fill('Updated Client Bracket')
@@ -1480,7 +1484,7 @@ test(
   {
     tag: '@desktop',
   },
-  async ({ context, page, fs, folderSetupFn }, testInfo) => {
+  async ({ page, homePage, fs, folderSetupFn }) => {
     const projectData = [
       ['router-template-slate', 'cylinder.kcl'],
       ['bracket', 'focusrite_scarlett_mounting_bracket.kcl'],
@@ -1502,17 +1506,13 @@ test(
       }
     })
     await page.setBodyDimensions({ width: 1200, height: 500 })
+    await homePage.projectsLoaded()
 
     const getAllProjects = () => page.getByTestId('project-link').all()
 
-    page.on('console', console.log)
-
-    await test.step('should be shorted by modified initially', async () => {
-      const lastModifiedButton = page.getByRole('button', {
-        name: 'Last Modified',
-      })
-      await expect(lastModifiedButton).toBeVisible()
-      await expect(lastModifiedButton.getByLabel('arrow down')).toBeVisible()
+    await test.step('should be sorted by modified initially', async () => {
+      await homePage.expectSortBy('last-modified-desc')
+      await expect(homePage.sortBySelect).toHaveValue('recent')
     })
 
     const projectNamesOrderedByModified = [
@@ -1529,12 +1529,7 @@ test(
     })
 
     await test.step('Reverse modified order', async () => {
-      const lastModifiedButton = page.getByRole('button', {
-        name: 'Last Modified',
-      })
-      await lastModifiedButton.click()
-      await expect(lastModifiedButton).toBeVisible()
-      await expect(lastModifiedButton.getByLabel('arrow up')).toBeVisible()
+      await homePage.setSortBy('last-modified-asc')
     })
 
     await test.step('Check the order of the projects is has reversed', async () => {
@@ -1546,12 +1541,8 @@ test(
     })
 
     await test.step('Change order to by name', async () => {
-      const nameButton = page.getByRole('button', {
-        name: 'Name',
-      })
-      await nameButton.click()
-      await expect(nameButton).toBeVisible()
-      await expect(nameButton.getByLabel('arrow down')).toBeVisible()
+      await homePage.setSortBy('name-desc')
+      await expect(homePage.sortBySelect).toHaveValue('name')
     })
 
     const projectNamesOrderedByName = [
@@ -1568,12 +1559,7 @@ test(
     })
 
     await test.step('Reverse name order', async () => {
-      const nameButton = page.getByRole('button', {
-        name: 'Name',
-      })
-      await nameButton.click()
-      await expect(nameButton).toBeVisible()
-      await expect(nameButton.getByLabel('arrow up')).toBeVisible()
+      await homePage.setSortBy('name-asc')
     })
 
     await test.step('Check the order of the projects is by name reversed', async () => {

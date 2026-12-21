@@ -2045,8 +2045,14 @@ describe('project screen', () => {
     expect(services.required(editorsService).editors.peek()).toHaveLength(0)
     router.dispose()
   })
-  it.each(['rebind', 'replace save provider', 'finish normally'])(
-    'checks the close target after an asynchronous save (%s)',
+  it.each([
+    'rebind',
+    'replace save provider',
+    'finish normally',
+    'switch with new edits',
+    'switch after rebind',
+  ])(
+    'checks the tab target after an asynchronous save (%s)',
     async (change) => {
       const pending = Promise.withResolvers<undefined>()
       const state = signal({ dirty: true, saving: false })
@@ -2086,14 +2092,17 @@ describe('project screen', () => {
       }
       visit('main.kcl')
       const id = tabs.activeId.peek()
-      const closing = tabs.closeTab()
+      const closing = change.startsWith('switch')
+        ? tabs.openProject({ remoteProjectId: 'next' }, 'project')
+        : tabs.closeTab()
       expect(save).toHaveBeenCalledWith(editor)
-      if (change === 'rebind') visit('other.kcl', id)
+      if (change === 'rebind' || change === 'switch after rebind')
+        visit('other.kcl', id)
       if (change === 'replace save provider')
         await services.replace(saving, [
           provide(editorSaveService, { ...provider }),
         ])
-      state.value = { dirty: false, saving: false }
+      state.value = { dirty: change === 'switch with new edits', saving: false }
       pending.resolve(undefined)
       await closing
       expect(navigate).toHaveBeenCalledTimes(
