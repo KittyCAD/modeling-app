@@ -3,13 +3,28 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import {
   createCallExpressionStdLibKw,
   createLabeledArg,
+  createLiteral,
+  createLocalName,
+  createMemberExpression,
   createVariableDeclaration,
   findUniqueName,
 } from '@src/lang/create'
-import { resolveToCodeRef, getNodeFromPath } from '@src/lang/queryAst'
+import {
+  resolveToCodeRef,
+  getNodeFromPath,
+  getVariableExprsFromSelection,
+} from '@src/lang/queryAst'
 import type { CallExpressionKw } from '@src/lang/wasm'
 import { buildSolidsAndFacesExprs } from '@src/lang/modifyAst/faces'
-import type { ArtifactGraph, PathToNode, Program } from '@src/lang/wasm'
+import {
+  ROOT_MODULE_ID,
+  type Artifact,
+  type ArtifactGraph,
+  type ExecState,
+  type PathToNode,
+  type Program,
+} from '@src/lang/wasm'
+import type { Expr } from '@rust/kcl-lib/bindings/Expr'
 import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
 import { err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -47,11 +62,6 @@ export function sketchBlockOnExtrudedFace(
     }
   }
   let modifiedAst = structuredClone(node)
-  const newSketchName = findUniqueName(
-    node,
-    KCL_DEFAULT_CONSTANT_PREFIXES.SKETCH
-  )
-
   const result = buildSolidsAndFacesExprs(
     {
       graphSelections: [faceSelection],
@@ -75,6 +85,90 @@ export function sketchBlockOnExtrudedFace(
   const onExpr = createCallExpressionStdLibKw('faceOf', solidsExpr, [
     createLabeledArg('face', facesExpr),
   ])
+  const expressionIndex = Math.max(
+    sketchPathToNode[1][0] as number,
+    extrudePathToNode[1][0] as number,
+    node.body.length - 1
+  )
+  return insertSketchOnFace(modifiedAst, onExpr, expressionIndex + 1)
+}
+
+/** Materialize the exact instance operand of an implicit patterned cap. */
+export function sketchBlockOnPatternCap(
+  ast: Node<Program>,
+  artifactGraph: ArtifactGraph,
+  variables: ExecState['variables'],
+  wasm: ModuleType,
+  cap: {
+    pattern: Extract<Artifact, { type: 'pattern' }>
+    owner: string
+    index: number
+    role: 'start' | 'end'
+  }
+): { modifiedAst: Node<Program>; pathToNode: PathToNode } | Error {
+  const { pattern, owner, index, role } = cap
+  let copy: Expr
+  if (pattern.codeRef.range[2] === ROOT_MODULE_ID) {
+    const selection = {
+      artifact: pattern,
+      codeRef: pattern.codeRef,
+      engineEntityId: owner,
+      patternIndex: index,
+    }
+    const resolved = getVariableExprsFromSelection(
+      { graphSelections: [selection], otherSelections: [] },
+      artifactGraph,
+      ast,
+      wasm
+    )
+    if (err(resolved)) return resolved
+    const [expression] = resolved.exprs
+    if (resolved.exprs.length !== 1 || expression.type !== 'MemberExpression')
+      return new Error('Could not resolve the selected pattern copy in KCL')
+    copy = expression
+  } else {
+    const imported = visiblePatternArrayBinding(variables, pattern)
+    if (!imported)
+      return new Error('The pattern has no unique array binding in this file')
+    copy = createMemberExpression(imported, createLiteral(index, wasm), true)
+  }
+
+  const onExpr = createCallExpressionStdLibKw('faceOf', copy, [
+    createLabeledArg(
+      'face',
+      createLocalName(role === 'start' ? 'START' : 'END')
+    ),
+  ])
+  return insertSketchOnFace(structuredClone(ast), onExpr, ast.body.length)
+}
+
+/** Resolve an imported pattern through an exact, uniquely visible result array. */
+export function visiblePatternArrayBinding(
+  variables: ExecState['variables'],
+  pattern: Extract<Artifact, { type: 'pattern' }>
+) {
+  const bindings = Object.entries(variables).filter(
+    ([, value]) =>
+      value?.type === 'HomArray' &&
+      value.value.length === pattern.copyIds.length + 1 &&
+      value.value[0]?.type === 'Solid' &&
+      pattern.copyIds.every((id, index) => {
+        const copy = value.value[index + 1]
+        return copy?.type === 'Solid' && copy.value.id === id
+      })
+  )
+  if (bindings.length === 1) return bindings[0][0]
+}
+
+function insertSketchOnFace(
+  modifiedAst: Node<Program>,
+  onExpr: Expr,
+  index: number
+): { modifiedAst: Node<Program>; pathToNode: PathToNode } {
+  const newSketchName = findUniqueName(
+    modifiedAst,
+    KCL_DEFAULT_CONSTANT_PREFIXES.SKETCH
+  )
   const newSketchBlock = createVariableDeclaration(newSketchName, {
     ...createCallExpressionStdLibKw('sketch', null, [
       createLabeledArg('on', onExpr),
@@ -91,18 +185,13 @@ export function sketchBlockOnExtrudedFace(
     },
   })
 
-  const expressionIndex = Math.max(
-    sketchPathToNode[1][0] as number,
-    extrudePathToNode[1][0] as number,
-    node.body.length - 1
-  )
-  modifiedAst.body.splice(expressionIndex + 1, 0, newSketchBlock)
+  modifiedAst.body.splice(index, 0, newSketchBlock)
 
   return {
     modifiedAst,
     pathToNode: [
       ['body', ''],
-      [expressionIndex + 1, 'index'],
+      [index, 'index'],
       ['declaration', 'VariableDeclaration'],
       ['init', ''],
     ],

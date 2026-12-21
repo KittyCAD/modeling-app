@@ -1,4 +1,5 @@
 import { getSelectedSketchTarget, resolveToCodeRef } from '@src/lang/queryAst'
+import { visiblePatternArrayBinding } from '@src/lang/modifyAst/legacySketchFace'
 import { ROOT_MODULE_ID } from '@src/lang/wasm'
 import fsZds from '@src/lib/fs-zds'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
@@ -70,14 +71,27 @@ export function modelingSelectionActions(
       (command) =>
         command.groupId === 'modeling' && command.name === 'Enter sketch'
     )
+  const hasSketchSupport = () => {
+    if (!implicitFace) return true
+    const support =
+      scene.sceneInfra?.localRenderer?.getImplicitSketchSupport(plane)
+    if (!support) return false
+    const pattern = support.patternCap?.pattern
+    return (
+      !pattern ||
+      pattern.codeRef.range[2] === ROOT_MODULE_ID ||
+      visiblePatternArrayBinding(
+        scene.runtime.state.value.variables,
+        pattern
+      ) !== undefined
+    )
+  }
   const canStartSketch = () =>
     !context.editor.readOnly.value &&
     !scene.selection.dialogOpen.value &&
     !scene.selection.internalPicking.value &&
     // A visible implicit face can have an identity without an editable frame.
-    (!implicitFace ||
-      scene.sceneInfra?.localRenderer?.getImplicitSketchSupport(plane) !==
-        undefined) &&
+    hasSketchSupport() &&
     owner.modelingSnapshot.value.matches('idle')
   const command = enterSketch()
   if (plane && command && !command.disabled && canStartSketch()) {

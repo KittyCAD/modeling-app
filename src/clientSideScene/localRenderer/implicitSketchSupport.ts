@@ -1,9 +1,51 @@
 import type { GetSketchModePlane } from '@kittycad/lib'
 import type { KITTYCAD_GLTF_BREP } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import type { PackedFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'
 import { isArray } from '@src/lib/utils'
 import { type Mesh, Vector3 } from 'three'
 
 const AXIS_TOLERANCE = 1e-8
+const CAP_PLANE_TOLERANCE_METERS = 1e-7
+
+/** Match a world-space support to the signed sweep of this exact instance. */
+export function implicitPatternCapRole(
+  field: PackedFieldScene,
+  owner: string,
+  plane: GetSketchModePlane
+): 'start' | 'end' | undefined {
+  const body = field.bodies.find((candidate) => candidate.body === owner)
+  if (!body || !('prototype' in body) || !body.prototype.baseSweep) return
+  const { origin, normal, length } = body.prototype.baseSweep
+  const distance = length / 1000
+  if (Math.abs(distance) <= 2 * CAP_PLANE_TOLERANCE_METERS) return
+
+  const start = new Vector3(origin[0], origin[2], -origin[1])
+    .multiplyScalar(0.001)
+    .applyMatrix4(body.matrix)
+  const axis = new Vector3(normal[0], normal[2], -normal[1]).transformDirection(
+    body.matrix
+  )
+  const { x, y, z } = plane.origin
+  const offset = new Vector3(x, z, -y)
+    .multiplyScalar(0.001)
+    .sub(start)
+    .dot(axis)
+  const outward = new Vector3(
+    plane.z_axis.x,
+    plane.z_axis.z,
+    -plane.z_axis.y
+  ).dot(axis)
+  if (
+    Math.abs(outward + 1) <= AXIS_TOLERANCE &&
+    Math.abs(offset - Math.min(0, distance)) <= CAP_PLANE_TOLERANCE_METERS
+  )
+    return 'start'
+  if (
+    Math.abs(outward - 1) <= AXIS_TOLERANCE &&
+    Math.abs(offset - Math.max(0, distance)) <= CAP_PLANE_TOLERANCE_METERS
+  )
+    return 'end'
+}
 
 /** Read the analytic sketch frame and trimmed camera centre of an exported face. */
 export function implicitSketchSupport(

@@ -57,7 +57,10 @@ import type {
 import { meshFromPackedFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'
 import { implicitAnnularCapAtPixel } from '@src/clientSideScene/localRenderer/implicit/annularCapPick'
 import type { ImplicitAnnularCaps } from '@src/lib/engineConnection/implicitTransport'
-import { implicitSketchSupport } from '@src/clientSideScene/localRenderer/implicitSketchSupport'
+import {
+  implicitPatternCapRole,
+  implicitSketchSupport,
+} from '@src/clientSideScene/localRenderer/implicitSketchSupport'
 import { createSectionControl } from '@src/lib/implicitSection/sectionControl'
 import {
   SceneExecutionEvents,
@@ -870,21 +873,8 @@ export class LocalRenderer {
     if (!artifact) {
       // Pattern faces may be recorded only on the pattern. Require both
       // identities from the current picker's GLB before exposing a face.
-      const owner = target?.userData.selectionBodyUuid
-      if (
-        this.implicitSelectionToken &&
-        target?.userData.faceUuid === entityId &&
-        typeof owner === 'string'
-      ) {
-        const patterns = [...this.host.artifacts().values()].filter(
-          (candidate) =>
-            candidate.type === 'pattern' &&
-            candidate.copyIds.includes(owner) &&
-            candidate.copyFaceIds.includes(entityId)
-        )
-        if (patterns.length === 1)
-          return { type: 'face' as const, face_id: entityId }
-      }
+      if (this.getImplicitPatternFace(entityId, target))
+        return { type: 'face' as const, face_id: entityId }
       return undefined
     }
     return artifactToEntityRef(
@@ -892,6 +882,25 @@ export class LocalRenderer {
       entityId,
       artifact.type === 'segment' ? artifact.pathId : undefined
     )
+  }
+
+  private getImplicitPatternFace(faceId: string, target?: Mesh | null) {
+    const owner = target?.userData.selectionBodyUuid
+    if (
+      !this.implicitSelectionToken ||
+      target?.userData.faceUuid !== faceId ||
+      typeof owner !== 'string'
+    )
+      return
+    const matches = [...this.host.artifacts().values()].filter(
+      (candidate) =>
+        candidate.type === 'pattern' &&
+        candidate.copyIds.includes(owner) &&
+        candidate.copyFaceIds.includes(faceId)
+    )
+    const [pattern] = matches
+    if (matches.length === 1 && pattern.type === 'pattern')
+      return { owner, pattern }
   }
 
   /**
@@ -1237,24 +1246,46 @@ export class LocalRenderer {
   /** Wait only for this displayed revision's topology to become available. */
   async waitForImplicitSelection(signal?: AbortSignal): Promise<boolean> {
     const field = this.host.implicitField?.peek()
-    if (signal?.aborted || field?.kind !== 'ready') return false
+    if (this.disposed || signal?.aborted || field?.kind !== 'ready')
+      return false
     const current = () =>
+      !this.disposed &&
       !signal?.aborted &&
       field === this.host.implicitField?.peek() &&
       this.implicitSelectionToken === field.token &&
       this.isLoadedSceneCurrent()
     if (current()) return true
-    const model = this.implicitModel
-    if (model?.token !== field.token || !this.host.loadImplicitSelection)
-      return false
-    const canceled = Promise.withResolvers<void>()
-    const onAbort = () => canceled.resolve()
-    signal?.addEventListener('abort', onAbort, { once: true })
+    if (!this.host.loadImplicitSelection) return false
+
+    const result = Promise.withResolvers<boolean>()
+    const cancel = () => result.resolve(false)
+    const lifetime = AbortSignal.any(
+      [signal, this.lifetime.signal].filter(
+        (item): item is AbortSignal => item !== undefined
+      )
+    )
+    // A ready field can precede the first progressive mesh. Wait for that
+    // revision's own draw and picker rather than using the previous model.
+    const waitForModel = () => {
+      const model = this.implicitModel
+      if (model?.token !== field.token) return
+      stopFrames()
+      void model.selectionSettled.promise.then(() => result.resolve(current()))
+    }
+    const stopFrames = this.subscribeFrames(waitForModel)
+    const stopField = this.host.implicitField?.subscribe((latest) => {
+      if (latest !== field) cancel()
+    })
+    const timer = setTimeout(cancel, 15_000)
+    lifetime.addEventListener('abort', cancel, { once: true })
+    waitForModel()
     try {
-      await Promise.race([model.selectionSettled.promise, canceled.promise])
-      return current()
+      return await result.promise
     } finally {
-      signal?.removeEventListener('abort', onAbort)
+      clearTimeout(timer)
+      lifetime.removeEventListener('abort', cancel)
+      stopField?.()
+      stopFrames()
     }
   }
 
@@ -1281,13 +1312,48 @@ export class LocalRenderer {
       this.sectionActive ||
       !this.isLoadedSceneCurrent() ||
       this.host.executing.peek() ||
-      !this.host.artifacts().has(faceId) ||
       !this.implicitSketchBrep
     )
       return
     const meshes = this.targetsByEntityId.get(faceId)
     if (meshes?.length !== 1 || !meshes[0].userData.selectionBodyUuid) return
-    return implicitSketchSupport(this.implicitSketchBrep, faceId, meshes[0])
+    const support = implicitSketchSupport(
+      this.implicitSketchBrep,
+      faceId,
+      meshes[0]
+    )
+    if (!support) return
+    if (this.host.artifacts().has(faceId))
+      return { ...support, patternCap: undefined }
+
+    const copy = this.getImplicitPatternFace(faceId, meshes[0])
+    const field = this.host.implicitField?.peek()
+    if (!copy || field?.kind !== 'ready' || !field.field) return
+
+    const { pattern, owner } = copy
+    // Multiple pattern commands at one source range can populate one flattened
+    // KCL array. Their command-local indices are insufficient to edit it.
+    for (const candidate of this.host.artifacts().values()) {
+      if (
+        candidate.type === 'pattern' &&
+        candidate.id !== pattern.id &&
+        candidate.codeRef.range.every(
+          (coordinate, i) => coordinate === pattern.codeRef.range[i]
+        )
+      )
+        return
+    }
+    const role = implicitPatternCapRole(field.field, owner, support.plane)
+    if (!role) return
+    return {
+      ...support,
+      patternCap: {
+        pattern,
+        owner,
+        index: pattern.copyIds.indexOf(owner) + 1,
+        role,
+      },
+    }
   }
 
   /** Diagnostics for distinguishing a decoded GLB from an installed picker model. */

@@ -110,7 +110,13 @@ type RendererInternals = {
   currentModel: Group | null
   selectionGlbToken: string | null
   drawnModel: Group | null
-  implicitModel: { token: string; root: Object3D } | null
+  implicitModel: {
+    token: string
+    root: Object3D
+    progressive?: 'building' | 'complete'
+    firstDraw: PromiseWithResolvers<boolean>
+    selectionSettled: PromiseWithResolvers<void>
+  } | null
   implicitNotice: HTMLDivElement | null
   executionPreviewModel: Object3D | null
   nextExecutionPreviewAt: number
@@ -694,6 +700,97 @@ describe('local GLB loading', () => {
       expect(decode).toHaveBeenCalledOnce()
       expect(f.renderer.implicitFieldSubmission?.token).toBe('current')
       expect(f.renderer.implicitSelectionToken).toBeNull()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
+  it('waits for a progressive model that has yet to draw when the field is ready', async () => {
+    const field = signal<ImplicitFieldView | null>(null)
+    const picker = Promise.withResolvers<{
+      decode: () => Uint8Array<ArrayBuffer>
+      buildMs: number
+    }>()
+    const load = vi.fn(() => picker.promise)
+    const f = fixture(
+      undefined,
+      () => false,
+      undefined,
+      signal(false),
+      field,
+      load
+    )
+    try {
+      let frame: FrameRequestCallback | undefined
+      vi.stubGlobal(
+        'requestAnimationFrame',
+        vi.fn((callback: FrameRequestCallback) => {
+          frame = callback
+          return 1
+        })
+      )
+      vi.spyOn(f.state, 'render').mockReturnValue(true)
+      vi.spyOn(f.state, 'scheduleRender').mockRestore()
+      f.state.camera = new PerspectiveCamera()
+      const draw = () => {
+        f.state.scheduleRender()
+        if (!frame) throw Error('Expected a scheduled viewport frame')
+        frame(performance.now())
+      }
+
+      const snapshot = packFieldScene({
+        version: 1,
+        revision: 0,
+        body: 'field',
+        bounds: [
+          [-2, -2, 0],
+          [2, 2, 4],
+        ],
+        nodes: [
+          {
+            op: 'base',
+            origin: [0, 0, 0],
+            x: [1, 0, 0],
+            y: [0, 1, 0],
+            normal: [0, 0, 1],
+            length: 4,
+            curves: [['circle', [0, 0], 2]],
+          },
+        ],
+      })
+      // Simulate the period before the progressive adapter installs its mesh.
+      const token = 'progressive'
+      f.state.gpu = null
+      field.value = { kind: 'ready', token, field: snapshot }
+      f.state.gpu = f.gpu
+      expect(f.state.implicitModel).toBeNull()
+      const settled = vi.fn()
+      const waiting = f.renderer.waitForImplicitSelection()
+      void waiting.then(settled)
+      draw()
+      await Promise.resolve()
+      expect(settled).not.toHaveBeenCalled()
+      expect(load).not.toHaveBeenCalled()
+
+      const root = new Group()
+      f.gpu.scene.add(root)
+      f.state.implicitModel = {
+        root,
+        token,
+        progressive: 'building',
+        firstDraw: Promise.withResolvers<boolean>(),
+        selectionSettled: Promise.withResolvers<void>(),
+      }
+      draw()
+      expect(load).toHaveBeenCalledExactlyOnceWith(token)
+      expect(f.renderer.implicitSelectionToken).toBeNull()
+      await Promise.resolve()
+      expect(settled).not.toHaveBeenCalled()
+
+      picker.resolve({ decode: () => triangleGlb().contents, buildMs: 1 })
+      await expect(waiting).resolves.toBe(true)
+      expect(f.renderer.implicitSelectionToken).toBe(token)
+      expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
     } finally {
       f.renderer.dispose()
     }

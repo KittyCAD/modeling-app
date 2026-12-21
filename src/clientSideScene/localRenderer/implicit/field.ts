@@ -734,6 +734,15 @@ function packBody(input: FieldBody) {
   return {
     body,
     data: data.subarray(0, used * stride),
+    ...(nodes.length === 1 && nodes[0].op === 'base'
+      ? {
+          baseSweep: {
+            origin: nodes[0].origin,
+            normal: nodes[0].normal,
+            length: nodes[0].length,
+          },
+        }
+      : {}),
     ...(nodes[0].op === 'loft' ? { loft: true } : {}),
     ...(nodes[0].op === 'tube'
       ? { tube: nodes[0], wallThickness: nodes[0].outer - nodes[0].inner }

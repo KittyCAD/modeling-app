@@ -38,7 +38,10 @@ import {
   deleteSelectionPromise,
   deletionErrorMessage,
 } from '@src/lang/modifyAst/deleteSelection'
-import { sketchBlockOnExtrudedFace } from '@src/lang/modifyAst/legacySketchFace'
+import {
+  sketchBlockOnExtrudedFace,
+  sketchBlockOnPatternCap,
+} from '@src/lang/modifyAst/legacySketchFace'
 import { createModelingCodemodActor } from '@src/lang/modifyAst/modelingCodemod'
 import { addHide } from '@src/lang/modifyAst/transforms'
 import {
@@ -49,6 +52,7 @@ import {
 } from '@src/lang/queryAst'
 import {
   getFaceCodeRef,
+  getPatternArtifactForCopyId,
   getSketchBlockArtifactForPathToNode,
   getSketchBlockForArtifact,
   isFaceFromLegacySketch,
@@ -249,7 +253,12 @@ async function enterSketchSolveFromSketchBlockArtifact({
     engineCommandManager.implicitFieldEnabled() &&
     (support?.type === 'cap' ||
       support?.type === 'wall' ||
-      support?.type === 'edgeCut') &&
+      support?.type === 'edgeCut' ||
+      (sketchBlockArtifact.planeId &&
+        getPatternArtifactForCopyId(
+          sketchBlockArtifact.planeId,
+          kclManager.artifactGraph
+        ))) &&
     !(await kclManager.sceneInfra.localRenderer?.waitForImplicitSelection(
       signal
     ))
@@ -1251,56 +1260,70 @@ export const modelingMachine = setup({
           result.type === 'extrudeFace'
             ? kclManager.artifactGraph.get(result.faceId)
             : undefined
+        const patternCap =
+          result.type === 'extrudeFace'
+            ? kclManager.sceneInfra.localRenderer?.getImplicitSketchSupport(
+                result.faceId
+              )?.patternCap
+            : undefined
         const faceRequiringSourceMaterialization: ExtrudeFacePlane | null =
           result.type === 'extrudeFace' &&
-          (selectedFaceArtifact?.type === 'edgeCut' ||
+          (patternCap ||
+            selectedFaceArtifact?.type === 'edgeCut' ||
             (result.faceInfo.type === 'wall' &&
               isFaceFromLegacySketch(result.faceId, kclManager.artifactGraph)))
             ? result
             : null
 
         if (faceRequiringSourceMaterialization) {
-          // Edge-cut faces and legacy sketch V1 walls need a concrete Face
-          // expression before the Rust frontend can create a sketch on them.
-          const legacyFaceArtifact = kclManager.artifactGraph.get(
-            faceRequiringSourceMaterialization.faceId
-          )
-          const legacyFaceCodeRef = legacyFaceArtifact
-            ? getFaceCodeRef(legacyFaceArtifact)
-            : null
-          if (!legacyFaceArtifact || !legacyFaceCodeRef) {
-            return reject(
-              new Error('Could not resolve the selected legacy face.')
+          // Materialize copied caps, edge cuts, and legacy sketch walls as
+          // concrete face expressions before opening the sketch solver.
+          let generatedSketch
+          if (patternCap) {
+            generatedSketch = sketchBlockOnPatternCap(
+              kclManager.ast,
+              kclManager.artifactGraph,
+              kclManager.execState.variables,
+              wasmInstance,
+              patternCap
+            )
+          } else {
+            const legacyFaceArtifact = kclManager.artifactGraph.get(
+              faceRequiringSourceMaterialization.faceId
+            )
+            const legacyFaceCodeRef = legacyFaceArtifact
+              ? getFaceCodeRef(legacyFaceArtifact)
+              : null
+            if (!legacyFaceArtifact || !legacyFaceCodeRef)
+              return reject(
+                new Error('Could not resolve the selected legacy face.')
+              )
+            generatedSketch = sketchBlockOnExtrudedFace(
+              kclManager.ast,
+              {
+                artifact: legacyFaceArtifact,
+                entityRef: { type: 'face', face_id: legacyFaceArtifact.id },
+                codeRef: legacyFaceCodeRef,
+              },
+              faceRequiringSourceMaterialization.sketchPathToNode,
+              faceRequiringSourceMaterialization.extrudePathToNode,
+              kclManager.artifactGraph,
+              wasmInstance
             )
           }
-
-          const legacySketchBlock = sketchBlockOnExtrudedFace(
-            kclManager.ast,
-            {
-              artifact: legacyFaceArtifact,
-              entityRef: { type: 'face', face_id: legacyFaceArtifact.id },
-              codeRef: legacyFaceCodeRef,
-            },
-            faceRequiringSourceMaterialization.sketchPathToNode,
-            faceRequiringSourceMaterialization.extrudePathToNode,
-            kclManager.artifactGraph,
-            wasmInstance
-          )
-          if (err(legacySketchBlock)) {
-            return reject(legacySketchBlock)
-          }
+          if (err(generatedSketch)) return reject(generatedSketch)
 
           await updateModelingState(
-            legacySketchBlock.modifiedAst,
+            generatedSketch.modifiedAst,
             EXECUTION_TYPE_REAL,
             kclManager,
             {
-              focusPath: [legacySketchBlock.pathToNode],
+              focusPath: [generatedSketch.pathToNode],
             }
           )
 
           const sketchBlockArtifact = getSketchBlockArtifactForPathToNode(
-            legacySketchBlock.pathToNode,
+            generatedSketch.pathToNode,
             kclManager.artifactGraph
           )
           if (!sketchBlockArtifact) {

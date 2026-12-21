@@ -3399,6 +3399,23 @@ export async function selectionBodyFace(
 
   // Artifact is likely an sweep face
   const faceId = planeOrFaceId
+  if (!artifact) {
+    const support = sceneInfra.localRenderer?.getImplicitSketchSupport(faceId)
+    if (!support?.patternCap) return
+    const { origin, z_axis, y_axis } = support.plane
+    return {
+      type: 'extrudeFace',
+      faceId,
+      position: [origin.x, origin.y, origin.z].map(
+        (coordinate) => coordinate / sceneInfra.baseUnitMultiplier
+      ) as [number, number, number],
+      zAxis: [z_axis.x, z_axis.y, z_axis.z],
+      yAxis: [y_axis.x, y_axis.y, y_axis.z],
+      sketchPathToNode: [],
+      extrudePathToNode: support.patternCap.pattern.codeRef.pathToNode,
+      faceInfo: { type: 'cap', subType: support.patternCap.role },
+    }
+  }
   if (
     showSketchOnImportForFace(
       faceId,
