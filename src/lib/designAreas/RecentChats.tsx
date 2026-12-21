@@ -1,8 +1,9 @@
+import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ListSearch } from '@src/lib/homeProjects/ListSearch'
 import { listStyles as styles } from '@src/lib/homeProjects/listStyles'
 import ms from 'ms'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
@@ -14,6 +15,7 @@ import { ConversationStatusMark } from '@src/lib/zookeeper/components/Conversati
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import {
   chatsByProject,
+  chatViews,
   filterChats,
   type RecentChat,
 } from '@src/lib/zookeeper/recentChats'
@@ -236,7 +238,10 @@ export function RecentChats() {
     ? undefined
     : registry.optional(zookeeperHomeService)?.history
   const [query, setQuery] = useState('')
-  const [view, setView] = useState('Recent')
+  // New Areas inherit the last choice without switching an open duplicate.
+  const preference = inbox.viewPreference.value
+  const selection = useMemo(() => signal(preference.current), [preference])
+  const view = selection.value
   const byProject = view === 'By project'
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -319,12 +324,15 @@ export function RecentChats() {
                   aria-label="Chat view"
                   className="mt-1 flex gap-3 border-0 border-b border-solid b-4/50"
                 >
-                  {['Recent', 'By project'].map((label) => (
+                  {chatViews.map((label) => (
                     <button
                       key={label}
                       type="button"
                       aria-pressed={label === view}
-                      onClick={() => setView(label)}
+                      onClick={() => {
+                        selection.value = label
+                        preference.remember(label)
+                      }}
                       className={chatStyles.view}
                     >
                       {label}

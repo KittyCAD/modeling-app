@@ -11,6 +11,7 @@ import type { ContextType } from 'react'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { RecentChats } from '@src/lib/designAreas/RecentChats'
+import { createChatViewPreference } from '@src/lib/zookeeper/recentChats'
 import { computed, signal } from '@preact/signals-core'
 import { area, home, homeTools } from '@src/lib/workspaces/presets'
 import {
@@ -39,6 +40,7 @@ function arrangement(layout: Layout, id = 'home.dashboard') {
 const chats = [{ key: 'a', projectName: 'Gear', label: 'Adjust teeth' }]
 const rows = signal(chats)
 const unread = signal(new Set<string>())
+const viewPreference = signal(createChatViewPreference())
 const history = { hasMore: signal(true), loading: signal(false) }
 const active = signal(arrangement(home))
 const selection = computed(() => ({
@@ -53,6 +55,7 @@ vi.mock('@src/lib/boot', () => ({
       required: () => ({
         rows,
         unread,
+        viewPreference,
       }),
       optional: (service: unknown) => {
         if (service === workspaceTabsService)
@@ -74,6 +77,7 @@ vi.mock('@src/lib/zookeeper/components/composerDraft', () => ({
 }))
 
 beforeEach(() => {
+  viewPreference.value = createChatViewPreference()
   unread.value = new Set()
   rows.value = chats
   history.hasMore.value = true

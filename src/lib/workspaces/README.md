@@ -170,6 +170,8 @@ After the first send, unsent replies stay with their conversation.
 
 **Recent** lists conversations by latest activity, with the project below each
 prompt. Choose **By project** to see a project's conversations together.
+Studio remembers your last choice for this account on this device when you
+open Home or another project. Two open Chats Areas can still use different views.
 Expand or collapse a project by selecting its name. Counts reflect loaded
 chats or, during a search, matching chats.
 

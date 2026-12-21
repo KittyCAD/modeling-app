@@ -127,6 +127,37 @@ test(
   }
 )
 
+test(
+  'Chats keeps the selected view when opening another project',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ context, page }, testInfo) => {
+    await mockSavedCloudChat(context, page, testInfo)
+    await setup(context, page, testInfo, [], {
+      reload: false,
+      useDefaultWorkspace: true,
+    })
+    await page.goto(`/project/${projectId}`)
+    const chats = page.getByRole('region', { name: 'Chats', exact: true })
+    const recent = chats.getByRole('button', { name: 'Recent', exact: true })
+    const grouped = chats.getByRole('button', { name: 'By project' })
+    await expect(recent).toHaveAttribute('aria-pressed', 'true', {
+      timeout: 45_000,
+    })
+    await grouped.click()
+    await chats.getByRole('button', { name: /Add relief holes/ }).click()
+    await expect(
+      page.getByRole('heading', { name: 'Gear rack', level: 1 })
+    ).toBeVisible()
+    await expect(grouped).toHaveAttribute('aria-pressed', 'true')
+    await recent.click()
+    await page.goBack()
+    await expect(
+      page.getByRole('heading', { name: 'Cloud memory model', level: 1 })
+    ).toBeVisible()
+    await expect(recent).toHaveAttribute('aria-pressed', 'true')
+  }
+)
+
 test.describe(
   'Modeling project drawer',
   { tag: ['@web', '@zookeeper'] },

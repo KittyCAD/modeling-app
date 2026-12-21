@@ -11,6 +11,33 @@ import {
 } from '@src/lib/zookeeper/registry/projectConversations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
+export const chatViews = ['Recent', 'By project'] as const
+type ChatView = (typeof chatViews)[number]
+
+export function createChatViewPreference(accountId?: string) {
+  const key = accountId && `zds.zookeeper.user.${accountId}.chatView`
+  let view: ChatView = 'Recent'
+  try {
+    if (key && localStorage.getItem(key) === 'By project') view = 'By project'
+  } catch {
+    // Storage can be unavailable in a restricted browser.
+  }
+  return {
+    get current() {
+      return view
+    },
+    remember(next: ChatView) {
+      view = next
+      if (!key) return
+      try {
+        localStorage.setItem(key, next)
+      } catch {
+        // The choice still survives project switches in this session.
+      }
+    },
+  }
+}
+
 export interface RecentChat {
   key: string
   project?: HomeProjectEntry

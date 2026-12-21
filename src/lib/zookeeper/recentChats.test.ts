@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import {
   chatRows,
   chatsByProject,
+  createChatViewPreference,
   trackUnread,
   filterChats,
 } from '@src/lib/zookeeper/recentChats'
@@ -35,6 +36,20 @@ function chat(
 }
 const kit = project('Kit')
 const frame = project('Frame')
+
+it('restores the last Chats view for each account after a reload', ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => localStorage.clear())
+  const first = createChatViewPreference('alice')
+  expect(first.current).toBe('Recent')
+  first.remember('By project')
+  expect(createChatViewPreference('bob').current).toBe('Recent')
+  const restored = createChatViewPreference('alice')
+  expect(restored.current).toBe('By project')
+  restored.remember('Recent')
+  expect(createChatViewPreference('alice').current).toBe('Recent')
+})
 
 it('combines duplicate conversations and first prompts across projects in activity order', () => {
   const rows = chatRows(

@@ -11,6 +11,7 @@ import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import {
   chatRows,
+  createChatViewPreference,
   trackUnread,
   type RecentChat,
 } from '@src/lib/zookeeper/recentChats'
@@ -37,6 +38,7 @@ export const recentChatsService = service<{
   projects: ReadonlySignal<readonly HomeProjectEntry[]>
   rows: ReadonlySignal<readonly RecentChat[]>
   unread: ReadonlySignal<ReadonlySet<string>>
+  viewPreference: ReadonlySignal<ReturnType<typeof createChatViewPreference>>
 }>('zookeeper.recent-chats')
 
 export const recentChatsArea = factory({
@@ -85,12 +87,14 @@ export const recentChatsArea = factory({
       )
     )
     const recent = new Map<string, Map<string, ProjectConversationSummary>>()
+    const viewPreference = signal(createChatViewPreference())
     let account: string | undefined
     function updateRows() {
       const user = auth.current.value
       const id = user?.isLoggedIn.value ? user.user.value?.id : undefined
       if (account !== id) {
         account = id
+        viewPreference.value = createChatViewPreference(id)
         recent.clear()
       }
       const summaries = new Map<string, ProjectConversationSummary[]>()
@@ -138,6 +142,7 @@ export const recentChatsArea = factory({
           projects: availableProjects,
           rows,
           unread,
+          viewPreference,
         }),
         contribute(workspaceAreasFacet, () => area),
       ],
