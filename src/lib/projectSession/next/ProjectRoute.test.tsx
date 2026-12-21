@@ -871,6 +871,65 @@ describe('project screen', () => {
     expect(editor.contents.peek()).toBe('draft')
   })
 
+  it.each(['local', 'cloud'])(
+    'opens a nested %s file in a new window without navigating the current tab',
+    async (kind) => {
+      const openInNewWindow = vi.fn().mockResolvedValue(undefined)
+      vi.stubGlobal('electron', {
+        openInNewWindow,
+        os: { isMac: true },
+        menuOn: () => () => {},
+      })
+      const { contents, metadata } = createSession('Bracket', [
+        {
+          name: 'parts',
+          path: '/projects/Bracket/parts',
+          children: [
+            {
+              name: 'base #1.kcl',
+              path: '/projects/Bracket/parts/base #1.kcl',
+              children: null,
+            },
+          ],
+        },
+      ]).project.value
+      const session = services.required(projectSessionService).openProject({
+        contents,
+        metadata,
+        ...(kind === 'cloud'
+          ? {
+              version: {
+                origin: { type: 'cloud' as const, projectId: 'bracket' },
+                versionId: 'v1',
+                label: 'One',
+                caseSensitive: true,
+                signal: new AbortController().signal,
+              },
+            }
+          : {}),
+      })
+      const route =
+        kind === 'cloud'
+          ? '/project/bracket?version=v1'
+          : '/local/%2Fprojects%2FBracket'
+      await renderFilesPane(session, undefined, route)
+      const tabs = services.required(workspaceTabsService)
+      const original = tabs.activeId.peek()
+      fireEvent.click(await screen.findByRole('treeitem', { name: 'parts' }))
+      fireEvent.contextMenu(
+        await screen.findByRole('treeitem', { name: 'base #1.kcl' })
+      )
+      fireEvent.click(await screen.findByText('Open in new window'))
+      const expected = new URL(route, 'https://app.zoo.dev')
+      expected.searchParams.set('file', 'parts/base #1.kcl')
+      expect(openInNewWindow).toHaveBeenCalledExactlyOnceWith(
+        expected.pathname + expected.search
+      )
+      expect(tabs.activeId.peek()).toBe(original)
+      expect(readFile).not.toHaveBeenCalled()
+    }
+  )
+
   it.each(['current', 'new'])(
     'reveals source and waits for approval before opening a large file in a %s Tab',
     async (destination) => {
@@ -996,6 +1055,9 @@ describe('project screen', () => {
       await vi.waitFor(() => expect(currentFile()).toBe('large.txt'))
       if (destination === 'new') {
         expect(tabs.activeId.peek()).not.toBe(originalTab)
+        const visible = tabs.groups.peek().map(({ tab }) => tab.id)
+        expect(visible).toContain(originalTab)
+        expect(visible).toContain(tabs.activeId.peek())
         expect(tabs.items.peek()).toContainEqual(
           expect.objectContaining({ id: originalTab, file: 'notes.txt' })
         )

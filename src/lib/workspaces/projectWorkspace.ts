@@ -1,3 +1,4 @@
+import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
@@ -347,7 +348,7 @@ export function createProjectWorkspace(
   })
   // The file tree keeps this callback across project refreshes. Resolve the
   // destination from the current route at click time, including after approval.
-  function openFile(path: string, newTab = false) {
+  const openFile: OpenWorkspaceFile = (path, target) => {
     const {
       root,
       ref,
@@ -356,7 +357,7 @@ export function createProjectWorkspace(
       selection: { tabs, tabId },
     } = current.peek()
     const relative = toProjectRelativePath(root, path)
-    const preferred = newTab
+    const preferred = target
       ? undefined
       : tabs?.items
           .peek()
@@ -365,9 +366,13 @@ export function createProjectWorkspace(
       { scope: 'file', file: { project: ref, path: relative } },
       preferred
     )
+    if (target === 'newWindow') {
+      void window.electron?.openInNewWindow(destination).catch(reportRejection)
+      return
+    }
     void Promise.resolve(
-      newTab
-        ? openNewTab(tabs, navigate, destination)
+      target === 'newTab'
+        ? openNewTab(tabs, navigate, destination, { newWorkspaceTab: 'file' })
         : navigate(destination, { state: workspaceTabHistory(tabId ?? '') })
     ).catch(reportRejection)
   }

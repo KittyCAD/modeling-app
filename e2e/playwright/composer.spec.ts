@@ -390,15 +390,10 @@ test(
       name: 'New Simulations are available on Pro and up.',
     })
     await expect(panel).toBeVisible()
-    const examples = panel.getByRole('button', { name: 'Try an example' })
-    await examples.click()
-    const cards = page.getByRole('group', { name: 'Simulation examples' })
-    await expect(cards.locator('svg')).toHaveCount(3)
-    await cards.getByRole('button', { name: /bend/ }).click()
-    await expect(cards).toBeHidden()
-    await expect(prompt).toHaveValue(/How far will this part bend/)
-    await expect(prompt).toBeFocused()
-    await prompt.fill('')
+    await expect(panel.getByRole('button')).toHaveCount(1)
+    await expect(
+      page.getByRole('group', { name: 'Simulation prompts' })
+    ).toHaveCount(0)
     const before = await welcome.boundingBox()
     const field = await prompt.boundingBox()
     const banner = await panel.boundingBox()
@@ -1065,10 +1060,16 @@ test(
     await page.emulateMedia({ colorScheme: 'dark' })
     const header = page.locator('[data-area-type="cad"] header').first()
     await openUserSettings(page)
-    await page.getByTestId('app-shininess').selectOption('polished')
+    const polished = page
+      .getByTestId('app-shininess')
+      .getByRole('radio', { name: 'Polished' })
+    await polished.click()
+    await expect(polished).toBeChecked()
     const theme = page.getByTestId('app-theme')
     for (const name of ['Dark', 'Light', 'System']) {
-      await theme.selectOption(name.toLowerCase())
+      const option = theme.getByRole('radio', { name })
+      await option.click()
+      await expect(option).toBeChecked()
       await expect(header).toHaveCSS(
         'background-image',
         name === 'Light' ? /115deg/ : /128, 138, 156, 0\.07/

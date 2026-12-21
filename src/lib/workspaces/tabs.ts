@@ -1,3 +1,4 @@
+import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import {
   supportsScope,
   type WorkspaceCandidate,
@@ -117,7 +118,7 @@ export function historyForTab(tab: WorkspaceTab) {
   const workspace = new URLSearchParams(tab.href.split('?')[1]).get('workspace')
   return workspaceHistory(tab.id, workspace, tab.preferred)
 }
-export const newWorkspaceTabHistory = { newWorkspaceTab: true }
+export const newWorkspaceTabHistory = { newWorkspaceTab: true } as const
 
 export function workspaceTabId(state: unknown, locationKey: string) {
   if (
@@ -132,17 +133,32 @@ export function workspaceTabId(state: unknown, locationKey: string) {
     state &&
     typeof state === 'object' &&
     'newWorkspaceTab' in state &&
-    state.newWorkspaceTab === true
+    (state.newWorkspaceTab === true || state.newWorkspaceTab === 'file')
   ) {
+    if (state.newWorkspaceTab === 'file')
+      return `independent-file:${locationKey}`
     return `file-tab:${locationKey}`
   }
+}
+
+// Explicit file tabs keep their identity through navigation and history replay.
+export function isIndependentFileTab(id: string) {
+  return id.startsWith('independent-file:')
+}
+
+function groupKey(tab: WorkspaceTab) {
+  return tab.scope === 'global' ||
+    isHomePreview(tab) ||
+    isIndependentFileTab(tab.id)
+    ? tab.id
+    : tab.opening
 }
 
 /** One connected route supplies the picker and Settings with the same live Tab. */
 export type ActiveWorkspace = WorkspaceManagement & {
   tabId: string
   projectHref?: (workspace?: string) => string
-  openFile?: (path: string, newTab?: boolean) => void
+  openFile?: OpenWorkspaceFile
   workspace: Workspace
   arrangement: Arrangement
   /** Area types compatible with this tab's current editor. */
@@ -169,8 +185,7 @@ export function createWorkspaceTabs(
   const groups = computed(() => {
     const grouped = new Map<OpenProjectSession | string, WorkspaceTab[]>()
     for (const tab of items.value) {
-      const key =
-        tab.scope === 'global' || isHomePreview(tab) ? tab.id : tab.opening
+      const key = groupKey(tab)
       const group = grouped.get(key)
       if (group) group.push(tab)
       else grouped.set(key, [tab])
@@ -209,8 +224,8 @@ export function createWorkspaceTabs(
   const releases = new Map<string, () => void>()
   function activate(tab: WorkspaceTab) {
     if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
-    if (tab.scope !== 'global' && !isHomePreview(tab))
-      lastSelected.set(tab.opening, tab.id)
+    const key = groupKey(tab)
+    if (typeof key !== 'string') lastSelected.set(key, tab.id)
     const previous = items.peek()
     batch(() => {
       items.value = previous.some(({ id }) => id === tab.id)
@@ -472,15 +487,16 @@ export function createWorkspaceTabs(
             ? previousTabId && !previousTab
               ? previousTabId
               : 'home:' + crypto.randomUUID()
-            : previousTabId?.startsWith('file-tab:')
+            : previousTabId &&
+                (previousTabId.startsWith('file-tab:') ||
+                  isIndependentFileTab(previousTabId))
               ? previousTabId
               : (items
                   .peek()
                   .find(
                     (tab) =>
                       tab.scope !== 'global' &&
-                      !isHomePreview(tab) &&
-                      tab.opening === opening &&
+                      groupKey(tab) === opening &&
                       tab.file === file
                   )?.id ?? 'tab:' + crypto.randomUUID())
       const existing = items.peek().find((tab) => tab.id === id)

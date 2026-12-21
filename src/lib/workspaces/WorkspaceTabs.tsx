@@ -19,6 +19,7 @@ import { reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   isHomePreview,
+  isIndependentFileTab,
   historyForTab,
   type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
@@ -31,6 +32,8 @@ function tabLabel(tab: WorkspaceTab) {
   if (tab.scope === 'global') return tab.label
   const { metadata, version } = tab.opening.project.value
   const prefix = version ? `@${version.label} ` : ''
+  if (isIndependentFileTab(tab.id) && tab.file)
+    return prefix + metadata.title + ' / ' + tab.file
   return prefix + metadata.title
 }
 

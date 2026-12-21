@@ -1,3 +1,4 @@
+import { openPane } from '@e2e/playwright/lib/paneSupport'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import {
@@ -537,6 +538,7 @@ test(
         )
       ).toBe('none')
     }
+    await openPane(page, 'recent-chats')
     await bracket.click()
     await expect(transcript).toContainText('Check the bracket')
     await expect(lastLine).toBeInViewport()

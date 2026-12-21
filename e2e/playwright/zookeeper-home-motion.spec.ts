@@ -1,3 +1,4 @@
+import { openPane } from '@e2e/playwright/lib/paneSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import { setup } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -165,6 +166,7 @@ test(
       welcomeFades: true,
     })
     const chat = recent.getByRole('button', { name: /Check the bracket/ })
+    await openPane(page, 'recent-chats')
     const reopen = await observeMove()
     await chat.click()
     await expect(transcript).toContainText('Checks complete.')
@@ -174,6 +176,7 @@ test(
     await newChat.click()
     await expect(welcome).toBeVisible()
     await expect(prompt).toBeFocused()
+    await openPane(page, 'recent-chats')
     const instant = await observeMove()
     await chat.click()
     await expect(transcript).toContainText('Checks complete.')

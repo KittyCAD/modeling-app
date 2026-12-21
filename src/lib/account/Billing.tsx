@@ -1,3 +1,4 @@
+import { CustomIcon } from '@src/components/CustomIcon'
 import {
   ApiError,
   type Client,
@@ -17,6 +18,7 @@ import {
   saveErrorMessage,
   saveUser,
   Section,
+  SwitchFace,
   useResource,
   useSharedResource,
 } from '@src/lib/account/resources'
@@ -158,46 +160,113 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
             {org.name || 'your organization'}.
           </p>
         )}
-        {plan ? (
-          <div className={styles.tile}>
-            <div className={row}>
-              <div>
-                <p className="text-xl font-semibold tracking-tight">
-                  {plan.display_name ||
-                    plan.name.charAt(0).toUpperCase() + plan.name.slice(1)}
-                </p>
-                <p className="text-2 tabular-nums">
-                  {plan.price.type === 'contract'
-                    ? 'Custom pricing'
-                    : money(plan.price.price) +
-                      ' / ' +
-                      plan.price.interval +
-                      (plan.price.type === 'per_user' ? ' per user' : '')}
-                </p>
+        <div className={styles.overview}>
+          {plan ? (
+            <div>
+              <div className={row}>
+                <div>
+                  <p className="text-xl font-semibold tracking-tight">
+                    {plan.display_name ||
+                      plan.name.charAt(0).toUpperCase() + plan.name.slice(1)}
+                  </p>
+                  <p className="text-2 tabular-nums">
+                    {plan.price.type === 'contract'
+                      ? 'Custom pricing'
+                      : money(plan.price.price) +
+                        ' / ' +
+                        plan.price.interval +
+                        (plan.price.type === 'per_user' ? ' per user' : '')}
+                  </p>
+                </div>
+                {!member && (
+                  <Link variant="primary" to="/account?updatePlan=true">
+                    Manage plan
+                  </Link>
+                )}
               </div>
-              {!member && (
-                <Link variant="primary" to="/account?updatePlan=true">
-                  Manage plan
-                </Link>
+              {unlimited ? (
+                <p className="pt-2 text-sm text-2">
+                  Unlimited Zookeeper reasoning in Zoo Design Studio
+                </p>
+              ) : seconds != null && seconds > 0 ? (
+                <p className="pt-2 text-sm text-2">
+                  Up to {Math.round(seconds / 60).toLocaleString()} minutes of
+                  Zookeeper reasoning per month, shared with billable API usage.
+                </p>
+              ) : null}
+              {plan.description && (
+                <p className="pt-2 text-sm text-2">{plan.description}</p>
               )}
             </div>
-            {unlimited ? (
-              <p className="pt-2 text-sm text-2">
-                Unlimited Zookeeper reasoning in Zoo Design Studio
-              </p>
-            ) : seconds != null && seconds > 0 ? (
-              <p className="pt-2 text-sm text-2">
-                Up to {Math.round(seconds / 60).toLocaleString()} minutes of
-                Zookeeper reasoning per month, shared with billable API usage.
-              </p>
-            ) : null}
-            {plan.description && (
-              <p className="pt-2 text-sm text-2">{plan.description}</p>
+          ) : (
+            <LoadStatus {...subscription} label="subscription" />
+          )}
+          <section
+            aria-label={org ? 'Organization balance' : 'Balance'}
+            className={styles.balance}
+          >
+            {credits ? (
+              <>
+                <dl className={styles.fields}>
+                  <div>
+                    <dt>Available credits</dt>
+                    <dd className={styles.metric}>{money(availableCredits)}</dd>
+                    {creditCount != null && (
+                      <dd className="text-xs tabular-nums">
+                        {creditCount.toLocaleString(undefined, {
+                          maximumSignificantDigits: 15,
+                        })}{' '}
+                        {creditCount === 1 ? 'API credit' : 'API credits'}
+                      </dd>
+                    )}
+                  </div>
+                  <div>
+                    <dt>Recorded charges</dt>
+                    <dd className={styles.charges}>
+                      {money(credits.total_due)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Monthly credits</dt>
+                    <dd className="tabular-nums">{money(monthly)}</dd>
+                  </div>
+                  <div>
+                    <dt>One-time credits</dt>
+                    <dd className="tabular-nums">{money(oneTime)}</dd>
+                  </div>
+                </dl>
+                {credits.monthly_api_credits_refresh_at && (
+                  <p className="text-xs text-2">
+                    Included usage refresh ·{' '}
+                    {new Date(
+                      credits.monthly_api_credits_refresh_at
+                    ).toLocaleString()}
+                  </p>
+                )}
+                <p className="text-xs text-2">
+                  Recorded charges include unpaid invoices, pending invoice
+                  items, and completed usage awaiting invoicing, after credits
+                  already applied. Ongoing sessions are not included. This is
+                  not a payment confirmation.
+                </p>
+                {hasCreditsAndCharges && (
+                  <div className="text-xs">
+                    <p className="font-medium">
+                      You still have usage credits available.
+                    </p>
+                    <p className="text-2">
+                      Recorded charges may include earlier usage or unpaid
+                      invoices. They do not mean your current credits are
+                      exhausted.
+                    </p>
+                  </div>
+                )}
+              </>
+            ) : (
+              <LoadStatus {...balance} label="balance" />
             )}
-          </div>
-        ) : (
-          <LoadStatus {...subscription} label="subscription" />
-        )}
+          </section>
+        </div>
         <div className="flex flex-wrap gap-1">
           <Link to="/zoo-pricing">Compare plans</Link>
           {!member && plan && ['plus', 'pro', 'team'].includes(plan.name) && (
@@ -205,65 +274,6 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
           )}
         </div>
         {!org && usage}
-      </Section>
-      <Section title={org ? 'Organization balance' : 'Balance'}>
-        {credits ? (
-          <>
-            <dl className={styles.fields}>
-              <div className={styles.tile}>
-                <dt>Available credits</dt>
-                <dd className={styles.metric}>{money(availableCredits)}</dd>
-                {creditCount != null && (
-                  <dd className="text-xs tabular-nums">
-                    {creditCount.toLocaleString(undefined, {
-                      maximumSignificantDigits: 15,
-                    })}{' '}
-                    {creditCount === 1 ? 'API credit' : 'API credits'}
-                  </dd>
-                )}
-              </div>
-              <div className={styles.tile}>
-                <dt>Recorded charges</dt>
-                <dd className={styles.metric}>{money(credits.total_due)}</dd>
-              </div>
-              <div>
-                <dt>Monthly credits</dt>
-                <dd className="tabular-nums">{money(monthly)}</dd>
-              </div>
-              <div>
-                <dt>One-time credits</dt>
-                <dd className="tabular-nums">{money(oneTime)}</dd>
-              </div>
-            </dl>
-            {credits.monthly_api_credits_refresh_at && (
-              <p className="text-xs text-2">
-                Included usage refresh ·{' '}
-                {new Date(
-                  credits.monthly_api_credits_refresh_at
-                ).toLocaleString()}
-              </p>
-            )}
-            <p className="text-xs text-2">
-              Recorded charges include unpaid invoices, pending invoice items,
-              and completed usage awaiting invoicing, after credits already
-              applied. Ongoing sessions are not included. This is not a payment
-              confirmation.
-            </p>
-            {hasCreditsAndCharges && (
-              <div className="text-xs">
-                <p className="font-medium">
-                  You still have usage credits available.
-                </p>
-                <p className="text-2">
-                  Recorded charges may include earlier usage or unpaid invoices.
-                  They do not mean your current credits are exhausted.
-                </p>
-              </div>
-            )}
-          </>
-        ) : (
-          <LoadStatus {...balance} label="balance" />
-        )}
       </Section>
       {member && personalBilling}
       <Section
@@ -345,7 +355,8 @@ function Usage(props: AccountProps & { methods?: PaymentMethod[] }) {
         <h4 className="text-sm font-medium">Pay-as-you-go usage</h4>
         <ActionButton
           Element="button"
-          variant="secondary"
+          type="button"
+          variant="ghost"
           size="sm"
           role="switch"
           aria-label="Pay-as-you-go usage"
@@ -356,7 +367,7 @@ function Usage(props: AccountProps & { methods?: PaymentMethod[] }) {
           }}
           disabled={saving}
         >
-          {enabled ? 'On' : 'Off'}
+          <SwitchFace enabled={enabled} />
         </ActionButton>
       </div>
       <p className="text-2 text-xs">
@@ -455,25 +466,37 @@ function Cards({
           const expired = expiry && expiry.getTime() <= Date.now()
           return (
             <li className={styles.entry} key={id ?? created_at}>
-              <div>
-                <p className="font-medium">
-                  <span className="capitalize">{card?.brand || 'Card'}</span>{' '}
-                  •••• {card?.last4 || 'Unknown'}{' '}
-                  {id && id === defaultId && (
-                    <span className="rounded bg-2 px-2 py-1 text-xs">
-                      Default
-                    </span>
+              <div className={styles.payment}>
+                <span className={styles.cardIcon} aria-hidden="true">
+                  {card?.brand?.toLowerCase() === 'mastercard' ? (
+                    <span className={styles.mastercard} />
+                  ) : card?.brand && card.brand.length <= 4 ? (
+                    card.brand
+                  ) : (
+                    <span className="h-2 w-3 rounded-sm bg-current opacity-50" />
                   )}
-                </p>
-                {expiry && (
-                  <p className="text-2 text-xs tabular-nums">
-                    {expired ? 'Expired' : 'Expires'}{' '}
-                    {String(card?.exp_month).padStart(2, '0')}/{card?.exp_year}
+                </span>
+                <div>
+                  <p className="font-medium tabular-nums">
+                    <span className="capitalize">{card?.brand || 'Card'}</span>{' '}
+                    •••• {card?.last4 || 'Unknown'}{' '}
+                    {id && id === defaultId && (
+                      <span className="rounded-md bg-2 px-2 py-0.5 text-xs text-2">
+                        Default
+                      </span>
+                    )}
                   </p>
-                )}
+                  {expiry && (
+                    <p className="text-2 text-xs tabular-nums">
+                      {expired ? 'Expired' : 'Expires'}{' '}
+                      {String(card?.exp_month).padStart(2, '0')}/
+                      {card?.exp_year}
+                    </p>
+                  )}
+                </div>
               </div>
               {id && (
-                <div className="flex flex-wrap gap-1">
+                <div className="ml-auto flex flex-wrap gap-1">
                   {confirm === id ? (
                     <>
                       <ActionButton
@@ -512,11 +535,13 @@ function Cards({
                         Element="button"
                         variant="ghost"
                         size="sm"
+                        iconOnly
+                        title="Remove card"
                         aria-label={'Remove card ending in ' + card?.last4}
                         disabled={busy || !canRemove}
                         onClick={() => setConfirm(id)}
                       >
-                        Remove
+                        <CustomIcon name="trash" aria-hidden="true" />
                       </ActionButton>
                     </>
                   )}

@@ -199,6 +199,27 @@ it('offers both global areas independently and places them together in Account',
   }
 })
 
+it('keeps empty fields editable and account deletion visible', async () => {
+  render(<AccountArea />)
+  await screen.findByText(/Confirmation pending/i)
+  expect(screen.queryByText('Phone number')).toBeNull()
+  expect(
+    screen.getByRole('link', { name: /Review account deletion/ })
+  ).toBeVisible()
+  expect(
+    screen.getByRole('link', { name: /Review account deletion/ })
+  ).toHaveAttribute('href', expect.stringMatching(/account#delete-account$/))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit details' }))
+  expect(screen.getByLabelText('Phone number')).toHaveValue('')
+})
+
+it('shows an existing deletion notice', async () => {
+  auth.user.value = { ...user, deletion_scheduled: true }
+  render(<AccountArea />)
+  await screen.findByText(/Confirmation pending/i)
+  expect(screen.getByText(/scheduled for deletion/)).toBeVisible()
+})
+
 it('merges edits with the latest server profile without writing billing settings', async () => {
   await editProfile()
   request.mockResolvedValueOnce(
@@ -710,7 +731,7 @@ it('labels the profile region without repeating the Area heading', async () => {
   await screen.findByText(/Confirmation pending/i)
   const details = billingSection('Account details')
   expect(details.getByRole('button', { name: 'Edit details' })).toBeVisible()
-  expect(details.queryByRole('heading')).toBeNull()
+  expect(details.queryByRole('heading', { name: 'Account details' })).toBeNull()
 })
 
 it('keeps fully discounted invoices available for download', async () => {
