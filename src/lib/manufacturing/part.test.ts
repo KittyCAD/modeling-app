@@ -1,9 +1,9 @@
-import { expect, it, vi } from 'vitest'
 import {
   capturePart,
   foreignImportMessage,
-  selectionError,
+  parseSelection,
 } from '@src/lib/manufacturing/part'
+import { expect, it, vi } from 'vitest'
 
 const project = { root: '/Assembly', pdfs: [] }
 
@@ -26,8 +26,8 @@ it('keeps the KCL entry and resolves its project-relative imports once', async (
     'length.kcl',
   ])
   expect(read).toHaveBeenCalledTimes(2)
-  expect(selectionError([part])).toBeUndefined()
-  expect(selectionError([part], 'revision')).toBeTruthy()
+  expect(parseSelection([part])).toEqual([part])
+  expect(parseSelection([part], 'revision')).toBeInstanceOf(Error)
 })
 
 it('does not read a non-KCL entry, foreign geometry or a path outside the project', async () => {

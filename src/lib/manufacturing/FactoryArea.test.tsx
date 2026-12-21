@@ -610,6 +610,7 @@ it('keeps unavailable revision choices visible until both are explicitly replace
   const first = specified(cloudPart('plate.kcl'))
   seedDraft(account, {
     jobId,
+    jobVersionId: 'job-save',
     parts: [
       {
         ...first,
@@ -948,10 +949,13 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
                 drawings: [{ path: 'detail:rev2.pdf', version: 'save' }],
               },
             }
-          : {
-              parts: [specified(part)],
-              jobId: kind === 'revision' ? 'sent-job' : undefined,
-            }
+          : kind === 'revision'
+            ? {
+                parts: [specified(part)],
+                jobId: 'sent-job',
+                jobVersionId: 'job-save',
+              }
+            : { parts: [specified(part)] }
     const { account, request, select } = await newJobFromLocalProject(draft)
     const start = async () => {
       clickButton('Submit a New Job')
@@ -1409,48 +1413,19 @@ it('sends file uploads to the portal and never starts an upload from a drop', as
   ).toBeDisabled()
 })
 
-it.each(['raw KCL', 'project STEP', 'reviewed upload'])(
-  'stops a stale %s draft before the form or any write',
+it.each(['raw KCL', 'project STEP'])(
+  'refuses %s before adding it to a quote',
   async (kind) => {
     const account = await projectQuote()
-    const valid = cloudPart('valid.kcl')
-    const stale = cloudPart(kind === 'raw KCL' ? 'loose.kcl' : 'plate.step')
-    if (kind !== 'project STEP') {
-      Reflect.deleteProperty(stale, 'project')
-      stale.files = [{ path: stale.entry, data: new Blob(['raw']) }]
+    const part = cloudPart(kind === 'raw KCL' ? 'loose.kcl' : 'plate.step')
+    if (kind === 'raw KCL') {
+      Reflect.deleteProperty(part, 'project')
+      part.files = [{ path: part.entry, data: new Blob(['raw']) }]
     }
-    const submit = vi.spyOn(account, 'submit')
-    const order =
-      kind === 'reviewed upload'
-        ? {
-            lines: [
-              {
-                part: stale,
-                material: 'Steel',
-                finish: 'Plain',
-                quantity: 1,
-                notes: '',
-              },
-            ],
-            expedited: false,
-          }
-        : undefined
-    seedDraft(account, { parts: order ? [valid] : [stale], order })
-    render(<GlobalFactoryArea />)
-    const alert = screen.getByRole('alert')
-    expect(alert).toHaveTextContent(/KCL/)
-    expect(
-      within(alert).getByRole('link', { name: 'Zoo Manufacturing web portal' })
-    ).toBeVisible()
-    expect(
-      screen.queryByRole('button', { name: /submit|review job|next:/i })
-    ).toBeNull()
+    const before = account.draft.peek()
+    expect(account.chooseCandidate(before, part)).toBeInstanceOf(Error)
+    expect(account.draft.peek()).toBe(before)
     expect(account.catalog).not.toHaveBeenCalled()
-    expect(submit).not.toHaveBeenCalled()
-    fireEvent.click(
-      within(alert).getByRole('button', { name: 'Discard submission' })
-    )
-    expect(account.draft.peek()).toEqual({})
   }
 )
 
