@@ -270,6 +270,7 @@ async function homePromptFixture(registry: Registry) {
   })
   await registry.configure([
     zookeeperRuntimeRegistryItem,
+    workspaceVisibility,
     homeComposerHandoff,
     composerDrafts,
     provide(shellSession, projects),
@@ -283,7 +284,13 @@ async function homePromptFixture(registry: Registry) {
   const attachment = new File(['private'], 'drawing.txt')
   const open = () =>
     projects.openProject({
-      contents: { path, name: 'Shared', children: [] },
+      contents: {
+        path,
+        name: 'Shared',
+        children: [
+          { name: 'main.kcl', path: path + '/main.kcl', children: null },
+        ],
+      },
       metadata: { title: 'Shared', readWriteAccess: true },
     })
   function send() {
@@ -1885,4 +1892,72 @@ describe('Zookeeper runtime', () => {
     await Promise.all([firstDisposal, secondDisposal])
     expect(secondDisposalFinished).toBe(true)
   })
+})
+
+it('reveals project chat, protects an unsent first draft and reports declined sends', async () => {
+  await using registry = new Registry()
+  const {
+    prompts,
+    open,
+    controller,
+    sendOrQueue,
+    sessions,
+    project,
+    isLoggedIn,
+  } = await homePromptFixture(registry)
+  const opening = open()
+  const layout = createArrangement({
+    id: 'test',
+    label: 'Test',
+    defaultScope: 'project',
+    defaultVersion: 1,
+    layout: {
+      kind: 'area',
+      id: 'chat',
+      scope: 'project',
+      areaId: 'ttc',
+      collapsed: true,
+    },
+  })
+  registry.required(workspaceVisibilityService).attach(layout)
+  const chat = () => prompts.forProject(opening)!
+  expect(chat().ask('Help')?.message).toMatch(/Connect/)
+  expect(layout.reveal.peek()?.placementId).toBe('chat')
+  const clearing = signal(false)
+  const detach = prompts.attach(
+    {
+      ...controller,
+      showManualConnect: signal(false),
+      isClearingChat: clearing,
+      queue: signal([]),
+      actor: {
+        getSnapshot: () => ({ context: {} }),
+      } as ZookeeperSessionController['actor'],
+    },
+    opening,
+    () => project.path + '/main.kcl'
+  )
+  const key = firstPromptKey(project.path)
+  const draft = registry.required(composerDraftService).current.peek().get(key)
+  const close = sessions.attachDialog()
+  sessions.setActiveKey(key)
+  draft.setText('unfinished')
+  expect(chat().ask('Help')?.message).toMatch(/unsent/)
+  expect(draft.text()).toBe('unfinished')
+  draft.setText('')
+  clearing.value = true
+  expect(chat().ask('Help')?.message).toMatch(/Wait/)
+  clearing.value = false
+  isLoggedIn.value = false
+  expect(chat().ask('Help')?.message).toMatch(/Connect/)
+  isLoggedIn.value = true
+  expect(sendOrQueue).not.toHaveBeenCalled()
+  sendOrQueue.mockReturnValueOnce(false)
+  expect(chat().ask('Help')?.message).toMatch(/Could not ask/)
+  expect(chat().ask('Help')).toBeUndefined()
+  const stale = chat()
+  detach()
+  expect(stale.ask('Help')).toBeInstanceOf(Error)
+  expect(sendOrQueue).toHaveBeenCalledTimes(2)
+  close()
 })
