@@ -126,6 +126,7 @@ beforeEach(async () => {
         openProject,
         selectProject,
         newTab: vi.fn(),
+        closeGroup: vi.fn(),
         closeTab: vi.fn(),
         closeAll: vi.fn(),
       })

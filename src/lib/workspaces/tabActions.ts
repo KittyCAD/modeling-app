@@ -96,12 +96,15 @@ export function createTabActions(
         })
         return
       }
-      const current = store.items.peek()
-      const index = current.findIndex((tab) => tab.id === store.activeId.peek())
-      if (index >= 0 && ids.has(current[index].id)) {
+      const groups = store.groups.peek()
+      const index = groups.findIndex(
+        ({ tab }) => tab.id === store.activeId.peek()
+      )
+      if (index >= 0 && ids.has(groups[index].tab.id)) {
         const neighbor =
-          current.slice(index + 1).find((tab) => !ids.has(tab.id)) ??
-          current.slice(0, index).findLast((tab) => !ids.has(tab.id))
+          groups[index].members.find((tab) => !ids.has(tab.id)) ??
+          groups.slice(index + 1).find(({ tab }) => !ids.has(tab.id))?.tab ??
+          groups.slice(0, index).findLast(({ tab }) => !ids.has(tab.id))?.tab
         let switched = false
         await transitionTab(store, neighbor ?? 'empty', async () => {
           if (!stillCurrent() || unsaved().length) return
@@ -155,6 +158,10 @@ export function createTabActions(
         })
       )
     },
+    closeGroup: (id: string) =>
+      leaveTabs(
+        store.groups.peek().find((group) => group.tab.id === id)?.members ?? []
+      ),
     closeTab: (id = store.activeId.peek()) =>
       leaveTabs(store.items.peek().filter((tab) => tab.id === id)),
     closeAll: () => leaveTabs(store.items.peek()),

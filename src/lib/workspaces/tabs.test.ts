@@ -250,3 +250,54 @@ it('selects a project in the same Tab independently of the layout and opens a se
   disconnect()
   tabs.dispose()
 })
+
+it('keeps files together when reordering and closing projects with matching filenames', async () => {
+  const tabs = createWorkspaceTabs()
+  const projects = createProjectSessionService({
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+  })
+  const router = createRouterRegistryService()
+  const navigate = vi.fn()
+  router.setNavigate(navigate)
+  const actions = createTabActions(
+    tabs,
+    () => router,
+    () => undefined,
+    () => undefined
+  )
+  function open(path: string) {
+    const opening = projects.openProject({
+      contents: { name: path, path, children: [] },
+      metadata: { title: path, readWriteAccess: true },
+    })
+    function visit(file: string) {
+      tabs.visitProject(
+        {
+          scope: 'file',
+          file: { project: { kind: 'local', path }, path: file },
+        },
+        opening,
+        projects.retain
+      )
+    }
+    visit('main.kcl')
+    return { visit, opening }
+  }
+  const first = open('/paperweight')
+  first.visit('base.kcl')
+  const second = open('/lamp')
+  const [home, paper, lamp] = tabs.groups.peek()
+  expect(paper.members).toHaveLength(2)
+  expect(paper.tab).toMatchObject({ file: 'base.kcl' })
+  expect(lamp.tab).toMatchObject({ file: 'main.kcl' })
+  tabs.reorder(paper.tab.id, 2)
+  expect(tabs.items.peek()).toEqual([home.tab, lamp.tab, ...paper.members])
+  await actions.closeGroup(paper.tab.id)
+  expect(navigate).not.toHaveBeenCalled()
+  expect(first.opening.signal.aborted).toBe(true)
+  expect(second.opening.signal.aborted).toBe(false)
+  expect(tabs.items.peek()).toEqual([home.tab, lamp.tab])
+  tabs.dispose()
+  projects.suspend()
+})

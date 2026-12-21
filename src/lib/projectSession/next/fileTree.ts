@@ -1,5 +1,10 @@
 import fsZds from '@src/lib/fs-zds'
-import { FILE_EXT, PROJECT_ENTRYPOINT } from '@src/lib/constants'
+import {
+  FILE_EXT,
+  PROJECT_ENTRYPOINT,
+  PROJECT_SETTINGS_FILE_NAME,
+  SETTINGS_FILE_NAME,
+} from '@src/lib/constants'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import type { FileEntry } from '@src/lib/project'
 import type { ProjectFileMutation } from '@src/lib/projectSession/next/contract'
@@ -13,6 +18,21 @@ const paths = {
   get sep() {
     return fsZds.sep
   },
+}
+
+export function visibleEntries(entries: FileEntry[]): FileEntry[] {
+  return entries
+    .filter(
+      ({ name, children }) =>
+        !name.startsWith('.') &&
+        (children !== null ||
+          (name !== PROJECT_SETTINGS_FILE_NAME && name !== SETTINGS_FILE_NAME))
+    )
+    .map((entry) =>
+      entry.children
+        ? { ...entry, children: visibleEntries(entry.children) }
+        : entry
+    )
 }
 
 export function listProjectFiles(entries: readonly FileEntry[]): FileEntry[] {

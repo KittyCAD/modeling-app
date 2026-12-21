@@ -15,7 +15,10 @@ import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { useSignals } from '@preact/signals-react/runtime'
-import { listProjectFiles } from '@src/lib/projectSession/next/fileTree'
+import {
+  listProjectFiles,
+  visibleEntries,
+} from '@src/lib/projectSession/next/fileTree'
 import { use, useMemo, useRef } from 'react'
 import { FilesPane } from '@src/lib/projectExplorer/FilesPane'
 import {
@@ -29,7 +32,6 @@ import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   FILE_EXT,
   PROJECT_SETTINGS_FILE_NAME,
-  SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type {
@@ -396,21 +398,6 @@ export function createProjectPaneFiles(
     isCurrent: canPresent,
     canWrite: () => isLive() && !readOnly.peek(),
   }
-}
-
-function visibleEntries(entries: FileEntry[]): FileEntry[] {
-  return entries
-    .filter(
-      ({ name, children }) =>
-        !name.startsWith('.') &&
-        (children !== null ||
-          (name !== PROJECT_SETTINGS_FILE_NAME && name !== SETTINGS_FILE_NAME))
-    )
-    .map((entry) =>
-      entry.children
-        ? { ...entry, children: visibleEntries(entry.children) }
-        : entry
-    )
 }
 
 export function ProjectFilesPane({

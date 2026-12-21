@@ -241,7 +241,7 @@ test.describe(
       })
       await test.step('Setup', async () => {
         await homePage.openProject('test')
-        await expect(page.getByTestId('project-sidebar-toggle')).toContainText(
+        await expect(page.getByTestId('app-header-project-name')).toContainText(
           'test'
         )
       })

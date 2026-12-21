@@ -864,10 +864,11 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
 
     await test.step('Rename from the project menu', async () => {
       const renameProject = page.getByRole('button', { name: 'Rename project' })
-      await projectSidebarToggle.focus()
-      await page.keyboard.press('Enter')
+      await page
+        .getByRole('navigation', { name: 'Workspace tabs' })
+        .getByRole('link', { name: projectTitle })
+        .press('Shift+F10')
       await expect(renameProject).toBeVisible()
-      await page.keyboard.press('Tab')
       await expect(renameProject).toBeFocused()
       await page.keyboard.press('Enter')
 
@@ -892,12 +893,16 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
 
     await test.step(`Check the project was renamed (check breadcrumb)`, async () => {
       await expect(projectSidebarToggle).toBeVisible()
-      await expect(projectSidebarToggle).toContainText(projectRenamedName)
+      await expect(page.getByTestId('app-header-project-name')).toContainText(
+        projectRenamedName
+      )
       const directories = await fs.readdir(dir)
       expect(directories).toContain(projectName)
       expect(directories).not.toContain(projectRenamedName)
       await page.reload()
-      await expect(projectSidebarToggle).toContainText(projectRenamedName)
+      await expect(page.getByTestId('app-header-project-name')).toContainText(
+        projectRenamedName
+      )
     })
   })
 
@@ -2134,7 +2139,6 @@ test.describe('Project id', { tag: '@desktop' }, () => {
   // Should work on both web and desktop.
   test('is created on new project', async ({
     page,
-    toolbar,
     context,
     homePage,
     folderSetupFn,
@@ -2145,7 +2149,9 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     await homePage.goToModelingScene()
 
     await test.step('Open the project settings modal', async () => {
-      await toolbar.projectSidebarToggle.click()
+      await page
+        .getByTestId('app-header-project-name')
+        .click({ button: 'right' })
       await page.getByRole('button', { name: 'Project settings' }).click()
       await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
       await expect(page.getByTestId('project-id')).toHaveCount(0)
@@ -2166,7 +2172,6 @@ test.describe('Project id', { tag: '@desktop' }, () => {
   })
   test('is created on existing project without one', async ({
     page,
-    toolbar,
     context,
     homePage,
     fs,
@@ -2179,7 +2184,9 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     await homePage.goToModelingScene()
 
     await test.step('Open the project settings modal', async () => {
-      await toolbar.projectSidebarToggle.click()
+      await page
+        .getByTestId('app-header-project-name')
+        .click({ button: 'right' })
       await page.getByRole('button', { name: 'Project settings' }).click()
       await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
       await expect(page.getByTestId('project-id')).toHaveCount(0)

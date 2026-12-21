@@ -5,9 +5,9 @@ export async function selectProjectAction(
   page: Page,
   name: 'Export 3D model' | 'Add file to project'
 ) {
-  await page.getByTestId('project-sidebar-toggle').click()
+  await page.getByTestId('app-header-project-name').click({ button: 'right' })
   const action = page
-    .getByTestId('project-sidebar-menu')
+    .getByTestId('project-tab-menu')
     .getByRole('button', { name })
   await expect(action).toBeEnabled()
   await action.click()
