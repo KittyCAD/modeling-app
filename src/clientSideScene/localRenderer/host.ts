@@ -2,7 +2,7 @@ import type { EntityType } from '@kittycad/lib'
 import type { ReadonlySignal, Signal } from '@preact/signals-core'
 import type { PackedFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import type { ArtifactGraph } from '@src/lang/wasm'
+import type { ArtifactGraph, ExecState } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type { ImplicitSelectionResult } from '@src/lib/engineConnection/implicitTransport'
 import type RustContext from '@src/lib/rustContext'
@@ -13,6 +13,12 @@ export type ImplicitFieldView =
   | { kind: 'pending' }
   | { kind: 'failed' }
   | { kind: 'ready'; token: string; field: PackedFieldScene | null }
+
+export interface BackgroundNativePreview {
+  readonly glb: Uint8Array
+  readonly state: ExecState
+  readonly isCurrent: () => boolean
+}
 
 /** Execution and interaction inputs consumed by the local presentation, independent of editor ownership. */
 export interface LocalRendererHost {
@@ -31,6 +37,10 @@ export interface LocalRendererHost {
   /** Active progressive mesh pass, cleared after the frame is presented. */
   readonly meshPass?: Signal<number | null>
   readonly implicitField?: ReadonlySignal<ImplicitFieldView | null>
+  readonly loadBackgroundNativePreview?: (
+    token: string,
+    signal: AbortSignal
+  ) => Promise<BackgroundNativePreview | undefined>
   readonly loadImplicitSelection?: (
     token: string
   ) => Promise<ImplicitSelectionResult | null>

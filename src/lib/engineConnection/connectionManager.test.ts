@@ -57,13 +57,15 @@ class ReconnectTestWebSocket extends EventTarget {
 
 function createConnectionManager(
   settings = createSettings(),
-  allowImplicitField = false
+  allowImplicitField = false,
+  devGeometryPort?: number
 ) {
   return new ConnectionManager({
     settingsActor: {
       getSnapshot: () => ({ context: settings }),
     } as unknown as SettingsActorType,
     allowImplicitField,
+    devGeometryPort,
   })
 }
 
@@ -2227,6 +2229,27 @@ describe('implicit field connection negotiation', () => {
         'implicit_field'
       )
     ).toBe(false)
+  })
+
+  it('uses a separate ordinary modeling endpoint for opted-in native replay', () => {
+    setup()
+    vi.stubEnv(
+      'VITE_KITTYCAD_WEBSOCKET_URL',
+      'ws://127.0.0.1:18092/ws/modeling/commands?implicit_field=1&other=discard'
+    )
+    const replay = createConnectionManager(createSettings(), true, 18093)
+    const url = new URL(replay.generateWebsocketURL(true))
+    expect(url.host).toBe('127.0.0.1:18093')
+    expect(url.searchParams.get('geometry_only')).toBe('true')
+    expect(url.searchParams.get('webrtc')).toBe('false')
+    expect(url.searchParams.has('implicit_field')).toBe(false)
+    expect(url.searchParams.has('other')).toBe(false)
+    expect(() => replay.generateWebsocketURL(false)).toThrow()
+    vi.stubEnv(
+      'VITE_KITTYCAD_WEBSOCKET_URL',
+      'wss://localhost.example/ws/modeling/commands'
+    )
+    expect(() => replay.generateWebsocketURL(true)).toThrow()
   })
 
   it('retires a socket without a hello before trying the native route', async () => {

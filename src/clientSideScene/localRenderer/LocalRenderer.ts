@@ -50,6 +50,7 @@ import { HDR_ENV_MAP_URL } from '@src/clientSideScene/localRenderer/maps'
 import { SelectionHighlightRenderer } from '@src/clientSideScene/localRenderer/SelectionHighlightRenderer'
 import { MbdRenderer } from '@src/clientSideScene/localRenderer/mbd/MbdRenderer'
 import type {
+  BackgroundNativePreview,
   ImplicitFieldView,
   LocalRendererHost,
 } from '@src/clientSideScene/localRenderer/host'
@@ -319,6 +320,13 @@ export class LocalRenderer {
   } | null = null
   private readonly sectionControl?: ReturnType<typeof createSectionControl>
   private implicitNotice: HTMLDivElement | null = null
+  private backgroundNativeRequest: AbortController | null = null
+  private backgroundNativeNotice: HTMLDivElement | null = null
+  private backgroundNativeView: {
+    scene: Group
+    payload: BackgroundNativePreview
+    visibility: Map<Object3D, boolean>
+  } | null = null
   private selectionGlbToken: string | null = null
   private readonly implicitRegions = new Map<
     string,
@@ -1202,6 +1210,7 @@ export class LocalRenderer {
   }
 
   get implicitSelectionToken() {
+    if (this.backgroundNativeView) return null
     const field = this.host.implicitField?.peek()
     return field?.kind === 'ready' && this.selectionGlbToken === field.token
       ? this.selectionGlbToken
@@ -1234,6 +1243,7 @@ export class LocalRenderer {
 
   /** Current field body picks supply solid owners, without a topology lease. */
   get implicitBodySelectionToken() {
+    if (this.backgroundNativeView) return null
     const field = this.host.implicitField?.peek()
     const attempt = this.implicitSelectionAttempt
     return field?.kind === 'ready' &&
@@ -1278,6 +1288,7 @@ export class LocalRenderer {
 
   private get implicitPickingBlocked() {
     return (
+      this.backgroundNativeView !== null ||
       this.sectionActive ||
       (this.isImplicit &&
         !this.implicitSelectionToken &&
@@ -1434,6 +1445,7 @@ export class LocalRenderer {
     }
 
     this.disposed = true
+    this.clearBackgroundNativePreview()
     if (this.host.meshPass) this.host.meshPass.value = null
     this.lifetime.abort()
     this.frameListeners.clear()
@@ -2511,9 +2523,150 @@ export class LocalRenderer {
     this.settle()
   }
 
+  private clearBackgroundNativePreview(restorePicker = false) {
+    this.backgroundNativeRequest?.abort()
+    this.backgroundNativeRequest = null
+    this.backgroundNativeNotice?.remove()
+    this.backgroundNativeNotice = null
+    const view = this.backgroundNativeView
+    this.backgroundNativeView = null
+    delete this.container.dataset.backgroundNativePreview
+    if (!view) return
+    view.scene.removeFromParent()
+    disposeObject3D(view.scene)
+    for (const [object, visible] of view.visibility) object.visible = visible
+    if (this.disposed) return
+    if (restorePicker && view.payload.isCurrent()) {
+      this.rebuildSelectionTargets()
+      this.host.onImplicitSelectionChanged?.(
+        this.implicitSelectionToken ?? this.implicitBodySelectionToken
+      )
+      this.requestImplicitSelection()
+    }
+    this.invalidateBaseRender()
+  }
+
+  private beginBackgroundNativePreview(
+    field: Extract<ImplicitFieldView, { kind: 'ready' }>
+  ) {
+    const load = this.host.loadBackgroundNativePreview
+    if (!load || this.backgroundNativeRequest) return
+    const controller = new AbortController()
+    this.backgroundNativeRequest = controller
+    this.container.dataset.backgroundNativePreview = 'running'
+    return load(field.token, controller.signal).catch((error: unknown) => {
+      if (!controller.signal.aborted && field === this.appliedImplicitField) {
+        this.container.dataset.backgroundNativePreview = 'failed'
+        this.showBackgroundNativeNotice(
+          'Native validation failed · showing implicit preview',
+          error instanceof Error ? error.message : String(error)
+        )
+      }
+    })
+  }
+
+  private showBackgroundNativeNotice(text: string, details?: string) {
+    this.backgroundNativeNotice?.remove()
+    const notice = document.createElement('div')
+    notice.className =
+      'pointer-events-auto absolute bottom-3 left-3 z-40 rounded bg-2 px-2.5 py-1.5 text-xs text-1'
+    notice.setAttribute('role', 'status')
+    notice.textContent = text
+    if (details) {
+      const disclosure = document.createElement('details')
+      const summary = document.createElement('summary')
+      summary.textContent = 'Native error details'
+      disclosure.append(summary, details)
+      notice.append(disclosure)
+    }
+    const viewport = this.container.parentElement ?? this.container
+    viewport.append(notice)
+    this.backgroundNativeNotice = notice
+    return notice
+  }
+
+  private async presentBackgroundNativePreview(
+    field: Extract<ImplicitFieldView, { kind: 'ready' }>,
+    pending: ReturnType<LocalRenderer['beginBackgroundNativePreview']>
+  ) {
+    const payload = await pending
+    const { gpu, implicitModel } = this
+    const current = () =>
+      !this.disposed &&
+      this.gpu === gpu &&
+      this.appliedImplicitField === field &&
+      this.implicitModel === implicitModel &&
+      !this.host.executing.peek() &&
+      payload?.isCurrent() === true
+    if (
+      !payload ||
+      !gpu ||
+      implicitModel?.token !== field.token ||
+      !current()
+    ) {
+      if (
+        field === this.appliedImplicitField &&
+        this.container.dataset.backgroundNativePreview === 'running'
+      )
+        this.container.dataset.backgroundNativePreview = 'superseded'
+      return
+    }
+    try {
+      const gltf = await this.parseModel(payload.glb)
+      if (!current()) {
+        disposeObject3D(gltf.scene)
+        return
+      }
+      // Native IDs are owned by the detached execution. Only its visual model
+      // can be shown until the editor can adopt that entire scene owner.
+      const visibility = new Map<Object3D, boolean>()
+      for (const object of [
+        implicitModel.root,
+        this.currentModel,
+        this.drawnModel,
+      ]) {
+        if (!object || visibility.has(object)) continue
+        visibility.set(object, object.visible)
+        object.visible = false
+      }
+      this.backgroundNativeView = { scene: gltf.scene, payload, visibility }
+      gpu.scene.add(gltf.scene)
+      gltf.scene.updateMatrixWorld(true)
+      this.clearHover()
+      this.selectedEntityIds = []
+      this.targetsByEntityId.clear()
+      this.rebuildSelectionTargets()
+      this.host.onImplicitSelectionChanged?.(null)
+      this.container.dataset.backgroundNativePreview = 'visible'
+      const notice = this.showBackgroundNativeNotice(
+        'Native preview · read-only'
+      )
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'ml-2 underline'
+      button.textContent = 'Show editable preview'
+      button.addEventListener(
+        'click',
+        () => this.clearBackgroundNativePreview(true),
+        { once: true }
+      )
+      notice.append(button)
+      this.invalidateBaseRender()
+    } catch (error) {
+      if (current()) {
+        this.container.dataset.backgroundNativePreview = 'failed'
+        this.showBackgroundNativeNotice(
+          'Native preview failed · showing implicit preview',
+          error instanceof Error ? error.message : String(error)
+        )
+      }
+    }
+  }
+
   private readonly applyImplicitField = (field: ImplicitFieldView | null) => {
     if (this.disposed || (!field && !this.appliedImplicitField)) return
     const entering = field !== null && this.appliedImplicitField === null
+    if (field !== this.appliedImplicitField) this.clearBackgroundNativePreview()
     this.appliedImplicitField = field
     if (this.host.meshPass) this.host.meshPass.value = null
     if (
@@ -2852,6 +3005,7 @@ export class LocalRenderer {
   private invalidateExecution() {
     // A new execution invalidates exports, GLB parses, picks and engine
     // queries still in flight.
+    this.clearBackgroundNativePreview()
     this.cancelDeferredPreview()
     this.failedPreviewVersion = null
     this.nativeFinalExportFailed = false
@@ -2871,6 +3025,7 @@ export class LocalRenderer {
 
   private readonly onFileChanged = () => {
     if (this.activeFilePath === this.host.filePath?.()) return
+    this.clearBackgroundNativePreview()
     this.activeFilePath = this.host.filePath?.()
     this.previousSceneGeneration = this.host.currentSceneGeneration()
     this.host.sceneInfra.camControls.cancelZoomToFit()
@@ -3107,7 +3262,7 @@ export class LocalRenderer {
 
   private requestImplicitSelection() {
     const model = this.implicitModel
-    if (!model) return
+    if (!model || this.backgroundNativeView) return
     const { token, firstDraw } = model
     const generation = this.host.sceneGeneration.peek()
     if (
@@ -3138,6 +3293,7 @@ export class LocalRenderer {
     const selectionSettled = this.implicitModel?.selectionSettled
     const isCurrent = () =>
       !this.disposed &&
+      !this.backgroundNativeView &&
       !this.host.executing.peek() &&
       version === this.executionVersion &&
       generation === this.host.sceneGeneration.peek() &&

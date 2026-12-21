@@ -31,6 +31,27 @@ The shader accepts one extrusion followed by a linear sequence of cuts or unions
 
 The offline fixture viewer has no live field protocol or face picking. The normal ZDS route still uses native geometry. Do not treat fixture timings as edit-to-screen latency.
 
+## Background native view in the local gallery (P6A)
+
+With two separate local geometry-only Engine processes running, start the
+gallery from modeling-app.
+
+```sh
+ZDS_GALLERY_PORT=15471 ZDS_GALLERY_ENGINE_PORT=18471 \
+  ZDS_GALLERY_BACKGROUND_ENGINE_PORT=18472 node tools/implicit-preview/serve-gallery.mjs
+```
+
+Open [/demo](http://127.0.0.1:15471/demo) and select implicit execution. After
+the first progressive frame, ZDS runs the same pinned KCL and imports on the
+second Engine and requests a native GLB. The progressive model keeps refining
+while those requests run. When the current native result arrives, the same
+camera displays a read-only view. **Show editable preview** returns to implicit
+picking. A new execution discards the view and any in-flight native replay.
+Native errors appear in the viewport with expandable details. The native
+command connection, picker and artifacts still need a scene-owner handoff
+before the native result can support editing or export in this mode. Omit
+`ZDS_GALLERY_BACKGROUND_ENGINE_PORT` to run the gallery with preview only.
+
 ## Live single-file KCL experiment (6B.1a)
 
 Use the same Vite server and KCL sources as above. Start a fresh output directory for each run. On Unix, point IMPLICIT_ENGINE at the release example (or a local wrapper that sets up its required library environment). The runner starts the example with `--preview-worker`. Set CHROME_BIN and ZDS_URL as above if required.

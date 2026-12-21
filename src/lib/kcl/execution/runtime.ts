@@ -88,6 +88,18 @@ const interrupted = () =>
 const fromPromise = <A>(work: () => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: (cause) => cause })
 
+const nativeReplayCaptures = new WeakMap<
+  KclRuntime,
+  (
+    token: string
+  ) =>
+    | { sources: KclSourceSnapshot; configuration: object; revision: number }
+    | undefined
+>()
+
+export const captureNativeReplay = (runtime: KclRuntime, token: string) =>
+  nativeReplayCaptures.get(runtime)?.(token)
+
 /**
  * `openKclScene` creates one WASM `Context` per connection. Its filesystem reads
  * the current execution's captured bytes. The Promise queue orders all native
@@ -620,7 +632,7 @@ export async function createKclRuntime(
     }
   }
 
-  return {
+  const runtime = {
     nativeContextHost,
     // The native call must unwind before the queue advances. Reject only
     // modeling RPCs so camera and scene commands remain usable.
@@ -809,6 +821,25 @@ export async function createKclRuntime(
       return disposing
     },
   }
+  nativeReplayCaptures.set(runtime, (token) => {
+    const field = implicitField.peek()
+    const snapshot = sources.peek()
+    if (
+      disposed ||
+      executing.peek() ||
+      field?.kind !== 'ready' ||
+      field.token !== token ||
+      !snapshot ||
+      executedConfiguration === undefined
+    )
+      return
+    return {
+      sources: snapshot,
+      configuration: JSON.parse(executedConfiguration) as object,
+      revision: executionRevision.peek(),
+    }
+  })
+  return runtime
 }
 export type KclRuntime = Awaited<ReturnType<typeof createKclRuntime>>
 

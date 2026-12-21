@@ -23,6 +23,7 @@ import {
   getDimensions,
 } from '@src/lib/engineConnection/utils'
 import {
+  captureNativeReplay,
   createKclRuntime,
   type KclRuntime,
 } from '@src/lib/kcl/execution/runtime'
@@ -38,6 +39,7 @@ import {
 } from '@src/lib/kcl/scene/connection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { isErr } from '@src/lib/trap'
+import { KCLError } from '@src/lang/errors'
 import { isRecord } from '@src/lib/utils'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
@@ -278,13 +280,102 @@ export async function openKclScene({
     }
     viewport = view
     sceneInfra.animate()
+    const replayPort = Number(import.meta.env.VITE_ZOO_BACKGROUND_NATIVE_PORT)
+    const localHost = view.localHost
+    if (
+      import.meta.env.DEV &&
+      localHost &&
+      isolatedLocalField &&
+      !forceNative &&
+      replayPort > 0
+    ) {
+      Object.assign(localHost, {
+        async loadBackgroundNativePreview(
+          tokenOfField: string,
+          request: AbortSignal
+        ) {
+          const captured = captureNativeReplay(model, tokenOfField)
+          if (!captured || request.aborted) return
+          const disconnected = new AbortController()
+          const replaySignal = AbortSignal.any([
+            request,
+            signal,
+            disconnected.signal,
+            AbortSignal.timeout(45_000),
+          ])
+          const detached = await openKclGeometryExecution({
+            wasm,
+            settings,
+            nativeSettings,
+            token: 'localhost',
+            size,
+            signal: replaySignal,
+            onDisconnect: (error) => disconnected.abort(error),
+            kclVersion,
+            devGeometryPort: replayPort,
+            executionConfiguration: captured.configuration,
+          })
+          if (isErr(detached)) throw detached
+          const current = () => {
+            const latest = captureNativeReplay(model, tokenOfField)
+            return (
+              !disposed &&
+              latest?.sources === captured.sources &&
+              latest?.revision === captured.revision
+            )
+          }
+          try {
+            replaySignal.throwIfAborted()
+            if (!current()) return
+            const state = await detached.runtime.execute(
+              captured.sources,
+              captured.configuration
+            )
+            replaySignal.throwIfAborted()
+            if (!current()) return
+            const files = await detached.runtime.exportModel({
+              type: 'gltf',
+              storage: 'binary',
+              presentation: 'compact',
+              tessellation: { mode: 'visual' },
+              extras: ['geometry_uuids', 'sketches', 'regions'],
+            })
+            replaySignal.throwIfAborted()
+            if (!current()) return
+            const glb = files?.find((file) =>
+              file.name.endsWith('.glb')
+            )?.contents
+            if (!glb?.byteLength)
+              throw new Error('Native replay returned no GLB')
+            return {
+              glb,
+              state,
+              isCurrent: current,
+            }
+          } catch (error) {
+            if (error instanceof KCLError) {
+              const [start, end, module] = error.sourceRange
+              const file = error.filenames[module]
+              const path =
+                file?.type === 'Local' ? file.value : captured.sources.src
+              throw new Error(`${path} [${start}–${end}]: ${error.msg}`, {
+                cause: error,
+              })
+            }
+            throw error
+          } finally {
+            await detached.dispose()
+          }
+        },
+      } satisfies Partial<LocalRendererHost>)
+    }
     return {
       element,
       sceneInfra,
       machineInput: { manager, handoffPicking: selectionBinding.handoff },
       runtime,
       presentation,
-      localHost: view.localHost,
+      localHost,
       selection: selectionBinding.selection,
       commands: {
         sendSceneCommand: (command, forceWebsocket) =>
@@ -483,6 +574,8 @@ export async function openKclGeometryExecution({
   signal,
   onDisconnect,
   kclVersion,
+  devGeometryPort,
+  executionConfiguration,
 }: {
   wasm: Promise<ModuleType>
   settings: SettingsRegistryService
@@ -492,8 +585,13 @@ export async function openKclGeometryExecution({
   signal: AbortSignal
   onDisconnect: (error: Error) => void
   kclVersion?: KclVersion
+  devGeometryPort?: number
+  executionConfiguration?: object
 }): Promise<KclGeometryResource | Error> {
-  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  const manager = new ConnectionManager({
+    settingsActor: settings.actor,
+    devGeometryPort,
+  })
   const connection = await connectScene({
     manager,
     token: token ?? '',
@@ -529,8 +627,10 @@ export async function openKclGeometryExecution({
     return disposing
   }
   try {
-    runtime = await createKclRuntime(wasm, manager, () =>
-      nativeSettings.configuration.peek()
+    runtime = await createKclRuntime(
+      wasm,
+      manager,
+      () => executionConfiguration ?? nativeSettings.configuration.peek()
     )
     if (signal.aborted || !watch.isConnected()) {
       await dispose()

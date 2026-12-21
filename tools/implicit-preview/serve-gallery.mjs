@@ -5,12 +5,24 @@ const port = Number(process.env.ZDS_GALLERY_PORT ?? 15289),
   engine = Number(process.env.ZDS_GALLERY_ENGINE_PORT ?? 18289),
   mode = 'implicit'
 const progressive = process.env.ZDS_GALLERY_PROGRESSIVE !== '0'
+const nativePort = Number(process.env.ZDS_GALLERY_BACKGROUND_ENGINE_PORT ?? 0)
 if (
   ![port, engine].every(
     (value) => Number.isInteger(value) && value > 0 && value <= 65535
   )
 ) {
   throw Error('Invalid local gallery port')
+}
+if (
+  nativePort !== 0 &&
+  (!progressive ||
+    !Number.isInteger(nativePort) ||
+    nativePort < 1 ||
+    nativePort > 65535 ||
+    nativePort === engine ||
+    nativePort === port)
+) {
+  throw Error('Background native preview requires a separate local Engine port')
 }
 const origin = `http://127.0.0.1:${port}`
 Object.assign(process.env, {
@@ -24,6 +36,7 @@ Object.assign(process.env, {
   VITE_WASM_URL: '',
   VITE_ZOO_IMPLICIT_FIELD: mode === 'implicit' ? '1' : '0',
   VITE_ZOO_IMPLICIT_SELECTION: '1',
+  VITE_ZOO_BACKGROUND_NATIVE_PORT: String(nativePort),
 })
 const server = await createServer({
   open: false,
@@ -126,6 +139,7 @@ const server = await createServer({
       }
       try {
         if (!(await waitForFrame(32))) return
+        const background = this.beginBackgroundNativePreview(field)
         for (const detail of passes) {
           if (meshPass) meshPass.value = detail
           const {model: refined} = await buildMesh(gpu.device, packed, 'gpu', detail, false, {
@@ -149,6 +163,7 @@ const server = await createServer({
           if (!(await waitForFrame(detail))) return
         }
         model.progressive = 'complete'
+        void this.presentBackgroundNativePreview(field, background)
       } catch (error) {
         if (isCurrentModel()) console.warn('Mesh preview refinement failed', error)
       }

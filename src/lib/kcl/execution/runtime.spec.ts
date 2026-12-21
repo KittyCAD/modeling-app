@@ -3,6 +3,7 @@ import { encode } from '@msgpack/msgpack'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import {
+  captureNativeReplay,
   createKclRuntime,
   evaluateVariables,
   type KclRuntime,
@@ -885,8 +886,25 @@ it('binds an implicit editing lease to the accepted token and revokes it before 
     implicitFieldEnabled: () => true,
     pullImplicitSnapshot: pull,
   })
-  const start = '@settings(kclVersion = 3.0)\nanswer = 1'
-  const result = await model.execute(snapshot(start))
+  const start =
+    '@settings(kclVersion = 3.0)\nimport width from "dimensions.kcl"\nanswer = 1 + width'
+  const imported = '@settings(kclVersion = 3.0)\nexport width = 21'
+  const source = snapshot(start, { '/model/dimensions.kcl': imported })
+  const configuration = createTestKclExecutionSettings(() =>
+    createSettings()
+  ).configuration.peek()
+  const result = await model.execute(source, configuration)
+  const captured = captureNativeReplay(model, 'original')
+  expect(captured?.configuration).toEqual(configuration)
+  expect(captured?.sources).not.toBe(source)
+  expect(captured?.sources.files).toEqual(source.files)
+  source.files.get('/model/dimensions.kcl')?.fill(0)
+  expect(
+    new TextDecoder().decode(
+      captured?.sources.files.get('/model/dimensions.kcl')
+    )
+  ).toBe(imported)
+  expect(captureNativeReplay(model, 'stale')).toBeUndefined()
   let release = () => {}
   const invalidate = vi.fn(async () => release())
   expect(model.borrowModel(invalidate, 'stale')).toBeInstanceOf(Error)
@@ -914,6 +932,7 @@ it('binds an implicit editing lease to the accepted token and revokes it before 
   await started.promise
   const external = start.replace('= 1', '= 3')
   model.interrupt(() => external)
+  expect(captureNativeReplay(model, 'original')).toBeUndefined()
   expect(lease.source(start)).toBe(false)
   solver.resolve(result)
   await expect(work).rejects.toMatchObject({ name: 'AbortError' })
@@ -921,7 +940,7 @@ it('binds an implicit editing lease to the accepted token and revokes it before 
   expect(model.implicitField.peek()).toEqual({ kind: 'pending' })
 
   pull.mockResolvedValueOnce(accepted('replacement'))
-  await model.execute(snapshot(external))
+  await model.execute(snapshot(external, { '/model/dimensions.kcl': imported }))
   expect(invalidate).toHaveBeenCalledOnce()
   expect(model.implicitField.peek()).toMatchObject({
     kind: 'ready',

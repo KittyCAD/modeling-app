@@ -169,6 +169,7 @@ const GRAPHICS_ONLY_COMMANDS: ReadonlySet<ModelingCmdReq['cmd']['type']> =
 export type ConnectionSystemDeps = {
   settingsActor: SettingsActorType
   allowImplicitField?: boolean
+  devGeometryPort?: number
 }
 
 export class ConnectionManager extends EventTarget {
@@ -818,6 +819,32 @@ export class ConnectionManager extends EventTarget {
     const url = URL.parse(endpoint)
     if (!url) return endpoint
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    const port = this.systemDeps.devGeometryPort
+    if (port !== undefined) {
+      if (
+        !viteEnv()?.DEV ||
+        !geometryOnly ||
+        receiveVideo ||
+        !local ||
+        !Number.isInteger(port) ||
+        port < 1 ||
+        port > 65535
+      ) {
+        throw new Error('Native replay requires a local geometry-only endpoint')
+      }
+      const replay = new URL(`ws://127.0.0.1:${port}/ws/modeling/commands`)
+      for (const key of [
+        'geometry_only',
+        'webrtc',
+        'video_res_width',
+        'video_res_height',
+        'kcl_version',
+      ]) {
+        const value = url.searchParams.get(key)
+        if (value !== null) replay.searchParams.set(key, value)
+      }
+      return replay.href
+    }
     const enable =
       requestImplicitField &&
       this.systemDeps.allowImplicitField === true &&
