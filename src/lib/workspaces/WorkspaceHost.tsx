@@ -154,6 +154,7 @@ function AreaContent({
     : 'additional'
   return host.duplicates.has(layout.id) ? (
     <AdditionalSurface
+      config={layout.config}
       editors={context.editors}
       instance={context.active}
       workspaceRole={workspaceRole}
@@ -161,6 +162,7 @@ function AreaContent({
     />
   ) : (
     <EditorArea
+      config={layout.config}
       editors={context.editors}
       instance={context.active}
       workspaceRole={workspaceRole}
@@ -173,11 +175,13 @@ function AreaContent({
 
 /** A second Code or Modeling surface cannot mount the first surface's DOM or scene. */
 function AdditionalSurface({
+  config,
   editors,
   instance,
   workspaceRole,
   areaId,
 }: {
+  config?: LayoutLeaf['config']
   editors: EditorsService
   instance: EditorAreaGroup
   workspaceRole: 'primary' | 'additional'
@@ -206,6 +210,7 @@ function AdditionalSurface({
   if (surface instanceof Error) return <p role="alert">{surface.message}</p>
   return surface && surface.editor === instance.editor ? (
     <EditorArea
+      config={config}
       workspaceRole={workspaceRole}
       instance={surface}
       editors={editors}

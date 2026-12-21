@@ -1,4 +1,5 @@
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
+import { modelingPreview } from '@src/lib/kcl/modeling/preview'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
@@ -1924,8 +1925,23 @@ describe('project screen', () => {
     const group = requireSuccess(editors.createAreaGroup(editor))
     const view = modelingTestContext()
     onTestFinished(view.dispose)
+    function Preview() {
+      return <div>Modeling preview</div>
+    }
     await services.replace(menuEntries, [
       workspaces,
+      contribute(workspaceAreasFacet, () => ({
+        id: 'kcl.modeling',
+        label: 'Modeling',
+        scope: 'file' as const,
+        matches: () => true,
+        bind: (host) => {
+          view.context.preview = modelingPreview(host, () =>
+            view.context.selection.clear()
+          )
+          return Preview
+        },
+      })),
       provide(
         modelingViewContextsService,
         signal(new Map([[group, view.context]]))
@@ -1964,7 +1980,7 @@ describe('project screen', () => {
     ).toMatchObject([{ id: 'interface-file' }])
     expect(header.queryByTestId('app-header-undo-redo')).toBeNull()
     expect(header.queryByTestId('project-sidebar-toggle')).toBeNull()
-    expect(view.preview.value).toBe(true)
+    expect(view.context.preview?.value).toBe(true)
     await act(async () => {
       await view.resource.selection.pick({ clientX: 1, clientY: 0 })
     })
@@ -1973,18 +1989,18 @@ describe('project screen', () => {
       await router.navigate('/home')
     })
     expect(screen.getByText('New project')).toBeVisible()
-    expect(view.preview.value).toBe(false)
+    expect(view.context.preview?.value).toBe(false)
     await act(async () => {
       await router.navigate(-1)
     })
-    expect(view.preview.value).toBe(true)
+    expect(view.context.preview?.value).toBe(true)
     expect(view.context.selection.items.value).toEqual([])
     await act(async () => {
       await router.navigate('/local/%2Fprojects%2FBracket?workspace=modeling')
     })
     expect(await screen.findByTestId('app-header-undo-redo')).toBeVisible()
     expect(screen.getByTestId('project-sidebar-toggle')).toBeVisible()
-    expect(view.preview.value).toBe(false)
+    expect(view.context.preview?.value).toBe(false)
   })
   it('resolves a shared Project Workspace link after its definition arrives', async () => {
     await services.replace(menuEntries, [workspaces])

@@ -38,6 +38,16 @@ To save a personal layout that works this way, enable **Keep this Workspace
 when selecting projects and files** in Workspace settings. An Area can supply
 an `Unbound` component to show until the Tab has its required project or file.
 
+## Configure an Area placement
+
+A Workspace can supply settings when it adds an Area. For example, Home uses the same Modeling contribution as the Modeling Workspace.
+
+```ts
+{ ...area('modeling-scene', 'file', 'kcl.modeling'), config: { preview: true } satisfies ModelingConfig }
+```
+
+Use `updateLayout` and the arrangement’s `set` method to change a placement in an open Tab. The layout stores strings, finite numbers and booleans. Each file Area defines its settings type and parses saved values before using them. It reads `host.config?.value` in its binding so its commands and scene can react without reopening the document. Moving a placement keeps the settings. Changing the Area type clears them.
+
 ## What an edit preserves
 
 A Tab supplies the resource binding and owns its live Workspace. The Workspace definition supplies the starting Layout. A user's saved arrangement applies to future Tabs, including for built-in Workspaces. Editing one Tab leaves other open Tabs alone.

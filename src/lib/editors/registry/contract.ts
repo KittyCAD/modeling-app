@@ -1,3 +1,4 @@
+import type { AreaConfig } from '@src/lib/workspaces/layout'
 import type { AreaAutomation } from '@src/lib/workspaces/areaAutomation'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
@@ -99,6 +100,8 @@ export interface EditorResourceHost {
 }
 /** Area contexts are owned by this presentation rather than every view of the document. */
 export interface EditorAreaHost extends EditorResourceHost {
+  /** Follows the placement while this view retains its editor and resources. */
+  readonly config?: ReadonlySignal<AreaConfig>
   instance: EditorAreaGroup
 }
 /** Only Code-surface contributions receive a native CodeMirror view. */
@@ -257,7 +260,11 @@ export interface EditorsService {
   /** Observe the compatible Areas and selection of one presentation, independently of React mounts. */
   areaState: (instance: EditorAreaGroup) => ReadonlySignal<EditorAreaState>
   /** Retain another surface of this presentation for a simultaneously visible pane. */
-  bindArea?: (instance: EditorAreaGroup, areaId: string) => void
+  bindArea?: (
+    instance: EditorAreaGroup,
+    areaId: string,
+    config?: AreaConfig
+  ) => undefined | (() => void)
   observeBinding?: (
     instance: EditorAreaGroup,
     areaId: string

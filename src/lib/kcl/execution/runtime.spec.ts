@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { stepSnapshot } from '@src/lib/step/snapshot'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import { encode } from '@msgpack/msgpack'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -43,6 +45,7 @@ async function runtime(
   hooks: Partial<
     Pick<
       Parameters<typeof createKclRuntime>[1],
+      | 'fireModelingCommandFromWasm'
       | 'trackExecution'
       | 'rejectAllModelingCommands'
       | 'waitForAllModelingCommands'
@@ -847,4 +850,56 @@ it('interrupts an active run once and clears its executing state after native cl
   expect(reject).toHaveBeenCalledOnce()
   expect(model.executing.peek()).toBe(false)
   expect(model.logs.peek()).toEqual([])
+})
+
+it('executes the STEP preview through native import with a nonempty artifact graph', async ({
+  onTestFinished,
+}) => {
+  const requests: EngineCommand[] = []
+  // Native imports wait for a response with a browser timer. Vitest runs in Node.
+  const schedule = globalThis.setTimeout
+  const timers = new Set<number>()
+  vi.stubGlobal('setTimeout', (fn: () => void, ms: number) => {
+    const id = Number(schedule(fn, ms))
+    timers.add(id)
+    return id
+  })
+  onTestFinished(() => {
+    for (const id of timers) clearTimeout(id)
+    vi.unstubAllGlobals()
+  })
+  vi.stubGlobal('WorkerGlobalScope', {
+    [Symbol.hasInstance]: (value: unknown) => value === globalThis,
+  })
+  const model = await runtime(wasm, createSettings(), requests, {
+    fireModelingCommandFromWasm(id, _range, json, _ranges, respond) {
+      const request = JSON.parse(json)
+      requests.push(request)
+      if (request.cmd?.type === 'import_files') {
+        const reply = encode({
+          success: true,
+          request_id: id,
+          resp: {
+            type: 'modeling',
+            data: {
+              modeling_response: {
+                type: 'import_files',
+                data: { object_id: id },
+              },
+            },
+          },
+        })
+        queueMicrotask(() => void respond?.(reply))
+      }
+      return undefined
+    },
+  })
+  const bytes = await readFile('rust/kcl-lib/tests/inputs/cube.step')
+  const result = await model.execute(stepSnapshot(new Uint8Array(bytes)))
+  expect(requests).toContainEqual(
+    expect.objectContaining({
+      cmd: expect.objectContaining({ type: 'import_files' }),
+    })
+  )
+  expect(result.artifactGraph.size).toBeGreaterThan(0)
 })
