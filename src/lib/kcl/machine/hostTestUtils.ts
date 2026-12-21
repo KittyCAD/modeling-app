@@ -277,7 +277,7 @@ export async function openMachineTestView(
       world.kclManager.close()
       world.sceneInfra.dispose()
       world.rustContext.destroy()
-      world.commandBarActor.stop()
+      world.commandBar.dispose()
       world.settingsActor.stop()
     },
   }

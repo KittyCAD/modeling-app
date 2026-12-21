@@ -18,7 +18,7 @@ export function createModelingTestHarness(initialCode = ''): {
     {
       fileOperations: app.fileOperations,
       wasmInstancePromise: app.wasmPromise,
-      commandBar: app.commands.actor,
+      commandBar: app.commands,
       engineCommandManager: app.engineCommandManager,
       rustContext: app.rustContext,
       project: signal(undefined),

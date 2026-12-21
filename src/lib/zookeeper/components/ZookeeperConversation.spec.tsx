@@ -3,11 +3,8 @@ import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/Z
 import type { Command } from '@src/lib/commandTypes'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
-import {
-  GLOBAL_COMMAND_SCOPES,
-  type CommandSystemService,
-} from '@src/registry/contracts/commands'
+import { createCommandBar } from '@src/lib/commands/commandBar'
+import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
 import { createActor, waitFor as waitForActor } from 'xstate'
@@ -36,7 +33,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const bootMockState = vi.hoisted<{
   registry: Registry | undefined
-  commands?: CommandSystemService
+  commands?: ReturnType<typeof createCommandBar>
 }>(() => ({
   registry: undefined,
 }))
@@ -153,7 +150,7 @@ describe('ZookeeperConversation', () => {
 
   afterEach(async () => {
     await bootMockState.registry?.dispose()
-    bootMockState.commands?.actor.stop()
+    bootMockState.commands?.dispose()
     bootMockState.commands = undefined
     vi.restoreAllMocks()
   })
@@ -162,18 +159,12 @@ describe('ZookeeperConversation', () => {
     commands: Command[],
     props: Partial<ZookeeperConversationProps> = {}
   ) {
-    const actor = createActor(commandBarMachine, {
-      input: {
-        commands,
-        wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
-      },
-    }).start()
-    bootMockState.commands = {
-      actor,
-      send: (event) => actor.send(event),
-      useState: () => actor.getSnapshot(),
-    }
+    const actor = createCommandBar({
+      commands,
+      wasmInstancePromise: Promise.resolve({} as ModuleType),
+      machineManager: {} as MachineManager,
+    })
+    bootMockState.commands = actor
     const onProcess = vi.fn()
     render(
       <ZookeeperConversation

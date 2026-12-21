@@ -77,8 +77,8 @@ function activeInteraction(
   { inputs, activeGroup }: Options,
   sketchRequest = false
 ) {
-  const palette = inputs.commandSystem()?.actor.getSnapshot()
-  if (palette && !palette.matches('Closed')) return 'the command form'
+  const palette = inputs.commandSystem()
+  if (palette && palette.phase.peek() !== 'Closed') return 'the command form'
   const scopes = inputs.scopes()
   if (scopes.includes(PROJECT_EXPLORER_RENAMING_COMMAND_SCOPE))
     return 'file rename'

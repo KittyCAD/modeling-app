@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ context: { argumentsToSubmit: {} } }))
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     commands: {
-      useState: () => ({ context: mocks.context }),
+      context: { value: mocks.context },
     },
   }),
 }))

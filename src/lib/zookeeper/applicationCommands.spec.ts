@@ -10,7 +10,7 @@ import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createSettings } from '@src/lib/settings/initialSettings'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
+import { createCommandBar } from '@src/lib/commands/commandBar'
 import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
 import { executeApplicationCommand } from '@src/lib/zookeeper/applicationCommands'
 import { ClientCommandError } from '@src/lib/zookeeper/clientCommands'
@@ -32,23 +32,21 @@ async function palette(
 ) {
   registry = new Registry()
   const submit = vi.fn(command.complete ?? (() => undefined))
-  const actor = createActor(commandBarMachine, {
-    input: {
-      commands: [
-        {
-          name: 'New file',
-          groupId: 'files',
-          scopes: ['base'],
-          needsReview: false,
-          args: { name: { inputType: 'string', required: true } },
-          ...command,
-          operation: deferOperation(submit),
-        },
-      ],
-      wasmInstancePromise: Promise.resolve({} as ModuleType),
-      machineManager: {} as MachineManager,
-    },
-  }).start()
+  const actor = createCommandBar({
+    commands: [
+      {
+        name: 'New file',
+        groupId: 'files',
+        scopes: ['base'],
+        needsReview: false,
+        args: { name: { inputType: 'string', required: true } },
+        ...command,
+        operation: deferOperation(submit),
+      },
+    ],
+    wasmInstancePromise: Promise.resolve({} as ModuleType),
+    machineManager: {} as MachineManager,
+  })
   const navigate = vi.fn()
   const router = createRouterRegistryService()
   router.seed({
@@ -71,24 +69,18 @@ async function palette(
     {
       input: {
         ...settings,
-        commandBarActor: actor,
+        commandDispatch: actor,
         defaultProjectLibraries: [],
         projectLibrarySettingDefaultPolicies: [],
         extensionSettings: {},
         fileOperations: testFileOperations,
-        wasmInstancePromise: actor.getSnapshot().context.wasmInstancePromise,
+        wasmInstancePromise: actor.context.peek().wasmInstancePromise,
       },
     }
   ).start()
   await waitFor(settingsActor, (state) => state.matches('idle'))
   const contextual = createContextualCommands()
-  const commandBar = slot([
-    provide(commandSystemService, {
-      actor,
-      send: (event) => actor.send(event),
-      useState: () => actor.getSnapshot(),
-    }),
-  ])
+  const commandBar = slot([provide(commandSystemService, actor)])
   await registry.configure([
     factory({
       create: () => ({
@@ -107,7 +99,7 @@ async function palette(
         dispose: () => {
           contextual.dispose()
           settingsActor.stop()
-          actor.stop()
+          actor.dispose()
         },
       }),
     }),
@@ -166,8 +158,8 @@ it('opens a partially filled form, then asks how to proceed on cancellation', as
     },
   })
   const result = run({ arguments_json: '{"name":"bracket.kcl"}' })
-  expect(actor.getSnapshot().context.argumentsToSubmit.name).toBe('bracket.kcl')
-  expect(actor.getSnapshot().context.currentArgument?.name).toBe('folder')
+  expect(actor.context.peek().argumentsToSubmit.name).toBe('bracket.kcl')
+  expect(actor.context.peek().currentArgument?.name).toBe('folder')
   actor.send({ type: 'Close' })
   expect(await result).toMatchObject({ status: 'cancelled' })
   expect(cancelled).toHaveBeenCalledWith('New file')
@@ -184,9 +176,7 @@ it.each([
     const result = run({ mode, arguments_json: '{"name":"bracket.kcl"}' })
     await vi.waitFor(() =>
       expect(
-        actor
-          .getSnapshot()
-          .matches(needsReview ? 'Review' : 'Gathering arguments')
+        actor.phase.peek() === (needsReview ? 'Review' : 'Gathering arguments')
       ).toBe(true)
     )
     expect(submit).not.toHaveBeenCalled()
@@ -207,7 +197,7 @@ it('never submits invalid input or an invocation left behind in another project'
   })
   const result = run({ arguments_json: '{"name":"bad"}' })
   await vi.waitFor(() =>
-    expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
+    expect(actor.phase.peek() === 'Gathering arguments').toBe(true)
   )
   isCurrent.mockReturnValue(false)
   actor.send({ type: 'Submit argument', data: { name: 'valid.kcl' } })
@@ -223,7 +213,7 @@ it.each([
 ])('rejects an unsafe invocation %j without opening a form', async (args) => {
   const { run, actor, submit } = await palette()
   expect(await run(args)).toBeInstanceOf(ClientCommandError)
-  expect(actor.getSnapshot().matches('Closed')).toBe(true)
+  expect(actor.phase.peek() === 'Closed').toBe(true)
   expect(submit).not.toHaveBeenCalled()
 })
 
@@ -295,7 +285,7 @@ it('can show a view proactively but cannot run a scoped command that has become 
   expect(submit).toHaveBeenCalledOnce()
   actor.send({
     type: 'Remove commands',
-    data: { commands: actor.getSnapshot().context.commands },
+    data: { commands: actor.commands.peek() },
   })
   expect(await run(view)).toBeInstanceOf(ClientCommandError)
   expect(submit).toHaveBeenCalledOnce()
@@ -344,7 +334,7 @@ it('does not bypass custom option validation when all arguments are prefilled', 
   })
   const result = run({ arguments_json: '{"destination":"Folder"}' })
   await vi.waitFor(() =>
-    expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
+    expect(actor.phase.peek() === 'Gathering arguments').toBe(true)
   )
   actor.send({ type: 'Close' })
   await result
@@ -370,12 +360,12 @@ it('waits for the native destructive confirmation before submitting and then wai
     id: 'projects:Delete project',
     arguments_json: '{"name":"Bracket"}',
   })
-  await waitFor(actor, (state) => state.matches('Review'))
+  await vi.waitFor(() => expect(actor.phase.peek()).toBe('Review'))
   expect(submit).not.toHaveBeenCalled()
   actor.send({
     type: 'Submit command',
     output: {
-      argumentsToSubmit: actor.getSnapshot().context.argumentsToSubmit,
+      argumentsToSubmit: actor.context.peek().argumentsToSubmit,
     },
   })
   expect(submit).toHaveBeenCalledWith({ name: 'project-1' })
@@ -403,7 +393,7 @@ it('allows a native tab command only when requested', async () => {
 it('rejects an open form if its command provider is withdrawn before submission', async () => {
   const { run, actor, submit, withdrawCommandBar } = await palette()
   const result = run()
-  await waitFor(actor, (state) => state.matches('Gathering arguments'))
+  await vi.waitFor(() => expect(actor.phase.peek()).toBe('Gathering arguments'))
   await withdrawCommandBar()
   actor.send({ type: 'Submit argument', data: { name: 'bracket.kcl' } })
   expect(await result).toBeInstanceOf(ClientCommandError)

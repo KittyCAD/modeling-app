@@ -126,8 +126,16 @@ returns the current value. Spreading the object would capture the old value.
 The [session](modeling/sessionController.ts) passes the [sketch document](sketch/document.ts)
 to Sketch and file operations to Export. The [controller target](modeling/interaction.ts)
 provides separate command and pointer input routes. The [dialog target](machine/dialogTarget.ts)
-adapts live selection and the originating view's field inputs to the shared
-command bar. Switching Areas keeps an open dialog bound to that view.
+combines live selection with the originating view's field inputs. The
+[command definition](../commands/defineCommand.ts) binds geometry preview
+dependencies to review and sends accepted values to that view's tools.
+
+The [Plankton command service](../../registry/contracts/commands.ts) exposes
+registered commands separately from the active form. Each dialog opening
+has its own key and callbacks for changing, submitting and closing the draft.
+Switching Areas updates the command list while the draft stays bound to its
+original view. Reopening the same command retires the previous callbacks and
+discards late validation results.
 The shared Editor owns text and undo. The save extension owns persistence.
 The [document projection](modeling/document.ts) supplies prompt
 selection references and a separate export capability for view-bound commands.

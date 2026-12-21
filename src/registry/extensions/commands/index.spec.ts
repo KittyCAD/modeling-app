@@ -94,7 +94,7 @@ describe('commands extension', () => {
       await registry.dispose()
     }
   })
-  it('constructs its actor with the injected machine manager', async () => {
+  it('initializes command validation with the injected machine manager', async () => {
     const registry = new Registry()
     const injected = new MachineManager()
     const published = new MachineManager()
@@ -105,8 +105,7 @@ describe('commands extension', () => {
     ])
     try {
       expect(
-        registry.required(commandSystemService).actor.getSnapshot().context
-          .machineManager
+        registry.required(commandSystemService).context.peek().machineManager
       ).toBe(injected)
       expect(registry.required(machineManagerService).manager).toBe(published)
     } finally {
@@ -135,11 +134,9 @@ describe('commands extension', () => {
       }),
     ])
     const commandSystem = registry.required(commandSystemService)
-    expect(commandSystem.actor.getSnapshot().context.commands).toEqual([
-      command,
-    ])
+    expect(commandSystem.commands.peek()).toEqual([command])
     await registry.replace(commandsSlot, [])
-    expect(commandSystem.actor.getSnapshot().context.commands).toEqual([])
+    expect(commandSystem.commands.peek()).toEqual([])
     await registry.dispose()
   })
   it('runs a command selection sent before that command is registered', async () => {
@@ -258,13 +255,13 @@ describe('commands extension', () => {
         'second',
         'default',
       ])
-      expect(service.actor.getSnapshot().status).toBe('active')
+      expect(service.phase.peek()).toBe('Closed')
     } finally {
       await registry.dispose()
     }
   })
 
-  it('syncs the command palette scope with command machine state', async () => {
+  it('syncs the command palette scope with command visibility', async () => {
     const activeScopes = signal<readonly string[]>([])
     const applyScope = (scope: string) => {
       if (!activeScopes.value.includes(scope)) {

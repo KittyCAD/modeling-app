@@ -54,7 +54,7 @@ export const modelingViewActions = factory({
     function focusedTarget() {
       const view = contextual.current.value?.commandSource.value?.view
       return view &&
-        editors.current.value?.areaGroupsForProject().includes(view)
+        editors.current.value?.currentProjectAreaGroups.value.includes(view)
         ? modelTarget(view)
         : undefined
     }

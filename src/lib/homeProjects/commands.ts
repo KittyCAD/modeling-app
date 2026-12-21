@@ -35,7 +35,7 @@ export {
   createProjectLibraryArgument,
   type CreateProjectLibraryTarget,
 } from '@src/lib/homeProjects/createProject'
-import type { commandBarMachine } from '@src/machines/commandBarMachine'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 import type {
   HomeProjectActionsService,
   HomeProjectEntry,
@@ -43,7 +43,6 @@ import type {
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import type { ProjectLibrariesService } from '@src/registry/contracts/projectLibraries'
 import toast from 'react-hot-toast'
-import type { ContextFrom } from 'xstate'
 export type ProjectsCommandSchema = {
   'Create project': ProjectDetails
   'Duplicate project': {
@@ -279,9 +278,7 @@ export function createProjectCommands({
       })
     )
 
-  const defaultDuplicateToLibraryId = (
-    context: ContextFrom<typeof commandBarMachine>
-  ) => {
+  const defaultDuplicateToLibraryId = (context: CommandBarContext) => {
     const targets = duplicateToLibraryTargets(context.argumentsToSubmit.project)
     const sourceTarget = targets.find(
       ({ duplicateTarget }) =>
@@ -581,7 +578,7 @@ export function createProjectCommands({
             ? `Project with title "${requestedName}" already exists`
             : true
         },
-        defaultValue: (context: ContextFrom<typeof commandBarMachine>) => {
+        defaultValue: (context: CommandBarContext) => {
           const projectDirectoryName = context.argumentsToSubmit.oldName as
             | string
             | undefined

@@ -204,10 +204,6 @@ export class App implements AppSubsystems {
     }
     this.userFeatures = subsystems.userFeatures
     this.syncAppCommands()
-    this.commands.actor.send({
-      type: 'Set userFeatures',
-      data: this.userFeatures,
-    })
     this.auth.actor.subscribe(this.syncUserFeaturesFromAuth)
     this.userFeatures.actor.subscribe(this.syncAppCommands)
     this.userFeatures.actor.subscribe(this.syncKclRuntimeFlags)
@@ -417,7 +413,7 @@ export class App implements AppSubsystems {
       this.registry.replace(appCommandsSlot, [
         [
           ...createAuthCommands({
-            authActor: this.auth.actor,
+            logout: () => this.auth.send({ type: 'Log out' }),
           }).map(provideCommand),
           provideCommand(
             createImportProjectCommand({
@@ -591,7 +587,6 @@ export class App implements AppSubsystems {
         // Registry-owned consumers release their command subscriptions before the
         // actors stop. The final stop also covers explicitly supplied subsystems.
         this.settings.actor.stop()
-        this.commands.actor.stop()
         this.auth.actor.stop()
         this.billing.actor.stop()
         this.userFeatures.actor.stop()

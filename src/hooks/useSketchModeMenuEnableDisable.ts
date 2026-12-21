@@ -1,3 +1,4 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
 import { useApp } from '@src/lib/boot'
 import type { ToolbarModeName } from '@src/lib/toolbar'
@@ -15,8 +16,8 @@ export function useSketchModeMenuEnableDisable(
   menus: { menuLabel: MenuLabels; commandName?: string; groupId?: string }[]
 ) {
   const { commands } = useApp()
-  const commandBarState = commands.useState()
-  const commandList = commandBarState.context.commands
+  useSignals()
+  const commandList = commands.commands.value
 
   useEffect(() => {
     if (!window.electron) {

@@ -737,7 +737,7 @@ const Home = () => {
                   popupUserId={
                     location.pathname === PATHS.HOME &&
                     !query &&
-                    commands.actor.getSnapshot().matches('Closed')
+                    commands.phase.peek() === 'Closed'
                       ? userId
                       : undefined
                   }

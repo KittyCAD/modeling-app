@@ -80,7 +80,7 @@ export const createSettingsExtension = ({
         const actor = createActor(settingsMachine, {
           input: {
             ...createSettings(extensionSettings),
-            commandBarActor: commands.actor,
+            commandDispatch: commands,
             defaultProjectLibraries,
             projectLibrarySettingDefaultPolicies,
             extensionSettings,

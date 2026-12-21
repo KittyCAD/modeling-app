@@ -810,8 +810,10 @@ export type ModelingDialogContext = Pick<
 > & { store: Store; selectionRanges: Selections }
 export type ModelingCommands = {
   id: string
-  transition: (
-    state: never,
-    event: ModelingMachineEvent
-  ) => { context: ModelingDialogContext; can(event: { type: string }): boolean }
+  event: ModelingMachineEvent
+  review: Pick<
+    ModelingMachineInput,
+    'geometry' | 'rustContext' | 'engineCommandManager'
+  >
+  context: ModelingDialogContext
 }

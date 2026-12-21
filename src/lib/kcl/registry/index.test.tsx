@@ -1,8 +1,7 @@
 import { runCommand } from '@src/lib/commands/operation'
 import type { Layout } from '@src/lib/workspaces/layout'
 import { editorSelectionLinksService } from '@src/lib/editors/selectionBridges/contract'
-import { createActor } from 'xstate'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
+import { createCommandBar } from '@src/lib/commands/commandBar'
 import { MachineManager } from '@src/lib/MachineManager'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import {
@@ -87,25 +86,19 @@ const testKeymap = factory({
 // the real command extension in machine/host.spec.tsx, where native code is available.
 const testCommands = factory({
   create: () => {
-    const actor = createActor(commandBarMachine, {
-      input: {
-        commands: [],
-        machineManager: new MachineManager(),
-        wasmInstancePromise: new Promise<ModuleType>(() => {}),
-      },
+    const actor = createCommandBar({
+      commands: [],
+      machineManager: new MachineManager(),
+      wasmInstancePromise: new Promise<ModuleType>(() => {}),
     })
     const contextual = createContextualCommands()
     return {
       items: [
-        provide(commandSystemService, {
-          actor,
-          send: (event) => actor.send(event),
-          useState: () => actor.getSnapshot(),
-        }),
+        provide(commandSystemService, actor),
         provide(contextualCommandsService, contextual),
       ],
       dispose: () => {
-        actor.stop()
+        actor.dispose()
         contextual.dispose()
       },
     }

@@ -565,9 +565,7 @@ export function ProjectFilesPane({
     <FilesPane
       readOnly={readOnly}
       version={snapshot.version}
-      downloadProject={() =>
-        selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)
-      }
+      downloadProject={() => selectCommand(commands, PROJECT_ARCHIVE_COMMAND)}
       renderTree={(requests) => (
         <div className="flex h-full w-full flex-col">
           <ProjectExplorerTree

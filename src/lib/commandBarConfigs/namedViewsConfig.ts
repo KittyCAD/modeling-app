@@ -1,4 +1,5 @@
 import { deferOperation } from '@src/lib/commands/operation'
+import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import type {
   CameraViewState,
   Point3d,
@@ -10,10 +11,8 @@ import toast from 'react-hot-toast'
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
 
 import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
-import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { err, reportRejection } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
 import type { CameraControls } from '@src/clientSideScene/CameraControls'
 import { MODE_MODELING_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 
@@ -97,14 +96,9 @@ function cameraViewStateToNamedView(
 
 export function createNamedViewsCommand(
   camControls: Pick<CameraControls, 'getCameraView' | 'setCameraView'>,
-  settingsActor: SettingsActorType,
+  preferences: Pick<SettingsRegistryService, 'get' | 'send'>,
   isCurrent: () => boolean
 ) {
-  const getSettings = (): SettingsType => {
-    const { currentProject: _, ...settings } =
-      settingsActor.getSnapshot().context
-    return settings
-  }
   // Creates a command to be registered in the command bar.
   // The createNamedViewsCommand will prompt the user for a name and then
   // read the camera's view and write it back to disk in project.toml.
@@ -125,7 +119,7 @@ export function createNamedViewsCommand(
         }
 
         const view = await camControls.getCameraView()
-        // A different project may own the settings actor by the time the camera replies.
+        // A different project may own the settings by the time the camera replies.
         if (!isCurrent()) return
         if (err(view)) {
           return toast.error('Unable to create named view.')
@@ -137,7 +131,7 @@ export function createNamedViewsCommand(
         }
         // Retrieve application state for namedViews
         const namedViews = {
-          ...settingsActor.getSnapshot().context.app.namedViews.current,
+          ...preferences.get().app.namedViews.current,
         }
 
         // Create and set namedViews application state
@@ -146,7 +140,7 @@ export function createNamedViewsCommand(
           ...namedViews,
           [uniqueUuidV4]: requestedView,
         }
-        settingsActor.send({
+        preferences.send({
           type: `set.app.namedViews`,
           data: {
             level: 'project',
@@ -188,7 +182,7 @@ export function createNamedViewsCommand(
       // Retrieve application state for namedViews
 
       const namedViews = {
-        ...settingsActor.getSnapshot().context.app.namedViews.current,
+        ...preferences.get().app.namedViews.current,
       }
 
       const { [idToDelete]: viewToDelete, ...rest } = namedViews
@@ -196,7 +190,7 @@ export function createNamedViewsCommand(
       // Find the named view in the array
       if (idToDelete && viewToDelete) {
         // Update global state with the new computed state
-        settingsActor.send({
+        preferences.send({
           type: `set.app.namedViews`,
           data: {
             level: 'project',
@@ -215,7 +209,7 @@ export function createNamedViewsCommand(
         required: true,
         inputType: 'options',
         options: (_commandBar, _machineContext) => {
-          const settings = getSettings()
+          const settings = preferences.get()
           const namedViews = {
             ...settings.app.namedViews.current,
           }
@@ -253,7 +247,7 @@ export function createNamedViewsCommand(
 
         // Retrieve application state for namedViews
         const namedViews = {
-          ...settingsActor.getSnapshot().context.app.namedViews.current,
+          ...preferences.get().app.namedViews.current,
         }
 
         const idToLoad = data.name
@@ -274,7 +268,7 @@ export function createNamedViewsCommand(
           const isPerspective = !engineViewData.is_ortho
 
           // Update the GUI for orthographic and projection
-          settingsActor.send({
+          preferences.send({
             type: 'set.modeling.cameraProjection',
             data: {
               level: 'user',
@@ -294,7 +288,7 @@ export function createNamedViewsCommand(
         required: true,
         inputType: 'options',
         options: () => {
-          const settings = getSettings()
+          const settings = preferences.get()
           const namedViews = {
             ...settings.app.namedViews.current,
           }

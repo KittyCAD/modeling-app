@@ -11,7 +11,7 @@ import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
 import { activeFocusIsInput } from '@src/lib/utils'
 import type { authMachine } from '@src/machines/authMachine'
-import type { commandBarMachine } from '@src/machines/commandBarMachine'
+import type { CommandBar } from '@src/lib/commands/commandBar'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import type { WebContentSendPayload } from '@src/menu/channels'
 import type { NavigateFunction } from 'react-router-dom'
@@ -22,7 +22,7 @@ export function modelingMenuCallbackMostActions({
   navigate,
   filePath,
   authActor,
-  commandBarActor,
+  commandBar,
   currentProject,
   kclManager,
   settingsActor,
@@ -32,7 +32,7 @@ export function modelingMenuCallbackMostActions({
   navigate: NavigateFunction
   filePath: string | undefined
   authActor: ActorRefFrom<typeof authMachine>
-  commandBarActor: ActorRefFrom<typeof commandBarMachine>
+  commandBar: Pick<CommandBar, 'send'>
   currentProject?: Project
   kclManager: Pick<SceneInput, 'sceneInfra'> & {
     source: Pick<ModelingSource, 'redo' | 'undo'>
@@ -43,7 +43,7 @@ export function modelingMenuCallbackMostActions({
   // Menu listeners
   const cb = (data: WebContentSendPayload) => {
     if (data.menuLabel === 'File.Create project') {
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         groupId: 'projects',
         name: 'Create project',
         argDefaultValues: {
@@ -51,7 +51,7 @@ export function modelingMenuCallbackMostActions({
         },
       })
     } else if (data.menuLabel === 'File.Import project') {
-      selectCommand(commandBarActor, IMPORT_PROJECT_COMMAND)
+      selectCommand(commandBar, IMPORT_PROJECT_COMMAND)
     } else if (data.menuLabel === 'File.Duplicate project') {
       if (!currentProject) {
         return
@@ -60,13 +60,13 @@ export function modelingMenuCallbackMostActions({
         getHomeProjectEntries(),
         currentProject.path
       )
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         groupId: 'projects',
         name: 'Duplicate project',
         argDefaultValues: project ? { project: project.id } : undefined,
       })
     } else if (data.menuLabel === 'File.Open project') {
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         groupId: 'projects',
         name: 'Open project',
       })
@@ -74,14 +74,14 @@ export function modelingMenuCallbackMostActions({
       const project = currentProject
         ? findHomeProjectByPath(getHomeProjectEntries(), currentProject.path)
         : undefined
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         groupId: 'projects',
         name: 'Rename project',
         argDefaultValues: project ? { oldName: project.id } : undefined,
       })
     } else if (data.menuLabel === 'Edit.Delete project') {
       const currentProject = settingsActor.getSnapshot().context.currentProject
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         groupId: 'projects',
         name: 'Delete project',
         argDefaultValues: {
@@ -118,9 +118,9 @@ export function modelingMenuCallbackMostActions({
       data.menuLabel === 'View.Command Palette...' ||
       data.menuLabel === 'Help.Command Palette...'
     ) {
-      commandBarActor.send({ type: 'Open' })
+      commandBar.send({ type: 'Open' })
     } else if (data.menuLabel === 'File.Preferences.Theme') {
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         groupId: 'settings',
         name: 'app.theme',
       })
@@ -132,7 +132,7 @@ export function modelingMenuCallbackMostActions({
       void navigate(filePath + PATHS.SETTINGS_USER + '#defaultUnit')
     } else if (data.menuLabel === 'File.Add file to project') {
       const currentProject = settingsActor.getSnapshot().context.currentProject
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         name: 'add-kcl-file-to-project',
         groupId: 'application',
         argDefaultValues: {
@@ -141,21 +141,21 @@ export function modelingMenuCallbackMostActions({
         },
       })
     } else if (data.menuLabel === 'File.Export current part') {
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         groupId: 'modeling',
         name: 'Export',
       })
     } else if (data.menuLabel === 'File.Export project archive') {
-      selectCommand(commandBarActor, EXPORT_PROJECT_ARCHIVE_COMMAND)
+      selectCommand(commandBar, EXPORT_PROJECT_ARCHIVE_COMMAND)
     } else if (data.menuLabel === 'File.Create new file') {
       // NO OP. A safe command bar create new file is not implemented yet.
     } else if (data.menuLabel === 'Edit.Edit parameter') {
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         name: 'parameter.edit',
         groupId: 'code',
       })
     } else if (data.menuLabel === 'Edit.Format code') {
-      selectCommand(commandBarActor, { name: 'format-code', groupId: 'code' })
+      selectCommand(commandBar, { name: 'format-code', groupId: 'code' })
     } else if (data.menuLabel === 'Edit.Undo') {
       if (activeFocusIsInput()) {
         document.execCommand('undo')
@@ -221,48 +221,48 @@ export function modelingMenuCallbackMostActions({
         .centerOnSelection()
         .catch(reportRejection)
     } else if (data.menuLabel === 'View.Named views.Create named view') {
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         name: 'Create named view',
         groupId: 'namedViews',
       })
     } else if (data.menuLabel === 'View.Named views.Load named view') {
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         name: 'Load named view',
         groupId: 'namedViews',
       })
     } else if (data.menuLabel === 'View.Named views.Delete named view') {
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         name: 'Delete named view',
         groupId: 'namedViews',
       })
     } else if (data.menuLabel === 'Design.Create an offset plane') {
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         name: 'Offset plane',
         groupId: 'modeling',
       })
     } else if (data.menuLabel === 'Design.Create a helix') {
-      selectCommand(commandBarActor, { name: 'Helix', groupId: 'modeling' })
+      selectCommand(commandBar, { name: 'Helix', groupId: 'modeling' })
     } else if (data.menuLabel === 'Design.Create a parameter') {
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         name: 'parameter.create',
         groupId: 'code',
       })
     } else if (data.menuLabel === 'Design.Create an additive feature.Extrude') {
-      selectCommand(commandBarActor, { name: 'Extrude', groupId: 'modeling' })
+      selectCommand(commandBar, { name: 'Extrude', groupId: 'modeling' })
     } else if (data.menuLabel === 'Design.Create an additive feature.Revolve') {
-      selectCommand(commandBarActor, { name: 'Revolve', groupId: 'modeling' })
+      selectCommand(commandBar, { name: 'Revolve', groupId: 'modeling' })
     } else if (data.menuLabel === 'Design.Create an additive feature.Sweep') {
-      selectCommand(commandBarActor, { name: 'Sweep', groupId: 'modeling' })
+      selectCommand(commandBar, { name: 'Sweep', groupId: 'modeling' })
     } else if (data.menuLabel === 'Design.Create an additive feature.Loft') {
-      selectCommand(commandBarActor, { name: 'Loft', groupId: 'modeling' })
+      selectCommand(commandBar, { name: 'Loft', groupId: 'modeling' })
     } else if (data.menuLabel === 'Design.Apply modification feature.Fillet') {
-      selectCommand(commandBarActor, { name: 'Fillet', groupId: 'modeling' })
+      selectCommand(commandBar, { name: 'Fillet', groupId: 'modeling' })
     } else if (data.menuLabel === 'Design.Apply modification feature.Chamfer') {
-      selectCommand(commandBarActor, { name: 'Chamfer', groupId: 'modeling' })
+      selectCommand(commandBar, { name: 'Chamfer', groupId: 'modeling' })
     } else if (data.menuLabel === 'Design.Apply modification feature.Shell') {
-      selectCommand(commandBarActor, { name: 'Shell', groupId: 'modeling' })
+      selectCommand(commandBar, { name: 'Shell', groupId: 'modeling' })
     } else if (data.menuLabel === 'Design.Insert from project file') {
-      selectCommand(commandBarActor, {
+      selectCommand(commandBar, {
         groupId: 'code',
         name: 'Import',
       })

@@ -1,3 +1,4 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Spinner } from '@src/components/Spinner'
 import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
@@ -95,8 +96,9 @@ function CommandBarVector3DInput({
   const { commands } = useApp()
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const rustContext = kclManager.rustContext
-  const commandBarState = commands.useState()
-  const argumentValue = commandBarState.context.argumentsToSubmit[arg.name]
+  useSignals()
+  const commandContext = commands.context.value
+  const argumentValue = commandContext.argumentsToSubmit[arg.name]
   const previouslySetValue = isKclCommandValue(argumentValue)
     ? argumentValue
     : undefined
@@ -110,12 +112,12 @@ function CommandBarVector3DInput({
     // smart defaults
     if (arg.defaultValue) {
       return typeof arg.defaultValue === 'function'
-        ? arg.defaultValue(commandBarState.context, undefined, wasmInstance)
+        ? arg.defaultValue(commandContext, undefined, wasmInstance)
         : arg.defaultValue
     }
     // dumb defaults
     return '[0, 0, 0]'
-  }, [previouslySetValue, commandBarState.context, arg, wasmInstance])
+  }, [previouslySetValue, commandContext, arg, wasmInstance])
 
   // Extract individual x, y, z values from the vector string
   const defaultValues = useMemo(() => {

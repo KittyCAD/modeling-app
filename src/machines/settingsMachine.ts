@@ -34,7 +34,7 @@ import {
 } from '@src/lib/theme'
 import { capitaliseFC, hasProperty, hexToRgba } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { commandBarMachine } from '@src/machines/commandBarMachine'
+import type { CommandBar } from '@src/lib/commands/commandBar'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ProjectLibrarySettingDefaultPolicy } from '@src/registry/contracts/projectLibraries'
 import toast from 'react-hot-toast'
@@ -51,7 +51,7 @@ import {
 
 export type SettingsActorDepsType = {
   currentProject?: ProjectSettingsTarget
-  commandBarActor: ActorRefFrom<typeof commandBarMachine>
+  commandDispatch: Pick<CommandBar, 'send'>
   defaultProjectLibraries: readonly ProjectLibrarySetting[]
   projectLibrarySettingDefaultPolicies: readonly ProjectLibrarySettingDefaultPolicy[]
   extensionSettings: ResolvedExtensionSettings
@@ -104,7 +104,7 @@ export type SettingsActorType = ActorRefFrom<typeof settingsMachine>
 
 type SettingsLoadInput = Omit<
   SettingsActorDepsType,
-  'currentProject' | 'commandBarActor'
+  'currentProject' | 'commandDispatch'
 >
 
 async function loadSettings(
@@ -268,12 +268,12 @@ export const settingsMachine = setup({
       {
         type: 'update'
         settings: SettingsType
-        commandBarActor: ActorRefFrom<typeof commandBarMachine>
+        commandDispatch: Pick<CommandBar, 'send'>
       },
       {
         settings: SettingsType
         actor: AnyActorRef
-        commandBarActor: ActorRefFrom<typeof commandBarMachine>
+        commandDispatch: Pick<CommandBar, 'send'>
       }
     >(({ input, receive }) => {
       // If the user wants to hide the settings commands
@@ -283,45 +283,50 @@ export const settingsMachine = setup({
       }
       let commands: Command[] = []
 
-      const updateCommands = (newSettings: SettingsType) =>
-        settingsWithCommandConfigs(newSettings)
+      const updateCommands = (newSettings: SettingsType) => {
+        const project = input.actor.getSnapshot().context.currentProject
+        return settingsWithCommandConfigs(newSettings)
           .map((type) =>
             createSettingsCommand({
               type,
-              actor: input.actor,
+              context: newSettings,
+              isProjectAvailable:
+                !!project && project.readWriteAccess !== false,
+              send: (event) => input.actor.send(event),
             })
           )
           .filter((c) => c !== null)
+      }
 
-      const addCommands = (actor: ActorRefFrom<typeof commandBarMachine>) =>
+      const addCommands = (actor: Pick<CommandBar, 'send'>) =>
         actor.send({
           type: 'Add commands',
           data: { commands: commands },
         })
 
-      const removeCommands = (actor: ActorRefFrom<typeof commandBarMachine>) =>
+      const removeCommands = (actor: Pick<CommandBar, 'send'>) =>
         actor.send({
           type: 'Remove commands',
           data: { commands: commands },
         })
 
-      receive(({ type, settings: newSettings, commandBarActor }) => {
+      receive(({ type, settings: newSettings, commandDispatch }) => {
         if (type !== 'update') {
           return
         }
-        removeCommands(commandBarActor)
+        removeCommands(commandDispatch)
         commands =
           newSettings.commandBar.includeSettings.current === false
             ? []
             : updateCommands(newSettings)
-        addCommands(commandBarActor)
+        addCommands(commandDispatch)
       })
 
       // Initial command registration
       // Note: Async hideOnPlatform values are already resolved in loadAndValidateSettings,
       // so we can just register commands synchronously here
       commands = updateCommands(input.settings)
-      addCommands(input.commandBarActor)
+      addCommands(input.commandDispatch)
     }),
   },
   actions: {
@@ -532,7 +537,7 @@ export const settingsMachine = setup({
     updateRegisteredCommands: sendTo('registerCommands', ({ context }) => ({
       type: 'update',
       settings: getOnlySettingsFromContext(context),
-      commandBarActor: context.commandBarActor,
+      commandDispatch: context.commandDispatch,
     })),
     sendThemeToWatcher: sendTo('watchSystemTheme', ({ context }) => ({
       type: 'update.themeWatcher',
@@ -566,7 +571,7 @@ export const settingsMachine = setup({
       input: ({ context, self }) => ({
         settings: getOnlySettingsFromContext(context),
         actor: self,
-        commandBarActor: context.commandBarActor,
+        commandDispatch: context.commandDispatch,
       }),
     },
   ],
@@ -604,7 +609,7 @@ export const settingsMachine = setup({
             sendTo('registerCommands', ({ context }) => ({
               type: 'update',
               settings: getOnlySettingsFromContext(context),
-              commandBarActor: context.commandBarActor,
+              commandDispatch: context.commandDispatch,
             })),
           ],
         },
@@ -907,7 +912,7 @@ export function getOnlySettingsFromContext(
 ): SettingsType {
   const {
     currentProject: _c,
-    commandBarActor: _cba,
+    commandDispatch: _cba,
     defaultProjectLibraries: _defaultProjectLibraries,
     projectLibrarySettingDefaultPolicies: _projectLibrarySettingDefaultPolicies,
     extensionSettings: _extensionSettings,

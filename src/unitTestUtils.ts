@@ -47,7 +47,7 @@ import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { createRustContext } from '@src/lib/rustContext'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
+import { createCommandBar } from '@src/lib/commands/commandBar'
 import { settingsMachine } from '@src/machines/settingsMachine'
 import {
   type UserFeaturesSettleService,
@@ -125,17 +125,15 @@ export async function buildTheWorldAndConnectToEngine({
 } = {}) {
   const instancePromise = initialiseWasmNode()
   const machineManager = new MachineManager()
-  const commandBarActor = createActor(commandBarMachine, {
-    input: {
-      commands: [],
-      wasmInstancePromise: instancePromise,
-      machineManager,
-    },
-  }).start()
+  const commandBar = createCommandBar({
+    commands: [],
+    wasmInstancePromise: instancePromise,
+    machineManager,
+  })
   const settingsActor = createActor(settingsMachine, {
     input: {
       fileOperations: testFileOperations,
-      commandBarActor,
+      commandDispatch: commandBar,
       defaultProjectLibraries: [],
       projectLibrarySettingDefaultPolicies: [],
       extensionSettings: {},
@@ -154,7 +152,7 @@ export async function buildTheWorldAndConnectToEngine({
   const kclManager = createTestInteraction({
     fileOperations: testFileOperations,
     wasmInstancePromise: instancePromise,
-    commandBar: commandBarActor,
+    commandBar: commandBar,
     engineCommandManager,
     rustContext,
     project: signal(createProjectForTest()),
@@ -166,7 +164,7 @@ export async function buildTheWorldAndConnectToEngine({
       initiatedBy: 'client',
     })
     rustContext.destroy()
-    commandBarActor.stop()
+    commandBar.dispose()
     settingsActor.stop()
     machineManager.stop()
   }
@@ -229,7 +227,7 @@ export async function buildTheWorldAndConnectToEngine({
       engineSessionId: engineCommandManager.engineSessionId,
       rustContext,
       kclManager,
-      commandBarActor,
+      commandBar,
       settingsActor,
       machineManager,
       dispose,
@@ -275,17 +273,15 @@ export async function buildTheWorldAndNoEngineConnection(mockWasm = false) {
     ? Promise.resolve({} as ModuleType)
     : loadWasm()
   const machineManager = new MachineManager()
-  const commandBarActor = createActor(commandBarMachine, {
-    input: {
-      commands: [],
-      wasmInstancePromise: instancePromise,
-      machineManager,
-    },
-  }).start()
+  const commandBar = createCommandBar({
+    commands: [],
+    wasmInstancePromise: instancePromise,
+    machineManager,
+  })
   const settingsActor = createActor(settingsMachine, {
     input: {
       fileOperations: testFileOperations,
-      commandBarActor,
+      commandDispatch: commandBar,
       defaultProjectLibraries: [],
       projectLibrarySettingDefaultPolicies: [],
       extensionSettings: {},
@@ -304,7 +300,7 @@ export async function buildTheWorldAndNoEngineConnection(mockWasm = false) {
   const kclManager = createTestInteraction({
     fileOperations: testFileOperations,
     wasmInstancePromise: instancePromise,
-    commandBar: commandBarActor,
+    commandBar: commandBar,
     engineCommandManager,
     rustContext,
     project: signal(createProjectForTest()),
@@ -324,7 +320,7 @@ export async function buildTheWorldAndNoEngineConnection(mockWasm = false) {
     output: kclManager,
     sketchDocument: kclManager,
     sceneEntitiesManager: kclManager.sceneEntitiesManager,
-    commandBarActor,
+    commandBar,
     settingsActor,
     machineManager,
   }
@@ -335,7 +331,7 @@ export async function buildModelingMachineInput(): Promise<
   ModelingSessionInput &
     Pick<
       Awaited<ReturnType<typeof buildTheWorldAndNoEngineConnection>>,
-      'commandBarActor' | 'kclManager'
+      'commandBar' | 'kclManager'
     >
 > {
   const world = await buildTheWorldAndNoEngineConnection()
@@ -344,12 +340,12 @@ export async function buildModelingMachineInput(): Promise<
     world.rustContext.destroy()
     world.sceneInfra.dispose()
     world.settingsActor.stop()
-    world.commandBarActor.stop()
+    world.commandBar.dispose()
   })
   return {
     ...world,
     wasmInstance: world.instance,
-    isCommandOpen: () => !world.commandBarActor.getSnapshot().matches('Closed'),
+    isCommandOpen: () => !(world.commandBar.phase.peek() === 'Closed'),
   }
 }
 

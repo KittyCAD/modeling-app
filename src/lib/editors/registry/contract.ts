@@ -219,6 +219,8 @@ export interface EditorsService {
   /** The opening captured at creation, independent of project selection. */
   openingFor: (editor: Editor) => OpenProjectSession | undefined
   areaGroups: ReadonlySignal<readonly EditorAreaGroup[]>
+  /** Facets can read the current opening without invoking a service method. */
+  currentProjectAreaGroups: ReadonlySignal<readonly EditorAreaGroup[]>
   /** Live Area groups owned by this opening. Defaults to the current project opening. */
   areaGroupsForProject: (
     opening?: OpenProjectSession

@@ -59,7 +59,7 @@ export function machinePresentation(
       // Files owns focus when a user accepts a preview. Resolve Import against
       // the Modeling view that will receive the new source statement.
       owner.commandSource.activate()
-      selectCommand(owner.commands.actor, {
+      selectCommand(owner.commands, {
         name: 'Import',
         groupId: 'code',
         argDefaultValues: { path },

@@ -1,6 +1,6 @@
 import type { Store } from '@src/machines/modelingSharedTypes'
 import type { ModelingSessionInput } from '@src/lib/kcl/modeling/sessionController'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
+import type { CommandBar } from '@src/lib/commands/commandBar'
 import type { EngineTestWorld } from '@src/test-setup/engineTestWorld'
 
 /** These fixtures share one test execution between the controller, sketch and export. */
@@ -10,10 +10,10 @@ export function createTestModelingContext(
     'wasmInstance' | 'rustContext' | 'engineCommandManager' | 'machineManager'
   > & {
     kclManager: EngineTestWorld['kclManager']
-    commandBarActor: CommandBarActorType
+    commandBar: CommandBar
   }
 ): ModelingSessionInput & { store: Store } {
-  const { commandBarActor, kclManager, ...input } = systemDeps
+  const { commandBar, kclManager, ...input } = systemDeps
   return {
     store: {},
     ...input,
@@ -24,6 +24,6 @@ export function createTestModelingContext(
     results: kclManager,
     sketchDocument: kclManager,
     output: kclManager,
-    isCommandOpen: () => !commandBarActor.getSnapshot().matches('Closed'),
+    isCommandOpen: () => !(commandBar.phase.peek() === 'Closed'),
   }
 }

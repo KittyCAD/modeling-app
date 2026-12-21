@@ -2,15 +2,9 @@ import { deferOperation } from '@src/lib/commands/operation'
 import type { Command } from '@src/lib/commandTypes'
 import { reportRejection } from '@src/lib/trap'
 import { refreshPage } from '@src/lib/utils'
-import type { authMachine } from '@src/machines/authMachine'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
-import type { ActorRefFrom } from 'xstate'
 
-export function createAuthCommands({
-  authActor,
-}: {
-  authActor: ActorRefFrom<typeof authMachine>
-}) {
+export function createAuthCommands({ logout }: { logout: () => void }) {
   const authCommands: Command[] = [
     {
       scopes: GLOBAL_COMMAND_SCOPES,
@@ -20,7 +14,7 @@ export function createAuthCommands({
       description: 'Log out of your account.',
       icon: 'arrowShortLeft',
       needsReview: false,
-      operation: deferOperation(() => authActor.send({ type: 'Log out' })),
+      operation: deferOperation(logout),
     },
     {
       scopes: GLOBAL_COMMAND_SCOPES,

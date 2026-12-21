@@ -1,3 +1,4 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import { commandModel } from '@src/components/CommandBar/commandModel'
 import decamelize from 'decamelize'
 import type React from 'react'
@@ -30,10 +31,9 @@ function CommandBarHeaderFooter({
   submitDisabled?: boolean
 }) {
   const { commands } = useApp()
-  const commandBarState = commands.useState()
-  const {
-    context: { selectedCommand, currentArgument, argumentsToSubmit },
-  } = commandBarState
+  useSignals()
+  const commandContext = commands.context.value
+  const { selectedCommand, currentArgument, argumentsToSubmit } = commandContext
   const model = commandModel(selectedCommand)
   const nonHiddenArgs = useMemo<
     Record<string, CommandArgument<unknown>> | undefined
@@ -43,11 +43,7 @@ function CommandBarHeaderFooter({
       ...selectedCommand.args,
     } as Record<string, CommandArgument<unknown>>
     for (const [name, arg] of Object.entries(s)) {
-      const { isHidden } = evaluateCommandBarArg(
-        name,
-        arg,
-        commandBarState.context
-      )
+      const { isHidden } = evaluateCommandBarArg(name, arg, commandContext)
       if (isHidden) {
         delete s[name]
       }
@@ -55,11 +51,11 @@ function CommandBarHeaderFooter({
     return s
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [selectedCommand])
-  const isReviewing = commandBarState.matches('Review')
+  const isReviewing = commands.phase.value === 'Review'
   const [showShortcuts, setShowShortcuts] = useState(false)
   const isCurrentArgRequired =
     typeof currentArgument?.required === 'function'
-      ? currentArgument.required(commandBarState.context)
+      ? currentArgument.required(commandContext)
       : currentArgument?.required
   const selectedCommandStatusBadge =
     selectedCommand?.status === 'experimental'
@@ -163,10 +159,9 @@ function CommandBarHeaderFooter({
             {Object.entries(nonHiddenArgs || {}).flatMap(
               ([argName, arg], i) => {
                 const { value: submittedValue, isRequired } =
-                  evaluateCommandBarArg(argName, arg, commandBarState.context)
+                  evaluateCommandBarArg(argName, arg, commandContext)
                 const argValue =
-                  commandBarState.context.argumentDrafts[argName] ??
-                  submittedValue
+                  commandContext.argumentDrafts[argName] ?? submittedValue
                 const isCurrentArg = argName === currentArgument?.name
                 const isSkipFalse = arg.skip === false
 

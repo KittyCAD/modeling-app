@@ -19,7 +19,6 @@ import {
 } from '@src/registry/contracts/keymap'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { projectSession } from '@src/registry/contracts/projectSession'
-import { useSelector } from '@xstate/react'
 import { memo } from 'react'
 
 export type SceneProps = ToolbarInputs & {
@@ -29,18 +28,12 @@ export type SceneProps = ToolbarInputs & {
 const Toolbar_ = memo((props: ToolbarProps & SceneProps) => {
   useSignals()
   const app = useApp()
-  const registeredCommands = useSelector(
-    app.commands.actor,
-    (state) => state.context.commands
-  )
-  const activeDialogCommandKey = useSelector(app.commands.actor, (state) => {
-    const command = state.context.selectedCommand
-    return !state.matches('Closed') &&
-      command &&
-      isModelingDialogCommand(command)
+  const registeredCommands = app.commands.commands.value
+  const command = app.commands.selectedCommand.value
+  const activeDialogCommandKey =
+    command && isModelingDialogCommand(command)
       ? commandKey(command)
       : undefined
-  })
   const keymap = app.registry.required(keymapService)
   const keymapTree = keymap.keymap.value
   const platform = usePlatform()

@@ -18,7 +18,7 @@ export function evaluateCommandArgumentFlags(
   arg: CommandArgument<unknown>,
   context: { argumentsToSubmit: Record<string, unknown> }
 ) {
-  const machineContext = arg.machineActor?.getSnapshot().context
+  const machineContext = arg.target?.peek()
   const isHidden =
     typeof arg.hidden === 'function'
       ? arg.hidden(context, machineContext)

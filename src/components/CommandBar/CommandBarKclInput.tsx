@@ -1,5 +1,5 @@
 import { use, useEffect, useMemo, useState } from 'react'
-import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
+import { useSignals } from '@preact/signals-react/runtime'
 import {
   CommandKclInput,
   getKclInputValue,
@@ -29,12 +29,13 @@ function CommandBarKclInput({
 }) {
   const { commands, settings, wasmPromise, registry } = useApp()
   const wasmInstance = use(wasmPromise)
-  const { context } = commands.useState()
+  useSignals()
+  const context = commands.context.value
 
   const scene = arg.expressionContext?.()
   const model = scene?.model ?? executingEditor
   const selectionRanges = scene?.selectionRanges ?? emptySelection
-  const machineContext = useCommandSnapshot(arg.machineActor)?.context
+  const machineContext = arg.target?.value
   const submittedValue = context.argumentsToSubmit[arg.name]
   const defaultValue = useMemo(
     () =>
@@ -86,7 +87,7 @@ function CommandBarKclInput({
       <CommandKclInput
         key={arg.name}
         kclManager={model}
-        settings={settings}
+        theme={settings.current.value.app.theme.current}
         wasmPromise={wasmPromise}
         commandScopes={registry.optional(commandScopeService)}
         name={arg.name}
