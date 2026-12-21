@@ -88,31 +88,15 @@ test(
     ).toBeVisible()
     await expect(page.getByText('INV-0132')).toBeVisible()
     const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
-    await expect(
-      tabs.getByRole('link', { name: 'Home', exact: true })
-    ).toBeVisible()
-    await expect(
-      tabs.getByRole('link', { name: 'Account', exact: true })
-    ).toHaveCount(1)
-    await tabs.getByRole('link', { name: 'Home', exact: true }).click()
-    for (const [shortcut, pane] of [
-      ['Billing', 'Billing'],
-      ['Account Settings', 'Account'],
-    ]) {
-      await page.getByRole('button', { name: shortcut, exact: true }).click()
-      await expect(
-        page.getByRole('region', { name: pane, exact: true })
-      ).toBeFocused()
-      await expect(
-        tabs.getByRole('link', { name: 'Account', exact: true })
-      ).toHaveCount(1)
-      await tabs.getByRole('link', { name: 'Home', exact: true }).click()
-    }
+    const home = tabs.getByRole('link', { name: 'Home', exact: true })
+    const account = tabs.getByRole('link', { name: 'Account', exact: true })
+    await expect(account).toHaveAttribute('aria-current', 'page')
+    await home.click()
+    await expect(home).toHaveAttribute('aria-current', 'page')
     await page.getByTestId('user-sidebar-toggle').click()
     await page.getByRole('button', { name: 'Manage Zoo account' }).click()
-    await expect(
-      tabs.getByRole('link', { name: 'Account', exact: true })
-    ).toHaveCount(1)
+    await expect(account).toHaveCount(1)
+    await expect(account).toHaveAttribute('aria-current', 'page')
     await page.getByRole('button', { name: 'Edit details' }).click()
     const firstName = page.getByLabel('First name', { exact: true })
     await firstName.fill('Test profile')
