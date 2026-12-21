@@ -10,6 +10,21 @@ test.use({
 })
 
 test(
+  'Closing the active second Home tab removes it on the first click',
+  { tag: ['@web', '@zookeeper', '@browsers'] },
+  async ({ page }) => {
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const homes = tabs.getByRole('link', { name: 'Home' })
+    await tabs.getByRole('button', { name: 'New Home tab' }).click()
+    await expect(homes).toHaveCount(2)
+    await expect(homes.last()).toHaveAttribute('aria-current', 'page')
+    await tabs.getByRole('button', { name: 'Close Home tab' }).last().click()
+    await expect(homes).toHaveCount(1)
+    await expect(homes).toHaveAttribute('aria-current', 'page')
+  }
+)
+
+test(
   'The active tab title switches workspaces on click and reorders tabs on drag',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
