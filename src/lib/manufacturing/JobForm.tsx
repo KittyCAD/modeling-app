@@ -5,6 +5,14 @@ import { useApp } from '@src/lib/boot'
 import type { FactoryAccount } from '@src/lib/manufacturing/account'
 import type { Catalog, Delivery, Order } from '@src/lib/manufacturing/api'
 import { CloudQuoteDialog } from '@src/lib/manufacturing/CloudQuoteDialog'
+import {
+  type DeliveryField,
+  type DraftPart,
+  defaultRevision,
+  type PartFields,
+  partFields,
+  pendingDrawings,
+} from '@src/lib/manufacturing/draft'
 import type { Binding } from '@src/lib/manufacturing/PartPicker'
 import { PartsStep } from '@src/lib/manufacturing/PartsStep'
 import { ModelError } from '@src/lib/manufacturing/Portal'
@@ -14,10 +22,10 @@ import {
   type Part,
 } from '@src/lib/manufacturing/part'
 import { Specifications } from '@src/lib/manufacturing/Specifications'
+import type { CloudReview, Submission } from '@src/lib/manufacturing/submission'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import type { CloudReview, Submission } from '@src/lib/manufacturing/submission'
 import {
   newWorkspaceTabHistory,
   projectWorkspaceHref,
@@ -25,12 +33,6 @@ import {
 import { routerService } from '@src/registry/contracts/router'
 import { type ChangeEvent, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import {
-  type DeliveryField,
-  type DraftPart,
-  defaultRevision,
-  type PartFields,
-} from '@src/lib/manufacturing/draft'
 import styles from './Factory.module.css'
 
 function addressLabel({ contact, postal }: Delivery) {
@@ -209,11 +211,9 @@ export function JobForm({
 
   function showStep(shipping: boolean) {
     setError('')
-    account.showDetails(draft, shipping)
+    return account.showDetails(draft, shipping)
   }
-  const drawingPending = parts.some((part) =>
-    part.drawings?.some((file) => file.pending)
-  )
+  const drawingPending = pendingDrawings(parts)
   const sessions = app.registry.optional(projectSessionService)
   const tabs = app.registry.optional(workspaceTabsService)
 
@@ -322,7 +322,7 @@ export function JobForm({
               parts.map((part, index) => {
                 const input = (name: keyof PartFields) => ({
                   name,
-                  value: part.specs[name],
+                  value: partFields(part)[name],
                   onChange: (
                     event: ChangeEvent<
                       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
@@ -330,7 +330,7 @@ export function JobForm({
                   ) => {
                     const value = event.currentTarget.value
                     account.revisePart(draft, part, {
-                      specs: { ...part.specs, [name]: value },
+                      specs: { ...partFields(part), [name]: value },
                     })
                   },
                 })

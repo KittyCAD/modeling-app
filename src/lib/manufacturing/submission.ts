@@ -1,17 +1,19 @@
-import type { App } from '@src/lib/app'
 import type { Signal } from '@preact/signals-core'
-import type { FactoryAccount } from '@src/lib/manufacturing/account'
-import type { Catalog, Order } from '@src/lib/manufacturing/api'
-import {
-  type FactoryDraft,
-  reviewOrder,
-  reviewedDraft,
-} from '@src/lib/manufacturing/draft'
-import { needsCloudLibrary } from '@src/lib/manufacturing/part'
-import { isErr } from '@src/lib/trap'
+import type { App } from '@src/lib/app'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
+import type { FactoryAccount } from '@src/lib/manufacturing/account'
+import type { Catalog } from '@src/lib/manufacturing/api'
 import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
+import {
+  type FactoryDraft,
+  type NewOrder,
+  partsOf,
+  type ReviewedOrder,
+  reviewedDraft,
+  reviewOrder,
+} from '@src/lib/manufacturing/draft'
+import { needsCloudLibrary } from '@src/lib/manufacturing/part'
 import {
   type LibraryChoice,
   type LocalCopy,
@@ -20,6 +22,7 @@ import {
   resolveLocalOrder,
   reviewCopy,
   reviewDestination,
+  type SavedOrder,
   saveCopy,
 } from '@src/lib/manufacturing/project'
 import {
@@ -27,12 +30,13 @@ import {
   projectSessionService,
 } from '@src/lib/projectSession/next/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
+import { isErr } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
 
 export type CloudReview = {
   draft: FactoryDraft
-  order: Order
+  order: SavedOrder
   opening: OpenProjectSession
   choice: LibraryChoice | LocalCopy
   fileCount: number
@@ -55,7 +59,8 @@ export function createSubmission(
   draft: FactoryDraft,
   bound?: OpenProjectSession
 ): Submission {
-  const { order, parts = [] } = draft
+  const { order } = draft
+  const parts = partsOf(draft)
   const source = parts[0]?.project
   const current = () => !account.lifetime.aborted && state.peek() === draft
   const ready = () =>
@@ -64,10 +69,7 @@ export function createSubmission(
     !account.pending.peek() &&
     !account.uncertain.peek() &&
     !draft.copyUncertain &&
-    !drawingPending
-  const drawingPending = parts.some((part) =>
-    part.drawings?.some((file) => file.pending)
-  )
+    !draft.receipt
   const sessions = app.registry.optional(projectSessionService)
   const tabs = app.registry.optional(workspaceTabsService)
 
@@ -131,7 +133,7 @@ export function createSubmission(
 
   async function confirm(): Promise<SubmissionResult> {
     if (!ready() || !order || !source) return
-    if (order.jobId) return submitPrepared(order)
+    if (order.jobId !== undefined) return submitPrepared(order)
     const opening = draft.opening ?? bound ?? sessions?.currentSession.peek()
     const tab = activeTab()
     const originalProject =
@@ -158,7 +160,7 @@ export function createSubmission(
         )
     }
     account.pending.value = true
-    let snapshot: Order
+    let snapshot: SavedOrder
     try {
       const client = account.clientFor(account.lifetime)
       let copy: LocalCopy | Error | undefined
@@ -274,7 +276,7 @@ export function createSubmission(
     }
 
     account.pending.value = true
-    let saved: Order | Error | 'uncertain'
+    let saved: NewOrder | Error | 'uncertain'
     try {
       saved =
         'files' in choice
@@ -330,7 +332,9 @@ export function createSubmission(
     return submitPrepared(acknowledged.order)
   }
 
-  async function submitPrepared(snapshot: Order): Promise<SubmissionResult> {
+  async function submitPrepared(
+    snapshot: ReviewedOrder
+  ): Promise<SubmissionResult> {
     const base = state.peek()
     if (
       base.order !== snapshot ||
@@ -341,7 +345,10 @@ export function createSubmission(
     const result = await account.submit(snapshot)
     if (account.lifetime.aborted || state.peek() !== base) return
     if (result.kind === 'submitted') {
-      state.value = { parts: base.parts, receipt: result, jobId: base.jobId }
+      const receipt = { parts: partsOf(base), receipt: result }
+      state.value = base.jobId
+        ? { ...receipt, jobId: base.jobId, jobVersionId: base.jobVersionId }
+        : receipt
       const from = base.copiedFrom
       const tab = activeTab()
       const id = snapshot.lines[0].part.project.id

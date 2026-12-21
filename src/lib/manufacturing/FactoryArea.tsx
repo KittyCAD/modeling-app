@@ -1,33 +1,29 @@
-import {
-  discardQuestion,
-  DiscardActions,
-} from '@src/lib/manufacturing/DiscardActions'
-import { ActionButton } from '@src/components/ActionButton'
-import { selectionError, stepExtension } from '@src/lib/manufacturing/part'
-import {
-  Portal,
-  StepUploadHelp,
-  UploadPortal,
-} from '@src/lib/manufacturing/Portal'
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useLayoutEffect, useRef, useState } from 'react'
-import {
-  newWorkspaceTabHistory,
-  projectWorkspaceHref,
-} from '@src/lib/workspaces/tabs'
+import { ActionButton } from '@src/components/ActionButton'
 import { useApp } from '@src/lib/boot'
-import { getRelativePathIfContained } from '@src/lib/paths'
-import type { ProjectAreaProps } from '@src/lib/workspaces/registry/contract'
-import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import type {
   FactoryAccount,
   FactoryDraft,
 } from '@src/lib/manufacturing/account'
+import {
+  DiscardActions,
+  discardQuestion,
+} from '@src/lib/manufacturing/DiscardActions'
+import { partsOf, selectModel } from '@src/lib/manufacturing/draft'
 import { JobForm } from '@src/lib/manufacturing/JobForm'
-import { PartPicker, type Binding } from '@src/lib/manufacturing/PartPicker'
+import { type Binding, PartPicker } from '@src/lib/manufacturing/PartPicker'
+import { Portal, StepUploadHelp } from '@src/lib/manufacturing/Portal'
+import { stepExtension } from '@src/lib/manufacturing/part'
+import { factoryService } from '@src/lib/manufacturing/registry/contract'
+import { getRelativePathIfContained } from '@src/lib/paths'
+import type { ProjectAreaProps } from '@src/lib/workspaces/registry/contract'
+import {
+  newWorkspaceTabHistory,
+  projectWorkspaceHref,
+} from '@src/lib/workspaces/tabs'
+import { useLayoutEffect, useRef, useState } from 'react'
 import styles from './Factory.module.css'
-import { selectModel } from '@src/lib/manufacturing/draft'
 
 function Request({
   account,
@@ -46,22 +42,10 @@ function Request({
     state.opening && state.opening !== source?.opening
       ? { opening: state.opening, activePath: undefined }
       : source
-  const { parts = [], projectRoot, order, receipt, picking } = state
+  const parts = partsOf(state)
+  const { projectRoot, order, receipt, picking } = state
   const pending = account?.pending.value
   const part = parts[0]
-  const validation = state.jobId ? 'revision' : 'draft'
-  const invalidDraft =
-    (state.candidate && selectionError([state.candidate], validation)) ||
-    (parts.length > 0 && selectionError(parts, validation)) ||
-    (order &&
-      (!part ||
-        order.jobId !== state.jobId ||
-        selectionError(
-          order.lines?.map((line) => line.part) ?? [],
-          validation
-        ) ||
-        order.lines.length !== parts.length ||
-        order.lines.some((line, index) => line.part !== parts[index])))
   const choosing =
     (!account || !!state.jobId) && (!part || picking !== undefined)
   const [problem, setProblem] = useState('')
@@ -188,23 +172,6 @@ function Request({
               </ActionButton>
             </div>
           </section>
-        ) : invalidDraft ? (
-          <div className={styles.stack} role="alert">
-            <span>
-              This submission can’t be sent from ZDS. Add standalone KCL models
-              to a project and choose them from Project Files. For STEP or STP
-              files, use the <UploadPortal />.
-            </span>
-            <ActionButton
-              Element="button"
-              type="button"
-              variant="secondary"
-              disabled={pending}
-              onClick={reset}
-            >
-              Discard submission
-            </ActionButton>
-          </div>
         ) : (
           <>
             <div className={styles.stack}>
