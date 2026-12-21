@@ -10,7 +10,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
 import { useApp } from '@src/lib/boot'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { homeTools, homePreview } from '@src/lib/workspaces/presets'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { openingEdits } from '@src/lib/zookeeper/openingEdits'
@@ -242,13 +241,9 @@ export function ProjectZookeeperConnection({
         return
       }
       output.value = controller
-      const tabs = registry.optional(workspaceTabsService)
       const stopKey = effect(() => {
         if (!homePrompts) return
         const started = hasStartedConversation(controller)
-        const layout = tabs?.selection.value?.arrangement
-        if (layout?.definition.id === homePreview.id && !layout.arranging.value)
-          layout.collapseTemporarily(started ? homeTools : undefined)
         const id = started ? controller.currentConversationId.value : undefined
         homePrompts.setActiveKey(conversationKey(path, id))
       })
@@ -350,6 +345,7 @@ export function ProjectZookeeperPane({
           autoFocus,
           onCommand,
           onNewChat: navigation.newChat,
+          onFirstPrompt: preview ? navigation.focusConversation : undefined,
           home: preview,
           existingChat,
           homeMode: preview ? sessions?.reasoning.value : undefined,

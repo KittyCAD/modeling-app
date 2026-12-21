@@ -53,7 +53,11 @@ export const ProjectCardRenameForm = forwardRef(
             iconStart={{ icon: 'close' }}
             type="button"
             aria-label="Cancel"
-            onClick={onDismiss}
+            onClick={(event) => {
+              // The rename form sits inside the project card's link.
+              event.preventDefault()
+              onDismiss()
+            }}
           >
             <Tooltip position="left">Cancel</Tooltip>
           </ActionButton>

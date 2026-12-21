@@ -1,11 +1,22 @@
 .pane {
-  container: projectChat / size;
+  container: projectChat zookeeper / size;
   overflow-wrap: anywhere;
 }
 
 .scroll {
   /* The conversation preserves the reading position during reflow and history loads. */
   overflow-anchor: none;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 200ms ease;
+}
+
+.scroll[data-scrolling] {
+  scrollbar-color: currentColor transparent;
+  transition: none;
+}
+
+.scroll,
+.queue {
   scrollbar-width: thin;
   scrollbar-gutter: stable both-edges;
 }
@@ -265,7 +276,7 @@
   }
 }
 
-@container (height < 23rem) {
+@container zookeeper (height < 23rem) {
   .composer {
     padding-block: 4px;
     gap: 3px;
@@ -297,7 +308,7 @@
   }
 }
 
-@container (height < 16rem) {
+@container zookeeper (height < 16rem) {
   .composer {
     padding-block: 2px;
     gap: 2px;

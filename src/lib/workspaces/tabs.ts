@@ -8,6 +8,7 @@ import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
 import {
   batch,
+  computed,
   effect,
   type ReadonlySignal,
   type Signal,
@@ -140,6 +141,7 @@ export function workspaceTabId(state: unknown, locationKey: string) {
 /** One connected route supplies the picker and Settings with the same live Tab. */
 export type ActiveWorkspace = WorkspaceManagement & {
   tabId: string
+  projectHref?: (workspace?: string) => string
   openFile?: (path: string, newTab?: boolean) => void
   workspace: Workspace
   arrangement: Arrangement
@@ -151,6 +153,8 @@ export function selectedProject(tabs: ReturnType<typeof createWorkspaceTabs>) {
   return tab && tab.scope !== 'global' ? tab.opening.project.value : undefined
 }
 
+type ProjectMenuPosition = { tabId: string; left: number; top: number }
+
 export function createWorkspaceTabs(
   location?: () => Location | undefined,
   definitions?: () => readonly WorkspaceCandidate[]
@@ -158,6 +162,26 @@ export function createWorkspaceTabs(
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
+  const projectMenu = signal<ProjectMenuPosition>()
+  const lastSelected = new WeakMap<OpenProjectSession, string>()
+  const groups = computed(() => {
+    const grouped = new Map<OpenProjectSession | string, WorkspaceTab[]>()
+    for (const tab of items.value) {
+      const key =
+        tab.scope === 'global' || isHomePreview(tab) ? tab.id : tab.opening
+      const group = grouped.get(key)
+      if (group) group.push(tab)
+      else grouped.set(key, [tab])
+    }
+    return Array.from(grouped, ([key, members]) => ({
+      members,
+      tab:
+        members.find(
+          (t) =>
+            t.id === (typeof key === 'string' ? key : lastSelected.get(key))
+        ) ?? members[0],
+    }))
+  })
   // Resolving a route can create an Arrangement. Publish it before any Facet
   // reads the selection, since combining contributions must be side-effect free.
   const selection = signal<ActiveWorkspace>()
@@ -181,6 +205,9 @@ export function createWorkspaceTabs(
 
   const releases = new Map<string, () => void>()
   function activate(tab: WorkspaceTab) {
+    if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
+    if (tab.scope !== 'global' && !isHomePreview(tab))
+      lastSelected.set(tab.opening, tab.id)
     const previous = items.peek()
     batch(() => {
       items.value = previous.some(({ id }) => id === tab.id)
@@ -191,6 +218,7 @@ export function createWorkspaceTabs(
   }
 
   function close(id: string, replacing = false) {
+    if (projectMenu.peek()?.tabId === id) projectMenu.value = undefined
     if (replacing) layouts.get(id)?.delete('home.starting')
     if (!replacing) {
       batch(() => {
@@ -226,13 +254,18 @@ export function createWorkspaceTabs(
 
   return {
     items,
+    groups,
+    projectMenu,
+    setProjectMenu(request?: ProjectMenuPosition) {
+      projectMenu.value = request
+    },
     reorder(id: string, index: number) {
-      const next = items.peek().slice()
-      const from = next.findIndex((t) => t.id === id)
+      const next = groups.peek().slice()
+      const from = next.findIndex(({ tab }) => tab.id === id)
       if (from < 0 || from === index || index < 0 || index >= next.length)
         return
       next.splice(index, 0, ...next.splice(from, 1))
-      items.value = next
+      items.value = next.flatMap((group) => group.members)
     },
     activeId,
     // Multi-scope layouts keep their identity. A family of distinct presets

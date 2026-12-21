@@ -84,10 +84,7 @@ export class SafeRenderer extends Renderer {
  * Intercept clicks, find the nearby data-safe-link anchor, retrieve the href link,
  * and properly fire openExternalBrowserIfDesktop
  */
-export function attachSafeLinkHandler(
-  root: HTMLElement,
-  followProjectLink?: (href: string) => boolean
-) {
+export function attachSafeLinkHandler(root: HTMLElement) {
   const handleClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement | null
     if (!target) {
@@ -99,11 +96,6 @@ export function attachSafeLinkHandler(
       return
     }
 
-    const href = anchor.getAttribute('href')
-    if (href && followProjectLink?.(href)) {
-      e.preventDefault()
-      return
-    }
     openExternalBrowserIfDesktop(anchor.href)(
       e as unknown as React.MouseEvent<HTMLAnchorElement>
     )

@@ -20,7 +20,7 @@ import {
 import { contribute, provide, Registry } from 'plankton'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
-import Projects from '@src/lib/homeProjects/Projects'
+import Projects from '@src/lib/designAreas/Design'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   DIRECTORY_PROJECT_LIBRARY_TYPE,

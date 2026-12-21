@@ -41,7 +41,7 @@ export interface Binding {
 interface PickerProps {
   binding?: Binding
   revision?: boolean
-  select: (part: Part, projectRoot: string) => void
+  select: (part: Part) => void
 }
 
 function projectFiles(root: string, files: readonly FileEntry[]) {
@@ -223,7 +223,7 @@ export function usePartPicker({
         return
       }
       if (revision || requestedEntry === undefined) {
-        select(part, root)
+        select(part)
         return
       }
       if (!account) {
@@ -242,15 +242,12 @@ export function usePartPicker({
       else if (isErr(checked)) error = checked
       else {
         const { pdfs, transferToOrgId } = part.project
-        select(
-          {
-            source: part.source,
-            entry,
-            files: [],
-            project: { root, id, pdfs, transferToOrgId },
-          },
-          root
-        )
+        select({
+          source: part.source,
+          entry,
+          files: [],
+          project: { root, id, pdfs, transferToOrgId },
+        })
       }
     } catch {
       error =

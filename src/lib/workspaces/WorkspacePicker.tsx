@@ -38,6 +38,22 @@ export function WorkspaceOptions({
   return (
     <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
       {current && (
+        <button
+          type="button"
+          className="m-0 inline-flex h-7 items-center gap-1 rounded-md border-0 bg-transparent px-2 text-xs font-medium text-default hover:bg-3 focus-visible:outline focus-visible:outline-primary aria-pressed:bg-primary/15 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-primary/60 aria-pressed:hover:bg-primary/25"
+          aria-pressed={current.arranging.value}
+          title={
+            current.arranging.value
+              ? 'Keep changes and exit Arrange mode'
+              : 'Arrange Workspace'
+          }
+          onClick={current.arranging.value ? current.submit : current.begin}
+        >
+          <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
+          Arrange
+        </button>
+      )}
+      {current && (
         <Menu as="div" className="relative">
           <Menu.Button
             className="m-0 inline-flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent p-0 text-default hover:bg-3/60 focus-visible:outline focus-visible:outline-primary disabled:opacity-50"
@@ -48,16 +64,6 @@ export function WorkspaceOptions({
             <CustomIcon name="three-dots" className="h-4 w-4" aria-hidden />
           </Menu.Button>
           <Menu.Items className="studio-menu absolute right-0 top-full z-50 mt-1 flex w-48 flex-col p-1">
-            <Menu.Item>
-              <button
-                type="button"
-                className="menuButton"
-                onClick={current.begin}
-              >
-                Arrange
-                <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
-              </button>
-            </Menu.Item>
             <Menu.Item>
               <button
                 type="button"

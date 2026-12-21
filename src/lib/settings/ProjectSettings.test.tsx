@@ -31,20 +31,15 @@ vi.mock('@src/lib/boot', () => ({
   }),
 }))
 vi.mock('@src/components/Settings/AllSettingsFields', () => ({
-  AllSettingsFields: ({
-    searchParamTab,
-    projectReadOnly,
-  }: {
-    searchParamTab: string
-    projectReadOnly?: boolean
-  }) => (
+  AllSettingsFields: ({ searchParamTab }: { searchParamTab: string }) => (
     <div>
       <p>Editing {searchParamTab} settings</p>
-      <button disabled={searchParamTab === 'project' && projectReadOnly}>
-        Change setting
-      </button>
+      <button>Change setting</button>
     </div>
   ),
+}))
+vi.mock('@src/components/Settings/SettingsSectionsList', () => ({
+  SettingsSectionsList: () => null,
 }))
 vi.mock('@src/components/Settings/AllKeybindingsFields', () => ({
   AllKeybindingsFields: () => <p>Custom keybindings</p>,

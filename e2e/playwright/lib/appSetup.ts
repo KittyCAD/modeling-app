@@ -64,7 +64,8 @@ function modelingWorkspace(zookeeperEnabled: boolean) {
   return JSON.stringify({
     version: 4,
     workspace: 'modeling',
-    defaultVersion: 1,
+    // Version 1 would migrate the test layout and insert a Libraries column.
+    defaultVersion: 2,
     root: {
       kind: 'split',
       id: 'default',

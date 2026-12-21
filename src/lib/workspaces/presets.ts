@@ -41,28 +41,18 @@ function dashboard(top: Layout): Layout {
         children: [
           area('cad', 'global'),
           area('manufacturing', 'global'),
-          area('interface', 'global'),
+          { ...area('interface', 'global'), config: { intro: true } },
         ],
       },
     ],
   }
 }
-/** Only fold the original dashboard placements, leaving moved or replaced Areas alone. */
-export function homeTools(root: Layout): LayoutLeaf[] {
-  if (root.kind === 'area') return []
-  if (root.id !== 'home-tools') return root.children.flatMap(homeTools)
-  return root.children.filter(
-    (item): item is LayoutLeaf =>
-      item.kind === 'area' &&
-      item.id === item.areaId &&
-      ['cad', 'manufacturing', 'interface'].includes(item.areaId)
-  )
-}
-
-export const recentChats = {
-  ...area('recent-chats', 'global', 'zookeeper.recent', true),
-  autoCollapse: true,
-}
+export const recentChats = area(
+  'recent-chats',
+  'global',
+  'zookeeper.recent',
+  true
+)
 
 export const home = dashboard({
   kind: 'split',
@@ -154,8 +144,8 @@ export const modeling = {
   ],
 } satisfies Layout
 
-// The v6 toolbar follows the Files move. Keep each pane paired with its weight.
-export function designToolbar(node: Layout, version = 6): Layout {
+// Keep each Modeling pane paired with its weight when Files moves to the browser.
+function designToolbar(node: Layout): Layout {
   if (
     node.kind !== 'split' ||
     node.id !== 'left-toolbar' ||
@@ -166,7 +156,7 @@ export function designToolbar(node: Layout, version = 6): Layout {
     .map((_, index) => index)
     .filter((index) => {
       const child = node.children[index]
-      if (version >= 7 || child.kind !== 'area' || !child.collapsed) return true
+      if (child.kind !== 'area' || !child.collapsed) return true
       if (
         index === 2 &&
         child.id === 'variables' &&
@@ -199,28 +189,23 @@ export function designToolbar(node: Layout, version = 6): Layout {
   }
 }
 
-// Design originally kept Files in the next column or in the modeling toolbar.
-// Only move those placements so a rearranged sidebar stays as the user left it.
-export function stackDesignFiles(root: Layout): Layout {
+// Only move the default Files placement from the Project or Modeling layout.
+export function stackDesignFiles(content: Layout): Layout {
+  const libraries = area('home.libraries', 'global')
+  const root: Layout = {
+    kind: 'split',
+    id: 'design',
+    direction: 'horizontal',
+    sizes: [21, 79],
+    children: [libraries, content],
+  }
   if (
-    root.kind !== 'split' ||
-    root.id !== 'design' ||
-    root.direction !== 'horizontal'
+    content.kind !== 'split' ||
+    content.direction !== 'horizontal' ||
+    (content.id !== 'default' && content.id !== 'project-content')
   )
     return root
-  const [libraries, second] = root.children
-  if (libraries?.kind !== 'area' || libraries.areaId !== 'home.libraries')
-    return root
-
-  // Tabs from before Design keep the original editor nested beside Libraries.
-  const nested =
-    root.children.length === 2 &&
-    second?.kind === 'split' &&
-    second.direction === 'horizontal' &&
-    (second.id === 'default' || second.id === 'project-content')
-  const content = nested ? second : root
-  const index = nested ? 0 : 1
-  const column = content.children[index]
+  const [column] = content.children
   if (
     !column ||
     (column.kind === 'split' &&
@@ -231,7 +216,7 @@ export function stackDesignFiles(root: Layout): Layout {
   if (
     entry?.kind !== 'area' ||
     entry.id !== 'files' ||
-    (entry.areaId !== 'files' && entry.areaId !== 'home.files')
+    entry.areaId !== 'files'
   )
     return root
   const browser: Layout = {
@@ -244,21 +229,18 @@ export function stackDesignFiles(root: Layout): Layout {
   const children = [...content.children]
   const sizes = [...content.sizes]
   if (column.kind === 'split') {
-    children[index] = designToolbar({
+    children[0] = designToolbar({
       ...column,
       children: column.children.filter((item) => item !== entry),
       sizes: column.sizes.filter((_, i) => i !== 2),
     })
   } else {
-    if (!children[index + 1]) return root
-    sizes[index + 1] += sizes[index]
-    sizes.splice(index, 1)
-    children.splice(index, 1)
+    if (!children[1]) return root
+    sizes[1] += sizes[0]
+    sizes.shift()
+    children.shift()
   }
-  if (nested)
-    return { ...root, children: [browser, { ...content, children, sizes }] }
-  children[0] = browser
-  return { ...root, children, sizes }
+  return { ...root, children: [browser, { ...content, children, sizes }] }
 }
 
 // Keep the same columns before and after the first model opens. A starter

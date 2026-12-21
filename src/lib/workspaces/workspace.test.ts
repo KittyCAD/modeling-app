@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { LayoutType, type Layout } from '@src/lib/layout/types'
 import {
   createArrangement,
-  emptyId,
   updateLayout,
   leaves,
   type Layout as WorkspaceLayout,
@@ -105,77 +104,23 @@ function memory(initial: string | null = null) {
   }
 }
 describe('Workspace arrangements', () => {
-  it('removes retired file panes without losing other pane weights or a temporarily missing plugin', () => {
-    const other = area('extra', 'file', 'other.plugin')
-    const editor = area('code', 'file', 'editors.code')
-    const retired = area('instructions', 'file', 'assembly-instructions.guide')
-    const stored = memory(
-      JSON.stringify({
-        version: 3,
-        workspace: workspace.id,
-        defaultVersion: workspace.defaultVersion,
-        root: {
-          kind: 'split',
-          direction: 'horizontal',
-          id: 'custom',
-          sizes: [31, 40, 29],
-          children: [other, retired, editor],
-        },
-      })
-    )
-    const tab = createArrangement(workspace, undefined, stored)
-    expect(tab.get()).toMatchObject({
-      children: [other, editor],
-      sizes: [31, 29],
-    })
-    tab.reset({
-      ...workspace,
-      layout: area('solo', 'file', 'assembly-instructions'),
-    })
-    expect(tab.get()).toEqual(area('solo', 'global', emptyId))
-  })
-
-  it.each([
-    area('shortcut', 'project', 'factory.make', true),
-    area('shortcut', 'global', 'home.manufacture'),
-  ])(
-    'retires $areaId and moves job history to Manufacturing without changing pane sizes',
-    (shortcut) => {
-      const history = area('history', 'global', 'factory.history', true)
-      const form = area('job', 'project', 'factory.part')
-      const stored = memory(
-        JSON.stringify({
-          version: 4,
-          statusBar: { start: [], end: [], hidden: [] },
-          removedAreas: [shortcut.areaId],
-          workspace: workspace.id,
-          defaultVersion: workspace.defaultVersion,
-          root: {
-            kind: 'split',
-            direction: 'horizontal',
-            id: 'custom',
-            sizes: [16, 23, 61],
-            children: [history, shortcut, form],
-          },
-        })
-      )
-      const open = () =>
-        createArrangement(workspace, undefined, stored, [
-          { id: 'factory.part', scope: 'project' },
-          { id: 'manufacturing', scope: 'global' },
-        ])
-      const tab = open()
-      expect(tab.get()).toMatchObject({
-        children: [{ ...history, areaId: 'manufacturing' }, form],
-        sizes: [16, 61],
-      })
-      expect(tab.wasRemoved(shortcut.areaId)).toBe(false)
-      tab.set(form)
-      expect(open().get()).toEqual(form)
-      tab.reset({ ...workspace, layout: shortcut })
-      expect(open().get()).toEqual(area('shortcut', 'global', 'manufacturing'))
+  it('preserves extension IDs and split weights while their contributions are unavailable', () => {
+    const root: WorkspaceLayout = {
+      kind: 'split',
+      direction: 'horizontal',
+      id: 'custom',
+      sizes: [31, 40, 29],
+      children: [
+        area('check', 'file', 'analysis'),
+        area('writer', 'global', 'composer'),
+        area('code', 'file', 'editors.code'),
+      ],
     }
-  )
+    const storage = memory()
+    const open = () => createArrangement(workspace, undefined, storage)
+    open().set(root)
+    expect(open().get()).toEqual(root)
+  })
 
   const composer = area('home.composer', 'global')
 
@@ -207,7 +152,7 @@ describe('Workspace arrangements', () => {
       id: 'my-layout',
       direction: 'vertical',
       sizes: [60, 40],
-      children: [composer, { ...recentChats, autoCollapse: false }],
+      children: [composer, recentChats],
     }
     old.set(custom)
     const restored = createArrangement(home, undefined, storage)

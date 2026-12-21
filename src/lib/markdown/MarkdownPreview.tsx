@@ -7,13 +7,7 @@ import { useEffect, useRef, useMemo } from 'react'
 import styles from './MarkdownPreview.module.css'
 
 /** Displays the executor's rendered output; parsing and editor ownership stay outside the view. */
-export function MarkdownPreview({
-  executor,
-  followProjectLink,
-}: {
-  executor: Executor
-  followProjectLink?: (src: string | undefined, href: string) => boolean
-}) {
+export function MarkdownPreview({ executor }: { executor: Executor }) {
   useSignals()
   const root = useRef<HTMLElement>(null)
   const output = executor.output.value
@@ -22,12 +16,8 @@ export function MarkdownPreview({
   const markup = useMemo(() => ({ __html: html ?? '' }), [html])
   const running = output.running && html === undefined && error === undefined
   useEffect(() => {
-    if (root.current)
-      return attachSafeLinkHandler(
-        root.current,
-        (href) => followProjectLink?.(executor.editor.src.peek(), href) ?? false
-      )
-  }, [executor, followProjectLink])
+    if (root.current) return attachSafeLinkHandler(root.current)
+  }, [])
 
   return (
     <article

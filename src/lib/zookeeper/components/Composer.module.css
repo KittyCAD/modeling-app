@@ -28,7 +28,7 @@
 }
 
 .area {
-  container: composer / size;
+  container: composer zookeeper / size;
   position: relative;
   display: flex;
   width: 100%;

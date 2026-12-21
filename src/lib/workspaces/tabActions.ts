@@ -96,12 +96,15 @@ export function createTabActions(
         })
         return
       }
-      const current = store.items.peek()
-      const index = current.findIndex((tab) => tab.id === store.activeId.peek())
-      if (index >= 0 && ids.has(current[index].id)) {
+      const groups = store.groups.peek()
+      const index = groups.findIndex(
+        ({ tab }) => tab.id === store.activeId.peek()
+      )
+      if (index >= 0 && ids.has(groups[index].tab.id)) {
         const neighbor =
-          current.slice(index + 1).find((tab) => !ids.has(tab.id)) ??
-          current.slice(0, index).findLast((tab) => !ids.has(tab.id))
+          groups[index].members.find((tab) => !ids.has(tab.id)) ??
+          groups.slice(index + 1).find(({ tab }) => !ids.has(tab.id))?.tab ??
+          groups.slice(0, index).findLast(({ tab }) => !ids.has(tab.id))?.tab
         let switched = false
         await transitionTab(store, neighbor ?? 'empty', async () => {
           if (!stillCurrent() || unsaved().length) return
@@ -123,10 +126,18 @@ export function createTabActions(
 
   return {
     // Opening and selecting have different destinations regardless of which Areas are visible.
-    openProject: async (entry: Parameters<typeof recentProjectHref>[0]) => {
-      const href = recentProjectHref(entry, 'design')
+    openProject: async (
+      entry: Parameters<typeof recentProjectHref>[0],
+      contributedWorkspace?: string
+    ) => {
+      const href = recentProjectHref(entry, contributedWorkspace ?? 'design')
       const router = getRouter()
-      if (href && router) await openNewTab(store, router.navigate, href)
+      if (!href || !router) return
+      const tab = store.items
+        .peek()
+        .find((item) => item.id === store.activeId.peek())
+      if (tab && contributedWorkspace) return leaveTabs([tab], href)
+      await openNewTab(store, router.navigate, href)
     },
     selectProject: async (entry: Parameters<typeof recentProjectHref>[0]) => {
       const active = store.selection.peek()
@@ -148,7 +159,9 @@ export function createTabActions(
       )
     },
     closeTab: (id = store.activeId.peek()) =>
-      leaveTabs(store.items.peek().filter((tab) => tab.id === id)),
+      leaveTabs(
+        store.groups.peek().find((group) => group.tab.id === id)?.members ?? []
+      ),
     closeAll: () => leaveTabs(store.items.peek()),
   }
 }

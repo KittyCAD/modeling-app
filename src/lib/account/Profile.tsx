@@ -1,4 +1,3 @@
-import { CustomIcon } from '@src/components/CustomIcon'
 import { type Client, type UserOrgInfo, users } from '@kittycad/lib'
 import { useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
@@ -11,7 +10,6 @@ import {
   saveErrorMessage,
   saveUser,
   Section,
-  SwitchFace,
   useResource,
   useSharedResource,
 } from '@src/lib/account/resources'
@@ -83,26 +81,26 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
   return (
     <>
       <section aria-label="Account details" className={styles.section}>
-        <div className={styles.profileHeader}>
-          <div className={styles.identity}>
+        <div className={row}>
+          <div className="flex min-w-0 items-center gap-3">
             {user.image ? (
               <img
-                className="size-16 shrink-0 rounded-full object-cover"
+                className="size-12 shrink-0 rounded-full object-cover"
                 src={user.image}
                 alt=""
               />
             ) : (
               <span
                 aria-hidden="true"
-                className="grid size-16 shrink-0 place-items-center rounded-full bg-2 text-xl font-medium"
+                className="grid size-12 shrink-0 place-items-center rounded-full bg-2 text-lg font-medium"
               >
                 {displayName[0].toUpperCase()}
               </span>
             )}
             <div className="min-w-0">
-              <h3 className="text-xl font-medium tracking-tight">
+              <p className="text-lg font-medium tracking-tight">
                 {displayName}
-              </h3>
+              </p>
               <p className="text-2">{user.email}</p>
             </div>
           </div>
@@ -119,7 +117,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
         {original ? (
           <form
             aria-label="Account details"
-            className={styles.section}
+            className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault()
               void submit(new FormData(event.currentTarget))
@@ -145,7 +143,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
                 Could not save your profile. {error}
               </p>
             )}
-            <div className={styles.formActions}>
+            <div className="flex flex-wrap gap-2">
               <ActionButton
                 Element="button"
                 variant="primary"
@@ -170,52 +168,43 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
           </form>
         ) : (
           <dl className={styles.fields}>
-            {fields
-              .filter(([key]) => values[key]?.trim())
-              .map(([key, label]) => (
-                <div key={key}>
-                  <dt>{label}</dt>
-                  <dd>{values[key]}</dd>
-                </div>
-              ))}
+            {fields.map(([key, label]) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>{values[key] || '—'}</dd>
+              </div>
+            ))}
           </dl>
         )}
-        <div className="grid gap-1 text-xs text-2">
-          {org && (
-            <div className={row}>
-              <span>
-                {org.name && <>{org.name} · </>}
-                {org.role === 'admin' ? 'Administrator' : 'Member'}
-              </span>
-              <Link to="/account/organization">Organization settings</Link>
-            </div>
-          )}
-          {methods.data ? (
-            <p className="text-2">
-              Sign-in methods ·{' '}
-              {[
-                'Email',
-                ...methods.data.map((method) =>
-                  method === 'github'
-                    ? 'GitHub'
-                    : method === 'saml'
-                      ? 'SAML'
-                      : method.charAt(0).toUpperCase() +
-                        method.slice(1).replace('_', ' ')
-                ),
-              ].join(', ')}
-            </p>
-          ) : (
-            <LoadStatus {...methods} label="sign-in methods" />
-          )}
-        </div>
+        {org && (
+          <div className={row}>
+            <span>
+              {org.name} · {org.role === 'admin' ? 'Administrator' : 'Member'}
+            </span>
+            <Link to="/account/organization">Organization settings</Link>
+          </div>
+        )}
+        {methods.data ? (
+          <p className="text-2">
+            Sign-in methods ·{' '}
+            {[
+              'Email',
+              ...methods.data.map((method) =>
+                method === 'github'
+                  ? 'GitHub'
+                  : method === 'saml'
+                    ? 'SAML'
+                    : method.charAt(0).toUpperCase() +
+                      method.slice(1).replace('_', ' ')
+              ),
+            ].join(', ')}
+          </p>
+        ) : (
+          <LoadStatus {...methods} label="sign-in methods" />
+        )}
       </section>
       <Preferences {...props} />
-      <details className={styles.deletion} open={!!user.deletion_scheduled}>
-        <summary>
-          <CustomIcon name="caretDown" aria-hidden="true" className="size-3" />
-          Delete account
-        </summary>
+      <Section title="Delete account">
         <p className="text-2">
           {user.deletion_scheduled
             ? 'Your account is scheduled for deletion.'
@@ -226,7 +215,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
             Review account deletion
           </Link>
         </div>
-      </details>
+      </Section>
     </>
   )
 }
@@ -262,16 +251,15 @@ function Preferences(props: AccountProps) {
     <Section title="Notification preferences">
       {state ? (
         <>
-          <label className={styles.preference}>
-            <span>Receive product updates and release notes by email</span>
+          <label className="flex items-start gap-2">
             <input
               type="checkbox"
-              className="sr-only"
+              className="mt-1"
               disabled={pending}
               checked={state.is_subscribed || waiting}
               onChange={(event) => void change(event.target.checked)}
             />
-            <SwitchFace enabled={state.is_subscribed || waiting} />
+            <span>Receive product updates and release notes by email</span>
           </label>
           {waiting && (
             <div className={row}>

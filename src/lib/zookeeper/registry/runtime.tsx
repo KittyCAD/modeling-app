@@ -1,3 +1,5 @@
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import { openAndRevealArea } from '@src/lib/workspaces/automation'
 import {
   type ChatSelection,
   homeComposerPrompts,
@@ -982,6 +984,7 @@ const conversationDirectory = defineFactory({
       }
     }
     const presentation = signal<{
+      activePath?: () => string | undefined
       controller: ZookeeperSessionController
       opening?: OpenProjectSession
     }>()
@@ -1080,6 +1083,9 @@ const conversationDirectory = defineFactory({
         catalog,
         selection,
         projectController,
+        visibility,
+        shell,
+        auth: authInputs.authService,
         presentation,
         accountId,
         composer,
@@ -1373,6 +1379,30 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         />
       </Suspense>
     )
+    // Home captures mode and attachments while composing. Plain prompts
+    // follow the receiving project's current mode.
+    function deliver(
+      controller: ZookeeperSessionController,
+      prompt: HomePrompt | string
+    ) {
+      const mode = settingsInputs.settingsService.current.peek()?.current.peek()
+        .app.zookeeperMode
+      const message =
+        typeof prompt === 'string'
+          ? { text: prompt, mode: mode?.project ?? mode?.user, attachments: [] }
+          : prompt
+      try {
+        return controller.sendOrQueue(
+          message.text,
+          message.mode,
+          message.attachments
+        )
+      } catch (error) {
+        reportRejection(error)
+        return false
+      }
+    }
+
     type Intent =
       | { type: 'select'; conversationId?: string }
       | { type: 'prompt'; prompt: string }
@@ -1520,15 +1550,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
               return
             }
             pendingDestination.value = undefined
-            const { text, mode, attachments } = intent.prompt
-            let accepted = false
-            try {
-              accepted = controller.sendOrQueue(text, mode, attachments)
-            } catch (error) {
-              reportRejection(error)
-            }
-            finish(accepted)
-            return
+            return finish(deliver(controller, intent.prompt))
           }
           if (controller?.projectPath !== request.projectPath) return
           pendingDestination.value = undefined
@@ -1537,10 +1559,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             return
           }
           home.setPaneOpen(true)
-          const mode = settingsInputs.settingsService.current
-            .peek()
-            ?.current.peek().app.zookeeperMode
-          controller.sendOrQueue(intent.prompt, mode?.project ?? mode?.user, [])
+          deliver(controller, intent.prompt)
         })
         return () => {
           stopDestination?.()
@@ -1559,8 +1578,93 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           Component: ProjectDrawer,
         })),
         provide(zookeeperQuickPromptService, {
-          attach(controller, session) {
-            const current = { controller, opening: session }
+          forProject(session) {
+            const workspace = directory.visibility.current.value
+            const arrangement = workspace?.active.value
+            const current = () =>
+              opening.value === session &&
+              !session.signal.aborted &&
+              session.project.value.metadata.readWriteAccess &&
+              directory.visibility.current.value?.active.value === arrangement
+            if (!workspace || !arrangement || !current()) return
+            const attached = presentation.value
+            const controller = attached?.controller
+            const conversation = controller?.currentConversationId.value
+            const account = accountId.value
+            const reveal = () => {
+              if (!current())
+                return new Error(
+                  'Return to the original project and try again.'
+                )
+              const result = openAndRevealArea(arrangement, zookeeperArea)
+              return result instanceof Error ? result : undefined
+            }
+            return {
+              visible: workspace.isOpen(zookeeperArea.id),
+              reveal,
+              ask(prompt) {
+                const problem = reveal()
+                if (problem) return problem
+                const path = session.project.peek().contents.path
+                const state = controller?.actor.getSnapshot().context
+                if (
+                  !controller ||
+                  !account ||
+                  accountId.peek() !== account ||
+                  attached?.opening !== session ||
+                  presentation.peek() !== attached ||
+                  controller.projectPath !== path ||
+                  controller.showManualConnect.peek() ||
+                  state?.abruptlyClosed ||
+                  state?.setupFailed ||
+                  state?.accessDeniedCode
+                )
+                  return new Error(
+                    'Connect Zookeeper to this project, then try again.'
+                  )
+                if (
+                  controller.currentConversationId.peek() !== conversation ||
+                  controller.isClearingChat.peek() ||
+                  controller.hasPendingWork.peek() ||
+                  controller.queue.peek().length
+                )
+                  return new Error(
+                    'Wait for Zookeeper to finish, then try again.'
+                  )
+                const source =
+                  attached.activePath?.() ?? controller.activeFilePath?.()
+                if (
+                  !source ||
+                  !directory.shell.projectSessionService.current
+                    .peek()
+                    ?.listFiles()
+                    .some((file) => file.path === source)
+                )
+                  return new Error(
+                    'Open a file in this project, then try again.'
+                  )
+                // Starting a conversation switches draft keys. Never strand unsent text or attachments.
+                if (
+                  composer.current.peek()?.activeKey.peek() ===
+                    firstPromptKey(path) &&
+                  drafts.current
+                    .peek()
+                    ?.current.peek()
+                    .firstPrompts.peek()
+                    .some((draft) => draft.projectPath === path)
+                )
+                  return new Error(
+                    'Finish your unsent Zookeeper message, then try again.'
+                  )
+                if (deliver(controller, prompt)) return
+                return new Error(
+                  'Could not ask Zookeeper. Check the project chat and try again.'
+                )
+              },
+            }
+          },
+          attach(controller, session, activePath) {
+            const current = { controller, opening: session, activePath }
             presentation.value = current
             const sessions = composer.current.peek()
             const selected = sessions?.selection.peek()

@@ -28,7 +28,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings search publishes tab and hash (useLocation, useNavigate).
 import { useLocation, useNavigate } from 'react-router-dom'
 
-type ExtendedSettingsLevel = SettingsLevel | 'keybindings' | 'plugins'
+type ExtendedSettingsLevel = SettingsLevel | 'keybindings'
 
 interface SettingsSearchBarProps {
   keybinding?: string
@@ -99,7 +99,7 @@ export function SettingsSearchBar({
                 name: settingName,
                 description: s.description ?? '',
                 displayName: s.title ?? formatSettingsLabel(settingName),
-                level: category === 'plugins' ? ('plugins' as const) : l,
+                level: l,
               }))
           })
       ),
@@ -166,8 +166,7 @@ export function SettingsSearchBar({
             {...noAutofillInputProps}
             ref={inputRef}
             onChange={(event) => setQuery(event.target.value)}
-            aria-label="Search settings"
-            className="min-w-0 w-full bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
+            className="w-full bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
             placeholder={
               keybinding ? `Search settings (${keybinding})` : 'Search settings'
             }
@@ -183,9 +182,7 @@ export function SettingsSearchBar({
               className="flex flex-col items-start gap-2 px-4 py-2"
             >
               <p className="flex-grow text-base capitalize m-0 leading-none">
-                {option.level} ·{' '}
-                {option.level !== 'plugins' && `${option.category} · `}
-                {option.displayName}
+                {option.level} · {option.category} · {option.displayName}
               </p>
               {option.description && (
                 <p className="text-xs leading-tight text-2">

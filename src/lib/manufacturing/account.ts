@@ -1,54 +1,27 @@
+import type { App } from '@src/lib/app'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { Part } from '@src/lib/manufacturing/part'
-import { factory, type FactoryCustomerJobSummary } from '@kittycad/lib'
-import { validate } from 'uuid'
-import { signal } from '@preact/signals-core'
+import {
+  createSubmission,
+  type Submission,
+} from '@src/lib/manufacturing/submission'
+import { type FactoryCustomerJobSummary, factory } from '@kittycad/lib'
+import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { createKCClient } from '@src/lib/kcClient'
 import {
   loadCatalog,
-  submitJob,
   type Order,
   type Outcome,
+  submitJob,
   type submittedModels,
 } from '@src/lib/manufacturing/api'
+import { validate } from 'uuid'
 
-export interface PartSpecs {
-  fields: Readonly<Record<string, string>>
-  pdfs: readonly string[]
-}
+import { type FactoryDraft, draftActions } from '@src/lib/manufacturing/draft'
 
-// New requests follow saved file paths until submit. Revisions keep their pins.
-// Keep one quote in memory for this signed-in account across project changes.
-export interface FactoryDraft {
-  opening?: OpenProjectSession
-  parts?: Part[]
-  // Only Add part promotes a selection into the order.
-  candidate?: Part
-  // All panes edit one submission. Keep row changes separate until Save part.
-  editing?: { part: Part; specs: PartSpecs }
-  shipping?: boolean
-  copyUncertain?: boolean
-  picking?: number
-  jobId?: string
-  jobVersionId?: string
-  projectRoot?: string
-  order?: Order
-  receipt?: Extract<Outcome, { kind: 'submitted' }>
-  fields?: Readonly<Record<string, string>>
-}
-
-export function hasSubmissionChanges(draft: FactoryDraft) {
-  return (
-    !draft.receipt &&
-    !!(
-      draft.parts?.length ||
-      draft.jobId ||
-      draft.order ||
-      draft.candidate?.drawings?.length ||
-      Object.keys(draft.fields ?? {}).length
-    )
-  )
-}
+export {
+  type FactoryDraft,
+  hasSubmissionChanges,
+} from '@src/lib/manufacturing/draft'
 
 export interface RecentJob {
   id: string
@@ -56,7 +29,7 @@ export interface RecentJob {
   status: string
   createdAt?: string
   updatedAt?: string
-  tone?: 'active' | 'pending' | 'complete'
+  tone?: 'new' | 'active' | 'pending' | 'complete'
   projectId?: string
   partCount?: number
   jobVersionId?: string
@@ -78,11 +51,14 @@ export function summary(
     jobVersionId: job.current_version_id,
     title: 'Job ' + job.id.slice(0, 8),
     status: status.charAt(0).toUpperCase() + status.slice(1),
-    tone: /complete|deliver|shipped/i.test(status)
-      ? 'complete'
-      : /new|quoting|pending/i.test(status)
-        ? 'pending'
-        : 'active',
+    tone:
+      job.status === 'new'
+        ? 'new'
+        : /complete|deliver|shipped/i.test(status)
+          ? 'complete'
+          : /quoting|pending/i.test(status)
+            ? 'pending'
+            : 'active',
   }
 }
 
@@ -98,10 +74,11 @@ function sameSubmission(job: RecentJob, cached?: RecentJob) {
 }
 
 export function createFactoryAccount(
-  token: string,
+  token: string | (() => string),
   org: boolean,
-  owner: string,
-  orgId?: string
+  owner: string | (() => string),
+  orgId?: string,
+  verified: () => boolean = () => true
 ) {
   const lifetime = new AbortController()
   const draft = signal<FactoryDraft>({})
@@ -112,8 +89,16 @@ export function createFactoryAccount(
   const readingPart = signal<AbortSignal>()
   const pending = signal(false)
   const uncertain = signal(false)
+  const available = () =>
+    verified() &&
+    !lifetime.signal.aborted &&
+    !pending.peek() &&
+    !uncertain.peek()
   const clientFor = (signal: AbortSignal) =>
-    createKCClient(token, undefined, { signal, cache: 'no-store' })
+    createKCClient(typeof token === 'string' ? token : token(), undefined, {
+      signal,
+      cache: 'no-store',
+    })
   let listing: AbortController | undefined
   async function refresh(pageToken?: string) {
     listing?.abort()
@@ -153,20 +138,29 @@ export function createFactoryAccount(
       ? factory.get_org_factory_job(params)
       : factory.get_user_factory_job(params)
   }
-  return {
-    owner,
+  const account = {
+    submission(
+      app: App,
+      expected: FactoryDraft,
+      opening?: OpenProjectSession
+    ): Submission {
+      return createSubmission(app, account, draft, expected, opening)
+    },
+    get owner() {
+      return typeof owner === 'string' ? owner : owner()
+    },
     org,
     orgId,
     clientFor,
     lifetime: lifetime.signal,
-    draft,
+    verified,
+    draft: draft as ReadonlySignal<FactoryDraft>,
+    ...draftActions(draft, available),
     canReplace(submission: FactoryDraft) {
       return (
-        !lifetime.signal.aborted &&
+        available() &&
         draft.peek() === submission &&
-        !pending.peek() &&
         !readingPart.peek() &&
-        !uncertain.peek() &&
         !submission.copyUncertain
       )
     },
@@ -201,7 +195,7 @@ export function createFactoryAccount(
     // and may finish after the initiating Area closes.
     async submit(order: Order): Promise<Outcome> {
       const { signal } = lifetime
-      if (signal.aborted || pending.peek() || uncertain.peek())
+      if (!available())
         return {
           kind: 'rejected',
           message: 'Check your Zoo Manufacturing jobs before submitting.',
@@ -231,7 +225,7 @@ export function createFactoryAccount(
             base.order !== order ||
             base.jobId !== order.jobId ||
             latest.job.id !== order.jobId ||
-            latest.project_id !== order.lines[0]?.part.project?.id ||
+            latest.project_id !== order.parts[0]?.project?.id ||
             latest.job.current_version_id !== base.jobVersionId ||
             latest.current_version.id !== base.jobVersionId
           )
@@ -241,20 +235,24 @@ export function createFactoryAccount(
                 'This job has changed. Cancel this revision and reopen the job in Manufacturing to start from its latest version.',
             }
         }
-        const outcome = await submitJob(clientFor(signal), org, order, signal)
+        const outcome = await submitJob(
+          clientFor(signal),
+          org,
+          order,
+          signal,
+          verified
+        )
         if (signal.aborted) return { kind: 'uncertain' }
         if (outcome.kind === 'submitted') {
           listing?.abort()
           loading.value = false
           failed.value = false
-          const first = order.lines[0].part
           const row = summary({
             ...outcome,
-            project_id: first.project?.id,
-            part_count: order.lines.length,
+            project_id: order.parts[0].project.id,
+            part_count: order.parts.length,
           })
-          if (row.projectId) row.submitted = outcome.submitted
-          else row.title = order.lines.map((line) => line.part.entry).join(', ')
+          row.submitted = outcome.submitted
           history.value = [
             row,
             ...history.peek().filter((job) => job.id !== outcome.id),
@@ -267,5 +265,6 @@ export function createFactoryAccount(
       }
     },
   }
+  return account
 }
 export type FactoryAccount = ReturnType<typeof createFactoryAccount>

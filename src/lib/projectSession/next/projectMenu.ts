@@ -11,6 +11,18 @@ export interface ProjectMenuItemProps {
   close: () => void
 }
 
+// The tab menu restores focus on unmount. Give the command input focus afterward.
+export function openProjectMenuCommand(
+  { session, close }: Pick<ProjectMenuItemProps, 'session' | 'close'>,
+  open: () => void
+) {
+  if (session.signal.aborted) return
+  close()
+  requestAnimationFrame(() => {
+    if (!session.signal.aborted) open()
+  })
+}
+
 export interface ProjectMenuItem {
   id: string
   group: ProjectMenuGroup

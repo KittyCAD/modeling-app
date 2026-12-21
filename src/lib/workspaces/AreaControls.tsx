@@ -22,7 +22,6 @@ import {
 } from '@src/lib/workspaces/layoutEdits'
 
 export type Editing = {
-  reveal?: boolean
   pins: (item: LayoutLeaf) => { label: string; run: () => void }[]
   track: (point?: Point) => void
   start: (

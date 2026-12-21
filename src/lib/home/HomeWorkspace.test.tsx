@@ -1,9 +1,8 @@
 import viewer from '@src/lib/viewer/registry'
-import projectAreas from '@src/lib/homeProjects/registry'
+import { projectAreas } from '@src/lib/designAreas/registry'
 import { useMemo } from 'react'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
 import { useSignals } from '@preact/signals-react/runtime'
-import { signal } from '@preact/signals-core'
 import {
   act,
   cleanup,
@@ -40,7 +39,7 @@ vi.mock('@src/lib/home/Libraries', () => ({
   default: () => <p>Project browser</p>,
 }))
 vi.mock('@src/lib/home/Welcome', () => ({ default: () => <p>Welcome</p> }))
-vi.mock('@src/lib/homeProjects/Projects', () => ({
+vi.mock('@src/lib/designAreas/Design', () => ({
   default: () => <div>Projects</div>,
 }))
 vi.mock('@src/lib/zookeeper/components/HomeComposer', () => ({
@@ -89,14 +88,14 @@ async function setup() {
         ),
       },
     ],
-    { initialEntries: ['/home?workspace=homebase'] }
+    { initialEntries: ['/home?workspace=home'] }
   )
   render(<RouterProvider router={router} />)
   await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
   return { router, providers }
 }
 
-it('falls back to Home for an old Homebase link and keeps the composer available in Design', async () => {
+it('falls back to Home for the former Libraries link and keeps the composer available in Design', async () => {
   const { router } = await setup()
   const tabs = registry.required(workspaceTabsService)
   expect(tabs.selection.peek()?.workspace.id).toBe('home.dashboard')
@@ -116,8 +115,7 @@ it('falls back to Home for an old Homebase link and keeps the composer available
   ).toBeVisible()
 })
 
-it('reclaims empty chat space on Home and respects manual collapse when chats arrive', async () => {
-  const empty = signal(true)
+it('keeps Recent Chats reachable without replacing the Home prompt', async () => {
   const { providers } = await setup()
   await act(async () => {
     await registry.replace(providers, [
@@ -128,7 +126,6 @@ it('reclaims empty chat space on Home and respects manual collapse when chats ar
           id: 'zookeeper.recent',
           label: 'Recent Chats',
           icon: 'chat',
-          empty,
           Component: () => <div>History</div>,
         })
       ),
@@ -136,27 +133,16 @@ it('reclaims empty chat space on Home and respects manual collapse when chats ar
   })
   const prompt = screen.getByRole('textbox', { name: 'Ask Zookeeper' })
   expect(screen.queryByRole('region', { name: 'Recent Chats' })).toBeNull()
-  expect(
-    screen.queryByRole('button', { name: 'Expand Recent Chats' })
-  ).toBeNull()
-  act(() => {
-    empty.value = false
-  })
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Recent Chats' }))
   expect(await screen.findByText('History')).toBeVisible()
   expect(screen.getByRole('textbox', { name: 'Ask Zookeeper' })).toBe(prompt)
   fireEvent.click(screen.getByRole('button', { name: 'Collapse Recent Chats' }))
-  act(() => {
-    empty.value = true
-  })
-  act(() => {
-    empty.value = false
-  })
   expect(
     screen.getByRole('button', { name: 'Expand Recent Chats' })
   ).toBeVisible()
 })
 
-it('preserves existing live Areas when restoring a layout with retired panes', () => {
+it('removes Project Drawer without changing the weights of its neighbors', () => {
   const composer = area('composer', 'global', 'home.composer')
   const jobs = area('jobs', 'global', 'manufacturing')
   const arrangement = createArrangement({
@@ -168,16 +154,8 @@ it('preserves existing live Areas when restoring a layout with retired panes', (
       kind: 'split',
       id: 'saved',
       direction: 'horizontal',
-      sizes: [5, 35, 5, 5, 5, 5, 45],
-      children: [
-        area('home.chat', 'global'),
-        composer,
-        area('home.widgets', 'global'),
-        area('home.manufacture', 'global'),
-        area('factory.history', 'global'),
-        area('zookeeper.projectDrawer', 'global'),
-        jobs,
-      ],
+      sizes: [35, 20, 45],
+      children: [composer, area('zookeeper.projectDrawer', 'global'), jobs],
     },
   })
   expect(arrangement.get()).toMatchObject({

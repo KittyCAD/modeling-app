@@ -10,7 +10,6 @@ import {
   normalizeVisibleKeymapWhen,
   serializeKeymapWhen,
 } from '@src/components/Settings/keybindingRows'
-import { ModifiedSettingButton } from '@src/components/Settings/ModifiedSettingButton'
 import Tooltip from '@src/components/Tooltip'
 import { useApp } from '@src/lib/boot'
 import type { Command } from '@src/lib/commandTypes'
@@ -112,8 +111,8 @@ export const AllKeybindingsFields = forwardRef(
     }
 
     return (
-      <div className="relative min-h-0">
-        <div ref={scrollRef} className="flex h-full flex-col gap-3 px-2 pr-4">
+      <div className="relative overflow-y-auto pb-16">
+        <div ref={scrollRef} className="flex flex-col gap-3 px-2 pr-4">
           <div>
             <div className="flex items-center gap-2">
               <button
@@ -135,10 +134,10 @@ export const AllKeybindingsFields = forwardRef(
               </button>
             </div>
           </div>
-          <div className="overflow-auto pb-16">
+          <div className="overflow-x-auto">
             <table className="w-full min-w-[920px] border-collapse text-left">
-              <thead className="sticky top-0 z-10 bg-default">
-                <tr className="border-0 border-b border-solid b-4 text-xs text-2">
+              <thead className="sticky top-0 z-10 bg-chalkboard-10 dark:bg-chalkboard-100">
+                <tr className="border-0 border-b border-solid border-chalkboard-30 text-xs uppercase text-chalkboard-60 dark:border-chalkboard-80 dark:text-chalkboard-50">
                   <th className="px-2 py-2 font-medium">Title</th>
                   <th className="px-2 py-2 font-medium">Keystrokes</th>
                   <th className="px-2 py-2 font-medium">Arguments</th>
@@ -292,19 +291,13 @@ function KeybindingTableRow({
     >
       <td className="px-2 py-3">
         <div className="flex min-w-48 items-center gap-2">
-          <h3 className="m-0 text-sm font-medium capitalize">{row.title}</h3>
-          {row.state === 'override' && (
-            <ModifiedSettingButton
-              title={row.title}
-              resetLabel="Restore default keybinding"
-              onReset={restore}
-            />
-          )}
+          <h3 className="m-0 text-base font-normal capitalize tracking-wide">
+            {row.title}
+          </h3>
+          {row.state === 'override' && <StateChip>User override</StateChip>}
           {isUnbound && <StateChip>Unbound</StateChip>}
         </div>
-        <code className="block font-mono text-[11px] leading-4 text-2">
-          {row.command}
-        </code>
+        <code className="block text-xs font-mono text-2">{row.command}</code>
       </td>
       <td className="px-2 py-3">
         {isUnbound ? (
@@ -357,7 +350,7 @@ function KeybindingTableRow({
         <div className="flex min-w-36 items-center justify-between gap-2">
           <span className="text-sm">{row.source}</span>
           <div className="flex items-center gap-1">
-            {isUnbound && (
+            {(row.state === 'override' || row.state === 'unbound') && (
               <IconButton
                 label="Restore default keybinding"
                 icon="refresh"
@@ -450,7 +443,7 @@ function NewKeybindingRow({
           onChange={(event) => setTitle(event.target.value)}
         />
         <SearchableTextField
-          className="w-64 font-mono text-[11px] leading-4"
+          className="w-64 font-mono text-xs"
           value={command}
           placeholder="command.id"
           options={commandOptions}
@@ -705,10 +698,10 @@ function WhenField({
             context === CODE_EDITOR_FOCUSED_KEYMAP_SCOPE)
         const chipClassName = isTypingCollision
           ? 'inline-flex items-center gap-1 rounded border border-destroy-50 bg-destroy-10 px-1.5 py-0.5 text-xs text-destroy-80 dark:border-destroy-60 dark:bg-destroy-80/20 dark:text-destroy-30'
-          : 'inline-flex items-center gap-1 rounded bg-2 px-1.5 py-0.5 text-[11px] leading-[14px] text-2'
+          : 'inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-xs text-primary dark:bg-primary/20'
         const removeButtonClassName = isTypingCollision
           ? 'm-0 border-0 bg-transparent p-0 text-destroy-80 dark:text-destroy-30'
-          : 'm-0 border-0 bg-transparent p-0 text-2 hover:text-default'
+          : 'm-0 border-0 bg-transparent p-0 text-primary'
 
         return (
           <span key={context} className={`relative ${chipClassName}`}>
@@ -817,16 +810,13 @@ function KeystrokesField({
   return (
     <button
       type="button"
-      className={`flex min-h-8 min-w-36 flex-wrap items-center gap-1.5 rounded-md border-none px-1 py-1 text-left focus-visible:ring-2 focus-visible:ring-primary ${isListening ? 'bg-primary/5 ring-1 ring-primary' : 'hover:ring-1 hover:ring-[color-mix(in_srgb,var(--primary)_82%,black)]'}`}
+      className="flex min-h-8 min-w-36 flex-wrap items-center gap-2 border-chalkboard-30 px-2 py-1 text-left dark:border-chalkboard-70"
       onClick={onStartListening}
       onBlur={onStopListening}
     >
       {value.length > 0 ? (
         value.map((chord, index) => (
-          <kbd
-            key={`${chord}-${index}`}
-            className="rounded border b-4 bg-2 px-1.5 py-0.5 font-mono text-xs leading-4 text-default"
-          >
+          <kbd key={`${chord}-${index}`} className="hotkey text-base">
             {formatKeymapChord(chord)}
           </kbd>
         ))

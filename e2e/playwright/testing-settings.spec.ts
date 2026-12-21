@@ -5,10 +5,12 @@ import {
   TEST_SETTINGS_DEFAULT_THEME,
   TEST_SETTINGS_KEY,
 } from '@e2e/playwright/storageStates'
-import { createProject } from '@e2e/playwright/lib/projectSupport'
+import {
+  createProject,
+  selectProjectAction,
+} from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import {
-  selectSettingsCategory,
   settingsToToml,
   tomlToSettings,
 } from '@e2e/playwright/lib/settingsSupport'
@@ -167,7 +169,7 @@ test.describe(
       const settingInput = page.locator('#defaultUnit').getByRole('combobox')
 
       await test.step(`Open the settings modal`, async () => {
-        await page.getByRole('link', { name: 'Settings' }).last().click()
+        await selectProjectAction(page, 'Project settings')
         await expect(
           page.getByRole('heading', { name: 'Settings', exact: true })
         ).toBeVisible()
@@ -175,19 +177,16 @@ test.describe(
 
       await test.step('Check settings initial values', async () => {
         await settingsSwitchTab(page)('proj')
-        await selectSettingsCategory(page, 'Modeling')
+        await settingInput.scrollIntoViewIfNeeded()
         await expect(settingInput).toHaveValue(settingValues.project)
 
         await settingsSwitchTab(page)('user')
-        await expect(settingInput).toHaveCount(0)
-        await selectSettingsCategory(page, 'Modeling')
-        await expect(page.getByTestId('theme')).toHaveCount(0)
         await expect(settingInput).toHaveValue(settingValues.user)
       })
 
       await test.step('Reset user settings', async () => {
         // Click the reset settings button.
-        await selectSettingsCategory(page, 'Resets')
+        await resetButton('user').scrollIntoViewIfNeeded()
         await resetButton('user').click()
 
         await expect(async () => {
@@ -199,12 +198,11 @@ test.describe(
         }).toPass({ timeout: 5_000 })
 
         // Verify it is now set to the inherited default value
-        await selectSettingsCategory(page, 'Modeling')
+        await settingInput.scrollIntoViewIfNeeded()
         await expect(settingInput).toHaveValue(settingValues.default)
 
         await test.step('Check that the project settings did not change', async () => {
           await settingsSwitchTab(page)('proj')
-          await selectSettingsCategory(page, 'Modeling')
           await expect(settingInput).toHaveValue(settingValues.project)
         })
       })
@@ -246,7 +244,7 @@ test.describe(
       })
       await test.step('Setup', async () => {
         await homePage.openProject('test')
-        await expect(page.getByTestId('project-sidebar-toggle')).toContainText(
+        await expect(page.getByTestId('app-header-project-name')).toContainText(
           'test'
         )
       })
@@ -261,7 +259,7 @@ test.describe(
         page.getByText(`${level}-level settings were reset`)
 
       await test.step(`Open the settings modal`, async () => {
-        await page.getByRole('link', { name: 'Settings' }).last().click()
+        await selectProjectAction(page, 'Project settings')
         await expect(
           page.getByRole('heading', { name: 'Settings', exact: true })
         ).toBeVisible()
@@ -269,29 +267,26 @@ test.describe(
 
       await test.step('Check settings initial values', async () => {
         await settingsSwitchTab(page)('user')
-        await selectSettingsCategory(page, 'Modeling')
         await expect(settingInput).toHaveValue(settingValues.user)
         // Verify we're looking at the project-level settings
         await settingsSwitchTab(page)('proj')
-        await selectSettingsCategory(page, 'Modeling')
         await expect(settingInput).toHaveValue(settingValues.project)
       })
 
       await test.step('Reset project settings', async () => {
         // Click the reset settings button.
-        await selectSettingsCategory(page, 'Resets')
+        await resetButton('project').scrollIntoViewIfNeeded()
         await resetButton('project').click()
 
         await expect(resetToast('project')).toBeVisible()
         await expect(resetToast('project')).not.toBeVisible()
 
         // Verify it is now set to the inherited user value
-        await selectSettingsCategory(page, 'Modeling')
+        await settingInput.scrollIntoViewIfNeeded()
         await expect(settingInput).toHaveValue(settingValues.user)
 
         await test.step('Check that the user settings did not change', async () => {
           await settingsSwitchTab(page)('user')
-          await selectSettingsCategory(page, 'Modeling')
           await expect(settingInput).toHaveValue(settingValues.user)
         })
       })
@@ -450,13 +445,10 @@ test.describe(
           await editorFixture.expectNormalizedCode(kclCylinder)
         })
 
-        const settingsOpenButton = page.getByRole('link', {
-          name: 'settings Settings',
-        })
         const settingsCloseButton = page.getByTestId('settings-close-button')
 
         await test.step('Open and close settings', async () => {
-          await settingsOpenButton.click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -481,7 +473,7 @@ test.describe(
         await test.step('Open settings, switch tabs and close', async () => {
           // In a file, this link opens settings with ?tab=project, and closing
           // drops the query again. Both used to reopen the project.
-          await page.getByRole('link', { name: 'settings Settings' }).click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -513,7 +505,7 @@ test.describe(
 
         await test.step('Open project settings', async () => {
           // In a file, this link opens settings with ?tab=project
-          await page.getByRole('link', { name: 'settings Settings' }).click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('radio', { name: 'Project' })
           ).toBeChecked()
@@ -595,7 +587,7 @@ test.describe(
         }
 
         await test.step(`Open the settings modal`, async () => {
-          await page.getByRole('link', { name: 'Settings' }).last().click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -603,7 +595,6 @@ test.describe(
 
         await test.step('Change modeling default unit within project tab', async () => {
           await expect(projectSettingsTab).toBeChecked()
-          await selectSettingsCategory(page, 'Modeling')
           await expect(defaultUnitInput).toHaveValue('cm')
           await defaultUnitInput.selectOption('yd')
           await expect(
@@ -616,7 +607,6 @@ test.describe(
         await test.step('Change modeling default unit within user tab', async () => {
           await userSettingsTab.click()
           await expect(userSettingsTab).toBeChecked()
-          await selectSettingsCategory(page, 'Modeling')
           await expect(defaultUnitInput).toHaveValue('in')
           await defaultUnitInput.selectOption('ft')
           await expect(

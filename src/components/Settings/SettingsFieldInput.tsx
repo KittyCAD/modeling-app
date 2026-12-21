@@ -11,10 +11,7 @@ import type {
   SettingsLevel,
   WildcardSetEvent,
 } from '@src/lib/settings/settingsTypes'
-import {
-  formatSettingsLabel,
-  getSettingInputType,
-} from '@src/lib/settings/settingsUtils'
+import { getSettingInputType } from '@src/lib/settings/settingsUtils'
 
 interface SettingsFieldInputProps {
   // We don't need the fancy types here,
@@ -100,67 +97,38 @@ export function SettingsFieldInput({
           disabled={!setting.isEnabled(context)}
         />
       )
-    case 'options': {
-      const name = `${category}-${settingName}`
-      const value = String(
-        setting[settingsLevel] || setting.getFallback(settingsLevel)
-      )
-      const disabled = !setting.isEnabled(context)
-      const changeOption = (next: string) =>
-        send({
-          type: `set.${category}.${settingName}`,
-          data: {
-            level: settingsLevel,
-            value: next === 'undefined' ? undefined : next,
-          },
-        } as unknown as EventFrom<WildcardSetEvent>)
-
-      if (options.length > 0 && options.length <= 3) {
-        return (
-          <div
-            role="radiogroup"
-            aria-label={setting.title ?? formatSettingsLabel(settingName)}
-            data-testid={name}
-            className="flex flex-wrap gap-x-[18px] gap-y-1"
-          >
-            {options.map((option) => (
-              <label
-                key={option.name}
-                className="flex min-h-6 cursor-pointer items-center gap-1.5 text-xs capitalize has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"
-              >
-                <input
-                  type="radio"
-                  className="h-3.5 w-3.5 accent-primary dark:[color-scheme:dark]"
-                  name={name}
-                  disabled={disabled}
-                  value={String(option.value)}
-                  checked={value === String(option.value)}
-                  onChange={(event) => changeOption(event.target.value)}
-                />
-                {option.name}
-              </label>
-            ))}
-          </div>
-        )
-      }
-
+    case 'options':
       return (
         <select
-          disabled={disabled}
-          name={name}
-          data-testid={name}
-          className="studio-field h-7 px-2 text-xs border w-full max-w-[156px]"
-          value={value}
-          onChange={(event) => changeOption(event.target.value)}
+          disabled={!setting.isEnabled(context)}
+          name={`${category}-${settingName}`}
+          data-testid={`${category}-${settingName}`}
+          className="studio-field h-7 px-2 text-xs border w-full max-w-sm"
+          value={String(
+            setting[settingsLevel] || setting.getFallback(settingsLevel)
+          )}
+          onChange={(e) =>
+            send({
+              type: `set.${category}.${settingName}`,
+              data: {
+                level: settingsLevel,
+                // undefined is the only special string due to no way to
+                // encode it in the string-only options.
+                value:
+                  e.target.value === 'undefined' ? undefined : e.target.value,
+              },
+            } as unknown as EventFrom<WildcardSetEvent>)
+          }
         >
-          {options.map((option) => (
-            <option key={option.name} value={String(option.value)}>
-              {option.name}
-            </option>
-          ))}
+          {options &&
+            options.length > 0 &&
+            options.map((option) => (
+              <option key={option.name} value={String(option.value)}>
+                {option.name}
+              </option>
+            ))}
         </select>
       )
-    }
     case 'string': {
       const effectiveValue =
         setting[settingsLevel] !== undefined

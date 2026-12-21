@@ -665,8 +665,6 @@ export class App implements AppSubsystems {
     return false
   }
 
-  readonly failedPluginLoads = signal<ReadonlySet<string>>(new Set())
-
   /**
    * Keep plugin runtime state aligned with the persisted settings model.
    *
@@ -772,7 +770,6 @@ export class App implements AppSubsystems {
     }
     return this.queueRegistry(async () => {
       const activePluginIds: string[] = []
-      const failedLoads = new Set<string>()
       for (const plugin of this.registry.get(plugins)) {
         const activationSetting = pluginActivationSettings.get(plugin.id)
         if (!activationSetting) {
@@ -798,18 +795,10 @@ export class App implements AppSubsystems {
           continue
         }
         if (desiredActive) {
-          try {
-            await toggle.enable()
-          } catch (error) {
-            failedLoads.add(plugin.id)
-            reportRejection(error)
-          }
+          await toggle.enable().catch(reportRejection)
           continue
         }
         await toggle.disable().catch(reportRejection)
-      }
-      if (failedLoads.size || this.failedPluginLoads.peek().size) {
-        this.failedPluginLoads.value = failedLoads
       }
       const syncActivePlugins =
         typeof window !== 'undefined'

@@ -285,7 +285,7 @@ function HomeComposerContent() {
             )}
           </div>
           <div className={styles.welcome} data-busy={!!activity || undefined}>
-            <ZookeeperAnnouncements home heading={heading} />
+            <ZookeeperAnnouncements home heading={heading} prompt={prompt} />
           </div>
         </div>
         <ZookeeperConversationInput

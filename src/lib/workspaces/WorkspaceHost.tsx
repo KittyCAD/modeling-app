@@ -35,7 +35,6 @@ import {
 import { changeType, moveArea } from '@src/lib/workspaces/layoutEdits'
 import { hasArea, type Arrangement } from '@src/lib/workspaces/layout'
 import styles from './AreaHeader.module.css'
-import { flushSync } from 'react-dom'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   Fragment,
@@ -43,7 +42,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type UIEvent,
   type CSSProperties,
 } from 'react'
 import {
@@ -52,10 +50,7 @@ import {
   type ImperativePanelGroupHandle,
 } from 'react-resizable-panels'
 import { CustomIcon } from '@src/components/CustomIcon'
-import {
-  areaPickerGroups,
-  showInAreaPicker,
-} from '@src/lib/workspaces/areaPickerGroups'
+import { areaPickerGroups } from '@src/lib/workspaces/areaPickerGroups'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import type {
@@ -69,7 +64,6 @@ import {
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 import {
-  areaVisibility,
   leaves,
   updateLayout,
   type LayoutLeaf,
@@ -97,7 +91,6 @@ function hasWorkspaceBinding(context: AreaContext, area: AreaContribution) {
 type Host = {
   tabs?: Tabs
   selection?: WorkspaceSelection
-  revealHeaders?: boolean
   context: AreaContext
   areas: readonly AreaContribution[]
   update: (layout: Layout) => void
@@ -130,6 +123,7 @@ function AreaContent({
   if (area.scope === 'global')
     return (
       <area.Component
+        config={layout.config}
         placement={
           host.arrangement && { id: layout.id, arrangement: host.arrangement }
         }
@@ -317,7 +311,6 @@ function AreaHeader({
       node.removeEventListener('keydown', key)
     }
   }, [])
-  const options = host.areas.filter(showInAreaPicker)
   const area = host.areas.find((a) => a.id === layout.areaId)
   const label = area?.label ?? layout.areaId
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
@@ -334,12 +327,12 @@ function AreaHeader({
         label="Area type"
         buttonLabel="Show area types"
         value={layout.areaId}
-        options={options}
+        options={host.areas}
         fallbackLabel={label}
         placement="area"
         groupOptions={areaPickerGroups}
         onChange={(areaId) => {
-          const selected = options.find((a) => a.id === areaId)
+          const selected = host.areas.find((a) => a.id === areaId)
           if (!selected || areaId === layout.areaId) return
           host.edit.update(
             changeType(host.edit.root, layout.id, {
@@ -355,7 +348,7 @@ function AreaHeader({
         ref={controls}
         edit={host.edit}
         item={layout}
-        areas={host.areas.filter(showInAreaPicker)}
+        areas={host.areas}
         label={label}
       />
       <button
@@ -383,34 +376,6 @@ function AreaHeader({
   )
 }
 
-const scrollbarFades = new WeakMap<HTMLElement, Animation>()
-
-function revealScrollbar({ currentTarget, target }: UIEvent<HTMLElement>) {
-  if (!(target instanceof HTMLElement) || !currentTarget.contains(target))
-    return
-  const fade = scrollbarFades.get(target)
-  if (fade?.playState === 'running') {
-    fade.currentTime = 0
-    return
-  }
-  const reduced =
-    !!target.closest('[data-reduce-motion]') ||
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const animation = target.animate(
-    [
-      { scrollbarColor: 'oklch(var(--_foreground-3)) transparent' },
-      { scrollbarColor: 'transparent transparent' },
-    ],
-    {
-      delay: 650,
-      duration: reduced ? 0 : 300,
-      fill: 'backwards',
-      easing: 'ease-out',
-    }
-  )
-  scrollbarFades.set(target, animation)
-}
-
 function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
   const [target, setTarget] = useState<HTMLDivElement | null>(null)
   const area = host.areas.find(
@@ -436,7 +401,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
               <AreaControls
                 item={layout}
                 edit={host.edit}
-                areas={host.areas.filter(showInAreaPicker)}
+                areas={host.areas}
                 label="Empty Area"
               />
             </div>
@@ -453,8 +418,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
       tabIndex={-1}
       data-area-id={layout.id}
       data-area-type={layout.areaId}
-      onScrollCapture={revealScrollbar}
-      className={`${styles.area} ${styles.tile} bg-default ${host.edit.reveal && !host.edit.arranging ? styles.reveal : ''}`}
+      className={`${styles.area} ${styles.tile} bg-default`}
     >
       <AreaHeader host={host} layout={layout} menu={setTarget} />
       {host.edit.arranging && !host.edit.source && (
@@ -676,21 +640,11 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
       ref={group}
       direction={node.direction}
       style={{ gap: gutter }}
-      className={`${styles.surface} min-h-0 min-w-0 flex-1`}
+      className={`min-h-0 min-w-0 flex-1`}
     >
       {children.map((c) => {
         const { child, index, items } = c
         const position = visible.indexOf(c)
-        // Only the automatic Home placement disappears. Keep the rail for
-        // manual collapses and in Arrange so the user can always reveal it.
-        if (
-          position < 0 &&
-          child.kind === 'area' &&
-          child.autoCollapse &&
-          host.arrangement?.definition.id === 'home.dashboard' &&
-          !host.edit.arranging
-        )
-          return null
         if (position < 0 && child.kind === 'area' && !horizontal)
           return <AreaHeader key={child.id} host={host} layout={child} />
         if (position < 0)
@@ -736,66 +690,17 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
   )
 }
 
-function toggleArea(
-  surface: HTMLElement | null,
-  item: LayoutLeaf,
-  update: () => void
-) {
-  if (
-    !surface ||
-    !('startViewTransition' in surface) ||
-    surface.matches(':active-view-transition') ||
-    surface.querySelector(':active-view-transition') ||
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
-    return update()
-
-  const id = CSS.escape(item.id)
-  const target = () =>
-    surface
-      .querySelector(`[data-area-id="${id}"], [data-rail-id="${id}"]`)
-      ?.closest<HTMLElement>('.' + styles.tile)
-
-  const before = target()
-  if (!before) return update()
-  // A split disappears when its last expanded panel collapses.
-  const group = before.closest<HTMLElement>(
-    item.collapsed
-      ? '[data-panel-group]'
-      : '[data-panel-group]:has(> [data-layout-divider])'
-  )
-  const scope = (group ?? surface) as HTMLElement & {
-    startViewTransition: Document['startViewTransition']
-  }
-  before.style.viewTransitionName = 'toggled'
-  let after: HTMLElement | undefined | null
-  const transition = scope.startViewTransition({
-    types: [item.collapsed ? 'expand' : 'collapse'],
-    update() {
-      flushSync(update)
-      before.style.viewTransitionName = ''
-      after = target()
-      if (after) after.style.viewTransitionName = 'toggled'
-    },
-  })
-  void transition.finished.then(() => {
-    if (after) after.style.viewTransitionName = ''
-  })
-}
-
 export function WorkspaceHost({
   tabs,
-  layout: savedLayout,
+  layout,
   context,
   areas,
   selection,
-  revealHeaders,
   update,
   companions = [],
   arrangement,
 }: Host & { layout: Layout }) {
   useSignals()
-  const layout = areaVisibility(savedLayout, areas)
   const available =
     context.scope !== 'global' && context.active
       ? context.editors.areaState(context.active).value.available
@@ -860,7 +765,6 @@ export function WorkspaceHost({
       )
   })
   const edit: Editing = {
-    reveal: revealHeaders ?? false,
     pins(item) {
       if (!arrangement) return []
       const status = arrangement.statusBar.value
@@ -907,14 +811,11 @@ export function WorkspaceHost({
     duplicates,
     primary,
     toggle: (item) =>
-      toggleArea(reduceMotion ? null : drag.surface.current, item, () =>
-        update(
-          updateLayout(layout, item.id, () => ({
-            ...item,
-            autoCollapse: undefined,
-            collapsed: !item.collapsed,
-          }))
-        )
+      update(
+        updateLayout(layout, item.id, () => ({
+          ...item,
+          collapsed: !item.collapsed,
+        }))
       ),
     change: (id, change) => update(updateLayout(layout, id, change)),
   }
@@ -935,14 +836,14 @@ export function WorkspaceHost({
         <div
           ref={drag.surface}
           data-layout-surface=""
-          className={`${styles.surface} relative isolate flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]`}
+          className={`relative isolate flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]`}
         >
           <Tree node={layout} host={host} />
           {edit.arranging && (
             <ArrangeBar
               current={arranging ? arrangement : undefined}
               edit={edit}
-              areas={host.areas.filter(showInAreaPicker)}
+              areas={host.areas}
               pointer={drag.pointer}
               startNew={drag.startNew}
             />

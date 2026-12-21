@@ -4,9 +4,17 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import type {
   FactoryAccount,
   FactoryDraft,
-  PartSpecs,
 } from '@src/lib/manufacturing/account'
-import { type Catalog, lineForPart } from '@src/lib/manufacturing/api'
+import type { Catalog } from '@src/lib/manufacturing/api'
+import {
+  availablePDFs,
+  type DraftPart,
+  hasCandidateEdits,
+  hasStaleDrawing,
+  type PartSpecs,
+  partSpecs,
+  hasEdits,
+} from '@src/lib/manufacturing/draft'
 import { type Binding, usePartPicker } from '@src/lib/manufacturing/PartPicker'
 import {
   FileUploadHelp,
@@ -14,60 +22,16 @@ import {
   StepUploadHelp,
 } from '@src/lib/manufacturing/Portal'
 import {
-  type Drawing,
   EngineUnavailableError,
-  isProjectPdf,
-  type Part,
   sameProject,
-  selectionError,
 } from '@src/lib/manufacturing/part'
 import { Specifications } from '@src/lib/manufacturing/Specifications'
 import { isErr, reportRejection } from '@src/lib/trap'
-import type { ChangeEvent, FormEvent } from 'react'
+import type { FormEvent } from 'react'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import styles from './PartsStep.module.css'
 
-const specKeys = ['material', 'finish', 'quantity', 'notes'] as const
 const otherProject = "Parts from other projects aren't supported at this time."
-const changedDraft = 'The quote changed in another pane. Try again.'
-
-function fieldName(entry: string, key: string) {
-  return `${entry}:${key}`
-}
-
-function availablePDFs(part: Part | undefined) {
-  return part?.project?.pdfs.filter(isProjectPdf) ?? []
-}
-
-function currentDrawing(part: Part, drawing: Drawing) {
-  return (
-    !drawing.pending &&
-    isProjectPdf(drawing.path) &&
-    part.project?.pdfs.includes(drawing.path)
-  )
-}
-
-function partSpecs(part: Part, fields: Readonly<Record<string, string>> = {}) {
-  return {
-    fields: Object.fromEntries(
-      specKeys.map((key) => [
-        key,
-        fields[fieldName(part.entry, key)] ?? (key === 'quantity' ? '1' : ''),
-      ])
-    ),
-    pdfs: (part.drawings ?? [])
-      .filter((drawing) => currentDrawing(part, drawing))
-      .map(({ path }) => path),
-  }
-}
-
-function hasEdits(specs: PartSpecs, saved: PartSpecs) {
-  return (
-    specKeys.some((key) => specs.fields[key] !== saved.fields[key]) ||
-    specs.pdfs.length !== saved.pdfs.length ||
-    specs.pdfs.some((path) => !saved.pdfs.includes(path))
-  )
-}
 
 export function PartsStep({
   account,
@@ -78,7 +42,7 @@ export function PartsStep({
   account: FactoryAccount
   binding?: Binding
   catalog: Catalog
-  onNext: () => void
+  onNext: () => Error | undefined
 }) {
   useSignals()
   const draft = account.draft.value
@@ -104,61 +68,17 @@ export function PartsStep({
   const { entries, chooseProjectPart, project, busy, isStep, error } =
     usePartPicker({
       binding,
-      select(part, projectRoot) {
-        if (!canWrite()) {
-          setProblem(changedDraft)
-          return
-        }
-        const current = binding?.opening.project.peek()
-        if (
-          !current ||
-          projectRoot !== current.contents.path ||
-          !part.project ||
-          !sameProject(part.project, {
-            root: projectRoot,
-            id: current.storage?.projectId,
-          })
-        ) {
-          setProblem(otherProject)
-          return
-        }
-        const issue = partIssue(part)
+      select(part) {
+        const issue = account.chooseCandidate(draft, part, binding?.opening)
         if (issue) {
-          setProblem(issue)
+          setProblem(issue.message)
           return
-        }
-        account.draft.value = {
-          ...draft,
-          opening: binding?.opening,
-          candidate: part,
-          fields: withoutCandidate(),
-          projectRoot,
         }
         setRequest(undefined)
       },
     })
 
-  function canWrite() {
-    return (
-      !account.lifetime.aborted &&
-      account.draft.peek() === draft &&
-      !account.pending.peek() &&
-      !account.uncertain.peek() &&
-      !draft.copyUncertain
-    )
-  }
-
-  function canEdit() {
-    return !account.readingPart.peek() && canWrite()
-  }
-
-  function partIssue(part: Part, original?: Part) {
-    const otherParts = parts.filter((item) => item !== original)
-    const anchor = otherParts[0]?.project
-    if (anchor && part.project && !sameProject(anchor, part.project))
-      return otherProject
-    return selectionError([...otherParts, part], 'draft')
-  }
+  const canEdit = () => account.canReplace(draft)
 
   const foreignProject =
     !!first?.project &&
@@ -168,9 +88,9 @@ export function PartsStep({
       id: project.storage?.projectId,
     })
   const sourceName = first?.source ?? project?.metadata.title
-  const cloud = first ? !!first.project?.id : !!project?.storage?.projectId
+  const cloud = first ? !!first.project.id : !!project?.storage?.projectId
   const provenance = cloud
-    ? first?.project?.transferToOrgId
+    ? first?.project.transferToOrgId
       ? 'Personal Cloud'
       : account.org
         ? `Zoo Cloud · ${account.owner}`
@@ -182,12 +102,10 @@ export function PartsStep({
   const added = new Set(parts.map((item) => item.entry))
   const availableModels = entries.filter((entry) => !added.has(entry))
   const part = edit?.part ?? (picking ? undefined : candidate)
-  const specs = edit?.specs ?? (part && partSpecs(part, draft.fields))
-  const dirty =
-    !!edit && hasEdits(edit.specs, partSpecs(edit.part, draft.fields))
+  const specs = edit?.specs ?? (part && partSpecs(part))
+  const dirty = !!edit && hasEdits(edit.specs, partSpecs(edit.part))
   const pdfs = availablePDFs(part)
-  const staleDrawing =
-    part?.drawings?.some((drawing) => !currentDrawing(part, drawing)) ?? false
+  const staleDrawing = part && hasStaleDrawing(part)
   const canPick = !!project && !foreignProject && availableModels.length > 0
   const modelValue =
     selection && canPick && availableModels.includes(selection) ? selection : ''
@@ -216,23 +134,9 @@ export function PartsStep({
     focusEdit.current = false
   }, [edit?.part])
 
-  function withoutCandidate() {
-    if (!candidate) return draft.fields
-    const fields = { ...draft.fields }
-    for (const key of specKeys) delete fields[fieldName(candidate.entry, key)]
-    return fields
-  }
-
   function clearSelection(focus: 'picker' | 'next' = 'picker') {
     if (!canEdit()) return
-    if (candidate)
-      account.draft.value = {
-        ...draft,
-        opening: parts.length ? draft.opening : undefined,
-        candidate: undefined,
-        fields: withoutCandidate(),
-        projectRoot: parts[0]?.project.root,
-      }
+    if (candidate) account.clearCandidate(draft)
     setRequest(undefined)
     setProblem('')
     if (focus === 'next' && parts.length) nextButton.current?.focus()
@@ -247,13 +151,7 @@ export function PartsStep({
       return
     }
     if (!availableModels.includes(entry)) return
-    if (
-      candidate &&
-      hasEdits(
-        partSpecs(candidate, draft.fields),
-        partSpecs({ ...candidate, drawings: [] })
-      )
-    ) {
+    if (candidate && hasCandidateEdits(candidate)) {
       setProblem(
         'Add this part or clear the selection before choosing another model.'
       )
@@ -265,7 +163,7 @@ export function PartsStep({
     void chooseProjectPart(entry).catch(reportRejection)
   }
 
-  function editPart(part: Part) {
+  function editPart(part: DraftPart) {
     if (!canEdit()) return
     if (part === edit?.part) {
       heading.current?.focus()
@@ -276,28 +174,14 @@ export function PartsStep({
       return
     }
     focusEdit.current = true
-    account.draft.value = {
-      ...draft,
-      editing: { part, specs: partSpecs(part, draft.fields) },
-    }
+    account.editPart(draft, part)
     setProblem('')
     setFeedback('')
   }
 
-  function removePart(part: Part) {
+  function removePart(part: DraftPart) {
     if (!canEdit() || !parts.includes(part)) return
-    const remaining = parts.filter((item) => item !== part)
-    const fields = { ...draft.fields }
-    for (const key of specKeys) delete fields[fieldName(part.entry, key)]
-    account.draft.value = {
-      ...draft,
-      parts: remaining,
-      fields,
-      order: undefined,
-      opening: remaining.length || candidate ? draft.opening : undefined,
-      projectRoot: remaining[0]?.project?.root ?? candidate?.project.root,
-      editing: edit?.part === part ? undefined : edit,
-    }
+    account.removePart(draft, part)
     setRequest(undefined)
     setProblem('')
     setFeedback(`Removed ${part.entry}.`)
@@ -305,53 +189,13 @@ export function PartsStep({
 
   function changeSpecs(next: PartSpecs) {
     if (!canEdit() || !part) return
-    if (edit) {
-      account.draft.value = { ...draft, editing: { ...edit, specs: next } }
-    } else {
-      const fields = { ...draft.fields }
-      for (const key of specKeys)
-        fields[fieldName(part.entry, key)] = next.fields[key] ?? ''
-      account.draft.value = {
-        ...draft,
-        candidate: {
-          ...part,
-          drawings: next.pdfs.map((path) => ({ path })),
-        },
-        fields,
-      }
-    }
+    account.changeSpecs(draft, next)
     setProblem('')
-  }
-
-  function input(name: string, fallback = '') {
-    return {
-      name,
-      value: specs?.fields[name] ?? fallback,
-      onChange(
-        event: ChangeEvent<
-          HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-        >
-      ) {
-        if (specs)
-          changeSpecs({
-            ...specs,
-            fields: { ...specs.fields, [name]: event.currentTarget.value },
-          })
-      },
-    }
   }
 
   function savePart(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!part || !specs || !canEdit() || !showSpecs) return
-    if (edit && !parts.includes(edit.part)) {
-      setProblem(changedDraft)
-      return
-    }
-    if (!part.project) {
-      setProblem('Remove this part and choose a KCL model from Project Files.')
-      return
-    }
     const opening = binding?.opening
     const currentProject = opening?.project.peek()
     if (
@@ -368,40 +212,15 @@ export function PartsStep({
       setProblem('Open the original project and choose its KCL model again.')
       return
     }
-    const picked: Part = {
-      ...part,
-      drawings: pdfs
-        .filter((path) => specs.pdfs.includes(path))
-        .map((path) => ({ path })),
-    }
-    const issue = partIssue(picked, edit?.part)
-    if (issue) {
-      setProblem(issue)
+    const issue = account.savePart(draft, catalog)
+    if (isErr(issue)) {
+      setProblem(issue.message)
       return
-    }
-    const line = lineForPart(picked, catalog, (key) => specs.fields[key] ?? '')
-    if (isErr(line)) {
-      setProblem(line.message)
-      return
-    }
-    const fields = { ...draft.fields }
-    for (const key of specKeys)
-      fields[fieldName(picked.entry, key)] = String(line[key] ?? '')
-    account.draft.value = {
-      ...draft,
-      parts: edit
-        ? parts.map((item) => (item === edit.part ? picked : item))
-        : [...parts, picked],
-      candidate: edit ? candidate : undefined,
-      editing: undefined,
-      fields,
-      projectRoot: picked.project.root,
-      order: undefined,
     }
     setRequest(undefined)
     setProblem('')
     setFeedback(
-      edit ? `Updated ${picked.entry}.` : `Added ${picked.entry} to this job.`
+      edit ? `Updated ${part.entry}.` : `Added ${part.entry} to this job.`
     )
     heading.current?.focus()
   }
@@ -413,24 +232,12 @@ export function PartsStep({
       return
     }
     if (selection) {
-      if (edit) account.draft.value = { ...draft, editing: undefined }
+      if (edit) account.editPart(draft)
       setProblem('Add this part or clear the selection to continue.')
       return
     }
-    const issue = selectionError(parts, 'draft')
-    if (issue) {
-      setProblem(issue)
-      return
-    }
-    if (
-      parts.some((part) => part.drawings?.some((d) => !currentDrawing(part, d)))
-    ) {
-      setProblem(
-        'Edit the part and choose PDFs from its saved version before continuing.'
-      )
-      return
-    }
-    onNext()
+    const issue = onNext()
+    if (issue) setProblem(issue.message)
   }
 
   return (
@@ -458,7 +265,7 @@ export function PartsStep({
           {parts.length ? (
             <ul className={styles.list}>
               {parts.map((part) => {
-                const row = partSpecs(part, draft.fields)
+                const row = partSpecs(part)
                 return (
                   <li
                     key={part.entry}
@@ -562,7 +369,9 @@ export function PartsStep({
                     <option value="">Select a KCL model</option>
                     {canPick &&
                       availableModels.map((entry) => (
-                        <option key={entry}>{entry}</option>
+                        <option key={entry} value={entry}>
+                          {entry}
+                        </option>
                       ))}
                   </select>
                 </span>
@@ -621,15 +430,11 @@ export function PartsStep({
           {showSpecs && (
             <fieldset disabled={pending || busy} className={styles.fields}>
               <div className={styles.specifications}>
-                <Specifications catalog={catalog} input={input} />
-                <label>
-                  Notes (optional)
-                  <textarea
-                    {...input('notes')}
-                    rows={1}
-                    placeholder="Tolerances, special requests…"
-                  />
-                </label>
+                <Specifications
+                  catalog={catalog}
+                  fields={specs.fields}
+                  onChange={(fields) => changeSpecs({ ...specs, fields })}
+                />
               </div>
               {staleDrawing && (
                 <p className={styles.note}>
@@ -637,7 +442,7 @@ export function PartsStep({
                   below, or save to remove the earlier PDFs.
                 </p>
               )}
-              {pdfs.length > 0 && specs && (
+              {pdfs.length > 0 && (
                 <details className={styles.drawings} key={part?.entry}>
                   <summary>
                     Supporting PDFs (optional)
@@ -678,7 +483,7 @@ export function PartsStep({
                     variant="ghost"
                     onClick={() => {
                       if (!canEdit()) return
-                      account.draft.value = { ...draft, editing: undefined }
+                      account.editPart(draft)
                       setProblem('')
                       heading.current?.focus()
                     }}

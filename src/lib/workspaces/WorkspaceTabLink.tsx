@@ -16,7 +16,7 @@ export function WorkspaceTabLink({
   state,
   replace,
   ...props
-}: Omit<LinkProps, 'to' | 'onClick'> & { tab?: WorkspaceTab; to: string }) {
+}: Omit<LinkProps, 'to'> & { tab?: WorkspaceTab; to: string }) {
   const { registry } = useApp()
   return (
     <Link
@@ -25,6 +25,7 @@ export function WorkspaceTabLink({
       state={state}
       replace={replace}
       onClick={(event) => {
+        props.onClick?.(event)
         if (
           (props.target && props.target !== '_self') ||
           event.defaultPrevented ||

@@ -51,7 +51,7 @@ export function createProjectWorkspace(
   // Canonicalizing a URL can refresh the project's file list synchronously,
   // before the router publishes its replacement location.
   let published: { key: string; href: string } | undefined
-  let displayed: { key: string; tabId: string; editor: Editor } | undefined
+  let displayed: { key: string; tabId: string; editor?: Editor } | undefined
   const current = computed(() => {
     const { location: currentLocation, navigate } = inputs.router.value
     const location = currentLocation.value
@@ -85,7 +85,7 @@ export function createProjectWorkspace(
     // while refreshing the same history entry. A new link owns its own path.
     const previous = displayed?.key === location.key ? displayed : undefined
     const source =
-      previous && !previous.editor.signal.aborted
+      previous?.editor && !previous.editor.signal.aborted
         ? previous.editor.src.value
         : undefined
     const file = tabs
@@ -232,6 +232,13 @@ export function createProjectWorkspace(
       )
         return
       if (!onProjectRoute) return
+      // Close can remove the tab before React publishes the replacement route.
+      // Do not recreate it while synchronizing the outgoing history entry.
+      if (
+        previous &&
+        !tabs.items.peek().some((tab) => tab.id === previous.tabId)
+      )
+        return
       const active = tabs.items
         .peek()
         .find((item) => item.id === tabs.activeId.peek())
@@ -255,9 +262,7 @@ export function createProjectWorkspace(
       )
       const id = tabs.activeId.peek()
       if (!id) return
-      displayed = initialView
-        ? { key: location.key, tabId: id, editor: initialView.editor }
-        : undefined
+      displayed = { key: location.key, tabId: id, editor: initialView?.editor }
       if (initialView) {
         const failure = tabs.bindPresentation(id, initialView, editors)
         if (failure) reportRejection(failure)
@@ -387,6 +392,13 @@ export function createProjectWorkspace(
               arrangement,
               options,
               select,
+              projectHref: (id?: string) => {
+                const { publish, ref } = current.value
+                return publish(
+                  { scope: 'project', project: ref, projectOnly: true },
+                  id
+                )
+              },
               openFile,
               share,
               projectProblem,

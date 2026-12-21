@@ -1,56 +1,88 @@
-import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
-import { formatSettingsLabel } from '@src/lib/settings/settingsUtils'
-
-const categoryIcons: Record<string, CustomIconName> = {
-  app: 'gear',
-  debug: 'bug',
-  modeling: 'model',
-  textEditor: 'code',
-  projects: 'folder',
-  commandBar: 'command',
-  layout: 'layout',
-  meta: 'file',
-  zookeeper: 'sparkles',
-  resets: 'refresh',
-  about: 'questionMark',
-}
+import type { Feature } from '@kittycad/lib'
+import { useApp } from '@src/lib/boot'
+import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
+import {
+  formatSettingsLabel,
+  shouldHideSetting,
+} from '@src/lib/settings/settingsUtils'
+import { userFeaturesContextHas } from '@src/machines/userFeaturesMachine'
 
 interface SettingsSectionsListProps {
-  categories: string[]
-  selected: string
-  onSelect: (category: string) => void
+  searchParamTab: SettingsLevel
+  scrollRef: React.RefObject<HTMLDivElement | null>
 }
 
 export function SettingsSectionsList({
-  categories,
-  selected,
-  onSelect,
+  searchParamTab,
+  scrollRef,
 }: SettingsSectionsListProps) {
+  const { settings, userFeatures } = useApp()
+  const context = settings.useSettings()
+  const userFeaturesContext = userFeatures.useContext()
+  const hasFeature = (feature: Feature) =>
+    userFeaturesContextHas(userFeaturesContext, feature, false)
+
+  const visibleCategories = Object.entries(context).filter(
+    ([_, categorySettings]) =>
+      // Filter out categories that don't have any non-hidden settings
+      Object.values(categorySettings).some(
+        (setting) =>
+          !shouldHideSetting(setting, searchParamTab, context, hasFeature)
+      )
+  )
+
   return (
-    <nav
-      aria-label="Settings categories"
-      className="my-2 ml-2 flex w-44 flex-col gap-1 overflow-y-auto rounded-lg bg-default dark:bg-2 p-2"
-    >
-      {categories.map((category) => (
+    <div className="flex w-32 flex-col gap-3 pr-2 py-1 border-0 border-r border-r-chalkboard-20 dark:border-r-chalkboard-90">
+      {visibleCategories.map(([category]) => (
         <button
           key={category}
-          type="button"
-          aria-current={selected === category ? 'true' : undefined}
-          onClick={() => onSelect(category)}
-          className={`flex items-center gap-2 m-0 px-2 py-1.5 border-none capitalize text-left text-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
-            selected === category
-              ? 'bg-primary/20 hover:bg-primary/20 font-medium'
-              : 'hover:bg-3/60'
-          }`}
+          onClick={() =>
+            scrollRef.current
+              ?.querySelector(`#category-${category}`)
+              ?.scrollIntoView({
+                block: 'center',
+                behavior: 'instant',
+              })
+          }
+          className="capitalize text-left border-none px-1 hover:bg-3/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
         >
-          <CustomIcon
-            name={categoryIcons[category] ?? 'settings'}
-            aria-hidden="true"
-            className="w-5 h-5 shrink-0"
-          />
           {formatSettingsLabel(category)}
         </button>
       ))}
-    </nav>
+      {searchParamTab === 'user' && (
+        <button
+          onClick={() =>
+            scrollRef.current
+              ?.querySelector('#category-zookeeper')
+              ?.scrollIntoView({ block: 'start', behavior: 'instant' })
+          }
+          className="capitalize text-left border-none px-1"
+        >
+          Zookeeper
+        </button>
+      )}
+      <button
+        onClick={() =>
+          scrollRef.current?.querySelector(`#settings-resets`)?.scrollIntoView({
+            block: 'center',
+            behavior: 'instant',
+          })
+        }
+        className="capitalize text-left border-none px-1"
+      >
+        Resets
+      </button>
+      <button
+        onClick={() =>
+          scrollRef.current?.querySelector(`#settings-about`)?.scrollIntoView({
+            block: 'center',
+            behavior: 'instant',
+          })
+        }
+        className="capitalize text-left border-none px-1"
+      >
+        About
+      </button>
+    </div>
   )
 }

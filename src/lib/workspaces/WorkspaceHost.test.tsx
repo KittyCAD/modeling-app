@@ -14,6 +14,7 @@ import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
+import { WorkspaceOptions } from '@src/lib/workspaces/WorkspacePicker'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
@@ -193,10 +194,7 @@ it('groups available Area types and moves the highlight across groups before con
     ['account.billing', 'Billing'],
     ['api.tokens', 'API tokens'],
     ['interface', 'Interface'],
-    ['assembly-guide', 'Assembly Guide'],
-    ['assembly-guide.start', 'Assembly Guide'],
-    ['assembly-instructions', 'Assembly Instructions'],
-    ['assembly-instructions.guide', 'Assembly Instructions'],
+    ['analysis', 'Analysis'],
     ['manufacturing', 'Manufacturing'],
     ['editors.code', 'Code'],
     ['cad', 'Projects'],
@@ -219,14 +217,21 @@ it('groups available Area types and moves the highlight across groups before con
   await user.click(picker)
   const list = screen.getByRole('listbox')
   expect(screen.queryByRole('button', { name: 'Area options' })).toBeNull()
-  expect(
-    within(list).queryAllByRole('option', { name: /^Assembly / })
-  ).toHaveLength(0)
+  expect(within(list).getByRole('group', { name: 'Other' })).toHaveTextContent(
+    'Analysis'
+  )
   expect(
     within(list)
       .getAllByRole('group')
       .map((group) => group.getAttribute('aria-label'))
-  ).toEqual(['Universal', 'Design', 'Manufacture', 'Interface', 'Account'])
+  ).toEqual([
+    'Universal',
+    'Design',
+    'Manufacture',
+    'Interface',
+    'Account',
+    'Other',
+  ])
   const universal = within(list).getByRole('group', { name: 'Universal' })
   expect(
     within(universal).getByRole('option', { name: 'Interface' })
@@ -381,6 +386,38 @@ it('moves an existing presentation across Splits without remounting it', async (
   ).toEqual(['Usage', 'Welcome'])
 })
 
+it('keeps layout changes when Arrange is clicked a second time', async () => {
+  const user = userEvent.setup()
+  const current = createArrangement(
+    {
+      id: 'test',
+      label: 'Test',
+      defaultVersion: 1,
+      defaultScope: 'global',
+      layout: area('welcome', 'global'),
+    },
+    undefined,
+    { getItem: () => null, setItem: vi.fn() }
+  )
+  render(
+    <WorkspaceOptions
+      arrangement={current}
+      workspace={current.definition}
+      options={[current.definition]}
+      select={vi.fn()}
+      settingsHref="/settings"
+    />
+  )
+  const toggle = screen.getByRole('button', { name: 'Arrange', pressed: false })
+  await user.click(toggle)
+  expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  const updated = area('usage', 'global')
+  act(() => current.set(updated))
+  await user.click(toggle)
+  expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  expect(current.get()).toEqual(updated)
+})
+
 it('searches compatible Areas and adds a keyboard selection to the draft', async () => {
   const user = userEvent.setup()
   const current = createArrangement(
@@ -459,29 +496,9 @@ it('opens options from the Area picker by keyboard without changing the type', a
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
-it('restarts the scrollbar fade only on the element being scrolled', () => {
-  render(<Example />)
-  const first = screen.getByText('Getting started')
-  const second = screen.getByText('API calls')
-  const fade = { playState: 'running', currentTime: 150 }
-  const animate = vi.fn(() => fade)
-  const other = vi.fn()
-  Object.assign(first, { animate })
-  Object.assign(second, { animate: other })
-  fireEvent.scroll(first)
-  fireEvent.scroll(first)
-  expect(animate).toHaveBeenCalledTimes(1)
-  expect(fade.currentTime).toBe(0)
-  expect(other).not.toHaveBeenCalled()
-  fade.playState = 'finished'
-  fireEvent.scroll(first)
-  expect(animate).toHaveBeenCalledTimes(2)
-})
-
 it.each(['vertical', 'horizontal'] as const)(
   'keeps manual collapse and shows unread activity in a %s split',
   async (direction) => {
-    const empty = signal(true)
     const badge = signal(0)
     const chats: AreaContribution = {
       scope: 'global',
@@ -489,7 +506,6 @@ it.each(['vertical', 'horizontal'] as const)(
       label: 'Recent Chats',
       icon: 'chat',
       Component: () => <div>History</div>,
-      empty,
       badge,
     }
     function ExampleChats() {
@@ -499,7 +515,7 @@ it.each(['vertical', 'horizontal'] as const)(
         kind: 'split',
         sizes: [40, 60],
         children: [
-          { ...area('recent', 'global', 'recent', true), autoCollapse: true },
+          area('recent', 'global', 'recent', true),
           area('usage', 'global'),
         ],
       })
@@ -514,12 +530,10 @@ it.each(['vertical', 'horizontal'] as const)(
     }
     const user = userEvent.setup()
     render(<ExampleChats />)
-    expect(
-      screen.getByRole('button', { name: 'Expand Recent Chats' })
-    ).toBeVisible()
-    act(() => {
-      empty.value = false
+    const control = screen.getByRole('button', {
+      name: 'Expand Recent Chats',
     })
+    await user.click(control)
     await user.click(
       await screen.findByRole('button', { name: 'Collapse Recent Chats' })
     )

@@ -1,5 +1,6 @@
 import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
+import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import {
   expectActiveFile,
   projectHistoryButtons,
@@ -41,7 +42,7 @@ const otherProjectId = '12902000-0000-4000-8000-000000000093'
 async function mockSavedCloudChat(
   context: BrowserContext,
   page: Page,
-  testInfo: TestInfo
+  modeling: 'mock' | 'live'
 ) {
   const conversationId = '12902000-0000-4000-8000-000000000094'
   const title = 'Gear rack'
@@ -55,7 +56,7 @@ async function mockSavedCloudChat(
   await mockClientErrorReports(context)
   await mockCloudStorage(context, {
     // File units stay disabled until the modeling scene is ready.
-    mockModeling: !testInfo.tags.includes('@live-modeling'),
+    mockModeling: modeling === 'mock',
     additionalProjects: [
       {
         id: otherProjectId,
@@ -89,24 +90,46 @@ async function mockSavedCloudChat(
   await page.routeWebSocket('**/ws/ml/copilot**', () => {})
 }
 
-test(
-  'The Chats Area shows another project’s saved chat when opening a project URL and after reload',
+test.describe(
+  'Project libraries and chats',
   { tag: ['@web', '@zookeeper'] },
-  async ({ context, page }, testInfo) => {
-    await mockSavedCloudChat(context, page, testInfo)
-    await setup(context, page, testInfo, [], {
-      reload: false,
-      useDefaultWorkspace: true,
-    })
-    async function expectProjectAndChat() {
-      await expect(
-        page.getByRole('heading', { name: 'Cloud memory model', level: 1 })
-      ).toBeVisible({ timeout: 45_000 })
-      await expect(
-        page
-          .getByRole('region', { name: 'Chats', exact: true })
-          .getByRole('button', { name: /Add relief holes.*Gear rack/ })
-      ).toBeVisible({ timeout: 15_000 })
+  () => {
+    const activeProject = (page: Page, name = 'Cloud memory model') =>
+      page
+        .getByRole('navigation', { name: 'Workspace tabs' })
+        .getByRole('link', { name, exact: true })
+    const savedChat = (page: Page) =>
+      page
+        .getByRole('region', { name: 'Chats', exact: true })
+        .getByRole('button', { name: /Add relief holes.*Gear rack/ })
+
+    async function openProject(
+      context: BrowserContext,
+      page: Page,
+      testInfo: TestInfo,
+      modeling: 'mock' | 'live'
+    ) {
+      await mockSavedCloudChat(context, page, modeling)
+      await setup(context, page, testInfo, [], {
+        reload: false,
+        useDefaultWorkspace: true,
+      })
+      if (modeling === 'live') {
+        await page.goto('/home')
+        await waitForAppLoad(page)
+        await applyTestSceneMode(page)
+      }
+      await page.goto(`/project/${projectId}`)
+      await expectSavedChat(page)
+    }
+
+    async function expectSavedChat(page: Page) {
+      await expect(activeProject(page)).toHaveAttribute(
+        'aria-current',
+        'page',
+        { timeout: 45_000 }
+      )
+      await expect(savedChat(page)).toBeVisible({ timeout: 15_000 })
       const cards = page
         .getByRole('region', { name: 'Libraries', exact: true })
         .getByRole('listitem')
@@ -120,125 +143,86 @@ test(
         cards.getByRole('button', { name: / for Gear rack$/ })
       ).toHaveCount(0)
     }
-    await page.goto(`/project/${projectId}`)
-    await expectProjectAndChat()
-    await page.reload()
-    await expectProjectAndChat()
-  }
-)
 
-test(
-  'Chats keeps the selected view when opening another project',
-  { tag: ['@web', '@zookeeper'] },
-  async ({ context, page }, testInfo) => {
-    await mockSavedCloudChat(context, page, testInfo)
-    await setup(context, page, testInfo, [], {
-      reload: false,
-      useDefaultWorkspace: true,
-    })
-    await page.goto(`/project/${projectId}`)
-    const chats = page.getByRole('region', { name: 'Chats', exact: true })
-    const recent = chats.getByRole('button', { name: 'Recent', exact: true })
-    const grouped = chats.getByRole('button', { name: 'By project' })
-    await expect(recent).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 45_000,
-    })
-    await grouped.click()
-    await chats.getByRole('button', { name: /Add relief holes/ }).click()
-    await expect(
-      page.getByRole('heading', { name: 'Gear rack', level: 1 })
-    ).toBeVisible()
-    await expect(grouped).toHaveAttribute('aria-pressed', 'true')
-    await recent.click()
-    await page.goBack()
-    await expect(
-      page.getByRole('heading', { name: 'Cloud memory model', level: 1 })
-    ).toBeVisible()
-    await expect(recent).toHaveAttribute('aria-pressed', 'true')
-  }
-)
-
-test.describe(
-  'Modeling project drawer',
-  { tag: ['@web', '@zookeeper'] },
-  () => {
-    const drawer = (page: Page) =>
-      page.getByRole('complementary', { name: 'Project drawer' })
-    const otherProject = (page: Page) =>
-      drawer(page).getByRole('button', { name: 'Open Gear rack' })
-
-    test.beforeEach(async ({ context, page }, testInfo) => {
-      await mockSavedCloudChat(context, page, testInfo)
-      await setup(context, page, testInfo, [], {
-        reload: false,
-        useDefaultWorkspace: true,
-      })
-
-      if (testInfo.tags.includes('@live-modeling')) {
-        await page.goto('/home')
-        await waitForAppLoad(page)
-        await applyTestSceneMode(page)
-      }
-      await page.goto(`/project/${projectId}`)
-      await expectSavedChat(page)
-    })
-
-    async function expectSavedChat(page: Page) {
-      await expect(otherProject(page)).toBeVisible({ timeout: 15_000 })
-      await otherProject(page).focus()
-      await expect(
-        drawer(page).getByRole('button', {
-          name: /Gear rack: Add relief holes/,
-        })
-      ).toBeVisible()
-    }
-
-    test('shows another cloud project’s saved chat after reload', async ({
+    test('The Chats Area shows another project’s saved chat when opening a project URL and after reload', async ({
+      context,
       page,
-    }) => {
+    }, testInfo) => {
+      await openProject(context, page, testInfo, 'mock')
       await page.reload()
       await expectSavedChat(page)
     })
 
-    test(
-      'File units can be selected where the menu overlaps a project card',
-      { tag: '@live-modeling' },
-      async ({ page }) => {
-        // Keep the status bar compact so the units menu overlaps the project card.
-        await page.setViewportSize({ width: 1000, height: 450 })
-        const unitsMenu = page.getByRole('button', { name: 'File units' })
-        await unitsMenu.click()
-        const feet = page.getByRole('button', { name: 'Feet', exact: true })
-        await expect(feet).toBeVisible()
+    test('Chats keeps the selected view when opening another project', async ({
+      context,
+      page,
+    }, testInfo) => {
+      await openProject(context, page, testInfo, 'mock')
+      const chats = page.getByRole('region', { name: 'Chats', exact: true })
+      const recent = chats.getByRole('button', { name: 'Recent', exact: true })
+      const grouped = chats.getByRole('button', { name: 'By project' })
+      await expect(recent).toHaveAttribute('aria-pressed', 'true')
+      await grouped.click()
+      await savedChat(page).click()
+      await expect(activeProject(page, 'Gear rack')).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
+      await expect(grouped).toHaveAttribute('aria-pressed', 'true')
+      await recent.click()
+      await page.goBack()
+      await expect(activeProject(page)).toHaveAttribute('aria-current', 'page')
+      await expect(recent).toHaveAttribute('aria-pressed', 'true')
+    })
 
-        const card = await otherProject(page).boundingBox()
-        const option = await feet.boundingBox()
-        if (!card || !option) {
-          throw new Error('Expected the card and units option')
-        }
-        const left = Math.max(card.x, option.x)
-        const right = Math.min(card.x + card.width, option.x + option.width)
-        const top = Math.max(card.y, option.y)
-        const bottom = Math.min(card.y + card.height, option.y + option.height)
-        expect(right, 'horizontal overlap').toBeGreaterThan(left)
-        expect(bottom, 'vertical overlap').toBeGreaterThan(top)
+    test('File units can be selected where the menu overlaps the composer', async ({
+      context,
+      page,
+    }, testInfo) => {
+      await openProject(context, page, testInfo, 'live')
+      // Keep the status bar compact so the units menu overlaps the composer.
+      await page.setViewportSize({ width: 1000, height: 450 })
+      const unitsMenu = page.getByRole('button', { name: 'File units' })
+      await unitsMenu.click()
+      const feet = page.getByRole('button', { name: 'Feet', exact: true })
+      await expect(feet).toBeVisible()
 
-        await feet.click({
-          position: {
-            x: (left + right) / 2 - option.x,
-            y: (top + bottom) / 2 - option.y,
-          },
-        })
-        await expect(
-          page.getByText('Updated per-file units to ft.')
-        ).toBeVisible()
+      const composer = await page
+        .getByRole('textbox', { name: 'Ask Zookeeper' })
+        .boundingBox()
+      const option = await feet.boundingBox()
+      if (!composer || !option) {
+        throw new Error('Expected the composer and units option')
       }
-    )
+      const left = Math.max(composer.x, option.x)
+      const right = Math.min(
+        composer.x + composer.width,
+        option.x + option.width
+      )
+      const top = Math.max(composer.y, option.y)
+      const bottom = Math.min(
+        composer.y + composer.height,
+        option.y + option.height
+      )
+      expect(right, 'horizontal overlap').toBeGreaterThan(left)
+      expect(bottom, 'vertical overlap').toBeGreaterThan(top)
+
+      await feet.click({
+        position: {
+          x: (left + right) / 2 - option.x,
+          y: (top + bottom) / 2 - option.y,
+        },
+      })
+      await expect(
+        page.getByText('Updated per-file units to ft.')
+      ).toBeVisible()
+    })
 
     test('restores another project’s saved chat when its settings request fails after reload', async ({
       context,
       page,
-    }) => {
+    }, testInfo) => {
+      await openProject(context, page, testInfo, 'mock')
       await page.clock.install()
       const releaseSettingsFailure = Promise.withResolvers<undefined>()
       let settingsReadStarted = false
@@ -260,16 +244,23 @@ test.describe(
 
       try {
         await page.reload()
-        await expect(
-          drawer(page).getByRole('button', {
-            name: 'New chat in Cloud memory model',
-          })
-        ).toBeVisible()
+        await expect(activeProject(page)).toHaveAttribute(
+          'aria-current',
+          'page'
+        )
         await expect.poll(() => settingsReadStarted).toBe(true)
-        await expect(otherProject(page)).toBeHidden()
+        await expect(savedChat(page)).toBeHidden()
         // Polling can refresh the catalog and hide a failure to retry the read.
         await pauseAppClock(page)
+        const retry = page.waitForResponse(
+          (response) =>
+            response.url().includes(otherProjectId) &&
+            response.url().includes('/download') &&
+            response.ok()
+        )
         releaseSettingsFailure.resolve(undefined)
+        await (await retry).finished()
+        await page.clock.resume()
         await expectSavedChat(page)
       } finally {
         releaseSettingsFailure.resolve(undefined)
@@ -605,7 +596,7 @@ test(
     await page.clock.install()
     await page.clock.pauseAt(new Date())
     remote.project.title = 'Changed elsewhere'
-    await page.getByTestId('home-sort-by-name').click()
+    await new HomePageFixture(page).setSortBy('name-desc')
     await page.evaluate(() => {
       window.dispatchEvent(new Event('focus'))
       window.dispatchEvent(new Event('online'))

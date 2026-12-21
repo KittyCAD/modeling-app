@@ -1,4 +1,6 @@
-import projectAreas from '@src/lib/homeProjects/registry'
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
+import type { App } from '@src/lib/app'
+import { projectAreas } from '@src/lib/designAreas/registry'
 import { posix } from '@chainner/node-path'
 import noopfs from '@src/lib/fs-zds/noopfs'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
@@ -10,17 +12,15 @@ import {
   MultipleSolidsError,
   type Part,
 } from '@src/lib/manufacturing/part'
-import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { modelingStatusItemsFacet } from '@src/lib/kcl/registry/contract'
 import { FactoryShortcut } from '@src/lib/manufacturing/FactoryShortcut'
 import {
   authService,
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
-import { createSettings } from '@src/lib/settings/initialSettings'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { Client, type ProjectAccessResponse } from '@kittycad/lib'
-import { signal } from '@preact/signals-core'
+import { signal, type Signal } from '@preact/signals-core'
 import {
   act,
   cleanup,
@@ -31,7 +31,6 @@ import {
   within,
 } from '@testing-library/react'
 import { contribute, type Extension, provide, Registry, slot } from 'plankton'
-import type { ContextType } from 'react'
 import ModalContainer from 'react-modal-promise'
 import { onTestFinished, afterEach, expect, it, vi } from 'vitest'
 import {
@@ -42,6 +41,7 @@ import {
 import {
   createFactoryAccount,
   type FactoryDraft,
+  type FactoryAccount,
 } from '@src/lib/manufacturing/account'
 import { savedPart } from '@src/lib/manufacturing/project'
 import {
@@ -83,15 +83,11 @@ import {
 import {
   createArrangement,
   leaves,
-  updateLayout,
   validLayout,
-  type Layout,
 } from '@src/lib/workspaces/layout'
 import { routerService } from '@src/registry/contracts/router'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
-import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import { type DraftPart, emptySpecs } from '@src/lib/manufacturing/draft'
 
 const { checkBodies } = vi.hoisted(() => ({
   checkBodies: vi.fn<typeof checkJobBodies>(async () => new Map()),
@@ -260,151 +256,6 @@ it('keeps placed Manufacture panes in saved and shared workspace copies', async 
   }
 })
 
-it('reopens saved Manufacture layouts without retired panes and still saves edits', async () => {
-  registry = new Registry()
-  await registry.configure([manufacture])
-  const workspaces = registry.get(workspaceDefinitionsFacet)
-  expect(workspaces).toHaveLength(1)
-  for (const { workspace } of workspaces) {
-    const global = workspace.defaultScope === 'global'
-    const previous: Layout = {
-      kind: 'split',
-      id: 'custom',
-      direction: 'horizontal',
-      sizes: [14, 70, 16],
-      children: [
-        global
-          ? area('guide', 'global', 'assembly-guide.start')
-          : area('guide', 'project', 'assembly-guide'),
-        workspace.layout,
-        global
-          ? area('last', 'global', 'home.analysis')
-          : area('last', 'project', 'analysis'),
-      ],
-    }
-    let stored = JSON.stringify({
-      version: 4,
-      statusBar: { start: [], end: [], hidden: [] },
-      workspace: workspace.id,
-      defaultVersion: workspace.defaultVersion,
-      root: previous,
-    })
-    const open = () =>
-      createArrangement(
-        workspace,
-        undefined,
-        {
-          getItem: () => stored,
-          setItem: (_, value) => {
-            stored = value
-          },
-        },
-        leaves(workspace.layout).map(({ areaId, scope }) => ({
-          id: areaId,
-          scope,
-        }))
-      )
-    const tab = open()
-    expect(tab.get()).toEqual(workspace.layout)
-    tab.set(
-      updateLayout(tab.get(), 'viewer', (node) => ({
-        ...node,
-        collapsed: true,
-      }))
-    )
-    expect(tab.problem.value).toBeUndefined()
-    expect(open().get()).toEqual(tab.get())
-    expect(
-      leaves(open().get()).find((item) => item.id === 'viewer')?.collapsed
-    ).toBe(true)
-  }
-})
-
-it('upgrades the previous Manufacture layout once without resetting custom arrangements', async () => {
-  registry = new Registry()
-  await registry.configure([manufacture])
-  const workspace = registry
-    .get(workspaceDefinitionsFacet)
-    .find((item) => item.workspace.id === 'manufacture')!.workspace
-  const viewer = area('viewer', 'file', 'kcl.modeling')
-  const previous: Layout = {
-    kind: 'split',
-    id: 'manufacture',
-    direction: 'horizontal',
-    sizes: [21, 15, 38, 26],
-    children: [
-      area('home.libraries', 'global'),
-      area('files', 'project', 'files', true),
-      viewer,
-      {
-        kind: 'split',
-        id: 'factory',
-        direction: 'vertical',
-        sizes: [68, 32],
-        children: [
-          area('job', 'project', 'factory.part'),
-          area('history', 'global', 'factory.history'),
-        ],
-      },
-    ],
-  }
-  const restore = (root: Layout, defaultVersion = 4) =>
-    createArrangement(workspace, undefined, {
-      getItem: () =>
-        JSON.stringify({
-          version: 4,
-          statusBar: { start: [], end: [], hidden: [] },
-          workspace: workspace.id,
-          defaultVersion,
-          root,
-        }),
-      setItem: vi.fn(),
-    }).get()
-  const restored = restore(previous)
-  expect(restored).toMatchObject({
-    children: [
-      {
-        id: 'manufacture-browser',
-        direction: 'vertical',
-        children: [{ areaId: 'home.libraries' }, { areaId: 'files' }],
-      },
-      area('viewer', 'file'),
-      { id: 'factory' },
-    ],
-  })
-  expect(leaves(restored).map((item) => item.areaId)).toEqual([
-    'home.libraries',
-    'files',
-    'viewer',
-    'factory.part',
-    'manufacturing',
-  ])
-  expect(
-    leaves(restored).find((item) => item.areaId === 'files')?.collapsed
-  ).toBe(true)
-  expect(restore(restored, 6)).toEqual(restored)
-  const customized: Layout = {
-    kind: 'split',
-    id: 'manufacture',
-    direction: 'vertical',
-    sizes: [24, 76],
-    children: [area('files', 'project'), viewer],
-  }
-  expect(restore(customized, 5)).toEqual({
-    ...customized,
-    children: [area('files', 'project'), area('viewer', 'file')],
-  })
-  const customCode: Layout = {
-    ...customized,
-    children: [
-      area('files', 'project'),
-      area('viewer', 'file', 'editors.code'),
-    ],
-  }
-  expect(restore(customCode, 6)).toEqual(customCode)
-  expect(restore(viewer)).toEqual(viewer)
-})
-
 it('summarizes local models in Review without showing snapshot details or checking bodies', async () => {
   const account = await projectQuote()
   const entry = 'arm.kcl'
@@ -417,7 +268,7 @@ it('summarizes local models in Review without showing snapshot details or checki
       { path: 'arm-shape.kcl', data: new Blob(['saved helper']) },
     ],
   }
-  account.draft.value = { fields: partSpecFields(entry), parts: [part] }
+  seedDraft(account, { parts: [specified(part)] })
   render(<GlobalFactoryArea />)
   await advanceToShipping()
   fillFactoryShipping()
@@ -445,7 +296,7 @@ type QuoteQueries = Pick<
   'getByRole' | 'getByLabelText' | 'getByText' | 'findByRole'
 >
 
-function clickButton(name: string, scope: QuoteQueries = screen) {
+function clickButton(name: string | RegExp, scope: QuoteQueries = screen) {
   fireEvent.click(scope.getByRole('button', { name }))
 }
 
@@ -468,14 +319,17 @@ async function chooseModel(entry: string, scope: QuoteQueries = screen) {
   )
 }
 
-function partSpecFields(...entries: string[]) {
-  return Object.fromEntries(
-    entries.flatMap((entry) => [
-      [entry + ':material', 'Aluminum'],
-      [entry + ':finish', 'Anodized'],
-      [entry + ':quantity', '3'],
-    ])
-  )
+// These fixtures include malformed and stale snapshots the editor cannot produce.
+function seedDraft(account: FactoryAccount, fixture: FactoryDraft) {
+  const state = account.draft as Signal<FactoryDraft>
+  state.value = fixture
+}
+
+function specified(part: Part, notes = ''): DraftPart {
+  return {
+    ...part,
+    specs: { material: 'Aluminum', finish: 'Anodized', quantity: '3', notes },
+  }
 }
 
 function fillFactoryShipping() {
@@ -494,6 +348,10 @@ function fillFactoryShipping() {
 async function advanceToShipping() {
   fireEvent.click(await screen.findByRole('button', { name: 'Next: Shipping' }))
   return screen.findByLabelText('Recipient')
+}
+
+function testProjects() {
+  return createProjectSessionService({ readFile: vi.fn(), writeFile: vi.fn() })
 }
 
 function testCloud() {
@@ -527,8 +385,9 @@ async function projectQuote(
   return account
 }
 
-function cloudPart(entry: string): Part {
+function cloudPart(entry: string): DraftPart {
   return {
+    specs: emptySpecs,
     entry,
     source: 'Assembly',
     files: [],
@@ -589,10 +448,7 @@ function assemblyResponse(files: string[], revision = 'save') {
 }
 
 it('never presents a historical cloud version as a local model for a new quote', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const account = await projectQuote(projects)
   const opening = projects.openProject({
     contents: {
@@ -624,10 +480,7 @@ it('never presents a historical cloud version as a local model for a new quote',
 })
 
 it('starts with a blank Parts chooser and only commits explicitly added models', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const account = await projectQuote(projects)
   const files = [
     'pin.kcl',
@@ -727,16 +580,12 @@ it('starts with a blank Parts chooser and only commits explicitly added models',
 })
 
 async function linkedAreas(files: string[], added: string[] = []) {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const account = await projectQuote(projects)
   if (added.length)
-    account.draft.value = {
-      parts: added.map(cloudPart),
-      fields: partSpecFields(...added),
-    }
+    seedDraft(account, {
+      parts: added.map((entry) => specified(cloudPart(entry))),
+    })
   const area = openAssembly(projects, { files })
   const panes = (leftFile: string | null = 'pin.kcl') => (
     <>
@@ -750,6 +599,78 @@ async function linkedAreas(files: string[], added: string[] = []) {
     within(screen.getByRole('region', { name: name + ' Manufacturing Area' }))
   return { panes, pane }
 }
+
+it('keeps unavailable revision choices visible until both are explicitly replaced', async () => {
+  const account = await projectQuote()
+  const first = specified(cloudPart('plate.kcl'))
+  seedDraft(account, {
+    jobId,
+    jobVersionId: 'job-save',
+    parts: [
+      {
+        ...first,
+        specs: {
+          ...first.specs,
+          material: 'Retired metal',
+          finish: 'Retired finish',
+        },
+      },
+      specified(cloudPart('pin.kcl')),
+    ],
+  })
+  render(<GlobalFactoryArea />)
+  const [material] = await screen.findAllByLabelText('Material')
+  const [finish] = screen.getAllByLabelText('Finish')
+  expect(material).toHaveValue('Retired metal')
+  expect(finish).toHaveValue('Retired finish')
+  fireEvent.change(screen.getAllByLabelText('Quantity')[1], {
+    target: { value: '8' },
+  })
+  clickButton('Review job')
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /plate.kcl.*material and finish/
+  )
+  expect(account.draft.peek().order).toBeUndefined()
+  fireEvent.change(material, { target: { value: 'Aluminum' } })
+  clickButton('Review job')
+  expect(account.draft.peek().order).toBeUndefined()
+  fireEvent.change(finish, { target: { value: 'Anodized' } })
+  await waitFor(() =>
+    expect(account.draft.peek().parts?.[0].specs).toMatchObject({
+      material: 'Aluminum',
+      finish: 'Anodized',
+    })
+  )
+  clickButton('Review job')
+  await screen.findByRole('button', { name: 'Submit revision' })
+  expect(
+    account.draft.peek().order?.parts.map((part) => part.specs)
+  ).toMatchObject([
+    { material: 'Aluminum', finish: 'Anodized', quantity: 3 },
+    { quantity: 8 },
+  ])
+})
+
+it('uses the exact model path when two filenames differ only in whitespace', async () => {
+  const entry = 'plate  A.kcl'
+  const files = ['pin.kcl', 'plate A.kcl', entry]
+  const { panes, pane } = await linkedAreas(files)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => assemblyResponse(files))
+  )
+  render(panes())
+  const left = pane('Left')
+  const picker = await left.findByRole<HTMLSelectElement>('combobox', {
+    name: 'Project Files',
+  })
+  expect(
+    Array.from(picker.options, (option) => option.getAttribute('value'))
+  ).toContain(entry)
+  await chooseModel(entry, left)
+  await left.findByLabelText('Material')
+  expect(picker).toHaveValue(entry)
+})
 
 it('shares pending part specs across Areas and blocks Shipping while either Area has unsaved edits', async () => {
   const files = ['pin.kcl', 'dimensions.pdf']
@@ -914,10 +835,7 @@ it.each(['switching files', 'closing the Area'])(
 )
 
 async function newJobFromLocalProject(draft: FactoryDraft) {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const request = vi.fn(async () => Response.json({ items: [] }))
   vi.stubGlobal('fetch', request)
   registry = new Registry()
@@ -940,7 +858,7 @@ async function newJobFromLocalProject(draft: FactoryDraft) {
     finishes: ['Anodized'],
     addresses: [],
   })
-  account.draft.value = draft
+  seedDraft(account, draft)
   const root = '/Fixture'
   const opening = projects.openProject({
     contents: {
@@ -994,7 +912,6 @@ it('starts a new job in the active project after selecting a model elsewhere wit
   const candidate = cloudPart('main.kcl')
   const { request, select } = await newJobFromLocalProject({
     candidate,
-    projectRoot: candidate.project.root,
   })
   const picker = await screen.findByRole('combobox', { name: 'Project Files' })
   expect(picker).toBeDisabled()
@@ -1017,7 +934,7 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
     const part = cloudPart('main.kcl')
     const draft: FactoryDraft =
       kind === 'specs'
-        ? { candidate: part, fields: { 'main.kcl:notes': 'Keep these notes' } }
+        ? { candidate: specified(part, 'Keep these notes') }
         : kind === 'PDF'
           ? {
               candidate: {
@@ -1025,11 +942,13 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
                 drawings: [{ path: 'detail:rev2.pdf', version: 'save' }],
               },
             }
-          : {
-              parts: [part],
-              fields: partSpecFields(part.entry),
-              jobId: kind === 'revision' ? 'sent-job' : undefined,
-            }
+          : kind === 'revision'
+            ? {
+                parts: [specified(part)],
+                jobId: 'sent-job',
+                jobVersionId: 'job-save',
+              }
+            : { parts: [specified(part)] }
     const { account, request, select } = await newJobFromLocalProject(draft)
     const start = async () => {
       clickButton('Submit a New Job')
@@ -1073,9 +992,9 @@ it('ignores a stale discard after the shared submission changes', async () => {
   const { account, select } = await newJobFromLocalProject({ parts: [part] })
   clickButton('Submit a New Job')
   await screen.findByRole('dialog')
-  const changed = { parts: [part], fields: partSpecFields(part.entry) }
+  const changed = { parts: [specified(part)] }
   act(() => {
-    account.draft.value = changed
+    seedDraft(account, changed)
   })
   clickButton('Discard and continue')
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -1098,7 +1017,7 @@ it('does not discard a pending or unconfirmed submission on a new job request', 
   }
   const uncertainCopy = { ...draft, copyUncertain: true }
   act(() => {
-    account.draft.value = uncertainCopy
+    seedDraft(account, uncertainCopy)
   })
   clickButton('Submit a New Job')
   expect(account.draft.peek()).toBe(uncertainCopy)
@@ -1106,15 +1025,11 @@ it('does not discard a pending or unconfirmed submission on a new job request', 
 })
 
 it('keeps a pending part tied to its source project when filenames match', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const account = await projectQuote(projects)
-  account.draft.value = {
-    candidate: cloudPart('pin.kcl'),
-    fields: { ...partSpecFields('pin.kcl'), 'pin.kcl:notes': 'Deburr edges' },
-  }
+  seedDraft(account, {
+    candidate: specified(cloudPart('pin.kcl'), 'Deburr edges'),
+  })
   const other = () =>
     openAssembly(projects, {
       root: '/Other',
@@ -1212,35 +1127,32 @@ it('retries only the failed part with a fresh read and keeps the other parts', a
 })
 
 it('rejects a multi-solid model before showing specs and lets a corrected save be picked', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
+  const projects = testProjects()
+  const visible = signal(false)
+  const reveal = () => {
+    visible.value = true
+    return undefined
+  }
+  const ask = vi.fn((_: string): Error | undefined => reveal())
+  ask.mockImplementationOnce(() => {
+    reveal()
+    return new Error('Connect Zookeeper to this project, then try again.')
   })
+  const forProject = vi.fn(() => ({ visible: visible.value, reveal, ask }))
   const account = await projectQuote(projects, undefined, [
     workspaces,
-    contribute(workspaceAreasFacet, () => ({
-      id: 'ttc',
-      label: 'Zookeeper',
-      scope: 'project' as const,
-      icon: 'sparkles' as const,
-      Component: () => null,
-    })),
+    provide(zookeeperQuickPromptService, {
+      forProject,
+      attach: vi.fn(),
+      openWithPrompt: vi.fn(),
+      openOnHome: vi.fn(),
+    }),
   ])
-  const visibility = registry.required(workspaceVisibilityService)
-  const arrangement = createArrangement({
-    id: 'manufacture',
-    label: 'Manufacture',
-    defaultVersion: 1,
-    defaultScope: 'file',
-    layout: area('chat', 'project', 'ttc', true),
-  })
-  onTestFinished(visibility.attach(arrangement))
   const navigate = vi.fn()
   registry.required(routerService).setNavigate(navigate)
-  account.draft.value = {
-    parts: [cloudPart('pin.kcl')],
-    fields: partSpecFields('pin.kcl'),
-  }
+  seedDraft(account, {
+    parts: [specified(cloudPart('pin.kcl'))],
+  })
   const entry = 'bracket.kcl'
   const files = ['pin.kcl', entry]
   let revision = 'multi-solid-save'
@@ -1258,61 +1170,12 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
     projects.retain,
     'manufacture'
   )
-  const sendOrQueue = vi
-    .fn<ZookeeperSessionController['sendOrQueue']>()
-    .mockReturnValue(true)
-  const blockedSend = vi.fn<ZookeeperSessionController['sendOrQueue']>()
-  const controllerState: Pick<
-    ZookeeperSessionController,
-    | 'projectPath'
-    | 'actor'
-    | 'sendOrQueue'
-    | 'showManualConnect'
-    | 'queue'
-    | 'hasPendingWork'
-    | 'isClearingChat'
-    | 'currentConversationId'
-  > = {
-    projectPath: '/Assembly',
-    actor: {
-      getSnapshot: () => ({ context: {} }),
-    } as ZookeeperSessionController['actor'],
-    sendOrQueue,
-    showManualConnect: signal(false),
-    queue: signal([]),
-    hasPendingWork: signal(false),
-    isClearingChat: signal(false),
-    currentConversationId: signal('connected-chat'),
-  }
-  const controller = controllerState as ZookeeperSessionController
-  const activeController = signal<ZookeeperSessionController>({
-    ...controller,
-    showManualConnect: signal(true),
-    currentConversationId: signal('disconnected-chat'),
-    sendOrQueue: blockedSend,
-  })
-  const settings = createSettings()
-  settings.app.zookeeperMode.project = 'project-mode'
-  settings.app.zookeeperMode.user = 'user-mode'
-  const chat: NonNullable<ContextType<typeof ProjectZookeeperContext>> = {
-    opening: view.props.opening,
-    editor: signal(view.props.active.editor),
-    auth: signal({ isLoggedIn: signal(true) } as AuthRegistryService),
-    settings: signal({ current: signal(settings) } as SettingsRegistryService),
-    controller: activeController,
-    document: signal(undefined),
-    editableCopy: () => undefined,
-  }
-  render(
-    <ProjectZookeeperContext.Provider value={chat}>
-      {view}
-    </ProjectZookeeperContext.Provider>
-  )
+  render(view)
 
   await chooseModel(entry)
   await waitFor(() => expect(checkBodies).toHaveBeenCalledOnce())
   expect(screen.getByText('Analyzing part…')).toBeVisible()
-  expect(sendOrQueue).not.toHaveBeenCalled()
+  expect(ask).not.toHaveBeenCalled()
   expect(screen.queryByLabelText('Material')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Add part' })).toBeNull()
   await act(async () => {
@@ -1329,44 +1192,34 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   expect(picker).toHaveAttribute('aria-describedby', warning.id)
   expect(picker).toBeInvalid()
   const draft = account.draft.peek()
-  expect(sendOrQueue).not.toHaveBeenCalled()
-  expect(visibility.isOpen('ttc')).toBe(false)
+  expect(ask).not.toHaveBeenCalled()
+  expect(visible.value).toBe(false)
   const help = await screen.findByRole('button', {
     name: 'Ask Zookeeper for help',
   })
   fireEvent.click(help)
-  expect(visibility.isOpen('ttc')).toBe(true)
-  expect(arrangement.reveal.peek()).toEqual({ placementId: 'chat' })
+  expect(forProject).toHaveBeenCalledWith(view.props.opening)
+  expect(visible.value).toBe(true)
   expect(
     await screen.findByText(
       'Connect Zookeeper to this project, then try again.'
     )
   ).toBeVisible()
-  expect(sendOrQueue).not.toHaveBeenCalled()
-
-  act(() => {
-    activeController.value = controller
-  })
   clickButton('Ask Zookeeper for help')
-  await waitFor(() =>
-    expect(sendOrQueue).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining(entry),
-      'project-mode',
-      []
-    )
-  )
-  expect(blockedSend).not.toHaveBeenCalled()
-  const [prompt] = sendOrQueue.mock.calls[0]
+  const [prompt] = ask.mock.calls[1]
+  expect(prompt).toContain(entry)
   expect(prompt).toMatch(/ready to submit to Zoo Manufacturing/i)
   expect(prompt).toMatch(/plan only/i)
   expect(prompt).not.toContain('pin.kcl')
   expect(
     screen.getByText('Follow the conversation in Zookeeper.')
   ).toBeVisible()
-  act(() => visibility.setOpen({ id: 'ttc', scope: 'project' }, false))
+  act(() => {
+    visible.value = false
+  })
   clickButton('Show Zookeeper')
-  expect(visibility.isOpen('ttc')).toBe(true)
-  expect(sendOrQueue).toHaveBeenCalledOnce()
+  expect(visible.value).toBe(true)
+  expect(ask).toHaveBeenCalledTimes(2)
   expect(navigate).not.toHaveBeenCalled()
   expect(account.draft.peek()).toBe(draft)
   expect(screen.queryByLabelText('Material')).toBeNull()
@@ -1384,7 +1237,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
     screen.queryByRole('button', { name: 'Ask Zookeeper for help' })
   ).toBeNull()
   expect(screen.queryByText('Follow the conversation in Zookeeper.')).toBeNull()
-  expect(sendOrQueue).toHaveBeenCalledOnce()
+  expect(ask).toHaveBeenCalledTimes(2)
   expect(screen.getByRole('combobox', { name: 'Project Files' })).toBeValid()
   expect(
     checkBodies.mock.calls.map(([, , parts]) =>
@@ -1397,10 +1250,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
 })
 
 it('uses the latest saved cloud version at confirmation for every selected model and PDF', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   let saving = true
   await projectQuote(projects, () => (saving ? undefined : 'second-pick-save'))
   const drawing = 'detail:rev2.pdf'
@@ -1502,15 +1352,11 @@ it('uses the latest saved cloud version at confirmation for every selected model
 })
 
 it('keeps the committed parts when browsing a different project', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const account = await projectQuote(projects)
-  account.draft.value = {
-    parts: [cloudPart('pin.kcl')],
-    fields: partSpecFields('pin.kcl'),
-  }
+  seedDraft(account, {
+    parts: [specified(cloudPart('pin.kcl'))],
+  })
   const other = openAssembly(projects, {
     root: '/Other',
     id: '2b26ef44-a293-4de9-97eb-f464fac01100',
@@ -1548,63 +1394,31 @@ it('sends file uploads to the portal and never starts an upload from a drop', as
   ).toBeDisabled()
 })
 
-it.each(['raw KCL', 'project STEP', 'reviewed upload'])(
-  'stops a stale %s draft before the form or any write',
+it.each(['raw KCL', 'project STEP'])(
+  'refuses %s before adding it to a quote',
   async (kind) => {
     const account = await projectQuote()
-    const valid = cloudPart('valid.kcl')
-    const stale = cloudPart(kind === 'raw KCL' ? 'loose.kcl' : 'plate.step')
-    if (kind !== 'project STEP') {
-      Reflect.deleteProperty(stale, 'project')
-      stale.files = [{ path: stale.entry, data: new Blob(['raw']) }]
+    const part = cloudPart(kind === 'raw KCL' ? 'loose.kcl' : 'plate.step')
+    if (kind === 'raw KCL') {
+      Reflect.deleteProperty(part, 'project')
+      part.files = [{ path: part.entry, data: new Blob(['raw']) }]
     }
-    const submit = vi.spyOn(account, 'submit')
-    const order =
-      kind === 'reviewed upload'
-        ? {
-            lines: [
-              {
-                part: stale,
-                material: 'Steel',
-                finish: 'Plain',
-                quantity: 1,
-                notes: '',
-              },
-            ],
-            expedited: false,
-          }
-        : undefined
-    account.draft.value = { parts: order ? [valid] : [stale], order }
-    render(<GlobalFactoryArea />)
-    const alert = screen.getByRole('alert')
-    expect(alert).toHaveTextContent(/KCL/)
-    expect(
-      within(alert).getByRole('link', { name: 'Zoo Manufacturing web portal' })
-    ).toBeVisible()
-    expect(
-      screen.queryByRole('button', { name: /submit|review job|next:/i })
-    ).toBeNull()
+    const before = account.draft.peek()
+    expect(account.chooseCandidate(before, part)).toBeInstanceOf(Error)
+    expect(account.draft.peek()).toBe(before)
     expect(account.catalog).not.toHaveBeenCalled()
-    expect(submit).not.toHaveBeenCalled()
-    fireEvent.click(
-      within(alert).getByRole('button', { name: 'Discard submission' })
-    )
-    expect(account.draft.peek()).toEqual({})
   }
 )
 
 it('preserves the draft and retries body validation after a rejected confirmation', async () => {
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const account = await projectQuote(projects, () => 'save')
   const files = ['arm.kcl', 'detail:rev2.pdf', 'shape.kcl']
   const area = openAssembly(projects, { files })
   const { request } = mockCloudQuote(() => assemblyResponse(files))
   const arm = cloudPart('arm.kcl')
   arm.drawings = [{ path: 'detail:rev2.pdf', version: 'save' }]
-  account.draft.value = { parts: [arm], fields: partSpecFields('arm.kcl') }
+  seedDraft(account, { parts: [specified(arm)] })
   const back = render(area('arm.kcl'))
   await screen.findByRole('button', { name: 'Edit arm.kcl' })
   await advanceToShipping()
@@ -1663,7 +1477,7 @@ it('lets a new job replace an outdated drawing with the current saved PDF', asyn
   const account = await projectQuote()
   const part = cloudPart('arm.kcl')
   part.drawings = [{ path: 'detail:rev2.pdf', version: 'older', pending: true }]
-  account.draft.value = { parts: [part], fields: partSpecFields(part.entry) }
+  seedDraft(account, { parts: [specified(part)] })
   render(<GlobalFactoryArea />)
   const next = await screen.findByRole('button', { name: 'Next: Shipping' })
   fireEvent.click(next)
@@ -1763,10 +1577,7 @@ async function prepareProjectSubmission({
   const router = createRouterRegistryService()
   const navigate = vi.fn()
   router.setNavigate(navigate)
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
+  const projects = testProjects()
   const opening = projects.openProject({
     contents: { name: 'Assembly', path: root, children: [] },
     metadata: { title: 'Assembly', readWriteAccess: true },
@@ -1921,12 +1732,10 @@ async function prepareProjectSubmission({
     })
     tabs.visitHome('/home?workspace=manufacture', 'home')
   }
-  account.draft.value = {
+  seedDraft(account, {
     opening: browseElsewhere ? opening : undefined,
-    parts,
-    projectRoot: root,
-    fields: partSpecFields(...entries),
-  }
+    parts: parts.map((part) => specified(part)),
+  })
   render(
     <MemoryRouter>
       <GlobalFactoryArea />
@@ -1961,8 +1770,6 @@ async function prepareProjectSubmission({
     ? 'Save to Zoo Cloud to request a quote'
     : 'Move project to request a quote'
   const actionName = local ? 'Save and submit' : 'Move and submit'
-  const click = (name: string) =>
-    fireEvent.click(screen.getByRole('button', { name }))
   const writes = () =>
     request.mock.calls.filter(([, init]) => init?.method === 'POST')
   const jobs = () =>
@@ -1970,7 +1777,7 @@ async function prepareProjectSubmission({
       new URL(String(input)).pathname.endsWith('/factory/jobs')
     )
   const openDialog = () => {
-    click('Confirm and submit')
+    clickButton('Confirm and submit')
     return screen.findByRole('dialog', { name: dialogName })
   }
   async function approve() {
@@ -2087,7 +1894,7 @@ it('validates and copies the files saved when a local quote is confirmed', async
   expect(
     within(dialog).getByRole('combobox', { name: 'Organization library' })
   ).toHaveDisplayValue('Shared Projects')
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+  clickButton('Close', within(dialog))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(
     screen.getByRole('button', { name: 'Confirm and submit' })
@@ -2152,9 +1959,7 @@ it('requires checking Zoo Cloud after a lost copy acknowledgement', async () => 
   expect(
     screen.getByRole('button', { name: 'I found the copy. Discard submission' })
   ).toBeVisible()
-  fireEvent.click(
-    screen.getByRole('button', { name: 'I checked and no copy appeared' })
-  )
+  clickButton('I checked and no copy appeared')
   expect(account.draft.peek().parts).toHaveLength(2)
   expect(uploadProject).toHaveBeenCalledTimes(1)
   expect(jobs()).toHaveLength(0)
@@ -2245,7 +2050,7 @@ it('explains the ownership change and lets the user cancel before moving the pro
   expect(
     within(dialog).getByRole('combobox', { name: 'Organization library' })
   ).toHaveDisplayValue('Shared Projects')
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  clickButton('Cancel', within(dialog))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(
     screen.getByRole('button', { name: 'Confirm and submit' })
@@ -2348,7 +2153,7 @@ it('keeps submission locked if the server does not confirm the chosen library', 
   ).toBeNull()
   expect(writes()).toHaveLength(0)
 
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  clickButton('Cancel', within(dialog))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   clickButton('Confirm and submit')
   expect(await screen.findByRole('dialog')).toBeVisible()
@@ -2500,6 +2305,64 @@ it('lets a user edit a rejected request after a move without losing the PDF or r
   })
 })
 
+it('resumes an acknowledged cloud copy in a fresh Area after the local source closes', async () => {
+  const { account, approve, createJob, jobs, closeProject, navigate } =
+    await prepareProjectSubmission({ local: true })
+  createJob.mockResolvedValueOnce(
+    Response.json({ message: 'Review quantity' }, { status: 422 })
+  )
+  await approve()
+  await screen.findByRole('alert')
+  cleanup()
+  closeProject()
+  render(
+    <MemoryRouter>
+      <GlobalFactoryArea />
+    </MemoryRouter>
+  )
+  clickButton('Confirm and submit')
+  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(jobs()).toHaveLength(2)
+  expect(uploadProject).toHaveBeenCalledOnce()
+  expect(account.draft.peek().receipt?.id).toBe('job-5')
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it('prepares, saves and retries a quote with no mounted Manufacturing Areas', async () => {
+  const { account, draft, createJob, jobs, writes, copyRevision } =
+    await prepareProjectSubmission({ local: true, browseElsewhere: true })
+  cleanup()
+  const app = { registry } as App
+  checkBodies.mockClear()
+  const submission = account.submission(app, draft)
+  const quote = await submission.confirm()
+  if (!quote || quote instanceof Error || !('choice' in quote))
+    throw new Error('Expected consent for local copy')
+  createJob.mockResolvedValueOnce(
+    Response.json({ message: 'Retry quote' }, { status: 422 })
+  )
+  expect(await submission.approve(quote, 'shared')).toBeInstanceOf(Error)
+  const rejected = account.draft.peek()
+  expect(rejected.opening).toBeUndefined()
+  expect(rejected.order?.parts[0].project.id).toBe('copy')
+  expect(rejected.order?.delivery?.revision_id).toBe('address-revision')
+  await submission.approve(quote, 'shared')
+  expect(jobs()).toHaveLength(1)
+  await account.submission(app, rejected).confirm()
+  expect(checkBodies).toHaveBeenCalledTimes(2)
+  expect(account.draft.peek().receipt?.id).toBe('job-5')
+  expect(jobs()).toHaveLength(2)
+  expect(await submittedParts(jobs().slice(1))).toMatchObject({
+    project_id: 'copy',
+    parts: [
+      { project_version_id: copyRevision },
+      { project_version_id: copyRevision },
+    ],
+  })
+  expect(writes()).toHaveLength(3)
+  expect(uploadProject).toHaveBeenCalledOnce()
+})
+
 it.each(['copy', 'move'])(
   'can retry a rejected quote after a successful %s without repeating it',
   async (operation) => {
@@ -2598,7 +2461,7 @@ function manufacturingList() {
 it('keeps an unfinished manufacturing submission until the user confirms replacing it', async () => {
   const account = await projectQuote()
   const unfinished = { parts: [cloudPart('another.kcl')] }
-  account.draft.value = unfinished
+  seedDraft(account, unfinished)
   const router = registry.required(routerService)
   router.setLocation({
     ...router.location.peek(),
@@ -2639,8 +2502,7 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
       <ManufacturingJobs />
     </MemoryRouter>
   )
-  const start = () =>
-    fireEvent.click(screen.getByRole('button', { name: 'Revise job' }))
+  const start = () => clickButton('Revise job')
   await screen.findByText('model-save')
   start()
   expect(
@@ -2652,11 +2514,11 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
     { detail: 2 }
   )
   expect(account.draft.peek()).toBe(unfinished)
-  fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+  clickButton('Go back')
   expect(account.draft.peek()).toBe(unfinished)
   start()
   expect(account.draft.peek()).toBe(unfinished)
-  fireEvent.click(screen.getByRole('button', { name: 'Discard and continue' }))
+  clickButton('Discard and continue')
   expect(account.draft.peek()).toMatchObject({
     jobId,
     parts: [{ entry: 'main.kcl' }],
@@ -2670,8 +2532,8 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
   expect(keep).toHaveFocus()
   fireEvent.click(keep)
   expect(account.draft.peek()).toBe(revision)
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel revision' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Discard and continue' }))
+  clickButton('Cancel revision')
+  clickButton('Discard and continue')
   expect(account.draft.peek().parts).toBeUndefined()
 })
 
@@ -2684,10 +2546,7 @@ it.each([
 ])(
   'revises only the latest saved KCL job from Manufacturing: $entry, $base',
   async ({ entry, base }) => {
-    const projects = createProjectSessionService({
-      readFile: vi.fn(),
-      writeFile: vi.fn(),
-    })
+    const projects = testProjects()
     const account = await projectQuote(projects)
     const model = { material: 'Aluminum', finish: 'Anodized', quantity: 1 }
     const summary = {
@@ -2766,7 +2625,7 @@ it.each([
         <ManufacturingJobs />
       </MemoryRouter>
     )
-    fireEvent.click(screen.getByRole('button', { name: /Job c2965d7f/ }))
+    clickButton(/Job c2965d7f/)
     clickButton('View Job Details')
     await screen.findByText('model-2')
     expect(navigate).not.toHaveBeenCalled()
@@ -2790,7 +2649,7 @@ it.each([
       screen.getByText(/saving your project doesn’t update the job/i)
     ).toBeVisible()
     const originalParts = account.draft.peek().parts
-    fireEvent.click(screen.getByRole('button', { name: 'Add part' }))
+    clickButton('Add part')
     expect(screen.queryByText('Use this model')).toBeNull()
     view.rerender(area('pin.kcl'))
     expect(
@@ -2798,7 +2657,7 @@ it.each([
     ).toBeDisabled()
     expect(screen.getByText(/already in this job/i)).toBeVisible()
     view.rerender(area('pin.step'))
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    clickButton('Cancel')
     fireEvent.click(
       (
         await screen.findAllByRole('button', { name: 'Change part in step 1' })
@@ -2807,13 +2666,13 @@ it.each([
     expect(screen.queryByText('Use this model')).toBeNull()
     expect(account.draft.peek().parts).toBe(originalParts)
     view.rerender(area('pin.kcl'))
-    fireEvent.click(screen.getByRole('button', { name: 'Use this model' }))
+    clickButton('Use this model')
     await screen.findByText('Saved version model-3')
     fireEvent.change((await screen.findAllByLabelText('Quantity'))[1], {
       target: { value: '3' },
     })
     expect(screen.queryByLabelText('Recipient')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Review job' }))
+    clickButton('Review job')
     const submit = await screen.findByRole('button', {
       name: 'Submit revision',
     })
@@ -2890,8 +2749,6 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
   vi.stubGlobal('fetch', request)
   await account.refresh()
   render(manufacturingList())
-  const click = (name: string | RegExp) =>
-    fireEvent.click(screen.getByRole('button', { name }))
   expect(screen.getByText('Workshop')).toBeVisible()
   expect(screen.getByText('In production')).toBeVisible()
   expect(request).toHaveBeenCalledTimes(1)
@@ -2900,7 +2757,7 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
   })
   fireEvent.change(search, { target: { value: 'Archived' } })
   expect(screen.getByText('No matching jobs')).toBeVisible()
-  click('Load more')
+  clickButton('Load more')
   expect(await screen.findByText('Archived')).toBeVisible()
   expect(screen.queryByText('Job c2965d7f')).toBeNull()
   fireEvent.change(search, { target: { value: '' } })
@@ -2910,9 +2767,9 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
     'archived-id',
   ])
   expect(String(request.mock.calls[1][0])).toContain('page_token=next-token')
-  click(/Job c2965d7f/)
+  clickButton(/Job c2965d7f/)
   expect(request).toHaveBeenCalledTimes(2)
-  click('View Job Details')
+  clickButton('View Job Details')
   expect(await screen.findByText('bracket.step')).toBeVisible()
   expect(screen.getByText('Aluminum')).toBeVisible()
   expect(screen.getByText('Quote expires')).toBeVisible()
@@ -2920,17 +2777,17 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
   expect(String(request.mock.calls[2][0])).toContain(
     '/org/factory/jobs/' + jobId
   )
-  click('All jobs')
+  clickButton('All jobs')
   expect(
     screen.getByRole('searchbox', { name: 'Search manufacturing jobs' })
   ).toBeVisible()
   expect(screen.getByText('Archived')).toBeVisible()
-  click('Refresh jobs')
+  clickButton('Refresh jobs')
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Could not load jobs'
   )
   expect(screen.getByText('Job c2965d7f')).toBeVisible()
-  click('Refresh jobs')
+  clickButton('Refresh jobs')
   expect(
     await screen.findByText('Get a quote for CNC machining.')
   ).toBeVisible()
@@ -2997,8 +2854,8 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   const cloud = testCloud()
   listCloudProjects.mockResolvedValue([project])
   await cloud.listProjects()
-  const draft = { fields: { quantity: '3' } }
-  account.draft.value = draft
+  const draft = { delivery: { recipient: 'Person' } }
+  seedDraft(account, draft)
   await registry.configure([
     provide(factoryService, signal({ account, generation: 1 })),
     provide(routerService, createRouterRegistryService()),
@@ -3047,8 +2904,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
     { path: '*', element: manufacturingList() },
   ])
   render(<RouterProvider router={router} />)
-  const expand = () =>
-    fireEvent.click(screen.getByRole('button', { name: /Job c2965d7f/ }))
+  const expand = () => clickButton(/Job c2965d7f/)
   expand()
   const open = () => screen.getByRole('link', { name: 'Open project' })
   expect(screen.getByText('Pocket Plate')).toBeVisible()
@@ -3073,7 +2929,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
     'href',
     '/project/' + id + '?workspace=manufacture'
   )
-  fireEvent.click(screen.getByRole('button', { name: 'All jobs' }))
+  clickButton('All jobs')
   expand()
   expect(screen.getByText('Submitted · 2 versions')).toBeVisible()
   listCloudProjects.mockResolvedValueOnce([{ ...project, revision: 'v9' }])
@@ -3088,10 +2944,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   expect(screen.getByText('Project unavailable')).toBeVisible()
   expect(screen.queryByRole('link', { name: 'Open project' })).toBeNull()
   expect(screen.getByText('Submitted · 2 versions')).toBeVisible()
-  const refreshProjects = () =>
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Refresh cloud projects' })
-    )
+  const refreshProjects = () => clickButton('Refresh cloud projects')
   listCloudProjects.mockRejectedValueOnce(new Error('Offline'))
   refreshProjects()
   expect(await screen.findByText('Could not load projects')).toBeVisible()
@@ -3125,7 +2978,7 @@ it('keeps a quote after editing a profile and releases it for a different user',
   const initial = state.peek()
   if (!('account' in initial)) throw new Error('Missing signed-in session')
   const draft = { parts: [cloudPart('main.kcl')] }
-  initial.account.draft.value = draft
+  seedDraft(initial.account, draft)
   user.value = { id: 'a', name: 'Edited' }
   expect(state.peek()).toBe(initial)
   expect(initial.account.draft.peek()).toBe(draft)
@@ -3133,6 +2986,58 @@ it('keeps a quote after editing a profile and releases it for a different user',
   expect(state.peek()).not.toBe(initial)
   expect(initial.account.lifetime.aborted).toBe(true)
   expect(initial.account.draft.peek()).toEqual({})
+})
+
+it('keeps the draft through credential and membership refresh but drops it on an organization switch', async () => {
+  const token = signal('first')
+  const loading = signal(false)
+  const current = signal<{ id: string; name: string } | undefined>({
+    id: 'one',
+    name: 'Shop',
+  })
+  const error = signal<Error | undefined>()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ items: [] }))
+  )
+  registry = new Registry()
+  await registry.configure([
+    manufacture,
+    provide(authService, {
+      user: signal({ id: 'a' }),
+      token,
+      isLoggedIn: signal(true),
+      organization: { current, loading, error },
+    } as unknown as AuthRegistryService),
+  ])
+  const state = registry.required(factoryService)
+  const initial = state.peek()
+  if (!('account' in initial)) throw new Error('Missing signed-in session')
+  const draft = { parts: [cloudPart('main.kcl')] }
+  seedDraft(initial.account, draft)
+  token.value = 'second'
+  loading.value = true
+  expect(initial.account.canReplace(draft)).toBe(false)
+  current.value = undefined
+  expect(state.peek()).toHaveProperty('message')
+  error.value = new Error('Offline')
+  loading.value = false
+  expect(state.peek()).toHaveProperty('message')
+  loading.value = true
+  error.value = undefined
+  current.value = { id: 'one', name: 'New shop name' }
+  loading.value = false
+  expect(state.peek()).toBe(initial)
+  expect(initial.account.draft.peek()).toBe(draft)
+  expect(initial.account.canReplace(draft)).toBe(true)
+  expect(initial.account.owner).toBe('New shop name')
+  expect(initial.account.clientFor(initial.account.lifetime).token).toBe(
+    'second'
+  )
+  current.value = { id: 'two', name: 'Other shop' }
+  expect(initial.account.lifetime.aborted).toBe(true)
+  expect(initial.account.draft.peek()).toEqual({})
+  expect(state.peek()).not.toBe(initial)
 })
 
 it('copies the retained quote source without replacing an unrelated tab', async () => {

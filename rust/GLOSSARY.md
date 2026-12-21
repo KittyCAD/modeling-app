@@ -23,6 +23,19 @@ A function parameter declared to accept a **block value**.
 A **code block** written after a function call's arguments and supplied to that
 function's **block parameter**.
 
+### Assemblies
+
+**Assembly definition**:
+A reusable description of the components of an assembly and how they fit
+together.
+
+**Assembly instance**:
+An individual occurrence of an **assembly definition** whose topology is fixed
+but can be translated or rotated.
+
+**Assembly block**:
+A **code block** supplied to `assembly()` to describe an **assembly definition**.
+
 ### Sketching
 
 **Sketch**:

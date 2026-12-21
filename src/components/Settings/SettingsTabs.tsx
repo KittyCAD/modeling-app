@@ -1,4 +1,3 @@
-import styles from './SettingsHeader.module.css'
 import { RadioGroup } from '@headlessui/react'
 
 import { SettingsTabButton } from '@src/components/Settings/SettingsTabButton'
@@ -18,8 +17,7 @@ export function SettingsTabs({
     <RadioGroup
       value={value}
       onChange={onChange}
-      aria-label="Settings tabs"
-      className={styles.tabs}
+      className="flex justify-start pl-4 pr-5 gap-5 border-0 border-b border-b-chalkboard-20 dark:border-b-chalkboard-90"
     >
       <RadioGroup.Option value="user">
         {({ checked }) => (
