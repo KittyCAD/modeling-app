@@ -578,7 +578,7 @@ sketch001 = sketch(on = XY) {
     const less = viewer.getByRole('button', { name: 'Less', exact: true })
     const extrude = viewer.getByRole('button', { name: 'Extrude', exact: true })
     await expect(extrude).toBeHidden()
-    await more.click()
+    await more.press('Enter')
     await expect(extrude).toBeVisible()
     await expect(extrude).toBeEnabled()
     await expect(less).toHaveAttribute('aria-expanded', 'true')
@@ -813,7 +813,7 @@ for (const { project, reduceMotion } of [
       if (reduceMotion === 'app') {
         await openUserSettings(page)
         const motion = page.getByTestId('reduceMotion')
-        await motion.getByText('On', { exact: true }).click()
+        await motion.getByRole('checkbox').press('Space')
         await expect(motion.getByRole('checkbox')).toBeChecked()
         await expect(page.locator('html')).toHaveAttribute(
           'data-reduce-motion',

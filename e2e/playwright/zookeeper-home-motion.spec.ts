@@ -11,23 +11,35 @@ test(
   async ({ page, context }, info) => {
     await page.setViewportSize({ width: 1500, height: 1240 })
     await mockCloudStorage(context)
+    const conversationId = randomUUID()
+    const answer = { end_of_stream: { whole_response: 'Checks complete.' } }
+    const messages: number[][] = []
     await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
       socket.onMessage((frame) => {
         const message: unknown =
           typeof frame === 'string' ? JSON.parse(frame) : decode(frame)
         if (!isRecord(message)) return
-        if (message.type === 'headers')
+        if (message.type === 'headers') {
           socket.send(
             JSON.stringify({
-              conversation_id: { conversation_id: randomUUID() },
+              conversation_id: { conversation_id: conversationId },
             })
           )
-        if (message.type === 'user')
-          socket.send(
-            JSON.stringify({
-              end_of_stream: { whole_response: 'Checks complete.' },
-            })
-          )
+          if (messages.length)
+            socket.send(JSON.stringify({ replay: { messages } }))
+        }
+        if (message.type === 'user') {
+          // Reopening a recent chat starts a new socket and replays the turn.
+          for (const frame of [
+            { type: 'user', content: message.content },
+            answer,
+          ]) {
+            messages.push(
+              Array.from(new TextEncoder().encode(JSON.stringify(frame)))
+            )
+          }
+          socket.send(JSON.stringify(answer))
+        }
       })
     })
     await setup(context, page, info, [])
@@ -43,8 +55,8 @@ test(
       .filter({
         has: page.getByRole('button', { name: 'Expand Manufacturing' }),
       })
-    const design = page.getByRole('button', {
-      name: 'Collapse Design',
+    const projects = page.getByRole('button', {
+      name: 'Collapse Projects',
       exact: true,
     })
     await page.getByRole('combobox', { name: 'Project', exact: true }).click()
@@ -53,7 +65,7 @@ test(
       page.getByRole('region', { name: 'Modeling', exact: true })
     ).toBeVisible()
     await prompt.fill('Check the bracket')
-    await expect(design).toBeVisible()
+    await expect(projects).toBeVisible()
     const chatHeight = () =>
       page
         .locator('[data-zookeeper-home]')
@@ -129,15 +141,15 @@ test(
     expect(await send.evaluate((finish) => finish())).toEqual(unfolding)
     await expect(tools).toHaveAttribute('aria-orientation', 'horizontal')
     await expect(tools.getByRole('button')).toHaveCount(3)
-    await expect(design).toBeHidden()
+    await expect(projects).toBeHidden()
     expect(await chatHeight()).toBeGreaterThan(initialHeight)
-    await tools.getByRole('button', { name: 'Expand Design' }).click()
-    await expect(design).toBeVisible()
+    await tools.getByRole('button', { name: 'Expand Projects' }).click()
+    await expect(projects).toBeVisible()
     await expect(transcript).toContainText('Checks complete.')
     const back = await observeMove()
     await newChat.click()
     await expect(welcome).toBeVisible()
-    await expect(design).toBeVisible()
+    await expect(projects).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Collapse Manufacturing', exact: true })
     ).toBeVisible()
