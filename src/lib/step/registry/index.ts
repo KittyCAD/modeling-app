@@ -72,7 +72,17 @@ export default factory({
             label: '3D Viewer',
             defaultScope: 'file' as const,
             defaultVersion: 1,
-            layout: withFiles(area('viewer', 'file')),
+            layout: withFiles({
+              kind: 'split',
+              id: 'step-content',
+              direction: 'vertical',
+              sizes: [70, 30],
+              // Code also hosts the action to import this preview into the last KCL file.
+              children: [
+                area('viewer', 'file'),
+                area('codeEditor', 'file', 'editors.code'),
+              ],
+            }),
             fileRules: extensions.map((extension) => ({
               kind: 'extension' as const,
               extension,

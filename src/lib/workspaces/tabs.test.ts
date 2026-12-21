@@ -100,83 +100,114 @@ it('rebinds the chosen Home in place and protects its project when Back revisits
   expect(opening.signal.aborted).toBe(true)
 })
 
-it('waits for a pending save and persists the undone text before closing the last Tab', async () => {
-  const tabs = createWorkspaceTabs()
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
-  const firstWrite = Promise.withResolvers<undefined>()
-  const persisted: string[] = []
-  const write = vi.fn(async ({ contents }: { contents: string }) => {
-    if (contents === 'edited') await firstWrite.promise
-    persisted.push(contents)
-    return undefined
-  })
-  const saving = createEditorSave(() => [
-    { id: 'test-write', matches: '*', onSave: write },
-  ])
-  const registry = new Registry()
-  onTestFinished(async () => {
-    firstWrite.resolve(undefined)
-    tabs.dispose()
-    projects.closeProject()
-    await registry.dispose()
-    saving.dispose()
-  })
-  await registry.configure([
-    editorsExtension,
-    provide(projectSessionService, projects),
-    contribute(editorCapabilityFacet, () => ({
-      id: 'test-save',
-      matches: '*' as const,
-      setup: saving.setup,
-    })),
-  ])
-  const editors = registry.required(editorsService)
-  const opening = projects.openProject({
-    contents: { name: 'Part', path: '/part', children: [] },
-    metadata: { title: 'Part', readWriteAccess: true },
-  })
-  tabs.visitProject(
-    { scope: 'project', project: { kind: 'local', path: '/part' } },
-    opening,
-    projects.retain
-  )
-  const editor = requireSuccess(
-    editors.openEditor('/part/main.kcl', 'original')
-  )
-  editor.dispatch({ changes: { from: 0, to: 8, insert: 'edited' } })
-  const inFlight = saving.service.save(editor)
-  await vi.waitFor(() => expect(write).toHaveBeenCalledOnce())
-  editor.dispatch({ changes: { from: 0, to: 6, insert: 'original' } })
-  expect(saving.service.state(editor).peek()).toMatchObject({
-    dirty: false,
-    saving: true,
-  })
+it.each(['close', 'switch'])(
+  'waits for a pending save and persists the undone text before leaving the last Tab (%s)',
+  async (action) => {
+    const tabs = createWorkspaceTabs()
+    const projects = createProjectSessionService({
+      readFile: vi.fn(),
+      writeFile: vi.fn(),
+    })
+    const firstWrite = Promise.withResolvers<undefined>()
+    const persisted: string[] = []
+    const write = vi.fn(async ({ contents }: { contents: string }) => {
+      if (contents === 'edited') await firstWrite.promise
+      persisted.push(contents)
+      return undefined
+    })
+    const saving = createEditorSave(() => [
+      { id: 'test-write', matches: '*', onSave: write },
+    ])
+    const registry = new Registry()
+    onTestFinished(async () => {
+      firstWrite.resolve(undefined)
+      tabs.dispose()
+      projects.closeProject()
+      await registry.dispose()
+      saving.dispose()
+    })
+    await registry.configure([
+      editorsExtension,
+      provide(projectSessionService, projects),
+      contribute(editorCapabilityFacet, () => ({
+        id: 'test-save',
+        matches: '*' as const,
+        setup: saving.setup,
+      })),
+    ])
+    const editors = registry.required(editorsService)
+    const opening = projects.openProject({
+      contents: { name: 'Part', path: '/part', children: [] },
+      metadata: { title: 'Part', readWriteAccess: true },
+    })
+    tabs.visitProject(
+      { scope: 'project', project: { kind: 'local', path: '/part' } },
+      opening,
+      projects.retain
+    )
+    const editor = requireSuccess(
+      editors.openEditor('/part/main.kcl', 'original')
+    )
+    editor.dispatch({ changes: { from: 0, to: 8, insert: 'edited' } })
+    const inFlight = saving.service.save(editor)
+    await vi.waitFor(() => expect(write).toHaveBeenCalledOnce())
+    editor.dispatch({ changes: { from: 0, to: 6, insert: 'original' } })
+    expect(saving.service.state(editor).peek()).toMatchObject({
+      dirty: false,
+      saving: true,
+    })
 
-  const router = createRouterRegistryService()
-  const navigate = vi.fn(() => projects.suspend())
-  router.setNavigate(navigate)
-  const actions = createTabActions(
-    tabs,
-    () => router,
-    () => editors,
-    () => saving.service
-  )
-  const closing = actions.closeTab()
-  try {
-    expect(opening.signal.aborted).toBe(false)
-    expect(navigate).not.toHaveBeenCalled()
-  } finally {
-    firstWrite.resolve(undefined)
-    await Promise.all([inFlight, closing])
+    const router = createRouterRegistryService()
+    const navigate = vi.fn(() => projects.suspend())
+    router.setNavigate(navigate)
+    const actions = createTabActions(
+      tabs,
+      () => router,
+      () => editors,
+      () => saving.service
+    )
+    const id = tabs.activeId.peek()
+    const closing =
+      action === 'close'
+        ? actions.closeTab()
+        : actions.openProject({ remoteProjectId: 'next' }, 'project')
+    try {
+      expect(opening.signal.aborted).toBe(false)
+      expect(navigate).not.toHaveBeenCalled()
+    } finally {
+      firstWrite.resolve(undefined)
+      await Promise.all([inFlight, closing])
+    }
+
+    expect(persisted).toEqual(['edited', 'original'])
+    expect(navigate).toHaveBeenCalledOnce()
+    if (action === 'switch') {
+      expect(navigate).toHaveBeenCalledWith('/project/next?workspace=project', {
+        state: { workspaceTabId: id, replaceProject: true },
+      })
+      expect(opening.signal.aborted).toBe(false)
+      const next = projects.openProject({
+        contents: { name: 'Next', path: '/next', children: [] },
+        metadata: { title: 'Next', readWriteAccess: true },
+      })
+      tabs.visitProject(
+        { scope: 'project', project: { kind: 'cloud', id: 'next' } },
+        next,
+        projects.retain,
+        'project',
+        id,
+        undefined,
+        'project',
+        true
+      )
+      expect(tabs.activeId.peek()).toBe(id)
+      expect(tabs.items.peek().find((tab) => tab.id === id)).toMatchObject({
+        opening: next,
+      })
+    }
+    expect(opening.signal.aborted).toBe(true)
   }
-
-  expect(persisted).toEqual(['edited', 'original'])
-  expect(navigate).toHaveBeenCalledOnce()
-  expect(opening.signal.aborted).toBe(true)
-})
+)
 
 it('selects a project in the same Tab independently of the layout and opens a separate Tab on request', async () => {
   const tabs = createWorkspaceTabs()

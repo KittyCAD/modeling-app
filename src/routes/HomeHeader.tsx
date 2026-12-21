@@ -1,5 +1,5 @@
-import { ListSortControls } from '@src/lib/homeProjects/ListSort'
-import { libraryListStyles } from '@src/lib/homeProjects/libraryListStyles'
+import { ListSortControls } from '@src/lib/designAreas/ListSort'
+import { libraryListStyles } from '@src/lib/designAreas/libraryListStyles'
 import { libraryLink } from '@src/lib/home/libraryLink'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'

@@ -123,10 +123,18 @@ export function createTabActions(
 
   return {
     // Opening and selecting have different destinations regardless of which Areas are visible.
-    openProject: async (entry: Parameters<typeof recentProjectHref>[0]) => {
-      const href = recentProjectHref(entry, 'design')
+    openProject: async (
+      entry: Parameters<typeof recentProjectHref>[0],
+      contributedWorkspace?: string
+    ) => {
+      const href = recentProjectHref(entry, contributedWorkspace ?? 'design')
       const router = getRouter()
-      if (href && router) await openNewTab(store, router.navigate, href)
+      if (!href || !router) return
+      const tab = store.items
+        .peek()
+        .find((item) => item.id === store.activeId.peek())
+      if (tab && contributedWorkspace) return leaveTabs([tab], href)
+      await openNewTab(store, router.navigate, href)
     },
     selectProject: async (entry: Parameters<typeof recentProjectHref>[0]) => {
       const active = store.selection.peek()

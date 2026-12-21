@@ -13,8 +13,8 @@ import {
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { ListSearch } from '@src/lib/homeProjects/ListSearch'
-import Projects from '@src/lib/homeProjects/Projects'
+import { ListSearch } from '@src/lib/designAreas/ListSearch'
+import Projects from '@src/lib/designAreas/Design'
 import {
   type HomeProjectEntry,
   homeProjectEntriesFacet,
@@ -266,7 +266,11 @@ it('opens the registered Libraries workspace from the project filter', async () 
   )
   await user.click(screen.getByRole('button', { name: 'Filter libraries' }))
   await user.click(await screen.findByText('Manage Libraries...'))
-  expect(navigate).toHaveBeenCalledWith('/home?workspace=home.library')
+  expect(navigate).toHaveBeenCalledWith('/home?workspace=home.library', {
+    state: expect.objectContaining({
+      workspaceTabId: expect.stringMatching(/^home:/),
+    }),
+  })
 })
 
 it('filters by any checked library and keeps the controls available when all libraries are off', async () => {

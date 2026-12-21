@@ -1,4 +1,5 @@
-import projectAreas from '@src/lib/homeProjects/registry'
+import type { App } from '@src/lib/app'
+import { projectAreas } from '@src/lib/designAreas/registry'
 import { posix } from '@chainner/node-path'
 import noopfs from '@src/lib/fs-zds/noopfs'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
@@ -20,7 +21,7 @@ import {
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { Client, type ProjectAccessResponse } from '@kittycad/lib'
-import { signal } from '@preact/signals-core'
+import { signal, type Signal } from '@preact/signals-core'
 import {
   act,
   cleanup,
@@ -42,6 +43,7 @@ import {
 import {
   createFactoryAccount,
   type FactoryDraft,
+  type FactoryAccount,
 } from '@src/lib/manufacturing/account'
 import { savedPart } from '@src/lib/manufacturing/project'
 import {
@@ -92,6 +94,7 @@ import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import { type DraftPart, emptySpecs } from '@src/lib/manufacturing/draft'
 
 const { checkBodies } = vi.hoisted(() => ({
   checkBodies: vi.fn<typeof checkJobBodies>(async () => new Map()),
@@ -417,7 +420,7 @@ it('summarizes local models in Review without showing snapshot details or checki
       { path: 'arm-shape.kcl', data: new Blob(['saved helper']) },
     ],
   }
-  account.draft.value = { fields: partSpecFields(entry), parts: [part] }
+  seedDraft(account, { parts: [specified(part)] })
   render(<GlobalFactoryArea />)
   await advanceToShipping()
   fillFactoryShipping()
@@ -468,14 +471,17 @@ async function chooseModel(entry: string, scope: QuoteQueries = screen) {
   )
 }
 
-function partSpecFields(...entries: string[]) {
-  return Object.fromEntries(
-    entries.flatMap((entry) => [
-      [entry + ':material', 'Aluminum'],
-      [entry + ':finish', 'Anodized'],
-      [entry + ':quantity', '3'],
-    ])
-  )
+// These fixtures include malformed and stale snapshots the editor cannot produce.
+function seedDraft(account: FactoryAccount, fixture: FactoryDraft) {
+  const state = account.draft as Signal<FactoryDraft>
+  state.value = fixture
+}
+
+function specified(part: Part, notes = ''): DraftPart {
+  return {
+    ...part,
+    specs: { material: 'Aluminum', finish: 'Anodized', quantity: '3', notes },
+  }
 }
 
 function fillFactoryShipping() {
@@ -527,8 +533,9 @@ async function projectQuote(
   return account
 }
 
-function cloudPart(entry: string): Part {
+function cloudPart(entry: string): DraftPart {
   return {
+    specs: emptySpecs,
     entry,
     source: 'Assembly',
     files: [],
@@ -733,10 +740,9 @@ async function linkedAreas(files: string[], added: string[] = []) {
   })
   const account = await projectQuote(projects)
   if (added.length)
-    account.draft.value = {
-      parts: added.map(cloudPart),
-      fields: partSpecFields(...added),
-    }
+    seedDraft(account, {
+      parts: added.map((entry) => specified(cloudPart(entry))),
+    })
   const area = openAssembly(projects, { files })
   const panes = (leftFile: string | null = 'pin.kcl') => (
     <>
@@ -750,6 +756,75 @@ async function linkedAreas(files: string[], added: string[] = []) {
     within(screen.getByRole('region', { name: name + ' Manufacturing Area' }))
   return { panes, pane }
 }
+
+it('keeps unavailable revision choices visible until both are explicitly replaced', async () => {
+  const account = await projectQuote()
+  const first = specified(cloudPart('plate.kcl'))
+  seedDraft(account, {
+    jobId,
+    parts: [
+      {
+        ...first,
+        specs: {
+          ...first.specs,
+          material: 'Retired metal',
+          finish: 'Retired finish',
+        },
+      },
+      specified(cloudPart('pin.kcl')),
+    ],
+  })
+  render(<GlobalFactoryArea />)
+  const [material] = await screen.findAllByLabelText('Material')
+  const [finish] = screen.getAllByLabelText('Finish')
+  expect(material).toHaveValue('Retired metal')
+  expect(finish).toHaveValue('Retired finish')
+  fireEvent.change(screen.getAllByLabelText('Quantity')[1], {
+    target: { value: '8' },
+  })
+  clickButton('Review job')
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /plate.kcl.*material and finish/
+  )
+  expect(account.draft.peek().order).toBeUndefined()
+  fireEvent.change(material, { target: { value: 'Aluminum' } })
+  clickButton('Review job')
+  expect(account.draft.peek().order).toBeUndefined()
+  fireEvent.change(finish, { target: { value: 'Anodized' } })
+  await waitFor(() =>
+    expect(account.draft.peek().parts?.[0].specs).toMatchObject({
+      material: 'Aluminum',
+      finish: 'Anodized',
+    })
+  )
+  clickButton('Review job')
+  await screen.findByRole('button', { name: 'Submit revision' })
+  expect(account.draft.peek().order?.lines).toMatchObject([
+    { material: 'Aluminum', finish: 'Anodized', quantity: 3 },
+    { quantity: 8 },
+  ])
+})
+
+it('uses the exact model path when two filenames differ only in whitespace', async () => {
+  const entry = 'plate  A.kcl'
+  const files = ['pin.kcl', 'plate A.kcl', entry]
+  const { panes, pane } = await linkedAreas(files)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => assemblyResponse(files))
+  )
+  render(panes())
+  const left = pane('Left')
+  const picker = await left.findByRole<HTMLSelectElement>('combobox', {
+    name: 'Project Files',
+  })
+  expect(
+    Array.from(picker.options, (option) => option.getAttribute('value'))
+  ).toContain(entry)
+  await chooseModel(entry, left)
+  await left.findByLabelText('Material')
+  expect(picker).toHaveValue(entry)
+})
 
 it('shares pending part specs across Areas and blocks Shipping while either Area has unsaved edits', async () => {
   const files = ['pin.kcl', 'dimensions.pdf']
@@ -940,7 +1015,7 @@ async function newJobFromLocalProject(draft: FactoryDraft) {
     finishes: ['Anodized'],
     addresses: [],
   })
-  account.draft.value = draft
+  seedDraft(account, draft)
   const root = '/Fixture'
   const opening = projects.openProject({
     contents: {
@@ -1017,7 +1092,7 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
     const part = cloudPart('main.kcl')
     const draft: FactoryDraft =
       kind === 'specs'
-        ? { candidate: part, fields: { 'main.kcl:notes': 'Keep these notes' } }
+        ? { candidate: specified(part, 'Keep these notes') }
         : kind === 'PDF'
           ? {
               candidate: {
@@ -1026,8 +1101,7 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
               },
             }
           : {
-              parts: [part],
-              fields: partSpecFields(part.entry),
+              parts: [specified(part)],
               jobId: kind === 'revision' ? 'sent-job' : undefined,
             }
     const { account, request, select } = await newJobFromLocalProject(draft)
@@ -1073,9 +1147,9 @@ it('ignores a stale discard after the shared submission changes', async () => {
   const { account, select } = await newJobFromLocalProject({ parts: [part] })
   clickButton('Submit a New Job')
   await screen.findByRole('dialog')
-  const changed = { parts: [part], fields: partSpecFields(part.entry) }
+  const changed = { parts: [specified(part)] }
   act(() => {
-    account.draft.value = changed
+    seedDraft(account, changed)
   })
   clickButton('Discard and continue')
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -1098,7 +1172,7 @@ it('does not discard a pending or unconfirmed submission on a new job request', 
   }
   const uncertainCopy = { ...draft, copyUncertain: true }
   act(() => {
-    account.draft.value = uncertainCopy
+    seedDraft(account, uncertainCopy)
   })
   clickButton('Submit a New Job')
   expect(account.draft.peek()).toBe(uncertainCopy)
@@ -1111,10 +1185,9 @@ it('keeps a pending part tied to its source project when filenames match', async
     writeFile: vi.fn(),
   })
   const account = await projectQuote(projects)
-  account.draft.value = {
-    candidate: cloudPart('pin.kcl'),
-    fields: { ...partSpecFields('pin.kcl'), 'pin.kcl:notes': 'Deburr edges' },
-  }
+  seedDraft(account, {
+    candidate: specified(cloudPart('pin.kcl'), 'Deburr edges'),
+  })
   const other = () =>
     openAssembly(projects, {
       root: '/Other',
@@ -1237,10 +1310,9 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   onTestFinished(visibility.attach(arrangement))
   const navigate = vi.fn()
   registry.required(routerService).setNavigate(navigate)
-  account.draft.value = {
-    parts: [cloudPart('pin.kcl')],
-    fields: partSpecFields('pin.kcl'),
-  }
+  seedDraft(account, {
+    parts: [specified(cloudPart('pin.kcl'))],
+  })
   const entry = 'bracket.kcl'
   const files = ['pin.kcl', entry]
   let revision = 'multi-solid-save'
@@ -1507,10 +1579,9 @@ it('keeps the committed parts when browsing a different project', async () => {
     writeFile: vi.fn(),
   })
   const account = await projectQuote(projects)
-  account.draft.value = {
-    parts: [cloudPart('pin.kcl')],
-    fields: partSpecFields('pin.kcl'),
-  }
+  seedDraft(account, {
+    parts: [specified(cloudPart('pin.kcl'))],
+  })
   const other = openAssembly(projects, {
     root: '/Other',
     id: '2b26ef44-a293-4de9-97eb-f464fac01100',
@@ -1574,7 +1645,7 @@ it.each(['raw KCL', 'project STEP', 'reviewed upload'])(
             expedited: false,
           }
         : undefined
-    account.draft.value = { parts: order ? [valid] : [stale], order }
+    seedDraft(account, { parts: order ? [valid] : [stale], order })
     render(<GlobalFactoryArea />)
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent(/KCL/)
@@ -1604,7 +1675,7 @@ it('preserves the draft and retries body validation after a rejected confirmatio
   const { request } = mockCloudQuote(() => assemblyResponse(files))
   const arm = cloudPart('arm.kcl')
   arm.drawings = [{ path: 'detail:rev2.pdf', version: 'save' }]
-  account.draft.value = { parts: [arm], fields: partSpecFields('arm.kcl') }
+  seedDraft(account, { parts: [specified(arm)] })
   const back = render(area('arm.kcl'))
   await screen.findByRole('button', { name: 'Edit arm.kcl' })
   await advanceToShipping()
@@ -1663,7 +1734,7 @@ it('lets a new job replace an outdated drawing with the current saved PDF', asyn
   const account = await projectQuote()
   const part = cloudPart('arm.kcl')
   part.drawings = [{ path: 'detail:rev2.pdf', version: 'older', pending: true }]
-  account.draft.value = { parts: [part], fields: partSpecFields(part.entry) }
+  seedDraft(account, { parts: [specified(part)] })
   render(<GlobalFactoryArea />)
   const next = await screen.findByRole('button', { name: 'Next: Shipping' })
   fireEvent.click(next)
@@ -1921,12 +1992,11 @@ async function prepareProjectSubmission({
     })
     tabs.visitHome('/home?workspace=manufacture', 'home')
   }
-  account.draft.value = {
+  seedDraft(account, {
     opening: browseElsewhere ? opening : undefined,
-    parts,
+    parts: parts.map((part) => specified(part)),
     projectRoot: root,
-    fields: partSpecFields(...entries),
-  }
+  })
   render(
     <MemoryRouter>
       <GlobalFactoryArea />
@@ -2500,6 +2570,64 @@ it('lets a user edit a rejected request after a move without losing the PDF or r
   })
 })
 
+it('resumes an acknowledged cloud copy in a fresh Area after the local source closes', async () => {
+  const { account, approve, createJob, jobs, closeProject, navigate } =
+    await prepareProjectSubmission({ local: true })
+  createJob.mockResolvedValueOnce(
+    Response.json({ message: 'Review quantity' }, { status: 422 })
+  )
+  await approve()
+  await screen.findByRole('alert')
+  cleanup()
+  closeProject()
+  render(
+    <MemoryRouter>
+      <GlobalFactoryArea />
+    </MemoryRouter>
+  )
+  clickButton('Confirm and submit')
+  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(jobs()).toHaveLength(2)
+  expect(uploadProject).toHaveBeenCalledOnce()
+  expect(account.draft.peek().receipt?.id).toBe('job-5')
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it('prepares, saves and retries a quote with no mounted Manufacturing Areas', async () => {
+  const { account, draft, createJob, jobs, writes, copyRevision } =
+    await prepareProjectSubmission({ local: true, browseElsewhere: true })
+  cleanup()
+  const app = { registry } as App
+  checkBodies.mockClear()
+  const submission = account.submission(app, draft)
+  const quote = await submission.confirm()
+  if (!quote || quote instanceof Error || !('choice' in quote))
+    throw new Error('Expected consent for local copy')
+  createJob.mockResolvedValueOnce(
+    Response.json({ message: 'Retry quote' }, { status: 422 })
+  )
+  expect(await submission.approve(quote, 'shared')).toBeInstanceOf(Error)
+  const rejected = account.draft.peek()
+  expect(rejected.opening).toBeUndefined()
+  expect(rejected.order?.lines[0].part.project.id).toBe('copy')
+  expect(rejected.order?.delivery?.revision_id).toBe('address-revision')
+  await submission.approve(quote, 'shared')
+  expect(jobs()).toHaveLength(1)
+  await account.submission(app, rejected).confirm()
+  expect(checkBodies).toHaveBeenCalledTimes(2)
+  expect(account.draft.peek().receipt?.id).toBe('job-5')
+  expect(jobs()).toHaveLength(2)
+  expect(await submittedParts(jobs().slice(1))).toMatchObject({
+    project_id: 'copy',
+    parts: [
+      { project_version_id: copyRevision },
+      { project_version_id: copyRevision },
+    ],
+  })
+  expect(writes()).toHaveLength(3)
+  expect(uploadProject).toHaveBeenCalledOnce()
+})
+
 it.each(['copy', 'move'])(
   'can retry a rejected quote after a successful %s without repeating it',
   async (operation) => {
@@ -2598,7 +2726,7 @@ function manufacturingList() {
 it('keeps an unfinished manufacturing submission until the user confirms replacing it', async () => {
   const account = await projectQuote()
   const unfinished = { parts: [cloudPart('another.kcl')] }
-  account.draft.value = unfinished
+  seedDraft(account, unfinished)
   const router = registry.required(routerService)
   router.setLocation({
     ...router.location.peek(),
@@ -2992,8 +3120,8 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   const cloud = testCloud()
   listCloudProjects.mockResolvedValue([project])
   await cloud.listProjects()
-  const draft = { fields: { quantity: '3' } }
-  account.draft.value = draft
+  const draft = { delivery: { recipient: 'Person' } }
+  seedDraft(account, draft)
   await registry.configure([
     provide(factoryService, signal({ account, generation: 1 })),
     provide(routerService, createRouterRegistryService()),
@@ -3120,7 +3248,7 @@ it('keeps a quote after editing a profile and releases it for a different user',
   const initial = state.peek()
   if (!('account' in initial)) throw new Error('Missing signed-in session')
   const draft = { parts: [cloudPart('main.kcl')] }
-  initial.account.draft.value = draft
+  seedDraft(initial.account, draft)
   user.value = { id: 'a', name: 'Edited' }
   expect(state.peek()).toBe(initial)
   expect(initial.account.draft.peek()).toBe(draft)
@@ -3128,6 +3256,58 @@ it('keeps a quote after editing a profile and releases it for a different user',
   expect(state.peek()).not.toBe(initial)
   expect(initial.account.lifetime.aborted).toBe(true)
   expect(initial.account.draft.peek()).toEqual({})
+})
+
+it('keeps the draft through credential and membership refresh but drops it on an organization switch', async () => {
+  const token = signal('first')
+  const loading = signal(false)
+  const current = signal<{ id: string; name: string } | undefined>({
+    id: 'one',
+    name: 'Shop',
+  })
+  const error = signal<Error | undefined>()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ items: [] }))
+  )
+  registry = new Registry()
+  await registry.configure([
+    manufacture,
+    provide(authService, {
+      user: signal({ id: 'a' }),
+      token,
+      isLoggedIn: signal(true),
+      organization: { current, loading, error },
+    } as unknown as AuthRegistryService),
+  ])
+  const state = registry.required(factoryService)
+  const initial = state.peek()
+  if (!('account' in initial)) throw new Error('Missing signed-in session')
+  const draft = { parts: [cloudPart('main.kcl')] }
+  seedDraft(initial.account, draft)
+  token.value = 'second'
+  loading.value = true
+  expect(initial.account.canReplace(draft)).toBe(false)
+  current.value = undefined
+  expect(state.peek()).toHaveProperty('message')
+  error.value = new Error('Offline')
+  loading.value = false
+  expect(state.peek()).toHaveProperty('message')
+  loading.value = true
+  error.value = undefined
+  current.value = { id: 'one', name: 'New shop name' }
+  loading.value = false
+  expect(state.peek()).toBe(initial)
+  expect(initial.account.draft.peek()).toBe(draft)
+  expect(initial.account.canReplace(draft)).toBe(true)
+  expect(initial.account.owner).toBe('New shop name')
+  expect(initial.account.clientFor(initial.account.lifetime).token).toBe(
+    'second'
+  )
+  current.value = { id: 'two', name: 'Other shop' }
+  expect(initial.account.lifetime.aborted).toBe(true)
+  expect(initial.account.draft.peek()).toEqual({})
+  expect(state.peek()).not.toBe(initial)
 })
 
 it('copies the retained quote source without replacing an unrelated tab', async () => {

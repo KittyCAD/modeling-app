@@ -1,5 +1,5 @@
 import viewer from '@src/lib/viewer/registry'
-import projectAreas from '@src/lib/homeProjects/registry'
+import { projectAreas } from '@src/lib/designAreas/registry'
 import { useMemo } from 'react'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -31,7 +31,7 @@ vi.mock('@src/lib/home/Libraries', () => ({
   default: () => <p>Project browser</p>,
 }))
 vi.mock('@src/lib/home/Welcome', () => ({ default: () => <p>Welcome</p> }))
-vi.mock('@src/lib/homeProjects/Projects', () => ({
+vi.mock('@src/lib/designAreas/Design', () => ({
   default: () => <div>Projects</div>,
 }))
 vi.mock('@src/lib/zookeeper/components/HomeComposer', () => ({
