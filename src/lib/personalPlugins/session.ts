@@ -1,3 +1,4 @@
+import type { Broker } from '@src/lib/personalPlugins/broker'
 import { computed, signal } from '@preact/signals-core'
 import type { PluginSource } from '@src/lib/personalPlugins/source'
 import {
@@ -16,7 +17,8 @@ export function createPluginSession(
     grants?: ReadonlySet<string>
   ) => Promise<Error | undefined>,
   notify: (message: string) => void,
-  readSetting?: ReadPluginSetting
+  readSetting?: ReadPluginSetting,
+  broker?: Broker
 ) {
   const status = signal('Stopped')
   const enabled = signal(false)
@@ -68,7 +70,8 @@ export function createPluginSession(
         target,
         approved.grants,
         notify,
-        readSetting
+        readSetting,
+        broker
       )
       if (isErr(next)) {
         status.value = next.message

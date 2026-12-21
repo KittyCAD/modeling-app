@@ -1,3 +1,8 @@
+import {
+  registerServices,
+  type Broker,
+  type Handlers,
+} from '@src/lib/personalPlugins/broker'
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import {
@@ -20,6 +25,7 @@ export interface GuestContribution {
 }
 
 export interface PluginRuntime {
+  services?: Handlers
   contributions: readonly GuestContribution[]
   observedPermissions: ReadonlySignal<
     ReadonlyMap<number, readonly PluginPermission[]>
@@ -34,7 +40,7 @@ export interface PluginRuntime {
 }
 
 const bootstrap = `
-((publish, notify, readSetting) => {
+((publish, notify, readSetting, dispatch) => {
   const callbacks = Object.create(null);
   let callbackCount = 0;
   let activating = true;
@@ -51,6 +57,14 @@ const bootstrap = `
       const error = publish(JSON.stringify({ kind, definition: JSON.parse(definition) }));
       if (error) throw new Error(error);
     },
+    services: () => Object.freeze({
+      provide(id, methods) { zds.contribute('service', {id, methods}); },
+      call(id, method, input) {
+        const reply = JSON.parse(dispatch(JSON.stringify({id,method,input})));
+        if (reply.error) throw new Error(reply.error);
+        return reply.value;
+      }
+    }),
     settings: Object.freeze(Object.fromEntries(['string', 'boolean', 'number'].map(type => [
       'get' + type[0].toUpperCase() + type.slice(1),
       key => {
@@ -107,7 +121,8 @@ export async function createPluginRuntime(
   grants: ReadonlySet<string>,
   notify: (message: string) => void,
   readSetting: ReadPluginSetting = (key, contributions) =>
-    readPluginSetting(contributions, key)
+    readPluginSetting(contributions, key),
+  broker?: Broker
 ): Promise<PluginRuntime | Error> {
   let vm: QuickJSContext | undefined
   let bridge: QuickJSHandle | undefined
@@ -115,6 +130,7 @@ export async function createPluginRuntime(
   let disposed = false
   let deadline = 0
   let notifications = 0
+  let callsLeft = 0
   const contributions: GuestContribution[] = []
   const observedPermissions = signal<
     ReadonlyMap<number, readonly PluginPermission[]>
@@ -219,11 +235,41 @@ export async function createPluginRuntime(
         )
       }
     })
+    const dispatch = context.newFunction('dispatch', (message) => {
+      const fail = (error: string) =>
+        context.newString(JSON.stringify({ error }))
+      callbackPermissions?.add('plugin.call')
+      if (
+        !active ||
+        disposed ||
+        !broker ||
+        callsLeft-- <= 0 ||
+        Date.now() > deadline ||
+        !source.manifest.permissions.includes('plugin.call') ||
+        !grants.has('plugin.call')
+      )
+        return fail(
+          'Calls require an approved installed command with calls remaining.'
+        )
+      try {
+        if (context.typeof(message) !== 'string')
+          return fail('Invalid request.')
+        const json = context.getString(message)
+        if (json.length > 16000) return fail('Request too large.')
+        const reply = broker(JSON.parse(json), source)
+        return isErr(reply)
+          ? fail(reply.message)
+          : context.newString(JSON.stringify(reply))
+      } catch {
+        return fail('Plugin call failed.')
+      }
+    })
     deadline = Date.now() + 100
     const makeBridge = context.evalCode(bootstrap)
     if (makeBridge.error) {
       publish.dispose()
       notifyFunction.dispose()
+      dispatch.dispose()
       getSetting.dispose()
       const error = readResult(makeBridge)
       dispose()
@@ -234,8 +280,10 @@ export async function createPluginRuntime(
       context.undefined,
       publish,
       notifyFunction,
-      getSetting
+      getSetting,
+      dispatch
     )
+    dispatch.dispose()
     makeBridge.value.dispose()
     publish.dispose()
     notifyFunction.dispose()
@@ -260,14 +308,35 @@ export async function createPluginRuntime(
     activation.value.dispose()
     const hasCallback = (callback: number) =>
       Number.isInteger(callback) && callback >= 0 && callback < callbackCount
+    const serving = source.manifest.permissions.includes('plugin.serve')
+    const services =
+      serving && grants.has('plugin.serve')
+        ? registerServices(source.manifest, contributions, hasCallback)
+        : undefined
+    if (
+      isErr(services) ||
+      (!services &&
+        (serving || contributions.some((c) => c.kind === 'service')))
+    ) {
+      dispose()
+      return isErr(services)
+        ? services
+        : new Error('Answering requests requires approval.')
+    }
     active = true
     return {
-      contributions,
+      services,
+      contributions: services ? [] : contributions,
       observedPermissions,
       hasCallback,
       invoke: (callback) => {
-        const result = call(callback)
-        return isErr(result) ? result : undefined
+        callsLeft = 4
+        try {
+          const result = call(callback)
+          return isErr(result) ? result : undefined
+        } finally {
+          callsLeft = 0
+        }
       },
       invokeData: (callback, input) => {
         const argument = JSON.stringify(input)
@@ -305,7 +374,12 @@ export async function createPluginRuntime(
         )
         if (!inputHandle || result.error) return readResult(result)
         try {
-          return { value: JSON.parse(context.getString(result.value)) }
+          if (context.typeof(result.value) !== 'string')
+            return new Error('Invalid plugin reply')
+          const json = context.getString(result.value)
+          if (json.length > 262144)
+            return new Error('Plugin reply is too large')
+          return { value: JSON.parse(json) }
         } catch {
           return new Error('Invalid plugin reply')
         } finally {

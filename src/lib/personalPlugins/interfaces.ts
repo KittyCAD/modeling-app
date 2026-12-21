@@ -27,6 +27,7 @@ export interface InterfaceSet {
 }
 export interface TypedContracts
   extends Pick<PluginMetadata, 'provides' | 'requires'> {
+  exchange?: 'call' | 'serve'
   interfaces?: InterfaceSet
 }
 
@@ -222,6 +223,8 @@ export function incompatibleField(
 ): string | undefined {
   const expected = consumer.interfaces?.services.get(id)
   if (!expected) return
+  if (consumer.exchange === 'call' && provider.exchange !== 'serve')
+    return 'service unavailable'
   const offered = provider.interfaces?.services.get(id)
   for (const method of expected) {
     const found = offered?.find((m) => m.name === method.name)

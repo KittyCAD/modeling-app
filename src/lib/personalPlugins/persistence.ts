@@ -20,6 +20,8 @@ import {
 } from '@src/lib/personalPlugins/settings/schema'
 
 export const supportedPluginPermissions = [
+  'plugin.call',
+  'plugin.serve',
   'ui.notify',
   'document.read',
   'document.runAutomatically',
@@ -30,6 +32,16 @@ export const pluginPermissionLabels: Record<
   PluginPermission,
   { title: string; description: string }
 > = {
+  'plugin.call': {
+    title: 'Send data to other installed plugins',
+    description:
+      'Commands can share data, including this plugin’s settings, with the listed plugins. Those plugins can retain and share it.',
+  },
+  'plugin.serve': {
+    title: 'Answer requests from other plugins',
+    description:
+      'Any approved caller can send data to this plugin and receive its replies.',
+  },
   'ui.notify': {
     title: 'Show notifications',
     description: 'Display a message in ZDS when a user runs a plugin command.',
@@ -195,6 +207,11 @@ export function parsePluginPreferences(
       ids.add(item.id)
       const contracts = readContracts(item.plugin_id, item)
       if (isErr(contracts)) return contracts
+      if (item.exchange !== undefined) {
+        if (item.exchange !== 'call' && item.exchange !== 'serve')
+          return new Error('Invalid plugin service role.')
+        contracts.exchange = item.exchange
+      }
       if (item.signature !== undefined) {
         if (typeof item.signature !== 'string' || item.signature.length > 16000)
           return new Error('Invalid saved plugin interface.')

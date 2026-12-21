@@ -300,5 +300,6 @@ opening, feature flags, pane switching, and the packaged desktop application.
    enabled consumers resume after ZDS rechecks their own grants.
 
 Only installed plugins satisfy requirements. A preview cannot supply a contract.
-Changing a development plugin's declarations requires reinstalling it. Contract
-names gate activation only. They provide no cross-plugin data or function calls.
+Changing a development plugin's declarations requires reinstalling it. To
+exchange data, both plugins also need typed methods and separate approvals.
+See [Calling an installed service](../../../packages/zds-plugin/API-V1.md#calling-an-installed-service).
