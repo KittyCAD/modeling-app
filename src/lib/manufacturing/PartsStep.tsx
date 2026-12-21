@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -55,6 +56,7 @@ export function PartsStep({
     draft: FactoryDraft
   }>()
   const [problem, setProblem] = useState('')
+  const [adding, setAdding] = useState(false)
   const [feedback, setFeedback] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const alert = useRef<HTMLParagraphElement>(null)
@@ -107,6 +109,21 @@ export function PartsStep({
   const pdfs = availablePDFs(part)
   const staleDrawing = part && hasStaleDrawing(part)
   const canPick = !!project && !foreignProject && availableModels.length > 0
+  const showPicker =
+    !parts.length || adding || busy || !!candidate || !!requested
+  function startAdding() {
+    // Native pickers require the original click's user activation.
+    flushSync(() => setAdding(true))
+    const select = modelSelect.current
+    if (!select || select.disabled) return
+    select.focus()
+    try {
+      select.showPicker?.()
+    } catch (error) {
+      // Embedded previews may deny access to the native picker.
+      if (!(error instanceof DOMException)) throw error
+    }
+  }
   const modelValue =
     selection && canPick && availableModels.includes(selection) ? selection : ''
   const unavailableEntry = !!selection && !modelValue
@@ -117,6 +134,7 @@ export function PartsStep({
   // A canceled file read must leave the picker ready to select that file again.
   useLayoutEffect(() => {
     setRequest(undefined)
+    setAdding(false)
     setProblem('')
   }, [
     binding?.opening,
@@ -136,10 +154,12 @@ export function PartsStep({
 
   function clearSelection(focus: 'picker' | 'next' = 'picker') {
     if (!canEdit()) return
+    setAdding(false)
     if (candidate) account.clearCandidate(draft)
     setRequest(undefined)
     setProblem('')
     if (focus === 'next' && parts.length) nextButton.current?.focus()
+    else if (parts.length) heading.current?.focus()
     else if (canPick) modelSelect.current?.focus()
     else heading.current?.focus()
   }
@@ -157,6 +177,7 @@ export function PartsStep({
       )
       return
     }
+    setAdding(false)
     setRequest({ entry, draft })
     setProblem('')
     setFeedback('')
@@ -173,6 +194,7 @@ export function PartsStep({
       setProblem('Save or cancel your changes before editing another part.')
       return
     }
+    setAdding(false)
     focusEdit.current = true
     account.editPart(draft, part)
     setProblem('')
@@ -252,9 +274,15 @@ export function PartsStep({
             </small>
           </div>
         )}
-        <section className={styles.section} aria-labelledby={id + '-heading'}>
+        <form
+          className={styles.composer}
+          aria-labelledby={id + '-heading'}
+          onSubmit={savePart}
+        >
           <div className={styles.inline}>
-            <h3 id={id + '-heading'}>Parts in this job</h3>
+            <h3 ref={heading} tabIndex={-1} id={id + '-heading'}>
+              Parts in this job
+            </h3>
             <span
               className={styles.count}
               aria-label={`${parts.length} ${parts.length === 1 ? 'part' : 'parts'}`}
@@ -262,7 +290,7 @@ export function PartsStep({
               {parts.length}
             </span>
           </div>
-          {parts.length ? (
+          {parts.length > 0 && (
             <ul className={styles.list}>
               {parts.map((part) => {
                 const row = partSpecs(part)
@@ -278,7 +306,9 @@ export function PartsStep({
                         className={styles.rowToggle}
                         aria-label={`Edit ${part.entry}`}
                         aria-expanded={edit?.part === part}
-                        aria-controls={id + '-editor'}
+                        aria-controls={
+                          edit?.part === part ? id + '-editor' : undefined
+                        }
                         onClick={() => editPart(part)}
                         disabled={pending || busy}
                       >
@@ -321,24 +351,33 @@ export function PartsStep({
                 )
               })}
             </ul>
-          ) : (
-            <p className={styles.empty}>No parts added yet.</p>
           )}
-          <output className={styles.feedback}>{feedback}</output>
-        </section>
-        <form
-          id={id + '-editor'}
-          className={styles.composer}
-          onSubmit={savePart}
-        >
-          <h3 ref={heading} tabIndex={-1}>
-            {edit
-              ? 'Edit part'
-              : parts.length
-                ? 'Choose another part'
-                : 'Choose a part'}
-          </h3>
-          {edit ? (
+          <output className="sr-only">{feedback}</output>
+          {!showPicker &&
+            !edit &&
+            (canPick ? (
+              <ActionButton
+                Element="button"
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="justify-self-start"
+                disabled={pending}
+                onClick={startAdding}
+              >
+                <CustomIcon name="plus" aria-hidden className="size-4" />
+                Add part
+              </ActionButton>
+            ) : (
+              <p className={styles.note}>
+                {foreignProject
+                  ? otherProject
+                  : project
+                    ? 'All KCL models are in this job.'
+                    : 'Open the original project to add another part.'}
+              </p>
+            ))}
+          {edit && (
             <div className={styles.modelStatic}>
               <CustomIcon
                 className={styles.modelIcon}
@@ -347,7 +386,8 @@ export function PartsStep({
               />
               <span>{edit.part.entry}</span>
             </div>
-          ) : (
+          )}
+          {!edit && showPicker && (
             <div className={styles.section}>
               <label className={styles.picker}>
                 Project Files
@@ -389,9 +429,7 @@ export function PartsStep({
                       ? null
                       : !availableModels.length
                         ? 'All KCL models are in this job. Select a part above to change its quantity.'
-                        : parts.length && !selection
-                          ? 'Select another saved KCL model, or select a part above to change its quantity.'
-                          : 'Use a saved KCL model with one solid body.'}
+                        : 'Use a saved KCL model with one solid body.'}
               </p>
               {foreignProject && (
                 <p role="alert" className={styles.message}>
@@ -428,7 +466,11 @@ export function PartsStep({
             </div>
           )}
           {showSpecs && (
-            <fieldset disabled={pending || busy} className={styles.fields}>
+            <fieldset
+              id={id + '-editor'}
+              disabled={pending || busy}
+              className={styles.fields}
+            >
               <div className={styles.specifications}>
                 <Specifications
                   catalog={catalog}
@@ -521,6 +563,18 @@ export function PartsStep({
                 </ActionButton>
               </div>
             )}
+          {adding && !edit && !candidate && !busy && (
+            <ActionButton
+              Element="button"
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="justify-self-start"
+              onClick={() => clearSelection('next')}
+            >
+              Cancel
+            </ActionButton>
+          )}
         </form>
       </div>
       <footer className={styles.footer}>

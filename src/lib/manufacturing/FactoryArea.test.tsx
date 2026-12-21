@@ -487,6 +487,25 @@ it('starts with a blank Parts chooser and only commits explicitly added models',
   expect(first).toBeVisible()
   expect(first.closest('li')).toHaveTextContent('Deburr edges')
   expect(first.closest('li')).toHaveTextContent('dimension.pdf')
+  expect(screen.queryByRole('combobox', { name: 'Project Files' })).toBeNull()
+  const showPicker = vi.fn()
+  const original = Object.getOwnPropertyDescriptor(
+    HTMLSelectElement.prototype,
+    'showPicker'
+  )
+  Object.defineProperty(HTMLSelectElement.prototype, 'showPicker', {
+    configurable: true,
+    value: showPicker,
+  })
+  try {
+    clickButton('Add part')
+    expect(showPicker).toHaveBeenCalledOnce()
+    expect(picker()).toHaveFocus()
+  } finally {
+    if (original)
+      Object.defineProperty(HTMLSelectElement.prototype, 'showPicker', original)
+    else Reflect.deleteProperty(HTMLSelectElement.prototype, 'showPicker')
+  }
   expect(picker()).toHaveValue('')
   expect(screen.queryByRole('option', { name: 'pin.kcl' })).toBeNull()
   expect(screen.getByRole('option', { name: 'bracket.kcl' })).toBeEnabled()
@@ -528,6 +547,7 @@ it('starts with a blank Parts chooser and only commits explicitly added models',
     /1\s*Parts/
   )
   clickButton('Remove bracket.kcl')
+  clickButton('Add part')
   expect(screen.queryByRole('button', { name: 'Edit bracket.kcl' })).toBeNull()
   expect(screen.getByRole('option', { name: 'bracket.kcl' })).toBeEnabled()
   expect(screen.queryByRole('option', { name: 'pin.kcl' })).toBeNull()
@@ -535,7 +555,7 @@ it('starts with a blank Parts chooser and only commits explicitly added models',
   await screen.findByLabelText('Material')
   clickButton('Next: Shipping')
   clickButton('Clear selection')
-  expect(picker()).toHaveValue('')
+  expect(screen.queryByRole('combobox', { name: 'Project Files' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Edit spacer.kcl' })).toBeNull()
   expect(await advanceToShipping()).toHaveValue('Person')
   expect(screen.getByLabelText('Request expedited shipping')).toBeChecked()
@@ -672,13 +692,10 @@ it('shares pending part specs across Areas and blocks Shipping while either Area
   clickButton('Add part', pane('Right'))
   const row = await pane('Left').findByRole('button', { name: 'Edit pin.kcl' })
   expect(row.closest('li')).toHaveTextContent('dimensions.pdf')
-  for (const picker of screen.getAllByRole('combobox', {
-    name: 'Project Files',
-  })) {
-    expect(picker).toBeDisabled()
-    expect(within(picker).queryByRole('option', { name: 'pin.kcl' })).toBeNull()
-  }
-
+  expect(
+    screen.queryAllByRole('combobox', { name: 'Project Files' })
+  ).toHaveLength(0)
+  expect(screen.getAllByText('All KCL models are in this job.')).toHaveLength(2)
   fireEvent.click(row)
   fillField('Quantity', '12', pane('Left'))
   expect(pane('Right').getByLabelText('Quantity')).toHaveValue(12)
@@ -706,6 +723,7 @@ it.each(['succeeds', 'fails'])(
     render(panes())
     const left = pane('Left')
     const right = pane('Right')
+    fireEvent.click(await left.findByRole('button', { name: 'Add part' }))
     await chooseModel('spacer.kcl', left)
 
     for (const pane of [left, right]) {
@@ -734,8 +752,8 @@ it.each(['succeeds', 'fails'])(
         'Could not read the part.'
       )
       expect(
-        right.getByRole('combobox', { name: 'Project Files' })
-      ).toHaveValue('')
+        right.queryByRole('combobox', { name: 'Project Files' })
+      ).toBeNull()
       return
     }
     for (const pane of [left, right]) {
@@ -767,15 +785,15 @@ it.each(['switching files', 'closing the Area'])(
     const view = render(panes())
     const left = pane('Left')
     const right = pane('Right')
+    fireEvent.click(await left.findByRole('button', { name: 'Add part' }))
     await chooseModel('spacer.kcl', left)
     expect(await right.findByText('Analyzing part…')).toBeVisible()
     view.rerender(panes(change === 'switching files' ? 'spacer.kcl' : null))
 
     expect(right.queryByText('Analyzing part…')).toBeNull()
     expect(right.getByRole('button', { name: 'Next: Shipping' })).toBeEnabled()
-    expect(right.getByRole('combobox', { name: 'Project Files' })).toHaveValue(
-      ''
-    )
+    expect(right.queryByRole('combobox', { name: 'Project Files' })).toBeNull()
+    clickButton('Add part', right)
     await chooseModel('plate.kcl', right)
     expect(await right.findByText('Analyzing part…')).toBeVisible()
     await act(async () => {
@@ -880,7 +898,7 @@ it('starts a new job in the active project after selecting a model elsewhere wit
   })
   const picker = await screen.findByRole('combobox', { name: 'Project Files' })
   expect(picker).toBeDisabled()
-  expect(screen.getByText('No parts added yet.')).toBeVisible()
+  expect(screen.getByLabelText('0 parts')).toBeVisible()
   expect(screen.getByText(/Parts from other projects/)).toBeVisible()
   const before = request.mock.calls.length
   clickButton('Submit a New Job')
@@ -946,7 +964,7 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
     expect(picker).toBeEnabled()
     expect(picker).toHaveValue('')
     expect(screen.getByRole('heading', { name: 'Fixture' })).toBeVisible()
-    expect(screen.getByText('No parts added yet.')).toBeVisible()
+    expect(screen.getByLabelText('0 parts')).toBeVisible()
     expect(account.draft.peek()).toEqual({})
     expect(request).toHaveBeenCalledTimes(reads)
   }
@@ -1057,6 +1075,7 @@ it('retries only the failed part with a fresh read and keeps the other parts', a
   render(panes())
   const left = pane('Left')
   const right = pane('Right')
+  fireEvent.click(await left.findByRole('button', { name: 'Add part' }))
   await chooseModel('bracket.kcl', left)
   const alert = await left.findByRole('alert')
   expect(alert).toHaveTextContent(/modeling engine is temporarily unavailable/i)
@@ -1136,7 +1155,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
     'manufacture'
   )
   render(view)
-
+  fireEvent.click(await screen.findByRole('button', { name: 'Add part' }))
   await chooseModel(entry)
   await waitFor(() => expect(checkBodies).toHaveBeenCalledOnce())
   expect(screen.getByText('Analyzing part…')).toBeVisible()
@@ -1194,6 +1213,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   clickButton('Back')
 
   revision = 'corrected-save'
+  fireEvent.click(await screen.findByRole('button', { name: 'Add part' }))
   await chooseModel(entry)
   expect(await screen.findByLabelText('Material')).toBeEnabled()
   expect(screen.queryByRole('alert')).toBeNull()
@@ -1217,15 +1237,18 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
 it('uses the latest saved cloud version at confirmation for every selected model and PDF', async () => {
   const projects = testProjects()
   let saving = true
-  await projectQuote(projects, () => (saving ? undefined : 'second-pick-save'))
+  const account = await projectQuote(projects, () =>
+    saving ? undefined : 'second-pick-save'
+  )
   const drawing = 'detail:rev2.pdf'
   const files = ['pin.kcl', 'bracket.kcl', drawing]
   let revision = 'first-pick-save'
   const { request, projectPath } = mockCloudQuote(() =>
     assemblyResponse(files, revision)
   )
-  render(openAssembly(projects, { files })('pin.kcl'))
-
+  const closeArea = vi.fn()
+  const form = openAssembly(projects, { files })('pin.kcl')
+  render(<ProjectFactoryArea {...form.props} closeArea={closeArea} />)
   await chooseModel('pin.kcl')
   await screen.findByLabelText('Material')
   fillField('Material', 'Aluminum')
@@ -1237,6 +1260,7 @@ it('uses the latest saved cloud version at confirmation for every selected model
   await screen.findByRole('button', { name: 'Edit pin.kcl' })
 
   revision = 'second-pick-save'
+  clickButton('Add part')
   await chooseModel('bracket.kcl')
   await screen.findByLabelText('Material')
   fillField('Material', 'Aluminum')
@@ -1314,6 +1338,10 @@ it('uses the latest saved cloud version at confirmation for every selected model
       { path: 'bracket.kcl', project_version_id: revision, quantity: 1 },
     ],
   })
+  expect(closeArea).not.toHaveBeenCalled()
+  clickButton('Done')
+  expect(closeArea).toHaveBeenCalledOnce()
+  expect(account.draft.peek()).toEqual({})
 })
 
 it('keeps the committed parts when browsing a different project', async () => {
