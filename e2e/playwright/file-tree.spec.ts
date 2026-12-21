@@ -1454,11 +1454,11 @@ test.describe(
         await fileTreeFixture.openPane()
 
         await otherFile.click()
-        await scene.settled()
-        await editorFixture.openPaneAndRevealCode()
-        await expect(editorFixture.codeContent).toContainText(
-          'getOppositeEdge(thing)'
+        await expect(page.getByTestId('project-sidebar-toggle')).toContainText(
+          'other.kcl'
         )
+        await editorFixture.openPaneAndRevealCode()
+        await expect(code).toContainText('getOppositeEdge(thing)')
         await expect(code).not.toContainText(edit)
       })
 
