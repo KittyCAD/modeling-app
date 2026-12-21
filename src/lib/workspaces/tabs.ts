@@ -380,6 +380,13 @@ export function createWorkspaceTabs(
           ? 'home:' + crypto.randomUUID()
           : candidate
       if (locationKey && id !== requested) homeEntries.set(locationKey, id)
+      if (
+        previous?.scope === 'global' &&
+        previous.href === href &&
+        previous.label === label &&
+        activeId.peek() === id
+      )
+        return
       const destination =
         previous?.scope === 'global'
           ? { ...previous, href, label }
