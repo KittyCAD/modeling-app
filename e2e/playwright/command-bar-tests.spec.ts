@@ -117,7 +117,9 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
       page.getByText(`Set theme to "system" as a user default`)
     ).toBeVisible()
     await expect
-      .poll(() => page.evaluate(() => window.app.settings.get().app.theme.user))
+      .poll(() =>
+        page.evaluate(() => window.app.settings.get().app.theme.current)
+      )
       .toBe('system')
   })
 
